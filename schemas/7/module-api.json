@@ -1,0 +1,959 @@
+{
+  "openapi": "3.1.0",
+  "x-witty-id": "https://schemas.wittymediaserver.com/module/7/module-api.json",
+  "info": {
+    "title": "WittyMediaServer Module API",
+    "version": "7.0.0",
+    "license": {
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
+    },
+    "description": "What a host calls on a module's process, over HTTP on the Unix socket in WITTY_MODULE_SOCKET. Every call carries Witty-Context (RequestContext, base64url JSON) and, when made for a person, Witty-Token: the delegated token to use for host calls while answering it. The module's own routes (its routes document) are passed on under /http/. A process answers only the operations its manifest implies; conformance checks each."
+  },
+  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
+  "servers": [
+    {
+      "url": "http://witty-module",
+      "description": "The Unix socket in WITTY_MODULE_SOCKET."
+    }
+  ],
+  "paths": {
+    "/.well-known/witty/ready": {
+      "get": {
+        "operationId": "ready",
+        "summary": "Answer once the process can take calls.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/.well-known/witty/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "How the process is doing.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/install": {
+      "post": {
+        "operationId": "lifecycleInstall",
+        "summary": "The module was installed. An error rolls the install back.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Install"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/upgrade": {
+      "post": {
+        "operationId": "lifecycleUpgrade",
+        "summary": "A new version is taking over.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Upgrade"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/migrate": {
+      "post": {
+        "operationId": "lifecycleMigrate",
+        "summary": "Move the data folder from one format to another. A snapshot is restored if this fails.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Migrate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/enable": {
+      "post": {
+        "operationId": "lifecycleEnable",
+        "summary": "The module was turned on.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/disable": {
+      "post": {
+        "operationId": "lifecycleDisable",
+        "summary": "The module is being turned off.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/quiesce": {
+      "post": {
+        "operationId": "lifecycleQuiesce",
+        "summary": "Finish writes and take no new ones until the process stops.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/backup": {
+      "post": {
+        "operationId": "lifecycleBackup",
+        "summary": "A backup is about to copy the data folder: flush.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPrepared"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/restore": {
+      "post": {
+        "operationId": "lifecycleRestore",
+        "summary": "The data folder was restored from a backup.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/uninstall": {
+      "post": {
+        "operationId": "lifecycleUninstall",
+        "summary": "The module is being removed.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Uninstall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/lifecycle/export": {
+      "post": {
+        "operationId": "lifecycleExport",
+        "summary": "Stream the module's data as a zip.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "lifecycle"
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}": {
+      "post": {
+        "operationId": "runJob",
+        "summary": "Run one of the module's declared jobs.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "jobs"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/scan/identify": {
+      "post": {
+        "operationId": "scanIdentify",
+        "summary": "Say whether a file belongs to the module, and what it is.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "scan"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Identify"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identified"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/scan/describe": {
+      "post": {
+        "operationId": "scanDescribe",
+        "summary": "Describe an item the module claimed.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "scan"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Describe"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Described"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/ui/sources/{source}": {
+      "post": {
+        "operationId": "uiSource",
+        "summary": "Data for an SDUI source binding.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "ui"
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/features/{name}/{call}": {
+      "post": {
+        "operationId": "answerFeature",
+        "summary": "Answer a call to a shared feature this module provides.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "features"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "call",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "post": {
+        "operationId": "deliverEvent",
+        "summary": "An event the module subscribes to. At least once: dedupe by id.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "events"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Event"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "A URI naming the problem type.",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "A diagnostic code (WM####) or the module's own code."
+          },
+          "fix": {
+            "type": "string",
+            "description": "What to do about it."
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "title",
+          "status",
+          "code"
+        ],
+        "description": "An RFC 9457 problem. Every error answer is one."
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "failing"
+            ]
+          },
+          "busy": {
+            "type": "boolean",
+            "description": "Work is going on with nobody calling: don't stop it for being idle."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ]
+      },
+      "Install": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ]
+      },
+      "Upgrade": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The version before."
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "Migrate": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The data format before."
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The data format this version keeps."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "Uninstall": {
+        "type": "object",
+        "properties": {
+          "removeData": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "removeData"
+        ]
+      },
+      "BackupPrepared": {
+        "type": "object",
+        "properties": {
+          "extra": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths outside db/ and files/ to include, relative to the data folder."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JobRun": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "description": "This run's id, for progress reports."
+          },
+          "why": {
+            "enum": [
+              "schedule",
+              "start",
+              "hand"
+            ]
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "run",
+          "why"
+        ]
+      },
+      "JobResult": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "Identify": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to the library's folder."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "modified": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "kind",
+          "path"
+        ]
+      },
+      "Identified": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "boolean",
+            "description": "The module takes this file."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string",
+            "description": "Files with the same group become one item."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "claim"
+        ]
+      },
+      "Describe": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "library",
+          "kind"
+        ]
+      },
+      "Described": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            }
+          }
+        },
+        "additionalProperties": false,
+        "x-witty-patch": true
+      },
+      "SourceRequest": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            }
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "additionalProperties": false,
+        "description": "What an SDUI source binding asked for (SDUI wire version 9)."
+      },
+      "SourceAnswer": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "next": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "FeatureCall": {
+        "description": "The call's own body, defined by the feature's contract."
+      },
+      "FeatureAnswer": {
+        "description": "The call's own answer, defined by the feature's contract."
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique per event; a module dedupes by it."
+          },
+          "type": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "host, or the emitting module's id."
+          },
+          "data": {
+            "description": "Any JSON value."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "time",
+          "source",
+          "data"
+        ],
+        "description": "An event envelope (CloudEvents field names)."
+      },
+      "RequestContext": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "locale": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request"
+        ],
+        "description": "Sent with every call in Witty-Context (base64url JSON)."
+      },
+      "Person": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Parental features turned off for this profile."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "admin"
+        ]
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "A problem.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    }
+  }
+}

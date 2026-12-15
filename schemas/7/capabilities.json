@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/capabilities.json",
+  "title": "Capabilities of module API 7",
+  "description": "Every capability a module can ask for. Each Host API operation names the one it needs (x-witty-capability). The risk decides how consent is asked: high is shown in red and asks for a second confirmation.",
+  "$defs": {
+    "name": {
+      "enum": [
+        "library.read",
+        "library.write",
+        "media.read",
+        "transcode",
+        "notify",
+        "jobs",
+        "store",
+        "data",
+        "users.read",
+        "secrets",
+        "features.provide",
+        "features.use",
+        "events.emit",
+        "network",
+        "network.listen.lan",
+        "programs",
+        "devices",
+        "files.read"
+      ]
+    }
+  },
+  "x-witty-capabilities": [
+    {
+      "name": "library.read",
+      "risk": "low",
+      "summary": "Read libraries and items, their facets and images, as the person (or library-wide for jobs and scans).",
+      "since": "7.0"
+    },
+    {
+      "name": "library.write",
+      "risk": "medium",
+      "summary": "Change items and posters, keep held libraries, and start rescans.",
+      "since": "7.0"
+    },
+    {
+      "name": "media.read",
+      "risk": "medium",
+      "summary": "Open an item's files for reading. The person's access to the item is checked on every open.",
+      "since": "7.0"
+    },
+    {
+      "name": "transcode",
+      "risk": "low",
+      "summary": "Hand the host an input and get a playable stream back. The host's encryption guards apply to every input.",
+      "since": "7.0"
+    },
+    {
+      "name": "notify",
+      "risk": "low",
+      "summary": "Send notifications to people.",
+      "since": "7.0"
+    },
+    {
+      "name": "jobs",
+      "risk": "low",
+      "summary": "Report progress of its jobs in Tasks.",
+      "since": "7.0"
+    },
+    {
+      "name": "store",
+      "risk": "low",
+      "summary": "Keep small data in the host's key-value store, private to this module.",
+      "since": "7.0"
+    },
+    {
+      "name": "data",
+      "risk": "low",
+      "summary": "A data folder of its own, which it may read and write.",
+      "since": "7.0"
+    },
+    {
+      "name": "users.read",
+      "risk": "medium",
+      "summary": "See account names and avatars. Never email addresses or credentials.",
+      "since": "7.0"
+    },
+    {
+      "name": "secrets",
+      "risk": "medium",
+      "summary": "Read the secrets an administrator enters in its settings, such as an API key.",
+      "since": "7.0"
+    },
+    {
+      "name": "features.provide",
+      "risk": "low",
+      "summary": "Offer the shared features it names to other modules.",
+      "since": "7.0"
+    },
+    {
+      "name": "features.use",
+      "risk": "low",
+      "summary": "Use the shared features it names from other modules.",
+      "since": "7.0"
+    },
+    {
+      "name": "events.emit",
+      "risk": "low",
+      "summary": "Publish the events it declares, for other modules.",
+      "since": "7.0"
+    },
+    {
+      "name": "network",
+      "risk": "high",
+      "summary": "Make outbound connections: only to the hosts it lists, unless it asks for any host.",
+      "since": "7.0"
+    },
+    {
+      "name": "network.listen.lan",
+      "risk": "high",
+      "summary": "Listen for connections from this network, for casting or discovery.",
+      "since": "7.0"
+    },
+    {
+      "name": "programs",
+      "risk": "high",
+      "summary": "Start the programs it lists, from the host's tools or its own package.",
+      "since": "7.0"
+    },
+    {
+      "name": "devices",
+      "risk": "high",
+      "summary": "Open the device classes it lists, such as a tuner or a graphics card.",
+      "since": "7.0"
+    },
+    {
+      "name": "files.read",
+      "risk": "high",
+      "summary": "Read folders an administrator picks at install.",
+      "since": "7.0"
+    }
+  ]
+}
