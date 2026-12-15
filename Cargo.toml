@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.10.0-alpha"
+edition = "2024"
+rust-version = "1.95"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/wittywilla/WittyModule"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
+witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
+witty-gen = { path = "crates/witty-gen", version = "0.10.0-alpha" }
+witty-api = { path = "crates/witty-api", version = "0.10.0-alpha" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+jsonschema = { version = "0.33", default-features = false }
+regex = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws"] }
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio", "server", "service"] }
+http-body-util = "0.1"
+percent-encoding = "2"
+tower = { version = "0.5", features = ["util"] }
