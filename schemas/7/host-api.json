@@ -1,0 +1,1918 @@
+{
+  "openapi": "3.1.0",
+  "x-witty-id": "https://schemas.wittymediaserver.com/module/7/host-api.json",
+  "info": {
+    "title": "WittyMediaServer Host API",
+    "version": "7.0.0",
+    "license": {
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
+    },
+    "description": "What a module's process calls on its host, over HTTP on the Unix socket in WITTY_HOST_SOCKET. Every call carries a bearer token: the process token, or the delegated token the host passed with the request being handled (Witty-Token). x-witty-capability names the capability the token must carry. Events the host delivers are under webhooks; they arrive at the module's POST /v1/events (module-api.json)."
+  },
+  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
+  "servers": [
+    {
+      "url": "http://witty-host",
+      "description": "The Unix socket in WITTY_HOST_SOCKET."
+    }
+  ],
+  "security": [
+    {
+      "token": []
+    }
+  ],
+  "paths": {
+    "/v1/hello": {
+      "get": {
+        "operationId": "hello",
+        "summary": "Who the host is, and what this process may do.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/token": {
+      "post": {
+        "operationId": "renewToken",
+        "summary": "A fresh process token. Call before the current one expires.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/grants": {
+      "get": {
+        "operationId": "grants",
+        "summary": "The capabilities an admin granted, and which optional ones were refused.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grants"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/libraries": {
+      "get": {
+        "operationId": "listLibraries",
+        "summary": "The libraries the token may see.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Libraries"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/libraries/{id}/scan": {
+      "post": {
+        "operationId": "rescanLibrary",
+        "summary": "Start a scan of a library.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/items": {
+      "get": {
+        "operationId": "listItems",
+        "summary": "Items, a page at a time.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.read",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Words to search for.",
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/items/{id}": {
+      "get": {
+        "operationId": "getItem",
+        "summary": "One item.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateItem",
+        "summary": "Change an item.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/items/{id}/files/{index}": {
+      "get": {
+        "operationId": "readItemFile",
+        "summary": "Read one of an item's files. Supports Range.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "media.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/images/{path}": {
+      "get": {
+        "operationId": "getImage",
+        "summary": "An image the host keeps, such as a poster.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.read",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/transcode": {
+      "post": {
+        "operationId": "transcode",
+        "summary": "Make a playable stream from an item or a file of the module's.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "transcode",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodeStream"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "summary": "The module's settings.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/secrets/{name}": {
+      "get": {
+        "operationId": "getSecret",
+        "summary": "A secret an admin entered.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "settings"
+        ],
+        "x-witty-capability": "secrets",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/store": {
+      "get": {
+        "operationId": "listStore",
+        "summary": "Store entries by key prefix.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "store"
+        ],
+        "x-witty-capability": "store",
+        "parameters": [
+          {
+            "name": "prefix",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/store/{key}": {
+      "get": {
+        "operationId": "getStore",
+        "summary": "One store entry.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "store"
+        ],
+        "x-witty-capability": "store",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreValue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putStore",
+        "summary": "Write a store entry; with If-Match, only if unchanged.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "store"
+        ],
+        "x-witty-capability": "store",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The version expected.",
+            "required": false
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorePut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreValue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteStore",
+        "summary": "Remove a store entry.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "store"
+        ],
+        "x-witty-capability": "store",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/notify": {
+      "post": {
+        "operationId": "notify",
+        "summary": "Send a notification.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "people"
+        ],
+        "x-witty-capability": "notify",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notification"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "202": {
+            "description": "Accepted."
+          }
+        }
+      }
+    },
+    "/v1/jobs/progress": {
+      "post": {
+        "operationId": "jobProgress",
+        "summary": "Report how far a job run has got.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "jobs"
+        ],
+        "x-witty-capability": "jobs",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Progress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/users": {
+      "get": {
+        "operationId": "listUsers",
+        "summary": "Accounts, without contact details.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "people"
+        ],
+        "x-witty-capability": "users.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Users"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/features/{name}": {
+      "get": {
+        "operationId": "getFeature",
+        "summary": "Who provides a shared feature, at which version.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "features"
+        ],
+        "x-witty-capability": "features.use",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feature"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/features/{name}/{call}": {
+      "post": {
+        "operationId": "callFeature",
+        "summary": "Call a shared feature. Body and answer are the feature contract's.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "features"
+        ],
+        "x-witty-capability": "features.use",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "call",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "post": {
+        "operationId": "emitEvent",
+        "summary": "Publish one of the module's declared events.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "events"
+        ],
+        "x-witty-capability": "events.emit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmitEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "202": {
+            "description": "Accepted."
+          }
+        }
+      }
+    },
+    "/v1/tools": {
+      "get": {
+        "operationId": "listTools",
+        "summary": "The host's tools this process may start (programs).",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "x-witty-capability": "programs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tools"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "library.scan.finished": {
+      "post": {
+        "operationId": "on_library_scan_finished",
+        "summary": "A library scan finished.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "library.scan.finished",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ScanFinished"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "library.item.added": {
+      "post": {
+        "operationId": "on_library_item_added",
+        "summary": "An item was added.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "library.item.added",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ItemChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "library.item.changed": {
+      "post": {
+        "operationId": "on_library_item_changed",
+        "summary": "An item changed.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "library.item.changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ItemChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "library.item.removed": {
+      "post": {
+        "operationId": "on_library_item_removed",
+        "summary": "An item was removed.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "library.item.removed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ItemChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "user.deleted": {
+      "post": {
+        "operationId": "on_user_deleted",
+        "summary": "An account was deleted: remove everything kept about it.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "user.deleted",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/UserDeleted"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "playback.started": {
+      "post": {
+        "operationId": "on_playback_started",
+        "summary": "Someone started playing an item.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "playback.started",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/PlaybackChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "playback.stopped": {
+      "post": {
+        "operationId": "on_playback_stopped",
+        "summary": "Someone stopped playing an item.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "playback.stopped",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/PlaybackChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "settings.changed": {
+      "post": {
+        "operationId": "on_settings_changed",
+        "summary": "An admin changed the module's settings.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "settings.changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/SettingsChanged"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "A URI naming the problem type.",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "A diagnostic code (WM####) or the module's own code."
+          },
+          "fix": {
+            "type": "string",
+            "description": "What to do about it."
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "title",
+          "status",
+          "code"
+        ],
+        "description": "An RFC 9457 problem. Every error answer is one."
+      },
+      "HostInfo": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The host's name: wittymediaserver or witty-devhost."
+          },
+          "version": {
+            "type": "string",
+            "description": "The host's version."
+          },
+          "api": {
+            "type": "string",
+            "description": "The module API minor it offers, such as 7.0."
+          },
+          "module": {
+            "type": "string"
+          },
+          "process": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The capabilities granted to this process."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "host",
+          "version",
+          "api",
+          "module",
+          "process",
+          "capabilities"
+        ]
+      },
+      "Token": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "An opaque bearer token (wtk_...)."
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "token",
+          "expires"
+        ]
+      },
+      "Grant": {
+        "type": "object",
+        "properties": {
+          "capability": {
+            "type": "string"
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "programs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "capability",
+          "granted"
+        ]
+      },
+      "Grants": {
+        "type": "object",
+        "properties": {
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "grants"
+        ]
+      },
+      "Library": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ]
+      },
+      "Libraries": {
+        "type": "object",
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Library"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "libraries"
+        ]
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The media kind."
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "added": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "poster": {
+            "type": "string",
+            "description": "An image path for GET /v1/images."
+          },
+          "parent": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemFile"
+            }
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "Module-specific fields, namespaced <module>.<name>."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "library",
+          "kind",
+          "title"
+        ]
+      },
+      "ItemFile": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "name",
+          "size"
+        ]
+      },
+      "ItemPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "next": {
+            "type": "string",
+            "description": "The cursor of the next page; absent on the last."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "ItemPatch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "Only the fields given change. Fields named for another module are refused.",
+        "x-witty-patch": true
+      },
+      "ScanStarted": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "task"
+        ]
+      },
+      "TranscodeRequest": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "An item id; or"
+          },
+          "input": {
+            "type": "string",
+            "description": "a file in this module's data folder."
+          },
+          "profile": {
+            "enum": [
+              "auto",
+              "video-hls",
+              "audio-hls",
+              "audio-file"
+            ]
+          },
+          "start": {
+            "type": "number",
+            "description": "Seconds into the input."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "profile"
+        ]
+      },
+      "TranscodeStream": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where apps play it, relative to the server."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "url"
+        ]
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "values"
+        ],
+        "description": "The module's settings, as an admin set them; validated against the module's settings schema."
+      },
+      "Secret": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value"
+        ]
+      },
+      "StoreValue": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Any JSON value."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Raised on every write; PUT with If-Match: <version> to write only if unchanged."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value",
+          "version"
+        ]
+      },
+      "StorePut": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "description": "Any JSON value."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "StoreList": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreValue"
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entries"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "One of the module's declared notifyKinds."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Account ids; empty means admins."
+          },
+          "link": {
+            "type": "string",
+            "description": "A page of the module's to open."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "title"
+        ]
+      },
+      "Progress": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "description": "The job run's id, from the job call."
+          },
+          "done": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "run"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "avatar": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "admin"
+        ]
+      },
+      "Users": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "users"
+        ]
+      },
+      "Feature": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version",
+          "provider"
+        ]
+      },
+      "FeatureCall": {
+        "description": "The call's own body, defined by the feature's contract."
+      },
+      "FeatureAnswer": {
+        "description": "The call's own answer, defined by the feature's contract."
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique per event; a module dedupes by it."
+          },
+          "type": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "host, or the emitting module's id."
+          },
+          "data": {
+            "description": "Any JSON value."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "time",
+          "source",
+          "data"
+        ],
+        "description": "An event envelope (CloudEvents field names)."
+      },
+      "EmitEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "One of the module's declared emit types, without the module prefix."
+          },
+          "data": {
+            "description": "Any JSON value."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "data"
+        ]
+      },
+      "Tool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "path"
+        ]
+      },
+      "Tools": {
+        "type": "object",
+        "properties": {
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "tools"
+        ]
+      },
+      "ScanFinished": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library"
+        ]
+      },
+      "ItemChange": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "library"
+        ]
+      },
+      "UserDeleted": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "user"
+        ]
+      },
+      "PlaybackChange": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "user": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "position": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "user"
+        ]
+      },
+      "SettingsChanged": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "keys"
+        ]
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "A problem.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "wtk"
+      }
+    }
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/view-bridge.json",
+  "title": "The custom-view bridge (module API 7)",
+  "description": "JSON-RPC 2.0 between a custom view's frame and the host, over a MessagePort. The view is in a sandboxed frame with an opaque origin and holds no token: the host makes its calls for it, as the person looking at it, limited to the module's own routes. Every message is checked against this schema on both sides, and anything that doesn't match is dropped. Handshake: the host posts {\"witty\": 7} with a MessagePort to the frame; the view answers with the hello request on that port.",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/success" },
+    { "$ref": "#/$defs/failure" },
+    { "$ref": "#/$defs/notification" }
+  ],
+  "$defs": {
+    "id": { "type": "integer", "minimum": 1 },
+    "request": {
+      "type": "object",
+      "required": ["jsonrpc", "id", "method"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "$ref": "#/$defs/id" },
+        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "close"] },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "if": { "properties": { "method": { "const": "call" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/callParams" } } } },
+        { "if": { "properties": { "method": { "const": "navigate" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/navigateParams" } } } },
+        { "if": { "properties": { "method": { "const": "play" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/playParams" } } } },
+        { "if": { "properties": { "method": { "const": "notify" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/notifyParams" } } } },
+        { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } }
+      ]
+    },
+    "success": {
+      "type": "object",
+      "required": ["jsonrpc", "id", "result"],
+      "properties": { "jsonrpc": { "const": "2.0" }, "id": { "$ref": "#/$defs/id" }, "result": true },
+      "additionalProperties": false
+    },
+    "failure": {
+      "type": "object",
+      "required": ["jsonrpc", "id", "error"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "$ref": "#/$defs/id" },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": { "code": { "type": "integer" }, "message": { "type": "string" }, "data": { "$ref": "#/$defs/problem" } },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "notification": {
+      "description": "Host to view.",
+      "type": "object",
+      "required": ["jsonrpc", "method"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "method": { "enum": ["theme.changed", "visibility", "back", "message"] },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "helloResult": {
+      "type": "object",
+      "required": ["api", "module", "view", "person", "theme", "locale"],
+      "properties": {
+        "api": { "type": "string" },
+        "module": { "type": "string" },
+        "view": { "type": "string" },
+        "params": { "type": "object", "description": "What opened the view: an item, a library, a run's arguments." },
+        "person": { "type": "object", "required": ["name", "admin"], "properties": { "name": { "type": "string" }, "admin": { "type": "boolean" } }, "additionalProperties": false },
+        "platform": { "enum": ["web", "ios", "tvos", "macos", "android", "androidtv", "windows", "linux"] },
+        "theme": { "$ref": "#/$defs/theme" },
+        "locale": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "callParams": {
+      "description": "Calls one operation of the module's own routes document, as this person.",
+      "type": "object",
+      "required": ["operation"],
+      "properties": {
+        "operation": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$" },
+        "path": { "type": "object", "additionalProperties": { "type": ["string", "integer"] } },
+        "query": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
+        "body": true
+      },
+      "additionalProperties": false
+    },
+    "navigateParams": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": { "page": { "type": "string" }, "view": { "type": "string" }, "item": { "type": "string" }, "library": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "playParams": {
+      "type": "object",
+      "required": ["item"],
+      "properties": { "item": { "type": "string" }, "position": { "type": "number", "minimum": 0 } },
+      "additionalProperties": false
+    },
+    "notifyParams": {
+      "description": "A toast in the app.",
+      "type": "object",
+      "required": ["text"],
+      "properties": { "text": { "type": "string", "maxLength": 200 }, "tone": { "enum": ["info", "success", "warning", "error"] } },
+      "additionalProperties": false
+    },
+    "resizeParams": {
+      "type": "object",
+      "required": ["height"],
+      "properties": { "height": { "type": "integer", "minimum": 0, "maximum": 20000 } },
+      "additionalProperties": false
+    },
+    "theme": {
+      "description": "The current look, as the UI kit's design tokens.",
+      "type": "object",
+      "required": ["mode", "tokens"],
+      "properties": {
+        "mode": { "enum": ["light", "dark"] },
+        "tokens": { "type": "object", "additionalProperties": { "type": ["string", "number"] } }
+      },
+      "additionalProperties": false
+    },
+    "problem": {
+      "type": "object",
+      "required": ["title", "status", "code"],
+      "properties": { "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" }, "detail": { "type": "string" }, "code": { "type": "string" }, "fix": { "type": "string" } }
+    }
+  }
+}
