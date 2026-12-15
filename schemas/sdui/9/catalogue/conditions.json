@@ -1,0 +1,425 @@
+[
+  {
+    "field": "formFactor",
+    "name": "formFactor",
+    "type": "enumList",
+    "label": "Device",
+    "help": "The kind of device.",
+    "options": [
+      {
+        "value": "tv",
+        "label": "Television"
+      },
+      {
+        "value": "phone",
+        "label": "Phone"
+      },
+      {
+        "value": "tablet",
+        "label": "Tablet"
+      },
+      {
+        "value": "desktop",
+        "label": "Desktop app"
+      },
+      {
+        "value": "web",
+        "label": "Web browser"
+      }
+    ]
+  },
+  {
+    "field": "platform",
+    "name": "platform",
+    "type": "enumList",
+    "label": "App",
+    "help": "Which app.",
+    "options": [
+      {
+        "value": "web",
+        "label": "Web"
+      },
+      {
+        "value": "tvos",
+        "label": "Apple TV"
+      },
+      {
+        "value": "ios",
+        "label": "iPhone and iPad"
+      },
+      {
+        "value": "android",
+        "label": "Android"
+      },
+      {
+        "value": "androidtv",
+        "label": "Android TV"
+      },
+      {
+        "value": "desktop",
+        "label": "Desktop"
+      }
+    ]
+  },
+  {
+    "field": "profileKind",
+    "name": "profileKind",
+    "type": "enumList",
+    "label": "Kind of profile",
+    "options": [
+      {
+        "value": "adult",
+        "label": "Adult"
+      },
+      {
+        "value": "kids",
+        "label": "Kids"
+      },
+      {
+        "value": "guest",
+        "label": "Guest"
+      }
+    ]
+  },
+  {
+    "field": "admin",
+    "name": "admin",
+    "type": "bool",
+    "label": "Administrator",
+    "help": "Only administrators (on) or only everyone else (off).",
+    "default": false
+  },
+  {
+    "field": "feature",
+    "name": "feature",
+    "type": "string",
+    "label": "Server feature",
+    "help": "A name from /capabilities features, such as live-tv.",
+    "maxLength": 64
+  },
+  {
+    "field": "module",
+    "name": "module",
+    "type": "string",
+    "label": "Module installed",
+    "help": "A module's ID, such as wittyplay.",
+    "maxLength": 64
+  },
+  {
+    "field": "can",
+    "name": "can",
+    "type": "enum",
+    "label": "Profile may use",
+    "help": "One of the profile's parental feature switches.",
+    "options": [
+      {
+        "value": "games",
+        "label": "Games"
+      },
+      {
+        "value": "recordings",
+        "label": "Recordings"
+      },
+      {
+        "value": "downloads",
+        "label": "Downloads"
+      },
+      {
+        "value": "sharing",
+        "label": "Sharing"
+      },
+      {
+        "value": "comments",
+        "label": "Comments"
+      },
+      {
+        "value": "syncplay",
+        "label": "Watch parties"
+      },
+      {
+        "value": "remoteControl",
+        "label": "Play on other devices"
+      },
+      {
+        "value": "remote",
+        "label": "Away from home"
+      },
+      {
+        "value": "editProfile",
+        "label": "Edit its profile"
+      },
+      {
+        "value": "editLayout",
+        "label": "Rearrange pages"
+      },
+      {
+        "value": "liveTv",
+        "label": "Live TV"
+      }
+    ]
+  },
+  {
+    "field": "hasLibrary",
+    "name": "hasLibrary",
+    "type": "enum",
+    "label": "Has a library of kind",
+    "help": "The profile can open at least one such library.",
+    "options": [
+      {
+        "value": "movies",
+        "label": "Movies"
+      },
+      {
+        "value": "discs",
+        "label": "Discs"
+      },
+      {
+        "value": "shows",
+        "label": "Shows"
+      },
+      {
+        "value": "anime",
+        "label": "Anime"
+      },
+      {
+        "value": "videos",
+        "label": "Videos"
+      },
+      {
+        "value": "shorts",
+        "label": "Shorts"
+      },
+      {
+        "value": "channels",
+        "label": "Channels"
+      },
+      {
+        "value": "musicvideos",
+        "label": "Musicvideos"
+      },
+      {
+        "value": "commercials",
+        "label": "Commercials"
+      },
+      {
+        "value": "music",
+        "label": "Music"
+      },
+      {
+        "value": "audiobooks",
+        "label": "Audiobooks"
+      },
+      {
+        "value": "podcasts",
+        "label": "Podcasts"
+      },
+      {
+        "value": "radio",
+        "label": "Radio"
+      },
+      {
+        "value": "books",
+        "label": "Books"
+      },
+      {
+        "value": "photos",
+        "label": "Photos"
+      },
+      {
+        "value": "games",
+        "label": "Games"
+      }
+    ]
+  },
+  {
+    "field": "libraryKind",
+    "name": "libraryKind",
+    "type": "enum",
+    "label": "This library is of kind",
+    "help": "On a library page.",
+    "options": [
+      {
+        "value": "movies",
+        "label": "Movies"
+      },
+      {
+        "value": "discs",
+        "label": "Discs"
+      },
+      {
+        "value": "shows",
+        "label": "Shows"
+      },
+      {
+        "value": "anime",
+        "label": "Anime"
+      },
+      {
+        "value": "videos",
+        "label": "Videos"
+      },
+      {
+        "value": "shorts",
+        "label": "Shorts"
+      },
+      {
+        "value": "channels",
+        "label": "Channels"
+      },
+      {
+        "value": "musicvideos",
+        "label": "Musicvideos"
+      },
+      {
+        "value": "commercials",
+        "label": "Commercials"
+      },
+      {
+        "value": "music",
+        "label": "Music"
+      },
+      {
+        "value": "audiobooks",
+        "label": "Audiobooks"
+      },
+      {
+        "value": "podcasts",
+        "label": "Podcasts"
+      },
+      {
+        "value": "radio",
+        "label": "Radio"
+      },
+      {
+        "value": "books",
+        "label": "Books"
+      },
+      {
+        "value": "photos",
+        "label": "Photos"
+      },
+      {
+        "value": "games",
+        "label": "Games"
+      }
+    ]
+  },
+  {
+    "field": "capability",
+    "name": "capability",
+    "type": "string",
+    "label": "Device capability",
+    "help": "Something the client said it has: hdr, touch, pointer, keyboard.",
+    "maxLength": 64
+  },
+  {
+    "field": "flag",
+    "name": "flag",
+    "type": "enum",
+    "label": "The server says",
+    "options": [
+      {
+        "value": "setupIncomplete",
+        "label": "First-time setup isn't finished"
+      },
+      {
+        "value": "scanning",
+        "label": "A library is being scanned"
+      },
+      {
+        "value": "librariesEmpty",
+        "label": "There are no libraries"
+      },
+      {
+        "value": "hasQuery",
+        "label": "Something was searched for"
+      },
+      {
+        "value": "hasRecentSearches",
+        "label": "The profile has recent searches (the search page only)"
+      },
+      {
+        "value": "screenTimeUp",
+        "label": "The profile's screen time is over"
+      }
+    ]
+  },
+  {
+    "field": "minWidth",
+    "name": "minWidth",
+    "type": "int",
+    "label": "Window at least",
+    "help": "Points wide.",
+    "min": 0,
+    "max": 10000
+  },
+  {
+    "field": "maxWidth",
+    "name": "maxWidth",
+    "type": "int",
+    "label": "Window at most",
+    "help": "Points wide.",
+    "min": 0,
+    "max": 10000
+  },
+  {
+    "field": "timeFrom",
+    "name": "timeFrom",
+    "type": "string",
+    "label": "From time of day",
+    "help": "HH:MM on the server's clock.",
+    "maxLength": 5
+  },
+  {
+    "field": "timeTo",
+    "name": "timeTo",
+    "type": "string",
+    "label": "Until time of day",
+    "help": "HH:MM; a range may pass midnight.",
+    "maxLength": 5
+  },
+  {
+    "field": "weekday",
+    "name": "weekday",
+    "type": "enumList",
+    "label": "Days",
+    "options": [
+      {
+        "value": "mon",
+        "label": "Monday"
+      },
+      {
+        "value": "tue",
+        "label": "Tuesday"
+      },
+      {
+        "value": "wed",
+        "label": "Wednesday"
+      },
+      {
+        "value": "thu",
+        "label": "Thursday"
+      },
+      {
+        "value": "fri",
+        "label": "Friday"
+      },
+      {
+        "value": "sat",
+        "label": "Saturday"
+      },
+      {
+        "value": "sun",
+        "label": "Sunday"
+      }
+    ]
+  },
+  {
+    "field": "locale",
+    "name": "locale",
+    "type": "string",
+    "label": "Language",
+    "help": "A language tag; en matches en-GB.",
+    "maxLength": 35
+  }
+]

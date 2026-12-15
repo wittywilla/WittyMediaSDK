@@ -1,0 +1,719 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What is written (pages, sections, conditions, menus), what data sources give (items), and
+//! what an app is sent (documents, nodes, actions).
+
+use crate::{Layout, Props, PropsExt};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use time::OffsetDateTime;
+
+wire! {
+    /// One choice of a property, a filter or a control.
+    EnumOption {
+        /// What is kept.
+        value: String,
+        /// What is shown.
+        label: String,
+        ;
+    }
+}
+
+wire! {
+    /// A page as it is written: sections from top to bottom.
+    Page {
+        /// Its name: lower-case letters, digits, - and _. One with a built-in page's ID replaces it.
+        id: String,
+        /// What it is for, which decides when the app opens it and which $variables it has.
+        kind: String,
+        /// Its heading. It may hold placeholders ({library}, {title}, {query}, {user}).
+        title: String,
+        /// The page, top to bottom.
+        #[serde(default)]
+        sections: Vec<Section>,
+        ;
+        /// The icon of a menu entry made from it.
+        icon: String,
+        /// A note for whoever edits it. No app sees it.
+        description: String,
+        /// The library or kind of title it is for. The most specific match wins.
+        #[serde(rename = "match")]
+        matches: Option<Match>,
+        /// The theme scope whose colours it takes: a module's ID, or a name of the theme's.
+        scope: String,
+        /// Other lists of sections: the first whose condition holds replaces `sections`.
+        variants: Vec<Variant>,
+        /// What a profile may change about it. Left out: everything.
+        personal: Option<PersonalPolicy>,
+        /// How long an app may show it before it asks again. 0: the usual for its kind.
+        ttl_seconds: i64,
+        /// The place in Settings a module's page goes into: you.games or people.profile.
+        slot: String,
+        /// What it puts into the app's frame while it shows.
+        regions: Option<PageRegions>,
+        /// How much of it a television offers: full, view or desktopOnly.
+        tv: String,
+    }
+}
+
+wire! {
+    /// What a page puts into the app's frame.
+    PageRegions {
+        ;
+        /// What the status bar shows besides the clock and the batteries.
+        status_bar: Vec<StatusItem>,
+        /// The round dock of the screen's destinations.
+        system_dock: Vec<DockEntry>,
+    }
+}
+
+wire! {
+    /// One thing in the status bar.
+    StatusItem {
+        /// Its name.
+        id: String,
+        /// profile, server or text.
+        kind: String,
+        ;
+        /// What it says.
+        text: String,
+    }
+}
+
+wire! {
+    /// One destination of the system dock.
+    DockEntry {
+        /// Its name.
+        id: String,
+        /// What it is called.
+        label: String,
+        /// Its icon.
+        icon: String,
+        /// The place it opens.
+        route: String,
+        ;
+        /// "layer" shows the place over the screen.
+        #[serde(rename = "as")]
+        present: String,
+        /// Marks the entry a page belongs under when none opens it.
+        current: bool,
+    }
+}
+
+wire! {
+    /// Narrows a page. A field left out matches anything.
+    Match {
+        ;
+        /// One library's ID.
+        library: i64,
+        /// A kind of library: movies, shows, music.
+        library_kind: String,
+        /// A kind of title: movie, album, game.
+        media_kind: String,
+    }
+}
+
+wire! {
+    /// Another list of sections for the same page.
+    Variant {
+        /// Its name.
+        id: String,
+        /// Who or what it is for.
+        when: Option<Condition>,
+        /// What replaces the page's sections.
+        #[serde(default)]
+        sections: Vec<Section>,
+        ;
+        /// What an editor calls it.
+        label: String,
+    }
+}
+
+wire! {
+    /// What a profile may change about a page: any of the catalogue's personalKinds.
+    PersonalPolicy {
+        /// What it may change. Empty: nothing.
+        #[serde(default)]
+        allow: Vec<String>,
+        ;
+    }
+}
+
+wire! {
+    /// One component on a page.
+    Section {
+        /// Its name, used once on the page: a profile's own order refers to it.
+        id: String,
+        /// A component of the catalogue, or a module's.
+        component: String,
+        ;
+        /// The component's properties.
+        props: Props,
+        /// Where its items come from: {"type": "recentlyAdded", "limit": 20}.
+        source: Props,
+        /// When it is shown.
+        when: Option<Condition>,
+        /// Makes one copy for each of something.
+        repeat: Option<Repeat>,
+        /// A theme scope for it alone.
+        scope: String,
+        /// Keeps profiles from hiding or moving it.
+        locked: bool,
+        /// The sections inside it.
+        children: Vec<Section>,
+    }
+}
+
+impl Section {
+    /// The name of its data source, "" when it has none.
+    pub fn source_type(&self) -> &str {
+        self.source.text("type")
+    }
+}
+
+wire! {
+    /// Makes a section once per thing.
+    Repeat {
+        /// What it goes over: libraries, pinnedViews, collections and the catalogue's others.
+        over: String,
+        ;
+        /// Keeps only libraries, or groups of search results, of these kinds.
+        kinds: Vec<String>,
+        /// The most copies. 0: the device's limit.
+        limit: i64,
+    }
+}
+
+wire! {
+    /// When something is shown. Every field that is set must hold.
+    Condition {
+        ;
+        /// Every one of these holds.
+        all: Vec<Condition>,
+        /// At least one of these holds.
+        any: Vec<Condition>,
+        /// This doesn't hold.
+        not: Option<Box<Condition>>,
+        /// The device is one of these.
+        form_factor: Vec<String>,
+        /// The app is one of these.
+        platform: Vec<String>,
+        /// The profile is one of these: adult, kids, guest.
+        profile_kind: Vec<String>,
+        /// The profile is, or isn't, an administrator.
+        admin: Option<bool>,
+        /// The server has this feature.
+        feature: String,
+        /// This module is installed and on.
+        module: String,
+        /// The profile may use this.
+        can: String,
+        /// The profile can open a library of this kind.
+        has_library: String,
+        /// The page's own library is of this kind.
+        library_kind: String,
+        /// The app said it has this.
+        capability: String,
+        /// Something the server knows is so: setupIncomplete, scanning, librariesEmpty.
+        flag: String,
+        /// The window is at least this wide, in points.
+        min_width: i64,
+        /// The window is at most this wide, in points.
+        max_width: i64,
+        /// From this time of day, "HH:MM".
+        time_from: String,
+        /// Until this time of day. A range may pass midnight.
+        time_to: String,
+        /// Today is one of these.
+        weekday: Vec<String>,
+        /// The app's language is this, or a kind of it: en holds for en-GB.
+        locale: String,
+    }
+}
+
+wire! {
+    /// The app's main menu as it is written.
+    Navigation {
+        /// Its entries, in order.
+        #[serde(default)]
+        items: Vec<NavItem>,
+        ;
+    }
+}
+
+wire! {
+    /// One entry of the main menu.
+    NavItem {
+        /// Its name.
+        id: String,
+        /// page, libraries, library, native or route.
+        #[serde(rename = "type")]
+        kind: String,
+        ;
+        /// What it says. A page's title, or a library's name, when left out.
+        label: String,
+        /// Its icon.
+        icon: String,
+        /// The page it opens.
+        page: String,
+        /// The library it opens.
+        library: i64,
+        /// The screen of the app's own it opens.
+        screen: String,
+        /// The place it opens.
+        route: String,
+        /// When it is shown.
+        when: Option<Condition>,
+        /// Where it sits on each form factor: primary, more, end or hidden.
+        placement: BTreeMap<String, String>,
+    }
+}
+
+wire! {
+    /// What one profile changed about one page for itself.
+    Personal {
+        ;
+        /// The order of the page's sections.
+        order: Vec<String>,
+        /// The sections it hid.
+        hidden: Vec<String>,
+        /// The sections it put first, in order.
+        pinned: Vec<String>,
+        /// compact, comfortable or spacious.
+        density: String,
+        /// s, m or l, by section.
+        card_size: BTreeMap<String, String>,
+        /// The tab a Tabs section opens on, by section.
+        default_tab: BTreeMap<String, String>,
+    }
+}
+
+wire! {
+    /// A page rendered for one profile on one device.
+    Document {
+        /// The version of SDUI: [`crate::VERSION`]. An app refuses another.
+        version: u32,
+        /// Which page it is.
+        page: PageInfo,
+        /// The tree. Its type is Page.
+        root: Node,
+        ;
+        /// The device profile it was fitted to.
+        layout: Option<Layout>,
+        /// Its theme scope and the colours that scope changes.
+        theme: Option<ThemeScope>,
+        /// What the profile may change about it, and has.
+        personal: Option<PersonalInfo>,
+        /// What it puts into the app's frame.
+        regions: Option<PageRegions>,
+        /// Says the profile's time for playing is over.
+        screen_time: Option<ScreenTime>,
+        /// What isn't part of the page.
+        meta: Meta,
+    }
+}
+
+wire! {
+    /// A profile's time for playing is over.
+    ScreenTime {
+        /// Says so, in words to show.
+        message: String,
+        ;
+        /// The rule that ended it.
+        reason: String,
+        /// When there is time again, in Unix seconds. 0: not known.
+        next_at: i64,
+    }
+}
+
+wire! {
+    /// Which page a document is.
+    PageInfo {
+        /// The page's ID.
+        id: String,
+        /// Its kind.
+        kind: String,
+        /// Its heading.
+        title: String,
+        ;
+        /// Its icon.
+        icon: String,
+        /// Its place in the app.
+        route: String,
+        /// The variant used.
+        variant: String,
+        /// What it was opened with.
+        params: BTreeMap<String, String>,
+        /// How much of it a television offers.
+        tv: String,
+    }
+}
+
+wire! {
+    /// A theme scope and the colours it changes.
+    ThemeScope {
+        /// Its name.
+        scope: String,
+        ;
+        /// Token to colour.
+        tokens: BTreeMap<String, String>,
+    }
+}
+
+wire! {
+    /// A profile's own arrangement of a page.
+    PersonalInfo {
+        /// Whether it may arrange it at all.
+        editable: bool,
+        ;
+        /// What it may change.
+        allow: Vec<String>,
+        /// The page's sections in its order, hidden ones included.
+        sections: Vec<PersonalSection>,
+        /// The density it chose.
+        density: String,
+        /// Where the arrangement is read and written.
+        url: String,
+    }
+}
+
+wire! {
+    /// One row of a "Customise" list.
+    PersonalSection {
+        /// The section's ID.
+        id: String,
+        /// What it is called.
+        title: String,
+        ;
+        /// The profile hid it.
+        hidden: bool,
+        /// The profile put it first.
+        pinned: bool,
+        /// It can't be hidden or moved.
+        locked: bool,
+        /// There is nothing in it now, so it isn't on the page.
+        empty: bool,
+    }
+}
+
+wire! {
+    /// One component of a rendered page.
+    Node {
+        /// The component.
+        #[serde(rename = "type")]
+        component: String,
+        /// Unique in the document, and the same each time the page is rendered.
+        id: String,
+        ;
+        /// Its properties, worked out.
+        props: Props,
+        /// What is in it, in display order.
+        children: Vec<Node>,
+        /// What activating it does.
+        action: Option<Action>,
+        /// Its place in the focus order.
+        focus: Option<Focus>,
+        /// "" when ready; "deferred" (ask props.more.url for its items as it nears the screen),
+        /// "empty" or "error".
+        state: String,
+        /// The theme scope of it and everything in it.
+        scope: String,
+        /// The colours that scope changes.
+        tokens: BTreeMap<String, String>,
+    }
+}
+
+wire! {
+    /// What an app does when a node is activated.
+    Action {
+        /// navigate, play, native, external, back or command.
+        #[serde(rename = "type")]
+        kind: String,
+        ;
+        /// The route (navigate) or the app's own screen (native).
+        to: String,
+        /// The title to play, or to act on.
+        item: String,
+        /// The web address (external).
+        url: String,
+        /// The command.
+        op: String,
+        /// More values, by kind: {"resume": true} for play.
+        params: Props,
+        /// "layer" shows the place over the screen.
+        #[serde(rename = "as")]
+        present: String,
+        /// A question asked before it is carried out.
+        confirm: String,
+    }
+}
+
+impl Action {
+    /// Opens a place in the app.
+    pub fn navigate(to: impl Into<String>) -> Self {
+        Self { kind: "navigate".into(), to: to.into(), ..Self::default() }
+    }
+
+    /// Plays a title.
+    pub fn play(item: impl Into<String>) -> Self {
+        Self { kind: "play".into(), item: item.into(), ..Self::default() }
+    }
+
+    /// Opens one of the app's own screens.
+    pub fn native(screen: impl Into<String>) -> Self {
+        Self { kind: "native".into(), to: screen.into(), ..Self::default() }
+    }
+
+    /// Runs a command.
+    pub fn command(op: impl Into<String>, item: impl Into<String>) -> Self {
+        Self { kind: "command".into(), op: op.into(), item: item.into(), ..Self::default() }
+    }
+
+    /// Adds a value.
+    #[must_use]
+    pub fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
+        self.params.insert(key.into(), value.into());
+        self
+    }
+}
+
+wire! {
+    /// A node's place in the focus order.
+    Focus {
+        /// From 1, in reading order, without gaps.
+        order: u32,
+        ;
+        /// The row, grid or bar it is in, which remembers where focus was.
+        group: String,
+        /// The one node focus starts on.
+        default: bool,
+    }
+}
+
+wire! {
+    /// What isn't part of a page.
+    Meta {
+        ;
+        /// When it was rendered.
+        #[serde(with = "time::serde::rfc3339::option")]
+        generated_at: Option<OffsetDateTime>,
+        /// Changes when the page does.
+        etag: String,
+        /// builtin, config or draft.
+        source: String,
+        /// The revision of the configuration.
+        config_revision: i64,
+        /// How long to show it before asking again.
+        ttl_seconds: i64,
+        /// Something on it is in progress: ask again this many seconds after the last answer.
+        refresh_sec: i64,
+    }
+}
+
+wire! {
+    /// One thing a data source found, in the one shape every card style reads.
+    Item {
+        /// Unique among the source's items, and stable.
+        id: String,
+        /// One of the catalogue's itemKinds.
+        kind: String,
+        /// Its name.
+        title: String,
+        ;
+        /// The line under its name.
+        subtitle: String,
+        /// What it is about.
+        overview: String,
+        /// Its tagline.
+        tagline: String,
+        /// Its year.
+        year: i64,
+        /// The community's score out of 10.
+        #[serde(serialize_with = "crate::wire::whole")]
+        rating: f64,
+        /// Its certificate.
+        content_rating: String,
+        /// Its length in seconds.
+        #[serde(serialize_with = "crate::wire::whole")]
+        runtime_sec: f64,
+        /// Its genres.
+        genres: Vec<String>,
+        /// Its studio.
+        studio: String,
+        /// How far through it the profile is, 0 to 1.
+        #[serde(serialize_with = "crate::wire::whole")]
+        progress: f64,
+        /// The profile finished it.
+        watched: bool,
+        /// How many episodes are left.
+        unwatched: i64,
+        /// It is on the profile's Watch later list.
+        in_watch_later: bool,
+        /// Where Play picks up, in seconds.
+        #[serde(serialize_with = "crate::wire::whole")]
+        resume_sec: f64,
+        /// An episode's season.
+        season: i64,
+        /// An episode's number.
+        episode: i64,
+        /// The last episode of a file that holds more than one.
+        episode_end: i64,
+        /// An episode's show.
+        show_title: String,
+        /// An episode's show's ID.
+        show_id: String,
+        /// A song's or album's artist.
+        artist: String,
+        /// A song's place on its disc.
+        track: i64,
+        /// How many things it holds.
+        count: i64,
+        /// A song's disc.
+        disc: i64,
+        /// Opens an album's artist.
+        artist_route: String,
+        /// A recording's channel.
+        channel: String,
+        /// A recording's programme.
+        programme: String,
+        /// A channel's number.
+        number: String,
+        /// What is on a channel.
+        now: Option<Programme>,
+        /// What is on it next.
+        next: Option<Programme>,
+        /// Its pictures on this server by kind: poster, backdrop, square, logo.
+        images: BTreeMap<String, String>,
+        /// Its place in the app.
+        route: String,
+        /// What to play, when it can be played from a card.
+        play_id: String,
+        /// Short labels: 4K, HDR, NEW.
+        badges: Vec<String>,
+        /// Its icon, for one without pictures.
+        icon: String,
+        /// Its theme scope.
+        scope: String,
+        /// What its page may offer: play, download, share.
+        can: Vec<String>,
+        /// What Play starts for a show.
+        next_id: String,
+        /// A game's console.
+        console: String,
+        /// A game's other names.
+        titles: Option<Titles>,
+        /// The part of a title's credits a person is in.
+        group: String,
+        /// When and where a person was born.
+        born: String,
+        /// When a person died.
+        died: String,
+        /// What a person is known for.
+        known_for: String,
+        /// What activating its row does, in place of opening it.
+        action: Option<Action>,
+        /// The text at its row's end.
+        trailing: String,
+        /// A control drawn in its row.
+        control: Option<Control>,
+        /// The buttons of its detail panel.
+        actions: Vec<ItemAction>,
+        /// What its QR code stands for.
+        link: String,
+    }
+}
+
+wire! {
+    /// A game's names, each when it is known.
+    Titles {
+        ;
+        /// In its own script.
+        native: String,
+        /// Its English release's.
+        english: String,
+        /// In Latin letters.
+        romanized: String,
+    }
+}
+
+wire! {
+    /// One button of an item's detail panel.
+    ItemAction {
+        /// Its name.
+        id: String,
+        /// What it says.
+        label: String,
+        /// What it does.
+        action: Option<Action>,
+        ;
+        /// The key it is drawn with: a, b, x or y.
+        glyph: String,
+    }
+}
+
+wire! {
+    /// A control drawn in a list row.
+    Control {
+        /// switch, select, field or slider.
+        #[serde(rename = "type")]
+        kind: String,
+        ;
+        /// Its name in a Form.
+        name: String,
+        /// True or false, a text or a number.
+        value: Option<Value>,
+        /// A select's choices.
+        options: Vec<EnumOption>,
+        /// A slider's least.
+        #[serde(serialize_with = "crate::wire::whole")]
+        min: f64,
+        /// A slider's most.
+        #[serde(serialize_with = "crate::wire::whole")]
+        max: f64,
+        /// A slider's step.
+        #[serde(serialize_with = "crate::wire::whole")]
+        step: f64,
+        /// What follows a slider's number.
+        unit: String,
+        /// What an empty field says.
+        placeholder: String,
+        /// The most characters of a field.
+        max_length: i64,
+        /// Whether a field has more than one line.
+        multiline: bool,
+        /// What a field takes: text, number, url or search.
+        input: String,
+        /// Drawn dimmed and left out of focus.
+        disabled: bool,
+        /// Why it is.
+        why: String,
+    }
+}
+
+wire! {
+    /// Something on a channel.
+    Programme {
+        /// Its name.
+        title: String,
+        ;
+        /// When it starts, in Unix seconds.
+        start: i64,
+        /// When it ends.
+        end: i64,
+    }
+}
+
+wire! {
+    /// One thing a filter bar filters by.
+    Facet {
+        /// Its name.
+        id: String,
+        /// What it is called.
+        label: String,
+        /// Its choices.
+        #[serde(default)]
+        options: Vec<EnumOption>,
+        ;
+    }
+}

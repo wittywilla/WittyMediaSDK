@@ -20,6 +20,7 @@ all = { level = "warn", priority = -1 }
 witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
 witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
 witty-gen = { path = "crates/witty-gen", version = "0.10.0-alpha" }
+witty-sdui = { path = "crates/witty-sdui", version = "0.10.0-alpha" }
 witty-api = { path = "crates/witty-api", version = "0.10.0-alpha" }
 
 serde = { version = "1", features = ["derive"] }
@@ -27,6 +28,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 jsonschema = { version = "0.33", default-features = false }
 regex = "1"
 thiserror = "2"
+sha2 = "0.10"
+time = { version = "0.3", features = ["formatting", "macros", "parsing", "serde"] }
 tokio = { version = "1", features = ["full"] }
 axum = { version = "0.8", features = ["ws"] }
 hyper = { version = "1", features = ["client", "http1"] }
