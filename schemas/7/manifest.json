@@ -1104,7 +1104,7 @@
       ]
     },
     "build": {
-      "description": "How witty build makes each process. The SDK knows go and node; command runs anything else.",
+      "description": "How witty build makes each process. The SDK knows Rust and Node; command runs anything else.",
       "type": "object",
       "additionalProperties": false,
       "propertyNames": {
@@ -1120,13 +1120,13 @@
           "properties": {
             "kind": {
               "enum": [
-                "go",
+                "rust",
                 "node",
                 "command"
               ]
             },
             "main": {
-              "description": "go: the package (./cmd/x). node: the entry script.",
+              "description": "rust: the binary target. node: the entry script.",
               "type": "string",
               "maxLength": 200
             },
