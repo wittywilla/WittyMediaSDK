@@ -148,7 +148,7 @@ struct Life {
     /// How it ended, once it has.
     ended: watch::Receiver<Option<String>>,
     #[cfg(windows)]
-    job: Option<win32job::Job>,
+    job: Mutex<Option<win32job::Job>>,
 }
 
 impl fmt::Debug for Process {
@@ -368,7 +368,7 @@ impl Process {
             started: Instant::now(),
             ended,
             #[cfg(windows)]
-            job,
+            job: Mutex::new(job),
         }))
     }
 
@@ -404,6 +404,7 @@ impl Process {
         loop {
             tokio::select! {
                 how = l.ended() => {
+                    l.kill();
                     let mut now = self.now();
                     if now.run.as_ref().is_some_and(|r| Arc::ptr_eq(r, &l)) {
                         now.run = None;
@@ -491,6 +492,7 @@ impl Process {
             l.kill();
             l.ended().await;
         }
+        l.kill(); // anything it started and left behind
         #[cfg(unix)]
         let _ = std::fs::remove_file(&self.0.c.socket);
     }
@@ -525,9 +527,7 @@ impl Life {
     fn kill(&self) {
         kill_group(self.pid);
         #[cfg(windows)]
-        if let Some(j) = &self.job {
-            let _ = j.terminate(1);
-        }
+        drop(self.job.lock().expect("never held over a panic").take()); // closing it ends all in it
     }
 }
 
