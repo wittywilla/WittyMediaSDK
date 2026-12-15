@@ -1814,6 +1814,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-devhost"
+version = "0.10.0-alpha"
+dependencies = [
+ "axum",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "witty",
+ "witty-api",
+ "witty-diag",
+ "witty-gen",
+ "witty-hostkit",
+ "witty-manifest",
+ "witty-schemas",
+]
+
+[[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
 dependencies = [
@@ -1838,6 +1857,7 @@ dependencies = [
  "base64",
  "getrandom 0.3.4",
  "hmac",
+ "http-body",
  "jiff",
  "rustix",
  "serde",
@@ -1850,6 +1870,7 @@ dependencies = [
  "witty",
  "witty-api",
  "witty-diag",
+ "witty-gen",
  "witty-manifest",
 ]
 

@@ -15,6 +15,7 @@ axum.workspace = true
 base64.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
+http-body.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,6 +25,7 @@ tokio.workspace = true
 witty.workspace = true
 witty-api.workspace = true
 witty-diag.workspace = true
+witty-gen.workspace = true
 witty-manifest.workspace = true
 
 [target.'cfg(unix)'.dependencies]

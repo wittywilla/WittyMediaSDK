@@ -24,6 +24,7 @@ witty-api = { path = "crates/witty-api", version = "0.10.0-alpha" }
 witty = { path = "crates/witty", version = "0.10.0-alpha" }
 witty-manifest = { path = "crates/witty-manifest", version = "0.10.0-alpha" }
 witty-hostkit = { path = "crates/witty-hostkit", version = "0.10.0-alpha" }
+witty-devhost = { path = "crates/witty-devhost", version = "0.10.0-alpha" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -48,3 +49,4 @@ hmac = "0.12"
 sha2 = "0.10"
 getrandom = "0.3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+http-body = "1"

@@ -6,6 +6,7 @@
 //! both start, limit and check a module in the same way.
 
 pub mod process;
+pub mod routes;
 pub mod token;
 pub mod usage;
 
@@ -24,6 +25,18 @@ pub const CODES: &[Code] = &[
         title: "Capability not granted",
         explain: "The call needs a capability this process doesn't have: the manifest doesn't ask for it, the process leaves it out, or an administrator refused it.",
         fix: "Ask for it in witty.json, or check GET /v1/grants and do without.",
+    },
+    Code {
+        code: "WM2006",
+        title: "Nobody is signed in",
+        explain: "The route is for people with an account, and the request came from nobody.",
+        fix: "Sign in. A route that must work without an account, such as a file a player fetches, uses a ticket.",
+    },
+    Code {
+        code: "WM2007",
+        title: "Not for this account",
+        explain: "The route's x-witty-auth asks for more than this person has.",
+        fix: "Use an administrator's account, or change who the route is for.",
     },
     Code {
         code: "WM5001",
