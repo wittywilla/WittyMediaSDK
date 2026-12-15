@@ -49,9 +49,9 @@ fn width(c: &Condition, w: i64) -> bool {
 }
 
 fn clock(c: &Condition, ctx: &RenderContext<'_>) -> bool {
-    let now = ctx.now;
+    let now = &ctx.now;
     if !c.weekday.is_empty() {
-        let today = &catalogue().lists.weekdays[usize::from(now.weekday().number_days_from_sunday())];
+        let today = &catalogue().lists.weekdays[usize::from(now.weekday().to_sunday_zero_offset() as u8)];
         if !c.weekday.contains(today) {
             return false;
         }

@@ -9,8 +9,8 @@ use serde::Deserialize;
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 use std::alloc::System;
 use std::time::Instant;
-use witty_sdui::canned::Case;
-use witty_sdui::{Document, diff, normalise, render};
+use witty_screens::canned::Case;
+use witty_screens::{Document, diff, normalise, render};
 
 #[global_allocator]
 static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
@@ -46,7 +46,7 @@ fn every_case_is_within_budget() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9");
     let b: Budgets = serde_json::from_str(&std::fs::read_to_string(format!("{root}/budgets.json")).unwrap()).unwrap();
     let region = Region::new(ALLOCATOR);
-    witty_sdui::catalogue::catalogue();
+    witty_screens::catalogue::catalogue();
     let s = region.change();
     let catalogue = s.bytes_allocated - s.bytes_deallocated;
     let mut worst = [

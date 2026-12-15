@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+use crate::{HostClient, Problem, Timestamp, headers, host, module};
+use axum::{extract::FromRequestParts, http::request::Parts};
+use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
+use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+use tokio::sync::Mutex;
+use witty_api::{
+    Operation,
+    rt::{self, Caller, Http},
+};
+
+/// What a handler is given: who asked, and the host.
+#[derive(Debug, Clone)]
+pub struct Cx {
+    pub(crate) http: Http,
+    pub(crate) module: HostClient,
+    pub(crate) request: Arc<module::RequestContext>,
+    pub(crate) delegated: Option<HostClient>,
+}
+
+impl Cx {
+    /// The host, as the person who asked: it sees and does what both they and the module may. In
+    /// a job, an event or a route anyone may call there is no person, and it is the module.
+    pub fn host(&self) -> &HostClient {
+        self.delegated.as_ref().unwrap_or(&self.module)
+    }
+
+    /// The host, as the module itself, with everything it was granted. Don't show a person what
+    /// it finds unless they may see it.
+    pub fn host_as_module(&self) -> &HostClient {
+        &self.module
+    }
+
+    /// Who asked.
+    pub fn person(&self) -> Option<&module::Person> {
+        self.request.person.as_ref()
+    }
+
+    /// The language to answer in, as a BCP 47 tag, when the host knows it.
+    pub fn locale(&self) -> Option<&str> {
+        self.request.locale.as_deref()
+    }
+
+    /// The id of the request, which the host's log has too.
+    pub fn request_id(&self) -> &str {
+        &self.request.request
+    }
+
+    /// When the host stops waiting.
+    pub fn deadline(&self) -> Option<Timestamp> {
+        self.request.deadline
+    }
+
+    /// Reports how far a job has got, from 0 to 1.
+    pub async fn progress(&self, run: &module::JobRun, done: f64, note: &str) -> Result<(), Problem> {
+        let p = host::Progress {
+            run: run.run.clone(),
+            done: Some(done.clamp(0.0, 1.0)),
+            note: Some(note.into()).filter(|n: &String| !n.is_empty()),
+        };
+        self.module.job_progress(&p).await
+    }
+
+    pub(crate) fn of(&self, h: &axum::http::HeaderMap) -> Result<Self, Problem> {
+        let text = |name| h.get(name).map(|v| v.to_str().map_err(|_| Problem::mismatch(format!("{name} isn't text")))).transpose();
+        let mut cx = self.clone();
+        if let Some(c) = text(headers::CONTEXT)? {
+            let json = BASE64_URL_SAFE_NO_PAD.decode(c).ok();
+            let read = json.and_then(|b| serde_json::from_slice(&b).ok());
+            cx.request = Arc::new(read.ok_or_else(|| Problem::mismatch(format!("{} can't be read", headers::CONTEXT)))?);
+        }
+        if let Some(t) = text(headers::TOKEN)? {
+            cx.delegated = Some(HostClient(Caller::new(self.http.clone(), rt::bearer(t)?)));
+        }
+        Ok(cx)
+    }
+}
+
+/// A route takes a `Cx` like any other part of a request.
+impl<S: Send + Sync> FromRequestParts<S> for Cx {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Problem> {
+        parts
+            .extensions
+            .get::<Self>()
+            .cloned()
+            .ok_or_else(|| Problem::new(500, "WM3004", "Something went wrong", "the route isn't one of a module's"))
+    }
+}
+
+/// A process token that renews itself.
+#[derive(Debug, Clone)]
+pub struct HostToken {
+    http: Http,
+    now: Arc<Mutex<(String, Timestamp)>>,
+}
+
+/// How long before it runs out a token is renewed.
+const EARLY: Duration = Duration::from_secs(60);
+
+impl HostToken {
+    /// Starts with the token a process is given.
+    pub fn new(http: Http, token: String, expires: Timestamp) -> Self {
+        Self { http, now: Arc::new(Mutex::new((token, expires))) }
+    }
+
+    /// A client of the host that uses it.
+    pub fn client(self) -> HostClient {
+        HostClient(Caller::new(self.http.clone(), self))
+    }
+
+    async fn current(&self) -> Result<String, Problem> {
+        // Calls that come during a renewal wait for it here, so there is only ever one.
+        let mut now = self.now.lock().await;
+        if now.1.duration_since(Timestamp::now()).unsigned_abs() < EARLY || now.1 < Timestamp::now() {
+            let c = HostClient(Caller::new(self.http.clone(), rt::bearer(&now.0)?).within(Duration::from_secs(10)));
+            let t = c.renew_token().await?;
+            *now = (t.token, t.expires);
+        }
+        Ok(now.0.clone())
+    }
+}
+
+impl rt::Authorize for HostToken {
+    fn headers(&self, _: &'static Operation) -> Pin<Box<dyn Future<Output = Result<axum::http::HeaderMap, Problem>> + Send>> {
+        let t = self.clone();
+        Box::pin(async move { rt::bearer(&t.current().await?) })
+    }
+}

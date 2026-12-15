@@ -2,13 +2,13 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Every golden case renders to the document and the layout it says. After a change that means to
-//! change them, `WITTY_BLESS=1 cargo test -p witty-sdui --test cases` writes them again: read the
+//! change them, `WITTY_BLESS=1 cargo test -p witty-screens --test cases` writes them again: read the
 //! difference before you commit it.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use witty_sdui::canned::{Case, SectionAnswer};
-use witty_sdui::{VERSION, to_readable, validate_module, validate_page};
+use witty_screens::canned::{Case, SectionAnswer};
+use witty_screens::{VERSION, to_readable, validate_module, validate_page};
 
 fn cases() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/sdui/9/cases");
@@ -75,6 +75,6 @@ fn every_case_is_made_of_valid_pages() {
         let case: Case = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut issues: Vec<_> = case.input.module_ui.iter().flat_map(|m| validate_module(m, "")).collect();
         issues.extend(validate_page(&case.input.page, &case.input.modules()));
-        assert!(!witty_sdui::has_errors(&issues), "{}: {:#?}", case.id, issues);
+        assert!(!witty_screens::has_errors(&issues), "{}: {:#?}", case.id, issues);
     }
 }

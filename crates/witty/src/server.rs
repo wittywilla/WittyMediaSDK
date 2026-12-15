@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+use crate::{Boot, Cx, HostToken, Problem, env, module::*, socket};
+use axum::{
+    Router,
+    body::Body,
+    extract::{Request, State},
+    http::{HeaderMap, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    future::Future,
+    io::BufRead,
+    pin::Pin,
+    process::ExitCode,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use subtle::ConstantTimeEq;
+use tokio::sync::oneshot;
+use witty_api::{
+    module::{self, ModuleApi},
+    rt::Http,
+};
+
+type Answer<T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + Send>>;
+type Handler<Q, A> = Arc<dyn Fn(Cx, Q) -> Answer<A> + Send + Sync>;
+
+/// Makes one kind of function out of every handler's own.
+pub fn boxed<Q, A, F, R>(f: F) -> Arc<dyn Fn(Cx, Q) -> Answer<A> + Send + Sync>
+where
+    F: Fn(Cx, Q) -> R + Send + Sync + 'static,
+    R: Future<Output = Result<A, Problem>> + Send + 'static,
+{
+    Arc::new(move |cx, q| Box::pin(f(cx, q)))
+}
+
+/// What a module's process answers. Every part is optional, and what isn't there is answered
+/// as the contract says: a lifecycle call with "done", anything else with "nothing answers this".
+#[derive(Default)]
+#[must_use = "a module does nothing until run"]
+pub struct Module {
+    routes: Router,
+    start: Option<Handler<(), ()>>,
+    stop: Option<Handler<(), ()>>,
+    busy: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    jobs: HashMap<String, Handler<JobRun, ()>>,
+    sources: HashMap<String, Handler<SourceRequest, SourceAnswer>>,
+    events: HashMap<String, Handler<Event, ()>>,
+    features: HashMap<String, Handler<Value, Value>>,
+    identify: Option<Handler<Identify, Identified>>,
+    describe: Option<Handler<Describe, Described>>,
+    install: Option<Handler<Install, ()>>,
+    upgrade: Option<Handler<Upgrade, ()>>,
+    migrate: Option<Handler<Migrate, ()>>,
+    enable: Option<Handler<(), ()>>,
+    disable: Option<Handler<(), ()>>,
+    quiesce: Option<Handler<(), ()>>,
+    backup: Option<Handler<(), BackupPrepared>>,
+    restore: Option<Handler<(), ()>>,
+    uninstall: Option<Handler<Uninstall, ()>>,
+    export: Option<Handler<(), Body>>,
+}
+
+impl std::fmt::Debug for Module {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Module").finish_non_exhaustive()
+    }
+}
+
+macro_rules! one {
+    ($($(#[$doc:meta])* $name:ident: $q:ty => $a:ty;)*) => { $(
+        $(#[$doc])*
+        pub fn $name<F, R>(mut self, f: F) -> Self
+        where F: Fn(Cx, $q) -> R + Send + Sync + 'static, R: Future<Output = Result<$a, Problem>> + Send + 'static {
+            self.$name = Some(boxed(f));
+            self
+        }
+    )* };
+}
+
+macro_rules! none {
+    ($($(#[$doc:meta])* $name:ident => $a:ty;)*) => { $(
+        $(#[$doc])*
+        pub fn $name<F, R>(mut self, f: F) -> Self
+        where F: Fn(Cx) -> R + Send + Sync + 'static, R: Future<Output = Result<$a, Problem>> + Send + 'static {
+            self.$name = Some(boxed(move |cx, ()| f(cx)));
+            self
+        }
+    )* };
+}
+
+macro_rules! named {
+    ($($(#[$doc:meta])* $name:ident in $map:ident: $q:ty => $a:ty;)*) => { $(
+        $(#[$doc])*
+        pub fn $name<F, R>(mut self, name: &str, f: F) -> Self
+        where F: Fn(Cx, $q) -> R + Send + Sync + 'static, R: Future<Output = Result<$a, Problem>> + Send + 'static {
+            self.$map.insert(name.into(), boxed(f));
+            self
+        }
+    )* };
+}
+
+impl Module {
+    /// Starts with nothing.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds the module's own routes: those of its routes document, at the same paths.
+    pub fn routes(mut self, r: Router) -> Self {
+        self.routes = self.routes.merge(r);
+        self
+    }
+
+    /// Says whether work is going on that nobody is waiting for, so the process isn't stopped
+    /// for being idle.
+    pub fn busy(mut self, f: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.busy = Some(Arc::new(f));
+        self
+    }
+
+    named! {
+        /// Runs one of the manifest's jobs.
+        job in jobs: JobRun => ();
+        /// Gives an SDUI source its data.
+        source in sources: SourceRequest => SourceAnswer;
+        /// Handles an event. One that fails is sent again later, so it may come more than once.
+        event in events: Event => ();
+    }
+
+    /// Answers a call of a shared feature the module provides.
+    pub fn feature<F, R, A>(mut self, name: &str, call: &str, f: F) -> Self
+    where
+        F: Fn(Cx, Value) -> R + Send + Sync + 'static,
+        R: Future<Output = Result<A, Problem>> + Send + 'static,
+        A: Serialize + 'static,
+    {
+        let h = boxed(move |cx, q| {
+            let answer = f(cx, q);
+            async move {
+                answer
+                    .await
+                    .and_then(|a| serde_json::to_value(a).map_err(|e| Problem::new(500, "WM3004", "The module failed", e.to_string())))
+            }
+        });
+        self.features.insert(format!("{name}/{call}"), h);
+        self
+    }
+
+    none! {
+        /// Runs once, before the process says it is ready.
+        start => ();
+        /// Runs last, with a few seconds to finish in.
+        stop => ();
+        /// The module was turned on.
+        enable => ();
+        /// The module is being turned off.
+        disable => ();
+        /// Finish writing, and take no more until the process stops.
+        quiesce => ();
+        /// A backup is about to copy the data folder.
+        backup => BackupPrepared;
+        /// The data folder was restored from a backup.
+        restore => ();
+        /// Gives the module's data as a zip.
+        export => Body;
+    }
+
+    one! {
+        /// Says whether a file belongs to the module, and what it is.
+        identify: Identify => Identified;
+        /// Describes an item the module claimed.
+        describe: Describe => Described;
+        /// The module was installed. An error undoes the install.
+        install: Install => ();
+        /// This version takes over from another.
+        upgrade: Upgrade => ();
+        /// Moves the data folder to this version's format. An error puts the old one back.
+        migrate: Migrate => ();
+        /// The module is being removed.
+        uninstall: Uninstall => ();
+    }
+
+    /// Answers the host until it says stop. Its result is the program's.
+    pub async fn run(self) -> ExitCode {
+        let level = tracing_subscriber::EnvFilter::try_from_env("WITTY_LOG").unwrap_or_else(|_| "info".into());
+        // A program with a subscriber of its own keeps it.
+        let _ = tracing_subscriber::fmt().json().flatten_event(true).with_env_filter(level).with_writer(std::io::stderr).try_init();
+        let (Ok(host), Ok(at)) = (std::env::var(env::HOST_SOCKET), std::env::var(env::MODULE_SOCKET)) else {
+            eprintln!("This is a WittyMediaServer module, and a host starts it. To run it here, use: witty dev");
+            return ExitCode::from(2);
+        };
+        match self.serve(&host, &at, input()).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                tracing::error!("the module stopped: {e}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+
+    /// [`run`](Self::run) for a program that has the addresses and the host's first line itself.
+    /// The second of `input` ends when the process should.
+    pub async fn serve(self, host: &str, at: &str, input: (oneshot::Receiver<Boot>, oneshot::Receiver<()>)) -> Result<(), Problem> {
+        let boot = input.0.await.map_err(|_| Problem::unreachable("the host didn't say how to start"))?;
+        let http = Http::new(host);
+        let cx =
+            Cx { module: HostToken::new(http.clone(), boot.token, boot.expires).client(), http, request: Arc::default(), delegated: None };
+        if let Some(f) = &self.start {
+            f(cx.clone(), ()).await?;
+        }
+        let stop = self.stop.clone();
+        let app = self.router(cx.clone(), boot.secret);
+        let l = socket::Listener::bind(at).map_err(|e| Problem::unreachable(format!("listening at {at}: {e}")))?;
+
+        let (ending, ended) = tokio::sync::watch::channel(false);
+        let mut gone = ended.clone();
+        let serving = axum::serve(l, app).with_graceful_shutdown(async move { drop(gone.wait_for(|e| *e).await) }).into_future();
+        let mut serving = tokio::spawn(serving);
+        tokio::select! {
+            r = &mut serving => return r.map_err(Problem::unreachable)?.map_err(Problem::unreachable),
+            _ = input.1 => {}
+            () = told_to_stop() => {}
+        }
+        let _ = ending.send(true);
+        if tokio::time::timeout(Duration::from_secs(6), &mut serving).await.is_err() {
+            serving.abort();
+        }
+        match stop {
+            Some(f) => {
+                tokio::time::timeout(Duration::from_secs(3), f(cx, ())).await.map_err(|_| Problem::unreachable("stopping took too long"))?
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Everything the process answers, behind the check that it is the host asking.
+    fn router(mut self, cx: Cx, secret: String) -> Router {
+        let routes = std::mem::take(&mut self.routes);
+        let api = module::router(Arc::new(Answers { m: self, seen: Mutex::default() }), |_, p| {
+            Ok(p.extensions.get::<Cx>().cloned().expect("added for every request below"))
+        });
+        api.nest("/http", routes)
+            .layer(tower_http::catch_panic::CatchPanicLayer::custom(panicked))
+            .layer(middleware::from_fn_with_state(Arc::new((cx, format!("Bearer {secret}"))), admit))
+    }
+}
+
+fn panicked(_: Box<dyn std::any::Any + Send>) -> Response {
+    // The panic itself is on standard error already, with its place.
+    Problem::new(500, "WM3004", "Something went wrong", "").into_response()
+}
+
+async fn admit(State(s): State<Arc<(Cx, String)>>, mut r: Request, next: Next) -> Response {
+    let given = r.headers().get(header::AUTHORIZATION).map_or(&b""[..], |v| v.as_bytes());
+    if !bool::from(given.ct_eq(s.1.as_bytes())) {
+        return Problem::new(401, "WM2001", "Only the host may call a module", "the call doesn't carry the host's secret").into_response();
+    }
+    match s.0.of(r.headers()) {
+        Err(p) => p.into_response(),
+        Ok(cx) => {
+            let h = r.headers_mut();
+            h.remove(header::AUTHORIZATION);
+            h.remove(crate::headers::TOKEN);
+            r.extensions_mut().insert(cx);
+            next.run(r).await
+        }
+    }
+}
+
+/// Reads standard input: the host's first line, and then nothing until it closes. It has a
+/// thread of its own, as a read that never ends would hold up the runtime's end.
+fn input() -> (oneshot::Receiver<Boot>, oneshot::Receiver<()>) {
+    let (boot, booted) = oneshot::channel();
+    let (end, ended) = oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        let _end = end;
+        let mut lines = std::io::stdin().lock().lines().map_while(Result::ok);
+        if let Some(b) = lines.next().and_then(|l| serde_json::from_str(&l).ok()) {
+            let _ = boot.send(b);
+            lines.for_each(drop);
+        }
+    });
+    (booted, ended)
+}
+
+async fn told_to_stop() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => tokio::select! {
+                _ = term.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            },
+            Err(_) => drop(tokio::signal::ctrl_c().await),
+        }
+    }
+    #[cfg(not(unix))]
+    drop(tokio::signal::ctrl_c().await);
+}
+
+/// The last events handled, as each may come more than once.
+#[derive(Default)]
+struct Seen {
+    ids: HashSet<String>,
+    order: VecDeque<String>,
+}
+
+struct Answers {
+    m: Module,
+    seen: Mutex<Seen>,
+}
+
+async fn optional<Q>(h: &Option<Handler<Q, ()>>, cx: Cx, q: Q) -> Result<(), Problem> {
+    match h {
+        Some(f) => f(cx, q).await,
+        None => Ok(()),
+    }
+}
+
+async fn needed<Q, A>(h: Option<&Handler<Q, A>>, what: &str, cx: Cx, q: Q) -> Result<A, Problem> {
+    h.ok_or_else(|| Problem::not_answered(what))?(cx, q).await
+}
+
+impl ModuleApi for Answers {
+    type Ctx = Cx;
+
+    async fn ready(&self, cx: Cx) -> Result<Health, Problem> {
+        self.health(cx).await
+    }
+    async fn health(&self, _: Cx) -> Result<Health, Problem> {
+        Ok(Health { status: HealthStatus::Ok, busy: Some(self.m.busy.as_ref().is_some_and(|f| f())), note: None })
+    }
+    async fn run_job(&self, cx: Cx, id: String, body: JobRun) -> Result<JobResult, Problem> {
+        needed(self.m.jobs.get(&id), &format!("the job {id}"), cx, body).await.map(|()| JobResult::default())
+    }
+    async fn ui_source(&self, cx: Cx, source: String, body: SourceRequest) -> Result<SourceAnswer, Problem> {
+        needed(self.m.sources.get(&source), &format!("the source {source}"), cx, body).await
+    }
+    async fn answer_feature(&self, cx: Cx, name: String, call: String, body: FeatureCall) -> Result<FeatureAnswer, Problem> {
+        let id = format!("{name}/{call}");
+        needed(self.m.features.get(&id), &format!("the feature call {id}"), cx, body).await
+    }
+    async fn deliver_event(&self, cx: Cx, body: Event) -> Result<(), Problem> {
+        let f = self.m.events.get(&body.r#type).ok_or_else(|| Problem::not_answered(&format!("the event {}", body.r#type)))?;
+        let id = body.id.clone();
+        if self.seen.lock().expect("never held over a panic").ids.contains(&id) {
+            return Ok(());
+        }
+        f(cx, body).await?;
+        let mut seen = self.seen.lock().expect("never held over a panic");
+        if seen.ids.insert(id.clone()) {
+            seen.order.push_back(id);
+        }
+        if seen.order.len() > 1024 {
+            let oldest = seen.order.pop_front().expect("it has a thousand");
+            seen.ids.remove(&oldest);
+        }
+        Ok(())
+    }
+    async fn scan_identify(&self, cx: Cx, body: Identify) -> Result<Identified, Problem> {
+        needed(self.m.identify.as_ref(), "scan.identify", cx, body).await
+    }
+    async fn scan_describe(&self, cx: Cx, body: Describe) -> Result<Described, Problem> {
+        needed(self.m.describe.as_ref(), "scan.describe", cx, body).await
+    }
+    async fn lifecycle_install(&self, cx: Cx, body: Install) -> Result<(), Problem> {
+        optional(&self.m.install, cx, body).await
+    }
+    async fn lifecycle_upgrade(&self, cx: Cx, body: Upgrade) -> Result<(), Problem> {
+        optional(&self.m.upgrade, cx, body).await
+    }
+    async fn lifecycle_migrate(&self, cx: Cx, body: Migrate) -> Result<(), Problem> {
+        // Silence would leave old data looking new.
+        needed(self.m.migrate.as_ref(), "a data migration", cx, body).await
+    }
+    async fn lifecycle_enable(&self, cx: Cx) -> Result<(), Problem> {
+        optional(&self.m.enable, cx, ()).await
+    }
+    async fn lifecycle_disable(&self, cx: Cx) -> Result<(), Problem> {
+        optional(&self.m.disable, cx, ()).await
+    }
+    async fn lifecycle_quiesce(&self, cx: Cx) -> Result<(), Problem> {
+        optional(&self.m.quiesce, cx, ()).await
+    }
+    async fn lifecycle_restore(&self, cx: Cx) -> Result<(), Problem> {
+        optional(&self.m.restore, cx, ()).await
+    }
+    async fn lifecycle_uninstall(&self, cx: Cx, body: Uninstall) -> Result<(), Problem> {
+        optional(&self.m.uninstall, cx, body).await
+    }
+    async fn lifecycle_backup(&self, cx: Cx) -> Result<BackupPrepared, Problem> {
+        match &self.m.backup {
+            Some(f) => f(cx, ()).await,
+            None => Ok(BackupPrepared::default()),
+        }
+    }
+    async fn lifecycle_export(&self, cx: Cx, _: HeaderMap) -> Result<Response, Problem> {
+        let b = needed(self.m.export.as_ref(), "an export", cx, ()).await?;
+        Ok(([(header::CONTENT_TYPE, "application/zip")], b).into_response())
+    }
+}

@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A module made with the SDK, called as a host calls it, with a host for it to call back.
+
+use axum::{
+    body::Body,
+    http::{Request, request::Parts},
+};
+use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+use tokio::sync::oneshot;
+use witty::{
+    Boot, Cx, Module, Problem, Timestamp, headers, host,
+    module::{Event, JobRun, Migrate, ModuleClient, Person, RequestContext},
+    rt::{self, Caller, Http},
+    socket,
+    web::{Json, Path, Router, get},
+};
+
+/// Answers with the token it was called with.
+struct Host(Arc<AtomicUsize>);
+impl host::HostApi for Host {
+    type Ctx = String;
+    async fn get_settings(&self, token: String) -> Result<host::Settings, Problem> {
+        Ok(host::Settings { values: [("token".to_owned(), token.into())].into() })
+    }
+    async fn renew_token(&self, _: String) -> Result<host::Token, Problem> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        Ok(host::Token { token: "renewed".into(), expires: Timestamp::now() + Duration::from_secs(900) })
+    }
+}
+
+async fn who(cx: Cx, Path(n): Path<u32>) -> Result<Json<Vec<String>>, Problem> {
+    let token = |s: host::Settings| s.values["token"].as_str().unwrap().to_owned();
+    Ok(Json(vec![
+        n.to_string(),
+        cx.person().map(|p| p.name.clone()).unwrap_or_default(),
+        token(cx.host().get_settings().await?),
+        token(cx.host_as_module().get_settings().await?),
+    ]))
+}
+
+struct Running {
+    http: Http,
+    client: ModuleClient,
+    end: Option<oneshot::Sender<()>>,
+    done: tokio::task::JoinHandle<Result<(), Problem>>,
+    renewals: Arc<AtomicUsize>,
+    _dir: tempfile::TempDir,
+}
+
+async fn start(m: Module, lasts: Duration) -> Running {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, at) = (socket::address(dir.path(), "host"), socket::address(dir.path(), "main"));
+    let renewals = Arc::new(AtomicUsize::new(0));
+    let guard = |_: &'static witty_api::Operation, p: &Parts| {
+        Ok(p.headers["authorization"].to_str().unwrap().trim_start_matches("Bearer ").to_owned())
+    };
+    tokio::spawn(axum::serve(socket::Listener::bind(&h).unwrap(), host::router(Arc::new(Host(renewals.clone())), guard)).into_future());
+    let (boot, booted) = oneshot::channel();
+    let (end, ended) = oneshot::channel();
+    boot.send(Boot { token: "first".into(), expires: Timestamp::now() + lasts, secret: "s3cret".into() }).unwrap();
+    let to = at.clone();
+    let done = tokio::spawn(async move { m.serve(&h, &to, (booted, ended)).await });
+    let http = Http::new(&at);
+    let client = ModuleClient(Caller::new(http.clone(), rt::bearer("s3cret").unwrap()));
+    for _ in 0..200 {
+        if client.ready().await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    Running { http, client, end: Some(end), done, renewals, _dir: dir }
+}
+
+fn asked(path: &str, token: Option<&str>) -> Request<Body> {
+    let cx = RequestContext {
+        request: "r1".into(),
+        person: Some(Person { id: 1, name: "Sam".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    let mut r = Request::builder().uri(format!("http://m{path}")).header("authorization", "Bearer s3cret");
+    if let Some(t) = token {
+        r = r.header(headers::TOKEN, t).header(headers::CONTEXT, BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cx).unwrap()));
+    }
+    r.body(Body::empty()).unwrap()
+}
+
+async fn text(r: axum::response::Response) -> String {
+    String::from_utf8(axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn a_route_acts_for_the_person_who_asked() {
+    let r = start(Module::new().routes(Router::new().route("/who/{n}", get(who))), Duration::from_secs(900)).await;
+    let a = r.http.send(asked("/http/who/7", Some("sams"))).await.unwrap();
+    assert_eq!(text(a).await, r#"["7","Sam","sams","first"]"#);
+    let a = r.http.send(asked("/http/who/7", None)).await.unwrap();
+    assert_eq!(text(a).await, r#"["7","","first","first"]"#, "without a person it is the module");
+}
+
+#[tokio::test]
+async fn only_the_host_is_answered() {
+    let r = start(Module::new().routes(Router::new().route("/who/{n}", get(who))), Duration::from_secs(900)).await;
+    for path in ["/http/who/7", "/v1/jobs/x", "/.well-known/witty/health"] {
+        let mut q = asked(path, Some("sams"));
+        q.headers_mut().insert("authorization", "Bearer guess".parse().unwrap());
+        assert_eq!(r.http.send(q).await.unwrap().status(), 401, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn the_token_is_renewed_once_for_everyone() {
+    let r = start(Module::new().routes(Router::new().route("/who/{n}", get(who))), Duration::from_secs(5)).await;
+    let call = || {
+        let http = r.http.clone();
+        tokio::spawn(async move { text(http.send(asked("/http/who/7", None)).await.unwrap()).await })
+    };
+    let calls: Vec<_> = (0..8).map(|_| call()).collect();
+    for c in calls {
+        assert_eq!(c.await.unwrap(), r#"["7","","renewed","renewed"]"#);
+    }
+    assert_eq!(r.renewals.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn events_are_handled_once_unless_they_fail() {
+    let n = Arc::new(AtomicUsize::new(0));
+    let count = n.clone();
+    let m = Module::new().event("user.deleted", move |_, _| {
+        let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+        async move { if first { Err(Problem::new(500, "X1", "Not now", "")) } else { Ok(()) } }
+    });
+    let r = start(m, Duration::from_secs(900)).await;
+    let e = Event { id: "e1".into(), r#type: "user.deleted".into(), ..Default::default() };
+    assert_eq!(r.client.deliver_event(&e).await.unwrap_err().code, "X1");
+    for _ in 0..3 {
+        r.client.deliver_event(&e).await.unwrap();
+    }
+    assert_eq!(n.load(Ordering::SeqCst), 2);
+    let other = Event { r#type: "other".into(), ..e };
+    assert_eq!(r.client.deliver_event(&other).await.unwrap_err().code, "WM3001");
+}
+
+#[tokio::test]
+async fn what_a_module_leaves_out() {
+    let r = start(Module::new(), Duration::from_secs(900)).await;
+    r.client.lifecycle_enable().await.unwrap();
+    r.client.lifecycle_backup().await.unwrap();
+    assert_eq!(r.client.run_job("tidy", &JobRun::default()).await.unwrap_err().code, "WM3001");
+    assert_eq!(r.client.lifecycle_migrate(&Migrate { from: 1, to: 2 }).await.unwrap_err().code, "WM3001", "a migration can't be skipped");
+}
+
+#[tokio::test]
+async fn a_panic_is_one_failed_answer() {
+    async fn bad() -> &'static str {
+        panic!("on purpose")
+    }
+    let r = start(Module::new().routes(Router::new().route("/bad", get(bad))), Duration::from_secs(900)).await;
+    let a = r.http.send(asked("/http/bad", None)).await.unwrap();
+    assert_eq!(a.status(), 500);
+    assert!(!text(a).await.contains("on purpose"));
+    r.client.health().await.unwrap();
+}
+
+#[tokio::test]
+async fn it_stops_when_the_host_is_gone_and_finishes_what_it_was_doing() {
+    let stopped = Arc::new(AtomicUsize::new(0));
+    let s = stopped.clone();
+    let m = Module::new()
+        .job("slow", |_, _| async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            Ok(())
+        })
+        .stop(move |_| {
+            s.fetch_add(1, Ordering::SeqCst);
+            async { Ok(()) }
+        });
+    let mut r = start(m, Duration::from_secs(900)).await;
+    let c = r.client.clone();
+    let job = tokio::spawn(async move { c.run_job("slow", &JobRun::default()).await });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    drop(r.end.take());
+    job.await.unwrap().expect("a job under way is finished");
+    tokio::time::timeout(Duration::from_secs(5), r.done).await.unwrap().unwrap().unwrap();
+    assert_eq!(stopped.load(Ordering::SeqCst), 1);
+}

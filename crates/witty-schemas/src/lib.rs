@@ -1,1 +1,284 @@
-//! Being written.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The published contract of the module system: the manifest's JSON Schema, the Host API and
+//! Module API as OpenAPI 3.1, the view bridge and the capability catalogue.
+//!
+//! They are the source of truth. The Rust and TypeScript SDKs are generated from them (crate
+//! `witty-gen`), hosts implement them, and every tool checks against them. A published version
+//! never changes in a way that breaks what used it: within API 7 a schema only gains optional
+//! parts.
+
+use jsonschema::{Registry, ValidationError, Validator, error::ValidationErrorKind as Kind};
+use serde_json::Value;
+use std::sync::LazyLock;
+
+/// The module API these documents are: its major version and newest minor.
+pub const API: &str = "7.0";
+
+/// Where they are published. A document's address is this, its name and `.json`.
+pub const BASE: &str = "https://schemas.wittymediaserver.com/module/7/";
+
+/// `witty.json`, as JSON Schema 2020-12.
+pub const MANIFEST: &str = include_str!("../../../schemas/7/manifest.json");
+/// Every capability, with its risk and what it opens.
+pub const CAPABILITIES: &str = include_str!("../../../schemas/7/capabilities.json");
+/// What a module calls on its host, as OpenAPI 3.1.
+pub const HOST_API: &str = include_str!("../../../schemas/7/host-api.json");
+/// What a host calls on a module, as OpenAPI 3.1.
+pub const MODULE_API: &str = include_str!("../../../schemas/7/module-api.json");
+/// The messages between a custom view and the app around it, as JSON Schema 2020-12.
+pub const VIEW_BRIDGE: &str = include_str!("../../../schemas/7/view-bridge.json");
+
+/// Every document, by its short name.
+pub const ALL: [(&str, &str); 5] = [
+    ("manifest", MANIFEST),
+    ("capabilities", CAPABILITIES),
+    ("host-api", HOST_API),
+    ("module-api", MODULE_API),
+    ("view-bridge", VIEW_BRIDGE),
+];
+
+/// One way a document doesn't match a schema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mismatch {
+    /// Where in the document, as an RFC 6901 pointer.
+    pub pointer: String,
+    /// Which keyword of the schema says so.
+    pub keyword: String,
+    /// What is wrong, in one plain sentence.
+    pub message: String,
+}
+
+/// A capability of the catalogue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Capability {
+    /// Its name, such as `library.read`.
+    pub name: String,
+    /// How it is asked for at consent.
+    pub risk: Risk,
+    /// What it opens, in plain words.
+    pub summary: String,
+    /// The API minor it came in.
+    pub since: String,
+}
+
+/// How much a capability could do in the wrong hands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Risk {
+    /// Little.
+    Low,
+    /// It sees or changes what people have.
+    Medium,
+    /// It reaches outside the host; consent asks twice.
+    High,
+}
+
+/// Every capability, in the catalogue's order.
+pub fn capabilities() -> &'static [Capability] {
+    static ALL: LazyLock<Vec<Capability>> = LazyLock::new(|| {
+        let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
+        let list = parse(CAPABILITIES)["x-witty-capabilities"].as_array().cloned().unwrap_or_default();
+        list.iter()
+            .map(|c| Capability {
+                name: text(c, "name"),
+                risk: match c["risk"].as_str() {
+                    Some("low") => Risk::Low,
+                    Some("medium") => Risk::Medium,
+                    _ => Risk::High,
+                },
+                summary: text(c, "summary"),
+                since: text(c, "since"),
+            })
+            .collect()
+    });
+    &ALL
+}
+
+/// Checks a manifest against its schema.
+pub fn check_manifest(doc: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<Validator> = LazyLock::new(|| ours(MANIFEST));
+    mismatches(&V, doc)
+}
+
+/// Checks a message of the view bridge.
+pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<Validator> = LazyLock::new(|| ours(VIEW_BRIDGE));
+    mismatches(&V, message)
+}
+
+fn parse(doc: &str) -> Value {
+    serde_json::from_str(doc).expect("a schema of the SDK is JSON")
+}
+
+/// Compiles one of the documents above, which the tests do for each.
+fn ours(doc: &str) -> Validator {
+    let registry = Registry::new()
+        .add(format!("{BASE}capabilities.json"), parse(CAPABILITIES))
+        .and_then(|r| r.prepare())
+        .expect("the capability catalogue is a schema");
+    jsonschema::options().with_registry(&registry).should_validate_formats(true).build(&parse(doc)).expect("a schema of the SDK compiles")
+}
+
+/// Compiles a JSON Schema of a module's own, which can't refer to other documents.
+pub fn compile(schema: &Value) -> Result<Validator, String> {
+    jsonschema::options().should_validate_formats(true).build(schema).map_err(|e| e.to_string())
+}
+
+/// Checks a document, with every problem in plain words, in the document's order of pointers.
+pub fn mismatches(v: &Validator, doc: &Value) -> Vec<Mismatch> {
+    let mut out = Vec::new();
+    for e in v.iter_errors(doc) {
+        explain(&e, "", &mut out);
+    }
+    // When one part of an object is wrong, the schema hasn't accepted its other properties either.
+    // Saying so for each would only hide the real problem.
+    let real: Vec<String> = out.iter().filter(|m| m.keyword != "unevaluatedProperties").map(|m| format!("{}/", m.pointer)).collect();
+    out.retain(|m| {
+        let parent = &m.pointer[..m.pointer.rfind('/').map_or(0, |i| i + 1)];
+        m.keyword != "unevaluatedProperties" || !real.iter().any(|r| r.starts_with(parent))
+    });
+    out.sort_by(|a, b| (&a.pointer, &a.keyword, &a.message).cmp(&(&b.pointer, &b.keyword, &b.message)));
+    out.dedup();
+    out
+}
+
+fn explain(e: &ValidationError<'_>, base: &str, out: &mut Vec<Mismatch>) {
+    let at = format!("{base}{}", e.instance_path());
+    let keyword = e.kind().keyword().to_owned();
+    let mut push = |pointer: String, message: String| out.push(Mismatch { pointer, keyword: keyword.clone(), message });
+    match e.kind() {
+        Kind::AdditionalProperties { unexpected } | Kind::UnevaluatedProperties { unexpected } => {
+            for p in unexpected {
+                push(format!("{at}/{}", p.replace('~', "~0").replace('/', "~1")), format!("the property {p:?} isn't allowed here"));
+            }
+        }
+        Kind::Required { property } => push(at, format!("the property {property} is missing")),
+        Kind::Enum { options } => {
+            let all: Vec<String> = options.as_array().into_iter().flatten().map(|o| o.to_string()).collect();
+            push(at, format!("{} isn't one of {}", short(e.instance()), all.join(", ")));
+        }
+        Kind::Pattern { pattern } => push(at, format!("{} doesn't match {pattern}", short(e.instance()))),
+        Kind::FalseSchema => push(at, "nothing is allowed here".into()),
+        Kind::Not { .. } => push(at, "it has a shape that isn't allowed here".into()),
+        Kind::PropertyNames { error } => push(at, format!("a name isn't allowed: {error}")),
+        Kind::AnyOf { context } | Kind::OneOfNotValid { context } => {
+            // The branch that came nearest says more than "none of them", when one clearly did.
+            let same = |e: &ValidationError<'_>| matches!(e.kind(), Kind::Type { .. }) && e.instance_path().as_str() == "";
+            let mut near: Vec<_> = context.iter().filter(|b| !b.iter().any(same)).collect();
+            near.sort_by_key(|b| b.len());
+            match near.as_slice() {
+                [one] => one.iter().for_each(|e| explain(e, base, out)),
+                [first, second, ..] if first.len() < second.len() => first.iter().for_each(|e| explain(e, base, out)),
+                _ => push(at, "it doesn't match any of the shapes allowed here".into()),
+            }
+        }
+        Kind::OneOfMultipleValid { .. } => push(at, "it matches more than one of the shapes allowed here".into()),
+        _ => push(at, e.to_string()),
+    }
+}
+
+fn short(v: &Value) -> String {
+    let s = v.to_string();
+    if s.chars().count() > 80 { s.chars().take(77).chain("...".chars()).collect() } else { s }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn manifest(more: Value) -> Value {
+        let mut m = json!({"id":"hello","name":"Hello","version":"1.0.0-alpha","publisher":"someone","license":"MIT",
+            "status":"stable","api":"7","server":">=0.10.0-alpha"});
+        m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        m
+    }
+
+    #[test]
+    fn manifests_that_are_fine() {
+        for more in [
+            json!({}),
+            json!({"permissions":[{"capability":"network","why":"Reads the weather.","hosts":["api.example.com","*.example.org"]}]}),
+            json!({"permissions":[{"capability":"programs","why":"Converts files.","programs":["tool:ffmpeg"]}]}),
+            json!({"extends":{"menus":[{"id":"hi","label":"Hi","menu":"account","run":{"call":"say"}}],"jobs":[{"id":"tidy","label":"Tidy","process":"main","every":"24h"}]}}),
+            json!({"events":{"subscribe":["library.scan.finished",{"type":"user.deleted","wake":true}]}}),
+            json!({"data":{"format":2,"migrations":"main"}}),
+            json!({"uses":[{"name":"disc.analysis","range":"^1.0.0"}]}),
+            json!({"build":{"main":{"kind":"rust","main":"hello"}}}),
+        ] {
+            assert_eq!(check_manifest(&manifest(more.clone())), [], "{more}");
+        }
+    }
+
+    #[test]
+    fn manifests_that_are_refused_where_it_is_wrong() {
+        for (more, at) in [
+            (json!({"delivery":"helper"}), "/delivery"),
+            (json!({"id":"Hello"}), "/id"),
+            (json!({"version":"1.0"}), "/version"),
+            (json!({"api":"6"}), "/api"),
+            (json!({"server":">=0.9.0"}), "/server"),
+            (json!({"status":"incomplete"}), ""),
+            (json!({"permissions":[{"capability":"mind.read","why":"Because we can."}]}), "/permissions/0/capability"),
+            (json!({"permissions":[{"capability":"network","why":"Reads the weather."}]}), "/permissions/0"),
+            (json!({"permissions":[{"capability":"notify","why":"Sends greetings.","hosts":["a.example.com"]}]}), "/permissions/0"),
+            (json!({"permissions":[{"capability":"notify","why":"x"}]}), "/permissions/0/why"),
+            (json!({"routes":"../secrets.json"}), "/routes"),
+            (json!({"routes":"/etc/passwd"}), "/routes"),
+            (
+                json!({"extends":{"menus":[{"id":"hi","label":"Hi","menu":"account","run":{"call":"say"},"colour":"red"}]}}),
+                "/extends/menus/0/colour",
+            ),
+            (json!({"extends":{"menus":[{"id":"hi","label":"Hi","menu":"main","run":{"call":"say"}}]}}), "/extends/menus/0/menu"),
+            (
+                json!({"extends":{"menus":[{"id":"hi","label":"Hi","menu":"admin","run":{"call":"say","page":"x"}}]}}),
+                "/extends/menus/0/run",
+            ),
+            (json!({"data":{"format":2}}), "/data"),
+        ] {
+            let l = check_manifest(&manifest(more.clone()));
+            assert!(l.iter().any(|m| m.pointer == at), "{more}: want a problem at {at:?}, got {l:#?}");
+            assert!(l.len() <= 3, "{more}: too much at once: {l:#?}");
+        }
+    }
+
+    #[test]
+    fn bridge_messages() {
+        for m in [
+            json!({"jsonrpc":"2.0","id":1,"method":"hello"}),
+            json!({"jsonrpc":"2.0","id":2,"method":"call","params":{"operation":"say","path":{"id":4},"body":[1]}}),
+            json!({"jsonrpc":"2.0","id":2,"result":null}),
+            json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
+            json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
+        ] {
+            assert_eq!(check_bridge(&m), [], "{m}");
+        }
+        for m in [
+            json!({"jsonrpc":"2.0","id":1,"method":"token"}),
+            json!({"jsonrpc":"2.0","id":2,"method":"call"}),
+            json!({"jsonrpc":"2.0","id":2,"method":"call","params":{"operation":"../x"}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"navigate","params":{"url":"https://example.com"}}),
+            json!({"jsonrpc":"2.0","id":2,"result":1,"error":{"code":1,"message":"both"}}),
+        ] {
+            assert_ne!(check_bridge(&m), [], "{m}");
+        }
+    }
+
+    #[test]
+    fn every_call_names_a_known_capability() {
+        let caps = capabilities();
+        let names: Vec<&str> = caps.iter().map(|c| c.name.as_str()).collect();
+        let allowed: Vec<String> = serde_json::from_value(parse(CAPABILITIES)["$defs"]["name"]["enum"].clone()).unwrap();
+        assert_eq!(names, allowed, "the enum and the catalogue list the same capabilities");
+        assert!(caps.iter().all(|c| !c.summary.is_empty() && !c.since.is_empty()));
+        for (path, ops) in parse(HOST_API)["paths"].as_object().unwrap() {
+            for (method, op) in ops.as_object().unwrap() {
+                assert!(op["operationId"].is_string() && op["x-witty-since"].is_string(), "{method} {path}");
+                if let Some(c) = op["x-witty-capability"].as_str() {
+                    assert!(names.contains(&c), "{method} {path}: {c}");
+                }
+            }
+        }
+    }
+}

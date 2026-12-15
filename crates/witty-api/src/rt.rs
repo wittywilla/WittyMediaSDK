@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the generated code stands on: problems, making calls and answering them.
+
+use crate::socket;
+use axum::{
+    body::Body,
+    http::{
+        HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, Uri,
+        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE},
+        request::Parts,
+    },
+    response::{IntoResponse, Response},
+    routing::{MethodFilter, MethodRouter},
+};
+use http_body_util::{BodyExt, Limited};
+use hyper_util::{
+    client::legacy::Client,
+    rt::{TokioExecutor, TokioIo},
+};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    borrow::Cow,
+    fmt,
+    future::Future,
+    pin::Pin,
+    str::FromStr,
+    sync::Arc,
+    task::{Context, Poll},
+    time::Duration,
+};
+
+pub use jiff::Timestamp;
+
+/// The most one JSON body may be, in either direction. Anything larger is a stream.
+pub const MAX_BODY: usize = 8 << 20;
+
+/// How long a call may take, for one that isn't a stream.
+pub const CALL_TIME: Duration = Duration::from_secs(30);
+
+/// An error on the wire (RFC 9457), and every failure of a call.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Problem {
+    /// A URI naming the kind of problem, if it has one.
+    #[serde(rename = "type", default, skip_serializing_if = "str::is_empty")]
+    pub kind: Box<str>,
+    /// What went wrong, in a few words.
+    pub title: String,
+    /// The HTTP status.
+    pub status: u16,
+    /// What went wrong this time.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+    /// `WM####`, or a module's own code.
+    pub code: String,
+    /// What to do about it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fix: String,
+}
+
+impl Problem {
+    /// Makes a problem.
+    pub fn new(status: u16, code: &str, title: &str, detail: impl Into<String>) -> Self {
+        Self { title: title.into(), status, code: code.into(), detail: detail.into(), ..Self::default() }
+    }
+
+    /// Says what to do about it.
+    pub fn fix(mut self, fix: impl Into<String>) -> Self {
+        self.fix = fix.into();
+        self
+    }
+
+    /// Nothing answers an operation.
+    pub fn not_answered(what: &str) -> Self {
+        Self::new(501, "WM3001", "Not answered here", format!("nothing answers {what}"))
+    }
+
+    /// A request doesn't match the contract.
+    pub fn mismatch(detail: impl Into<String>) -> Self {
+        Self::new(400, "WM3002", "The request doesn't match the contract", detail)
+    }
+
+    /// A request lacks a parameter it needs.
+    pub fn missing(name: &str) -> Self {
+        Self::mismatch(format!("{name} is missing"))
+    }
+
+    /// The other side couldn't be reached, or didn't answer in time.
+    pub fn unreachable(detail: impl fmt::Display) -> Self {
+        Self::new(503, "WM3005", "The other side didn't answer", detail.to_string())
+    }
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.title)?;
+        if !self.detail.is_empty() {
+            write!(f, ": {}", self.detail)?;
+        }
+        write!(f, " ({}, {})", self.code, self.status)
+    }
+}
+
+impl std::error::Error for Problem {}
+
+impl IntoResponse for Problem {
+    fn into_response(self) -> Response {
+        let status = StatusCode::from_u16(self.status).ok().filter(|s| s.as_u16() >= 400).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        let body = serde_json::to_vec(&self).unwrap_or_default();
+        let headers =
+            [(CONTENT_TYPE, HeaderValue::from_static("application/problem+json")), (CACHE_CONTROL, HeaderValue::from_static("no-store"))];
+        (status, headers, body).into_response()
+    }
+}
+
+/// One operation of an API.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Operation {
+    /// Its `operationId`.
+    pub id: &'static str,
+    /// `GET`, `POST`…
+    pub method: &'static str,
+    /// With its parameters in braces.
+    pub path: &'static str,
+    /// What the caller's token must carry, or an empty string.
+    pub capability: &'static str,
+    /// The API minor it came in.
+    pub since: &'static str,
+    /// The status of a good answer.
+    pub status: u16,
+}
+
+// ---- Making calls
+
+/// What a path segment may not hold as it is.
+const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
+
+type Later<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// Adds to a call what says who makes it.
+pub trait Authorize: Send + Sync + fmt::Debug {
+    /// The headers for one call.
+    fn headers(&self, op: &'static Operation) -> Later<Result<HeaderMap, Problem>>;
+}
+
+/// The same headers for every call.
+impl Authorize for HeaderMap {
+    fn headers(&self, _: &'static Operation) -> Later<Result<HeaderMap, Problem>> {
+        let h = self.clone();
+        Box::pin(async { Ok(h) })
+    }
+}
+
+/// `Authorization: Bearer …`.
+pub fn bearer(token: &str) -> Result<HeaderMap, Problem> {
+    let mut v = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| Problem::mismatch("the token isn't one"))?;
+    v.set_sensitive(true);
+    Ok(HeaderMap::from_iter([(AUTHORIZATION, v)]))
+}
+
+/// The HTTP client of one local socket. Clones share its connections.
+#[derive(Clone)]
+pub struct Http(Client<Connector, Body>);
+
+impl Http {
+    /// A client of the socket at an address. Nothing connects until the first call.
+    pub fn new(address: &str) -> Self {
+        let mut b = Client::builder(TokioExecutor::new());
+        b.pool_idle_timeout(Duration::from_secs(30)).pool_timer(hyper_util::rt::TokioTimer::new());
+        Self(b.build(Connector(address.into())))
+    }
+
+    /// Sends any request. Its URI needs a host, which is ignored.
+    pub async fn send(&self, r: Request<Body>) -> Result<Response, Problem> {
+        match self.0.request(r).await {
+            Ok(a) => Ok(a.map(Body::new)),
+            Err(e) => {
+                let why = std::error::Error::source(&e).map_or_else(|| e.to_string(), ToString::to_string);
+                Err(Problem::unreachable(why))
+            }
+        }
+    }
+}
+
+impl fmt::Debug for Http {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Http")
+    }
+}
+
+#[derive(Clone)]
+struct Connector(Arc<str>);
+
+impl tower::Service<Uri> for Connector {
+    type Response = TokioIo<socket::Stream>;
+    type Error = std::io::Error;
+    type Future = Later<Result<Self::Response, Self::Error>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: Uri) -> Self::Future {
+        let address = self.0.clone();
+        Box::pin(async move { socket::connect(&address).await.map(TokioIo::new) })
+    }
+}
+
+/// Makes the calls of a generated client.
+#[derive(Debug, Clone)]
+pub struct Caller {
+    http: Http,
+    auth: Arc<dyn Authorize>,
+    time: Duration,
+}
+
+impl Caller {
+    /// Calls the API at a socket.
+    pub fn new(http: Http, auth: impl Authorize + 'static) -> Self {
+        Self { http, auth: Arc::new(auth), time: CALL_TIME }
+    }
+
+    /// Gives each call this long, in place of [`CALL_TIME`].
+    pub fn within(mut self, time: Duration) -> Self {
+        self.time = time;
+        self
+    }
+
+    /// Starts one call.
+    pub fn call(&self, op: &'static Operation, path: &[&str]) -> Outgoing<'_> {
+        let mut values = path.iter();
+        let mut uri = String::from("http://witty");
+        for segment in op.path.split('/').skip(1) {
+            uri.push('/');
+            match segment.starts_with('{').then(|| values.next()).flatten() {
+                Some(v) => uri.extend(utf8_percent_encode(v, SEGMENT)),
+                None => uri.push_str(segment),
+            }
+        }
+        Outgoing { caller: self, op, uri, headers: Ok(HeaderMap::new()) }
+    }
+}
+
+/// A call being made.
+#[must_use]
+#[derive(Debug)]
+pub struct Outgoing<'a> {
+    caller: &'a Caller,
+    op: &'static Operation,
+    uri: String,
+    headers: Result<HeaderMap, Problem>,
+}
+
+impl Outgoing<'_> {
+    /// Adds to the query.
+    pub fn query(mut self, name: &str, value: &str) -> Self {
+        self.uri.push(if self.uri.contains('?') { '&' } else { '?' });
+        self.uri.extend(utf8_percent_encode(name, SEGMENT));
+        self.uri.push('=');
+        self.uri.extend(utf8_percent_encode(value, SEGMENT));
+        self
+    }
+
+    /// Adds a header.
+    pub fn header(mut self, name: &str, value: &str) -> Self {
+        if let Ok(h) = &mut self.headers {
+            match (HeaderName::from_str(name), HeaderValue::from_str(value)) {
+                (Ok(n), Ok(v)) => drop(h.insert(n, v)),
+                _ => self.headers = Err(Problem::mismatch(format!("{name} can't hold {value:?}"))),
+            }
+        }
+        self
+    }
+
+    /// Adds headers.
+    pub fn headers(mut self, more: HeaderMap) -> Self {
+        if let Ok(h) = &mut self.headers {
+            h.extend(more);
+        }
+        self
+    }
+
+    /// Sends it, and gives a good answer as it comes.
+    pub async fn stream<B: Serialize>(self, body: Option<&B>) -> Result<Response, Problem> {
+        let mut headers = self.headers?;
+        headers.extend(self.caller.auth.headers(self.op).await?);
+        let body = match body {
+            None => Body::empty(),
+            Some(b) => {
+                headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                serde_json::to_vec(b).map_err(|e| Problem::mismatch(e.to_string()))?.into()
+            }
+        };
+        let mut r = Request::new(body);
+        *r.method_mut() = Method::from_bytes(self.op.method.as_bytes()).map_err(|e| Problem::mismatch(e.to_string()))?;
+        *r.uri_mut() = self.uri.parse().map_err(|_| Problem::mismatch(format!("{} isn't an address", self.uri)))?;
+        *r.headers_mut() = headers;
+        let a = self.caller.http.send(r).await?;
+        if a.status().is_success() {
+            return Ok(a);
+        }
+        let status = a.status();
+        let is_problem = a.headers().get(CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"application/problem+json"));
+        let text = read(a.into_body(), 64 << 10).await.unwrap_or_default();
+        let given = is_problem.then(|| serde_json::from_slice::<Problem>(&text).ok()).flatten();
+        Err(given.map(|p| Problem { status: status.as_u16(), ..p }).unwrap_or_else(|| {
+            let said: String = String::from_utf8_lossy(&text).chars().take(200).collect();
+            Problem::new(status.as_u16(), "WM3000", "The other side failed without saying why", format!("{}: {status} {said}", self.op.id))
+        }))
+    }
+
+    async fn whole<B: Serialize>(self, body: Option<&B>) -> Result<Vec<u8>, Problem> {
+        let (op, time) = (self.op, self.caller.time);
+        let all = async { read(self.stream(body).await?.into_body(), MAX_BODY).await };
+        tokio::time::timeout(time, all).await.map_err(|_| Problem::unreachable(format!("{} took more than {time:?}", op.id)))?
+    }
+
+    /// Sends it, and reads the answer.
+    pub async fn json<B: Serialize, A: DeserializeOwned>(self, body: Option<&B>) -> Result<A, Problem> {
+        let op = self.op;
+        let b = self.whole(body).await?;
+        serde_json::from_slice(&b)
+            .map_err(|e| Problem::new(502, "WM3006", "The answer doesn't match the contract", format!("{}: {e}", op.id)))
+    }
+
+    /// Sends it, for an answer with nothing in it.
+    pub async fn empty<B: Serialize>(self, body: Option<&B>) -> Result<(), Problem> {
+        self.whole(body).await.map(drop)
+    }
+}
+
+async fn read(body: Body, most: usize) -> Result<Vec<u8>, Problem> {
+    match Limited::new(body, most).collect().await {
+        Ok(b) => Ok(b.to_bytes().to_vec()),
+        Err(e) if e.is::<http_body_util::LengthLimitError>() => {
+            Err(Problem::new(413, "WM3003", "The body is too large", format!("at most {} MB", most >> 20)))
+        }
+        Err(e) => Err(Problem::unreachable(e)),
+    }
+}
+
+// ---- Answering them
+
+/// A call being answered.
+#[derive(Debug)]
+pub struct Call {
+    op: &'static Operation,
+    parts: Parts,
+    body: Body,
+}
+
+impl Call {
+    /// A part of the path.
+    pub fn path<T: FromStr>(&self, i: usize, name: &str) -> Result<T, Problem> {
+        let raw = self.op.path.split('/').zip(self.parts.uri.path().split('/')).filter(|(t, _)| t.starts_with('{')).nth(i).map(|(_, v)| v);
+        value(
+            name,
+            &percent_decode_str(raw.unwrap_or_default()).decode_utf8().map_err(|_| Problem::mismatch(format!("{name} isn't UTF-8")))?,
+        )
+    }
+
+    /// A part of the query, if it is there.
+    pub fn query<T: FromStr>(&self, name: &str) -> Result<Option<T>, Problem> {
+        for pair in self.parts.uri.query().unwrap_or_default().split('&') {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            if k == name {
+                let v = v.replace('+', " ");
+                let v: Cow<'_, str> = percent_decode_str(&v).decode_utf8().map_err(|_| Problem::mismatch(format!("{name} isn't UTF-8")))?;
+                return value(name, &v).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
+    /// A header, if it is there.
+    pub fn header<T: FromStr>(&self, name: &str) -> Result<Option<T>, Problem> {
+        let Some(v) = self.parts.headers.get(name) else { return Ok(None) };
+        value(name, v.to_str().map_err(|_| Problem::mismatch(format!("{name} isn't text")))?).map(Some)
+    }
+
+    /// Every header.
+    pub fn headers(self) -> HeaderMap {
+        self.parts.headers
+    }
+
+    /// The body.
+    pub async fn body<T: DeserializeOwned>(self) -> Result<T, Problem> {
+        let b = read(self.body, MAX_BODY).await?;
+        serde_json::from_slice(&b).map_err(|e| Problem::mismatch(e.to_string()))
+    }
+}
+
+fn value<T: FromStr>(name: &str, v: &str) -> Result<T, Problem> {
+    v.parse().map_err(|_| Problem::mismatch(format!("{name} can't be {v:?}")))
+}
+
+/// Routes an operation: the guard first, then the answer.
+pub fn on<A, C, G, F, R>(op: &'static Operation, api: &Arc<A>, guard: &G, answer: F) -> MethodRouter
+where
+    A: Send + Sync + 'static,
+    C: Send + 'static,
+    G: Fn(&'static Operation, &Parts) -> Result<C, Problem> + Clone + Send + Sync + 'static,
+    F: Fn(Arc<A>, C, Call) -> R + Clone + Send + Sync + 'static,
+    R: Future<Output = Result<Response, Problem>> + Send + 'static,
+{
+    let (api, guard) = (api.clone(), guard.clone());
+    let method =
+        Method::from_bytes(op.method.as_bytes()).ok().and_then(|m| MethodFilter::try_from(m).ok()).expect("a method of the generator's");
+    let handler = move |r: Request<Body>| async move {
+        let (parts, body) = r.into_parts();
+        match guard(op, &parts) {
+            Ok(ctx) => answer(api, ctx, Call { op, parts, body }).await.unwrap_or_else(IntoResponse::into_response),
+            Err(p) => p.into_response(),
+        }
+    };
+    MethodRouter::new().on(method, handler)
+}
+
+/// A good answer with JSON.
+pub fn json<T: Serialize>(op: &'static Operation, v: &T) -> Result<Response, Problem> {
+    let b = serde_json::to_vec(v).map_err(|e| Problem::new(500, "WM3004", "Something went wrong", e.to_string()))?;
+    Ok((status(op), [(CONTENT_TYPE, HeaderValue::from_static("application/json"))], b).into_response())
+}
+
+/// A good answer with nothing in it.
+pub fn empty(op: &'static Operation) -> Result<Response, Problem> {
+    Ok(status(op).into_response())
+}
+
+fn status(op: &'static Operation) -> StatusCode {
+    StatusCode::from_u16(op.status).unwrap_or(StatusCode::OK)
+}
+
+/// The answer to what isn't in the API.
+pub async fn unknown(method: Method, uri: Uri) -> Problem {
+    Problem::new(404, "WM3007", "There is no such operation", format!("{method} {}", uri.path()))
+}

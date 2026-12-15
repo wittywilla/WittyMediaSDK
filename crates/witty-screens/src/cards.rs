@@ -204,7 +204,7 @@ impl Renderer<'_> {
         if let Some(now) = it.now.as_ref().filter(|_| shows("now")) {
             set("now", programme(now, lim.title));
             if now.end > now.start {
-                let f = (self.ctx.now.unix_timestamp() - now.start) as f64 / (now.end - now.start) as f64;
+                let f = (self.ctx.now.timestamp().as_second() - now.start) as f64 / (now.end - now.start) as f64;
                 if in_progress(f) {
                     set("progress", round3(f));
                 }

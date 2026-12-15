@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+use crate::{Contribution, FILE, Manifest, Opens, Run};
+use regex::Regex;
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
+use witty_diag::{Code, Diagnostic, pointer};
+use witty_gen::Doc;
+
+macro_rules! codes {
+    ($($id:ident $title:literal $explain:literal $fix:literal)*) => {
+        $(const $id: Code = Code { code: stringify!($id), title: $title, explain: $explain, fix: $fix };)*
+        /// What these checks can find.
+        pub const CODES: &[Code] = &[$($id),*];
+    };
+}
+
+codes! {
+    WM1001 "No manifest" "Every module has a witty.json at its root. It tells a host everything it needs to know before any of the module's code runs." "Run the command in the module's folder, or make a module with: witty new"
+    WM1002 "Unreadable JSON" "The file isn't valid JSON, so nothing in it could be checked." "Fix the syntax at the line shown. JSON has no comments and no trailing commas."
+    WM1003 "Doesn't match the schema" "The manifest has a field that isn't in its schema, or a value the schema doesn't allow. A host refuses such a module." "Compare the field with the schema: witty schema manifest. An editor that reads $schema shows the allowed values as you type."
+    WM1004 "Missing file" "The manifest names a file or folder that isn't in the module, or that leads out of it." "Add the file, or correct the path. Paths are relative to witty.json and use forward slashes."
+    WM1005 "Unknown process" "A job, scan hook, feature or migration names a process that isn't in processes." "Name one of the module's processes, or add it."
+    WM1006 "Unknown view" "An entry opens a view that isn't in views." "Name one of the module's views, or add it."
+    WM1007 "Unknown operation" "An entry calls an operation that isn't in the module's routes document, so picking it would always fail." "Use an operationId from the routes document, or add the operation."
+    WM1008 "Duplicate id" "Two entries of the same extension point have the same id. Hosts and apps tell entries apart by it." "Give each entry an id of its own."
+    WM1009 "Nothing runs it" "The manifest declares something only a process can answer, and the module has no process for it." "Add a process named main, or remove what needs one."
+    WM1010 "A job that never runs" "The job has no schedule, doesn't run at start and can't be started by hand." "Give it every, at, atStart or byHand."
+    WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
+    WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
+    WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
+    WM3010 "Bad API document" "A routes document or a feature's contract isn't an OpenAPI 3.1 document the tools can read, so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
+    WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
+    WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
+    WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
+}
+
+/// Checks one SDUI document: the module's folder, and the document's path in it.
+pub type UiCheck = fn(&Path, &str) -> Vec<Diagnostic>;
+
+/// What checking a module gave.
+#[derive(Debug)]
+pub struct Checked {
+    /// The manifest, unless it couldn't be read or doesn't match its schema.
+    pub manifest: Option<Manifest>,
+    /// The module's routes document, when it has one that can be read.
+    pub routes: Option<Doc>,
+    /// Everything wrong.
+    pub found: Vec<Diagnostic>,
+}
+
+/// Reads a manifest and checks it against its schema.
+pub fn parse(text: &str) -> Result<Manifest, Vec<Diagnostic>> {
+    let bad = |e: serde_json::Error| {
+        let mut d = Diagnostic::new(&WM1002, e.to_string()).at(FILE, "");
+        (d.line, d.col) = (e.line() as u32, e.column() as u32);
+        vec![d]
+    };
+    let doc: Value = serde_json::from_str(text).map_err(bad)?;
+    let wrong: Vec<_> = witty_schemas::check_manifest(&doc)
+        .into_iter()
+        .map(|m| {
+            let mut d = Diagnostic::new(&WM1003, m.message).at(FILE, &m.pointer).locate(text);
+            let hint = match m.keyword.as_str() {
+                _ if ["/delivery", "/minServer"].contains(&m.pointer.as_str()) => {
+                    "That is the manifest of module API 6. Module API 7 has one kind of module: witty schema manifest"
+                }
+                _ if m.pointer.ends_with("/capability") => "List the capabilities with: witty schema capabilities",
+                "additionalProperties" | "unevaluatedProperties" => "Remove it, or check its spelling and where it belongs.",
+                "required" => "Add it.",
+                _ => "",
+            };
+            if !hint.is_empty() {
+                d = d.fix(hint);
+            }
+            d
+        })
+        .collect();
+    if wrong.is_empty() { serde_json::from_value(doc).map_err(bad) } else { Err(wrong) }
+}
+
+/// Reads and checks the module in a folder.
+pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
+    let none = |found| Checked { manifest: None, routes: None, found };
+    let text = match std::fs::read_to_string(dir.join(FILE)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return none(vec![Diagnostic::new(&WM1001, format!("there is no {FILE} in {}", dir.display()))]);
+        }
+        Err(e) => return none(vec![Diagnostic::new(&WM1001, format!("{FILE}: {e}"))]),
+    };
+    let m = match parse(&text) {
+        Ok(m) => m,
+        Err(found) => return none(found),
+    };
+    let mut c = Checker { dir, text: &text, m: &m, found: vec![] };
+    c.permissions();
+    let routes = c.routes();
+    let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
+    c.views();
+    c.extends(&ops);
+    c.features();
+    c.events();
+    c.rest(ui);
+    let found = c.found;
+    Checked { manifest: Some(m), routes, found }
+}
+
+/// The files of a folder that match a pattern: `*` is any part of a name, and `**` any folders.
+/// Build output, dependencies and hidden folders are left out.
+pub fn files(dir: &Path, pattern: &str) -> Vec<String> {
+    let mut re = String::from("^");
+    let mut rest = pattern;
+    while !rest.is_empty() {
+        let (part, n) = match rest {
+            r if r.starts_with("**/") => ("(?:.*/)?".to_owned(), 3),
+            r if r.starts_with("**") => (".*".to_owned(), 2),
+            r if r.starts_with('*') => ("[^/]*".to_owned(), 1),
+            r => {
+                let n = r.chars().next().map_or(1, char::len_utf8);
+                (regex::escape(&r[..n]), n)
+            }
+        };
+        re += &part;
+        rest = &rest[n..];
+    }
+    let re = Regex::new(&(re + "$")).expect("made of escaped parts");
+    let mut out = Vec::new();
+    walk(dir, "", &mut |name| {
+        if re.is_match(name) {
+            out.push(name.to_owned());
+        }
+    });
+    out.sort();
+    out
+}
+
+fn walk(dir: &Path, under: &str, f: &mut impl FnMut(&str)) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = e.file_type() else { continue };
+        if name.starts_with('.') || (kind.is_dir() && ["target", "node_modules", "dist"].contains(&name.as_str())) {
+            continue;
+        }
+        let path = if under.is_empty() { name } else { format!("{under}/{name}") };
+        if kind.is_dir() {
+            walk(&e.path(), &path, f);
+        } else if kind.is_file() {
+            f(&path); // never a link: it could lead anywhere
+        }
+    }
+}
+
+struct Checker<'a> {
+    dir: &'a Path,
+    text: &'a str,
+    m: &'a Manifest,
+    found: Vec<Diagnostic>,
+}
+
+impl Checker<'_> {
+    fn bad(&mut self, code: &Code, at: &str, message: impl Into<String>) {
+        self.found.push(Diagnostic::new(code, message).at(FILE, at).locate(self.text));
+    }
+
+    fn bad_in(&mut self, code: &Code, file: &str, at: &str, message: impl Into<String>) {
+        let mut d = Diagnostic::new(code, message).at(file, at);
+        if !at.is_empty() {
+            d = d.locate(&std::fs::read_to_string(self.dir.join(file)).unwrap_or_default());
+        }
+        self.found.push(d);
+    }
+
+    fn permissions(&mut self) {
+        let mut seen = HashSet::new();
+        for (i, p) in self.m.permissions.iter().enumerate() {
+            if !seen.insert(&p.capability) {
+                self.bad(&WM2005, &pointer!["permissions", i, "capability"], format!("{} is asked for twice", p.capability));
+            }
+        }
+        for (name, p) in &self.m.processes {
+            for (i, c) in p.permissions.iter().flatten().enumerate().filter(|(_, c)| !seen.contains(c)) {
+                self.bad(
+                    &WM2004,
+                    &pointer!["processes", name, "permissions", i],
+                    format!("the process {name} asks for {c}, which the module doesn't"),
+                );
+            }
+        }
+    }
+
+    fn needs(&mut self, capability: &str, at: &str, what: &str) {
+        if self.m.permission(capability).is_none() {
+            self.bad(&WM2002, at, format!("{what} needs the capability {capability}"));
+        }
+    }
+
+    fn process(&mut self, name: &str, at: &str) {
+        if name.is_empty() {
+            if self.m.main().is_none() {
+                self.bad(&WM1009, at, "no process of the module answers this");
+            }
+        } else if !self.m.processes.contains_key(name) {
+            self.bad(&WM1005, at, format!("there is no process {name:?}"));
+        }
+    }
+
+    /// Finds a file or folder the manifest names, or reports that it isn't there.
+    fn path(&mut self, name: &str, at: &str, folder: bool) -> Option<PathBuf> {
+        let here = self.dir.join(name);
+        let real = here.canonicalize().ok().filter(|p| self.dir.canonicalize().is_ok_and(|d| p.starts_with(d)));
+        match real {
+            None => self.bad(&WM1004, at, format!("{name} isn't in the module")),
+            Some(p) if p.is_dir() != folder => {
+                self.bad(&WM1004, at, format!("{name} should be a {}", if folder { "folder" } else { "file" }))
+            }
+            Some(p) => return Some(p),
+        }
+        None
+    }
+
+    fn document(&mut self, name: &str, at: &str) -> Option<Doc> {
+        let p = self.path(name, at, false)?;
+        match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| Doc::load(&t)) {
+            Ok(d) => Some(d),
+            Err(e) => {
+                self.bad_in(&WM3010, name, "", e);
+                None
+            }
+        }
+    }
+
+    fn routes(&mut self) -> Option<Doc> {
+        if self.m.routes.is_empty() {
+            return None;
+        }
+        let file = &self.m.routes;
+        let d = self.document(file, "/routes")?;
+        self.process("", "/routes");
+        for op in &d.ops {
+            if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
+                self.bad_in(
+                    &WM3011,
+                    file,
+                    &pointer!["paths", op.path, op.method.to_lowercase()],
+                    format!("{} doesn't say who may call it", op.id),
+                );
+            }
+        }
+        Some(d)
+    }
+
+    fn views(&mut self) {
+        static OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r#"(?i)<(?:script|link|iframe|img|video|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*["']?((?:https?:)?//[^"'\s>]+)"#)
+                .expect("it is one")
+        });
+        for (name, v) in &self.m.views {
+            let at = pointer!["views", name, "root"];
+            let page = format!("{}/index.html", v.root.trim_end_matches('/'));
+            if self.path(&v.root, &at, true).is_none() {
+                continue;
+            }
+            let Some(p) = self.path(&page, &at, false) else { continue };
+            let text = std::fs::read_to_string(p).unwrap_or_default();
+            for m in OUTSIDE.captures_iter(&text) {
+                let mut d = Diagnostic::new(&WM7001, format!("the page loads {}", &m[1])).at(&page, "");
+                (d.line, d.col) = witty_diag::line_col(&text, m.get(1).expect("matched").start());
+                self.found.push(d);
+            }
+        }
+    }
+
+    fn view(&mut self, name: &str, at: &str) {
+        if !self.m.views.contains_key(name) {
+            self.bad(&WM1006, at, format!("there is no view {name:?}"));
+        }
+    }
+
+    fn run(&mut self, r: &Run, at: &str, ops: &HashSet<String>) {
+        if let Some(c) = r.call.as_ref().filter(|c| !ops.contains(*c)) {
+            self.bad(&WM1007, &format!("{at}/call"), format!("no route has the operationId {c:?}"));
+        }
+        if let Some(v) = &r.view {
+            self.view(v, &format!("{at}/view"));
+        }
+    }
+
+    fn extends(&mut self, ops: &HashSet<String>) {
+        let e = &self.m.extends;
+        let lists: [(&str, &[Contribution]); 4] =
+            [("menus", &e.menus), ("actions", &e.actions), ("playerControls", &e.player_controls), ("setup", &e.setup)];
+        for (point, list) in lists {
+            let mut seen = HashSet::new();
+            for (i, x) in list.iter().enumerate() {
+                if !seen.insert(&x.id) {
+                    self.bad(&WM1008, &pointer!["extends", point, i, "id"], format!("{:?} is already an entry", x.id));
+                }
+                self.run(&x.run, &pointer!["extends", point, i, "run"], ops);
+            }
+        }
+        let mut seen = HashSet::new();
+        for (i, j) in e.jobs.iter().enumerate() {
+            if !seen.insert(&j.id) {
+                self.bad(&WM1008, &pointer!["extends", "jobs", i, "id"], format!("{:?} is already a job", j.id));
+            }
+            self.process(&j.process, &pointer!["extends", "jobs", i, "process"]);
+            if j.every.is_empty() && j.at.is_empty() && !j.at_start && !j.by_hand {
+                self.bad(&WM1010, &pointer!["extends", "jobs", i], format!("the job {:?} never runs", j.id));
+            }
+        }
+        if let Some(s) = &e.scan {
+            self.process(&s.process, "/extends/scan/process");
+        }
+        let lists: [(&str, &[Opens]); 2] = [("players", &e.players), ("readers", &e.readers)];
+        for (point, list) in lists {
+            for (i, x) in list.iter().enumerate() {
+                self.view(&x.view, &pointer!["extends", point, i, "view"]);
+            }
+        }
+    }
+
+    fn features(&mut self) {
+        for (i, p) in self.m.provides.iter().enumerate() {
+            let at = pointer!["provides", i];
+            self.document(&p.contract, &format!("{at}/contract"));
+            self.process(&p.process, &at);
+            self.needs("features.provide", &at, "offering a shared feature");
+        }
+        for i in 0..self.m.uses.len() {
+            self.needs("features.use", &pointer!["uses", i], "using a shared feature");
+        }
+    }
+
+    fn events(&mut self) {
+        static HOST: LazyLock<HashSet<String>> =
+            LazyLock::new(|| Doc::load(witty_schemas::HOST_API).expect("the SDK's own").events.into_iter().map(|e| e.name).collect());
+        const DELETED: &str = "user.deleted";
+        for (i, s) in self.m.events.subscribe.iter().enumerate() {
+            let at = pointer!["events", "subscribe", i];
+            self.process(&s.process, &at);
+            let first = s.r#type.split('.').next().unwrap_or_default();
+            if HOST.iter().any(|h| h.split('.').next() == Some(first)) && !HOST.contains(&s.r#type) {
+                self.bad(&WM3012, &at, format!("the host doesn't send {}", s.r#type));
+            }
+        }
+        let personal = self.m.data.as_ref().is_some_and(|d| d.personal);
+        if personal && !self.m.events.subscribe.iter().any(|s| s.r#type == DELETED) {
+            self.bad(&WM3012, "/data/personal", format!("data about people needs a subscription to {DELETED}, to delete it"));
+        }
+        for (i, e) in self.m.events.emit.iter().enumerate() {
+            let at = pointer!["events", "emit", i];
+            self.needs("events.emit", &at, "sending events");
+            self.schema(&e.schema, &format!("{at}/schema"));
+        }
+    }
+
+    fn json(&mut self, name: &str) -> Option<Value> {
+        let text = std::fs::read_to_string(self.dir.join(name)).unwrap_or_default();
+        serde_json::from_str(&text)
+            .map_err(|e| {
+                let mut d = Diagnostic::new(&WM1002, e.to_string()).at(name, "");
+                (d.line, d.col) = (e.line() as u32, e.column() as u32);
+                self.found.push(d);
+            })
+            .ok()
+    }
+
+    fn schema(&mut self, name: &str, at: &str) {
+        if self.path(name, at, false).is_none() {
+            return;
+        }
+        if let Some(Err(e)) = self.json(name).map(|v| witty_schemas::compile(&v)) {
+            self.bad_in(&WM1002, name, "", format!("not a JSON Schema: {e}"));
+        }
+    }
+
+    fn rest(&mut self, ui: Option<UiCheck>) {
+        for (at, name) in [("/description", &self.m.description), ("/icon", &self.m.icon)] {
+            if !name.is_empty() {
+                self.path(name, at, false);
+            }
+        }
+        if !self.m.settings.is_empty() {
+            self.schema(&self.m.settings, "/settings");
+        }
+        if !self.m.locales.is_empty() && self.path(&self.m.locales, "/locales", true).is_some() {
+            for f in files(self.dir, &format!("{}/*.json", self.m.locales.trim_end_matches('/'))) {
+                self.json(&f);
+            }
+        }
+        for (i, pattern) in self.m.ui.documents.iter().enumerate() {
+            let all = files(self.dir, pattern);
+            if all.is_empty() {
+                self.bad(&WM1004, &pointer!["ui", "documents", i], format!("nothing matches {pattern}"));
+            }
+            for f in all {
+                match ui {
+                    Some(check) => self.found.extend(check(self.dir, &f)),
+                    None => drop(self.json(&f)),
+                }
+            }
+        }
+        if let Some(d) = &self.m.data {
+            if !d.migrations.is_empty() {
+                self.process(&d.migrations, "/data/migrations");
+            }
+            self.needs("data", "/data", "keeping data");
+        }
+        for name in self.m.build.keys() {
+            self.process(name, &pointer!["build", name]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const ROUTES: &str = r##"{"openapi":"3.1.0","info":{"title":"T","version":"1.0.0"},"paths":{"/hello":{"get":{"operationId":"hello","x-witty-auth":"user","responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Hi"}}}}}}}},"components":{"schemas":{"Hi":{"type":"object","properties":{"hi":{"type":"string"}}}}}}"##;
+
+    fn module(more: Value) -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        let mut m = json!({"id":"hello","name":"Hello","version":"1.0.0-alpha","publisher":"someone","license":"MIT",
+            "status":"stable","api":"7","server":">=0.10.0-alpha","processes":{"main":{"limits":{"memory":"32MB","cpu":0.5}}},"routes":"api.json"});
+        m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        std::fs::write(d.path().join(FILE), serde_json::to_string_pretty(&m).unwrap()).unwrap();
+        std::fs::write(d.path().join("api.json"), ROUTES).unwrap();
+        std::fs::create_dir_all(d.path().join("web")).unwrap();
+        std::fs::write(d.path().join("web/index.html"), "<script type=module src=./app.js></script>").unwrap();
+        d
+    }
+
+    fn codes(d: &Path) -> Vec<String> {
+        check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()
+    }
+
+    #[test]
+    fn the_table_is_sound() {
+        witty_diag::check_codes(CODES).unwrap();
+    }
+
+    #[test]
+    fn finds_what_is_wrong_and_where() {
+        let why = "Because it needs to.";
+        for (more, want) in [
+            (json!({}), vec![]),
+            (json!({"views":{"a":{"root":"web"}},"extends":{"menus":[{"id":"a","label":"A","menu":"add","run":{"view":"a"}}]}}), vec![]),
+            (
+                json!({"extends":{"menus":[{"id":"a","label":"A","menu":"add","run":{"call":"bye"}}]}}),
+                vec!["WM1007 /extends/menus/0/run/call"],
+            ),
+            (
+                json!({"extends":{"menus":[{"id":"a","label":"A","menu":"add","run":{"view":"b"}}]}}),
+                vec!["WM1006 /extends/menus/0/run/view"],
+            ),
+            (
+                json!({"extends":{"jobs":[{"id":"a","label":"A","process":"x"}]}}),
+                vec!["WM1005 /extends/jobs/0/process", "WM1010 /extends/jobs/0"],
+            ),
+            (json!({"processes":{}}), vec!["WM1009 /routes"]),
+            (json!({"processes":{"main":{}}}), vec!["WM1003 /processes/main"]),
+            (json!({"icon":"none.svg"}), vec!["WM1004 /icon"]),
+            (json!({"icon":"web"}), vec!["WM1004 /icon"]),
+            (json!({"data":{"format":1}}), vec!["WM2002 /data"]),
+            (json!({"data":{"personal":true},"permissions":[{"capability":"data","why":why}]}), vec!["WM3012 /data/personal"]),
+            (
+                json!({"processes":{"main":{"permissions":["notify"],"limits":{"memory":"32MB","cpu":0.5}}}}),
+                vec!["WM2004 /processes/main/permissions/0"],
+            ),
+            (
+                json!({"permissions":[{"capability":"notify","why":why},{"capability":"notify","why":why}]}),
+                vec!["WM2005 /permissions/1/capability"],
+            ),
+            (json!({"events":{"subscribe":["library.exploded"]}}), vec!["WM3012 /events/subscribe/0"]),
+            (json!({"events":{"subscribe":["othermodule.done"]}}), vec![]),
+            (json!({"ui":{"documents":["ui/*.json"]}}), vec!["WM1004 /ui/documents/0"]),
+        ] {
+            let d = module(more.clone());
+            assert_eq!(codes(d.path()), want, "{more}");
+        }
+    }
+
+    #[test]
+    fn reads_the_files_it_names() {
+        let d = module(json!({"views":{"a":{"root":"web"}}}));
+        std::fs::write(d.path().join("web/index.html"), "<p>\n<script src='https://cdn.example.com/x.js'></script>").unwrap();
+        std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user","#, "")).unwrap();
+        let found = check(d.path(), None).found;
+        assert_eq!((found[0].code.as_str(), found[0].pointer.as_str(), found[0].line > 0), ("WM3011", "/paths/~1hello/get", true));
+        assert_eq!((found[1].code.as_str(), found[1].line), ("WM7001", 2));
+
+        std::fs::write(d.path().join(FILE), "{").unwrap();
+        assert_eq!(check(d.path(), None).found[0].code, "WM1002");
+        std::fs::remove_file(d.path().join(FILE)).unwrap();
+        assert_eq!(check(d.path(), None).found[0].code, "WM1001");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_out_of_the_module_are_refused() {
+        let d = module(json!({"icon":"icon.svg"}));
+        std::os::unix::fs::symlink("/etc/hosts", d.path().join("icon.svg")).unwrap();
+        assert_eq!(codes(d.path()), ["WM1004 /icon"]);
+    }
+
+    #[test]
+    fn patterns() {
+        let d = tempfile::tempdir().unwrap();
+        for f in ["ui/a.json", "ui/b.txt", "ui/deep/c.json", "target/d.json", ".e/f.json"] {
+            std::fs::create_dir_all(d.path().join(f).parent().unwrap()).unwrap();
+            std::fs::write(d.path().join(f), "{}").unwrap();
+        }
+        assert_eq!(files(d.path(), "ui/*.json"), ["ui/a.json"]);
+        assert_eq!(files(d.path(), "**/*.json"), ["ui/a.json", "ui/deep/c.json"]);
+        assert_eq!(files(d.path(), "**"), ["ui/a.json", "ui/b.txt", "ui/deep/c.json"]);
+    }
+
+    #[test]
+    fn writes_what_it_reads() {
+        let text = r#"{"id":"a","statusNote":"x","processes":{"main":{"permissions":[]}},"events":{"subscribe":["user.deleted",{"type":"a.b","wake":true}]},"data":{"format":2}}"#;
+        let m: Manifest = serde_json::from_str(text).unwrap();
+        assert_eq!(serde_json::to_string(&m).unwrap(), text);
+        assert_eq!(crate::duration("90s").unwrap().as_secs(), 90);
+        assert_eq!((crate::duration("5 m"), crate::size("2MB"), crate::size("99999999999999999999GB")), (None, Some(2 << 20), None));
+    }
+}

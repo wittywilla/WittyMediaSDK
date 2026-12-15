@@ -1,5 +1,5 @@
 [package]
-name = "witty-sdui"
+name = "witty-screens"
 description = "WittyMediaServer's server-driven UI: the page model, catalogue, validator and page renderer"
 version.workspace = true
 edition.workspace = true
@@ -16,7 +16,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-time.workspace = true
+jiff.workspace = true
 
 [dev-dependencies]
 stats_alloc = "0.1"

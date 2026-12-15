@@ -11,10 +11,10 @@ use crate::{
     PersonalInfo, PersonalSection, Props, PropsExt, RegionPlacements, ScreenTime, Section, ThemeScope, VERSION, Viewport, aspect_height,
     evaluate, focus, limits, profile_for, truncate, valid_route, valid_url,
 };
+use jiff::Zoned;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
-use time::{OffsetDateTime, UtcOffset};
 
 /// Why a data source has no answer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -137,7 +137,7 @@ pub struct RenderContext<'a> {
     /// What the server knows is so.
     pub flags: BTreeMap<String, bool>,
     /// The server's clock, in its own time zone.
-    pub now: OffsetDateTime,
+    pub now: Zoned,
     /// What the page was opened with: library, libraryKind, libraryName, item, show, query.
     pub vars: BTreeMap<String, String>,
     /// The page's filters, sort and tab.
@@ -184,7 +184,7 @@ impl Default for RenderContext<'_> {
             cannot: Vec::new(),
             library_kinds: Vec::new(),
             flags: BTreeMap::new(),
-            now: OffsetDateTime::now_utc(),
+            now: Zoned::now(),
             vars: BTreeMap::new(),
             params: BTreeMap::new(),
             scopes: BTreeMap::new(),
@@ -329,7 +329,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
         },
     };
     doc.meta.etag = crate::etag(&doc);
-    doc.meta.generated_at = Some(ctx.now.to_offset(UtcOffset::UTC));
+    doc.meta.generated_at = Some(ctx.now.timestamp());
     Ok(doc)
 }
 
@@ -661,7 +661,7 @@ impl<'a> Renderer<'a> {
         Some(match name {
             "user" => self.ctx.user_name.clone(),
             "server" => self.ctx.server_name.clone(),
-            "greeting" => greeting(self.ctx.now).into(),
+            "greeting" => greeting(&self.ctx.now).into(),
             "library" => self.ctx.var("libraryName").into(),
             "title" | "query" => self.ctx.var(name).into(),
             "each" => each.map(|e| e.label.clone()).unwrap_or_default(),
@@ -1834,7 +1834,7 @@ fn see_all(spec: &SourceSpec, source: &Props, policy: &str, more: bool) -> Optio
     Some(out + rest)
 }
 
-fn greeting(t: OffsetDateTime) -> &'static str {
+fn greeting(t: &Zoned) -> &'static str {
     match t.hour() {
         5..12 => "Good morning",
         12..18 => "Good afternoon",

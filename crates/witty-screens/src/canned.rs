@@ -9,9 +9,9 @@ use crate::{
     Document, Each, Facet, Item, ModuleSet, ModuleUi, Normalised, Page, Personal, Props, PropsExt, RenderContext, RenderError, Resolver,
     SectionItems, SourceError, SourceRequest, SourceResult, Viewport, normalise, profile_for, render, render_section,
 };
+use jiff::{Timestamp, Zoned, fmt::temporal::DateTimeParser, tz::TimeZone};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 wire! {
     /// One conformance case: an input, the document a server makes of it, and the layout a
@@ -186,6 +186,13 @@ wire! {
     }
 }
 
+/// A time with its own offset, which says what hour it is for the server.
+fn clock(s: &str) -> Zoned {
+    static PARSER: DateTimeParser = DateTimeParser::new();
+    let pieces = PARSER.parse_pieces(s).ok().and_then(|p| p.to_numeric_offset());
+    s.parse::<Timestamp>().unwrap_or_default().to_zoned(pieces.map_or(TimeZone::UTC, TimeZone::fixed))
+}
+
 impl CannedSource {
     /// Whether this answers a request.
     pub fn answers(&self, req: &SourceRequest) -> bool {
@@ -258,7 +265,7 @@ impl Input {
             cannot: r.cannot,
             library_kinds: r.library_kinds,
             flags: r.flags,
-            now: OffsetDateTime::parse(&r.now, &Rfc3339).unwrap_or(OffsetDateTime::UNIX_EPOCH),
+            now: clock(&r.now),
             vars: r.vars,
             params: r.params,
             scopes: r.scopes,

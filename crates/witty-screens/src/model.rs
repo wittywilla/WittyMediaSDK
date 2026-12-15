@@ -5,9 +5,9 @@
 //! what an app is sent (documents, nodes, actions).
 
 use crate::{Layout, Props, PropsExt};
+use jiff::Timestamp;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use time::OffsetDateTime;
 
 wire! {
     /// One choice of a property, a filter or a control.
@@ -496,8 +496,7 @@ wire! {
     Meta {
         ;
         /// When it was rendered.
-        #[serde(with = "time::serde::rfc3339::option")]
-        generated_at: Option<OffsetDateTime>,
+        generated_at: Option<Timestamp>,
         /// Changes when the page does.
         etag: String,
         /// builtin, config or draft.
