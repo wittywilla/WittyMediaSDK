@@ -338,7 +338,8 @@ func (r *renderer) personalise(top []instance) ([]instance, *PersonalInfo) {
 		return top, nil
 	}
 	info := &PersonalInfo{Editable: ctx.CanPersonalise, URL: ctx.BasePath + "/pages/" + r.page.ID + "/personal"}
-	if ctx.CanPersonalise {
+	// Live TV is WittyTV's own screen, the guide from edge to edge: nothing on it is the profile's to move or hide.
+	if ctx.CanPersonalise && r.page.Kind != "livetv" {
 		if r.page.Personal == nil {
 			info.Allow = append([]string(nil), PersonalKinds...)
 		} else {
@@ -1466,6 +1467,10 @@ func (r *renderer) seasons(n *Node, in instance) bool {
 	}
 	n.Props["seasons"] = seasons
 	n.Props["style"] = propStr(p, "style", "cards")
+	// Sent only when off: an app draws the stills in a playlist unless told not to.
+	if !propBool(p, "playlistPictures", true) {
+		n.Props["playlistPictures"] = false
+	}
 	n.Props["title"] = "Episodes"
 	m := r.l.Cards["episode"]
 	n.Props["card"] = map[string]any{"width": m.Width["m"], "height": aspectHeight(m.Width["m"], m.Aspect), "aspect": m.Aspect, "shape": m.Shape}

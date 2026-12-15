@@ -88,8 +88,8 @@ func Errors(issues []Issue) error {
 }
 
 // Check checks a module's SDUI exactly as the server does before it uses a module: it is
-// the server's own validator (internal/core, a copy of WittyMediaServer's pkg/sdui that
-// kit/sync-sdui-core.sh keeps current), so a module that passes here is not refused at
+// the one SDUI library (sdui/core), which from SDUI 9 the server imports instead of keeping
+// its own, so a module that passes here is not refused at
 // install for its SDUI. module is the module's ID ("" to take the file's). What the server
 // adds from outside the file, such as that only a helper may declare sources, is checked by
 // `wittymodule check`, which has the manifest.

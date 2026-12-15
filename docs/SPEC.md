@@ -435,8 +435,8 @@ components. A version without one is refused, and one whose
 file fails the server's checks is refused, unless an administrator agrees to run it without its SDUI
 ([section 22](#22-overrides), kind `incomplete`). The full format is WittyMediaServer's
 **`docs/SDUI-MODULES.md`**; the code is `pkg/sdui/module.go` there, and WittyModule's `sdui` package
-carries a copy of the server's validator (`sdui/core`, kept current with
-`kit/sync-sdui-core.sh`), so `sdui.Check` checks exactly as a server does.
+holds the one SDUI library (`sdui/core`), which the server imports from SDUI 9, so `sdui.Check` checks
+exactly as a server does.
 
 **Where it is.** Beside `module.json`: at the root of the repository and of every archive.
 `wittymodule pack` puts it in each one, and it is covered by the checksum list like every file.
