@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Reads `witty.json`, the one manifest of a module, and checks a whole module against it: the
+//! schema first, then everything the manifest names (files, operations, processes, views and
+//! capabilities).
+
+mod check;
+mod types;
+
+pub use check::{CODES, Checked, UiCheck, check, files, parse};
+pub use types::*;
+
+/// The manifest's name, at the root of a module and of its package.
+pub const FILE: &str = "witty.json";

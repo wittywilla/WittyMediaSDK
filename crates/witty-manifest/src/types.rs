@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+#![allow(missing_docs, reason = "schemas/7/manifest.json says what each field means, and is what editors show")]
+
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, time::Duration};
+
+macro_rules! object {
+    ($($(#[$m:meta])* $name:ident { $($(#[$fm:meta])* $f:ident: $t:ty,)* })*) => { $(
+        $(#[$m])*
+        #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+        #[serde(rename_all = "camelCase", default)]
+        pub struct $name { $($(#[$fm])* #[serde(skip_serializing_if = "is_default")] pub $f: $t,)* }
+    )* };
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+object! {
+    /// `witty.json`.
+    Manifest {
+        #[serde(rename = "$schema")]
+        schema: String,
+        id: String,
+        name: String,
+        version: String,
+        publisher: String,
+        license: String,
+        repo: String,
+        homepage: String,
+        status: String,
+        status_note: String,
+        api: String,
+        server: String,
+        summary: String,
+        description: String,
+        icon: String,
+        categories: Vec<String>,
+        requires: BTreeMap<String, String>,
+        permissions: Vec<Permission>,
+        processes: BTreeMap<String, Process>,
+        routes: String,
+        ui: Ui,
+        views: BTreeMap<String, View>,
+        extends: Extends,
+        declares: Declares,
+        provides: Vec<Provide>,
+        uses: Vec<Use>,
+        events: Events,
+        data: Option<Data>,
+        settings: String,
+        locales: String,
+        build: BTreeMap<String, Build>,
+    }
+    /// A capability asked for, and why.
+    Permission {
+        capability: String,
+        why: String,
+        optional: bool,
+        hosts: Vec<String>,
+        any: bool,
+        programs: Vec<String>,
+        devices: Vec<String>,
+        features: Vec<String>,
+    }
+    /// One program the module runs.
+    Process {
+        run: String,
+        entry: String,
+        idle_stop: String,
+        start_timeout: String,
+        /// `None` is all of the module's, and an empty list is none.
+        permissions: Option<Vec<String>>,
+        limits: Limits,
+    }
+    /// What a process may use.
+    Limits { memory: String, cpu: Option<f64>, processes: Option<u32>, files: Option<u32>, disk: String, }
+    /// The module's SDUI documents.
+    Ui { documents: Vec<String>, }
+    /// A custom view.
+    View { root: String, title: String, features: Vec<String>, }
+    /// What an entry does when picked: one of the three.
+    Run { call: Option<String>, page: Option<String>, view: Option<String>, }
+    /// An entry in one of the host's menus, on an item or library, or in the player.
+    Contribution {
+        id: String,
+        label: String,
+        icon: String,
+        admin: bool,
+        run: Run,
+        menu: String,
+        on: String,
+        place: String,
+        media_kinds: Vec<String>,
+        library_kinds: Vec<String>,
+        confirm: String,
+    }
+    /// Work the host schedules.
+    Job { id: String, label: String, process: String, every: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
+    /// The library kinds the module scans.
+    Scan { library_kinds: Vec<String>, process: String, describe: bool, }
+    /// A player or reader: a view for media kinds or file formats.
+    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, }
+    /// What the module adds to the host's extension points.
+    Extends {
+        menus: Vec<Contribution>,
+        actions: Vec<Contribution>,
+        player_controls: Vec<Contribution>,
+        jobs: Vec<Job>,
+        scan: Option<Scan>,
+        players: Vec<Opens>,
+        readers: Vec<Opens>,
+        setup: Vec<Contribution>,
+    }
+    /// Something with an id and a label.
+    Named { id: String, label: String, icon: String, }
+    /// Facts a host reads without running anything.
+    Declares {
+        library_kinds: Vec<Named>,
+        media_kinds: Vec<Named>,
+        parental: Vec<Named>,
+        log_topics: Vec<String>,
+        notify_kinds: Vec<Named>,
+        flags: Vec<String>,
+    }
+    /// A shared feature offered to other modules.
+    Provide { name: String, version: String, contract: String, process: String, label: String, }
+    /// A shared feature used.
+    Use { name: String, range: String, optional: bool, }
+    /// Events wanted and sent.
+    Events { subscribe: Vec<Subscription>, emit: Vec<Emit>, }
+    /// An event sent, with the schema of its data.
+    Emit { r#type: String, schema: String, }
+    /// What the module keeps.
+    Data { format: Option<u32>, migrations: String, backup: String, export: bool, uninstall: String, personal: bool, }
+    /// How one process is made.
+    Build { kind: String, main: String, command: Vec<String>, }
+}
+
+/// An event wanted. In `witty.json` it may be just the type.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Either", into = "Either")]
+pub struct Subscription {
+    pub r#type: String,
+    pub wake: bool,
+    pub process: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Either {
+    Short(String),
+    Long {
+        r#type: String,
+        #[serde(default, skip_serializing_if = "is_default")]
+        wake: bool,
+        #[serde(default, skip_serializing_if = "is_default")]
+        process: String,
+    },
+}
+
+impl From<Either> for Subscription {
+    fn from(e: Either) -> Self {
+        match e {
+            Either::Short(r#type) => Self { r#type, ..Self::default() },
+            Either::Long { r#type, wake, process } => Self { r#type, wake, process },
+        }
+    }
+}
+
+impl From<Subscription> for Either {
+    fn from(s: Subscription) -> Self {
+        if s.wake || !s.process.is_empty() {
+            Self::Long { r#type: s.r#type, wake: s.wake, process: s.process }
+        } else {
+            Self::Short(s.r#type)
+        }
+    }
+}
+
+impl Manifest {
+    /// The process that answers what names none: `main`, or the only one.
+    pub fn main(&self) -> Option<&str> {
+        match self.processes.get_key_value("main") {
+            Some((k, _)) => Some(k),
+            None if self.processes.len() == 1 => self.processes.keys().next().map(String::as_str),
+            None => None,
+        }
+    }
+
+    /// Finds a permission by its capability.
+    pub fn permission(&self, capability: &str) -> Option<&Permission> {
+        self.permissions.iter().find(|p| p.capability == capability)
+    }
+
+    /// What a process may be given: its own list, or the module's.
+    pub fn capabilities(&self, process: &str) -> Vec<String> {
+        match self.processes.get(process).and_then(|p| p.permissions.clone()) {
+            Some(own) => own,
+            None => self.permissions.iter().map(|p| p.capability.clone()).collect(),
+        }
+    }
+}
+
+impl Process {
+    /// The program's name in the package, under `bin/<os>-<arch>/`.
+    pub fn program<'a>(&'a self, name: &'a str) -> &'a str {
+        if self.entry.is_empty() { name } else { &self.entry }
+    }
+}
+
+/// Reads one of the manifest's durations, such as `30s`.
+pub fn duration(s: &str) -> Option<Duration> {
+    let split = s.find(|c: char| !c.is_ascii_digit())?;
+    let n: u64 = s[..split].parse().ok()?;
+    match &s[split..] {
+        "ms" => Some(Duration::from_millis(n)),
+        "s" => Some(Duration::from_secs(n)),
+        "m" => n.checked_mul(60).map(Duration::from_secs),
+        "h" => n.checked_mul(3600).map(Duration::from_secs),
+        _ => None,
+    }
+}
+
+/// Reads one of the manifest's sizes, such as `128MB`, in bytes.
+pub fn size(s: &str) -> Option<u64> {
+    let split = s.find(|c: char| !c.is_ascii_digit())?;
+    let unit = match &s[split..] {
+        "B" => 1,
+        "KB" => 1 << 10,
+        "MB" => 1 << 20,
+        "GB" => 1 << 30,
+        _ => return None,
+    };
+    s[..split].parse::<u64>().ok()?.checked_mul(unit)
+}

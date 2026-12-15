@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The host's side of the module system: the [`token`]s modules carry, and the supervisor that
+//! runs their [`process`]es. The dev host is built on it, and WittyMediaServer is meant to be, so
+//! both start, limit and check a module in the same way.
+
+pub mod process;
+pub mod token;
+
+use witty_diag::Code;
+
+/// What a host can report.
+pub const CODES: &[Code] = &[
+    Code {
+        code: "WM2001",
+        title: "Not signed in to the host",
+        explain: "A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.",
+        fix: "Use the SDK's host client, which carries and renews the token.",
+    },
+    Code {
+        code: "WM2003",
+        title: "Capability not granted",
+        explain: "The call needs a capability this process doesn't have: the manifest doesn't ask for it, the process leaves it out, or an administrator refused it.",
+        fix: "Ask for it in witty.json, or check GET /v1/grants and do without.",
+    },
+    Code {
+        code: "WM5001",
+        title: "The process didn't start",
+        explain: "The program ended, or didn't answer that it was ready, before its time was up.",
+        fix: "Read the module's log, where what it printed is kept. Raise startTimeout if it needs longer.",
+    },
+    Code {
+        code: "WM5002",
+        title: "The process stopped by itself",
+        explain: "The program ended while the host wanted it running. The host starts it again after a pause that grows each time.",
+        fix: "Read the module's log for what it printed last.",
+    },
+    Code {
+        code: "WM5003",
+        title: "Turned off after crashing",
+        explain: "The process crashed five times in ten minutes, so the host stopped starting it.",
+        fix: "Fix the crash, then turn the module on again.",
+    },
+    Code {
+        code: "WM5004",
+        title: "The module is off",
+        explain: "Someone turned the module off, or it is being stopped, so nothing in it runs.",
+        fix: "Turn the module on.",
+    },
+];
+
+/// A new secret, which nobody can guess.
+pub fn secret() -> String {
+    use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
+    let mut b = [0; 32];
+    getrandom::fill(&mut b).expect("the system gives random numbers");
+    BASE64_URL_SAFE_NO_PAD.encode(b)
+}
+
+#[cfg(test)]
+#[test]
+fn the_table_is_sound() {
+    witty_diag::check_codes(CODES).unwrap();
+}

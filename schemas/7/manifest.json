@@ -128,7 +128,7 @@
       }
     },
     "processes": {
-      "description": "The programs the module runs, each its own OS process speaking the Module API on a Unix socket. Empty for a UI-only module.",
+      "description": "The programs the module runs, each its own OS process speaking the Module API on a local socket. Empty for a UI-only module.",
       "type": "object",
       "maxProperties": 8,
       "propertyNames": {

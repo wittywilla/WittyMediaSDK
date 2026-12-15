@@ -1,0 +1,35 @@
+[package]
+name = "witty-hostkit"
+description = "The host side of WittyMediaServer modules: tokens, and the supervisor that runs their processes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+witty.workspace = true
+witty-api.workspace = true
+witty-diag.workspace = true
+witty-manifest.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+win32job = "2"
+
+[dev-dependencies]
+tempfile.workspace = true
