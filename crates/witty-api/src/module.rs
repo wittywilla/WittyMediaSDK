@@ -742,7 +742,7 @@ where
             rt::empty(&LIFECYCLE_UNINSTALL)
         }))
         .route(LIFECYCLE_EXPORT.path, rt::on(&LIFECYCLE_EXPORT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            Ok(api.lifecycle_export(ctx, rt_call.headers()).await?)
+            api.lifecycle_export(ctx, rt_call.headers()).await
         }))
         .route(RUN_JOB.path, rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;

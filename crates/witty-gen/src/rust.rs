@@ -297,7 +297,7 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
             put!(read, "            let body = rt_call.body().await?;");
             given.push("body".into());
         }
-        let run = format!("api.{}({}).await?", ident(&op.id), given.join(", "));
+        let run = format!("api.{}({}).await", ident(&op.id), given.join(", "));
         let uses_call = !read.is_empty() || op.stream;
         put!(
             out,
@@ -308,11 +308,11 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
         );
         out.push_str(&read);
         if op.stream {
-            put!(out, "            Ok({run})\n        }}))");
+            put!(out, "            {run}\n        }}))");
         } else if op.answer.is_some() {
-            put!(out, "            rt::json(&{}, &{run})\n        }}))", konst(op));
+            put!(out, "            rt::json(&{}, &{run}?)\n        }}))", konst(op));
         } else {
-            put!(out, "            {run};\n            rt::empty(&{})\n        }}))", konst(op));
+            put!(out, "            {run}?;\n            rt::empty(&{})\n        }}))", konst(op));
         }
     }
     put!(out, "        .fallback(rt::unknown)\n}}");

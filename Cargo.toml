@@ -21,6 +21,7 @@ witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
 witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
 witty-gen = { path = "crates/witty-gen", version = "0.10.0-alpha" }
 witty-api = { path = "crates/witty-api", version = "0.10.0-alpha" }
+witty = { path = "crates/witty", version = "0.10.0-alpha" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -36,3 +37,8 @@ percent-encoding = "2"
 jiff = { version = "0.2", features = ["serde"] }
 tower = { version = "0.5", features = ["util"] }
 tempfile = "3"
+base64 = "0.22"
+subtle = "2"
+tower-http = { version = "0.6", features = ["catch-panic"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }

@@ -44,8 +44,8 @@ pub const CALL_TIME: Duration = Duration::from_secs(30);
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Problem {
     /// A URI naming the kind of problem, if it has one.
-    #[serde(rename = "type", default, skip_serializing_if = "String::is_empty")]
-    pub kind: String,
+    #[serde(rename = "type", default, skip_serializing_if = "str::is_empty")]
+    pub kind: Box<str>,
     /// What went wrong, in a few words.
     pub title: String,
     /// The HTTP status.

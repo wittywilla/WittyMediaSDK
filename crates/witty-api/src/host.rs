@@ -1196,11 +1196,11 @@ where
         .route(READ_ITEM_FILE.path, rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
             let index = rt_call.path(1, "index")?;
-            Ok(api.read_item_file(ctx, rt_call.headers(), id, index).await?)
+            api.read_item_file(ctx, rt_call.headers(), id, index).await
         }))
         .route(GET_IMAGE.path, rt::on(&GET_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let path = rt_call.path(0, "path")?;
-            Ok(api.get_image(ctx, rt_call.headers(), path).await?)
+            api.get_image(ctx, rt_call.headers(), path).await
         }))
         .route(TRANSCODE.path, rt::on(&TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let body = rt_call.body().await?;

@@ -55,7 +55,7 @@ mod unix {
         pub fn bind(address: &str) -> io::Result<Self> {
             super::check(address)?;
             match std::fs::remove_file(address) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
                 _ => UnixListener::bind(address).map(Self),
             }
         }
