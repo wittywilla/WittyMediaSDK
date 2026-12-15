@@ -6,7 +6,6 @@ package sdui
 import (
 	"reflect"
 	"testing"
-
 )
 
 func TestEveryComponentHasTokens(t *testing.T) {
