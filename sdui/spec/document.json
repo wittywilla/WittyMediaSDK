@@ -1,0 +1,5094 @@
+{
+  "$defs": {
+    "Action": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "navigate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/action.navigate"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "play"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/action.play"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "native"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/action.native"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "external"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/action.external"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "back"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/action.back"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "command"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/action.command"
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "navigate",
+            "play",
+            "native",
+            "external",
+            "back",
+            "command"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "Budget": {
+      "additionalProperties": false,
+      "properties": {
+        "eagerSections": {
+          "type": "integer"
+        },
+        "gridItems": {
+          "type": "integer"
+        },
+        "heroItems": {
+          "type": "integer"
+        },
+        "listItems": {
+          "type": "integer"
+        },
+        "maxSections": {
+          "type": "integer"
+        },
+        "pageSize": {
+          "type": "integer"
+        },
+        "repeats": {
+          "type": "integer"
+        },
+        "shelfItems": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "eagerSections",
+        "gridItems",
+        "heroItems",
+        "listItems",
+        "maxSections",
+        "pageSize",
+        "repeats",
+        "shelfItems"
+      ],
+      "type": "object"
+    },
+    "CardMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "aspect": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "shape": {
+          "type": "string"
+        },
+        "width": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "shape",
+        "width"
+      ],
+      "type": "object"
+    },
+    "DockEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "as": {
+          "type": "string"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "icon",
+        "id",
+        "label",
+        "route"
+      ],
+      "type": "object"
+    },
+    "DockMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "type": "integer"
+        },
+        "hintSize": {
+          "type": "integer"
+        },
+        "placement": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "height",
+        "hintSize",
+        "placement"
+      ],
+      "type": "object"
+    },
+    "Document": {
+      "additionalProperties": false,
+      "properties": {
+        "catalog": {
+          "type": "integer"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout"
+        },
+        "meta": {
+          "$ref": "#/$defs/Meta"
+        },
+        "page": {
+          "$ref": "#/$defs/PageInfo"
+        },
+        "personal": {
+          "$ref": "#/$defs/PersonalInfo"
+        },
+        "regions": {
+          "$ref": "#/$defs/PageRegions"
+        },
+        "root": {
+          "$ref": "#/$defs/Node"
+        },
+        "screenTime": {
+          "$ref": "#/$defs/ScreenTime"
+        },
+        "theme": {
+          "$ref": "#/$defs/ThemeScope"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "catalog",
+        "page",
+        "root",
+        "version"
+      ],
+      "type": "object"
+    },
+    "EnumOption": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "ExperienceChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "chosen": {
+          "type": "string"
+        },
+        "current": {
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/EnumOption"
+          },
+          "type": "array"
+        },
+        "required": {
+          "$ref": "#/$defs/RequiredPart"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "current",
+        "options",
+        "url"
+      ],
+      "type": "object"
+    },
+    "Focus": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        },
+        "order": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "order"
+      ],
+      "type": "object"
+    },
+    "ImageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "aspect": {
+          "type": "string"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "aspect",
+        "height",
+        "url",
+        "width"
+      ],
+      "type": "object"
+    },
+    "Insets": {
+      "additionalProperties": false,
+      "properties": {
+        "bottom": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        },
+        "right": {
+          "type": "integer"
+        },
+        "top": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bottom",
+        "left",
+        "right",
+        "top"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "additionalProperties": false,
+      "properties": {
+        "breakpoint": {
+          "type": "string"
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "canvas": {
+          "$ref": "#/$defs/Viewport"
+        },
+        "cards": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CardMetrics"
+          },
+          "type": "object"
+        },
+        "class": {
+          "type": "string"
+        },
+        "density": {
+          "type": "string"
+        },
+        "dock": {
+          "$ref": "#/$defs/DockMetrics"
+        },
+        "externalLinks": {
+          "type": "boolean"
+        },
+        "focusEngine": {
+          "type": "boolean"
+        },
+        "formFactor": {
+          "type": "string"
+        },
+        "hero": {
+          "$ref": "#/$defs/Viewport"
+        },
+        "imageWidths": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "peek": {
+          "type": "number"
+        },
+        "reducedMotion": {
+          "type": "boolean"
+        },
+        "safeArea": {
+          "$ref": "#/$defs/Insets"
+        },
+        "scale": {
+          "type": "integer"
+        },
+        "shell": {
+          "$ref": "#/$defs/Shell"
+        },
+        "spacing": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "text": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "textLimits": {
+          "$ref": "#/$defs/TextLimits"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "breakpoint",
+        "budget",
+        "cards",
+        "density",
+        "dock",
+        "externalLinks",
+        "focusEngine",
+        "formFactor",
+        "hero",
+        "imageWidths",
+        "peek",
+        "safeArea",
+        "scale",
+        "spacing",
+        "text",
+        "textLimits"
+      ],
+      "type": "object"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "properties": {
+        "configRevision": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "generatedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "refreshSec": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "ttlSeconds": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "NavDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "etag": {
+          "type": "string"
+        },
+        "experiences": {
+          "$ref": "#/$defs/ExperienceChoice"
+        },
+        "formFactor": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/NavEntry"
+          },
+          "type": "array"
+        },
+        "personal": {
+          "$ref": "#/$defs/PersonalInfo"
+        },
+        "shell": {
+          "$ref": "#/$defs/Shell"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "formFactor",
+        "items",
+        "version"
+      ],
+      "type": "object"
+    },
+    "NavDrawer": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "views": {
+          "items": {
+            "$ref": "#/$defs/NavView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "icon",
+        "title",
+        "views"
+      ],
+      "type": "object"
+    },
+    "NavEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "drawer": {
+          "$ref": "#/$defs/NavDrawer"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "placement": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string"
+        },
+        "screen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "icon",
+        "id",
+        "kind",
+        "label",
+        "placement",
+        "route"
+      ],
+      "type": "object"
+    },
+    "NavView": {
+      "additionalProperties": false,
+      "properties": {
+        "icon": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "route": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "icon",
+        "id",
+        "label",
+        "route"
+      ],
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Page"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Page"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Hero"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Hero"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Shelf"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Shelf"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Grid"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Grid"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Card"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Card"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Tabs"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Tabs"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Tab"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Tab"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Carousel"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Carousel"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "CrossBar"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.CrossBar"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "WidgetGrid"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.WidgetGrid"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Widget"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Widget"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "NumberedRow"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.NumberedRow"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "FilterBar"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.FilterBar"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Dock"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Dock"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "KeyLegend"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.KeyLegend"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "DetailHeader"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.DetailHeader"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SeasonList"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.SeasonList"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "TrackList"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.TrackList"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Credits"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Credits"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Track"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Track"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Banner"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Banner"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Text"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Text"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Notice"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Notice"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Divider"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Divider"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Spacer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Spacer"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Stack"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Stack"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Split"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Split"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Button"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Button"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Image"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Image"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SearchBox"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.SearchBox"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "List"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.List"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ListItem"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.ListItem"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Form"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.Form"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "QR"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.QR"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "NativeView"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/node.NativeView"
+          }
+        }
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "type": "array"
+        },
+        "focus": {
+          "$ref": "#/$defs/Focus"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "props": {
+          "type": "object"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "",
+            "deferred",
+            "empty",
+            "error"
+          ],
+          "type": "string"
+        },
+        "tokens": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "type": {
+          "enum": [
+            "Page",
+            "Hero",
+            "Shelf",
+            "Grid",
+            "Card",
+            "Tabs",
+            "Tab",
+            "Carousel",
+            "CrossBar",
+            "WidgetGrid",
+            "Widget",
+            "NumberedRow",
+            "FilterBar",
+            "Dock",
+            "KeyLegend",
+            "DetailHeader",
+            "SeasonList",
+            "TrackList",
+            "Credits",
+            "Track",
+            "Banner",
+            "Text",
+            "Notice",
+            "Divider",
+            "Spacer",
+            "Stack",
+            "Split",
+            "Button",
+            "Image",
+            "SearchBox",
+            "List",
+            "ListItem",
+            "Form",
+            "QR",
+            "NativeView"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "type": "object"
+    },
+    "PageInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "icon": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "route": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tv": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title"
+      ],
+      "type": "object"
+    },
+    "PageRegions": {
+      "additionalProperties": false,
+      "properties": {
+        "statusBar": {
+          "items": {
+            "$ref": "#/$defs/StatusItem"
+          },
+          "type": "array"
+        },
+        "systemDock": {
+          "items": {
+            "$ref": "#/$defs/DockEntry"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "PersonalInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "density": {
+          "type": "string"
+        },
+        "editable": {
+          "type": "boolean"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/PersonalSection"
+          },
+          "type": "array"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "editable"
+      ],
+      "type": "object"
+    },
+    "PersonalSection": {
+      "additionalProperties": false,
+      "properties": {
+        "empty": {
+          "type": "boolean"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "Placement": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "RequiredPart": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "value"
+      ],
+      "type": "object"
+    },
+    "ScreenTime": {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "nextAt": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "SectionItems": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "type": "array"
+        },
+        "next": {
+          "type": "string"
+        },
+        "props": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "replace": {
+          "type": "boolean"
+        },
+        "section": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "section",
+        "version"
+      ],
+      "type": "object"
+    },
+    "Shell": {
+      "additionalProperties": false,
+      "properties": {
+        "drawer": {
+          "type": "integer"
+        },
+        "experience": {
+          "type": "string"
+        },
+        "nav": {
+          "type": "string"
+        },
+        "open": {
+          "type": "integer"
+        },
+        "overlay": {
+          "type": "boolean"
+        },
+        "placements": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Placement"
+          },
+          "type": "object"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "experience",
+        "nav",
+        "size"
+      ],
+      "type": "object"
+    },
+    "StatusItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "TextLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "overview": {
+          "type": "integer"
+        },
+        "subtitle": {
+          "type": "integer"
+        },
+        "synopsis": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "overview",
+        "subtitle",
+        "synopsis",
+        "title"
+      ],
+      "type": "object"
+    },
+    "ThemeScope": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "type": "string"
+        },
+        "tokens": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "scope"
+      ],
+      "type": "object"
+    },
+    "TopShelf": {
+      "additionalProperties": false,
+      "properties": {
+        "expiresInSec": {
+          "type": "integer"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/TopShelfSection"
+          },
+          "type": "array"
+        },
+        "style": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expiresInSec",
+        "sections",
+        "style",
+        "version"
+      ],
+      "type": "object"
+    },
+    "TopShelfItem": {
+      "additionalProperties": false,
+      "properties": {
+        "displayRoute": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/ImageRef"
+        },
+        "playRoute": {
+          "type": "string"
+        },
+        "progress": {
+          "type": "number"
+        },
+        "shape": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "displayRoute",
+        "id",
+        "shape",
+        "title"
+      ],
+      "type": "object"
+    },
+    "TopShelfSection": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/TopShelfItem"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "title"
+      ],
+      "type": "object"
+    },
+    "Viewport": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "height",
+        "width"
+      ],
+      "type": "object"
+    },
+    "action.back": {
+      "additionalProperties": false,
+      "description": "Back: Goes back, as the platform's own back does.",
+      "properties": {
+        "type": {
+          "const": "back"
+        }
+      },
+      "type": "object"
+    },
+    "action.command": {
+      "additionalProperties": false,
+      "description": "Run a command: Runs a command of the catalogue (commands) with the item and params.",
+      "properties": {
+        "confirm": {
+          "description": "A question asked before it is carried out",
+          "type": "string"
+        },
+        "item": {
+          "description": "The title it acts on",
+          "type": "string"
+        },
+        "op": {
+          "description": "Command",
+          "type": "string"
+        },
+        "params": {
+          "description": "Extra values, per type",
+          "type": "object"
+        },
+        "type": {
+          "const": "command"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "type": "object"
+    },
+    "action.external": {
+      "additionalProperties": false,
+      "description": "Open a web address: Opens an http(s) address outside the app.",
+      "properties": {
+        "confirm": {
+          "description": "A question asked before it is carried out",
+          "type": "string"
+        },
+        "type": {
+          "const": "external"
+        },
+        "url": {
+          "description": "Address",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "action.native": {
+      "additionalProperties": false,
+      "description": "Open a native screen: Opens a screen every app draws itself (catalogue nativeScreens).",
+      "properties": {
+        "confirm": {
+          "description": "A question asked before it is carried out",
+          "type": "string"
+        },
+        "item": {
+          "description": "What it is about",
+          "type": "string"
+        },
+        "params": {
+          "description": "Extra values, per type",
+          "type": "object"
+        },
+        "to": {
+          "description": "Native screen",
+          "type": "string"
+        },
+        "type": {
+          "const": "native"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "type": "object"
+    },
+    "action.navigate": {
+      "additionalProperties": false,
+      "description": "Open a place: Opens a route of the app; as layer, over the current screen.",
+      "properties": {
+        "as": {
+          "description": "Shown as",
+          "enum": [
+            "layer"
+          ],
+          "type": "string"
+        },
+        "confirm": {
+          "description": "A question asked before it is carried out",
+          "type": "string"
+        },
+        "to": {
+          "description": "Route",
+          "type": "string"
+        },
+        "type": {
+          "const": "navigate"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "type": "object"
+    },
+    "action.play": {
+      "additionalProperties": false,
+      "description": "Play: Plays a title; params.resume, params.shuffle.",
+      "properties": {
+        "confirm": {
+          "description": "A question asked before it is carried out",
+          "type": "string"
+        },
+        "item": {
+          "description": "The title",
+          "type": "string"
+        },
+        "params": {
+          "description": "Extra values, per type",
+          "type": "object"
+        },
+        "type": {
+          "const": "play"
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "type": "object"
+    },
+    "node.Banner": {
+      "description": "Banner: One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into the TV guide), or drawn from the first item of a source (a random pick).",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Banner"
+        }
+      }
+    },
+    "node.Button": {
+      "description": "Button: A button that opens a place in the app, one of the app's own screens, or a web page.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Button"
+        }
+      }
+    },
+    "node.Card": {
+      "description": "Card: One item in a Shelf, Grid, Hero or SeasonList. Made by the server from the source's items; see the card styles for what each style shows.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Card"
+        }
+      }
+    },
+    "node.Carousel": {
+      "description": "Carousel: A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Carousel"
+        }
+      }
+    },
+    "node.Credits": {
+      "description": "Cast and crew: Who is in a title and who made it: every part of it (the cast, the guest stars, then each crew department: Directing, Writing, Production, Camera, Editing, Sound, Art, Costume & Make-Up, Visual Effects ...) as a heading and one row of the same person cards, each a picture or initials over the name and the part played or the job, with Show all when there are more. Each card opens that person's page, with what they did below them.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Credits"
+        }
+      }
+    },
+    "node.CrossBar": {
+      "description": "Cross bar: A horizontal bar of categories with a vertical list under the chosen one, as a game console has. Only the selected category's content is sent; choosing another asks for the page again with tab=<id>.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.CrossBar"
+        }
+      }
+    },
+    "node.DetailHeader": {
+      "description": "Title header: The top of a title's page: its art, name, facts, score, synopsis and the buttons that play it and act on it. It shows the title the page was opened for. A button that is a toggle (Watch later) has pressed true or false: draw it as on or off and say so to a screen reader; its label and command already match the state.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.DetailHeader"
+        }
+      }
+    },
+    "node.Divider": {
+      "description": "Divider: A hairline between sections.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Divider"
+        }
+      }
+    },
+    "node.Dock": {
+      "description": "Dock: The persistent controls of one screen, in one row that never moves: for a grid, its sort, filters, view and jump to a letter. It is where the screen's options key leads, and it carries the key legend. Put it last on the page.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Dock"
+        }
+      }
+    },
+    "node.FilterBar": {
+      "description": "Filter and sort: The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show (\"1 title\", \"12 titles\").",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.FilterBar"
+        }
+      }
+    },
+    "node.Form": {
+      "description": "Form: A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Form"
+        }
+      }
+    },
+    "node.Grid": {
+      "description": "Grid: Cards in rows and columns, as many columns as fit. It pages as the person scrolls: the body of a library.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Grid"
+        }
+      }
+    },
+    "node.Hero": {
+      "description": "Spotlight: A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Hero"
+        }
+      }
+    },
+    "node.Image": {
+      "description": "Picture: A picture from this server, optionally a link.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Image"
+        }
+      }
+    },
+    "node.KeyLegend": {
+      "description": "Key legend: A line of key hints (\"OK Select\", \"Menu Options\") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.KeyLegend"
+        }
+      }
+    },
+    "node.List": {
+      "description": "List: Rows of text with an icon or small picture, written by hand or drawn from a source.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.List"
+        }
+      }
+    },
+    "node.ListItem": {
+      "description": "List row: One row of a List.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.ListItem"
+        }
+      }
+    },
+    "node.NativeView": {
+      "description": "The app's own view: A place where the app draws one of its own rich views: the TV guide's grid, the photo timeline. An app that has the view says so; any other is sent the sections inside instead.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.NativeView"
+        }
+      }
+    },
+    "node.Notice": {
+      "description": "Notice: A message that stands out: something to know, a warning, or a nudge with one button.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Notice"
+        }
+      }
+    },
+    "node.NumberedRow": {
+      "description": "Numbered rows: Listing rows with a number column: a channel's number, or the place in the list. A guide's channel list, a top ten.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.NumberedRow"
+        }
+      }
+    },
+    "node.Page": {
+      "description": "Page: The root of every rendered page. It scrolls down; nothing inside it scrolls down by itself.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Page"
+        }
+      }
+    },
+    "node.QR": {
+      "description": "QR code: A QR code for a link, for a phone to scan: a room's join link, a pairing address. The value is a route of the app (/games?join=CODE) or an https address; with a source, the first item's link is the value and its title the label (a source with no link gives nothing, and the section is left out).",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.QR"
+        }
+      }
+    },
+    "node.SearchBox": {
+      "description": "Search box: The field people type a search into. On the search page it holds the current search; anywhere else it opens the search page.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.SearchBox"
+        }
+      }
+    },
+    "node.SeasonList": {
+      "description": "Seasons and episodes: A show's seasons with the chosen season's episodes. Choosing a season asks for its episodes through the season's own URL.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.SeasonList"
+        }
+      }
+    },
+    "node.Shelf": {
+      "description": "Row: A titled row of cards that scrolls sideways. The workhorse of a home page.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Shelf"
+        }
+      }
+    },
+    "node.Spacer": {
+      "description": "Space: Empty space between sections.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Spacer"
+        }
+      }
+    },
+    "node.Split": {
+      "description": "Two columns: Two sections side by side on a wide screen, one above the other on a narrow one.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Split"
+        }
+      }
+    },
+    "node.Stack": {
+      "description": "Stack: Sections one after another, down or across. The plain container for a custom page.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Stack"
+        }
+      }
+    },
+    "node.Tab": {
+      "description": "Tab: One tab of a Tabs section: a label and the sections shown when it is chosen.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Tab"
+        }
+      }
+    },
+    "node.Tabs": {
+      "description": "Tabs: A strip of tabs, each with its own sections. Only the selected tab's content is sent; choosing another asks for the page again with tab=<id>.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Tabs"
+        }
+      }
+    },
+    "node.Text": {
+      "description": "Text: A heading or a block of text, plain or in the small Markdown subset (bold, italic, links to places in the app, lists, headings).",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Text"
+        }
+      }
+    },
+    "node.Track": {
+      "description": "Track: One row of a TrackList. Made by the server.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Track"
+        }
+      }
+    },
+    "node.TrackList": {
+      "description": "Track list: An album's songs, an audiobook's chapters or a podcast's episodes, numbered, with their lengths.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.TrackList"
+        }
+      }
+    },
+    "node.Widget": {
+      "description": "Widget: One cell of a widget grid. Its kind says what it shows; kinds that list titles take their items from their kind's source, or from the section's own.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.Widget"
+        }
+      }
+    },
+    "node.WidgetGrid": {
+      "description": "Widgets: A grid of widgets, each in its own cell: continue watching, what is on TV now, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
+      "properties": {
+        "props": {
+          "$ref": "#/$defs/props.WidgetGrid"
+        }
+      }
+    },
+    "props.Banner": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "The button. With a source: open the item's page, or play it.",
+          "enum": [
+            "open",
+            "play"
+          ],
+          "type": "string"
+        },
+        "buttonLabel": {
+          "description": "Button. The button's label.",
+          "maxLength": 40,
+          "type": "string"
+        },
+        "icon": {
+          "description": "Icon. One of the built-in icons.",
+          "enum": [
+            "home",
+            "library",
+            "movie",
+            "show",
+            "tv",
+            "live",
+            "guide",
+            "record",
+            "music",
+            "album",
+            "artist",
+            "mic",
+            "radio",
+            "podcast",
+            "book",
+            "audiobook",
+            "comic",
+            "photo",
+            "video",
+            "disc",
+            "game",
+            "collection",
+            "list",
+            "folder",
+            "search",
+            "settings",
+            "user",
+            "users",
+            "kids",
+            "star",
+            "heart",
+            "clock",
+            "history",
+            "calendar",
+            "sparkles",
+            "fire",
+            "shuffle",
+            "play",
+            "download",
+            "share",
+            "globe",
+            "info",
+            "warning",
+            "check",
+            "plus",
+            "grid",
+            "filter",
+            "sort",
+            "plug",
+            "chart",
+            "devices",
+            "more"
+          ],
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "Picture"
+        },
+        "itemId": {
+          "description": "The title it shows",
+          "type": "string"
+        },
+        "native": {
+          "description": "Opens a screen of the app. A screen the app draws itself.",
+          "enum": [
+            "settings",
+            "guide",
+            "profiles",
+            "downloads",
+            "remote",
+            "nowPlaying",
+            "pair",
+            "collections",
+            "player"
+          ],
+          "type": "string"
+        },
+        "style": {
+          "description": "Style",
+          "enum": [
+            "promo",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "description": "Text. With a source, {title}, {subtitle} and {overview} are the item's.",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. With a source, {title} is the item's title.",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "to": {
+          "description": "Opens. A place in the app, such as /library/3 or /page/family-night.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Button": {
+      "additionalProperties": false,
+      "properties": {
+        "back": {
+          "description": "Goes back. Closes the page: Back.",
+          "type": "boolean"
+        },
+        "confirm": {
+          "description": "Ask first. A question the app asks before the command runs, such as Delete this memory?",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "icon": {
+          "description": "Icon. One of the built-in icons.",
+          "enum": [
+            "home",
+            "library",
+            "movie",
+            "show",
+            "tv",
+            "live",
+            "guide",
+            "record",
+            "music",
+            "album",
+            "artist",
+            "mic",
+            "radio",
+            "podcast",
+            "book",
+            "audiobook",
+            "comic",
+            "photo",
+            "video",
+            "disc",
+            "game",
+            "collection",
+            "list",
+            "folder",
+            "search",
+            "settings",
+            "user",
+            "users",
+            "kids",
+            "star",
+            "heart",
+            "clock",
+            "history",
+            "calendar",
+            "sparkles",
+            "fire",
+            "shuffle",
+            "play",
+            "download",
+            "share",
+            "globe",
+            "info",
+            "warning",
+            "check",
+            "plus",
+            "grid",
+            "filter",
+            "sort",
+            "plug",
+            "chart",
+            "devices",
+            "more"
+          ],
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Command's item. The item the command acts on, such as $item."
+        },
+        "label": {
+          "description": "Label",
+          "maxLength": 60,
+          "type": "string"
+        },
+        "native": {
+          "description": "Opens a screen of the app. A screen the app draws itself.",
+          "enum": [
+            "settings",
+            "guide",
+            "profiles",
+            "downloads",
+            "remote",
+            "nowPlaying",
+            "pair",
+            "collections",
+            "player"
+          ],
+          "type": "string"
+        },
+        "op": {
+          "anyOf": [
+            {
+              "enum": [
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "wittyplay.room.create",
+                "wittyplay.room.join",
+                "wittyplay.room.invite",
+                "wittyplay.state.save",
+                "wittyplay.state.load",
+                "wittyplay.state.delete",
+                "wittyplay.controller.assign",
+                "wittyplay.room.leave",
+                "wittyplay.room.close",
+                "wittyplay.online.set",
+                "wittyplay.online.share",
+                "wittyplay.online.appear",
+                "wittyplay.kids.friends",
+                "wittyplay.screenshot.keep",
+                "wittyplay.memory.delete",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "setup.skip"
+              ]
+            },
+            {
+              "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          ],
+          "description": "Runs a command. One of the catalogue's commands; the page is asked for again after it.",
+          "type": "string"
+        },
+        "params": {
+          "description": "Command's values. The command's other values by name, each a text or a $variable.",
+          "type": "object"
+        },
+        "to": {
+          "description": "Opens. A place in the app, such as /library/3 or /page/family-night.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Opens a web page. An http or https address, opened in the browser. Left out on a television.",
+          "type": "string"
+        },
+        "variant": {
+          "description": "Look",
+          "enum": [
+            "primary",
+            "secondary",
+            "ghost"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Card": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Buttons",
+          "items": {
+            "$ref": "#/$defs/shape.ActionButton"
+          },
+          "type": "array"
+        },
+        "badges": {
+          "description": "Badges",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "console": {
+          "description": "A game's console",
+          "type": "string"
+        },
+        "control": {
+          "$ref": "#/$defs/shape.Control",
+          "description": "Control"
+        },
+        "count": {
+          "description": "Count",
+          "type": "integer"
+        },
+        "episode": {
+          "description": "Episode number. Episode cards: the episode's number in its season, when known, so a renderer can label it (\"S2 · E5\") apart from the title.",
+          "type": "integer"
+        },
+        "episodeEnd": {
+          "description": "Last episode. Episode cards: the last episode a file holds when it holds more than one (\"S2 · E13–14\").",
+          "type": "integer"
+        },
+        "facts": {
+          "description": "Facts",
+          "items": {
+            "$ref": "#/$defs/shape.Fact"
+          },
+          "type": "array"
+        },
+        "focusable": {
+          "description": "Takes focus without an action",
+          "type": "boolean"
+        },
+        "group": {
+          "description": "Its group inside the section",
+          "type": "string"
+        },
+        "icon": {
+          "description": "Icon. For tiles and chips without a picture.",
+          "enum": [
+            "home",
+            "library",
+            "movie",
+            "show",
+            "tv",
+            "live",
+            "guide",
+            "record",
+            "music",
+            "album",
+            "artist",
+            "mic",
+            "radio",
+            "podcast",
+            "book",
+            "audiobook",
+            "comic",
+            "photo",
+            "video",
+            "disc",
+            "game",
+            "collection",
+            "list",
+            "folder",
+            "search",
+            "settings",
+            "user",
+            "users",
+            "kids",
+            "star",
+            "heart",
+            "clock",
+            "history",
+            "calendar",
+            "sparkles",
+            "fire",
+            "shuffle",
+            "play",
+            "download",
+            "share",
+            "globe",
+            "info",
+            "warning",
+            "check",
+            "plus",
+            "grid",
+            "filter",
+            "sort",
+            "plug",
+            "chart",
+            "devices",
+            "more"
+          ],
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "Picture"
+        },
+        "itemId": {
+          "description": "Item. The item's ID.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Kind. The item's kind.",
+          "type": "string"
+        },
+        "logo": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "Logo"
+        },
+        "next": {
+          "$ref": "#/$defs/shape.Programme",
+          "description": "On next"
+        },
+        "now": {
+          "$ref": "#/$defs/shape.Programme",
+          "description": "On now"
+        },
+        "number": {
+          "description": "Channel number",
+          "type": "string"
+        },
+        "playId": {
+          "description": "Plays. What a play affordance on the card starts, when the item can be played.",
+          "type": "string"
+        },
+        "progress": {
+          "description": "Progress. 0 to 1.",
+          "type": "number"
+        },
+        "rank": {
+          "description": "Rank. In a numbered row.",
+          "type": "integer"
+        },
+        "remaining": {
+          "description": "Time left. Progress cards: \"42 min left\".",
+          "type": "string"
+        },
+        "season": {
+          "description": "Season number. Episode cards: the episode's season (0 for specials), sent with episode.",
+          "type": "integer"
+        },
+        "shape": {
+          "description": "Shape. poster, landscape, square, circle or chip: what a renderer that doesn't know the style draws.",
+          "type": "string"
+        },
+        "style": {
+          "description": "Style. The card style.",
+          "type": "string"
+        },
+        "subtitle": {
+          "description": "Subtitle",
+          "type": "string"
+        },
+        "synopsis": {
+          "description": "Synopsis. Episode cards and hero slides.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. Always sent, and always in the label, even where the style doesn't draw it.",
+          "type": "string"
+        },
+        "titles": {
+          "$ref": "#/$defs/shape.GameTitles",
+          "description": "Game titles"
+        },
+        "unwatched": {
+          "description": "Unwatched count",
+          "type": "integer"
+        },
+        "watched": {
+          "description": "Watched",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "props.Carousel": {
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/shape.CardBox",
+          "description": "Card box"
+        },
+        "cardSize": {
+          "description": "Card size. Small, medium or large cards. A profile may choose its own.",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ],
+          "type": "string"
+        },
+        "cardStyle": {
+          "description": "Card style. How each item is drawn. Auto uses the style that suits the source.",
+          "enum": [
+            "auto",
+            "poster",
+            "landscape",
+            "progress",
+            "episode",
+            "square",
+            "circle",
+            "album",
+            "person",
+            "book",
+            "game",
+            "photo",
+            "channel",
+            "tile",
+            "chip",
+            "plate",
+            "block",
+            "logo"
+          ],
+          "type": "string"
+        },
+        "empty": {
+          "description": "When there is nothing to show. Leave the section out, or keep it with a message.",
+          "enum": [
+            "hide",
+            "message"
+          ],
+          "type": "string"
+        },
+        "emptyAction": {
+          "$ref": "#/$defs/shape.LabelledAction",
+          "description": "Button when empty"
+        },
+        "emptyHint": {
+          "description": "Hint when empty. A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "emptyText": {
+          "description": "Message when empty. Shown in place of the items when there are none.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "headingStyle": {
+          "description": "Heading style. How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "enum": [
+            "plain",
+            "band",
+            "underline"
+          ],
+          "type": "string"
+        },
+        "maxItems": {
+          "description": "Most cards at first. How many cards are sent before the row asks for more. 0 uses the device's own limit.",
+          "maximum": 40,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "showTitles": {
+          "description": "Show the focused title. The focused card's title and facts under it.",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "Title. The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "total": {
+          "description": "Items in all",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "props.Credits": {
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/shape.CardBox",
+          "description": "Card box"
+        },
+        "cardSize": {
+          "description": "Card size. Small, medium or large cards. A profile may choose its own.",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ],
+          "type": "string"
+        },
+        "cardStyle": {
+          "description": "Card style",
+          "type": "string"
+        },
+        "castLimit": {
+          "description": "Cast at first. How many of the cast (and of the guest stars) are sent before Show all. 0 sends the device's row of cards.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "crewLimit": {
+          "description": "Crew at first. How many people of each department are sent before Show all.",
+          "maximum": 50,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "departments": {
+          "description": "Departments. Which crew departments are listed, in order.",
+          "items": {
+            "enum": [
+              "directing",
+              "writing",
+              "production",
+              "camera",
+              "lighting",
+              "editing",
+              "sound",
+              "art",
+              "costume",
+              "effects",
+              "crew"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "groups": {
+          "description": "Groups",
+          "items": {
+            "$ref": "#/$defs/shape.CreditGroup"
+          },
+          "type": "array"
+        },
+        "more": {
+          "$ref": "#/$defs/shape.More",
+          "description": "Next page"
+        },
+        "parts": {
+          "description": "Shows. Which parts are shown, in this order.",
+          "items": {
+            "enum": [
+              "cast",
+              "guests",
+              "crew"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "title": {
+          "description": "Title. The heading above the cast.",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "total": {
+          "description": "People in all",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "props.CrossBar": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "description": "Opens on. The category shown first. A profile may choose its own.",
+          "type": "string"
+        },
+        "selected": {
+          "description": "The selected tab's node ID",
+          "type": "string"
+        },
+        "style": {
+          "description": "How it is drawn",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.DetailHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Buttons",
+          "items": {
+            "$ref": "#/$defs/shape.ActionButton"
+          },
+          "type": "array"
+        },
+        "facts": {
+          "description": "Facts",
+          "items": {
+            "$ref": "#/$defs/shape.Fact"
+          },
+          "type": "array"
+        },
+        "images": {
+          "$ref": "#/$defs/shape.HeaderImages",
+          "description": "Pictures"
+        },
+        "itemId": {
+          "description": "The title",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Its kind",
+          "type": "string"
+        },
+        "layout": {
+          "description": "Layout. Backdrop behind the text, poster beside it, or a compact strip.",
+          "enum": [
+            "backdrop",
+            "poster",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "menuAfter": {
+          "description": "Buttons before More. The first this many buttons stand on their own and the rest go in a More menu (on a TV and a phone; a wide window may show them all). 0: every button stands on its own.",
+          "type": "integer"
+        },
+        "overview": {
+          "description": "Overview",
+          "type": "string"
+        },
+        "progress": {
+          "description": "How far through, 0 to 1",
+          "type": "number"
+        },
+        "showOverview": {
+          "description": "Show the synopsis",
+          "type": "boolean"
+        },
+        "showTagline": {
+          "description": "Show the tagline",
+          "type": "boolean"
+        },
+        "tagline": {
+          "description": "Tagline",
+          "type": "string"
+        },
+        "title": {
+          "description": "Title",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Divider": {
+      "additionalProperties": false,
+      "properties": {
+        "inset": {
+          "description": "Inset. Start the line at the content's edge rather than the screen's.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "props.Dock": {
+      "additionalProperties": false,
+      "properties": {
+        "controls": {
+          "description": "Controls. Generated buttons, in order: sort and filters (when a filter bar drives the target), the view (grid or list) and jump to a letter. One that has nothing to offer is left out.",
+          "items": {
+            "enum": [
+              "sort",
+              "filter",
+              "view",
+              "jump"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "legend": {
+          "description": "Key legend. A KeyLegend at the end, for the keys of the device in use.",
+          "type": "boolean"
+        },
+        "placement": {
+          "description": "Where it is drawn",
+          "enum": [
+            "bottom",
+            "sheet"
+          ],
+          "type": "string"
+        },
+        "target": {
+          "description": "Controls. The Grid its generated controls act on, which a FilterBar on the page filters. Without one only its own Buttons are drawn.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Name. Named to assistive technology: \"Options\" when left empty.",
+          "maxLength": 40,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.FilterBar": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "description": "Titles matching",
+          "type": "integer"
+        },
+        "countText": {
+          "description": "Titles matching, in words",
+          "type": "string"
+        },
+        "fields": {
+          "description": "Filters",
+          "items": {
+            "$ref": "#/$defs/shape.FilterField"
+          },
+          "type": "array"
+        },
+        "showCount": {
+          "description": "Show how many. The number of titles found.",
+          "type": "boolean"
+        },
+        "sort": {
+          "$ref": "#/$defs/shape.SortChoice",
+          "description": "Sort menu"
+        },
+        "sorts": {
+          "description": "Sort by. The orders offered; the first is the default.",
+          "items": {
+            "enum": [
+              "title",
+              "added",
+              "newest",
+              "oldest",
+              "rating",
+              "shuffle"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "target": {
+          "description": "Filters. The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Form": {
+      "additionalProperties": false,
+      "properties": {
+        "cancelLabel": {
+          "description": "Cancel button. Left out: no Cancel; Back still goes back.",
+          "maxLength": 24,
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Item. The command's item, such as $item."
+        },
+        "op": {
+          "anyOf": [
+            {
+              "enum": [
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "wittyplay.room.create",
+                "wittyplay.room.join",
+                "wittyplay.room.invite",
+                "wittyplay.state.save",
+                "wittyplay.state.load",
+                "wittyplay.state.delete",
+                "wittyplay.controller.assign",
+                "wittyplay.room.leave",
+                "wittyplay.room.close",
+                "wittyplay.online.set",
+                "wittyplay.online.share",
+                "wittyplay.online.appear",
+                "wittyplay.kids.friends",
+                "wittyplay.screenshot.keep",
+                "wittyplay.memory.delete",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "setup.skip"
+              ]
+            },
+            {
+              "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          ],
+          "description": "Command. The command Save runs, one of the catalogue's commands.",
+          "type": "string"
+        },
+        "submitLabel": {
+          "description": "Save button",
+          "maxLength": 24,
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Grid": {
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/shape.CardBox",
+          "description": "Card box"
+        },
+        "cardSize": {
+          "description": "Card size. Small, medium or large cards. A profile may choose its own.",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ],
+          "type": "string"
+        },
+        "cardStyle": {
+          "description": "Card style. How each item is drawn. Auto uses the style that suits the source.",
+          "enum": [
+            "auto",
+            "poster",
+            "landscape",
+            "progress",
+            "episode",
+            "square",
+            "circle",
+            "album",
+            "person",
+            "book",
+            "game",
+            "photo",
+            "channel",
+            "tile",
+            "chip",
+            "plate",
+            "block",
+            "logo"
+          ],
+          "type": "string"
+        },
+        "columns": {
+          "description": "Columns",
+          "type": "integer"
+        },
+        "empty": {
+          "description": "When there is nothing to show. Leave the section out, or keep it with a message.",
+          "enum": [
+            "hide",
+            "message"
+          ],
+          "type": "string"
+        },
+        "emptyAction": {
+          "$ref": "#/$defs/shape.LabelledAction",
+          "description": "Button when empty"
+        },
+        "emptyHint": {
+          "description": "Hint when empty. A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "emptyText": {
+          "description": "Message when empty. Shown in place of the items when there are none.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "focusable": {
+          "description": "Cards without a route take focus. A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+          "type": "boolean"
+        },
+        "headingStyle": {
+          "description": "Heading style. How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "enum": [
+            "plain",
+            "band",
+            "underline"
+          ],
+          "type": "string"
+        },
+        "maxItems": {
+          "description": "Most cards at first. How many cards the first page holds. 0 uses the device's own limit.",
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "more": {
+          "$ref": "#/$defs/shape.More",
+          "description": "Next page"
+        },
+        "showTitles": {
+          "description": "Show titles under cards. Off draws the pictures alone.",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "Title. The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "total": {
+          "description": "Items in all",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "props.Hero": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Buttons. The buttons on each title, in order.",
+          "items": {
+            "enum": [
+              "play",
+              "details",
+              "watchLater"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "autoAdvanceSec": {
+          "description": "Seconds per title. How long each title stays before the next one. 0 never moves by itself.",
+          "maximum": 60,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxItems": {
+          "description": "Most titles. How many titles it rotates through.",
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "peek": {
+          "description": "Show the next title's edge. A sliver of the next title (layout.peek of the slide's width) shows at the trailing edge of the spotlight on a phone or tablet, so it is clear there is more to swipe to. A television's buttons row and a desktop's arrows say it already.",
+          "type": "boolean"
+        },
+        "showLogo": {
+          "description": "Use the title's logo. The title's logo art in place of its name, when it has one.",
+          "type": "boolean"
+        },
+        "showSynopsis": {
+          "description": "Show the synopsis. Two or three lines about the title.",
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/shape.Size",
+          "description": "Size"
+        },
+        "style": {
+          "description": "Style. A full billboard, or a shorter banner.",
+          "enum": [
+            "billboard",
+            "banner"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. Named to assistive technology; not drawn.",
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Image": {
+      "additionalProperties": false,
+      "properties": {
+        "alt": {
+          "description": "Description. For people who can't see the picture. Leave empty when it is decoration.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "aspect": {
+          "description": "Shape",
+          "enum": [
+            "16/9",
+            "21/9",
+            "4/3",
+            "1/1",
+            "2/3"
+          ],
+          "type": "string"
+        },
+        "fit": {
+          "description": "Fit",
+          "enum": [
+            "cover",
+            "contain"
+          ],
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "The picture"
+        },
+        "rounded": {
+          "description": "Rounded corners",
+          "type": "boolean"
+        },
+        "src": {
+          "description": "Picture. A path on this server beginning /api/.",
+          "type": "string"
+        },
+        "to": {
+          "description": "Opens. A place in the app, such as /library/3 or /page/family-night.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.KeyLegend": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Hints. Which actions are shown, in order. The glyphs come from the input table in themes/tokens.json for the device in use.",
+          "items": {
+            "enum": [
+              "select",
+              "back",
+              "options",
+              "search",
+              "tabs",
+              "page",
+              "top",
+              "dock",
+              "help"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "entries": {
+          "description": "Keys",
+          "items": {
+            "$ref": "#/$defs/shape.LegendKey"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "props.List": {
+      "additionalProperties": false,
+      "properties": {
+        "dense": {
+          "description": "Compact rows",
+          "type": "boolean"
+        },
+        "empty": {
+          "description": "When there is nothing to show. Leave the section out, or keep it with a message.",
+          "enum": [
+            "hide",
+            "message"
+          ],
+          "type": "string"
+        },
+        "emptyText": {
+          "description": "Message when empty. Shown in place of the items when there are none.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "focusable": {
+          "description": "Cards without a route take focus. A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+          "type": "boolean"
+        },
+        "headingStyle": {
+          "description": "Heading style. How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "enum": [
+            "plain",
+            "band",
+            "underline"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "total": {
+          "description": "Rows in all",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "props.ListItem": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "description": "Buttons",
+          "items": {
+            "$ref": "#/$defs/shape.ActionButton"
+          },
+          "type": "array"
+        },
+        "back": {
+          "description": "Goes back. Closes the page: Back.",
+          "type": "boolean"
+        },
+        "badges": {
+          "description": "Badges",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "confirm": {
+          "description": "Ask first. A question the app asks before the command runs, such as Delete this memory?",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "control": {
+          "$ref": "#/$defs/shape.Control",
+          "description": "Control"
+        },
+        "icon": {
+          "description": "Icon. One of the built-in icons.",
+          "enum": [
+            "home",
+            "library",
+            "movie",
+            "show",
+            "tv",
+            "live",
+            "guide",
+            "record",
+            "music",
+            "album",
+            "artist",
+            "mic",
+            "radio",
+            "podcast",
+            "book",
+            "audiobook",
+            "comic",
+            "photo",
+            "video",
+            "disc",
+            "game",
+            "collection",
+            "list",
+            "folder",
+            "search",
+            "settings",
+            "user",
+            "users",
+            "kids",
+            "star",
+            "heart",
+            "clock",
+            "history",
+            "calendar",
+            "sparkles",
+            "fire",
+            "shuffle",
+            "play",
+            "download",
+            "share",
+            "globe",
+            "info",
+            "warning",
+            "check",
+            "plus",
+            "grid",
+            "filter",
+            "sort",
+            "plug",
+            "chart",
+            "devices",
+            "more"
+          ],
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "Picture"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Command's item. The item the command acts on, such as $item."
+        },
+        "itemId": {
+          "description": "The title",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Its kind",
+          "type": "string"
+        },
+        "native": {
+          "description": "Opens a screen of the app. A screen the app draws itself.",
+          "enum": [
+            "settings",
+            "guide",
+            "profiles",
+            "downloads",
+            "remote",
+            "nowPlaying",
+            "pair",
+            "collections",
+            "player"
+          ],
+          "type": "string"
+        },
+        "op": {
+          "anyOf": [
+            {
+              "enum": [
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "wittyplay.room.create",
+                "wittyplay.room.join",
+                "wittyplay.room.invite",
+                "wittyplay.state.save",
+                "wittyplay.state.load",
+                "wittyplay.state.delete",
+                "wittyplay.controller.assign",
+                "wittyplay.room.leave",
+                "wittyplay.room.close",
+                "wittyplay.online.set",
+                "wittyplay.online.share",
+                "wittyplay.online.appear",
+                "wittyplay.kids.friends",
+                "wittyplay.screenshot.keep",
+                "wittyplay.memory.delete",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "setup.skip"
+              ]
+            },
+            {
+              "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          ],
+          "description": "Runs a command. One of the catalogue's commands; the page is asked for again after it.",
+          "type": "string"
+        },
+        "params": {
+          "description": "Command's values. The command's other values by name, each a text or a $variable.",
+          "type": "object"
+        },
+        "progress": {
+          "description": "How far through, 0 to 1",
+          "type": "number"
+        },
+        "subtitle": {
+          "description": "Subtitle",
+          "maxLength": 160,
+          "type": "string"
+        },
+        "title": {
+          "description": "Title",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "to": {
+          "description": "Opens. A place in the app, such as /library/3 or /page/family-night.",
+          "type": "string"
+        },
+        "trailing": {
+          "description": "Text at the end",
+          "maxLength": 40,
+          "type": "string"
+        },
+        "url": {
+          "description": "Opens a web page. An http or https address, opened in the browser. Left out on a television.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.NativeView": {
+      "additionalProperties": false,
+      "properties": {
+        "library": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Library. The library the view shows, where it shows one."
+        },
+        "ownHeading": {
+          "description": "Draws its own heading. The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice.",
+          "type": "boolean"
+        },
+        "view": {
+          "description": "The view: one of the catalogue's nativeViews, or a module's",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Notice": {
+      "additionalProperties": false,
+      "properties": {
+        "back": {
+          "description": "Goes back. Closes the page: Back.",
+          "type": "boolean"
+        },
+        "buttonLabel": {
+          "description": "Button",
+          "maxLength": 40,
+          "type": "string"
+        },
+        "confirm": {
+          "description": "Ask first. A question the app asks before the command runs, such as Delete this memory?",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "dismiss": {
+          "$ref": "#/$defs/shape.Dismiss",
+          "description": "Dismiss button"
+        },
+        "dismissLabel": {
+          "description": "Dismiss button. A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}.",
+          "maxLength": 40,
+          "type": "string"
+        },
+        "dismissOp": {
+          "anyOf": [
+            {
+              "enum": [
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "wittyplay.room.create",
+                "wittyplay.room.join",
+                "wittyplay.room.invite",
+                "wittyplay.state.save",
+                "wittyplay.state.load",
+                "wittyplay.state.delete",
+                "wittyplay.controller.assign",
+                "wittyplay.room.leave",
+                "wittyplay.room.close",
+                "wittyplay.online.set",
+                "wittyplay.online.share",
+                "wittyplay.online.appear",
+                "wittyplay.kids.friends",
+                "wittyplay.screenshot.keep",
+                "wittyplay.memory.delete",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "setup.skip"
+              ]
+            },
+            {
+              "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          ],
+          "description": "Dismiss runs. The command the dismiss button runs; the page is asked for again after it.",
+          "type": "string"
+        },
+        "dismissParams": {
+          "description": "Dismiss's values. The dismiss command's values by name, each a text or a $variable.",
+          "type": "object"
+        },
+        "icon": {
+          "description": "Icon. One of the built-in icons.",
+          "enum": [
+            "home",
+            "library",
+            "movie",
+            "show",
+            "tv",
+            "live",
+            "guide",
+            "record",
+            "music",
+            "album",
+            "artist",
+            "mic",
+            "radio",
+            "podcast",
+            "book",
+            "audiobook",
+            "comic",
+            "photo",
+            "video",
+            "disc",
+            "game",
+            "collection",
+            "list",
+            "folder",
+            "search",
+            "settings",
+            "user",
+            "users",
+            "kids",
+            "star",
+            "heart",
+            "clock",
+            "history",
+            "calendar",
+            "sparkles",
+            "fire",
+            "shuffle",
+            "play",
+            "download",
+            "share",
+            "globe",
+            "info",
+            "warning",
+            "check",
+            "plus",
+            "grid",
+            "filter",
+            "sort",
+            "plug",
+            "chart",
+            "devices",
+            "more"
+          ],
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Command's item. The item the command acts on, such as $item."
+        },
+        "native": {
+          "description": "Opens a screen of the app. A screen the app draws itself.",
+          "enum": [
+            "settings",
+            "guide",
+            "profiles",
+            "downloads",
+            "remote",
+            "nowPlaying",
+            "pair",
+            "collections",
+            "player"
+          ],
+          "type": "string"
+        },
+        "op": {
+          "anyOf": [
+            {
+              "enum": [
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "wittyplay.room.create",
+                "wittyplay.room.join",
+                "wittyplay.room.invite",
+                "wittyplay.state.save",
+                "wittyplay.state.load",
+                "wittyplay.state.delete",
+                "wittyplay.controller.assign",
+                "wittyplay.room.leave",
+                "wittyplay.room.close",
+                "wittyplay.online.set",
+                "wittyplay.online.share",
+                "wittyplay.online.appear",
+                "wittyplay.kids.friends",
+                "wittyplay.screenshot.keep",
+                "wittyplay.memory.delete",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "setup.skip"
+              ]
+            },
+            {
+              "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          ],
+          "description": "Runs a command. One of the catalogue's commands; the page is asked for again after it.",
+          "type": "string"
+        },
+        "params": {
+          "description": "Command's values. The command's other values by name, each a text or a $variable.",
+          "type": "object"
+        },
+        "text": {
+          "description": "Text",
+          "maxLength": 400,
+          "type": "string"
+        },
+        "title": {
+          "description": "Title",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "to": {
+          "description": "Opens. A place in the app, such as /library/3 or /page/family-night.",
+          "type": "string"
+        },
+        "tone": {
+          "description": "Tone",
+          "enum": [
+            "info",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "type": "string"
+        },
+        "url": {
+          "description": "Opens a web page. An http or https address, opened in the browser. Left out on a television.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.NumberedRow": {
+      "additionalProperties": false,
+      "properties": {
+        "empty": {
+          "description": "When there is nothing to show. Leave the section out, or keep it with a message.",
+          "enum": [
+            "hide",
+            "message"
+          ],
+          "type": "string"
+        },
+        "emptyAction": {
+          "$ref": "#/$defs/shape.LabelledAction",
+          "description": "Button when empty"
+        },
+        "emptyHint": {
+          "description": "Hint when empty. A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "emptyText": {
+          "description": "Message when empty. Shown in place of the items when there are none.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "headingStyle": {
+          "description": "Heading style. How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "enum": [
+            "plain",
+            "band",
+            "underline"
+          ],
+          "type": "string"
+        },
+        "maxItems": {
+          "description": "Most rows at first. How many rows are sent before the list asks for more. 0 uses the device's own limit.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "numbers": {
+          "description": "Numbers. Channel numbers where the items are channels, else their place in the list.",
+          "enum": [
+            "auto",
+            "index"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Page": {
+      "additionalProperties": false,
+      "properties": {
+        "density": {
+          "description": "Density. How tightly the page is packed.",
+          "enum": [
+            "compact",
+            "comfortable",
+            "spacious"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. The page's heading.",
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.QR": {
+      "additionalProperties": false,
+      "properties": {
+        "isRoute": {
+          "description": "The code is a place in the app, not a web address",
+          "type": "boolean"
+        },
+        "label": {
+          "description": "Caption. Under the code.",
+          "maxLength": 80,
+          "type": "string"
+        },
+        "size": {
+          "description": "Size",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "Value. A route of the app or an https address. Left out when the section has a source.",
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.SearchBox": {
+      "additionalProperties": false,
+      "properties": {
+        "autofocus": {
+          "description": "Start here. Focus starts in the field.",
+          "type": "boolean"
+        },
+        "placeholder": {
+          "description": "Prompt",
+          "maxLength": 80,
+          "type": "string"
+        },
+        "query": {
+          "description": "What is searched for",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.SeasonList": {
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/shape.CardBox",
+          "description": "Card box"
+        },
+        "more": {
+          "$ref": "#/$defs/shape.More",
+          "description": "Next page"
+        },
+        "playlistPictures": {
+          "description": "Episodes show their own pictures",
+          "type": "boolean"
+        },
+        "seasons": {
+          "description": "Seasons",
+          "items": {
+            "$ref": "#/$defs/shape.SeasonTab"
+          },
+          "type": "array"
+        },
+        "showSynopsis": {
+          "description": "Show each synopsis",
+          "type": "boolean"
+        },
+        "style": {
+          "description": "Episodes as. Cards with a still and synopsis, or a compact list.",
+          "enum": [
+            "cards",
+            "list"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "Heading",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Shelf": {
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/shape.CardBox",
+          "description": "Card box"
+        },
+        "cardSize": {
+          "description": "Card size. Small, medium or large cards. A profile may choose its own.",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ],
+          "type": "string"
+        },
+        "cardStyle": {
+          "description": "Card style. How each item is drawn. Auto uses the style that suits the source.",
+          "enum": [
+            "auto",
+            "poster",
+            "landscape",
+            "progress",
+            "episode",
+            "square",
+            "circle",
+            "album",
+            "person",
+            "book",
+            "game",
+            "photo",
+            "channel",
+            "tile",
+            "chip",
+            "plate",
+            "block",
+            "logo"
+          ],
+          "type": "string"
+        },
+        "detail": {
+          "description": "Detail panel under the row. A panel under the row shows the focused card's item (the first until focus moves): its title large, its subtitle as one line, and its actions as buttons carrying their key glyphs. An item with no actions has its route as the one A action.",
+          "type": "boolean"
+        },
+        "empty": {
+          "description": "When there is nothing to show. Leave the section out, or keep it with a message.",
+          "enum": [
+            "hide",
+            "message"
+          ],
+          "type": "string"
+        },
+        "emptyAction": {
+          "$ref": "#/$defs/shape.LabelledAction",
+          "description": "Button when empty"
+        },
+        "emptyHint": {
+          "description": "Hint when empty. A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "emptyText": {
+          "description": "Message when empty. Shown in place of the items when there are none.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "focusGrow": {
+          "description": "The focused card grows. The card with focus scales up (1.45 times on a television, 1.25 on a tablet or desktop, not at all on a phone, where the first card is simply larger) and the cards after it step aside; the others stay small. With reduced motion the card does not animate: it gets a ring.",
+          "type": "boolean"
+        },
+        "focusable": {
+          "description": "Cards without a route take focus. A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+          "type": "boolean"
+        },
+        "headingStyle": {
+          "description": "Heading style. How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "enum": [
+            "plain",
+            "band",
+            "underline"
+          ],
+          "type": "string"
+        },
+        "maxItems": {
+          "description": "Most cards at first. How many cards are sent before the row asks for more. 0 uses the device's own limit.",
+          "maximum": 60,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "more": {
+          "$ref": "#/$defs/shape.More",
+          "description": "Next page"
+        },
+        "numbered": {
+          "description": "Number the cards. Large rank numbers beside the cards, for a top ten.",
+          "type": "boolean"
+        },
+        "peek": {
+          "description": "Show the next card's edge. layout.peek of the next card's width stays visible at the row's trailing edge, so it is clear the row scrolls on. Off cuts the row at a whole card.",
+          "type": "boolean"
+        },
+        "seeAll": {
+          "$ref": "#/$defs/shape.SeeAll",
+          "description": "See all"
+        },
+        "seeAllCard": {
+          "description": "See all is also the last card",
+          "type": "boolean"
+        },
+        "showTitles": {
+          "description": "Show titles under cards. Off draws the pictures alone; the titles are still read out.",
+          "type": "boolean"
+        },
+        "subtitle": {
+          "description": "Subtitle. A smaller line under the title.",
+          "maxLength": 160,
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "total": {
+          "description": "Items in all",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "props.Spacer": {
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "description": "Size",
+          "enum": [
+            "xs",
+            "s",
+            "m",
+            "l",
+            "xl"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Split": {
+      "additionalProperties": false,
+      "properties": {
+        "gap": {
+          "description": "Space between. The distance between the things inside.",
+          "enum": [
+            "none",
+            "xs",
+            "s",
+            "m",
+            "l",
+            "xl"
+          ],
+          "type": "string"
+        },
+        "ratio": {
+          "description": "Widths",
+          "enum": [
+            "1:1",
+            "1:2",
+            "2:1"
+          ],
+          "type": "string"
+        },
+        "stackBelow": {
+          "description": "One column below. The window width under which the two stack.",
+          "enum": [
+            "compact",
+            "medium",
+            "expanded"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Stack": {
+      "additionalProperties": false,
+      "properties": {
+        "align": {
+          "description": "Align. Across the stack's direction.",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "stretch"
+          ],
+          "type": "string"
+        },
+        "direction": {
+          "description": "Direction",
+          "enum": [
+            "column",
+            "row"
+          ],
+          "type": "string"
+        },
+        "gap": {
+          "description": "Space between. The distance between the things inside.",
+          "enum": [
+            "none",
+            "xs",
+            "s",
+            "m",
+            "l",
+            "xl"
+          ],
+          "type": "string"
+        },
+        "wrap": {
+          "description": "Wrap. A row that doesn't fit continues on the next line.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "props.Tab": {
+      "additionalProperties": false,
+      "properties": {
+        "icon": {
+          "description": "Icon. One of the built-in icons.",
+          "enum": [
+            "home",
+            "library",
+            "movie",
+            "show",
+            "tv",
+            "live",
+            "guide",
+            "record",
+            "music",
+            "album",
+            "artist",
+            "mic",
+            "radio",
+            "podcast",
+            "book",
+            "audiobook",
+            "comic",
+            "photo",
+            "video",
+            "disc",
+            "game",
+            "collection",
+            "list",
+            "folder",
+            "search",
+            "settings",
+            "user",
+            "users",
+            "kids",
+            "star",
+            "heart",
+            "clock",
+            "history",
+            "calendar",
+            "sparkles",
+            "fire",
+            "shuffle",
+            "play",
+            "download",
+            "share",
+            "globe",
+            "info",
+            "warning",
+            "check",
+            "plus",
+            "grid",
+            "filter",
+            "sort",
+            "plug",
+            "chart",
+            "devices",
+            "more"
+          ],
+          "type": "string"
+        },
+        "label": {
+          "description": "Label. The tab's name.",
+          "maxLength": 40,
+          "type": "string"
+        },
+        "selected": {
+          "description": "Shown now",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "props.Tabs": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "description": "Opens on. The tab shown first. A profile may choose its own.",
+          "type": "string"
+        },
+        "selected": {
+          "description": "The selected tab's node ID",
+          "type": "string"
+        },
+        "style": {
+          "description": "Style. Tabs for sections of a page, segments for views of the same thing.",
+          "enum": [
+            "tabs",
+            "segments"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Text": {
+      "additionalProperties": false,
+      "properties": {
+        "align": {
+          "description": "Align",
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ],
+          "type": "string"
+        },
+        "format": {
+          "description": "Format",
+          "enum": [
+            "plain",
+            "markdown"
+          ],
+          "type": "string"
+        },
+        "maxLines": {
+          "description": "Most lines. Cut with an ellipsis after this many lines. 0 doesn't cut.",
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "role": {
+          "description": "Size. Sizes come from the device, not from numbers.",
+          "enum": [
+            "display",
+            "pageTitle",
+            "heading",
+            "title",
+            "body",
+            "caption"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "description": "Text. Placeholders such as {user}, {greeting}, {server} and {library} are filled in.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.Track": {
+      "additionalProperties": false,
+      "properties": {
+        "artist": {
+          "description": "Artist",
+          "type": "string"
+        },
+        "credit": {
+          "description": "Credit. The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says.",
+          "type": "string"
+        },
+        "disc": {
+          "description": "Disc. Which disc it is on, sent only when the list holds more than one.",
+          "type": "integer"
+        },
+        "durationSec": {
+          "description": "Length in seconds",
+          "type": "integer"
+        },
+        "itemId": {
+          "description": "Item",
+          "type": "string"
+        },
+        "number": {
+          "description": "Number. Its place on its disc.",
+          "type": "integer"
+        },
+        "progress": {
+          "description": "Progress. 0 to 1.",
+          "type": "number"
+        },
+        "title": {
+          "description": "Title",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "props.TrackList": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "description": "Tracks",
+          "type": "integer"
+        },
+        "discs": {
+          "description": "Discs. Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with \"Disc <n>\" (its tracks' disc prop); numbers start at 1 on each.",
+          "type": "integer"
+        },
+        "durationSec": {
+          "description": "Length in seconds",
+          "type": "integer"
+        },
+        "showArtist": {
+          "description": "Show each track's artist. For compilations.",
+          "type": "boolean"
+        },
+        "showDuration": {
+          "description": "Show lengths",
+          "type": "boolean"
+        },
+        "showNumbers": {
+          "description": "Show track numbers",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "props.Widget": {
+      "additionalProperties": false,
+      "properties": {
+        "cardStyle": {
+          "description": "Card style",
+          "type": "string"
+        },
+        "h": {
+          "description": "Height. Rows the cell spans.",
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "Kind. What the widget shows.",
+          "enum": [
+            "continue",
+            "liveNow",
+            "stats",
+            "serverStatus",
+            "clock",
+            "recordings"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "Title. The widget's heading; left empty it is the kind's own.",
+          "maxLength": 60,
+          "type": "string"
+        },
+        "w": {
+          "description": "Width. Columns the cell spans.",
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "x": {
+          "description": "Column. The cell's column, from 0.",
+          "maximum": 11,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "y": {
+          "description": "Row. The cell's row, from 0.",
+          "maximum": 40,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "props.WidgetGrid": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "description": "Columns. How many columns the grid has on a wide screen; narrower windows use fewer.",
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "shape.ActionButton": {
+      "additionalProperties": false,
+      "description": "A button inside a card, a row or a title header.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action",
+          "description": "What it does"
+        },
+        "glyph": {
+          "description": "The controller key it is drawn with",
+          "enum": [
+            "a",
+            "b",
+            "x",
+            "y"
+          ],
+          "type": "string"
+        },
+        "icon": {
+          "description": "Icon",
+          "enum": [
+            "home",
+            "library",
+            "movie",
+            "show",
+            "tv",
+            "live",
+            "guide",
+            "record",
+            "music",
+            "album",
+            "artist",
+            "mic",
+            "radio",
+            "podcast",
+            "book",
+            "audiobook",
+            "comic",
+            "photo",
+            "video",
+            "disc",
+            "game",
+            "collection",
+            "list",
+            "folder",
+            "search",
+            "settings",
+            "user",
+            "users",
+            "kids",
+            "star",
+            "heart",
+            "clock",
+            "history",
+            "calendar",
+            "sparkles",
+            "fire",
+            "shuffle",
+            "play",
+            "download",
+            "share",
+            "globe",
+            "info",
+            "warning",
+            "check",
+            "plus",
+            "grid",
+            "filter",
+            "sort",
+            "plug",
+            "chart",
+            "devices",
+            "more"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "description": "ID",
+          "type": "string"
+        },
+        "label": {
+          "description": "Words",
+          "type": "string"
+        },
+        "pressed": {
+          "description": "Its state, for a button that is on or off",
+          "type": "boolean"
+        },
+        "primary": {
+          "description": "The main button",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "id",
+        "label"
+      ],
+      "type": "object"
+    },
+    "shape.CardBox": {
+      "additionalProperties": false,
+      "description": "The box every card of a row, grid or carousel is drawn in, in points for the device the page was fitted to.",
+      "properties": {
+        "aspect": {
+          "description": "Aspect ratio, w/h",
+          "type": "string"
+        },
+        "height": {
+          "description": "Height",
+          "type": "integer"
+        },
+        "shape": {
+          "description": "Card shape",
+          "enum": [
+            "poster",
+            "landscape",
+            "square",
+            "circle",
+            "chip"
+          ],
+          "type": "string"
+        },
+        "width": {
+          "description": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shape",
+        "width"
+      ],
+      "type": "object"
+    },
+    "shape.Control": {
+      "additionalProperties": false,
+      "description": "The control a list row carries: a switch, a select, a field or a slider.",
+      "properties": {
+        "disabled": {
+          "description": "Dimmed and out of focus",
+          "type": "boolean"
+        },
+        "input": {
+          "description": "Field input",
+          "enum": [
+            "text",
+            "number",
+            "url",
+            "search"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "description": "Slider maximum",
+          "type": "number"
+        },
+        "maxLength": {
+          "description": "Field length",
+          "type": "integer"
+        },
+        "min": {
+          "description": "Slider minimum",
+          "type": "number"
+        },
+        "multiline": {
+          "description": "Field takes lines",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Name inside its Form",
+          "type": "string"
+        },
+        "options": {
+          "description": "A select's choices",
+          "items": {
+            "$ref": "#/$defs/shape.Option"
+          },
+          "type": "array"
+        },
+        "placeholder": {
+          "description": "Field placeholder",
+          "type": "string"
+        },
+        "step": {
+          "description": "Slider step",
+          "type": "number"
+        },
+        "type": {
+          "description": "Kind",
+          "enum": [
+            "switch",
+            "select",
+            "field",
+            "slider"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "description": "Slider unit",
+          "type": "string"
+        },
+        "value": {
+          "description": "Value: bool, string or number by kind"
+        },
+        "why": {
+          "description": "Why it is disabled",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "shape.CreditGroup": {
+      "additionalProperties": false,
+      "description": "One group of a Credits section: cast, directing, writing.",
+      "properties": {
+        "id": {
+          "description": "ID",
+          "type": "string"
+        },
+        "label": {
+          "description": "Heading",
+          "type": "string"
+        },
+        "role": {
+          "description": "Role",
+          "type": "string"
+        },
+        "shown": {
+          "description": "People shown",
+          "type": "integer"
+        },
+        "total": {
+          "description": "People in all",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "type": "object"
+    },
+    "shape.Dismiss": {
+      "additionalProperties": false,
+      "description": "A notice's dismiss button and the command it runs.",
+      "properties": {
+        "label": {
+          "description": "Button words",
+          "type": "string"
+        },
+        "op": {
+          "description": "Command",
+          "type": "string"
+        },
+        "params": {
+          "description": "Command parameters",
+          "type": "object"
+        }
+      },
+      "required": [
+        "label",
+        "op"
+      ],
+      "type": "object"
+    },
+    "shape.Fact": {
+      "additionalProperties": false,
+      "description": "One fact in a title's line of facts: year, runtime, certificate.",
+      "properties": {
+        "id": {
+          "description": "Which fact",
+          "type": "string"
+        },
+        "value": {
+          "description": "In words",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "value"
+      ],
+      "type": "object"
+    },
+    "shape.FilterField": {
+      "additionalProperties": false,
+      "description": "One filter of a filter bar.",
+      "properties": {
+        "id": {
+          "description": "The query parameter it sets",
+          "type": "string"
+        },
+        "label": {
+          "description": "Label",
+          "type": "string"
+        },
+        "options": {
+          "description": "Choices",
+          "items": {
+            "$ref": "#/$defs/shape.Option"
+          },
+          "type": "array"
+        },
+        "value": {
+          "description": "The choice in use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "options"
+      ],
+      "type": "object"
+    },
+    "shape.GameTitles": {
+      "additionalProperties": false,
+      "description": "A game's titles.",
+      "properties": {
+        "english": {
+          "description": "In English",
+          "type": "string"
+        },
+        "native": {
+          "description": "In its own language",
+          "type": "string"
+        },
+        "romanized": {
+          "description": "Romanized",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "shape.HeaderImages": {
+      "additionalProperties": false,
+      "description": "A title header's pictures.",
+      "properties": {
+        "backdrop": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "Backdrop"
+        },
+        "logo": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "Logo"
+        },
+        "poster": {
+          "$ref": "#/$defs/shape.Picture",
+          "description": "Poster"
+        }
+      },
+      "type": "object"
+    },
+    "shape.LabelledAction": {
+      "additionalProperties": false,
+      "description": "A button an empty section offers.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action",
+          "description": "What it does"
+        },
+        "label": {
+          "description": "Words",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "label"
+      ],
+      "type": "object"
+    },
+    "shape.LegendKey": {
+      "additionalProperties": false,
+      "description": "One key of the key legend.",
+      "properties": {
+        "action": {
+          "description": "Key",
+          "enum": [
+            "select",
+            "back",
+            "options",
+            "play",
+            "search",
+            "menu",
+            "left",
+            "right",
+            "up",
+            "down"
+          ],
+          "type": "string"
+        },
+        "label": {
+          "description": "What it does here",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "label"
+      ],
+      "type": "object"
+    },
+    "shape.More": {
+      "additionalProperties": false,
+      "description": "Where the next page of a section's items is asked for.",
+      "properties": {
+        "label": {
+          "description": "Words of a button that asks for it",
+          "type": "string"
+        },
+        "url": {
+          "description": "Address of the next page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "shape.Option": {
+      "additionalProperties": false,
+      "description": "One choice of a list.",
+      "properties": {
+        "label": {
+          "description": "Label",
+          "type": "string"
+        },
+        "value": {
+          "description": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "shape.Picture": {
+      "additionalProperties": false,
+      "description": "A picture on this server, sized for the device.",
+      "properties": {
+        "aspect": {
+          "description": "Aspect ratio, w/h",
+          "type": "string"
+        },
+        "height": {
+          "description": "Height",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "Which picture: poster, backdrop, square, image",
+          "type": "string"
+        },
+        "url": {
+          "description": "Address",
+          "type": "string"
+        },
+        "width": {
+          "description": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "shape.Programme": {
+      "additionalProperties": false,
+      "description": "Something on a channel.",
+      "properties": {
+        "end": {
+          "description": "End, Unix seconds",
+          "format": "int64",
+          "type": "integer"
+        },
+        "start": {
+          "description": "Start, Unix seconds",
+          "format": "int64",
+          "type": "integer"
+        },
+        "title": {
+          "description": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "shape.SeasonTab": {
+      "additionalProperties": false,
+      "description": "One season of a SeasonList's tabs.",
+      "properties": {
+        "count": {
+          "description": "Episodes",
+          "type": "integer"
+        },
+        "number": {
+          "description": "Season number",
+          "type": "integer"
+        },
+        "selected": {
+          "description": "Shown now",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "Title",
+          "type": "string"
+        },
+        "unwatched": {
+          "description": "Episodes not watched",
+          "type": "integer"
+        },
+        "url": {
+          "description": "Address of its episodes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "url"
+      ],
+      "type": "object"
+    },
+    "shape.SeeAll": {
+      "additionalProperties": false,
+      "description": "Where See all goes.",
+      "properties": {
+        "label": {
+          "description": "Words",
+          "type": "string"
+        },
+        "route": {
+          "description": "Route",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "route"
+      ],
+      "type": "object"
+    },
+    "shape.Size": {
+      "additionalProperties": false,
+      "description": "A size in points.",
+      "properties": {
+        "height": {
+          "description": "Height",
+          "type": "integer"
+        },
+        "width": {
+          "description": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "height",
+        "width"
+      ],
+      "type": "object"
+    },
+    "shape.SortChoice": {
+      "additionalProperties": false,
+      "description": "A filter bar's sort menu.",
+      "properties": {
+        "options": {
+          "description": "Choices",
+          "items": {
+            "$ref": "#/$defs/shape.Option"
+          },
+          "type": "array"
+        },
+        "value": {
+          "description": "The choice in use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "options"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.wittymediaserver.com/sdui/9/document.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Document"
+    },
+    {
+      "$ref": "#/$defs/SectionItems"
+    },
+    {
+      "$ref": "#/$defs/NavDocument"
+    },
+    {
+      "$ref": "#/$defs/TopShelf"
+    }
+  ],
+  "description": "A rendered page (Document), a section's next page of items (SectionItems), the menu (NavDocument) and tvOS Top Shelf (TopShelf). Strict: an app built for SDUI 9 is sent nothing this schema refuses. Written from sdui/core by sdui/spec.",
+  "title": "WittyMediaServer SDUI 9: what an app is sent",
+  "x-sdui": 9
+}

@@ -3,6 +3,8 @@
 
 package sdui
 
+import "slices"
+
 // What a rendered node carries besides the properties a page author sets.
 //
 // A component's Props are what an author writes; Render resolves them and adds more that only the
@@ -34,6 +36,13 @@ const (
 	ShapeControl    = "Control"
 	ShapeImages     = "HeaderImages"
 	ShapeDismiss    = "Dismiss"
+	ShapeButton     = "ActionButton"
+	ShapeFact       = "Fact"
+	ShapeFilter     = "FilterField"
+	ShapeSeeAll     = "SeeAll"
+	ShapeLabelled   = "LabelledAction"
+	ShapeProgramme  = "Programme"
+	ShapeTitles     = "GameTitles"
 )
 
 func wp(name, typ, label string) PropSpec {
@@ -91,6 +100,23 @@ func Shapes() []ShapeSpec {
 		{ShapeImages, "A title header's pictures.", []PropSpec{
 			wshape("poster", PropObject, ShapePicture, "Poster"), wshape("backdrop", PropObject, ShapePicture, "Backdrop"),
 			wshape("logo", PropObject, ShapePicture, "Logo")}},
+		{ShapeButton, "A button inside a card, a row or a title header.", []PropSpec{
+			wreq(wp("id", PropString, "ID")), wreq(wp("label", PropString, "Words")), wp("icon", PropIcon, "Icon"),
+			wenum("glyph", "The controller key it is drawn with", Glyphs...), wp("primary", PropBool, "The main button"),
+			wp("pressed", PropBool, "Its state, for a button that is on or off"), wreq(wp("action", PropAction, "What it does"))}},
+		{ShapeFact, "One fact in a title's line of facts: year, runtime, certificate.", []PropSpec{
+			wreq(wp("id", PropString, "Which fact")), wreq(wp("value", PropString, "In words"))}},
+		{ShapeFilter, "One filter of a filter bar.", []PropSpec{
+			wreq(wp("id", PropString, "The query parameter it sets")), wreq(wp("label", PropString, "Label")),
+			wreq(wshape("options", PropList, ShapeOption, "Choices")), wp("value", PropString, "The choice in use")}},
+		{ShapeSeeAll, "Where See all goes.", []PropSpec{
+			wreq(wp("route", PropRoute, "Route")), wreq(wp("label", PropString, "Words"))}},
+		{ShapeLabelled, "A button an empty section offers.", []PropSpec{
+			wreq(wp("label", PropString, "Words")), wreq(wp("action", PropAction, "What it does"))}},
+		{ShapeProgramme, "Something on a channel.", []PropSpec{
+			wreq(wp("title", PropString, "Title")), wp("start", PropTime, "Start, Unix seconds"), wp("end", PropTime, "End, Unix seconds")}},
+		{ShapeTitles, "A game's titles.", []PropSpec{
+			wp("native", PropString, "In its own language"), wp("english", PropString, "In English"), wp("romanized", PropString, "Romanized")}},
 		{ShapeDismiss, "A notice's dismiss button and the command it runs.", []PropSpec{
 			wreq(wp("label", PropString, "Button words")), wreq(wp("op", PropString, "Command")), wp("params", PropObject, "Command parameters")}},
 	}
@@ -98,28 +124,34 @@ func Shapes() []ShapeSpec {
 
 // renderedProps are the properties Render adds to a node of each component.
 var renderedProps = map[string][]PropSpec{
-	"Banner":   {wp("itemId", PropString, "The title it shows")},
-	"Card":     {wp("focusable", PropBool, "Takes focus without an action"), wp("group", PropString, "Its group inside the section"), wp("console", PropString, "A game's console")},
+	"Banner": {wp("itemId", PropString, "The title it shows"), wshape("image", PropObject, ShapePicture, "Picture")},
+	"Card": {wp("focusable", PropBool, "Takes focus without an action"), wp("group", PropString, "Its group inside the section"), wp("console", PropString, "A game's console"),
+		wshape("image", PropObject, ShapePicture, "Picture"), wshape("logo", PropObject, ShapePicture, "Logo"),
+		wshape("now", PropObject, ShapeProgramme, "On now"), wshape("next", PropObject, ShapeProgramme, "On next"),
+		wshape("titles", PropObject, ShapeTitles, "Game titles"), wshape("facts", PropList, ShapeFact, "Facts"),
+		wshape("actions", PropList, ShapeButton, "Buttons"), wp("badges", PropStringList, "Badges"), wshape("control", PropObject, ShapeControl, "Control")},
 	"Carousel": {wshape("card", PropObject, ShapeCardBox, "Card box"), wp("total", PropInt, "Items in all")},
 	"Credits": {wshape("card", PropObject, ShapeCardBox, "Card box"), wp("cardStyle", PropString, "Card style"),
 		wshape("groups", PropList, ShapeCreditRole, "Groups"), wshape("more", PropObject, ShapeMore, "Next page"), wp("total", PropInt, "People in all")},
 	"CrossBar": {wp("selected", PropString, "The selected tab's node ID"), wp("style", PropString, "How it is drawn")},
-	"DetailHeader": {wshape("images", PropObject, ShapeImages, "Pictures"), wp("itemId", PropString, "The title"), wp("kind", PropString, "Its kind"),
+	"DetailHeader": {wshape("actions", PropList, ShapeButton, "Buttons"), wshape("facts", PropList, ShapeFact, "Facts"), wshape("images", PropObject, ShapeImages, "Pictures"), wp("itemId", PropString, "The title"), wp("kind", PropString, "Its kind"),
 		wp("overview", PropString, "Overview"), wp("progress", PropNumber, "How far through, 0 to 1"), wp("tagline", PropString, "Tagline"),
 		wp("title", PropString, "Title")},
-	"Dock":      {wenum("placement", "Where it is drawn", "bar", "sheet", "side")},
-	"FilterBar": {wp("count", PropInt, "Titles matching"), wp("countText", PropString, "Titles matching, in words"), wshape("sort", PropObject, ShapeSort, "Sort menu")},
+	"Dock": {wenum("placement", "Where it is drawn", "bottom", "sheet")},
+	"FilterBar": {wp("count", PropInt, "Titles matching"), wp("countText", PropString, "Titles matching, in words"), wshape("sort", PropObject, ShapeSort, "Sort menu"),
+		wshape("fields", PropList, ShapeFilter, "Filters")},
 	"Grid": {wshape("card", PropObject, ShapeCardBox, "Card box"), wp("columns", PropInt, "Columns"), wshape("more", PropObject, ShapeMore, "Next page"),
 		wp("total", PropInt, "Items in all")},
 	"Hero":      {wshape("size", PropObject, ShapeSize, "Size")},
 	"Image":     {wshape("image", PropObject, ShapePicture, "The picture")},
 	"KeyLegend": {wshape("entries", PropList, ShapeKey, "Keys")},
 	"List":      {wp("total", PropInt, "Rows in all")},
-	"ListItem": {wp("badges", PropStringList, "Badges"), wshape("control", PropObject, ShapeControl, "Control"), wshape("image", PropObject, ShapePicture, "Picture"),
+	"ListItem": {wshape("actions", PropList, ShapeButton, "Buttons"), wp("badges", PropStringList, "Badges"), wshape("control", PropObject, ShapeControl, "Control"), wshape("image", PropObject, ShapePicture, "Picture"),
 		wp("itemId", PropString, "The title"), wp("kind", PropString, "Its kind"), wp("progress", PropNumber, "How far through, 0 to 1")},
-	"Notice":    {wshape("dismiss", PropObject, ShapeDismiss, "Dismiss button")},
-	"QR":        {wp("isRoute", PropBool, "The code is a place in the app, not a web address")},
-	"SearchBox": {wp("query", PropString, "What is searched for")},
+	"NativeView": {wp("view", PropString, "The view: one of the catalogue's nativeViews, or a module's")},
+	"Notice":     {wshape("dismiss", PropObject, ShapeDismiss, "Dismiss button")},
+	"QR":         {wp("isRoute", PropBool, "The code is a place in the app, not a web address")},
+	"SearchBox":  {wp("query", PropString, "What is searched for")},
 	"SeasonList": {wshape("card", PropObject, ShapeCardBox, "Card box"), wshape("more", PropObject, ShapeMore, "Next page"),
 		wp("playlistPictures", PropBool, "Episodes show their own pictures"), wshape("seasons", PropList, ShapeSeason, "Seasons"), wp("title", PropString, "Heading")},
 	"Shelf":     {wshape("card", PropObject, ShapeCardBox, "Card box"), wshape("more", PropObject, ShapeMore, "Next page"), wp("total", PropInt, "Items in all")},
@@ -132,7 +164,19 @@ var renderedProps = map[string][]PropSpec{
 // withRendered fills in each component's Rendered properties and the catalogue's shapes.
 func withRendered(c *Catalogue) *Catalogue {
 	for i := range c.Components {
-		c.Components[i].Rendered = renderedProps[c.Components[i].Type]
+		out := slices.Clone(renderedProps[c.Components[i].Type])
+		// An author names these; every component that takes one is sent the same resolved form.
+		for _, p := range c.Components[i].Props {
+			switch p.Name {
+			case "seeAll":
+				out = append(out, wshape("seeAll", PropObject, ShapeSeeAll, "See all"))
+			case "seeAllCard":
+				out = append(out, wp("seeAllCard", PropBool, "See all is also the last card"))
+			case "emptyAction":
+				out = append(out, wshape("emptyAction", PropObject, ShapeLabelled, "Button when empty"))
+			}
+		}
+		c.Components[i].Rendered = out
 	}
 	c.Shapes = Shapes()
 	c.Actions = ActionSpecs()

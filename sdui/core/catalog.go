@@ -53,9 +53,11 @@ const (
 	PropNumber = "number"
 	PropObject = "object"
 	PropList   = "list"
-	// Only in rendered properties (ComponentSpec.Rendered, ShapeSpec): any JSON value, and a list of strings.
+	// Only in rendered properties (ComponentSpec.Rendered, ShapeSpec): any JSON value, a list of strings, an Action, and a time.
 	PropAny        = "any"
 	PropStringList = "stringList"
+	PropAction     = "action" // an Action
+	PropTime       = "time"   // Unix seconds
 )
 
 // PropSpec describes one property of a component or parameter of a source,
