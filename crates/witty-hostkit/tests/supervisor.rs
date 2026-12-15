@@ -42,6 +42,13 @@ async fn child() {
                     let names: Vec<String> = std::env::vars().map(|(k, _)| k).collect();
                     Err(Problem::new(400, "X1", "env", names.join(" ")))
                 })
+                .job("grow", |_, _| async {
+                    let mut kept = vec![];
+                    loop {
+                        kept.push(vec![1_u8; 8 << 20]);
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                })
                 .job("slow", |_, _| async {
                     tokio::time::sleep(Duration::from_millis(600)).await;
                     Ok(())
@@ -53,6 +60,7 @@ async fn child() {
 
 struct Run {
     p: Process,
+    #[cfg_attr(windows, expect(dead_code))]
     log: Arc<Mutex<Vec<String>>>,
     states: Arc<Mutex<Vec<State>>>,
     _dir: tempfile::TempDir,
@@ -176,4 +184,16 @@ async fn a_stubborn_one_is_killed_with_what_it_started() {
     assert!(r.log.lock().unwrap().iter().any(|l| l.contains("still running")), "{:?}", r.log.lock().unwrap());
     let left = std::process::Command::new("pgrep").args(["-g", &group.to_string()]).output().unwrap();
     assert!(left.stdout.is_empty(), "left running: {}", String::from_utf8_lossy(&left.stdout));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_over_its_memory_budget_is_ended() {
+    let r = run("module", false, |p| (p.memory, p.measure) = (Some(100 << 20), Duration::from_millis(100)));
+    drop(r.p.acquire().await.unwrap());
+    let u = r.p.usage().unwrap();
+    assert!(u.memory > 0 && u.memory < 100 << 20, "{u:?}");
+    job(&r.p, "grow").await.unwrap_err();
+    until("it is noticed", || r.p.state() != State::Running).await;
+    assert!(r.p.why().contains("WM5005"), "{}", r.p.why());
+    r.p.stop().await;
 }

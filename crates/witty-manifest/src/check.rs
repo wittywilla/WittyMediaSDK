@@ -428,7 +428,7 @@ mod tests {
     fn module(more: Value) -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
         let mut m = json!({"id":"hello","name":"Hello","version":"1.0.0-alpha","publisher":"someone","license":"MIT",
-            "status":"stable","api":"7","server":">=0.10.0-alpha","processes":{"main":{}},"routes":"api.json"});
+            "status":"stable","api":"7","server":">=0.10.0-alpha","processes":{"main":{"limits":{"memory":"32MB","cpu":0.5}}},"routes":"api.json"});
         m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         std::fs::write(d.path().join(FILE), serde_json::to_string_pretty(&m).unwrap()).unwrap();
         std::fs::write(d.path().join("api.json"), ROUTES).unwrap();
@@ -465,11 +465,15 @@ mod tests {
                 vec!["WM1005 /extends/jobs/0/process", "WM1010 /extends/jobs/0"],
             ),
             (json!({"processes":{}}), vec!["WM1009 /routes"]),
+            (json!({"processes":{"main":{}}}), vec!["WM1003 /processes/main"]),
             (json!({"icon":"none.svg"}), vec!["WM1004 /icon"]),
             (json!({"icon":"web"}), vec!["WM1004 /icon"]),
             (json!({"data":{"format":1}}), vec!["WM2002 /data"]),
             (json!({"data":{"personal":true},"permissions":[{"capability":"data","why":why}]}), vec!["WM3012 /data/personal"]),
-            (json!({"processes":{"main":{"permissions":["notify"]}}}), vec!["WM2004 /processes/main/permissions/0"]),
+            (
+                json!({"processes":{"main":{"permissions":["notify"],"limits":{"memory":"32MB","cpu":0.5}}}}),
+                vec!["WM2004 /processes/main/permissions/0"],
+            ),
             (
                 json!({"permissions":[{"capability":"notify","why":why},{"capability":"notify","why":why}]}),
                 vec!["WM2005 /permissions/1/capability"],

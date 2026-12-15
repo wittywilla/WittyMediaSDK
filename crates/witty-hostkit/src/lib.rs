@@ -7,6 +7,7 @@
 
 pub mod process;
 pub mod token;
+pub mod usage;
 
 use witty_diag::Code;
 
@@ -47,6 +48,18 @@ pub const CODES: &[Code] = &[
         title: "The module is off",
         explain: "Someone turned the module off, or it is being stopped, so nothing in it runs.",
         fix: "Turn the module on.",
+    },
+    Code {
+        code: "WM5005",
+        title: "Over its memory budget",
+        explain: "The process, with everything it started, held more memory than witty.json says it needs. The host ended it, so the rest of the computer keeps working.",
+        fix: "Stream large files in place of reading them whole, and bound every cache. witty test shows what the module uses. Raise limits.memory only for what it truly needs.",
+    },
+    Code {
+        code: "WM5006",
+        title: "Over its CPU budget",
+        explain: "The process used more than its share of a core for a minute. The host lets it go on, with only what nothing else wants.",
+        fix: "Do long work in a job, and less of it at once. Raise limits.cpu only for what it truly needs.",
     },
 ];
 

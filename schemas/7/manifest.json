@@ -439,6 +439,9 @@
     },
     "process": {
       "type": "object",
+      "required": [
+        "limits"
+      ],
       "additionalProperties": false,
       "properties": {
         "run": {
@@ -469,16 +472,22 @@
           }
         },
         "limits": {
+          "description": "What the process may use. A host measures it and holds it to this, with everything it starts.",
           "type": "object",
+          "required": [
+            "memory",
+            "cpu"
+          ],
           "additionalProperties": false,
           "properties": {
             "memory": {
+              "description": "The most memory it may hold. A process that goes over is ended.",
               "$ref": "#/$defs/size"
             },
             "cpu": {
-              "description": "Share of one core, 0.1 to 64.",
+              "description": "The share of one core it may use for a minute or longer, 0.05 to 64. A process that goes over only gets what nothing else wants.",
               "type": "number",
-              "minimum": 0.1,
+              "minimum": 0.05,
               "maximum": 64
             },
             "processes": {

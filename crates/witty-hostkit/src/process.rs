@@ -3,6 +3,7 @@
 
 //! The supervisor of one program.
 
+use crate::usage::{self, Usage};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use jiff::Timestamp;
 use std::{
@@ -58,12 +59,44 @@ pub struct Policy {
     pub crashes: usize,
     /// See `crashes`.
     pub window: Duration,
+    /// The most memory it may hold, in bytes, with what it started.
+    pub memory: Option<u64>,
+    /// The share of one core it may use for a minute or longer.
+    pub cpu: Option<f64>,
+    /// How often that is measured.
+    pub measure: Duration,
 }
 
 impl Default for Policy {
     fn default() -> Self {
         let s = Duration::from_secs;
-        Self { start: s(10), idle: Some(s(300)), stop: s(10), health: s(30), pause: s(1), longest: s(300), crashes: 5, window: s(600) }
+        Self {
+            start: s(10),
+            idle: Some(s(300)),
+            stop: s(10),
+            health: s(30),
+            pause: s(1),
+            longest: s(300),
+            crashes: 5,
+            window: s(600),
+            memory: None,
+            cpu: None,
+            measure: s(5),
+        }
+    }
+}
+
+impl Policy {
+    /// What a manifest says of one of its processes.
+    pub fn of(p: &witty_manifest::Process) -> Self {
+        let or = Self::default();
+        Self {
+            start: witty_manifest::duration(&p.start_timeout).unwrap_or(or.start),
+            idle: witty_manifest::duration(&p.idle_stop).or(or.idle),
+            memory: witty_manifest::size(&p.limits.memory),
+            cpu: p.limits.cpu,
+            ..or
+        }
     }
 }
 
@@ -145,6 +178,8 @@ struct Life {
     http: Http,
     secret: String,
     started: Instant,
+    /// Why the host ended it, when it did.
+    killed: Mutex<Option<String>>,
     /// How it ended, once it has.
     ended: watch::Receiver<Option<String>>,
     #[cfg(windows)]
@@ -366,6 +401,7 @@ impl Process {
             http: Http::new(&c.socket),
             secret,
             started: Instant::now(),
+            killed: Mutex::default(),
             ended,
             #[cfg(windows)]
             job: Mutex::new(job),
@@ -401,6 +437,9 @@ impl Process {
         let Ok(bearer) = l.bearer() else { return };
         let client = ModuleClient(Caller::new(l.http.clone(), bearer).within(Duration::from_secs(5)));
         let mut failed = 0;
+        let mut meter = Meter::new(p);
+        let mut measure = tokio::time::interval(p.measure);
+        let mut health = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
         loop {
             tokio::select! {
                 how = l.ended() => {
@@ -411,19 +450,23 @@ impl Process {
                         if l.started.elapsed() > p.window {
                             now.fails = 0;
                         }
-                        self.crashed(&mut now, &format!("it ended by itself ({how})"));
+                        let killed = l.killed.lock().expect("never held over a panic").take();
+                        self.crashed(&mut now, &killed.unwrap_or_else(|| format!("it ended by itself ({how})")));
                     }
                     return;
                 }
-                () = tokio::time::sleep(every) => {}
+                _ = measure.tick(), if p.memory.is_some() || p.cpu.is_some() => {
+                    meter.read(&l, &self.0.c.log);
+                    continue;
+                }
+                _ = health.tick() => {}
             }
             let busy = match client.health().await {
                 Ok(h) if h.status != HealthStatus::Failing => h.busy == Some(true),
                 _ => {
                     failed += 1;
                     if failed >= 3 {
-                        (self.0.c.log)("the host ended this process: it failed three health checks".into());
-                        l.kill();
+                        l.kill_for("it failed three health checks", &self.0.c.log);
                     }
                     continue;
                 }
@@ -517,13 +560,67 @@ impl Process {
         }
     }
 
-    /// The id of the running program, for a look at what it uses.
+    /// The id of the running program.
     pub fn pid(&self) -> Option<u32> {
         self.now().run.as_ref().map(|l| l.pid)
+    }
+
+    /// What it uses now, with everything it started.
+    pub fn usage(&self) -> Option<Usage> {
+        self.pid().map(usage::of)
+    }
+}
+
+/// Holds a program to its budget.
+struct Meter {
+    memory: Option<u64>,
+    cpu: Option<f64>,
+    over: bool,
+    since: (Instant, Duration),
+    lowered: bool,
+}
+
+/// How long CPU use is averaged over.
+const MINUTE: Duration = Duration::from_secs(60);
+
+impl Meter {
+    fn new(p: &Policy) -> Self {
+        Self { memory: p.memory, cpu: p.cpu, over: false, since: (Instant::now(), Duration::ZERO), lowered: false }
+    }
+
+    fn read(&mut self, l: &Life, log: &Told<String>) {
+        let u = usage::of(l.pid);
+        if let Some(most) = self.memory.filter(|m| u.memory > *m) {
+            // A short peak is let through, unless it is far over.
+            if self.over || u.memory > most + most / 2 {
+                l.kill_for(&format!("it held {} MB, over its budget of {} MB (WM5005)", u.memory >> 20, most >> 20), log);
+            }
+            self.over = true;
+        } else {
+            self.over = false;
+        }
+        let (start, before) = self.since;
+        if start.elapsed() >= MINUTE {
+            let share = u.cpu.saturating_sub(before).as_secs_f64() / start.elapsed().as_secs_f64();
+            if let Some(most) = self.cpu.filter(|c| share > *c && !self.lowered) {
+                log(format!(
+                    "this process used {share:.2} of a core for a minute, over its budget of {most} (WM5006): it now only gets what nothing else wants"
+                ));
+                lower(l.pid);
+                self.lowered = true;
+            }
+            self.since = (Instant::now(), u.cpu);
+        }
     }
 }
 
 impl Life {
+    fn kill_for(&self, why: &str, log: &Told<String>) {
+        log(format!("the host ended this process: {why}"));
+        *self.killed.lock().expect("never held over a panic") = Some(format!("the host ended it, as {why}"));
+        self.kill();
+    }
+
     fn kill(&self) {
         kill_group(self.pid);
         #[cfg(windows)]
@@ -592,6 +689,17 @@ fn terminate(pid: u32) {
 fn kill_group(pid: u32) {
     signal(pid, rustix::process::Signal::KILL);
 }
+
+/// Gives a program and what it started the lowest priority.
+#[cfg(unix)]
+fn lower(pid: u32) {
+    if let Some(p) = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw) {
+        let _ = rustix::process::setpriority_pgrp(Some(p), 19);
+    }
+}
+
+#[cfg(windows)]
+fn lower(_: u32) {}
 
 /// Windows has nothing to send: the closed standard input is how a process hears.
 #[cfg(windows)]
