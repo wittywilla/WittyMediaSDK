@@ -8,3 +8,5 @@ go.work.sum
 .claude/
 .dev-modules
 wittymodule.exe
+/target
+node_modules
