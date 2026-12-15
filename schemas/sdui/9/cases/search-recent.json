@@ -318,7 +318,7 @@
         ],
         "url": "/api/v1/sdui/pages/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-d8cb6eff5feb6f5db15deef3c9c3f57f\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-bbb4a813e7e3ff1c5a11e4d850de3c16\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},

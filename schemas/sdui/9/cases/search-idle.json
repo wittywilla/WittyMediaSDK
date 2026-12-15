@@ -2199,7 +2199,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "recent", "title": "Recent searches", "empty": true}, {"id": "idle", "title": "Text"}],
         "url": "/api/v1/sdui/pages/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-af55b3ddfb52f249cb9a7dca4e95d358\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-4ef1785610fe3124efcba72b6c712dce\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},

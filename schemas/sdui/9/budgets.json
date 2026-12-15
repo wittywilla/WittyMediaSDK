@@ -1,0 +1,11 @@
+{
+  "$comment": "The most any golden case may cost, measured by crates/witty-sdui/tests/budget.rs in a release build. Times are for the machine that builds; the low-end reference computer is taken to be 20 times slower.",
+  "documentBytes": 40960,
+  "renderAllocatedBytes": 786432,
+  "renderAllocations": 8000,
+  "renderMicros": 1200,
+  "readMicros": 500,
+  "readAllocatedBytes": 327680,
+  "layoutMicros": 300,
+  "catalogueBytes": 2359296
+}

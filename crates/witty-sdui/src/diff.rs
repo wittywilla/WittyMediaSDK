@@ -54,38 +54,67 @@ pub struct DiffError {
 }
 
 /// The document's own fields but its tree, without what changes on every render.
+fn bare_document(doc: &Document) -> Document {
+    Document {
+        version: doc.version,
+        page: doc.page.clone(),
+        root: Node::default(),
+        layout: doc.layout.clone(),
+        theme: doc.theme.clone(),
+        personal: doc.personal.clone(),
+        regions: doc.regions.clone(),
+        screen_time: doc.screen_time.clone(),
+        meta: crate::Meta { generated_at: None, etag: String::new(), ..doc.meta.clone() },
+    }
+}
+
 fn head(doc: &Document) -> Props {
-    let mut meta = doc.meta.clone();
-    meta.generated_at = None;
-    meta.etag.clear();
-    let bare = Document { root: Node::default(), meta, ..doc.clone() };
-    match serde_json::to_value(bare) {
-        Ok(Value::Object(mut m)) => {
-            m.remove("root");
-            m
+    let Ok(Value::Object(mut m)) = serde_json::to_value(bare_document(doc)) else { return Props::new() };
+    m.remove("root");
+    m
+}
+
+/// Writes into a hash, so that nothing is built only to be hashed.
+struct Hashed(Sha256);
+
+impl std::io::Write for Hashed {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.update(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The first half of a value's SHA-256, in hexadecimal.
+pub(crate) fn fingerprint(parts: &[&dyn erased::Json]) -> String {
+    let mut out = std::io::BufWriter::new(Hashed(Sha256::new()));
+    for p in parts {
+        p.write(&mut out);
+    }
+    let sum = out.into_inner().map(|h| h.0.finalize()).unwrap_or_default();
+    sum.iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
+pub(crate) mod erased {
+    /// A value that can be written as JSON.
+    pub(crate) trait Json {
+        fn write(&self, out: &mut dyn std::io::Write);
+    }
+
+    impl<T: serde::Serialize> Json for T {
+        fn write(&self, out: &mut dyn std::io::Write) {
+            // Writing into a hash can't fail, and the model has no map whose keys aren't text.
+            let _ = serde_json::to_writer(out, self);
         }
-        _ => Props::new(),
     }
 }
 
 /// A weak entity tag, the same for two renders that show the same page.
 pub fn etag(doc: &Document) -> String {
-    fn sorted(v: Value) -> Value {
-        match v {
-            Value::Object(m) => {
-                let mut entries: Vec<_> = m.into_iter().map(|(k, v)| (k, sorted(v))).collect();
-                entries.sort_by(|a, b| a.0.cmp(&b.0));
-                Value::Object(entries.into_iter().collect())
-            }
-            Value::Array(l) => l.into_iter().map(sorted).collect(),
-            v => v,
-        }
-    }
-    let mut all = head(doc);
-    all.insert("root".into(), serde_json::to_value(&doc.root).unwrap_or_default());
-    let sum = Sha256::digest(sorted(all.into()).to_string());
-    let hex: String = sum.iter().take(16).map(|b| format!("{b:02x}")).collect();
-    format!("W/\"sha256-{hex}\"")
+    format!("W/\"sha256-{}\"", fingerprint(&[&bare_document(doc), &doc.root]))
 }
 
 /// The patches that turn one render into the next.

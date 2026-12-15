@@ -7,7 +7,6 @@ use crate::catalogue::{catalogue, page_kind};
 use crate::{
     EnumOption, NavItem, Navigation, Page, Personal, PersonalInfo, PersonalSection, RenderContext, RequiredPart, Shell, VERSION, evaluate,
 };
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 wire! {
@@ -289,9 +288,7 @@ fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>) -> PersonalInfo {
 /// The menu's entity tag. Work it out again after setting `shell` or `experiences`.
 pub fn menu_etag(menu: &Menu) -> String {
     let bare = Menu { etag: String::new(), ..menu.clone() };
-    let sum = Sha256::digest(serde_json::to_vec(&bare).unwrap_or_default());
-    let hex: String = sum.iter().take(16).map(|b| format!("{b:02x}")).collect();
-    format!("W/\"nav-{hex}\"")
+    format!("W/\"nav-{}\"", crate::diff::fingerprint(&[&bare]))
 }
 
 /// The page for a request, among every page of its kind: the one for the library, else for the

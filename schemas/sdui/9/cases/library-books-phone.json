@@ -497,7 +497,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-7a0eaa24f22b41c4fbe12579c6ba0d96\"",
+        "etag": "W/\"sha256-b10cfc6bb68db63953e852f0342878bf\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

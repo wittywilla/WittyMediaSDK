@@ -2056,7 +2056,7 @@
       "personal": {"editable": true, "sections": [{"id": "guide", "title": "The app's own view"}], "url": "/api/v1/sdui/pages/livetv/personal"},
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-225f9aab51adb5d935448b64c2d8ad6b\"",
+        "etag": "W/\"sha256-3769104a827a8cd27af7cbb23b9a72ff\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
