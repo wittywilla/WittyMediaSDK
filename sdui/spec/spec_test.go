@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wittywilla/wittymodule/sdui/jsonschema"
+	"github.com/wittywilla/wittymodule/jsonschema"
 )
 
 var update = flag.Bool("update", false, "write the published files")
@@ -36,9 +36,9 @@ func TestSpecFilesAreCurrent(t *testing.T) {
 	}
 }
 
-func compile(t *testing.T, b []byte) *jsonschema.Schema {
+func compile(t *testing.T, uri string) *jsonschema.Schema {
 	t.Helper()
-	s, err := jsonschema.Compile(b)
+	s, err := Compile(uri)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,9 +57,7 @@ func decode(t *testing.T, b []byte) any {
 // Every document the conformance kit holds is exactly what the strict schema says: no property the
 // catalogue doesn't declare, no value of another type.
 func TestEveryConformanceDocumentFitsTheSchema(t *testing.T) {
-	s := compile(t, DocumentSchema())
-	page, _ := s.Def("Document")
-	items, _ := s.Def("SectionItems")
+	page, items := compile(t, DocumentURI+"#/$defs/Document"), compile(t, DocumentURI+"#/$defs/SectionItems")
 	names, _ := filepath.Glob(filepath.Join("..", "conform", "fixtures", "*.json"))
 	if len(names) < 130 {
 		t.Fatalf("%d fixtures", len(names))
@@ -88,18 +86,18 @@ func TestEveryConformanceDocumentFitsTheSchema(t *testing.T) {
 			continue
 		}
 		for _, e := range page.Validate(decode(t, f.Expected.Document)) {
-			t.Errorf("%s%s: %s", filepath.Base(n), e.Pointer, e.Message)
+			t.Errorf("%s%s: %s", filepath.Base(n), e.InstancePointer, e.Message)
 		}
 		for i, m := range f.Expected.More {
 			for _, e := range items.Validate(decode(t, m.Answer)) {
-				t.Errorf("%s more %d%s: %s", filepath.Base(n), i, e.Pointer, e.Message)
+				t.Errorf("%s more %d%s: %s", filepath.Base(n), i, e.InstancePointer, e.Message)
 			}
 		}
 	}
 }
 
 func TestModuleFilesFitTheSchema(t *testing.T) {
-	s := compile(t, ModuleSchema())
+	s := compile(t, ModuleURI)
 	names, _ := filepath.Glob(filepath.Join("..", "conform", "testdata", "module-*.json"))
 	if len(names) == 0 {
 		t.Fatal("no module files")
@@ -110,14 +108,13 @@ func TestModuleFilesFitTheSchema(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, e := range s.Validate(decode(t, b)) {
-			t.Errorf("%s%s: %s", filepath.Base(n), e.Pointer, e.Message)
+			t.Errorf("%s%s: %s", filepath.Base(n), e.InstancePointer, e.Message)
 		}
 	}
 }
 
 func TestStrict(t *testing.T) {
-	doc := compile(t, DocumentSchema())
-	node, _ := doc.Def("Node")
+	node := compile(t, DocumentURI+"#/$defs/Node")
 	for _, c := range []struct {
 		name, json, pointer, keyword string
 	}{
@@ -131,7 +128,7 @@ func TestStrict(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			errs := node.Validate(decode(t, []byte(c.json)))
-			if len(errs) != 1 || errs[0].Pointer != c.pointer || errs[0].Keyword != c.keyword {
+			if len(errs) != 1 || errs[0].InstancePointer != c.pointer || errs[0].Keyword != c.keyword {
 				t.Errorf("%+v", errs)
 			}
 		})

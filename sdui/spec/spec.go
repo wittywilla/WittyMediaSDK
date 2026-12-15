@@ -24,12 +24,15 @@ package spec
 
 import (
 	"bytes"
+	_ "embed" // the published files
 	"encoding/json"
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/wittywilla/wittymodule/jsonschema"
 	core "github.com/wittywilla/wittymodule/sdui/core"
 )
 
@@ -38,6 +41,40 @@ const Version = 9
 
 // Base is where the schemas are published; $id of each is Base + its file name.
 const Base = "https://schemas.wittymediaserver.com/sdui/9/"
+
+// The schemas' addresses.
+const (
+	DocumentURI = Base + "document.json"
+	ModuleURI   = Base + "module-ui.json"
+)
+
+// The published files, as bytes to hand out without making them again.
+var (
+	//go:embed document.json
+	DocumentFile []byte
+	//go:embed module-ui.json
+	ModuleFile []byte
+	//go:embed catalogue.json
+	CatalogueFile []byte
+)
+
+var compiler = sync.OnceValues(func() (*jsonschema.Compiler, error) {
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource(DocumentURI, DocumentFile); err != nil {
+		return nil, err
+	}
+	return c, c.AddResource(ModuleURI, ModuleFile)
+})
+
+// Compile compiles one of the published schemas, or a part of one:
+// DocumentURI + "#/$defs/SectionItems".
+func Compile(uri string) (*jsonschema.Schema, error) {
+	c, err := compiler()
+	if err != nil {
+		return nil, err
+	}
+	return c.Compile(uri)
+}
 
 // Catalogue is the catalogue of this version.
 func Catalogue() *core.Catalogue { return core.Catalog() }
@@ -375,7 +412,7 @@ func DocumentSchema() []byte {
 	}
 	return encode(map[string]any{
 		"$schema":     "https://json-schema.org/draft/2020-12/schema",
-		"$id":         Base + "document.json",
+		"$id":         DocumentURI,
 		"title":       "WittyMediaServer SDUI 9: what an app is sent",
 		"description": "A rendered page (Document), a section's next page of items (SectionItems), the menu (NavDocument) and tvOS Top Shelf (TopShelf). Strict: an app built for SDUI 9 is sent nothing this schema refuses. Written from sdui/core by sdui/spec.",
 		"x-sdui":      Version,
@@ -441,7 +478,7 @@ func ModuleSchema() []byte {
 	root := w.of(reflect.TypeOf(core.ModuleUI{}))
 	return encode(map[string]any{
 		"$schema":     "https://json-schema.org/draft/2020-12/schema",
-		"$id":         Base + "module-ui.json",
+		"$id":         ModuleURI,
 		"title":       "WittyMediaServer SDUI 9: a module's sdui.json",
 		"description": "What a module adds to every app: pages, inserts, presets, components, sources, views, commands, menu entries, settings and its theme scope. Strict: a section's props are its component's authored properties and a source's parameters its type's. Written from sdui/core by sdui/spec.",
 		"x-sdui":      Version,
