@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Checking packages, and putting them where a host runs them from. Files are read in small
+//! pieces, so a large package takes no more memory than a small one, and nothing is written that
+//! its publisher didn't sign.
+
+use crate::CODES;
+use base64::prelude::{BASE64_STANDARD, Engine};
+use ed25519_dalek::{Signature, VerifyingKey};
+use semver::Version;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::File,
+    io::{BufReader, Read, Write},
+    path::{Path, PathBuf},
+};
+use witty_diag::Diagnostic;
+use witty_manifest::{FILE, Manifest};
+use zip::ZipArchive;
+
+/// The list of every file's digest, in a package.
+pub const DIGESTS: &str = "META-INF/DIGESTS";
+/// The publisher's signature of that list.
+pub const SIGNATURE: &str = "META-INF/SIGNATURE";
+/// The most a package may be, opened up, so a small file can't fill a disk.
+const LARGEST: u64 = 4 << 30;
+/// The most of a file that is read into memory.
+const TEXT: u64 = 8 << 20;
+/// The most files.
+const FILES: usize = 20_000;
+
+type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
+
+fn problem(code: &str, file: &Path, why: impl std::fmt::Display) -> Vec<Diagnostic> {
+    let c = CODES.iter().find(|c| c.code == code).expect("it is in the table");
+    vec![Diagnostic::new(c, format!("{}: {why}", file.display()))]
+}
+
+/// A package whose list of files was read. Nothing in it is trusted yet.
+#[derive(Debug)]
+pub struct Package {
+    file: PathBuf,
+    zip: ZipArchive<BufReader<File>>,
+    list: Vec<u8>,
+    /// Each file's digest.
+    digests: BTreeMap<String, String>,
+}
+
+/// Whether a name is one every system can make a file of, below the folder it is put in.
+fn usable(name: &str) -> bool {
+    let reserved = |s: &str| {
+        let stem = s.split('.').next().unwrap_or_default().to_ascii_lowercase();
+        let port = |p: &str| stem.strip_prefix(p).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
+        ["con", "prn", "aux", "nul"].contains(&stem.as_str()) || port("com") || port("lpt")
+    };
+    let part = |s: &str| !s.is_empty() && !s.ends_with(['.', ' ']) && !reserved(s);
+    name.len() <= 400 && name.split('/').all(part) && !name.contains(|c: char| c.is_control() || "\\:*?\"<>|".contains(c))
+}
+
+impl Package {
+    /// Opens a package and reads its list.
+    pub fn open(file: &Path) -> Result<Self> {
+        let bad = |e: String| problem("WM6005", file, e);
+        let f = File::open(file).map_err(|e| bad(e.to_string()))?;
+        let zip = ZipArchive::new(BufReader::new(f)).map_err(|e| bad(e.to_string()))?;
+        if zip.len() > FILES {
+            return Err(bad(format!("it has {} files, and may have {FILES}", zip.len())));
+        }
+        let mut p = Self { file: file.into(), zip, list: vec![], digests: BTreeMap::new() };
+        p.list = p.small(DIGESTS)?.ok_or_else(|| bad(format!("it has no {DIGESTS}")))?;
+        let list = String::from_utf8(p.list.clone()).map_err(|e| bad(e.to_string()))?;
+        let mut seen = BTreeSet::new();
+        for l in list.lines() {
+            let (d, n) = l.split_once("  ").ok_or_else(|| bad(format!("{DIGESTS} has a line that isn't a digest and a name")))?;
+            // Two names that differ only in case are one file on some systems.
+            if !usable(n) || n.to_ascii_lowercase().starts_with("meta-inf/") || !seen.insert(n.to_lowercase()) {
+                return Err(bad(format!("{n:?} isn't a name that belongs in a package")));
+            }
+            p.digests.insert(n.into(), d.into());
+        }
+        for i in 0..p.zip.len() {
+            let f = p.zip.by_index_raw(i).map_err(|e| bad(e.to_string()))?;
+            let known = p.digests.contains_key(f.name()) || [DIGESTS, SIGNATURE].contains(&f.name());
+            if !known || !f.is_file() || f.is_symlink() {
+                return Err(bad(format!("{:?} isn't a file the package lists", f.name())));
+            }
+        }
+        Ok(p)
+    }
+
+    /// A file that is read whole, if it is there.
+    fn small(&mut self, name: &str) -> Result<Option<Vec<u8>>> {
+        let file = self.file.clone();
+        let bad = |e: String| problem("WM6005", &file, format!("{name}: {e}"));
+        let mut f = match self.zip.by_name(name) {
+            Ok(f) => f,
+            Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+            Err(e) => return Err(bad(e.to_string())),
+        };
+        let mut b = Vec::new();
+        (&mut f).take(TEXT + 1).read_to_end(&mut b).map_err(|e| bad(e.to_string()))?;
+        if b.len() as u64 > TEXT { Err(bad("it is too large".into())) } else { Ok(Some(b)) }
+    }
+
+    /// Its list of files, as it was signed.
+    pub fn list(&self) -> &[u8] {
+        &self.list
+    }
+
+    /// Checks its signature, and that it is by a key when one is given. Gives the key it is by.
+    pub fn signed(&mut self, key: Option<&str>) -> Result<String> {
+        let line = self.small(SIGNATURE)?;
+        let bad = |e: &str| problem("WM6006", &self.file, e);
+        let line = line.ok_or_else(|| bad("it isn't signed"))?;
+        let (by, s) =
+            std::str::from_utf8(&line).ok().and_then(|l| l.trim().split_once(' ')).ok_or_else(|| bad("the signature can't be read"))?;
+        let decode = |s: &str| BASE64_STANDARD.decode(s).unwrap_or_default();
+        let public = by.strip_prefix("ed25519:").and_then(|k| decode(k).try_into().ok()).and_then(|k| VerifyingKey::from_bytes(&k).ok());
+        let s = Signature::from_slice(&decode(s)).map_err(|_| bad("the signature can't be read"))?;
+        let public = public.ok_or_else(|| bad("the key can't be read"))?;
+        public.verify_strict(&self.list, &s).map_err(|_| bad("the signature doesn't match"))?;
+        if key.is_some_and(|k| k != by) {
+            return Err(bad(&format!("it is signed with another key, {by}")));
+        }
+        Ok(by.into())
+    }
+
+    /// Checks every file against the list, and writes them into a folder when one is given. The
+    /// folder must be new, and whoever asks removes it when this fails.
+    pub fn files(&mut self, to: Option<&Path>) -> Result<()> {
+        let file = self.file.clone();
+        let mut left = LARGEST;
+        for (name, want) in &self.digests {
+            let bad = |e: String| problem("WM6005", &file, format!("{name}: {e}"));
+            let io = |e: std::io::Error| problem("WM6005", &file, format!("{name}: {e}"));
+            let mut f = self.zip.by_name(name).map_err(|_| bad("it is missing".into()))?;
+            let mut out = match to {
+                None => None,
+                Some(d) => {
+                    let path = d.join(name);
+                    std::fs::create_dir_all(path.parent().unwrap_or(d)).map_err(io)?;
+                    Some(create(&path, name.starts_with("bin/")).map_err(io)?)
+                }
+            };
+            let (mut hash, mut piece) = (Sha256::new(), vec![0; 64 << 10]);
+            loop {
+                let n = f.read(&mut piece).map_err(io)?;
+                if n == 0 {
+                    break;
+                }
+                left = left.checked_sub(n as u64).ok_or_else(|| bad("the package is too large, opened up".into()))?;
+                hash.update(&piece[..n]);
+                if let Some(o) = &mut out {
+                    o.write_all(&piece[..n]).map_err(io)?;
+                }
+            }
+            let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            if got != *want {
+                return Err(bad("it isn't as it was packed".into()));
+            }
+        }
+        Ok(())
+    }
+
+    /// Its manifest.
+    pub fn manifest(&mut self) -> Result<Manifest> {
+        let text = self.small(FILE)?.ok_or_else(|| problem("WM6005", &self.file, "it has no witty.json"))?;
+        witty_manifest::parse(&String::from_utf8_lossy(&text))
+    }
+}
+
+fn create(path: &Path, program: bool) -> std::io::Result<File> {
+    let mut o = File::options();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, if program { 0o755 } else { 0o644 });
+    #[cfg(not(unix))]
+    let _ = program;
+    o.open(path)
+}
+
+/// Checks a whole package: its signature, every file, and its manifest. Gives the manifest, and
+/// the key it is signed with.
+pub fn verify(file: &Path, key: Option<&str>) -> Result<(Manifest, String)> {
+    let mut p = Package::open(file)?;
+    let by = p.signed(key)?;
+    p.files(None)?;
+    Ok((p.manifest()?, by))
+}
+
+/// The host a package is installed on.
+#[derive(Debug, Clone, Copy)]
+pub struct Host<'a> {
+    /// The server's version.
+    pub version: &'a str,
+    /// The module API it has, as `7.0`.
+    pub api: &'a str,
+    /// Its platform, as `linux-x64`.
+    pub platform: &'a str,
+}
+
+/// A module that was installed. It isn't turned on: an administrator agrees to what it asks first.
+#[derive(Debug)]
+pub struct Installed {
+    /// What it is.
+    pub manifest: Manifest,
+    /// Its publisher's key.
+    pub by: String,
+    /// Where it is.
+    pub dir: PathBuf,
+}
+
+/// Puts a package at `<modules>/<id>/<version>`, whole or not at all. With a key, the package must
+/// be by it. Without one, it must be by whoever signed the version that is there already, if one
+/// is. Versions that are there stay: the host removes them once the new one runs.
+pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path) -> Result<Installed> {
+    let mut p = Package::open(file)?;
+    let by = p.signed(key)?;
+    let m = p.manifest()?;
+    let wrong = |why: String| problem("WM6010", file, why);
+    let number = |s: &str| -> Option<(u64, u64)> {
+        let (a, b) = s.split_once('.').unwrap_or((s, "0"));
+        Some((a.parse().ok()?, b.parse().ok()?))
+    };
+    let (has, needs) = (number(host.api), number(&m.api));
+    if !has.zip(needs).is_some_and(|(h, n)| h.0 == n.0 && h.1 >= n.1) {
+        return Err(wrong(format!("it needs module API {}, and this server has {}", m.api, host.api)));
+    }
+    if witty_manifest::fits(&m.server, host.version) != Some(true) {
+        return Err(wrong(format!("it runs on servers {}, and this one is {}", m.server, host.version)));
+    }
+    for (name, process) in &m.processes {
+        let program = format!("bin/{}/{}", host.platform, process.program(name));
+        if !p.digests.contains_key(&program) && !p.digests.contains_key(&format!("{program}.exe")) {
+            return Err(wrong(format!("it has no program {name} for {}", host.platform)));
+        }
+    }
+
+    let own = modules.join(&m.id);
+    let new = Version::parse(&m.version).map_err(|e| wrong(e.to_string()))?;
+    let there = std::fs::read_dir(&own).into_iter().flatten().flatten();
+    let there = there.filter_map(|d| Some((Version::parse(d.file_name().to_str()?).ok()?, d.path()))).max();
+    if let Some((old, dir)) = there {
+        let signed = std::fs::read_to_string(dir.join(SIGNATURE)).unwrap_or_default();
+        if key.is_none() && signed.split(' ').next() != Some(&by) {
+            return Err(problem("WM6006", file, format!("it is signed with another key than the installed version, {by}")));
+        }
+        if old == new && std::fs::read(dir.join(DIGESTS)).is_ok_and(|d| d == p.list) {
+            return Ok(Installed { manifest: m, by, dir });
+        }
+        if old >= new {
+            return Err(problem("WM6011", file, format!("it is {new}, and {old} is installed")));
+        }
+    }
+
+    let io = |e: std::io::Error| problem("WM6005", file, format!("it can't be put in {}: {e}", modules.display()));
+    std::fs::create_dir_all(&own).map_err(io)?;
+    // In the same folder, so it can be moved in one step, with a name that is no version.
+    let staged = Staged(own.join(format!(".new-{}", &crate::secret()[..12])));
+    std::fs::create_dir(&staged.0).map_err(io)?;
+    p.files(Some(&staged.0))?;
+    let signature = p.small(SIGNATURE)?.unwrap_or_default();
+    std::fs::create_dir(staged.0.join("META-INF")).map_err(io)?;
+    std::fs::write(staged.0.join(DIGESTS), &p.list).map_err(io)?;
+    std::fs::write(staged.0.join(SIGNATURE), signature).map_err(io)?;
+    let dir = own.join(&m.version);
+    std::fs::rename(&staged.0, &dir).map_err(io)?;
+    Ok(Installed { manifest: m, by, dir })
+}
+
+/// A folder that goes unless it was moved.
+struct Staged(PathBuf);
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn names_every_system_can_use() {
+    for n in ["a", "bin/linux-x64/a", "web/app.min.js", "com10/x", "console.js"] {
+        assert!(usable(n), "{n}");
+    }
+    for n in ["", "/a", "a//b", "../a", "a/..", ".", "a\\b", "C:a", "nul", "web/CON.txt", "com1", "a.", "a ", "a\nb", "a?"] {
+        assert!(!usable(n), "{n:?}");
+    }
+}

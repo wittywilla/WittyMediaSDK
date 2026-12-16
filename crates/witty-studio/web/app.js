@@ -338,7 +338,7 @@ function bridge(f, name) {
 
 // ---- Activity
 
-const KINDS = { log: 'Log', state: 'State', 'host-call': 'Host calls', 'route-call': 'Route calls', event: 'Events', emitted: 'Events sent', job: 'Jobs', notification: 'Notifications', tool: 'Tools' }
+const KINDS = { log: 'Log', state: 'State', 'host-call': 'Host calls', 'route-call': 'Route calls', event: 'Events', emitted: 'Events sent', job: 'Jobs', network: 'Network', notification: 'Notifications', tool: 'Tools' }
 const hidden = new Set()
 let filter = ''
 
@@ -349,6 +349,7 @@ function line(e) {
     case 'state': return [d.state, d.why].filter(Boolean).join(': ')
     case 'host-call': return `${d.operation} ${d.path}${d.for ? ` for ${d.for}` : ''}${d.refused ? `, refused: ${d.refused}` : ''}`
     case 'route-call': return `${d.method} ${d.path} → ${d.status} in ${d.ms} ms${d.for ? ` for ${d.for}` : ''}${d.problem ? `: ${d.problem}` : ''}`
+    case 'network': return `${d.host}:${d.port}${d.refused ? `, refused: ${d.refused}` : ''}`
     case 'tool': return d
     default: return JSON.stringify(d)
   }

@@ -22,7 +22,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
-use tokio::{sync::mpsc, task::JoinHandle};
+use tokio::task::JoinHandle;
 use witty_api::{
     Operation, Problem, host as api,
     module::{self, Person, RequestContext},
@@ -30,7 +30,9 @@ use witty_api::{
 };
 use witty_diag::Code;
 use witty_hostkit::{
-    process::{Asked, Config, Policy, Process},
+    egress::{Allowed, Egress},
+    outbox::{Outbox, Sent},
+    process::{Asked, Config, Policy, Process, State},
     routes::{self, Routes},
     token::{self, Claims, Signer},
 };
@@ -89,7 +91,10 @@ struct Inner {
     record: Record,
     state: Mutex<host::State>,
     data: PathBuf,
-    events: mpsc::UnboundedSender<module::Event>,
+    /// What waits for each process that subscribes to an event.
+    events: BTreeMap<String, Outbox>,
+    /// The way out to the network, when the module has one.
+    _egress: Option<Egress>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     _run: tempfile::TempDir,
 }
@@ -119,6 +124,25 @@ impl WittyHost {
         let at = socket::address(run.path(), "host");
         let has_data = o.manifest.permission("data").is_some();
         let mut processes = BTreeMap::new();
+        let mut events = BTreeMap::new();
+        for s in &o.manifest.events.subscribe {
+            let name = if s.process.is_empty() { o.manifest.main().unwrap_or("main") } else { &s.process };
+            if !events.contains_key(name) {
+                let file = o.keep.as_ref().map(|k| k.join("events").join(format!("{name}.jsonl")));
+                if let Some(d) = file.as_ref().and_then(|f| f.parent()) {
+                    std::fs::create_dir_all(d).map_err(|e| failed("the waiting events", e))?;
+                }
+                let b = Outbox::open(file.as_deref(), Default::default()).map_err(|e| failed("the waiting events", e))?;
+                events.insert(name.to_owned(), b);
+            }
+        }
+        let out = o.manifest.permission("network").filter(|_| !o.refuse.iter().any(|c| c == "network"));
+        let egress = out.map(|p| {
+            let record = record.clone();
+            let allowed = if p.any { Allowed::Any } else { Allowed::Hosts(p.hosts.clone()) };
+            Egress::start(allowed, move |a| record.add(Kind::Network, "", json!({"host": a.host, "port": a.port, "refused": a.refused})))
+        });
+        let egress = egress.transpose().map_err(|e| failed("the way out to the network", e))?;
         for (name, p) in &o.manifest.processes {
             let mut policy = Policy::of(p);
             (o.adjust)(&mut policy);
@@ -126,7 +150,12 @@ impl WittyHost {
             if has_data && o.manifest.capabilities(name).iter().any(|c| c == "data") {
                 env.push((witty::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
             }
-            let claims = Claims { module: o.manifest.id.clone(), process: name.clone(), person: None, capabilities: granted(&o, name) };
+            let capabilities = granted(&o, name);
+            if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
+                env.extend(e.env());
+            }
+            let claims = Claims { module: o.manifest.id.clone(), process: name.clone(), person: None, capabilities };
+            let events: Option<Outbox> = events.get(name).cloned();
             let (s, log, changed) = (signer.clone(), (record.clone(), name.clone()), (record.clone(), name.clone()));
             let c = Config {
                 module: o.manifest.id.clone(),
@@ -140,11 +169,16 @@ impl WittyHost {
                 policy,
                 token: Arc::new(move || s.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line| log.0.log(&log.1, &line)),
-                changed: Arc::new(move |(state, why)| changed.0.add(Kind::State, &changed.1, json!({"state": state, "why": why}))),
+                changed: Arc::new(move |(state, why)| {
+                    changed.0.add(Kind::State, &changed.1, json!({"state": state, "why": why}));
+                    // What waited for it to run can go now.
+                    if let Some(e) = events.as_ref().filter(|_| state == State::Running) {
+                        e.nudge();
+                    }
+                }),
             };
             processes.insert(name.clone(), Process::new(c));
         }
-        let (events, queue) = mpsc::unbounded_channel();
         let routes = o.routes.clone().map(Routes::new);
         let h = Self(Arc::new(Inner {
             o,
@@ -155,6 +189,7 @@ impl WittyHost {
             state: Mutex::new(state),
             data,
             events,
+            _egress: egress,
             tasks: Mutex::default(),
             _run: run,
         }));
@@ -171,8 +206,10 @@ impl WittyHost {
             }
         };
         let serving = axum::serve(l, api::router(Arc::new(host::Api(h.weak())), guard)).into_future();
-        let delivering = deliver(h.weak(), queue);
-        let mut tasks = vec![tokio::spawn(async move { drop(serving.await) }), tokio::spawn(delivering)];
+        let mut tasks = vec![tokio::spawn(async move { drop(serving.await) })];
+        for (name, events) in &h.0.events {
+            tasks.push(tokio::spawn(deliver(h.weak(), name.clone(), events.clone())));
+        }
         for j in h.0.o.manifest.extends.jobs.iter().filter(|j| j.at_start) {
             let (h, id) = (h.weak(), j.id.clone());
             tasks.push(tokio::spawn(async move {
@@ -318,8 +355,18 @@ impl WittyHost {
     pub fn send(&self, kind: &str, data: Value) -> module::Event {
         let id = witty_hostkit::secret()[..16].to_owned();
         let e = module::Event { id, r#type: kind.into(), time: Timestamp::now(), source: "host".into(), data };
-        let _ = self.0.events.send(e.clone());
+        self.queue(e.clone());
         e
+    }
+
+    fn queue(&self, e: module::Event) {
+        let Some(s) = self.0.o.manifest.events.subscribe.iter().find(|s| s.r#type == e.r#type) else { return };
+        let name = if s.process.is_empty() { self.0.o.manifest.main().unwrap_or("main") } else { &s.process };
+        match self.0.events.get(name).map(|b| b.push(e)) {
+            Some(Ok(n @ 1..)) => self.0.record.log(name, &format!("too much waits for this process, so {n} old events were dropped")),
+            Some(Err(e)) => self.0.record.log(name, &format!("the waiting events can't be written: {e}")),
+            _ => {}
+        }
     }
 
     /// Delivers an event once, now.
@@ -389,18 +436,29 @@ impl Weak {
     }
 }
 
-/// Delivers events in their order, one at a time, each up to five times.
-async fn deliver(h: Weak, mut queue: mpsc::UnboundedReceiver<module::Event>) {
-    while let Some(e) = queue.recv().await {
-        let mut pause = Duration::from_millis(200);
-        for _ in 0..5 {
-            let Some(h) = h.get() else { return };
-            if !h.0.o.manifest.events.subscribe.iter().any(|s| s.r#type == e.r#type) || h.deliver(&e).await.is_ok() {
-                break;
+/// Delivers what waits for a process.
+async fn deliver(h: Weak, name: String, events: Outbox) {
+    let one = |e: module::Event| {
+        let (h, name) = (h.clone(), name.clone());
+        async move {
+            let Some(h) = h.get() else { return Sent::Asleep };
+            let wakes = h.0.o.manifest.events.subscribe.iter().any(|s| s.r#type == e.r#type && s.wake);
+            if !wakes && h.0.processes.get(&name).is_none_or(|p| p.state() != State::Running) {
+                return Sent::Asleep;
             }
-            drop(h);
-            tokio::time::sleep(pause).await;
-            pause *= 2;
+            match h.deliver(&e).await {
+                Ok(()) => Sent::Yes,
+                // The supervisor's problems and no answer at all are about the process, not the event.
+                Err(p) if p.code.starts_with("WM5") || p.code == "WM3005" => Sent::Unreachable,
+                Err(_) => Sent::Refused,
+            }
         }
-    }
+    };
+    let (h, n) = (h.clone(), name.clone());
+    let log = move |l: String| {
+        if let Some(h) = h.get() {
+            h.0.record.log(&n, &l);
+        }
+    };
+    events.run(one, log).await;
 }

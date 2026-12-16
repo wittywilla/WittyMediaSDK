@@ -237,3 +237,64 @@ pub fn size(s: &str) -> Option<u64> {
     };
     s[..split].parse::<u64>().ok()?.checked_mul(unit)
 }
+
+/// Whether a version is in a range of the manifest's kind, such as `^1.2.0` or `>=0.10.0-alpha`.
+/// Pre-releases count as versions like any other, and those of a range's excluded end are out too:
+/// `<0.11.0` leaves out `0.11.0-alpha`. `None` when either can't be read.
+pub fn fits(range: &str, version: &str) -> Option<bool> {
+    use semver::{Prerelease, Version};
+    let v = Version::parse(version).ok()?;
+    let before = |major, minor, patch| Version { pre: Prerelease::new("0").expect("it is one"), ..Version::new(major, minor, patch) };
+    if let Some(r) = range.strip_prefix('^') {
+        let from = Version::parse(r).ok()?;
+        let to = match (from.major, from.minor, from.patch) {
+            (0, 0, p) => before(0, 0, p + 1),
+            (0, m, _) => before(0, m + 1, 0),
+            (m, _, _) => before(m + 1, 0, 0),
+        };
+        return Some(v >= from && v < to);
+    }
+    if let Some(r) = range.strip_prefix('~') {
+        let from = Version::parse(r).ok()?;
+        return Some(v >= from && v < before(from.major, from.minor + 1, 0));
+    }
+    let mut ok = true;
+    for part in range.split(' ') {
+        let sign = part.trim_end_matches(|c: char| !['<', '>', '='].contains(&c));
+        let sign = &sign[..sign.len().min(2)];
+        let end = Version::parse(&part[sign.len()..]).ok()?;
+        ok &= match sign {
+            ">=" => v >= end,
+            ">" => v > end,
+            "<=" => v <= end,
+            "<" if end.pre.is_empty() => v < before(end.major, end.minor, end.patch),
+            "<" => v < end,
+            "" => v == end,
+            _ => return None,
+        };
+    }
+    Some(ok)
+}
+
+#[cfg(test)]
+#[test]
+fn versions_fit_ranges() {
+    for (range, version, want) in [
+        (">=0.10.0-alpha", "0.10.1-alpha", Some(true)),
+        (">=0.10.0-alpha <0.11.0", "0.11.0-alpha", Some(false)),
+        (">=0.10.0 <=0.11.0", "0.11.0", Some(true)),
+        (">=0.10.0", "0.10.0-alpha", Some(false)),
+        (">1.0.0", "1.0.0", Some(false)),
+        ("^1.2.0", "1.9.0-beta", Some(true)),
+        ("^1.2.0", "2.0.0-alpha", Some(false)),
+        ("^0.2.0", "0.3.0", Some(false)),
+        ("^0.0.3", "0.0.4", Some(false)),
+        ("~1.2.0", "1.3.0-alpha", Some(false)),
+        ("1.2.3", "1.2.3", Some(true)),
+        ("1.2.3", "1.2.4", Some(false)),
+        ("", "1.0.0", None),
+        (">=1.0.0", "x", None),
+    ] {
+        assert_eq!(fits(range, version), want, "{range} {version}");
+    }
+}

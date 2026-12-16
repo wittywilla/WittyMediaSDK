@@ -240,13 +240,13 @@ What to do: Choose another folder.
 
 ## WM6005
 
-**The package isn't sound.** A file in the package doesn't match its digest, or isn't listed, so the package was changed after it was made.
+**The package isn't sound.** A file in the package doesn't match its digest, isn't listed, or has a name that can't be used, so the package was changed or badly made.
 
 What to do: Make the package again with witty pack, or get it again from its publisher.
 
 ## WM6006
 
-**The signature isn't good.** The package isn't signed, or not with the key given.
+**The signature isn't good.** The package isn't signed, or not with the key it must be signed with.
 
 What to do: Sign it with witty sign. Check with the publisher that the key is theirs.
 
@@ -267,6 +267,18 @@ What to do: Check that the file is there, that you may change it, and that the d
 **A heavy dependency.** The module builds in something that takes much memory, disk or time to start. On a small computer that slows down everything else.
 
 What to do: Use what the fix names, or ask the host for it: it makes HTTP requests, keeps data and shows pages for modules already.
+
+## WM6010
+
+**Not for this server.** The package needs another module API or server version, or has no program for this computer.
+
+What to do: Get the package for this platform, or update the server.
+
+## WM6011
+
+**Not newer than what is installed.** The same version with other contents, or a newer version, is already installed. A module only goes forward, because its data may not fit older code.
+
+What to do: Install a newer version. While making a module, raise its version, or use witty dev.
 
 ## WM7001
 

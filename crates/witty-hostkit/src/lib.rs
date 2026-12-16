@@ -5,6 +5,9 @@
 //! runs their [`process`]es. WittyHost is built on it, and WittyMediaServer is meant to be, so
 //! both start, limit and check a module in the same way.
 
+pub mod egress;
+pub mod outbox;
+pub mod package;
 pub mod process;
 pub mod routes;
 pub mod token;
@@ -73,6 +76,30 @@ pub const CODES: &[Code] = &[
         title: "Over its CPU budget",
         explain: "The process used more than its share of a core for a minute. The host lets it go on, with only what nothing else wants.",
         fix: "Do long work in a job, and less of it at once. Raise limits.cpu only for what it truly needs.",
+    },
+    Code {
+        code: "WM6005",
+        title: "The package isn't sound",
+        explain: "A file in the package doesn't match its digest, isn't listed, or has a name that can't be used, so the package was changed or badly made.",
+        fix: "Make the package again with witty pack, or get it again from its publisher.",
+    },
+    Code {
+        code: "WM6006",
+        title: "The signature isn't good",
+        explain: "The package isn't signed, or not with the key it must be signed with.",
+        fix: "Sign it with witty sign. Check with the publisher that the key is theirs.",
+    },
+    Code {
+        code: "WM6010",
+        title: "Not for this server",
+        explain: "The package needs another module API or server version, or has no program for this computer.",
+        fix: "Get the package for this platform, or update the server.",
+    },
+    Code {
+        code: "WM6011",
+        title: "Not newer than what is installed",
+        explain: "The same version with other contents, or a newer version, is already installed. A module only goes forward, because its data may not fit older code.",
+        fix: "Install a newer version. While making a module, raise its version, or use witty dev.",
     },
 ];
 

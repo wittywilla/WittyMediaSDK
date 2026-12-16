@@ -421,6 +421,10 @@ fn print(n: &News) {
                     None => format!("asked the host for {}", text("operation")),
                 },
                 Kind::Event => format!("event {}{bad}", text("type")),
+                Kind::Network => match d["refused"].as_str() {
+                    Some(why) => format!("connection to {}:{} refused: {why}", text("host"), d["port"]),
+                    None => format!("connected to {}:{}", text("host"), d["port"]),
+                },
                 Kind::Emitted => format!("sent the event {}", text("type")),
                 Kind::Job => format!("job {} {}{bad}", text("job"), text("state")),
                 Kind::Notification => format!("notification: {}", text("title")),
