@@ -348,6 +348,41 @@
         }
       }
     },
+    "/v1/checks/{check}": {
+      "post": {
+        "operationId": "runCheck",
+        "summary": "Run one of the module's declared checks.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "parameters": [
+          {
+            "name": "check",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/scan/identify": {
       "post": {
         "operationId": "scanIdentify",
@@ -711,6 +746,26 @@
           "note": {
             "type": "string",
             "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "CheckResult": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "fix": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "additionalProperties": false

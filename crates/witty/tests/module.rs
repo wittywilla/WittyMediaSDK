@@ -160,8 +160,9 @@ async fn what_a_module_leaves_out() {
 }
 
 #[tokio::test]
-async fn scan_hooks_answer_and_are_missing_when_left_out() {
+async fn scan_hooks_and_checks_answer_and_are_missing_when_left_out() {
     let m = Module::new()
+        .check("up", |_| async { Ok(witty::module::CheckResult { ok: true, ..Default::default() }) })
         .identify(|_, f: Identify| async move { Ok(Identified { claim: f.path.ends_with(".rom"), ..Default::default() }) })
         .describe(|_, _: Describe| async {
             Ok(Described { fields: [("console".to_owned(), serde_json::json!("x"))].into(), ..Default::default() })
@@ -169,10 +170,13 @@ async fn scan_hooks_answer_and_are_missing_when_left_out() {
     let r = start(m, Duration::from_secs(900)).await;
     let file = Identify { library: "l".into(), kind: "games".into(), path: "a.rom".into(), ..Default::default() };
     assert!(r.client.scan_identify(&file).await.unwrap().claim);
+    assert!(r.client.run_check("up").await.unwrap().ok);
+    assert_eq!(r.client.run_check("down").await.unwrap_err().code, "WM3001");
     let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into() };
     assert!(r.client.scan_describe(&item).await.unwrap().fields.contains_key("console"));
 
     let r = start(Module::new(), Duration::from_secs(900)).await;
+    assert_eq!(r.client.run_check("up").await.unwrap_err().code, "WM3001");
     assert_eq!(r.client.scan_identify(&file).await.unwrap_err().code, "WM3001");
 }
 

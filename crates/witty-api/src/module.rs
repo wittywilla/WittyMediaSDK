@@ -87,6 +87,19 @@ pub struct JobResult {
     pub note: Option<String>,
 }
 
+/// CheckResult
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CheckResult {
+    /// ok
+    pub ok: bool,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// fix
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
 /// Identify
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Identify {
@@ -271,6 +284,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIFECYCLE_UNINSTALL,
     &LIFECYCLE_EXPORT,
     &RUN_JOB,
+    &RUN_CHECK,
     &SCAN_IDENTIFY,
     &SCAN_DESCRIBE,
     &UI_SOURCE,
@@ -403,6 +417,16 @@ pub const RUN_JOB: Operation = Operation {
     id: "runJob",
     method: "POST",
     path: "/v1/jobs/{id}",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
+/// POST /v1/checks/{check}
+pub const RUN_CHECK: Operation = Operation {
+    id: "runCheck",
+    method: "POST",
+    path: "/v1/checks/{check}",
     capability: "",
     since: "7.0",
     status: 200,
@@ -541,6 +565,12 @@ impl ModuleClient {
         rt_call.json(Some(body)).await
     }
 
+    /// Run one of the module's declared checks.
+    pub async fn run_check(&self, check: &str) -> Result<CheckResult, Problem> {
+        let rt_call = self.0.call(&RUN_CHECK, &[check]);
+        rt_call.json(None::<&()>).await
+    }
+
     /// Say whether a file belongs to the module, and what it is.
     pub async fn scan_identify(&self, body: &Identify) -> Result<Identified, Problem> {
         let rt_call = self.0.call(&SCAN_IDENTIFY, &[]);
@@ -656,6 +686,12 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("runJob")) }
     }
 
+    /// Run one of the module's declared checks.
+    fn run_check(&self, ctx: Self::Ctx, check: String) -> impl Future<Output = Result<CheckResult, Problem>> + Send {
+        let _ = (ctx, check,);
+        async { Err(Problem::not_answered("runCheck")) }
+    }
+
     /// Say whether a file belongs to the module, and what it is.
     fn scan_identify(&self, ctx: Self::Ctx, body: Identify) -> impl Future<Output = Result<Identified, Problem>> + Send {
         let _ = (ctx, body,);
@@ -748,6 +784,10 @@ where
             let id = rt_call.path(0, "id")?;
             let body = rt_call.body().await?;
             rt::json(&RUN_JOB, &api.run_job(ctx, id, body).await?)
+        }))
+        .route(RUN_CHECK.path, rt::on(&RUN_CHECK, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let check = rt_call.path(0, "check")?;
+            rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
         }))
         .route(SCAN_IDENTIFY.path, rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let body = rt_call.body().await?;

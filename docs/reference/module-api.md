@@ -112,6 +112,18 @@ Run one of the module's declared jobs.
 
 Takes `JobRun`. Answers 200: `JobResult`.
 
+## runCheck
+
+`POST /v1/checks/{check}`
+
+Run one of the module's declared checks.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `check` | path | yes |  |
+
+Answers 200: `CheckResult`.
+
 ## scanIdentify
 
 `POST /v1/scan/identify`

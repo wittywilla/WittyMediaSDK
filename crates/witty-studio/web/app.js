@@ -245,6 +245,10 @@ function tryIt() {
     m?.extends?.jobs?.length
       ? m.extends.jobs.map((j) => el('div', { className: 'card row' }, el('span', {}, j.label), el('button', { type: 'button', onclick: doing(async () => { await ask('POST', '/api/job', { id: j.id }); toast(`${j.label}: done`) }) }, 'Run')))
       : el('p', { className: 'quiet' }, 'The module has no jobs.'),
+    el('h2', {}, 'Checks'),
+    m?.extends?.checks?.length
+      ? m.extends.checks.map((c) => el('div', { className: 'card row' }, el('span', {}, c.label), el('button', { type: 'button', onclick: doing(async () => { const r = await ask('POST', '/api/run-check', { id: c.id }); toast(`${c.label}: ${r.ok ? 'fine' : 'not fine'}${r.detail ? `. ${r.detail}` : ''}${r.fix ? ` ${r.fix}` : ''}`) }) }, 'Run')))
+      : el('p', { className: 'quiet' }, 'The module has no checks.'),
     el('h2', {}, 'Events'),
     events(m),
     el('h2', {}, 'Settings'),
@@ -338,7 +342,7 @@ function bridge(f, name) {
 
 // ---- Activity
 
-const KINDS = { log: 'Log', state: 'State', 'host-call': 'Host calls', 'route-call': 'Route calls', event: 'Events', emitted: 'Events sent', job: 'Jobs', network: 'Network', notification: 'Notifications', tool: 'Tools' }
+const KINDS = { log: 'Log', state: 'State', 'host-call': 'Host calls', 'route-call': 'Route calls', event: 'Events', emitted: 'Events sent', job: 'Jobs', check: 'Checks', network: 'Network', notification: 'Notifications', tool: 'Tools' }
 const hidden = new Set()
 let filter = ''
 

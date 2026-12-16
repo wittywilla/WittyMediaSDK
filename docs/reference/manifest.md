@@ -166,6 +166,7 @@ What happens when a person picks an entry: a call to one of the module's operati
 | `playerControls` | list of anything | no |  |
 | `jobs` | list of object | no |  |
 | `scan` | object | no |  |
+| `checks` | list of object | no | Questions an administrator's diagnostics ask the module, such as whether its sources answer. |
 | `players` | list of object | no |  |
 | `readers` | list of object | no |  |
 | `setup` | list of object | no |  |
@@ -222,6 +223,14 @@ In `facets`:
 | --- | --- | --- | --- |
 | `id` | [localId](#localid) | yes |  |
 | `label` | [label](#label) | yes |  |
+
+In `checks`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+| `process` | string | yes | The process that answers it. |
 
 In `players`:
 

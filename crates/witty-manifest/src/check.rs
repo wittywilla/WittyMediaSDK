@@ -25,7 +25,7 @@ codes! {
     WM1002 "Unreadable JSON" "The file isn't valid JSON, so nothing in it could be checked." "Fix the syntax at the line shown. JSON has no comments and no trailing commas."
     WM1003 "Doesn't match the schema" "The manifest has a field that isn't in its schema, or a value the schema doesn't allow. A host refuses such a module." "Compare the field with the schema: witty schema manifest. An editor that reads $schema shows the allowed values as you type."
     WM1004 "Missing file" "The manifest names a file or folder that isn't in the module, or that leads out of it." "Add the file, or correct the path. Paths are relative to witty.json and use forward slashes."
-    WM1005 "Unknown process" "A job, scan hook, feature or migration names a process that isn't in processes." "Name one of the module's processes, or add it."
+    WM1005 "Unknown process" "A job, check, scan hook, feature or migration names a process that isn't in processes." "Name one of the module's processes, or add it."
     WM1006 "Unknown view" "An entry opens a view that isn't in views." "Name one of the module's views, or add it."
     WM1007 "Unknown operation" "An entry calls an operation that isn't in the module's routes document, so picking it would always fail." "Use an operationId from the routes document, or add the operation."
     WM1008 "Duplicate id" "Two entries of the same extension point have the same id. Hosts and apps tell entries apart by it." "Give each entry an id of its own."
@@ -336,6 +336,13 @@ impl Checker<'_> {
                 }
             }
         }
+        let mut seen = HashSet::new();
+        for (i, c) in e.checks.iter().enumerate() {
+            if !seen.insert(&c.id) {
+                self.bad(&WM1008, &pointer!["extends", "checks", i, "id"], format!("{:?} is already a check", c.id));
+            }
+            self.process(&c.process, &pointer!["extends", "checks", i, "process"]);
+        }
         let lists: [(&str, &[Opens]); 2] = [("players", &e.players), ("readers", &e.readers)];
         for (point, list) in lists {
             for (i, x) in list.iter().enumerate() {
@@ -498,6 +505,11 @@ mod tests {
             (
                 json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","describe":true,"facets":[{"id":"a","label":"A"},{"id":"a","label":"B"}]}}}),
                 vec!["WM1008 /extends/scan/facets/1/id"],
+            ),
+            (json!({"extends":{"checks":[{"id":"a","label":"A","process":"main"}]}}), vec![]),
+            (
+                json!({"extends":{"checks":[{"id":"a","label":"A","process":"x"},{"id":"a","label":"B","process":"main"}]}}),
+                vec!["WM1005 /extends/checks/0/process", "WM1008 /extends/checks/1/id"],
             ),
             (json!({"processes":{}}), vec!["WM1009 /routes"]),
             (json!({"processes":{"main":{}}}), vec!["WM1003 /processes/main"]),

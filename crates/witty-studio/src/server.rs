@@ -80,6 +80,7 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/stop", post(stop))
         .route("/api/call", post(call))
         .route("/api/job", post(job))
+        .route("/api/run-check", post(run_check))
         .route("/api/event", post(event))
         .route("/api/settings", put(settings))
         .route("/api/test", post(test))
@@ -299,6 +300,10 @@ struct Job {
 async fn job(State(d): Shared, Json(j): Json<Job>) -> Answer {
     let r = running(&d)?.run_job(&j.id, witty_api::module::JobRunWhy::default()).await?;
     Ok(Json(json!(r)))
+}
+
+async fn run_check(State(d): Shared, Json(j): Json<Job>) -> Answer {
+    Ok(Json(json!(running(&d)?.run_check(&j.id).await?)))
 }
 
 #[derive(Deserialize)]

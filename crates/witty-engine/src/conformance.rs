@@ -192,6 +192,7 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "routes.answer" "Every route answers as the routes document says" routes_answer
         "routes.refuse" "A request that makes no sense is refused, not a failure" routes_refuse
         "jobs.run" "Every job runs" jobs
+        "checks.run" "Every check answers, whether it finds something or not" checks
         "scan.identify" "A module that identifies files answers for one with its endings" identify
         "scan.facets" "A module with facets fills in every one" facets
         "events.once" "An event that comes twice is fine" events
@@ -413,6 +414,25 @@ impl Run<'_> {
             match tokio::time::timeout(within, self.h.run_job(&j.id, JobRunWhy::default())).await {
                 Err(_) => bad.push(format!("{} wasn't done after {within:?}", j.id)),
                 Ok(Err(p)) => bad.push(format!("{}: {p}", j.id)),
+                Ok(Ok(_)) => {}
+            }
+            self.measure();
+        }
+        wrong(bad)
+    }
+
+    async fn checks(&mut self) -> Checked {
+        let checks = self.p.manifest.extends.checks.clone();
+        if checks.is_empty() {
+            return skip("the module has no checks");
+        }
+        let mut bad = vec![];
+        for c in checks {
+            // The host gives a check a minute. An administrator is waiting for it.
+            let within = Duration::from_secs(60);
+            match tokio::time::timeout(within, self.h.run_check(&c.id)).await {
+                Err(_) => bad.push(format!("{} wasn't answered after {within:?}", c.id)),
+                Ok(Err(p)) => bad.push(format!("{}: {p}", c.id)),
                 Ok(Ok(_)) => {}
             }
             self.measure();

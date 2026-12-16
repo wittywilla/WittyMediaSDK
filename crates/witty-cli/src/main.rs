@@ -427,6 +427,7 @@ fn print(n: &News) {
                 },
                 Kind::Emitted => format!("sent the event {}", text("type")),
                 Kind::Job => format!("job {} {}{bad}", text("job"), text("state")),
+                Kind::Check => format!("check {} {}{bad}", text("check"), text("state")),
                 Kind::Notification => format!("notification: {}", text("title")),
             };
             println!("{:<8} {}", e.process, line.trim_end());

@@ -49,6 +49,9 @@ async fn child() {
     let m = Module::new()
         .routes(Router::new().route("/ask/{what}", get(ask)).route("/admin", post(|| async {})).route("/file", get(|| async { "bytes" })))
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
+        .check("up", |_| async {
+            Ok(witty::module::CheckResult { ok: false, detail: Some("nothing answered".into()), fix: Some("Start it.".into()) })
+        })
         .event("user.deleted", |cx: Cx, e| async move {
             cx.host().put_store("deleted", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         });
@@ -72,7 +75,8 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json",
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "permissions": all.map(ask),
-        "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}]},
+        "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
+            "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     for (name, text) in [
@@ -154,6 +158,12 @@ async fn jobs_and_events() {
     h.run_job("tidy", Default::default()).await.unwrap();
     assert!(h.record().since(0).iter().any(|e| e.kind == Kind::Job && e.data["done"] == 0.5));
     assert_eq!(h.run_job("other", Default::default()).await.unwrap_err().status, 404);
+
+    let found = h.run_check("up").await.unwrap();
+    assert_eq!((found.ok, found.fix.as_deref()), (false, Some("Start it.")));
+    let states: Vec<_> = h.record().since(0).iter().filter(|e| e.kind == Kind::Check).map(|e| e.data["state"].clone()).collect();
+    assert_eq!(states, ["started", "not ok"]);
+    assert_eq!(h.run_check("other").await.unwrap_err().status, 404);
 
     h.delete_person(2);
     wait(&h, "deleted").await;

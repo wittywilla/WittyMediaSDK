@@ -343,6 +343,31 @@ impl WittyHost {
         answer
     }
 
+    /// Runs one of the module's checks, and waits for its answer.
+    pub async fn run_check(&self, id: &str) -> Result<module::CheckResult, Problem> {
+        let check = self.0.o.manifest.extends.checks.iter().find(|c| c.id == id);
+        let check = check.ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", format!("the check {id}")))?;
+        let within = Duration::from_secs(60);
+        let start = Instant::now();
+        self.0.record.add(Kind::Check, &check.process, json!({"check": id, "state": "started"}));
+        let answer = async {
+            let l = self.process(&check.process)?.acquire().await?;
+            let c = module::ModuleClient(l.client(&self.asked(None, &check.process, within))?.0.within(within));
+            c.run_check(id).await
+        }
+        .await;
+        let state = match &answer {
+            Ok(r) if r.ok => "ok",
+            Ok(_) => "not ok",
+            Err(_) => "failed",
+        };
+        let d = json!({"check": id, "state": state, "ms": start.elapsed().as_millis() as u64,
+            "detail": answer.as_ref().ok().and_then(|r| r.detail.clone()),
+            "problem": answer.as_ref().err().map(ToString::to_string)});
+        self.0.record.add(Kind::Check, &check.process, d);
+        answer
+    }
+
     /// Asks the module for a page of one of its SDUI sources, as a person.
     pub async fn source(&self, person: Option<&Person>, id: &str, r: &module::SourceRequest) -> Result<module::SourceAnswer, Problem> {
         let name = self.0.o.manifest.main().unwrap_or("main");

@@ -30,7 +30,7 @@ What to do: Add the file, or correct the path. Paths are relative to witty.json 
 
 ## WM1005
 
-**Unknown process.** A job, scan hook, feature or migration names a process that isn't in processes.
+**Unknown process.** A job, check, scan hook, feature or migration names a process that isn't in processes.
 
 What to do: Name one of the module's processes, or add it.
 

@@ -801,6 +801,33 @@
             }
           }
         },
+        "checks": {
+          "description": "Questions an administrator's diagnostics ask the module, such as whether its sources answer.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "process"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "process": {
+                "description": "The process that answers it.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              }
+            }
+          }
+        },
         "players": {
           "type": "array",
           "maxItems": 8,
