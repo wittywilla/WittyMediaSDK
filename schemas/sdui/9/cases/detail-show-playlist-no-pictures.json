@@ -2305,7 +2305,7 @@
         "dock": {"placement": "bottom", "height": 64, "hintSize": 12},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
         "budget": {
-          "maxSections": 30,
+          "maxSections": 40,
           "eagerSections": 8,
           "shelfItems": 20,
           "gridItems": 60,
@@ -2330,7 +2330,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-152161b61a8fcd8361690f6d1c18f8e2\"",
+        "etag": "W/\"sha256-3708e5dbcb90272276517f9d802d4fd4\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

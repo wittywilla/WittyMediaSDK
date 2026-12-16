@@ -4,8 +4,7 @@
 //! The published contract of the module system: the manifest's JSON Schema, the Host API and
 //! Module API as OpenAPI 3.1, the view bridge and the capability catalogue.
 //!
-//! They are the source of truth. The Rust and TypeScript SDKs are generated from them (crate
-//! `witty-gen`), hosts implement them, and every tool checks against them. A published version
+//! They are the source of truth. The Rust SDK is generated from them (crate `witty-gen`), hosts implement them, and every tool checks against them. A published version
 //! never changes in a way that breaks what used it: within API 7 a schema only gains optional
 //! parts.
 

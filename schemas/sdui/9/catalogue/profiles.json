@@ -206,7 +206,7 @@
       3840
     ],
     "budget": {
-      "maxSections": 30,
+      "maxSections": 40,
       "eagerSections": 8,
       "shelfItems": 20,
       "gridItems": 60,
@@ -434,7 +434,7 @@
       3840
     ],
     "budget": {
-      "maxSections": 16,
+      "maxSections": 40,
       "eagerSections": 5,
       "shelfItems": 14,
       "gridItems": 36,
@@ -658,7 +658,7 @@
       3840
     ],
     "budget": {
-      "maxSections": 16,
+      "maxSections": 40,
       "eagerSections": 5,
       "shelfItems": 12,
       "gridItems": 30,
@@ -882,7 +882,7 @@
       3840
     ],
     "budget": {
-      "maxSections": 20,
+      "maxSections": 40,
       "eagerSections": 6,
       "shelfItems": 16,
       "gridItems": 48,
@@ -1127,7 +1127,7 @@
       3840
     ],
     "budget": {
-      "maxSections": 12,
+      "maxSections": 40,
       "eagerSections": 4,
       "shelfItems": 12,
       "gridItems": 36,
@@ -1372,7 +1372,7 @@
       3840
     ],
     "budget": {
-      "maxSections": 20,
+      "maxSections": 40,
       "eagerSections": 6,
       "shelfItems": 20,
       "gridItems": 60,
@@ -1596,7 +1596,7 @@
       3840
     ],
     "budget": {
-      "maxSections": 30,
+      "maxSections": 40,
       "eagerSections": 8,
       "shelfItems": 20,
       "gridItems": 60,

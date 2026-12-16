@@ -2444,6 +2444,18 @@
             "state": "deferred"
           },
           {
+            "type": "Shelf",
+            "id": "random",
+            "props": {
+              "title": "Something different",
+              "cardStyle": "poster",
+              "cardSize": "m",
+              "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
+              "more": {"url": "/api/v1/sdui/pages/home/sections/random/items?cursor=0"}
+            },
+            "state": "deferred"
+          },
+          {
             "type": "Dock",
             "id": "dock",
             "props": {"title": "Options", "placement": "bottom"},
@@ -2491,12 +2503,11 @@
         "peek": 0.18,
         "dock": {"placement": "bottom", "height": 112, "hintSize": 25},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
-        "budget": {"maxSections": 12, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
+        "budget": {"maxSections": 40, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
         "textLimits": {"title": 80, "subtitle": 80, "synopsis": 160, "overview": 480},
         "externalLinks": false,
         "class": "hd",
-        "canvas": {"width": 1920, "height": 1080},
-        "truncated": true
+        "canvas": {"width": 1920, "height": 1080}
       },
       "personal": {
         "editable": true,
@@ -2514,13 +2525,13 @@
           {"id": "recent-2", "title": "Recently added in Shows"},
           {"id": "recent-3", "title": "Recently added in Music"},
           {"id": "recent-4", "title": "Recently added in Photos"},
-          {"id": "random", "title": "Something different", "empty": true}
+          {"id": "random", "title": "Something different"}
         ],
         "url": "/api/v1/sdui/pages/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-1d8d6802ac624a37b5f9e69e69ef6973\"",
+        "etag": "W/\"sha256-61681f7f950ac755988fd2d0ac3da574\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -2930,6 +2941,23 @@
           "cardStyle": "photo",
           "cardWidth": 300,
           "cardHeight": 300,
+          "peek": 0.18
+        },
+        {
+          "id": "random",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Something different",
+          "state": "deferred",
+          "text": {"title": "Something different"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 7,
+          "cardStyle": "poster",
+          "cardWidth": 250,
+          "cardHeight": 375,
           "peek": 0.18
         },
         {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},

@@ -582,7 +582,7 @@
         "dock": {"placement": "bottom", "height": 64, "hintSize": 12},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
         "budget": {
-          "maxSections": 30,
+          "maxSections": 40,
           "eagerSections": 8,
           "shelfItems": 20,
           "gridItems": 60,
@@ -600,7 +600,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "narrow", "title": "Filter and sort", "empty": true}, {"id": "scope", "title": "Tabs"}],
         "url": "/api/v1/sdui/pages/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-fe7b5195779a1c30d976f5d311ad2d23\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-bdc98d682b28435e1a35fe1837847b8e\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1408, "sectionGap": 24},

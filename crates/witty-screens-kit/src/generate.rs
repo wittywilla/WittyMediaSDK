@@ -20,6 +20,7 @@ pub const SCHEMAS: &str = "https://schemas.wittymediaserver.com/sdui/9/";
 pub fn files() -> Vec<(String, String)> {
     let at = format!("schemas/sdui/{VERSION}");
     let mut out: Vec<(String, String)> = schemas().iter().map(|(name, s)| (format!("{at}/{name}.json"), to_readable(s))).collect();
+    out.push((format!("{at}/text.json"), to_readable(&crate::text::texts())));
     out.push(("bindings/typescript/screens.ts".into(), typescript()));
     out.extend(crate::reference::pages().into_iter().map(|(name, text)| (format!("docs/screens/reference/{name}"), text)));
     out

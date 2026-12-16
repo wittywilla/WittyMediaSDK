@@ -3195,7 +3195,7 @@ Pictures are asked for at one of these widths, in pixels: 120, 160, 240, 320, 48
 | `limit` | int 0 to 500 |  | Most items. How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ```json
-{"type":"studio","studio":"Studio Ghibli"}
+{"type":"studio","studio":"Example Pictures"}
 ```
 
 #### tag

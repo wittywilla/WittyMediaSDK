@@ -11,6 +11,7 @@ pub mod doctor;
 pub mod new;
 pub mod pack;
 pub mod project;
+pub mod reference;
 mod weight;
 
 use witty_diag::Code;

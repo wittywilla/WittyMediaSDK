@@ -733,32 +733,15 @@
     "description": "studio: everything from it, opened at /studio/{name}.",
     "sections": [
       {
-        "id": "films",
+        "id": "all",
         "component": "Grid",
         "props": {
-          "empty": "hide",
-          "emptyText": "",
-          "title": "Movies ({count})"
+          "title": "Everything ({count})",
+          "empty": "message",
+          "emptyText": "Nothing here yet, or nothing you can open."
         },
         "source": {
-          "limit": 500,
           "studio": "$name",
-          "titles": "video",
-          "type": "browse"
-        }
-      },
-      {
-        "id": "shows",
-        "component": "Grid",
-        "props": {
-          "empty": "hide",
-          "emptyText": "",
-          "title": "Shows ({count})"
-        },
-        "source": {
-          "limit": 500,
-          "studio": "$name",
-          "titles": "show",
           "type": "browse"
         }
       }
@@ -772,32 +755,15 @@
     "description": "network: everything from it, opened at /network/{name}.",
     "sections": [
       {
-        "id": "films",
+        "id": "all",
         "component": "Grid",
         "props": {
-          "empty": "hide",
-          "emptyText": "",
-          "title": "Movies ({count})"
+          "title": "Everything ({count})",
+          "empty": "message",
+          "emptyText": "Nothing here yet, or nothing you can open."
         },
         "source": {
-          "limit": 500,
           "network": "$name",
-          "titles": "video",
-          "type": "browse"
-        }
-      },
-      {
-        "id": "shows",
-        "component": "Grid",
-        "props": {
-          "empty": "hide",
-          "emptyText": "",
-          "title": "Shows ({count})"
-        },
-        "source": {
-          "limit": 500,
-          "network": "$name",
-          "titles": "show",
           "type": "browse"
         }
       }
@@ -811,32 +777,15 @@
     "description": "category: everything from it, opened at /category/{name}.",
     "sections": [
       {
-        "id": "films",
+        "id": "all",
         "component": "Grid",
         "props": {
-          "empty": "hide",
-          "emptyText": "",
-          "title": "Movies ({count})"
+          "title": "Everything ({count})",
+          "empty": "message",
+          "emptyText": "Nothing here yet, or nothing you can open."
         },
         "source": {
           "genre": "$name",
-          "limit": 500,
-          "titles": "video",
-          "type": "browse"
-        }
-      },
-      {
-        "id": "shows",
-        "component": "Grid",
-        "props": {
-          "empty": "hide",
-          "emptyText": "",
-          "title": "Shows ({count})"
-        },
-        "source": {
-          "genre": "$name",
-          "limit": 500,
-          "titles": "show",
           "type": "browse"
         }
       }

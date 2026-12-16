@@ -89,7 +89,7 @@
   "home-phone": {"height": 2771, "pieces": 126, "stops": 17, "digest": "b0b0d459f6b27a33"},
   "home-reduced-motion": {"height": 6314, "pieces": 107, "stops": 15, "digest": "51a7bda9d5801c48"},
   "home-source-fails": {"height": 3673, "pieces": 119, "stops": 16, "digest": "88f6ef4dd95e6eb1"},
-  "home-streaming-preset-tv": {"height": 7303, "pieces": 79, "stops": 13, "digest": "3ba308871609fb6a"},
+  "home-streaming-preset-tv": {"height": 7931, "pieces": 79, "stops": 13, "digest": "6fd628bdb0e6214f"},
   "home-tablet": {"height": 3600, "pieces": 149, "stops": 21, "digest": "b8cb6ef574b48609"},
   "home-theme-scopes": {"height": 3926, "pieces": 128, "stops": 19, "digest": "b3fc264e2c4157ab"},
   "home-tv-4k": {"height": 6314, "pieces": 107, "stops": 15, "digest": "17b2cf6d70451cbb"},

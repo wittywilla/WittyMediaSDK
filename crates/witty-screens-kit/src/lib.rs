@@ -24,6 +24,7 @@ pub mod generate;
 mod lint;
 mod reference;
 pub mod svg;
+pub mod text;
 
 pub use codes::CODES;
 pub use file::{Content, File, open, read};

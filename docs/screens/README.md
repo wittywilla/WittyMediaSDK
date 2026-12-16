@@ -93,7 +93,8 @@ another way: it writes the layout it made of every golden case, in the form `exp
 ## Change SDUI itself
 
 The Rust types in `crates/witty-screens` and the catalogue in `schemas/sdui/9/catalogue` are the source.
-The JSON Schemas, the TypeScript types and the reference are made from them:
+The JSON Schemas, the TypeScript types, the reference and `text.json` (every English text, for
+translators) are made from them:
 
 ```sh
 witty screens gen          # write them

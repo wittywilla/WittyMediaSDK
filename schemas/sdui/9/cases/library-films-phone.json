@@ -1951,7 +1951,7 @@
         "dock": {"placement": "sheet", "height": 0, "hintSize": 12},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
         "budget": {
-          "maxSections": 16,
+          "maxSections": 40,
           "eagerSections": 5,
           "shelfItems": 12,
           "gridItems": 30,
@@ -1971,7 +1971,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-f9359f797859736cd5a7873c2cd0b679\"",
+        "etag": "W/\"sha256-a3fa60ee492286333f91f27c23172920\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

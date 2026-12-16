@@ -37,6 +37,46 @@ pub struct Schema {
     pub description: String,
     /// What it is.
     pub kind: Kind,
+    /// Its limits.
+    pub limits: Limits,
+    /// Its `format`, or an empty string. `password` marks a secret, `int32` and `int64` the size
+    /// of an integer.
+    pub format: String,
+    /// Its `type`, or an empty string.
+    pub type_name: String,
+    /// Whether `additionalProperties: false` closes it, so a property it doesn't list is refused.
+    pub closed: bool,
+    /// Every keyword it has, in the document's order, for a generator that allows fewer than
+    /// this reader does.
+    pub keys: Vec<String>,
+}
+
+impl Schema {
+    /// A type with nothing else said about it.
+    pub fn plain(kind: Kind) -> Self {
+        Schema {
+            description: String::new(),
+            kind,
+            limits: Limits::default(),
+            format: String::new(),
+            type_name: String::new(),
+            closed: false,
+            keys: Vec::new(),
+        }
+    }
+}
+
+/// Limits on a value, as the document says them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Limits {
+    /// `minLength` of a string, or `minItems` of a list.
+    pub min_len: Option<u64>,
+    /// `maxLength` of a string, or `maxItems` of a list.
+    pub max_len: Option<u64>,
+    /// `minimum`.
+    pub min: Option<i64>,
+    /// `maximum`.
+    pub max: Option<i64>,
 }
 
 /// What a type is, for a generator.
@@ -101,6 +141,14 @@ pub struct Param {
     pub description: String,
     /// What it holds.
     pub kind: Kind,
+    /// Its limits.
+    pub limits: Limits,
+    /// Its `format`, or an empty string.
+    pub format: String,
+    /// Every keyword of the parameter itself, in the document's order.
+    pub keys: Vec<String>,
+    /// Every keyword of its schema, in the document's order.
+    pub schema_keys: Vec<String>,
 }
 
 /// One operation.
@@ -130,6 +178,16 @@ pub struct Op {
     pub status: u16,
     /// Its `x-` fields, such as a module route's `x-witty-auth`.
     pub ext: BTreeMap<String, Value>,
+    /// Every keyword it has, in the document's order.
+    pub keys: Vec<String>,
+    /// Its `tags`.
+    pub tags: Vec<String>,
+    /// Whether its `requestBody` says `required: true`.
+    pub body_required: bool,
+    /// Its `default` response as written, if it has one.
+    pub default_response: Option<Value>,
+    /// The key of every response, `default` too, in the document's order.
+    pub codes: Vec<String>,
 }
 
 impl Op {
@@ -182,13 +240,35 @@ fn text(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap_or_default().to_owned()
 }
 
+fn keys(v: &Value) -> Vec<String> {
+    v.as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect()
+}
+
+/// The name a `$ref` points at, or an empty string when it doesn't point into `components/schemas`.
 fn named(reference: &str) -> &str {
-    reference.trim_start_matches("#/components/schemas/")
+    reference.strip_prefix("#/components/schemas/").unwrap_or_default()
 }
 
 impl Doc {
-    /// Reads a document, or says what in it can't be used.
-    pub fn load(text_: &str) -> Result<Self> {
+    /// Reads a module API document, or a module's own, or says what in it can't be used.
+    pub fn load(text: &str) -> Result<Self> {
+        let d = Self::load_contract(text)?;
+        for op in &d.ops {
+            let at = format!("{} {}", op.method, op.path);
+            if let Some(p) = op.params.iter().find(|p| !matches!(p.kind, Kind::String | Kind::Integer | Kind::Number | Kind::Boolean)) {
+                return Err(format!("{at}: parameter {:?}: a parameter is a string, a number or a boolean", p.name));
+            }
+            if op.ext.contains_key("x-witty-raw") {
+                return Err(format!("{at}: x-witty-raw is only for the media server's own contract"));
+            }
+        }
+        Ok(d)
+    }
+
+    /// Reads the media server's own contract, for [`client_api`](crate::client_api), which checks
+    /// the rest of its rules. It allows two things [`load`](Self::load) doesn't: a parameter that is
+    /// a named schema, and a raw answer.
+    pub fn load_contract(text_: &str) -> Result<Self> {
         let root: Value = serde_json::from_str(text_).map_err(|e| format!("not valid JSON: {e}"))?;
         if !text(&root, "openapi").starts_with("3.1.") {
             return Err("not an OpenAPI 3.1 document: \"openapi\" must be 3.1.x".into());
@@ -258,11 +338,18 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
             Some("header") => Place::Header,
             _ => return Err(format!("{at}: in must be path, query or header")),
         };
-        let kind = schema(&p["schema"], &at, names, 0)?.kind;
-        if !matches!(kind, Kind::String | Kind::Integer | Kind::Number | Kind::Boolean) {
-            return Err(format!("{at}: a parameter is a string, a number or a boolean"));
-        }
-        params.push(Param { name: text(p, "name"), place, required, description: text(p, "description"), kind });
+        let s = schema(&p["schema"], &at, names, 0)?;
+        params.push(Param {
+            name: text(p, "name"),
+            place,
+            required,
+            description: text(p, "description"),
+            kind: s.kind,
+            limits: s.limits,
+            format: s.format,
+            keys: keys(p),
+            schema_keys: s.keys,
+        });
     }
     let in_path: Vec<&str> = path.split('{').skip(1).filter_map(|s| s.split('}').next()).collect();
     if let Some(n) = in_path.iter().find(|n| !params.iter().any(|p| p.place == Place::Path && p.name == **n)) {
@@ -292,6 +379,8 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         status = code.parse().map_err(|_| format!("responses/{code}: name the status itself"))?;
         match a.get("content") {
             None => {}
+            // A route that says its answer is raw may send any content, and none is read as a schema.
+            Some(_) if o["x-witty-raw"] == true => stream = true,
             Some(c) if c.get("application/json").is_none() => stream = true,
             Some(c) => answer = Some(json(c, &format!("responses/{code}"))?),
         }
@@ -313,6 +402,11 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         stream,
         status,
         ext,
+        keys: keys(o),
+        tags: o["tags"].as_array().into_iter().flatten().map(|t| t.as_str().unwrap_or_default().trim().to_owned()).collect(),
+        body_required: o["requestBody"]["required"] == true,
+        default_response: o["responses"].get("default").cloned(),
+        codes: o["responses"].as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect(),
     })
 }
 
@@ -341,7 +435,7 @@ fn schema(v: &Value, at: &str, names: &BTreeSet<&str>, depth: usize) -> Result<S
                 None if v["additionalProperties"].is_object() => {
                     Kind::Map(Box::new(below(&v["additionalProperties"], "additionalProperties")?))
                 }
-                None => Kind::Map(Box::new(Schema { description: String::new(), kind: Kind::Any })),
+                None => Kind::Map(Box::new(Schema::plain(Kind::Any))),
                 Some(props) => {
                     let required: Vec<&str> = v["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
                     if let Some(r) = required.iter().find(|r| !props.contains_key(**r)) {
@@ -357,7 +451,22 @@ fn schema(v: &Value, at: &str, names: &BTreeSet<&str>, depth: usize) -> Result<S
             _ => return Err(format!("{at}: the type {} isn't supported", v["type"])),
         }
     };
-    Ok(Schema { description: text(v, "description"), kind })
+    let count = |key: &str| v[key].as_u64();
+    let limits = Limits {
+        min_len: if matches!(kind, Kind::Array(_)) { count("minItems") } else { count("minLength") },
+        max_len: if matches!(kind, Kind::Array(_)) { count("maxItems") } else { count("maxLength") },
+        min: v["minimum"].as_i64(),
+        max: v["maximum"].as_i64(),
+    };
+    Ok(Schema {
+        description: text(v, "description"),
+        kind,
+        limits,
+        format: text(v, "format"),
+        type_name: text(v, "type"),
+        closed: v["additionalProperties"] == false,
+        keys: keys(v),
+    })
 }
 
 #[cfg(test)]
@@ -371,6 +480,19 @@ mod tests {
         format!(
             r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1.0.0"}},"paths":{{"/a/{{id}}":{{"get":{{{op}}}}}}},"components":{{"schemas":{{"A":{{"type":"object","properties":{{"x":{{"type":"string"}}}}}}}}}}}}"#
         )
+    }
+
+    #[test]
+    fn what_only_the_servers_contract_may_say() {
+        let good = doc(&format!(r#""operationId":"a",{ID},{OK}"#));
+        for (given, want) in [
+            (good.replacen(r#""schema":{"type":"string"}"#, r##""schema":{"$ref":"#/components/schemas/A"}"##, 1), "a parameter is"),
+            (good.replacen(r#""operationId""#, r#""x-witty-raw":true,"operationId""#, 1), "x-witty-raw"),
+        ] {
+            Doc::load_contract(&given).unwrap();
+            let e = Doc::load(&given).unwrap_err();
+            assert!(e.contains(want), "{given}\ngave {e:?}, want {want:?}");
+        }
     }
 
     #[test]

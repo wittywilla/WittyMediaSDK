@@ -2181,7 +2181,7 @@
         "dock": {"placement": "sheet", "height": 0, "hintSize": 12},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
         "budget": {
-          "maxSections": 16,
+          "maxSections": 40,
           "eagerSections": 5,
           "shelfItems": 12,
           "gridItems": 30,
@@ -2197,7 +2197,7 @@
       "personal": {"editable": true, "sections": [{"id": "guide", "title": "The app's own view"}], "url": "/api/v1/sdui/pages/livetv/personal"},
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-97ce556fbb146e09ade7cff68e352234\"",
+        "etag": "W/\"sha256-b48f36c7997ea2183eb00cc1e30dcbfc\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

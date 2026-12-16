@@ -1,0 +1,26 @@
+name: A new module
+description: Makes one of each template, and tests and packages it with this commit's SDK.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        WITTY_SDK: ${{ github.workspace }}
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then rustup target add "$(uname -m)-unknown-linux-musl"; fi
+        cargo build --locked -p witty-cli
+        witty="$PWD/target/debug/witty"
+        cd "$RUNNER_TEMP"
+        # One build folder, so the second module doesn't build everything again.
+        export CARGO_TARGET_DIR="$RUNNER_TEMP/modules-target"
+        "$witty" keygen test.key > /dev/null
+        for t in service view; do
+          "$witty" new "made$t" -t "$t"
+          "$witty" -C "made$t" check --strict
+          "$witty" -C "made$t" test
+          "$witty" -C "made$t" pack --key test.key
+          "$witty" verify "made$t"/dist/*.wmod
+        done
+        if [ "$RUNNER_OS" = Linux ] && [ -x /usr/bin/google-chrome ]; then
+          node "$WITTY_SDK/crates/witty-studio/tests/page.mjs" "$witty" madeview
+        fi

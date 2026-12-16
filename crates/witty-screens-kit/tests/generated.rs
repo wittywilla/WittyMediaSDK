@@ -41,3 +41,14 @@ fn every_golden_case_fits_the_schemas() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn translators_get_every_text() {
+    let all = witty_screens_kit::text::texts();
+    let all: Vec<&str> = all["texts"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    // From the renderer, from the layout, from a built-in page and from the catalogue.
+    for text in ["Cast and crew", "{h} hr {m} min", "Try again", "No libraries yet.", "Continue watching", "Good evening"] {
+        assert!(all.contains(&text), "{text:?} is missing");
+    }
+    assert!(!all.contains(&"Shelf") && !all.contains(&"NativeView"), "a component's name is code");
+}

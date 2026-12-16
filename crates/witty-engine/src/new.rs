@@ -26,7 +26,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         name: "service",
         about: "a Rust process with routes, a job, an event and stored data",
-        files: files!("service": "witty.json" "api.json" "Cargo.toml" "src/main.rs" "README.md" "screens.json" "gitignore" "icon.svg" "settings.json"),
+        files: files!("service": "witty.json" "api.json" "Cargo.toml.txt" "src/main.rs" "README.md" "screens.json" "gitignore" "icon.svg" "settings.json"),
     },
     Template {
         name: "view",
@@ -99,7 +99,12 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
     }
     let mut wrote = Vec::new();
     for (file, text) in all {
-        let file = if file == "gitignore" { ".gitignore" } else { file };
+        // Under their own names, Git and Cargo would act on the templates themselves.
+        let file = match file {
+            "gitignore" => ".gitignore",
+            "Cargo.toml.txt" => "Cargo.toml",
+            f => f,
+        };
         let text = text.replace("{{id}}", &id).replace("{{sdk}}", &sdk).replace("{{publisher}}", &n.publisher);
         let text = text.replace("{{name}}", if file.ends_with(".json") { quoted } else { &name });
         let path = n.dir.join(file);

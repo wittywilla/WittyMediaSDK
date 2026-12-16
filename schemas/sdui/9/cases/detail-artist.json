@@ -984,7 +984,7 @@
         "dock": {"placement": "sheet", "height": 0, "hintSize": 12},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
         "budget": {
-          "maxSections": 16,
+          "maxSections": 40,
           "eagerSections": 5,
           "shelfItems": 12,
           "gridItems": 30,
@@ -999,7 +999,7 @@
       "theme": {"scope": "wittymusic"},
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-7efe6e27eabcbdaa06deb1131fb0c0de\"",
+        "etag": "W/\"sha256-0feadef6d50c822e9fe7dd5c17c4519f\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

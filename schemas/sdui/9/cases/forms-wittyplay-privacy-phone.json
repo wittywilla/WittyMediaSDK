@@ -359,172 +359,172 @@
                     "props": {"icon": "game", "label": "By console"},
                     "children": [
                       {
-                        "id": "c-a2600",
+                        "id": "c-system3",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Atari 2600"},
-                        "source": {"console": "a2600", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 1"},
+                        "source": {"console": "system3", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-a7800",
+                        "id": "c-system4",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Atari 7800"},
-                        "source": {"console": "a7800", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 2"},
+                        "source": {"console": "system4", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-nes",
+                        "id": "c-system13",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "NES"},
-                        "source": {"console": "nes", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 11"},
+                        "source": {"console": "system13", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-sms",
+                        "id": "c-system20",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Master System"},
-                        "source": {"console": "sms", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 9"},
+                        "source": {"console": "system20", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-snes",
+                        "id": "c-system6",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Super Nintendo"},
-                        "source": {"console": "snes", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 21"},
+                        "source": {"console": "system6", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-md",
+                        "id": "c-system26",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Mega Drive"},
-                        "source": {"console": "md", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 10"},
+                        "source": {"console": "system26", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-pce",
+                        "id": "c-system15",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "PC Engine"},
-                        "source": {"console": "pce", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 16"},
+                        "source": {"console": "system15", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-n64",
+                        "id": "c-system11",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Nintendo 64"},
-                        "source": {"console": "n64", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 14"},
+                        "source": {"console": "system11", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-ps1",
+                        "id": "c-system16",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "PlayStation"},
-                        "source": {"console": "ps1", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 20"},
+                        "source": {"console": "system16", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-dc",
+                        "id": "c-system22",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Dreamcast"},
-                        "source": {"console": "dc", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 3"},
+                        "source": {"console": "system22", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-ps2",
+                        "id": "c-system17",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "PlayStation 2"},
-                        "source": {"console": "ps2", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 19"},
+                        "source": {"console": "system17", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-gc",
+                        "id": "c-system24",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "GameCube"},
-                        "source": {"console": "gc", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 7"},
+                        "source": {"console": "system24", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-wii",
+                        "id": "c-system21",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Wii"},
-                        "source": {"console": "wii", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 26"},
+                        "source": {"console": "system21", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-xbox",
+                        "id": "c-system8",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Xbox"},
-                        "source": {"console": "xbox", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 28"},
+                        "source": {"console": "system8", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-ps3",
+                        "id": "c-system18",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "PlayStation 3"},
-                        "source": {"console": "ps3", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 18"},
+                        "source": {"console": "system18", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-wiiu",
+                        "id": "c-system7",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Wii U"},
-                        "source": {"console": "wiiu", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 25"},
+                        "source": {"console": "system7", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-switch",
+                        "id": "c-system2",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Switch"},
-                        "source": {"console": "switch", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 23"},
+                        "source": {"console": "system2", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-switch2",
+                        "id": "c-system1",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Switch 2"},
-                        "source": {"console": "switch2", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 22"},
+                        "source": {"console": "system1", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-gb",
+                        "id": "c-system23",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Game Boy"},
-                        "source": {"console": "gb", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 5"},
+                        "source": {"console": "system23", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-gg",
+                        "id": "c-system25",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Game Gear"},
-                        "source": {"console": "gg", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 6"},
+                        "source": {"console": "system25", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-lynx",
+                        "id": "c-system5",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Lynx"},
-                        "source": {"console": "lynx", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 8"},
+                        "source": {"console": "system5", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-ngp",
+                        "id": "c-system14",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Neo Geo Pocket"},
-                        "source": {"console": "ngp", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 12"},
+                        "source": {"console": "system14", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-ws",
+                        "id": "c-system28",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "WonderSwan"},
-                        "source": {"console": "ws", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 27"},
+                        "source": {"console": "system28", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-vb",
+                        "id": "c-system27",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Virtual Boy"},
-                        "source": {"console": "vb", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 24"},
+                        "source": {"console": "system27", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-gba",
+                        "id": "c-system10",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Game Boy Advance"},
-                        "source": {"console": "gba", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 4"},
+                        "source": {"console": "system10", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-nds",
+                        "id": "c-system12",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Nintendo DS"},
-                        "source": {"console": "nds", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 15"},
+                        "source": {"console": "system12", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-psp",
+                        "id": "c-system19",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "PSP"},
-                        "source": {"console": "psp", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 17"},
+                        "source": {"console": "system19", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       },
                       {
-                        "id": "c-3ds",
+                        "id": "c-system9",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Nintendo 3DS"},
-                        "source": {"console": "3ds", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 13"},
+                        "source": {"console": "system9", "library": "$library", "limit": 60, "type": "wittyplay.library"}
                       }
                     ]
                   },
@@ -1289,7 +1289,7 @@
                 "name": "console",
                 "type": "string",
                 "label": "Console",
-                "help": "A console's ID, such as snes. Empty: the consoles themselves.",
+                "help": "A console's ID, such as system1. Empty: the consoles themselves.",
                 "maxLength": 40
               },
               {
@@ -1617,7 +1617,7 @@
         "dock": {"placement": "sheet", "height": 0, "hintSize": 12},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
         "budget": {
-          "maxSections": 16,
+          "maxSections": 40,
           "eagerSections": 5,
           "shelfItems": 12,
           "gridItems": 30,
@@ -1642,7 +1642,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-a26f5e0ce622b4a070966ada60d1faf3\"",
+        "etag": "W/\"sha256-b12c604ed9cb2a849dc5707db4e9894b\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

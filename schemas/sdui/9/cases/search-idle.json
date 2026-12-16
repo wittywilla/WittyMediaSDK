@@ -2187,7 +2187,7 @@
         "peek": 0.18,
         "dock": {"placement": "bottom", "height": 112, "hintSize": 25},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
-        "budget": {"maxSections": 12, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
+        "budget": {"maxSections": 40, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
         "textLimits": {"title": 80, "subtitle": 80, "synopsis": 160, "overview": 480},
         "externalLinks": false,
         "class": "hd",
@@ -2199,7 +2199,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "recent", "title": "Recent searches", "empty": true}, {"id": "idle", "title": "Text"}],
         "url": "/api/v1/sdui/pages/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-4ef1785610fe3124efcba72b6c712dce\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-e7acfe595b82e3bf00883a9c260fd94a\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},

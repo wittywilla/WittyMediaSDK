@@ -2550,7 +2550,7 @@
         "peek": 0.18,
         "dock": {"placement": "bottom", "height": 112, "hintSize": 25},
         "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
-        "budget": {"maxSections": 12, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
+        "budget": {"maxSections": 40, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
         "textLimits": {"title": 80, "subtitle": 80, "synopsis": 160, "overview": 480},
         "externalLinks": false,
         "class": "hd",
@@ -2593,7 +2593,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-2a2a1468a318506e7912208680d6ac1c\"",
+        "etag": "W/\"sha256-f769c581ef48ebee4b009c5c0fe5d94c\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

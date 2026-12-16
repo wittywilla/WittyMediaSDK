@@ -829,7 +829,7 @@ func buildSources() []SourceSpec {
 		{Type: "studio", Label: "A studio or network", Icon: "globe", Category: "discover", Since: 2, CardStyle: "poster", Paged: true, Title: "{studio}",
 			Description: "Films from one studio, or shows from one network.",
 			Params:      []PropSpec{pStr("studio", "Studio", "", 120), pStr("network", "Network", "", 120), paramLibrary, browseSort, paramLimit}, Yields: []string{"movie", "show"},
-			Example: example(`{"type":"studio","studio":"Studio Ghibli"}`)},
+			Example: example(`{"type":"studio","studio":"Example Pictures"}`)},
 		{Type: "tag", Label: "A tag", Icon: "filter", Category: "discover", Since: 2, CardStyle: "poster", Paged: true, Title: "{tag}",
 			Description: "Everything carrying one tag.",
 			Params:      []PropSpec{req(pStr("tag", "Tag", "", 60)), paramLibrary, browseSort, paramLimit}, Yields: []string{"movie", "show"},
