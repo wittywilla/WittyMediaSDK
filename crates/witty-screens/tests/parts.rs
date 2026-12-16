@@ -164,3 +164,53 @@ fn what_a_profile_or_administrator_sends_is_checked() {
     let found = validate_navigation(&nav, &|p| p == "home");
     assert!(found.iter().any(|i| i.path.starts_with("/items/1")) && found.iter().all(|i| !i.path.starts_with("/items/0")), "{found:?}");
 }
+
+/// Every `"icon"` text in a piece of JSON, except in theme tokens, where `icon` names a colour.
+fn icon_names(v: &serde_json::Value, out: &mut Vec<String>) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, v) in m {
+                match (k.as_str(), v) {
+                    ("tokens", _) => {}
+                    ("icon", serde_json::Value::String(s)) if !s.is_empty() => out.push(s.clone()),
+                    _ => icon_names(v, out),
+                }
+            }
+        }
+        serde_json::Value::Array(l) => l.iter().for_each(|v| icon_names(v, out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn every_icon_in_use_has_a_shape_every_app_can_draw() {
+    use witty_screens::catalogue::{catalogue, icon};
+    let mut used = Vec::new();
+    icon_names(&serde_json::to_value(catalogue()).unwrap(), &mut used);
+    for (_, doc) in documents() {
+        icon_names(&serde_json::to_value(&doc).unwrap(), &mut used);
+    }
+    for kind in
+        ["movies", "shows", "anime", "music", "radio", "videos", "audiobooks", "podcasts", "books", "photos", "games", "discs", "other"]
+    {
+        used.push(witty_screens::library_icon(kind).to_owned());
+    }
+    assert!(used.len() > 50, "found only {} icons in use", used.len());
+    for name in &used {
+        assert!(icon(name).is_some(), "the icon {name:?} has no shape in catalogue/icons.json");
+    }
+
+    let set = &catalogue().icons;
+    assert_eq!(set.view_box, 24);
+    assert!(set.licence.contains("Apache"), "the licence of the shapes is stated");
+    let names: Vec<_> = set.icons.iter().map(|i| i.name.as_str()).collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(names, sorted, "icons are sorted by name, each once");
+    for i in &set.icons {
+        let ok = |c: char| "MmLlHhVvCcSsQqTtAaZz0123456789.,- e".contains(c);
+        assert!(!i.path.is_empty() && i.path.chars().all(ok), "the path of {:?} holds a character a path doesn't", i.name);
+        assert!(i.path.starts_with(['M', 'm']), "the path of {:?} starts with a move", i.name);
+    }
+}

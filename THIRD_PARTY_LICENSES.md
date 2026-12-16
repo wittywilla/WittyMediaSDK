@@ -1,0 +1,9 @@
+# Third-party notices
+
+WittyModule (AGPL-3.0-or-later, see LICENSE and NOTICE) includes the following third-party work.
+
+| Component | Licence | Notes |
+|---|---|---|
+| Some icon shapes in `schemas/sdui/9/catalogue/icons.json` follow the shapes of [Material Icons](https://github.com/google/material-design-icons) by Google | Apache-2.0 | The paths are the catalogue's icons, drawn by every app. The licence text is at https://www.apache.org/licenses/LICENSE-2.0 and is stated in the file's `licence` field. The other shapes are WittyWilla's own. |
+
+Crates and Go modules this repository depends on keep their own licences (see `Cargo.lock` and `go.mod`).

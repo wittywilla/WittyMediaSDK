@@ -164,7 +164,7 @@ async fn open(State(e): Shared) -> Answer {
         "components": all.components.iter().filter(|c| c.authored).collect::<Vec<_>>(),
         "sources": all.sources,
         "pageKinds": c.page_kinds,
-        "icons": c.lists.icons,
+        "icons": c.icons.icons.iter().map(|i| &i.name).collect::<Vec<_>>(),
         "routes": c.routes,
     })))
 }
