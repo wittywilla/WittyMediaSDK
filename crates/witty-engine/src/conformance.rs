@@ -192,6 +192,8 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "routes.answer" "Every route answers as the routes document says" routes_answer
         "routes.refuse" "A request that makes no sense is refused, not a failure" routes_refuse
         "jobs.run" "Every job runs" jobs
+        "scan.identify" "A module that identifies files answers for one with its endings" identify
+        "scan.facets" "A module with facets fills in every one" facets
         "events.once" "An event that comes twice is fine" events
         "lifecycle.switch" "It can be turned off and on" switch
         "lifecycle.backup" "It can be backed up and restored" backup
@@ -416,6 +418,60 @@ impl Run<'_> {
             self.measure();
         }
         wrong(bad)
+    }
+
+    /// The client for the process of the scan hook.
+    async fn scanner(&self, process: &str) -> Result<witty_api::module::ModuleClient, Found> {
+        let p = self.h.process(process)?;
+        Ok(p.acquire().await?.client(&Asked::default())?)
+    }
+
+    async fn identify(&mut self) -> Checked {
+        let Some(scan) = self.p.manifest.extends.scan.clone().filter(|s| s.identify) else {
+            return skip("the module doesn't identify files");
+        };
+        if scan.extensions.is_empty() {
+            return skip("the module lists no file name endings to try");
+        }
+        let c = self.scanner(&scan.process).await?;
+        let kind = scan.library_kinds.first().cloned().unwrap_or_default();
+        let mut bad = vec![];
+        for ext in &scan.extensions {
+            let file = witty_api::module::Identify {
+                library: "test".into(),
+                kind: kind.clone(),
+                path: format!("test{ext}"),
+                ..Default::default()
+            };
+            let within = Duration::from_secs(30);
+            match tokio::time::timeout(within, c.scan_identify(&file)).await {
+                Err(_) => bad.push(format!("a file ending {ext} wasn't answered after {within:?}")),
+                Ok(Err(p)) => bad.push(format!("a file ending {ext}: {p}")),
+                Ok(Ok(_)) => {}
+            }
+            self.measure();
+        }
+        wrong(bad)
+    }
+
+    async fn facets(&mut self) -> Checked {
+        let Some(scan) = self.p.manifest.extends.scan.clone().filter(|s| !s.facets.is_empty()) else {
+            return skip("the module declares no facets");
+        };
+        let c = self.scanner(&scan.process).await?;
+        let item = witty_api::module::Describe {
+            item: "item-1".into(),
+            library: "test".into(),
+            kind: scan.library_kinds.first().cloned().unwrap_or_default(),
+        };
+        let within = Duration::from_secs(30);
+        let described = match tokio::time::timeout(within, c.scan_describe(&item)).await {
+            Err(_) => return wrong(vec![format!("describing an item wasn't done after {within:?}")]),
+            Ok(r) => r?,
+        };
+        self.measure();
+        let missing = scan.facets.iter().filter(|f| !described.fields.contains_key(&f.id));
+        wrong(missing.map(|f| format!("the answer of scanDescribe has no {:?} in fields", f.id)).collect())
     }
 
     /// Made-up data for one of the host's events.

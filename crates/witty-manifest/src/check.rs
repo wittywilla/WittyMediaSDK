@@ -31,6 +31,8 @@ codes! {
     WM1008 "Duplicate id" "Two entries of the same extension point have the same id. Hosts and apps tell entries apart by it." "Give each entry an id of its own."
     WM1009 "Nothing runs it" "The manifest declares something only a process can answer, and the module has no process for it." "Add a process named main, or remove what needs one."
     WM1010 "A job that never runs" "The job has no schedule, doesn't run at start and can't be started by hand." "Give it every, at, atStart or byHand."
+    WM1011 "Extensions that nothing sends" "The scan hook lists file name endings but doesn't set identify, so the host would never send those files to the module." "Set identify to true, or take extensions out."
+    WM1012 "Facets that nothing fills" "The scan hook declares facets but doesn't set describe, so nothing would fill them in and they would always be empty." "Set describe to true and put each facet's id in the fields of the answer, or take facets out."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -321,6 +323,18 @@ impl Checker<'_> {
         }
         if let Some(s) = &e.scan {
             self.process(&s.process, "/extends/scan/process");
+            if !s.extensions.is_empty() && !s.identify {
+                self.bad(&WM1011, "/extends/scan/extensions", "nothing is sent to scanIdentify without identify");
+            }
+            if !s.facets.is_empty() && !s.describe {
+                self.bad(&WM1012, "/extends/scan/facets", "nothing fills the facets without describe");
+            }
+            let mut seen = HashSet::new();
+            for (i, f) in s.facets.iter().enumerate() {
+                if !seen.insert(&f.id) {
+                    self.bad(&WM1008, &pointer!["extends", "scan", "facets", i, "id"], format!("{:?} is already a facet", f.id));
+                }
+            }
         }
         let lists: [(&str, &[Opens]); 2] = [("players", &e.players), ("readers", &e.readers)];
         for (point, list) in lists {
@@ -471,6 +485,19 @@ mod tests {
             (
                 json!({"extends":{"jobs":[{"id":"a","label":"A","process":"x"}]}}),
                 vec!["WM1005 /extends/jobs/0/process", "WM1010 /extends/jobs/0"],
+            ),
+            (
+                json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","extensions":[".rom"]}}}),
+                vec!["WM1011 /extends/scan/extensions"],
+            ),
+            (json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","identify":true,"extensions":[".rom"]}}}), vec![]),
+            (
+                json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","facets":[{"id":"console","label":"Console"}]}}}),
+                vec!["WM1012 /extends/scan/facets"],
+            ),
+            (
+                json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","describe":true,"facets":[{"id":"a","label":"A"},{"id":"a","label":"B"}]}}}),
+                vec!["WM1008 /extends/scan/facets/1/id"],
             ),
             (json!({"processes":{}}), vec!["WM1009 /routes"]),
             (json!({"processes":{"main":{}}}), vec!["WM1003 /processes/main"]),

@@ -64,6 +64,18 @@ What to do: Add a process named main, or remove what needs one.
 
 What to do: Give it every, at, atStart or byHand.
 
+## WM1011
+
+**Extensions that nothing sends.** The scan hook lists file name endings but doesn't set identify, so the host would never send those files to the module.
+
+What to do: Set identify to true, or take extensions out.
+
+## WM1012
+
+**Facets that nothing fills.** The scan hook declares facets but doesn't set describe, so nothing would fill them in and they would always be empty.
+
+What to do: Set describe to true and put each facet's id in the fields of the answer, or take facets out.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

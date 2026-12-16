@@ -212,6 +212,16 @@ In `scan`:
 | `libraryKinds` | list of string | yes |  |
 | `process` | string | yes |  |
 | `describe` | boolean | no |  |
+| `identify` | boolean | no | The host sends files to scanIdentify during a scan. Without it, only describe is used, for files the host itself claims. |
+| `extensions` | list of string | no | File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify. |
+| `facets` | list of object | no | Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console. |
+
+In `facets`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
 
 In `players`:
 

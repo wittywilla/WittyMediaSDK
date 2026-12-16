@@ -763,6 +763,41 @@
             },
             "describe": {
               "type": "boolean"
+            },
+            "identify": {
+              "description": "The host sends files to scanIdentify during a scan. Without it, only describe is used, for files the host itself claims.",
+              "type": "boolean"
+            },
+            "extensions": {
+              "description": "File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify.",
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^\\.[a-z0-9]{1,10}$"
+              }
+            },
+            "facets": {
+              "description": "Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console.",
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/localId"
+                  },
+                  "label": {
+                    "$ref": "#/$defs/label"
+                  }
+                }
+              }
             }
           }
         },

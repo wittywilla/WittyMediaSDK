@@ -18,7 +18,7 @@ use std::{
 use tokio::sync::oneshot;
 use witty::{
     Boot, Cx, Module, Problem, Timestamp, headers, host,
-    module::{Event, JobRun, Migrate, ModuleClient, Person, RequestContext},
+    module::{Describe, Described, Event, Identified, Identify, JobRun, Migrate, ModuleClient, Person, RequestContext},
     rt::{self, Caller, Http},
     socket,
     web::{Json, Path, Router, get},
@@ -157,6 +157,23 @@ async fn what_a_module_leaves_out() {
     r.client.lifecycle_backup().await.unwrap();
     assert_eq!(r.client.run_job("tidy", &JobRun::default()).await.unwrap_err().code, "WM3001");
     assert_eq!(r.client.lifecycle_migrate(&Migrate { from: 1, to: 2 }).await.unwrap_err().code, "WM3001", "a migration can't be skipped");
+}
+
+#[tokio::test]
+async fn scan_hooks_answer_and_are_missing_when_left_out() {
+    let m = Module::new()
+        .identify(|_, f: Identify| async move { Ok(Identified { claim: f.path.ends_with(".rom"), ..Default::default() }) })
+        .describe(|_, _: Describe| async {
+            Ok(Described { fields: [("console".to_owned(), serde_json::json!("x"))].into(), ..Default::default() })
+        });
+    let r = start(m, Duration::from_secs(900)).await;
+    let file = Identify { library: "l".into(), kind: "games".into(), path: "a.rom".into(), ..Default::default() };
+    assert!(r.client.scan_identify(&file).await.unwrap().claim);
+    let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into() };
+    assert!(r.client.scan_describe(&item).await.unwrap().fields.contains_key("console"));
+
+    let r = start(Module::new(), Duration::from_secs(900)).await;
+    assert_eq!(r.client.scan_identify(&file).await.unwrap_err().code, "WM3001");
 }
 
 #[tokio::test]
