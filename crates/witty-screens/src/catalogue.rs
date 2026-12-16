@@ -334,6 +334,31 @@ wire! {
     }
 }
 
+wire! {
+    /// One icon: a shape every app draws the same way.
+    Icon {
+        /// Its name, as a page or a menu entry names it.
+        name: String,
+        /// Its shape: an SVG path (the commands M, L, H, V, C, S, Q, T, A and Z, upper or lower
+        /// case) on a square of [`IconSet::view_box`] units, filled with the icon's colour.
+        path: String,
+        ;
+    }
+}
+
+wire! {
+    /// Every icon there is, and the licence of their shapes.
+    IconSet {
+        /// Where the shapes come from and under which licence they may be used.
+        licence: String,
+        /// The side of the square the paths are drawn on.
+        view_box: u32,
+        /// The icons, by name.
+        icons: Vec<Icon>,
+        ;
+    }
+}
+
 /// The short lists and words the rest is made of.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -342,7 +367,6 @@ wire! {
 pub struct Lists {
     pub native_views: Vec<EnumOption>,
     pub music: Value,
-    pub icons: Vec<String>,
     pub placeholders: Vec<EnumOption>,
     pub repeats: Vec<EnumOption>,
     pub form_factors: Vec<String>,
@@ -416,6 +440,8 @@ pub struct Catalogue {
     pub stock_navigation: Navigation,
     /// The presets.
     pub presets: Vec<Preset>,
+    /// The icons and their shapes.
+    pub icons: IconSet,
     /// The short lists.
     #[serde(flatten)]
     pub lists: Lists,
@@ -450,9 +476,11 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
     stock_pages: part!("stockPages"),
     stock_navigation: part!("stockNavigation"),
     presets: part!("presets"),
+    icons: part!("icons"),
     lists: part!("lists"),
 });
 
+static ICONS: LazyLock<HashMap<&str, &Icon>> = LazyLock::new(|| catalogue().icons.icons.iter().map(|i| (i.name.as_str(), i)).collect());
 static COMPONENTS: LazyLock<HashMap<&str, &ComponentSpec>> =
     LazyLock::new(|| catalogue().components.iter().map(|c| (c.kind.as_str(), c)).collect());
 static SOURCES: LazyLock<HashMap<&str, &SourceSpec>> = LazyLock::new(|| catalogue().sources.iter().map(|s| (s.kind.as_str(), s)).collect());
@@ -462,6 +490,11 @@ static STYLES: LazyLock<HashMap<&str, &CardStyleSpec>> =
 /// The catalogue, without any module's additions (see [`crate::ModuleSet::catalogue`]).
 pub fn catalogue() -> &'static Catalogue {
     &CATALOGUE
+}
+
+/// An icon by its name.
+pub fn icon(name: &str) -> Option<&'static Icon> {
+    ICONS.get(name).copied()
 }
 
 /// A component by its name.

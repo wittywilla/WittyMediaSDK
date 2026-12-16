@@ -349,8 +349,9 @@ impl<'m> Validator<'m> {
     }
 
     fn icon(&mut self, path: impl Into<String>, icon: &str) {
-        if !icon.is_empty() && !lists().icons.iter().any(|i| i == icon) {
-            self.err(path, suggest(icon, &lists().icons), format!("{icon:?} is not one of the built-in icons"));
+        if !icon.is_empty() && crate::catalogue::icon(icon).is_none() {
+            let names: Vec<String> = catalogue().icons.icons.iter().map(|i| i.name.clone()).collect();
+            self.err(path, suggest(icon, &names), format!("{icon:?} is not one of the built-in icons"));
         }
     }
 

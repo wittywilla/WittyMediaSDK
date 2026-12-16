@@ -77,6 +77,9 @@ let scene = stage.scene(&view, &mut measure);
 1. Measure text with the font you draw with, by implementing `TextMeasure`.
 2. Paint `scene.pieces` in order. A piece says where it goes and, with `when`, whether it is painted
    always or only while its node has focus, is pointed at or is pressed. Moving focus needs no new scene.
+   Draw an `Icon` piece from `catalogue/icons.json` (`catalogue::icon(name)`, or the file itself): every
+   app draws exactly these paths, SVG paths on a 24 by 24 square, filled with the piece's colour and scaled
+   to its box. No app brings its own icons or draws a name differently, so an icon looks the same everywhere.
 3. Fetch the pictures in `scene.wanted`, at the size it gives. Let go of those no longer in it.
 4. Ask for a new scene when the view leaves `scene.covers`. A scene holds only what is near the window,
    so a library of 50,000 titles costs no more than one of 50.

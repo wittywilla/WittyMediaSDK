@@ -218,7 +218,7 @@ fn property(p: &PropSpec) -> Value {
         "any" => json!({}),
         // IDs are written as a number or as text.
         "library" | "ref" => json!({"type": ["string", "integer"]}),
-        "icon" => json!({"type": "string", "enum": catalogue().lists.icons}),
+        "icon" => json!({"type": "string", "enum": catalogue().icons.icons.iter().map(|i| &i.name).collect::<Vec<_>>()}),
         _ => json!({"type": "string"}),
     };
     let help = if p.help.is_empty() { &p.label } else { &p.help };
