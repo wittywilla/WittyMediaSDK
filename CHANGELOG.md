@@ -47,7 +47,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.5.0
 
-Module API 5, for WittyMediaServer 0.9.0-alpha: a module owns its whole feature (its routes, data, screens and settings). A server of module API 5 takes API 5 modules only.
+Module API 5, for WittyMediaServer 0.8.0-alpha: a module owns its whole feature (its routes, data, screens and settings). A server of module API 5 takes API 5 modules only.
 
 - **Module API 5** (`API = 5`): a module owns its whole feature and says what it adds to a server in `integration.json` beside `module.json` and `sdui.json` (`Integration`, `ParseIntegration`, `Check`, `Summary`): its HTTP routes (who may call each, the item it names, WebSockets, streams, limits,), what its web bundle adds to the web app (routes and full-screen frames, libraries of a kind it draws, card art and links, players, readers, Settings sections, setup steps, menu folding), its SDUI commands, its own database, its lifecycle calls (`lifecycle.install`, `.upgrade`, `.enable`, `.disable`, `.uninstall`) and the live sessions it reports. Required from API 5 for anything a server runs; `wittymodule check` checks it, `pack` ships it, and `catalog-add` refuses a release without one (or with one a server would refuse) and lists its summary as `integration`.
 - `service.Config` gains `HTTP` (the module's routes, reached at `/http<path>` once the server has checked who may call them; `service.Who`, `People`, `Admins` read who is asking) and `Lifecycle`. A server of API 5 tells a service where its host API is as it starts it (`StartParams`, `service.Host`).

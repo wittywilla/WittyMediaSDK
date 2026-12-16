@@ -36,7 +36,7 @@ func main() {
 }
 ```
 
-- **What a module adds to a server:** `integration.json`, which every installed module carries: its routes, its web part, its own data, its lifecycle calls and its scan hooks. WittyMediaServer's docs/MODULES-API5.md describes it (the file keeps its old name; it covers module API 6).
+- **What a module adds to a server:** `integration.json`, which every installed module carries: its routes, its web part, its own data, its lifecycle calls and its scan hooks. WittyMediaServer's docs/MODULES-API6.md describes it.
 - **The module's SDUI:** `sdui/` writes and checks the `sdui.json` every installed module carries: what it adds to every app, as data the server checks and every app draws. `kit/sdui/` is the same for web bundles in TypeScript. WittyMediaServer's docs/SDUI-MODULES.md describes it.
 - **Services:** `service/` is both ends of a helper that takes calls that overlap and connections a browser makes straight to it.
 - **The catalogue:** the code that reads and checks a store's signed list of modules.

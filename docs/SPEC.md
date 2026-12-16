@@ -3,7 +3,7 @@
 **Specification 6.0, module API 6.** Written for WittyModule's `wittymodule` package and tool and for
 WittyMediaServer 0.9.0-alpha. A server takes module API 6 only, made for its own series; what API 5 added (`integration.json`,
 routes, the host API, the web part's `register`, scan hooks, lifecycle) is WittyMediaServer's
-docs/MODULES-API5.md.
+docs/MODULES-API6.md.
 
 This is the whole contract a module is held to: what it is called, what its manifest may say, what a
 release holds and how it is signed, how its programs talk to a server, what it adds to every app, how
@@ -314,7 +314,7 @@ untrusted.
 **Hello.** The helper's first line names itself:
 
 ```
-helper → {"module":"wittyphotos","version":"0.4.0","api":5}
+helper → {"module":"wittyphotos","version":"0.6.0","api":6}
 ```
 
 `module`, `version` and `api` must equal the manifest's, or an install fails and a start is refused.
@@ -858,7 +858,7 @@ override, and an installed one is turned off (its data stays) with words saying 
 `wittymodule check` refuses its manifest too. A module moves from API 5 to 6 by building with
 WittyModule 0.6.0 and saying `"api": 6`, `"minServer": "0.9.0-alpha"`, `"maxServer": "0.9.x"` and a
 `status`; its `integration.json` and `sdui.json` stay as they are (WittyMediaServer
-docs/MODULES-API5.md). A service drops any branch for a server with no host API (`host.ErrNoHost` is
+docs/MODULES-API6.md). A service drops any branch for a server with no host API (`host.ErrNoHost` is
 gone), and a web bundle uses `--bar-space` in place of `--topbar-h`.
 
 ## 25. Change log
