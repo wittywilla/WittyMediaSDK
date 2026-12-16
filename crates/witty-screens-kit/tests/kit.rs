@@ -157,3 +157,23 @@ fn the_screens_file_is_the_one_the_module_names() {
     std::fs::write(d.path().join("witty.json"), r#"{"ui": {"documents": ["ui/pages.json"]}}"#).unwrap();
     assert_eq!(witty_screens_kit::cli::screens_file(d.path()), "ui/pages.json");
 }
+
+#[test]
+fn a_module_view_needs_sections_for_apps_without_web_views() {
+    let module = |children: Value| {
+        json!({"sdui": witty_screens::VERSION, "module": "madeup", "pages": [{"id": "madeup-shelf", "kind": "library", "title": "Shelf", "match": {"libraryKind": "photos"},
+            "sections": [{"id": "v", "component": "NativeView", "props": {"view": "madeup.timeline"}, "children": children}]}]})
+        .to_string()
+    };
+    let views = || vec![("timeline".to_owned(), "Timeline".to_owned())];
+    let lint = |text: String| {
+        let (file, found) = witty_screens_kit::read("screens.json", &text, views());
+        assert!(found.is_empty(), "{found:?}");
+        witty_screens_kit::lint_file(&file.unwrap(), None).iter().map(|d| d.code.to_string()).collect::<Vec<_>>()
+    };
+    assert!(lint(module(json!([]))).iter().any(|c| c == "SD3007"));
+    let grid = json!([{"id": "g", "component": "Grid", "source": {"type": "browse"}}]);
+    assert!(!lint(module(grid)).iter().any(|c| c == "SD3007"));
+    let (_, found) = witty_screens_kit::read("screens.json", &module(json!([])), Vec::new());
+    assert!(!found.is_empty(), "a view the module's manifest doesn't declare is refused");
+}
