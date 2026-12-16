@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A profile's player and music settings, as every app keeps them",
+  "description": "A profile's player and music settings, as every app reads them.",
+  "type": "object",
+  "properties": {
+    "player": {
+      "description": "The video player.",
+      "$ref": "#/$defs/PlayerLook",
+      "default": {
+        "seekBar": true,
+        "chapterMarks": true,
+        "hideAfter": 3.5,
+        "subtitleSize": 1,
+        "picture": "fit",
+        "remote": false,
+        "remoteStyle": "floating",
+        "stereo": "off",
+        "stereoOut": "2d",
+        "forcedSubs": true,
+        "discLocks": true,
+        "controls": "auto",
+        "scenesPause": "touch",
+        "streaming": "auto",
+        "quality": {"home": "", "away": ""},
+        "autoSkip": {"intro": false, "recap": false, "credits": false, "adverts": false, "preview": false, "custom": false, "fileAuto": true}
+      }
+    },
+    "music": {
+      "description": "The music player.",
+      "$ref": "#/$defs/MusicLook",
+      "default": {"mode": "art", "words": "follow", "collapsed": false, "viz": false, "karaoke": false}
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "PlayerLook": {
+      "description": "How the video player looks and behaves for a profile.",
+      "type": "object",
+      "properties": {
+        "seekBar": {"description": "The timeline is shown.", "type": "boolean", "default": true},
+        "chapterMarks": {"description": "Chapter ticks are shown on the timeline.", "type": "boolean", "default": true},
+        "hideAfter": {
+          "description": "Seconds before the controls hide: 0 (never), 2, 3.5 or 6.",
+          "type": "number",
+          "default": 3.5,
+          "enum": [0, 2, 3.5, 6]
+        },
+        "subtitleSize": {"description": "A disc's subtitle scale, 0.75 to 1.5.", "type": "number", "default": 1, "minimum": 0.75, "maximum": 1.5},
+        "picture": {
+          "description": "fit (black bars) or fill (zoom to fill the screen).",
+          "type": "string",
+          "default": "fit",
+          "enum": ["fit", "fill"]
+        },
+        "remote": {"description": "A disc's remote is shown.", "type": "boolean"},
+        "remoteStyle": {
+          "description": "The remote: floating (a movable one), bar (its buttons in a strip above the timeline) or barBelow (below it).",
+          "type": "string",
+          "default": "floating",
+          "enum": ["floating", "bar", "barBelow"]
+        },
+        "stereo": {
+          "description": "The video is 3D: off, sbs (two views side by side) or ou (one over the other). Kept for one item at a time, never for all.",
+          "type": "string",
+          "default": "off",
+          "enum": ["off", "sbs", "ou"]
+        },
+        "stereoOut": {
+          "description": "How 3D is shown: 2d (one eye's view, flat) or anaglyph (red and cyan glasses).",
+          "type": "string",
+          "default": "2d",
+          "enum": ["2d", "anaglyph"]
+        },
+        "forcedSubs": {
+          "description": "A disc's forced captions (signs, foreign-language lines) are shown while subtitles are off.",
+          "type": "boolean",
+          "default": true
+        },
+        "discLocks": {
+          "description": "A disc's bans on seeking and skipping are obeyed, as a disc player does.",
+          "type": "boolean",
+          "default": true
+        },
+        "controls": {
+          "description": "The control bar: auto (simple on a phone or tablet, detailed on a wide screen), detailed (every button) or simple (the picture, and the rest in one Options sheet).",
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "detailed", "simple"]
+        },
+        "scenesPause": {
+          "description": "The scenes panel pauses the film while it is open: touch (on a phone, tablet or television, where it covers the picture) or always.",
+          "type": "string",
+          "default": "touch",
+          "enum": ["touch", "always"]
+        },
+        "streaming": {
+          "description": "How a stream is made: auto (the server's setting), standard or robust (a slow connection).",
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "standard", "robust"]
+        },
+        "quality": {
+          "description": "The most picture and data, at home and away.",
+          "$ref": "#/$defs/QualityCap",
+          "default": {"home": "", "away": ""}
+        },
+        "autoSkip": {
+          "description": "What is skipped without pressing anything.",
+          "$ref": "#/$defs/AutoSkip",
+          "default": {"intro": false, "recap": false, "credits": false, "adverts": false, "preview": false, "custom": false, "fileAuto": true}
+        }
+      },
+      "additionalProperties": false
+    },
+    "QualityCap": {
+      "description": "The most picture and data a device streams, for at home and for away.",
+      "type": "object",
+      "properties": {
+        "home": {
+          "description": "At home. Empty: automatic, the profile's own. `original`: no limits of its own. Or limits such as `h720-b4000`: at most 720 lines and 4000 kbps.",
+          "type": "string"
+        },
+        "away": {"description": "Away from home, the same way.", "type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "AutoSkip": {
+      "description": "What the profile has asked to be skipped without pressing anything, by kind of part.",
+      "type": "object",
+      "properties": {
+        "intro": {"description": "Skip the intro.", "type": "boolean"},
+        "recap": {"description": "Skip the recap.", "type": "boolean"},
+        "credits": {"description": "Skip the credits.", "type": "boolean"},
+        "adverts": {"description": "Skip adverts.", "type": "boolean"},
+        "preview": {"description": "Skip a preview of what comes next.", "type": "boolean"},
+        "custom": {"description": "Skip a part someone named.", "type": "boolean"},
+        "fileAuto": {
+          "description": "Also skip what a video's own file says to skip by itself. On unless turned off.",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "MusicLook": {
+      "description": "How the now-playing screen of the music player looks for a profile.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "What fills the back: art (the cover), canvas (a song's short video) or viz (the visualizer).",
+          "type": "string",
+          "default": "art",
+          "enum": ["art", "canvas", "viz"]
+        },
+        "words": {
+          "description": "The words: follow (follow along, the line sung now) or read (all of them).",
+          "type": "string",
+          "default": "follow",
+          "enum": ["follow", "read"]
+        },
+        "collapsed": {"description": "The mini player is folded to a small cover.", "type": "boolean"},
+        "viz": {"description": "The visualizer is on.", "type": "boolean"},
+        "karaoke": {"description": "Karaoke is on.", "type": "boolean"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "$id": "https://schemas.wittymediaserver.com/sdui/9/settings.json"
+}

@@ -284,3 +284,42 @@ fn every_icon_in_use_has_a_shape_every_app_can_draw() {
         assert!(i.path.starts_with(['M', 'm']), "the path of {:?} starts with a move", i.name);
     }
 }
+
+#[test]
+fn player_and_music_settings_are_the_web_apps_and_are_checked() {
+    use witty_screens::{MusicLook, PlayerLook, Settings};
+    // What the web app's viewPrefs and music player start with.
+    let d = serde_json::to_value(PlayerLook::default()).unwrap();
+    assert_eq!(d["seekBar"], true);
+    assert_eq!((d["hideAfter"].as_f64(), d["subtitleSize"].as_i64()), (Some(3.5), Some(1)));
+    assert_eq!((d["picture"].as_str(), d["controls"].as_str(), d["scenesPause"].as_str()), (Some("fit"), Some("auto"), Some("touch")));
+    assert_eq!((d["remote"].as_bool(), d["forcedSubs"].as_bool(), d["discLocks"].as_bool()), (Some(false), Some(true), Some(true)));
+    assert_eq!(d["autoSkip"]["fileAuto"], true);
+    assert_eq!(d["autoSkip"]["intro"], false);
+    // A missing key is the default; a key nobody knows is refused.
+    let own: Settings = serde_json::from_value(serde_json::json!({"player": {"picture": "fill"}, "music": {"viz": true}})).unwrap();
+    assert_eq!((own.player.picture.as_str(), own.player.seek_bar, own.music.viz, own.music.mode.as_str()), ("fill", true, true, "art"));
+    assert!(serde_json::from_value::<Settings>(serde_json::json!({"player": {"colour": "red"}})).is_err());
+    assert!(Settings::default().validate().is_empty());
+    // Odd values are refused with where they are, and clamp puts them right.
+    let mut odd = Settings::default();
+    odd.player.picture = "stretch".into();
+    odd.player.hide_after = 5.0;
+    odd.player.subtitle_size = 3.0;
+    odd.player.quality.home = "h99999".into();
+    odd.player.quality.away = "h720-b4000".into();
+    odd.music.words = "sing".into();
+    let paths: Vec<_> = odd.validate().into_iter().map(|i| i.path).collect();
+    assert_eq!(paths, ["/player/picture", "/player/hideAfter", "/player/subtitleSize", "/player/quality/home", "/music/words"]);
+    odd.clamp();
+    assert!(odd.validate().is_empty());
+    assert_eq!((odd.player.picture.as_str(), odd.player.hide_after, odd.player.subtitle_size), ("fit", 6.0, 1.5));
+    assert_eq!(
+        (odd.player.quality.home.as_str(), odd.player.quality.away.as_str(), odd.music.words.as_str()),
+        ("", "h720-b4000", "follow")
+    );
+    let mut nan = PlayerLook { hide_after: f64::NAN, ..PlayerLook::default() };
+    nan.clamp();
+    assert_eq!(nan.hide_after, 3.5);
+    let _ = MusicLook::default();
+}

@@ -108,6 +108,8 @@ A profile's choices are sent with the request, so every app draws them the same.
 - Libraries on a television's top menu: `top` (library IDs, in order), kept with the menu's personal changes.
 - Menu groups and overflow: `grouped` puts entries under headings (a kind of library, Pages, Settings);
   `overflow` is `more` or `scroll`.
+- Player and music settings: `Settings` (`settings.rs`, `schemas/sdui/9/settings.json`) holds `PlayerLook` and
+  `MusicLook`. The layout draws none of it; every app reads the same keys, so a profile's choices follow it.
 
 ## Change SDUI itself
 
