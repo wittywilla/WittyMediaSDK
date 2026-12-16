@@ -90,6 +90,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The same Rust as CI checked with: the module's rust-toolchain.toml, else the SDK's own.
+      - name: Rust
+        run: |
+          if [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; then
+            rustup show active-toolchain || rustup toolchain install
+          else
+            rustup toolchain install 1.95 --profile minimal
+            rustup default 1.95
+          fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22

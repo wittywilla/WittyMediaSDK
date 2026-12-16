@@ -6,9 +6,9 @@ on:
   workflow_call:
     inputs:
       rust:
-        description: The Rust toolchain to check with
+        description: The Rust toolchain to check with. Empty means the module's rust-toolchain.toml, else the SDK's own Rust, so a newer lint never fails a module that passes at home.
         type: string
-        default: stable
+        default: ""
 
 permissions: {}
 
@@ -33,8 +33,14 @@ jobs:
         env:
           RUST: ${{ inputs.rust }}
         run: |
-          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
-          rustup default "$RUST"
+          if [ -z "$RUST" ] && { [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; }; then
+            rustup show active-toolchain || rustup toolchain install
+            rustup component add clippy rustfmt
+          else
+            RUST="${RUST:-1.95}"
+            rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
+            rustup default "$RUST"
+          fi
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
