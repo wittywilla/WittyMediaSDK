@@ -7,11 +7,17 @@
 //! It reads the part of OpenAPI those documents use and refuses anything else by name, so nothing
 //! in a document is silently left out of an SDK. Modules' own documents (their routes, and the
 //! contracts of shared features) are held to the same form, so a client can be made for each.
+//!
+//! The media server's own contract is read the same way, and [`client_api`] writes its Rust from it:
+//! the types with their checks, the typed client for apps, and the server's traits and router. That
+//! contract is held to stricter rules than the module API's documents, and a document that breaks one
+//! is refused by name.
 
+pub mod client_api;
 mod doc;
 mod rust;
 
-pub use doc::{Doc, Event, Kind, NamedSchema, Op, Param, Place, Prop, Schema};
+pub use doc::{Doc, Event, Kind, Limits, NamedSchema, Op, Param, Place, Prop, Schema};
 pub use rust::rust;
 
 /// Every file of the SDK that comes from the schemas: its path in this repository, and its text.
