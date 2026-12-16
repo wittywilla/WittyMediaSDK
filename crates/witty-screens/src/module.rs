@@ -45,6 +45,8 @@ wire! {
         navigation: Vec<NavItem>,
         /// Its settings, which every app draws in its own Settings.
         settings: Vec<SettingsPage>,
+        /// The card style it gives a kind of library (games: case), over the usual one.
+        card_styles: BTreeMap<String, String>,
     }
 }
 
@@ -279,6 +281,11 @@ impl ModuleSet {
     /// The modules' files, by module.
     pub fn modules(&self) -> &[ModuleUi] {
         &self.uis
+    }
+
+    /// The card style a module chose for a kind of library; the first module (by ID) to choose wins.
+    pub fn card_style_for(&self, library_kind: &str) -> Option<&str> {
+        self.uis.iter().find_map(|ui| ui.card_styles.get(library_kind)).map(String::as_str).filter(|s| !s.is_empty())
     }
 
     /// A module's component.

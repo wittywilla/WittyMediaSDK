@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use witty_screens::canned::Case;
 use witty_screens::catalogue::stock_page;
 use witty_screens::{
-    Document, ExperiencePolicy, Item, Layout, MenuLibrary, Navigation, Node, Page, Patch, PatchOp, Personal, RenderContext, RequiredPolicy,
-    Requirement, apply, diff, profile_for, render, render_navigation, select_page, top_shelf, validate_density, validate_navigation,
-    validate_personal,
+    Document, ExperiencePolicy, Item, Layout, MenuLibrary, ModuleSet, ModuleUi, Navigation, Node, Page, Patch, PatchOp, Personal,
+    RenderContext, RequiredPolicy, Requirement, apply, diff, profile_for, render, render_navigation, select_page, top_shelf,
+    validate_density, validate_module, validate_navigation, validate_personal,
 };
 
 fn documents() -> Vec<(String, Document)> {
@@ -324,4 +324,92 @@ fn player_and_music_settings_are_the_web_apps_and_are_checked() {
     nan.clamp();
     assert_eq!(nan.hide_after, 3.5);
     let _ = MusicLook::default();
+}
+
+fn folding_menu(form_factor: &str, folds: serde_json::Value, extra: serde_json::Value) -> witty_screens::Menu {
+    let nav: Navigation = serde_json::from_value(serde_json::json!({"items": [
+        {"id": "home", "type": "page", "page": "home"},
+        {"id": "libraries", "type": "libraries"},
+        {"id": "play", "type": "route", "route": "/play", "label": "Play", "folds": folds}]}))
+    .unwrap();
+    let home: Page = serde_json::from_value(serde_json::json!({"id": "home", "kind": "home", "title": "Home", "sections": []})).unwrap();
+    let libraries = [
+        MenuLibrary { id: 1, name: "Films".into(), kind: "movies".into(), count: 0 },
+        MenuLibrary { id: 3, name: "Cartridges".into(), kind: "games".into(), count: 0 },
+    ];
+    let ctx = RenderContext {
+        profile: profile_for(form_factor, ""),
+        personal: Some(serde_json::from_value(extra).unwrap()),
+        can_personalise: true,
+        ..RenderContext::default()
+    };
+    render_navigation(&nav, &|id| (id == "home").then_some(&home), &libraries, &ctx)
+}
+
+#[test]
+fn an_entry_can_fold_a_kind_of_library_into_itself() {
+    let ids = |m: &witty_screens::Menu| m.items.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+    let m = folding_menu("desktop", serde_json::json!([]), serde_json::json!({}));
+    assert_eq!(ids(&m), ["home", "lib-1", "lib-3", "play", "settings"]);
+    let m = folding_menu("desktop", serde_json::json!(["games"]), serde_json::json!({}));
+    assert_eq!(ids(&m), ["home", "lib-1", "play", "settings"]);
+    // Not on a television's top menu, and not in a group either.
+    let m = folding_menu("tv", serde_json::json!(["games"]), serde_json::json!({"top": ["3", "1"]}));
+    assert!(!ids(&m).contains(&"lib-3".to_owned()) && ids(&m).contains(&"lib-1".to_owned()), "{:?}", ids(&m));
+    let m = folding_menu("desktop", serde_json::json!(["games"]), serde_json::json!({"grouped": true}));
+    assert!(m.items.iter().all(|e| e.group != "Games"));
+    // While the entry is hidden, the libraries have their own again.
+    let m = folding_menu("desktop", serde_json::json!(["games"]), serde_json::json!({"hidden": ["play"]}));
+    assert!(ids(&m).contains(&"lib-3".to_owned()), "{:?}", ids(&m));
+    // Only known kinds of library may be folded.
+    let nav: Navigation = serde_json::from_value(serde_json::json!({"items": [
+        {"id": "play", "type": "route", "route": "/play", "label": "Play", "folds": ["games", "gadgets"]}]}))
+    .unwrap();
+    let found = validate_navigation(&nav, &|_| true);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].path, "/items/0/folds/1");
+}
+
+#[test]
+fn a_module_chooses_the_card_style_of_a_kind_of_library() {
+    let ui = |styles: serde_json::Value| -> ModuleUi {
+        serde_json::from_value(serde_json::json!({"sdui": 9, "module": "wittyplay", "cardStyles": styles})).unwrap()
+    };
+    let page: Page = serde_json::from_value(serde_json::json!({"id": "all", "kind": "custom", "title": "All", "sections": [
+        {"id": "own", "component": "Grid", "source": {"type": "browse", "library": "$library"}},
+        {"id": "set", "component": "Grid", "props": {"cardStyle": "poster"}, "source": {"type": "browse", "library": "$library"}}]}))
+    .unwrap();
+    let style = |kind: &str, modules: Option<&ModuleSet>, section: &str| {
+        let ctx =
+            RenderContext { ui: modules, vars: BTreeMap::from([("libraryKind".to_owned(), kind.to_owned())]), ..RenderContext::default() };
+        let doc = render(&page, &ctx).unwrap();
+        let node = doc.root.children.iter().find(|n| n.id.ends_with(section)).unwrap();
+        node.props.get("cardStyle").and_then(|s| s.as_str()).unwrap_or_default().to_owned()
+    };
+    // The built-in choice, until a module makes its own.
+    assert_eq!(style("games", None, "own"), "game");
+    let modules = ModuleSet::new(vec![ui(serde_json::json!({"games": "case", "movies": "tile"}))]);
+    assert_eq!(style("games", Some(&modules), "own"), "case");
+    assert_eq!(style("photos", Some(&modules), "own"), "photo");
+    // A section's own choice wins over both.
+    assert_eq!(style("games", Some(&modules), "set"), "poster");
+    let found = |v: serde_json::Value| validate_module(&ui(v), "wittyplay");
+    assert!(found(serde_json::json!({"games": "case"})).is_empty());
+    assert_eq!(found(serde_json::json!({"gadgets": "case", "games": "boxy"})).len(), 2);
+}
+
+#[test]
+fn a_fullscreen_page_has_no_frame() {
+    let page = |frame: &str| -> Page {
+        serde_json::from_value(serde_json::json!({"id": "show", "kind": "custom", "title": "Show", "frame": frame, "sections": []}))
+            .unwrap()
+    };
+    let look = witty_screens::Experience::default();
+    let ctx = RenderContext { experience: Some(&look), ..RenderContext::default() };
+    assert!(render(&page("app"), &ctx).unwrap().layout.unwrap().shell.is_some());
+    let doc = render(&page("fullscreen"), &ctx).unwrap();
+    assert_eq!(doc.page.frame, "fullscreen");
+    assert!(doc.layout.unwrap().shell.is_none() && doc.regions.is_none());
+    assert!(witty_screens::validate_page(&page("app"), &ModuleSet::default()).iter().all(|i| i.path != "/frame"));
+    assert!(witty_screens::validate_page(&page("windowed"), &ModuleSet::default()).iter().any(|i| i.path == "/frame"));
 }

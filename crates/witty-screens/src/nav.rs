@@ -214,6 +214,13 @@ pub fn render_navigation<'p>(
         drawer: drawer.then(|| MenuDrawer { title: l.name.clone(), icon: library_icon(&l.kind).into(), count: l.count, views: views(l) }),
         ..MenuEntry::default()
     };
+    // Entries that fold a kind of library into themselves, while they are shown: those libraries
+    // have no entries of their own.
+    let hidden = |it: &NavItem| ctx.can_personalise && ctx.personal.as_ref().is_some_and(|p| p.hidden.contains(&it.id));
+    let shown = |it: &NavItem| place(it, "primary") != "hidden" && it.when.as_ref().is_none_or(|c| evaluate(c, ctx)) && !hidden(it);
+    let folded: Vec<&str> = nav.items.iter().filter(|it| shown(it)).flat_map(|it| it.folds.iter().map(String::as_str)).collect();
+    let libraries: Vec<MenuLibrary> = libraries.iter().filter(|l| !folded.contains(&l.kind.as_str())).cloned().collect();
+    let libraries = libraries.as_slice();
     let mut items: Vec<MenuEntry> = Vec::new();
     for it in &nav.items {
         let settings = it.kind == "native" && it.screen == "settings";

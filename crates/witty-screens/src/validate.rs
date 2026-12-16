@@ -393,6 +393,12 @@ impl<'m> Validator<'m> {
         }
     }
 
+    fn frame(&mut self, path: impl Into<String>, frame: &str) {
+        if !matches!(frame, "" | "app" | "fullscreen") {
+            self.err(path, "Use app or fullscreen.", format!("{frame:?} is not a frame for a page"));
+        }
+    }
+
     fn component(&self, name: &str) -> Option<ComponentSpec> {
         if let Some(c) = self.modules.component(name) {
             return Some(component_spec(c));
@@ -476,6 +482,7 @@ impl<'m> Validator<'m> {
             self.regions(r);
         }
         self.tv("/tv", &p.tv);
+        self.frame("/frame", &p.frame);
         if !p.slot.is_empty() {
             self.slot("/slot", &p.slot);
             if p.kind != "custom" {
@@ -1175,6 +1182,9 @@ impl<'m> Validator<'m> {
             if let Some(c) = &it.when {
                 self.condition(c, &format!("{p}/when"), 0);
             }
+            for (j, kind) in it.folds.iter().enumerate() {
+                self.choice(format!("{p}/folds/{j}"), "a kind of library", kind, &lists().library_kinds);
+            }
             for (ff, to) in &it.placement {
                 let path = format!("{p}/placement/{ff}");
                 self.choice(&path, "a form factor", ff, &lists().form_factors);
@@ -1315,6 +1325,11 @@ impl Validator<'_> {
                 }
                 _ => {}
             }
+        }
+        for (kind, style) in &ui.card_styles {
+            self.choice(format!("/cardStyles/{kind}"), "a kind of library", kind, &lists().library_kinds);
+            let styles: Vec<String> = catalogue().card_styles.iter().map(|s| s.style.clone()).collect();
+            self.choice(format!("/cardStyles/{kind}"), "a card style", style, &styles);
         }
         self.module_settings(ui, &mut names);
     }

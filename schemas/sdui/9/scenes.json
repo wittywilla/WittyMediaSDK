@@ -73,6 +73,7 @@
   "exp-stage-phone": {"height": 2555, "pieces": 116, "stops": 15, "digest": "53b2f77e6bb5ad71"},
   "exp-stage-tv": {"height": 5758, "pieces": 107, "stops": 15, "digest": "a19e6a10700f393f"},
   "forms-wittyplay-privacy-phone": {"height": 574, "pieces": 57, "stops": 7, "digest": "f389f03cedff0e1b"},
+  "fullscreen-page-tv": {"height": 617, "pieces": 9, "stops": 1, "digest": "d87dfced48a0a4c1"},
   "home-admin-setup": {"height": 4141, "pieces": 139, "stops": 20, "digest": "bee51c4cbb787a08"},
   "home-density-card-size": {"height": 3787, "pieces": 137, "stops": 21, "digest": "62832fdf9c89c3ff"},
   "home-density-profile": {"height": 4036, "pieces": 128, "stops": 19, "digest": "22b7258ec547120e"},

@@ -315,13 +315,14 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
             variant,
             params: r.page_params(),
             tv: page.tv.clone(),
+            frame: page.frame.clone(),
         },
         root,
         layout: Some(Layout { truncated, ..(*r.l).clone() }),
         theme: (!page.scope.is_empty())
             .then(|| ThemeScope { scope: page.scope.clone(), tokens: ctx.scopes.get(&page.scope).cloned().unwrap_or_default() }),
         personal: info,
-        regions: page.regions.as_ref().and_then(|x| r.regions(x)),
+        regions: page.regions.as_ref().filter(|_| !r.fullscreen()).and_then(|x| r.regions(x)),
         screen_time: ctx.screen_time.clone(),
         meta: Meta {
             source: ctx.source.clone(),
@@ -469,7 +470,7 @@ impl<'a> Renderer<'a> {
         if let Some(p) = r.personal("density") {
             l = l.with_density(&p.density);
         }
-        l.shell = ctx.experience.map(|look| {
+        l.shell = ctx.experience.filter(|_| page.frame != "fullscreen").map(|look| {
             let mut shell = shell_for(look, &l.form_factor);
             shell.placements = merge_placements(&[&shell.placements, &ctx.placements]);
             shell
@@ -477,6 +478,11 @@ impl<'a> Renderer<'a> {
         l.reduced_motion |= ctx.capabilities.iter().any(|c| c == "reducedMotion");
         r.l = Rc::new(l);
         r
+    }
+
+    /// Whether the page is drawn without the app's bars.
+    fn fullscreen(&self) -> bool {
+        self.page.frame == "fullscreen"
     }
 
     /// The profile's arrangement, when it may change this about the page.
@@ -1019,6 +1025,10 @@ impl<'a> Renderer<'a> {
             ("$library", _) => self.ctx.var("libraryKind"),
             _ => "",
         };
+        // A module's choice for the kind wins over the built-in one.
+        if let Some(own) = self.ctx.ui.and_then(|ui| ui.card_style_for(kind)) {
+            return own.into();
+        }
         match kind {
             "music" | "audiobooks" | "podcasts" => return "album".into(),
             "books" => return "book".into(),

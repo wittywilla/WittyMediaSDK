@@ -54,6 +54,9 @@ wire! {
         regions: Option<PageRegions>,
         /// How much of it a television offers: full, view or desktopOnly.
         tv: String,
+        /// app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the
+        /// status bar and the dock.
+        frame: String,
     }
 }
 
@@ -267,6 +270,9 @@ wire! {
         when: Option<Condition>,
         /// Where it sits on each form factor: primary, more, end or hidden.
         placement: BTreeMap<String, String>,
+        /// Kinds of library (such as games) that get no entries of their own while this entry is
+        /// shown: they are reached through it.
+        folds: Vec<String>,
     }
 }
 
@@ -357,6 +363,8 @@ wire! {
         params: BTreeMap<String, String>,
         /// How much of it a television offers.
         tv: String,
+        /// app or fullscreen. A fullscreen page is drawn without the app's bars.
+        frame: String,
     }
 }
 
