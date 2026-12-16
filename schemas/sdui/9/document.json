@@ -28,7 +28,8 @@
         "route": {"description": "Its place in the app.", "type": "string"},
         "variant": {"description": "The variant used.", "type": "string"},
         "params": {"description": "What it was opened with.", "type": "object", "additionalProperties": {"type": "string"}},
-        "tv": {"description": "How much of it a television offers.", "type": "string"}
+        "tv": {"description": "How much of it a television offers.", "type": "string"},
+        "frame": {"description": "app or fullscreen. A fullscreen page is drawn without the app's bars.", "type": "string"}
       },
       "additionalProperties": false,
       "required": ["id", "kind", "title"]

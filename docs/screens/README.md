@@ -63,6 +63,12 @@ questions through the `Resolver` trait. Leave the `scene` feature off in a serve
 Send `etag(&document)` with a page. When it is asked for again, `diff` gives only what changed, and an
 app applies it with `apply` without losing its place.
 
+A module's file can also:
+
+- draw a page without the app's bars: `"frame": "fullscreen"` on the page (the document's `page.frame`; its `layout.shell` and `regions` are left out);
+- fold a kind of library into a menu entry: `"folds": ["games"]` on a `navigation` entry, so those libraries get no menu entries while it is shown;
+- choose the card style of a kind of library: `"cardStyles": {"games": "case"}`, over the built-in one and under a section's own `cardStyle`.
+
 A module's file must go through `ModuleUi::resolve` before an app sees it. That turns each `call` into a
 method and a path.
 

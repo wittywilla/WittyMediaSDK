@@ -572,7 +572,11 @@
           "description": "What it puts into the app's frame while it shows.",
           "anyOf": [{"$ref": "#/$defs/PageRegions"}, {"type": "null"}]
         },
-        "tv": {"description": "How much of it a television offers: full, view or desktopOnly.", "type": "string"}
+        "tv": {"description": "How much of it a television offers: full, view or desktopOnly.", "type": "string"},
+        "frame": {
+          "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
+          "type": "string"
+        }
       },
       "additionalProperties": false,
       "required": ["id", "kind", "title"]
@@ -897,6 +901,11 @@
           "description": "Where it sits on each form factor: primary, more, end or hidden.",
           "type": "object",
           "additionalProperties": {"type": "string"}
+        },
+        "folds": {
+          "description": "Kinds of library (such as games) that get no entries of their own while this entry is shown: they are reached through it.",
+          "type": "array",
+          "items": {"type": "string"}
         }
       },
       "additionalProperties": false,
