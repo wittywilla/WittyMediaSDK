@@ -183,8 +183,10 @@ pub fn validate_personal(p: &Personal) -> Vec<Issue> {
             format!("{:?} is not a choice for overflow; the choices are more, scroll", p.overflow),
         );
     }
-    for (id, _) in p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards")) {
-        v.err(format!("/view/{id}"), "", "a view is grid, list or cards, for a section's ID");
+    for (id, _) in
+        p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards" | "cases" | "carts" | "spines"))
+    {
+        v.err(format!("/view/{id}"), "", "a view is grid, list, cards, cases, carts or spines, for a section's ID");
     }
     v.issues
 }

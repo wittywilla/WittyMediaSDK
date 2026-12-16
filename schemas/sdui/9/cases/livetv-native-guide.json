@@ -2027,6 +2027,8 @@
           "album": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
           "block": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
           "book": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
+          "cart": {"shape": "landscape", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "11/10", "columns": 5},
+          "case": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "7/10", "columns": 6},
           "channel": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
           "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
           "circle": {"shape": "circle", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1", "columns": 7},
@@ -2039,6 +2041,7 @@
           "plate": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
           "poster": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
           "progress": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "spine": {"shape": "poster", "width": {"l": 78, "m": 62, "s": 50}, "aspect": "9/50", "columns": 14},
           "square": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
           "tile": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4}
         },
@@ -2056,7 +2059,7 @@
       "personal": {"editable": true, "sections": [{"id": "guide", "title": "The app's own view"}], "url": "/api/v1/sdui/pages/livetv/personal"},
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-2b161b6c773f00f3ec5c15a4e29fc608\"",
+        "etag": "W/\"sha256-a19a33e17f28492ec03bfd2ab05a03d8\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

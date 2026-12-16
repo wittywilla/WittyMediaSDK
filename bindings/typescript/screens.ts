@@ -423,7 +423,7 @@ export interface ShelfProps {
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
   /** How each item is drawn. Auto uses the style that suits the source. */
-  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
+  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */
   cardSize?: 's' | 'm' | 'l';
   /** Off draws the pictures alone; the titles are still read out. */
@@ -467,7 +467,7 @@ export interface GridProps {
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
   /** How each item is drawn. Auto uses the style that suits the source. */
-  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
+  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */
   cardSize?: 's' | 'm' | 'l';
   /** Off draws the pictures alone. */
@@ -589,7 +589,7 @@ export interface CarouselProps {
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
   /** How each item is drawn. Auto uses the style that suits the source. */
-  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
+  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */
   cardSize?: 's' | 'm' | 'l';
   /** The focused card's title and facts under it. */

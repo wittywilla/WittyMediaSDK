@@ -110,6 +110,8 @@ A profile's choices are sent with the request, so every app draws them the same.
   `overflow` is `more` or `scroll`.
 - Player and music settings: `Settings` (`settings.rs`, `schemas/sdui/9/settings.json`) holds `PlayerLook` and
   `MusicLook`. The layout draws none of it; every app reads the same keys, so a profile's choices follow it.
+- Game shelves: personal `view` `cases`, `carts` or `spines` for a Grid whose cards are game cards. They are
+  the card styles `case`, `cart` and `spine`, sized in every device profile.
 
 ## Change SDUI itself
 

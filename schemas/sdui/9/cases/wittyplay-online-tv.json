@@ -1809,6 +1809,8 @@
           "album": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
           "block": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
           "book": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
+          "cart": {"shape": "landscape", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "11/10", "columns": 5},
+          "case": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "7/10", "columns": 6},
           "channel": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
           "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
           "circle": {"shape": "circle", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1", "columns": 7},
@@ -1821,6 +1823,7 @@
           "plate": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
           "poster": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
           "progress": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "spine": {"shape": "poster", "width": {"l": 78, "m": 62, "s": 50}, "aspect": "9/50", "columns": 14},
           "square": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
           "tile": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4}
         },
@@ -1847,7 +1850,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-0aed5f6ea2cf05835178befc251e4e74\"",
+        "etag": "W/\"sha256-e33ddd2609a6b5682d7dd556cf71efc7\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

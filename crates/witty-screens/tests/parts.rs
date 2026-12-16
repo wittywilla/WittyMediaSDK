@@ -231,6 +231,8 @@ fn a_profile_can_group_a_menu_and_choose_what_happens_past_what_fits() {
     assert_eq!(groups, [("home", "Pages"), ("r0", "Pages"), ("lib-1", "Movies"), ("lib-2", "Music"), ("settings", "Settings")]);
     let bad = |v: serde_json::Value| validate_personal(&serde_json::from_value::<Personal>(v).unwrap()).len();
     assert_eq!(bad(serde_json::json!({"top": ["1", "2"], "overflow": "scroll", "grouped": true})), 0);
+    assert_eq!(bad(serde_json::json!({"view": {"games": "cases", "more": "carts", "last": "spines"}})), 0);
+    assert_eq!(bad(serde_json::json!({"view": {"games": "shelves"}})), 1);
     assert_eq!(bad(serde_json::json!({"top": ["<b>"], "overflow": "wrap"})), 2);
     assert_eq!(bad(serde_json::json!({"top": (0..100).map(|i| i.to_string()).collect::<Vec<_>>()})), 1);
 }

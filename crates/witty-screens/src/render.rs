@@ -1077,6 +1077,16 @@ impl<'a> Renderer<'a> {
         if style == "tile" && shelf && s.source_type() == "libraries" && self.l.form_factor == "phone" {
             style = "chip".into();
         }
+        // A profile can see a grid of games as boxed cases, cartridges or spines.
+        if s.component == "Grid" && style == "game" {
+            style = match self.view(&at.id, &["cases", "carts", "spines"]) {
+                Some("cases") => "case",
+                Some("carts") => "cart",
+                Some("spines") => "spine",
+                _ => "game",
+            }
+            .into();
+        }
         let size = self.card_size(at);
         if s.component == "Grid" && self.view(&at.id, &["list"]).is_some() {
             n.props.insert("view".into(), "list".into());
