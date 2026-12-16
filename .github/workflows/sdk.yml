@@ -34,3 +34,27 @@ jobs:
       - run: cargo test --workspace --locked
       - name: A new module, from witty new to a package
         uses: ./.github/actions/new-module
+
+  # What a page costs, the golden cases, and the systems only apps run on.
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install 1.95 --profile minimal
+          rustup default 1.95
+      - name: Screens cost no more than a small computer can spare
+        run: cargo test --release --locked -p witty-screens --test budget -- --nocapture
+      - name: The golden cases pass, and what is generated is up to date
+        run: |
+          cargo run --release --locked -p witty-cli -- screens test
+          cargo run --release --locked -p witty-cli -- screens gen --check
+      - name: The library builds for a browser and for a phone
+        run: |
+          rustup target add wasm32-unknown-unknown aarch64-linux-android
+          cargo check --locked -p witty-screens --target wasm32-unknown-unknown
+          cargo check --locked -p witty-screens --target aarch64-linux-android

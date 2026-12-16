@@ -282,9 +282,9 @@ function screens() {
   return [
     el('h2', {}, 'Screens'),
     el('p', {}, 'Change a screen and see it on a phone, a tablet, a television and a desktop. The same as: witty screens edit'),
-    all.map((file, n) =>
+    all.map((file) =>
       el('div', { className: 'card' },
-        el('a', { href: `/screens/${n}/`, target: '_blank' }, `Edit ${file}`),
+        el('a', { href: `/screens/${encodeURIComponent(file)}/`, target: '_blank' }, `Edit ${file}`),
         problems(state.problems.filter((p) => p.file === file)))),
   ]
 }

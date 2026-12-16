@@ -92,8 +92,8 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/settings", put(settings))
         .route("/api/test", post(test))
         .route("/api/pack", post(package))
-        .route("/screens/{n}/", any(screens))
-        .route("/screens/{n}/{*rest}", any(screens))
+        .route("/screens/{file}/", any(screens))
+        .route("/screens/{file}/{*rest}", any(screens))
         .layer(middleware::from_fn_with_state(door.clone(), admit));
     own.route("/view/{key}/{name}/{*file}", get(view)).layer(middleware::from_fn_with_state(door.clone(), here)).with_state(door)
 }
@@ -341,14 +341,13 @@ async fn package(State(d): Shared) -> Answer {
     Ok(Json(json!({"file": file, "size": size})))
 }
 
-/// A file of a view. The view runs in a frame with no origin of its own, so it has no cookie: the
-/// key in the address is what lets it in, and it can reach nothing but its own files.
-/// The editor of the module's screens: the same one `witty screens edit` opens.
+/// The editor of one of the module's screens files: the same one `witty screens edit` opens. The
+/// file's path is in the address, so an open editor keeps to its file when others come and go.
 async fn screens(State(d): Shared, Path(at): Path<BTreeMap<String, String>>, mut r: Request) -> Response {
     let none = || StatusCode::NOT_FOUND.into_response();
     let Some(dir) = d.studio.dir() else { return none() };
     let Some(p) = witty_engine::project::check(&dir).0 else { return none() };
-    let Some(file) = at.get("n").and_then(|n| p.screens().into_iter().nth(n.parse().ok()?)) else { return none() };
+    let Some(file) = at.get("file").and_then(|f| p.screens().into_iter().find(|s| s == f)) else { return none() };
     let rest = format!("/{}", at.get("rest").map_or("", String::as_str));
     let Ok(uri) = rest.parse() else { return none() };
     *r.uri_mut() = uri;
@@ -360,6 +359,8 @@ async fn screens(State(d): Shared, Path(at): Path<BTreeMap<String, String>>, mut
     editor.oneshot(r).await.into_response()
 }
 
+/// A file of a view. The view runs in a frame with no origin of its own, so it has no cookie: the
+/// key in the address is what lets it in, and it can reach nothing but its own files.
 async fn view(
     State(d): Shared,
     Path((key, name, file)): Path<(String, String, String)>,
@@ -467,6 +468,34 @@ mod tests {
         ] {
             assert!(ask(&d, "GET", uri, &[]).await.status().is_client_error(), "{uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_open_editor_keeps_to_its_file() {
+        let (_t, d) = door();
+        let dir = d.studio.dir().unwrap();
+        let manifest = std::fs::read_to_string(dir.join("witty.json")).unwrap();
+        std::fs::write(dir.join("witty.json"), manifest.replace("\"screens.json\"", "\"screens.json\", \"ui/*.json\"")).unwrap();
+        std::fs::create_dir(dir.join("ui")).unwrap();
+        let screens = std::fs::read_to_string(dir.join("screens.json")).unwrap();
+        std::fs::write(dir.join("ui/b c.json"), &screens).unwrap();
+        let cookie = ("cookie", "witty-studio-1=c");
+        let opens = async |uri: &str| {
+            let a = ask(&d, "GET", uri, &[cookie]).await;
+            let ok = a.status() == 200;
+            let b = to_bytes(a.into_body(), 1 << 24).await.unwrap();
+            ok.then(|| serde_json::from_slice::<Value>(&b).unwrap()["file"].as_str().unwrap().to_owned())
+        };
+        let at = "/screens/ui%2Fb%20c.json/api/open";
+        assert_eq!(opens(at).await.as_deref(), Some("ui/b c.json"));
+        // One that comes before it in the list.
+        std::fs::write(dir.join("ui/a.json"), &screens).unwrap();
+        assert_eq!(opens(at).await.as_deref(), Some("ui/b c.json"));
+        for uri in ["/screens/secret.txt/api/open", "/screens/..%2Fhello%2Fscreens.json/api/open", "/screens/0/api/open"] {
+            assert_eq!(opens(uri).await, None, "{uri}");
+        }
+        assert_eq!(ask(&d, "GET", at, &[]).await.status(), 401);
+        assert_eq!(ask(&d, "PUT", "/screens/screens.json/api/file", &[cookie]).await.status(), 401, "a save needs this page's origin");
     }
 
     #[tokio::test]
