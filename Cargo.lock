@@ -2533,6 +2533,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-sandbox"
+version = "0.10.0-alpha"
+dependencies = [
+ "tempfile",
+ "tokio",
+ "windows-sys",
+]
+
+[[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
 dependencies = [

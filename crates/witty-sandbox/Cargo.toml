@@ -1,0 +1,40 @@
+[package]
+name = "witty-sandbox"
+description = "The sandbox WittyMediaServer runs modules and FFmpeg in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# The workspace forbids unsafe code. A sandbox has to call the system, so here it is denied
+# instead, and allowed only in the module for each system, where every block says why it is sound.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+
+# Tries to get out of the sandbox, for the tests. It is no use anywhere else.
+[[bin]]
+name = "witty-sandbox-probe"
+path = "src/bin/probe.rs"
+test = false
+doc = false

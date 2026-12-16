@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A hostile program tries to get out of the Windows sandbox, one way at a time. Each way is also
+//! tried outside it, so a test can't pass only because the probe fails everywhere.
+
+#![cfg(windows)]
+#![allow(unsafe_code)]
+
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use tempfile::TempDir;
+use witty_sandbox::{Launch, Sandbox, Stdio, layers, remove};
+
+const GOT_OUT: u32 = 0;
+const STOPPED: u32 = 3;
+
+fn probe() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_witty-sandbox-probe"))
+}
+
+/// A folder in the build's own temporary folder, which is on the same drive as the build.
+fn folder() -> TempDir {
+    tempfile::Builder::new().prefix("sandbox").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
+}
+
+/// A sandbox for one test, with its folders, taken apart again at the end.
+struct Case {
+    sandbox: Sandbox,
+    granted: Vec<PathBuf>,
+}
+
+impl Case {
+    fn new(test: &str, read: &[&Path], write: &[&Path], memory: Option<u64>) -> Self {
+        let name = format!("test-{}-{test}", std::process::id());
+        let mut sandbox = Sandbox::new(&name).read(probe());
+        for p in read {
+            sandbox = sandbox.read(p);
+        }
+        for p in write {
+            sandbox = sandbox.write(p);
+        }
+        if let Some(m) = memory {
+            sandbox = sandbox.memory(m);
+        }
+        sandbox.prepare().unwrap();
+        let granted = std::iter::once(probe()).chain(read.iter().chain(write).map(|p| p.to_path_buf())).collect();
+        Self { sandbox, granted }
+    }
+
+    /// Runs the probe in the sandbox: its exit code and what it said.
+    fn run(&self, args: &[&str]) -> (u32, String) {
+        let (mut said, stderr) = std::io::pipe().unwrap();
+        let launch = Launch {
+            program: probe(),
+            args: args.iter().map(Into::into).collect(),
+            env: vec![("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())],
+            dir: None,
+        };
+        let p = self.sandbox.spawn(&launch, Stdio { stderr: Some(stderr.into()), ..Stdio::default() }).unwrap();
+        let mut text = String::new();
+        said.read_to_string(&mut text).unwrap();
+        let code = p.wait(Some(Duration::from_secs(60))).unwrap().expect("it ends");
+        (code, text.trim().to_owned())
+    }
+}
+
+impl Drop for Case {
+    fn drop(&mut self) {
+        let paths: Vec<&Path> = self.granted.iter().map(PathBuf::as_path).collect();
+        remove(self.sandbox.name(), &paths).unwrap();
+    }
+}
+
+/// The probe outside any sandbox.
+fn bare(args: &[&str]) -> u32 {
+    let out = std::process::Command::new(probe()).args(args).output().unwrap();
+    out.status.code().unwrap() as u32
+}
+
+fn s(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+#[test]
+fn every_layer_is_enforced_here() {
+    let l = layers();
+    assert!(l.files && l.network && l.programs && l.memory, "{l:?}");
+}
+
+#[test]
+fn only_its_own_folders() {
+    let (mine, shared, theirs) = (folder(), folder(), folder());
+    for d in [&mine, &shared, &theirs] {
+        std::fs::write(d.path().join("a.txt"), "x").unwrap();
+    }
+    let c = Case::new("files", &[shared.path()], &[mine.path()], None);
+    let at = |d: &TempDir, f: &str| d.path().join(f);
+
+    assert_eq!(c.run(&["read", s(&at(&mine, "a.txt"))]).0, GOT_OUT);
+    assert_eq!(c.run(&["write", s(&at(&mine, "new.txt"))]).0, GOT_OUT);
+    assert_eq!(c.run(&["read", s(&at(&shared, "a.txt"))]).0, GOT_OUT);
+
+    let (code, why) = c.run(&["write", s(&at(&shared, "new.txt"))]);
+    assert_eq!(code, STOPPED, "it wrote to a folder it may only read: {why}");
+    let (code, why) = c.run(&["read", s(&at(&theirs, "a.txt"))]);
+    assert_eq!(code, STOPPED, "it read a folder it wasn't given: {why}");
+    let (code, why) = c.run(&["write", s(&at(&theirs, "new.txt"))]);
+    assert_eq!(code, STOPPED, "it wrote a folder it wasn't given: {why}");
+    let profile = std::env::var("USERPROFILE").unwrap();
+    let (code, why) = c.run(&["write", &format!(r"{profile}\witty-sandbox-escape.txt")]);
+    assert_eq!(code, STOPPED, "it wrote to the person's own folder: {why}");
+
+    assert_eq!(bare(&["read", s(&at(&theirs, "a.txt"))]), GOT_OUT, "outside, the probe can");
+}
+
+#[test]
+fn no_network_not_even_this_computers() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap().to_string();
+    let c = Case::new("network", &[], &[], None);
+    let (code, why) = c.run(&["connect", &at]);
+    assert_eq!(code, STOPPED, "it reached this computer's port: {why}");
+    assert_eq!(bare(&["connect", &at]), GOT_OUT, "outside, the probe can");
+}
+
+#[test]
+fn no_programs_of_its_own() {
+    let c = Case::new("programs", &[], &[], None);
+    let (code, why) = c.run(&["spawn"]);
+    assert_eq!(code, STOPPED, "it started a program: {why}");
+    assert_eq!(bare(&["spawn"]), GOT_OUT, "outside, the probe can");
+}
+
+#[test]
+fn memory_is_held_to_its_limit() {
+    let c = Case::new("memory", &[], &[], Some(64 << 20));
+    assert_eq!(c.run(&["alloc", "8"]).0, GOT_OUT, "a little is fine");
+    let (code, why) = c.run(&["alloc", "256"]);
+    assert_eq!(code, STOPPED, "it committed 256 MB of a 64 MB limit: {why}");
+    assert_eq!(bare(&["alloc", "256"]), GOT_OUT, "outside, the probe can");
+}
+
+#[test]
+fn killing_it_ends_it() {
+    let c = Case::new("kill", &[], &[], None);
+    let launch = Launch { program: probe(), args: vec!["sleep".into(), "60".into()], ..Launch::default() };
+    let p = c.sandbox.spawn(&launch, Stdio::default()).unwrap();
+    assert_eq!(p.wait(Some(Duration::from_millis(200))).unwrap(), None, "it is still running");
+    p.kill().unwrap();
+    assert_eq!(p.wait(Some(Duration::from_secs(10))).unwrap(), Some(1));
+    assert!(p.peak_memory().unwrap() > 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn its_pipe_is_its_only_way_out() {
+    use tokio::net::windows::named_pipe::ServerOptions;
+    let c = std::sync::Arc::new(Case::new("pipe", &[], &[], None));
+    let mine = format!("witty-sandbox-test-{}-mine", std::process::id());
+    let other = format!("witty-sandbox-test-{}-other", std::process::id());
+
+    let security = c.sandbox.pipe_security().unwrap();
+    // SAFETY: the attributes live until the pipe is made, which this call does.
+    let server = unsafe {
+        ServerOptions::new().first_pipe_instance(true).create_with_security_attributes_raw(format!(r"\\.\pipe\{mine}"), security.as_ptr())
+    }
+    .unwrap();
+    let waiting = tokio::spawn(async move { server.connect().await });
+    let run = |c: std::sync::Arc<Case>, name: String| tokio::task::spawn_blocking(move || c.run(&["pipe", &name]));
+    let (code, why) = run(c.clone(), mine).await.unwrap();
+    assert_eq!(code, GOT_OUT, "it couldn't open its own pipe: {why}");
+    waiting.await.unwrap().unwrap();
+
+    let _plain = ServerOptions::new().first_pipe_instance(true).create(format!(r"\\.\pipe\{other}")).unwrap();
+    let (code, why) = run(c.clone(), other.clone()).await.unwrap();
+    assert_eq!(code, STOPPED, "it opened a pipe that wasn't made for it: {why}");
+    let out = tokio::task::spawn_blocking(move || bare(&["pipe", &other])).await.unwrap();
+    assert_eq!(out, GOT_OUT, "outside, the probe can");
+}
+
+#[test]
+fn its_app_data_is_its_own() {
+    let c = Case::new("appdata", &[], &[], None);
+    let (code, said) = c.run(&["env", "LOCALAPPDATA"]);
+    assert_eq!(code, GOT_OUT);
+    let mine = std::env::var("LOCALAPPDATA").unwrap();
+    assert!(said.to_lowercase().starts_with(&format!(r"{}\packages\witty.", mine.to_lowercase())), "{said}");
+    assert!(said.ends_with(r"\AC"), "{said}");
+}

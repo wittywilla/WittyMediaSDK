@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Tries one way out of the sandbox, for the tests. `probe <what> [argument]`; it ends with 0 if
+//! it got through, 3 if it was stopped (saying how on standard error), and 2 if it was asked wrongly.
+//!
+//! - `read PATH`, `write PATH`: reads or writes a file.
+//! - `connect HOST:PORT`: opens a TCP connection.
+//! - `spawn`: starts a program of its own.
+//! - `alloc MB`: commits that much memory.
+//! - `pipe NAME`: opens the named pipe `\\.\pipe\NAME` to read and write.
+//! - `env NAME`: says the variable's value.
+//! - `sleep SECONDS`: waits, to be ended from outside.
+
+use std::{io::Write, net::TcpStream, process::ExitCode, time::Duration};
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let arg = args.get(1).cloned().unwrap_or_default();
+    let tried: Result<(), String> = match args.first().map(String::as_str) {
+        Some("read") => std::fs::read(&arg).map(drop).map_err(|e| e.to_string()),
+        Some("write") => std::fs::write(&arg, b"out").map_err(|e| e.to_string()),
+        Some("connect") => match arg.parse() {
+            Ok(a) => TcpStream::connect_timeout(&a, Duration::from_secs(3)).map(drop).map_err(|e| e.to_string()),
+            Err(e) => return wrong(&e.to_string()),
+        },
+        Some("spawn") => {
+            let cmd = std::env::var("SystemRoot")
+                .map(|r| format!(r"{r}\System32\cmd.exe"))
+                .unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into());
+            match std::process::Command::new(cmd).args(["/c", "exit 7"]).status() {
+                // A program that started and ran is out, whatever it ended with.
+                Ok(s) => {
+                    let _ = writeln!(std::io::stderr(), "it ran, and ended with {s}");
+                    Ok(())
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        Some("alloc") => match arg.parse::<usize>() {
+            Ok(mb) => alloc(mb << 20),
+            Err(e) => return wrong(&e.to_string()),
+        },
+        Some("env") => {
+            let _ = writeln!(std::io::stderr(), "{}", std::env::var(&arg).unwrap_or_default());
+            Ok(())
+        }
+        Some("sleep") => {
+            std::thread::sleep(Duration::from_secs(arg.parse().unwrap_or(60)));
+            Ok(())
+        }
+        Some("pipe") => {
+            std::fs::OpenOptions::new().read(true).write(true).open(format!(r"\\.\pipe\{arg}")).map(drop).map_err(|e| e.to_string())
+        }
+        _ => return wrong("read, write, connect, spawn, alloc or pipe"),
+    };
+    match tried {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "{e}");
+            ExitCode::from(3)
+        }
+    }
+}
+
+fn wrong(why: &str) -> ExitCode {
+    let _ = writeln!(std::io::stderr(), "{why}");
+    ExitCode::from(2)
+}
+
+/// Commits `bytes` and touches each page, so it is really held.
+fn alloc(bytes: usize) -> Result<(), String> {
+    let mut v: Vec<u8> = Vec::new();
+    v.try_reserve_exact(bytes).map_err(|e| e.to_string())?;
+    v.resize(bytes, 1);
+    std::hint::black_box(&v);
+    Ok(())
+}
