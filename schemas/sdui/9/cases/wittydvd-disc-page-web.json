@@ -855,7 +855,7 @@
           "role": "button",
           "label": "Main menu",
           "text": {"title": "Main menu"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /play/107?mode=menu&menu=root&menuVts=1"
         },
         {
@@ -865,7 +865,7 @@
           "role": "button",
           "label": "Title menu",
           "text": {"title": "Title menu"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /play/107?mode=menu&menu=title"
         },
         {

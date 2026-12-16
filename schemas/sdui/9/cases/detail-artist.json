@@ -1023,7 +1023,7 @@
           "role": "region",
           "label": "The Examples",
           "text": {"facts": "4 albums", "title": "The Examples"},
-          "lines": {"overview": 4, "title": 2},
+          "lines": {"title": 2},
           "textSize": 28,
           "image": "square 640",
           "buttons": ["*Play"]

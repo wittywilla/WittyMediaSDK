@@ -261,8 +261,9 @@ impl Element {
         }
     }
 
+    /// The most lines a part takes. A part with no text has none to limit.
     fn at_most(&mut self, part: &str, lines: i64) {
-        if lines > 0 {
+        if lines > 0 && self.text.contains_key(part) {
             self.lines.insert(part.into(), lines);
         }
     }
@@ -487,7 +488,8 @@ impl Normaliser<'_> {
             e.see_all = all.text("route").into();
             e.see_all_card = p.flag("seeAllCard", false);
         }
-        if n.component == "Shelf" && p.flag("peek", true) {
+        // Only a row that is drawn peeks: an empty or failed shelf shows a message instead.
+        if n.component == "Shelf" && p.flag("peek", true) && !matches!(n.state.as_str(), "empty" | "error") {
             e.peek = self.l.peek;
         }
         e.says("title", p.text("title"));
@@ -554,8 +556,12 @@ fn track(e: &mut Element, p: &Props, parent: Option<&Node>) {
 }
 
 fn card(e: &mut Element, n: &Node, parent: Option<&Node>) {
+    // A playlist without pictures draws its rows with none.
+    let pictured = parent.is_none_or(|s| s.props.flag("playlistPictures", true));
     let p = &n.props;
-    e.image = image(p, "image");
+    if pictured {
+        e.image = image(p, "image");
+    }
     if parent.is_some_and(|n| n.component == "Hero") {
         // A slide is a group; what can be done with it are its buttons.
         e.named("group", &join(&[p.text("title"), &facts(p, ", ")]));

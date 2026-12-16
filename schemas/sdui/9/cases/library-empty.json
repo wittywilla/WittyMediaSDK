@@ -1481,7 +1481,6 @@
           "label": "Home videos",
           "state": "empty",
           "text": {"empty": "Nothing has been found in this library's folders yet."},
-          "lines": {"title": 1},
           "textSize": 17,
           "cards": 0,
           "cardStyle": "poster",

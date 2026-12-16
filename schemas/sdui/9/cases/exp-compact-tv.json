@@ -3322,7 +3322,7 @@
           "role": "button",
           "label": "Channel A",
           "text": {"title": "Channel A"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /tv/watch/lib-1"
         },
         {
@@ -3332,7 +3332,7 @@
           "role": "button",
           "label": "Channel B",
           "text": {"title": "Channel B"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /tv/watch/lib-2"
         },
         {
@@ -3342,7 +3342,7 @@
           "role": "button",
           "label": "Channel C",
           "text": {"title": "Channel C"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /tv/watch/lib-3"
         },
         {
@@ -3352,7 +3352,7 @@
           "role": "button",
           "label": "Channel D",
           "text": {"title": "Channel D"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /tv/watch/lib-4"
         },
         {"id": "foryou", "type": "List", "depth": 1, "role": "list", "label": "Recommended for you", "text": {"title": "Recommended for you"}, "cards": 6},
@@ -4017,7 +4017,7 @@
           "role": "button",
           "label": "IMG_7000",
           "text": {"title": "IMG_7000"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "image": "square 120",
           "action": "navigate /item/7000"
         },
@@ -4028,7 +4028,7 @@
           "role": "button",
           "label": "IMG_7001",
           "text": {"title": "IMG_7001"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "image": "square 120",
           "action": "navigate /item/7001"
         },
@@ -4039,7 +4039,7 @@
           "role": "button",
           "label": "IMG_7002",
           "text": {"title": "IMG_7002"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "image": "square 120",
           "action": "navigate /item/7002"
         },
@@ -4050,7 +4050,7 @@
           "role": "button",
           "label": "IMG_7003",
           "text": {"title": "IMG_7003"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "image": "square 120",
           "action": "navigate /item/7003"
         },
@@ -4061,7 +4061,7 @@
           "role": "button",
           "label": "IMG_7004",
           "text": {"title": "IMG_7004"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "image": "square 120",
           "action": "navigate /item/7004"
         },

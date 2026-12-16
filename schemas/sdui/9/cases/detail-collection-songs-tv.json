@@ -266,7 +266,7 @@
           "role": "region",
           "label": "Road trip",
           "text": {"facts": "4 titles", "title": "Road trip"},
-          "lines": {"overview": 4, "title": 2},
+          "lines": {"title": 2},
           "textSize": 57,
           "buttons": ["*Share"]
         },
@@ -276,7 +276,6 @@
           "depth": 1,
           "role": "grid",
           "label": "Road trip",
-          "lines": {"title": 1},
           "textSize": 38,
           "cards": 4,
           "cardStyle": "album",

@@ -341,7 +341,7 @@
           "role": "button",
           "label": "interstellar",
           "text": {"title": "interstellar"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /search?q=interstellar"
         },
         {
@@ -351,7 +351,7 @@
           "role": "button",
           "label": "shrek",
           "text": {"title": "shrek"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "navigate /search?q=shrek"
         },
         {

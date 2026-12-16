@@ -1664,7 +1664,6 @@
           "depth": 2,
           "role": "grid",
           "label": "Photos",
-          "lines": {"title": 1},
           "textSize": 16,
           "cards": 12,
           "cardStyle": "photo",

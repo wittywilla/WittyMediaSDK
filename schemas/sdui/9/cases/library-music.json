@@ -1814,7 +1814,6 @@
           "depth": 3,
           "role": "grid",
           "label": "Music",
-          "lines": {"title": 1},
           "textSize": 16,
           "cards": 9,
           "cardStyle": "album",

@@ -1687,7 +1687,7 @@
           "role": "text",
           "label": "Appear online",
           "text": {"title": "Appear online"},
-          "lines": {"subtitle": 1, "title": 1}
+          "lines": {"title": 1}
         },
         {"id": "kids", "type": "List", "depth": 1, "role": "list", "label": "Approved friends", "text": {"title": "Approved friends"}, "cards": 3},
         {
@@ -1697,7 +1697,7 @@
           "role": "button",
           "label": "Robin, Approved",
           "text": {"title": "Robin", "trailing": "Approved"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "command wittyplay.kids.friends 7"
         },
         {
@@ -1707,7 +1707,7 @@
           "role": "button",
           "label": "Sam, Approved",
           "text": {"title": "Sam", "trailing": "Approved"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "command wittyplay.kids.friends 7"
         },
         {
@@ -1717,7 +1717,7 @@
           "role": "button",
           "label": "Gran, Not approved",
           "text": {"title": "Gran", "trailing": "Not approved"},
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {"title": 1},
           "action": "command wittyplay.kids.friends 7"
         },
         {

@@ -2521,7 +2521,6 @@
           "role": "list",
           "label": "Films",
           "text": {"view": "list"},
-          "lines": {"title": 1},
           "textSize": 16,
           "cards": 60,
           "cardStyle": "poster",

@@ -1753,13 +1753,11 @@
           "label": "",
           "state": "empty",
           "text": {"empty": "Nothing played yet. Pick a game from Classics."},
-          "lines": {"title": 1},
           "textSize": 38,
           "cards": 0,
           "cardStyle": "game",
           "cardWidth": 312,
-          "cardHeight": 416,
-          "peek": 0.18
+          "cardHeight": 416
         },
         {
           "id": "consoles",

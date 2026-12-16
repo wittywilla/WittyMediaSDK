@@ -1995,7 +1995,6 @@
           "depth": 1,
           "role": "list",
           "label": "Films",
-          "lines": {"title": 1},
           "textSize": 17,
           "cards": 30,
           "cardStyle": "poster",

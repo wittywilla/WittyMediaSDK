@@ -538,7 +538,7 @@
           "role": "text",
           "label": "House rules, 3",
           "text": {"title": "House rules", "trailing": "3"},
-          "lines": {"subtitle": 1, "title": 1}
+          "lines": {"title": 1}
         }
       ],
       "focus": {

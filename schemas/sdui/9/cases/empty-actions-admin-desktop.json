@@ -143,7 +143,6 @@
           "label": "Empty-library",
           "state": "empty",
           "text": {"empty": "No photos yet."},
-          "lines": {"title": 1},
           "textSize": 16,
           "cards": 0,
           "cardStyle": "poster",

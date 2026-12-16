@@ -521,7 +521,7 @@
           "role": "text",
           "label": "House rules, 3",
           "text": {"title": "House rules", "trailing": "3"},
-          "lines": {"subtitle": 1, "title": 1}
+          "lines": {"title": 1}
         },
         {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}

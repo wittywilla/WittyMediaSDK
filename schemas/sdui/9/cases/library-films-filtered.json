@@ -1643,7 +1643,6 @@
           "depth": 1,
           "role": "grid",
           "label": "Films",
-          "lines": {"title": 1},
           "textSize": 16,
           "cards": 7,
           "cardStyle": "poster",

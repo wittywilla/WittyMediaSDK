@@ -318,7 +318,6 @@
           "depth": 1,
           "role": "list",
           "label": "Family film night",
-          "lines": {"title": 1},
           "textSize": 20,
           "cards": 4,
           "cardStyle": "poster",

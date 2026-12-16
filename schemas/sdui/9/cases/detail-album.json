@@ -505,7 +505,7 @@
           "role": "region",
           "label": "Album 2",
           "text": {"facts": "The Examples · 2002 · 10 tracks · 34 min · Pop", "title": "Album 2"},
-          "lines": {"overview": 4, "title": 2},
+          "lines": {"title": 2},
           "textSize": 28,
           "image": "square 640",
           "buttons": ["*Play", "Shuffle", "Add to queue", "Share"]

@@ -560,7 +560,6 @@
           "depth": 3,
           "role": "list",
           "label": "Books",
-          "lines": {"title": 1},
           "textSize": 17,
           "cards": 6,
           "cardStyle": "book",

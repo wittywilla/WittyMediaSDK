@@ -1849,7 +1849,6 @@
           "depth": 3,
           "role": "list",
           "label": "",
-          "lines": {"title": 1},
           "textSize": 20,
           "cards": 9,
           "cardStyle": "album",

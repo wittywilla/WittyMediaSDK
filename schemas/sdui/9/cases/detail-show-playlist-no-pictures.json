@@ -2375,7 +2375,6 @@
           "label": "1. Chapter 1, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 1 happens, and nobody is quite ready for it.", "title": "1. Chapter 1"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1201"
         },
@@ -2387,7 +2386,6 @@
           "label": "2. Chapter 2, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 2 happens, and nobody is quite ready for it.", "title": "2. Chapter 2"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1202"
         },
@@ -2399,7 +2397,6 @@
           "label": "3. Chapter 3, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 3 happens, and nobody is quite ready for it.", "title": "3. Chapter 3"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1203"
         },
@@ -2411,7 +2408,6 @@
           "label": "4. Chapter 4, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 4 happens, and nobody is quite ready for it.", "title": "4. Chapter 4"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1204"
         },
@@ -2423,7 +2419,6 @@
           "label": "5. Chapter 5, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 5 happens, and nobody is quite ready for it.", "title": "5. Chapter 5"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1205"
         },
@@ -2435,7 +2430,6 @@
           "label": "6. Chapter 6, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 6 happens, and nobody is quite ready for it.", "title": "6. Chapter 6"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1206"
         },
@@ -2447,7 +2441,6 @@
           "label": "7. Chapter 7, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 7 happens, and nobody is quite ready for it.", "title": "7. Chapter 7"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1207"
         },
@@ -2459,7 +2452,6 @@
           "label": "8. Chapter 8, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 8 happens, and nobody is quite ready for it.", "title": "8. Chapter 8"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1208"
         },
@@ -2471,7 +2463,6 @@
           "label": "9. Chapter 9, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 9 happens, and nobody is quite ready for it.", "title": "9. Chapter 9"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1209"
         },
@@ -2483,7 +2474,6 @@
           "label": "10. Chapter 10, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 10 happens, and nobody is quite ready for it.", "title": "10. Chapter 10"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1210"
         },
@@ -2495,7 +2485,6 @@
           "label": "11. Chapter 11, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 11 happens, and nobody is quite ready for it.", "title": "11. Chapter 11"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1211"
         },
@@ -2507,7 +2496,6 @@
           "label": "12. Chapter 12, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 12 happens, and nobody is quite ready for it.", "title": "12. Chapter 12"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1212"
         },
@@ -2519,7 +2507,6 @@
           "label": "13. Chapter 13, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 13 happens, and nobody is quite ready for it.", "title": "13. Chapter 13"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1213"
         },
@@ -2531,7 +2518,6 @@
           "label": "14. Chapter 14, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 14 happens, and nobody is quite ready for it.", "title": "14. Chapter 14"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1214"
         },
@@ -2543,7 +2529,6 @@
           "label": "15. Chapter 15, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 15 happens, and nobody is quite ready for it.", "title": "15. Chapter 15"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1215"
         },
@@ -2555,7 +2540,6 @@
           "label": "16. Chapter 16, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 16 happens, and nobody is quite ready for it.", "title": "16. Chapter 16"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1216"
         },
@@ -2567,7 +2551,6 @@
           "label": "17. Chapter 17, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 17 happens, and nobody is quite ready for it.", "title": "17. Chapter 17"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1217"
         },
@@ -2579,7 +2562,6 @@
           "label": "18. Chapter 18, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 18 happens, and nobody is quite ready for it.", "title": "18. Chapter 18"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1218"
         },
@@ -2591,7 +2573,6 @@
           "label": "19. Chapter 19, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 19 happens, and nobody is quite ready for it.", "title": "19. Chapter 19"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1219"
         },
@@ -2603,7 +2584,6 @@
           "label": "20. Chapter 20, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 20 happens, and nobody is quite ready for it.", "title": "20. Chapter 20"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1220"
         },
@@ -2615,7 +2595,6 @@
           "label": "21. Chapter 21, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 21 happens, and nobody is quite ready for it.", "title": "21. Chapter 21"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1221"
         },
@@ -2627,7 +2606,6 @@
           "label": "22. Chapter 22, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 22 happens, and nobody is quite ready for it.", "title": "22. Chapter 22"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1222"
         },
@@ -2639,7 +2617,6 @@
           "label": "23. Chapter 23, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 23 happens, and nobody is quite ready for it.", "title": "23. Chapter 23"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1223"
         },
@@ -2651,7 +2628,6 @@
           "label": "24. Chapter 24, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 24 happens, and nobody is quite ready for it.", "title": "24. Chapter 24"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1224"
         },
@@ -2663,7 +2639,6 @@
           "label": "25. Chapter 25, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 25 happens, and nobody is quite ready for it.", "title": "25. Chapter 25"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1225"
         },
@@ -2675,7 +2650,6 @@
           "label": "26. Chapter 26, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 26 happens, and nobody is quite ready for it.", "title": "26. Chapter 26"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1226"
         },
@@ -2687,7 +2661,6 @@
           "label": "27. Chapter 27, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 27 happens, and nobody is quite ready for it.", "title": "27. Chapter 27"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1227"
         },
@@ -2699,7 +2672,6 @@
           "label": "28. Chapter 28, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 28 happens, and nobody is quite ready for it.", "title": "28. Chapter 28"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1228"
         },
@@ -2711,7 +2683,6 @@
           "label": "29. Chapter 29, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 29 happens, and nobody is quite ready for it.", "title": "29. Chapter 29"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1229"
         },
@@ -2723,7 +2694,6 @@
           "label": "30. Chapter 30, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 30 happens, and nobody is quite ready for it.", "title": "30. Chapter 30"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1230"
         },
@@ -2735,7 +2705,6 @@
           "label": "31. Chapter 31, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 31 happens, and nobody is quite ready for it.", "title": "31. Chapter 31"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1231"
         },
@@ -2747,7 +2716,6 @@
           "label": "32. Chapter 32, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 32 happens, and nobody is quite ready for it.", "title": "32. Chapter 32"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1232"
         },
@@ -2759,7 +2727,6 @@
           "label": "33. Chapter 33, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 33 happens, and nobody is quite ready for it.", "title": "33. Chapter 33"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1233"
         },
@@ -2771,7 +2738,6 @@
           "label": "34. Chapter 34, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 34 happens, and nobody is quite ready for it.", "title": "34. Chapter 34"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1234"
         },
@@ -2783,7 +2749,6 @@
           "label": "35. Chapter 35, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 35 happens, and nobody is quite ready for it.", "title": "35. Chapter 35"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1235"
         },
@@ -2795,7 +2760,6 @@
           "label": "36. Chapter 36, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 36 happens, and nobody is quite ready for it.", "title": "36. Chapter 36"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1236"
         },
@@ -2807,7 +2771,6 @@
           "label": "37. Chapter 37, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 37 happens, and nobody is quite ready for it.", "title": "37. Chapter 37"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1237"
         },
@@ -2819,7 +2782,6 @@
           "label": "38. Chapter 38, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 38 happens, and nobody is quite ready for it.", "title": "38. Chapter 38"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1238"
         },
@@ -2831,7 +2793,6 @@
           "label": "39. Chapter 39, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 39 happens, and nobody is quite ready for it.", "title": "39. Chapter 39"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1239"
         },
@@ -2843,7 +2804,6 @@
           "label": "40. Chapter 40, 42 min",
           "text": {"subtitle": "42 min", "synopsis": "In which chapter 40 happens, and nobody is quite ready for it.", "title": "40. Chapter 40"},
           "lines": {"subtitle": 1, "synopsis": 2, "title": 1},
-          "image": "backdrop 640",
           "shows": ["title", "subtitle", "synopsis"],
           "action": "navigate /item/1240"
         },

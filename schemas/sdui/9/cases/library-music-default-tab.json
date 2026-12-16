@@ -1733,7 +1733,6 @@
           "depth": 3,
           "role": "grid",
           "label": "Music",
-          "lines": {"title": 1},
           "textSize": 38,
           "cards": 2,
           "cardStyle": "person",
