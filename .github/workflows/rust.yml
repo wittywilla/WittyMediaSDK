@@ -1,0 +1,45 @@
+name: rust
+on:
+  push:
+    branches: [main, testing, nightly, alpha]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: cargo test --workspace --locked
+
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Screens cost no more than a small computer can spare
+        run: cargo test --release --locked -p witty-screens --test budget -- --nocapture
+      - name: The golden cases pass, and what is generated is up to date
+        run: |
+          cargo run --release --locked -p witty-cli -- screens test
+          cargo run --release --locked -p witty-cli -- screens gen --check
+      - name: The library builds for a browser and for a phone
+        run: |
+          rustup target add wasm32-unknown-unknown aarch64-linux-android
+          cargo check --locked -p witty-screens --target wasm32-unknown-unknown
+          cargo check --locked -p witty-screens --target aarch64-linux-android
