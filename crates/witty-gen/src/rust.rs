@@ -69,11 +69,6 @@ pub fn rust(d: &Doc, api: &str, client: &str, source: &str) -> Result<String, St
     put!(out, "use std::{{collections::BTreeMap, future::Future, sync::Arc}};\n");
     put!(out, "/// The version of the API document.\npub const VERSION: &str = {:?};\n", d.version);
 
-    for op in &d.ops {
-        if let Some(p) = op.params.iter().find(|p| !matches!(p.kind, Kind::String | Kind::Integer | Kind::Number | Kind::Boolean)) {
-            return Err(format!("{} {}: parameter {:?}: a parameter is a string, a number or a boolean", op.method, op.path, p.name));
-        }
-    }
     let mut enums = Vec::new();
     for n in &d.schemas {
         if n.name == "Problem" {

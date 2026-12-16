@@ -16,7 +16,7 @@ fn committed(name: &str) -> String {
 
 #[test]
 fn the_servers_contract_becomes_its_committed_code() {
-    let doc = Doc::load(&committed("contract.json")).unwrap();
+    let doc = Doc::load_contract(&committed("contract.json")).unwrap();
     for (name, made) in
         [("types.rs.txt", client_api::types(&doc)), ("calls.rs.txt", client_api::calls(&doc)), ("server.rs.txt", client_api::server(&doc))]
     {
@@ -49,7 +49,7 @@ fn contract() -> Value {
 }
 
 fn made(contract: &Value) -> Result<(String, String, String), String> {
-    let doc = Doc::load(&contract.to_string())?;
+    let doc = Doc::load_contract(&contract.to_string())?;
     Ok((client_api::types(&doc)?, client_api::calls(&doc)?, client_api::server(&doc)?))
 }
 

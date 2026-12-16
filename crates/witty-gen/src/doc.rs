@@ -250,8 +250,25 @@ fn named(reference: &str) -> &str {
 }
 
 impl Doc {
-    /// Reads a document, or says what in it can't be used.
-    pub fn load(text_: &str) -> Result<Self> {
+    /// Reads a module API document, or a module's own, or says what in it can't be used.
+    pub fn load(text: &str) -> Result<Self> {
+        let d = Self::load_contract(text)?;
+        for op in &d.ops {
+            let at = format!("{} {}", op.method, op.path);
+            if let Some(p) = op.params.iter().find(|p| !matches!(p.kind, Kind::String | Kind::Integer | Kind::Number | Kind::Boolean)) {
+                return Err(format!("{at}: parameter {:?}: a parameter is a string, a number or a boolean", p.name));
+            }
+            if op.ext.contains_key("x-witty-raw") {
+                return Err(format!("{at}: x-witty-raw is only for the media server's own contract"));
+            }
+        }
+        Ok(d)
+    }
+
+    /// Reads the media server's own contract, for [`client_api`](crate::client_api), which checks
+    /// the rest of its rules. It allows two things [`load`](Self::load) doesn't: a parameter that is
+    /// a named schema, and a raw answer.
+    pub fn load_contract(text_: &str) -> Result<Self> {
         let root: Value = serde_json::from_str(text_).map_err(|e| format!("not valid JSON: {e}"))?;
         if !text(&root, "openapi").starts_with("3.1.") {
             return Err("not an OpenAPI 3.1 document: \"openapi\" must be 3.1.x".into());
@@ -463,6 +480,19 @@ mod tests {
         format!(
             r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1.0.0"}},"paths":{{"/a/{{id}}":{{"get":{{{op}}}}}}},"components":{{"schemas":{{"A":{{"type":"object","properties":{{"x":{{"type":"string"}}}}}}}}}}}}"#
         )
+    }
+
+    #[test]
+    fn what_only_the_servers_contract_may_say() {
+        let good = doc(&format!(r#""operationId":"a",{ID},{OK}"#));
+        for (given, want) in [
+            (good.replacen(r#""schema":{"type":"string"}"#, r##""schema":{"$ref":"#/components/schemas/A"}"##, 1), "a parameter is"),
+            (good.replacen(r#""operationId""#, r#""x-witty-raw":true,"operationId""#, 1), "x-witty-raw"),
+        ] {
+            Doc::load_contract(&given).unwrap();
+            let e = Doc::load(&given).unwrap_err();
+            assert!(e.contains(want), "{given}\ngave {e:?}, want {want:?}");
+        }
     }
 
     #[test]

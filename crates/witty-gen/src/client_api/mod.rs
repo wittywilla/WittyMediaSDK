@@ -4,7 +4,7 @@
 //! The Rust of the media server's own contract: its types with their checks, the typed client for
 //! apps, and the server's traits and router.
 //!
-//! The contract is read by [`Doc`] like every other document. On top of that it is held to rules
+//! The contract is read by [`Doc::load_contract`]. On top of that it is held to rules
 //! the module API's documents don't follow: one tag and `x-witty-auth` on each operation, the
 //! shared problem answer as the `default` response, one value in each query parameter, and only
 //! the keywords this generator turns into code. Whatever breaks them is refused by name.
