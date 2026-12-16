@@ -14,7 +14,7 @@ use witty_engine::{
     build::{self, PLATFORMS, Platform},
     bump,
     conformance::{self, Outcome},
-    doctor, new, pack, project,
+    doctor, needs_bump, new, pack, project,
 };
 use witty_host::Kind;
 use witty_studio::{News, Studio};
@@ -75,6 +75,8 @@ enum Command {
         #[arg(long)]
         consumer: Vec<PathBuf>,
     },
+    /// Fail when the module changed since its version was tagged and the version wasn't raised
+    NeedsBump,
     /// Run the module on this computer, and again after every change
     Dev {
         /// The port of its page, or 0 for any free one
@@ -177,7 +179,7 @@ impl Done {
     fn found(found: Vec<Diagnostic>, strict: bool) -> Self {
         let text = found.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n");
         // A missing toolchain isn't the module's mistake.
-        let code = if found.iter().any(|d| ["WM6003", "WM5010"].contains(&d.code.as_str())) { 3 } else { 1 };
+        let code = if found.iter().any(|d| ["WM6003", "WM5010", "WM6018"].contains(&d.code.as_str())) { 3 } else { 1 };
         let r = Report::new("witty", found, strict);
         let sum = match (r.errors, r.warnings) {
             (0, 0) => "Nothing is wrong.".to_owned(),
@@ -243,6 +245,10 @@ async fn run(c: Cli) -> Result<Done, Done> {
                 json!({"from": b.from, "to": b.to, "files": b.files, "changelog": b.changelog, "consumers": consumers}),
                 text.join("\n"),
             )
+        }
+        Command::NeedsBump => {
+            let found = needs_bump::needs_bump(&dir)?;
+            Done::ok(json!({"ok": true, "tag": found.tag(), "state": found.state()}), found.to_string())
         }
         Command::Dev { port, open } => dev(Some(dir), port, open && !c.ci, c.json).await?,
         Command::Studio { port } => dev(dir.join("witty.json").is_file().then_some(dir), port, !c.ci, c.json).await?,

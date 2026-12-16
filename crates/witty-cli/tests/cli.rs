@@ -109,3 +109,42 @@ fn bump_raises_the_version_everywhere_and_never_lowers_it() {
     assert_eq!(witty(&m, &["bump", "9.9.9"]).0, 0);
     assert_eq!(version_of(&m), "9.9.9");
 }
+
+fn git(dir: &Path, args: &[&str]) {
+    let o = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn needs_bump_asks_git_what_changed_since_the_tag() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    git(&m, &["init", "-q"]);
+    git(&m, &["add", "-A"]);
+    git(&m, &["commit", "-q", "-m", "first"]);
+    let (code, v) = json(&m, &["needs-bump"]);
+    assert_eq!((code, v["state"].as_str()), (0, Some("not-released")), "{v}");
+
+    let version = version_of(&m);
+    git(&m, &["tag", &format!("v{version}")]);
+    assert_eq!(json(&m, &["needs-bump"]).1["state"], "unchanged");
+    std::fs::write(m.join("README.md"), "Only words.\n").unwrap();
+    assert_eq!(json(&m, &["needs-bump"]).1["state"], "only-docs");
+
+    std::fs::write(
+        m.join("witty.json"),
+        std::fs::read_to_string(m.join("witty.json")).unwrap().replace("\"name\"", "\"summary\": \"New.\", \"name\""),
+    )
+    .unwrap();
+    let (code, out, err) = witty(&m, &["needs-bump"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("WM6016") && err.contains(&format!("v{version}")), "{err}");
+    assert_eq!(witty(&m, &["bump"]).0, 0);
+    assert_eq!(witty(&m, &["needs-bump"]).0, 0);
+}

@@ -292,11 +292,23 @@ What to do: Get the package for this platform, or update the server.
 
 What to do: Install a newer version. While making a module, raise its version, or use witty dev.
 
+## WM6016
+
+**The version wasn't raised.** The module's files changed since the tag of its version, and witty.json still says that version. A tag never moves, because people have installed from it, so what changed could never reach anyone.
+
+What to do: Raise it with witty bump, and release that.
+
 ## WM6017
 
 **The version can't be changed.** The version couldn't be raised: it isn't one, it isn't newer than the current one (a published version never comes back), it is past the upper bound a consumer allows, or a file that must say it can't be changed.
 
 What to do: Give a version that is newer, such as patch, minor, major or 0.5.0. A consumer whose range ends below it is changed by hand.
+
+## WM6018
+
+**git can't tell.** The folder isn't in a git repository, or the git program isn't there, so what changed since the last release can't be found.
+
+What to do: Install git, and run this in the module's repository, with its tags fetched (in CI, fetch-depth: 0).
 
 ## WM7001
 
