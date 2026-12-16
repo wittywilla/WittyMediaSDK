@@ -9,7 +9,7 @@ use crate::experience::{merge_placements, object, shell_for, styled, zoned};
 use crate::{
     Action, Condition, Document, Experience, Facet, Item, Layout, Meta, ModuleSet, Node, Page, PageInfo, PageRegions, Personal,
     PersonalInfo, PersonalSection, Props, PropsExt, RegionPlacements, ScreenTime, Section, ThemeScope, VERSION, Viewport, aspect_height,
-    evaluate, focus, limits, profile_for, truncate, valid_route, valid_url,
+    evaluate, focus, limits, module_of, profile_for, truncate, valid_route, valid_url,
 };
 use jiff::Zoned;
 use serde_json::{Value, json};
@@ -114,9 +114,9 @@ pub struct RenderContext<'a> {
     pub viewport: Viewport,
     /// The app's language.
     pub locale: String,
-    /// What the app can do: hdr, touch, reducedMotion.
+    /// What the app can do: hdr, touch, reducedMotion, moduleViews (it can draw a module's web view).
     pub capabilities: Vec<String>,
-    /// The module views the app can draw.
+    /// The built-in views the app has: guide, coverFlow.
     pub native_views: Vec<String>,
     /// adult, kids or guest.
     pub profile_kind: String,
@@ -889,11 +889,15 @@ impl<'a> Renderer<'a> {
                 copy(&mut n.props, p, &["direction", "gap", "align", "wrap", "ratio", "stackBelow"]);
                 self.children(n, at, depth)?
             }
-            "NativeView" if self.ctx.native_views.iter().any(|v| v == p.text("view")) => {
+            "NativeView" if self.has_view(p.text("view")) => {
                 n.props.insert("view".into(), p.text("view").into());
                 let library = self.resolve(&p.id("library"), each);
                 if !library.is_empty() {
                     n.props.insert("library".into(), library.into());
+                }
+                // The rest are the view's own: a module's web view gets them as its `params`.
+                for (k, v) in p.iter().filter(|(k, _)| !matches!(k.as_str(), "view" | "library")) {
+                    n.props.insert(k.clone(), self.resolve_value(v));
                 }
                 true
             }
@@ -904,6 +908,16 @@ impl<'a> Renderer<'a> {
             }
             _ => false,
         })
+    }
+
+    /// Whether the app draws this view: one it has built in, or a module's web view when the app
+    /// hosts web views (`moduleViews`) and the module has it.
+    fn has_view(&self, view: &str) -> bool {
+        if module_of(view).is_empty() {
+            self.ctx.native_views.iter().any(|v| v == view)
+        } else {
+            self.ctx.capabilities.iter().any(|c| c == "moduleViews") && self.ctx.ui.is_some_and(|ui| ui.has_view(view))
+        }
     }
 
     /// Draws the sections inside a container; whether there are any.

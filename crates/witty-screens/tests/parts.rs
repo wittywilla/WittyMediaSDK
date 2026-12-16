@@ -393,7 +393,7 @@ fn a_module_chooses_the_card_style_of_a_kind_of_library() {
     assert_eq!(style("photos", Some(&modules), "own"), "photo");
     // A section's own choice wins over both.
     assert_eq!(style("games", Some(&modules), "set"), "poster");
-    let found = |v: serde_json::Value| validate_module(&ui(v), "wittyplay");
+    let found = |v: serde_json::Value| validate_module(&ui(v), "wittyplay", &[]);
     assert!(found(serde_json::json!({"games": "case"})).is_empty());
     assert_eq!(found(serde_json::json!({"gadgets": "case", "games": "boxy"})).len(), 2);
 }

@@ -332,14 +332,6 @@
             "title": "Board games"
           }
         ],
-        "views": [
-          {
-            "id": "wittyboardgames.scoreboard",
-            "label": "Scoreboard",
-            "description": "The module's live scoreboard, drawn by its web bundle.",
-            "platforms": ["web", "desktop"]
-          }
-        ],
         "navigation": [{"id": "wittyboardgames", "type": "page", "page": "wittyboardgames", "placement": {"phone": "more", "tv": "more"}}],
         "settings": [
           {
@@ -379,7 +371,8 @@
           }
         ]
       }
-    ]
+    ],
+    "moduleViews": {"wittyboardgames": {"scoreboard": "Scoreboard"}}
   },
   "expected": {
     "document": {

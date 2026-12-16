@@ -187,7 +187,11 @@ impl Linter<'_> {
             if s.component == "Image" && !s.props.contains_key("alt") {
                 self.warn(&codes::NO_ALT, &format!("{at}/props"), "", format!("The picture {:?} doesn't say what it shows.", s.id));
             }
-            if s.component == "NativeView" && s.children.is_empty() {
+            let view = s.props.get("view").and_then(|v| v.as_str()).unwrap_or_default();
+            if s.component == "NativeView" && s.children.is_empty() && !witty_screens::module_of(view).is_empty() {
+                let why = format!("The module view {view:?} in {:?} has nothing in its place for apps that can't draw web views.", s.id);
+                self.add(Diagnostic::new(&codes::MODULE_VIEW_FALLBACK, why), &at, "");
+            } else if s.component == "NativeView" && s.children.is_empty() {
                 let why = format!("The view in {:?} has nothing in its place for apps that can't draw it.", s.id);
                 self.warn(&codes::TV_FALLBACK, &at, "", why);
             }

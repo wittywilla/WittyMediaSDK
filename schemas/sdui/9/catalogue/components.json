@@ -5998,7 +5998,7 @@
   {
     "type": "NativeView",
     "label": "The app's own view",
-    "description": "A place where the app draws one of its own rich views: the TV guide's grid, the photo timeline. An app that has the view says so; any other is sent the sections inside instead.",
+    "description": "A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
     "icon": "plug",
     "category": "structure",
     "authored": true,
@@ -6015,14 +6015,6 @@
           {
             "value": "guide",
             "label": "TV guide grid"
-          },
-          {
-            "value": "photoTimeline",
-            "label": "Photo timeline"
-          },
-          {
-            "value": "photoMap",
-            "label": "Photo map"
           },
           {
             "value": "coverFlow",
@@ -6056,21 +6048,21 @@
     },
     "a11y": "Whatever the app's own view provides.",
     "example": {
-      "id": "timeline",
+      "id": "covers",
       "component": "NativeView",
       "props": {
-        "view": "photoTimeline",
+        "view": "coverFlow",
         "library": "$library"
       },
       "children": [
         {
-          "id": "photos",
+          "id": "albums",
           "component": "Grid",
           "props": {
-            "cardStyle": "photo"
+            "cardStyle": "square"
           },
           "source": {
-            "type": "recentlyAdded",
+            "type": "albums",
             "library": "$library"
           }
         }

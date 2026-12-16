@@ -233,9 +233,10 @@ pub fn validate_placements(placements: &RegionPlacements, path: &str) -> Vec<Iss
 
 /// Checks a module's its screens file on its own. It may use the catalogue and what is its own, never
 /// another module's, so it works wherever it is installed. `module` is the ID its manifest gives,
-/// or "".
-pub fn validate_module(ui: &ModuleUi, module: &str) -> Vec<Issue> {
-    let own = ModuleSet::new(vec![ui.clone()]);
+/// or "". `views` are the (name, title) of the views its manifest declares, which a NativeView may
+/// name as `<module>.<name>`.
+pub fn validate_module(ui: &ModuleUi, module: &str, views: &[(String, String)]) -> Vec<Issue> {
+    let own = ModuleSet::new(vec![ui.clone()]).with_views(&ui.module, views.iter().map(|(n, t)| (n, t)));
     let mut v = Validator::new("custom", &own, true);
     v.module(ui, module);
     v.issues
@@ -691,7 +692,14 @@ impl<'m> Validator<'m> {
             let message = format!("a Stack that goes across holds only Button, Text, Image, Spacer, Divider and SearchBox, not {kind}");
             self.err(at("component"), "Put it in a Stack that goes down, or directly on the page.", message);
         }
-        self.props(&spec.props, p, &at("props"), label);
+        if kind == "NativeView" && !module_of(p.text("view")).is_empty() {
+            // A module's web view takes properties of its own: they are what it is opened with.
+            let known: Props =
+                p.iter().filter(|(k, _)| spec.props.iter().any(|x| x.name == **k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+            self.props(&spec.props, &known, &at("props"), label);
+        } else {
+            self.props(&spec.props, p, &at("props"), label);
+        }
         self.source(s, spec, sp);
         if let Some(c) = &s.when {
             self.condition(c, &at("when"), 0);
@@ -1276,7 +1284,6 @@ impl Validator<'_> {
             ("commands", ui.commands.len(), 64),
             ("navigation", ui.navigation.len(), 16),
             ("settings", ui.settings.len(), 16),
-            ("views", ui.views.len(), 32),
             ("inserts", ui.inserts.len(), 32),
             ("presets", ui.presets.len(), 64),
         ];
@@ -1291,15 +1298,6 @@ impl Validator<'_> {
         self.module_commands(ui, &mut names);
         self.module_sources(ui, &mut names);
         self.module_components(ui, &mut names);
-        for (i, w) in ui.views.iter().enumerate() {
-            let p = format!("/views/{i}");
-            self.own_name(&format!("{p}/id"), m, &w.id, "view", camel);
-            names.add(self, format!("{p}/id"), "view", &w.id);
-            self.described(&p, &w.label, &w.description);
-            for (j, pl) in w.platforms.iter().enumerate() {
-                self.choice(format!("{p}/platforms/{j}"), "platforms", pl, &lists().platforms);
-            }
-        }
         self.module_pages(ui, &mut names);
         for (i, x) in ui.presets.iter().enumerate() {
             let p = format!("/presets/{i}");

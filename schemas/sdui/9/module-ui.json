@@ -25,7 +25,6 @@
       "items": {"$ref": "#/$defs/ModuleComponent"}
     },
     "sources": {"description": "The data sources it answers.", "type": "array", "items": {"$ref": "#/$defs/SourceSpec"}},
-    "views": {"description": "Views of its own that an app may draw in a NativeView.", "type": "array", "items": {"$ref": "#/$defs/ModuleView"}},
     "commands": {"description": "The commands its pages and items run.", "type": "array", "items": {"$ref": "#/$defs/CommandSpec"}},
     "navigation": {"description": "Its menu entries.", "type": "array", "items": {"$ref": "#/$defs/NavItem"}},
     "settings": {
@@ -478,18 +477,6 @@
       },
       "additionalProperties": false,
       "required": ["type", "label", "yields", "cardStyle"]
-    },
-    "ModuleView": {
-      "description": "A view of a module's own.",
-      "type": "object",
-      "properties": {
-        "id": {"description": "`<module>.<name>`.", "type": "string"},
-        "label": {"description": "What an editor calls it.", "type": "string"},
-        "description": {"description": "What it shows.", "type": "string"},
-        "platforms": {"description": "The apps that can draw it, as a hint.", "type": "array", "items": {"type": "string"}}
-      },
-      "additionalProperties": false,
-      "required": ["id", "label"]
     },
     "CommandSpec": {
       "description": "One command and the request that carries it out.",
@@ -1987,14 +1974,10 @@
       "additionalProperties": false
     },
     "NativeViewSettings": {
-      "description": "A place where the app draws one of its own rich views: the TV guide's grid, the photo timeline. An app that has the view says so; any other is sent the sections inside instead.",
+      "description": "A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
       "type": "object",
       "properties": {
-        "view": {
-          "type": "string",
-          "anyOf": [{"enum": ["guide", "photoTimeline", "photoMap", "coverFlow"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}],
-          "description": "View"
-        },
+        "view": {"type": "string", "anyOf": [{"enum": ["guide", "coverFlow"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}], "description": "View"},
         "library": {"type": ["string", "integer"], "description": "The library the view shows, where it shows one."},
         "ownHeading": {
           "type": "boolean",
@@ -2002,7 +1985,7 @@
           "default": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "ContinueWatchingSource": {
       "description": "What the profile is part-way through, and the games it played, most recent first.",

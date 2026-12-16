@@ -1,37 +1,31 @@
 {
   "sdui": 9,
   "id": "library-photos-grid",
-  "title": "A photo library on a client without one",
+  "title": "The same module page in an app that cannot host web views",
   "checks": ["the NativeView's children in a Stack: a grid of photo cards", "photo cards draw no title but are labelled with it"],
   "input": {
     "page": {
-      "id": "library-photos",
+      "id": "wittyphotos-library",
       "kind": "library",
       "title": "{library}",
       "sections": [
         {
           "id": "timeline",
           "component": "NativeView",
-          "props": {"library": "$library", "view": "photoTimeline"},
+          "props": {"library": "$library", "view": "wittyphotos.timeline", "zoom": "month"},
           "children": [
             {
               "id": "all",
               "component": "Grid",
-              "props": {
-                "cardStyle": "photo",
-                "empty": "message",
-                "emptyAction": {"item": "$library", "label": "Scan for changes", "op": "library.scan", "when": {"admin": true}},
-                "emptyHint": "Add pictures to the library's folders; they appear after a scan.",
-                "emptyText": "No photos yet.",
-                "showTitles": false
-              },
+              "props": {"cardStyle": "photo", "empty": "message", "emptyText": "No photos yet.", "showTitles": false},
               "source": {"library": "$library", "type": "recentlyAdded"}
             }
           ]
         }
       ],
       "icon": "photo",
-      "match": {"libraryKind": "photos"}
+      "match": {"libraryKind": "photos"},
+      "scope": "wittyphotos"
     },
     "request": {
       "formFactor": "desktop",
@@ -44,6 +38,7 @@
       "locale": "en-GB",
       "libraryKinds": ["movies", "shows", "music", "photos"],
       "features": ["live-tv", "recommendations", "music"],
+      "modules": ["wittyphotos"],
       "vars": {"library": "4", "libraryKind": "photos", "libraryName": "Photos"}
     },
     "data": {
@@ -1394,12 +1389,14 @@
         {"id": "decade", "label": "Decade", "options": [{"value": "1990", "label": "1990s"}, {"value": "2000", "label": "2000s"}]},
         {"id": "watched", "label": "Watched", "options": [{"value": "no", "label": "Unwatched"}, {"value": "yes", "label": "Watched"}]}
       ]
-    }
+    },
+    "moduleUI": [{"sdui": 9, "module": "wittyphotos"}],
+    "moduleViews": {"wittyphotos": {"map": "Map", "timeline": "Timeline"}}
   },
   "expected": {
     "document": {
       "version": 9,
-      "page": {"id": "library-photos", "kind": "library", "title": "Photos", "icon": "photo", "route": "/library/4", "params": {"library": "4"}},
+      "page": {"id": "wittyphotos-library", "kind": "library", "title": "Photos", "icon": "photo", "route": "/library/4", "params": {"library": "4"}},
       "root": {
         "type": "Page",
         "id": "page",
@@ -1643,21 +1640,30 @@
         "textLimits": {"title": 120, "subtitle": 120, "synopsis": 220, "overview": 900},
         "externalLinks": true
       },
+      "theme": {"scope": "wittyphotos"},
       "personal": {
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "timeline", "title": "The app's own view"}],
-        "url": "/api/v1/sdui/pages/library-photos/personal"
+        "url": "/api/v1/sdui/pages/wittyphotos-library/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-552f7d6f9cae57de60c9a15ae203e01f\"",
+        "etag": "W/\"sha256-45a6707bf44a2d27a4c48d5d262768fe\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
     },
     "layout": {
-      "page": {"title": "Photos", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
+      "page": {
+        "title": "Photos",
+        "formFactor": "desktop",
+        "breakpoint": "large",
+        "density": "comfortable",
+        "contentWidth": 1392,
+        "sectionGap": 24,
+        "scope": "wittyphotos"
+      },
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Photos"},
         {"id": "timeline", "type": "Stack", "depth": 1, "role": "none", "label": ""},

@@ -73,7 +73,16 @@ fn every_case_renders_as_it_says() {
 fn every_case_is_made_of_valid_pages() {
     for path in cases() {
         let case: Case = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let mut issues: Vec<_> = case.input.module_ui.iter().flat_map(|m| validate_module(m, "")).collect();
+        let mut issues: Vec<_> = case
+            .input
+            .module_ui
+            .iter()
+            .flat_map(|m| {
+                let views: Vec<_> =
+                    case.input.module_views.get(&m.module).into_iter().flatten().map(|(n, t)| (n.clone(), t.clone())).collect();
+                validate_module(m, "", &views)
+            })
+            .collect();
         issues.extend(validate_page(&case.input.page, &case.input.modules()));
         issues.extend(validate_density(&case.input.request.density));
         issues.extend(case.input.request.personal.iter().flat_map(validate_personal));

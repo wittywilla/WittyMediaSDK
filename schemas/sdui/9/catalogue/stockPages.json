@@ -1364,37 +1364,27 @@
     },
     "sections": [
       {
-        "id": "timeline",
-        "component": "NativeView",
+        "id": "all",
+        "component": "Grid",
         "props": {
-          "library": "$library",
-          "view": "photoTimeline"
-        },
-        "children": [
-          {
-            "id": "all",
-            "component": "Grid",
-            "props": {
-              "cardStyle": "photo",
-              "empty": "message",
-              "emptyAction": {
-                "item": "$library",
-                "label": "Scan for changes",
-                "op": "library.scan",
-                "when": {
-                  "admin": true
-                }
-              },
-              "emptyHint": "Add pictures to the library's folders; they appear after a scan.",
-              "emptyText": "No photos yet.",
-              "showTitles": false
-            },
-            "source": {
-              "library": "$library",
-              "type": "recentlyAdded"
+          "cardStyle": "photo",
+          "empty": "message",
+          "emptyAction": {
+            "item": "$library",
+            "label": "Scan for changes",
+            "op": "library.scan",
+            "when": {
+              "admin": true
             }
-          }
-        ]
+          },
+          "emptyHint": "Add pictures to the library's folders; they appear after a scan.",
+          "emptyText": "No photos yet.",
+          "showTitles": false
+        },
+        "source": {
+          "library": "$library",
+          "type": "recentlyAdded"
+        }
       }
     ]
   },

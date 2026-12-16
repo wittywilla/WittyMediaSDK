@@ -1724,14 +1724,10 @@
       "additionalProperties": false
     },
     "NativeViewSettings": {
-      "description": "A place where the app draws one of its own rich views: the TV guide's grid, the photo timeline. An app that has the view says so; any other is sent the sections inside instead.",
+      "description": "A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
       "type": "object",
       "properties": {
-        "view": {
-          "type": "string",
-          "anyOf": [{"enum": ["guide", "photoTimeline", "photoMap", "coverFlow"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}],
-          "description": "View"
-        },
+        "view": {"type": "string", "anyOf": [{"enum": ["guide", "coverFlow"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}], "description": "View"},
         "library": {"type": ["string", "integer"], "description": "The library the view shows, where it shows one."},
         "ownHeading": {
           "type": "boolean",
@@ -1739,7 +1735,7 @@
           "default": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": true
     },
     "ContinueWatchingSource": {
       "description": "What the profile is part-way through, and the games it played, most recent first.",

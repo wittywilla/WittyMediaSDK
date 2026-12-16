@@ -27,7 +27,7 @@ pub mod svg;
 pub mod text;
 
 pub use codes::CODES;
-pub use file::{Content, File, open, read};
+pub use file::{Content, File, open, read, views};
 pub use lint::{WEIGHT, Weight, lint, lint_file, picture_bytes, unreachable};
 
 use std::path::Path;

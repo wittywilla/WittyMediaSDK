@@ -19,6 +19,33 @@
 3. Answer a module's own data sources through the module system, with a time limit. When it fails,
    return `SourceError` for that source: the rest of the page is still shown.
 
+## Module views
+
+A module declares its web views once, in its manifest (`views.<name>` in witty.json, with a `title`).
+Its screens file declares none. A page names one in a `NativeView` as `<module>.<name>`.
+
+1. Tell the `ModuleSet` each module's views after building it:
+   `ModuleSet::new(uis).with_views("wittyphotos", [("timeline", "Timeline")])`, with the (name, title) of
+   each view in the manifest. A view's ID is `<module>.<name>` and its label is the title, or the name when
+   there is none. The editor's choices, the catalogue's `lists.nativeViews` and the check that a
+   `NativeView` names a view that exists all come from these. Without them a module's views don't exist.
+   `validate_module(ui, module, views)` takes the same pairs. The `witty screens` tools read them from the
+   witty.json beside the screens file.
+2. Put `moduleViews` in the request's `capabilities` only for an app that can host a module's view in a
+   sandboxed web view. The `NativeView` is then sent with its `view`, its resolved `library` and its other
+   properties, and without its children. For any other app, or a view the module set doesn't have, the
+   children stand in, as for a built-in view the app lacks. Built-in views (`guide`, `coverFlow`) are
+   still told with `nativeViews`.
+3. A `NativeView` that names a module view must have children: they are what an app without web views,
+   such as Apple TV, draws. `witty screens lint` reports one without (SD3007).
+
+What an app does with a module view in a `NativeView`:
+
+- It draws the module's view in its sandboxed web view for that module, over the view bridge.
+- The `NativeView`'s properties (`library` and the rest, after `view`) are the `params` of the bridge's
+  `hello` result: what opened the view.
+- An app that can't host web views leaves `moduleViews` out and draws the children.
+
 ## Versions
 
 An app says which SDUI version it draws. When it isn't the server's `VERSION`, answer with an error that

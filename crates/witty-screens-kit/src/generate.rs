@@ -162,7 +162,10 @@ fn refine(defs: &mut Map<String, Value>) {
         n["properties"]["type"]["enum"] = names(drawn.iter().map(|c| c.kind.as_str()));
         n["allOf"] = drawn.iter().map(|c| when("type", &c.kind, "props", &format!("{}Props", c.kind))).collect();
         for c in &drawn {
-            let all = object(c.props.iter().chain(&c.rendered), &c.description, false);
+            let mut all = object(c.props.iter().chain(&c.rendered), &c.description, false);
+            if c.kind == "NativeView" {
+                all["additionalProperties"] = true.into();
+            }
             defs.insert(format!("{}Props", c.kind), all);
         }
     }
@@ -174,7 +177,12 @@ fn refine(defs: &mut Map<String, Value>) {
             drawn.iter().filter(|c| c.authored).map(|c| when("component", &c.kind, "props", &format!("{}Settings", c.kind))).collect();
         s["properties"]["source"] = json!({"$ref": "#/$defs/Source"});
         for c in drawn.iter().filter(|c| c.authored) {
-            defs.insert(format!("{}Settings", c.kind), object(c.props.iter(), &c.description, false));
+            let mut settings = object(c.props.iter(), &c.description, false);
+            if c.kind == "NativeView" {
+                // A module's web view takes properties of its own.
+                settings["additionalProperties"] = true.into();
+            }
+            defs.insert(format!("{}Settings", c.kind), settings);
         }
         let kinds: Vec<Value> = c.sources.iter().filter(|s| s.module.is_empty()).map(|s| when_source(&s.kind)).collect();
         for s in c.sources.iter().filter(|s| s.module.is_empty()) {

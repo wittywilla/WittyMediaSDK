@@ -1197,11 +1197,11 @@ Added by the server:
 
 ## NativeView
 
-A place where the app draws one of its own rich views: the TV guide's grid, the photo timeline. An app that has the view says so; any other is sent the sections inside instead.
+A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.
 
 | Name | Type | What it does |
 |---|---|---|
-| `view` (required) | `guide`, `photoTimeline`, `photoMap`, `coverFlow` | View |
+| `view` (required) | `guide`, `coverFlow` | View |
 | `library` | library | The library the view shows, where it shows one. |
 | `ownHeading` | bool | The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice. Default: `false`. |
 
@@ -1217,10 +1217,10 @@ Added by the server:
 
 ```json
 {
-  "id": "timeline",
+  "id": "covers",
   "component": "NativeView",
-  "props": {"view": "photoTimeline", "library": "$library"},
-  "children": [{"id": "photos", "component": "Grid", "props": {"cardStyle": "photo"}, "source": {"type": "recentlyAdded", "library": "$library"}}]
+  "props": {"view": "coverFlow", "library": "$library"},
+  "children": [{"id": "albums", "component": "Grid", "props": {"cardStyle": "square"}, "source": {"type": "albums", "library": "$library"}}]
 }
 ```
 

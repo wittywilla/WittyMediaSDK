@@ -32,7 +32,7 @@ fn every_golden_case_fits_the_schemas() {
         let parts = [case["input"]["page"].clone(), case["expected"]["document"].clone()].into_iter().chain(modules);
         for part in parts.filter(|p| !p.is_null()) {
             // Problems with a module's components are its own page's: the page is checked without it.
-            for d in read("x", &part.to_string()).1.into_iter().filter(|d| !matches!(d.code.as_str(), "SD1100" | "SD1101")) {
+            for d in read("x", &part.to_string(), Vec::new()).1.into_iter().filter(|d| !matches!(d.code.as_str(), "SD1100" | "SD1101")) {
                 let at: String = d.pointer.chars().filter(|c| !c.is_ascii_digit()).collect();
                 let at = at.rsplit('/').take(3).collect::<Vec<_>>().join("<");
                 *wrong.entry(format!("{} {} [{at}]", d.code, d.message)).or_default() += 1;

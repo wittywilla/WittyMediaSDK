@@ -37,8 +37,6 @@ wire! {
         components: Vec<ModuleComponent>,
         /// The data sources it answers.
         sources: Vec<SourceSpec>,
-        /// Views of its own that an app may draw in a NativeView.
-        views: Vec<ModuleView>,
         /// The commands its pages and items run.
         commands: Vec<CommandSpec>,
         /// Its menu entries.
@@ -110,21 +108,6 @@ wire! {
         props: Vec<PropSpec>,
         /// The kinds of page it may be used on; empty: any.
         page_kinds: Vec<String>,
-    }
-}
-
-wire! {
-    /// A view of a module's own.
-    ModuleView {
-        /// `<module>.<name>`.
-        id: String,
-        /// What an editor calls it.
-        label: String,
-        ;
-        /// What it shows.
-        description: String,
-        /// The apps that can draw it, as a hint.
-        platforms: Vec<String>,
     }
 }
 
@@ -262,11 +245,6 @@ impl ModuleSet {
             for c in ui.commands.iter().filter(|c| module_of(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty())) {
                 s.commands.entry(c.op.clone()).or_insert_with(|| CommandSpec { module: m.clone(), ..c.clone() });
             }
-            for v in ui.views.iter().filter(|v| module_of(&v.id) == m) {
-                if !s.has_view(&v.id) {
-                    s.views.push(EnumOption { value: v.id.clone(), label: v.label.clone() });
-                }
-            }
             for p in ui.pages.iter().filter(|p| owns_id(m, &p.id)) {
                 if s.page(&p.id).is_none() {
                     let scope = if p.scope.is_empty() { m.clone() } else { p.scope.clone() };
@@ -276,6 +254,23 @@ impl ModuleSet {
         }
         s.uis = uis;
         s
+    }
+
+    /// Tells the set the web views a module's manifest declares (`views` in its witty.json), as
+    /// (name, title) pairs. A view's ID is `<module>.<name>` and its label is the title, or the name
+    /// when there is none. Call it for each module, after [`ModuleSet::new`]; an ID already known
+    /// is kept as it is.
+    #[must_use]
+    pub fn with_views<N: AsRef<str>, T: AsRef<str>>(mut self, module: &str, views: impl IntoIterator<Item = (N, T)>) -> Self {
+        for (name, title) in views {
+            let (name, title) = (name.as_ref(), title.as_ref());
+            let id = format!("{module}.{name}");
+            if !self.has_view(&id) {
+                let label = if title.is_empty() { name } else { title };
+                self.views.push(EnumOption { value: id, label: label.to_owned() });
+            }
+        }
+        self
     }
 
     /// The modules' files, by module.

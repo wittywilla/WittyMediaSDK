@@ -1,37 +1,31 @@
 {
   "sdui": 9,
   "id": "library-photos-native",
-  "title": "A photo library on a client with its own timeline",
-  "checks": ["a NativeView node with the library, and none of its children"],
+  "title": "A module page whose web view an app that can host web views is sent",
+  "checks": ["a NativeView node with the view wittyphotos.timeline, the library and the zoom, and none of its children"],
   "input": {
     "page": {
-      "id": "library-photos",
+      "id": "wittyphotos-library",
       "kind": "library",
       "title": "{library}",
       "sections": [
         {
           "id": "timeline",
           "component": "NativeView",
-          "props": {"library": "$library", "view": "photoTimeline"},
+          "props": {"library": "$library", "view": "wittyphotos.timeline", "zoom": "month"},
           "children": [
             {
               "id": "all",
               "component": "Grid",
-              "props": {
-                "cardStyle": "photo",
-                "empty": "message",
-                "emptyAction": {"item": "$library", "label": "Scan for changes", "op": "library.scan", "when": {"admin": true}},
-                "emptyHint": "Add pictures to the library's folders; they appear after a scan.",
-                "emptyText": "No photos yet.",
-                "showTitles": false
-              },
+              "props": {"cardStyle": "photo", "empty": "message", "emptyText": "No photos yet.", "showTitles": false},
               "source": {"library": "$library", "type": "recentlyAdded"}
             }
           ]
         }
       ],
       "icon": "photo",
-      "match": {"libraryKind": "photos"}
+      "match": {"libraryKind": "photos"},
+      "scope": "wittyphotos"
     },
     "request": {
       "formFactor": "phone",
@@ -42,9 +36,10 @@
       "canPersonalise": true,
       "platform": "ios",
       "locale": "en-GB",
-      "nativeViews": ["photoTimeline"],
+      "capabilities": ["moduleViews"],
       "libraryKinds": ["movies", "shows", "music", "photos"],
       "features": ["live-tv", "recommendations", "music"],
+      "modules": ["wittyphotos"],
       "vars": {"library": "4", "libraryKind": "photos", "libraryName": "Photos"}
     },
     "data": {
@@ -1395,17 +1390,19 @@
         {"id": "decade", "label": "Decade", "options": [{"value": "1990", "label": "1990s"}, {"value": "2000", "label": "2000s"}]},
         {"id": "watched", "label": "Watched", "options": [{"value": "no", "label": "Unwatched"}, {"value": "yes", "label": "Watched"}]}
       ]
-    }
+    },
+    "moduleUI": [{"sdui": 9, "module": "wittyphotos"}],
+    "moduleViews": {"wittyphotos": {"map": "Map", "timeline": "Timeline"}}
   },
   "expected": {
     "document": {
       "version": 9,
-      "page": {"id": "library-photos", "kind": "library", "title": "Photos", "icon": "photo", "route": "/library/4", "params": {"library": "4"}},
+      "page": {"id": "wittyphotos-library", "kind": "library", "title": "Photos", "icon": "photo", "route": "/library/4", "params": {"library": "4"}},
       "root": {
         "type": "Page",
         "id": "page",
         "props": {"title": "Photos"},
-        "children": [{"type": "NativeView", "id": "timeline", "props": {"view": "photoTimeline", "library": "4"}}]
+        "children": [{"type": "NativeView", "id": "timeline", "props": {"view": "wittyphotos.timeline", "library": "4", "zoom": "month"}}]
       },
       "layout": {
         "formFactor": "phone",
@@ -1455,24 +1452,33 @@
         "textLimits": {"title": 80, "subtitle": 80, "synopsis": 140, "overview": 400},
         "externalLinks": true
       },
+      "theme": {"scope": "wittyphotos"},
       "personal": {
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "timeline", "title": "The app's own view"}],
-        "url": "/api/v1/sdui/pages/library-photos/personal"
+        "url": "/api/v1/sdui/pages/wittyphotos-library/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-3a54a56b0cea7b5246424d74f31f6ffa\"",
+        "etag": "W/\"sha256-69ca565e4e1d0fd76b1064701589c349\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
     },
     "layout": {
-      "page": {"title": "Photos", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},
+      "page": {
+        "title": "Photos",
+        "formFactor": "phone",
+        "breakpoint": "compact",
+        "density": "comfortable",
+        "contentWidth": 358,
+        "sectionGap": 16,
+        "scope": "wittyphotos"
+      },
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Photos"},
-        {"id": "timeline", "type": "NativeView", "depth": 1, "role": "group", "label": "photoTimeline"}
+        {"id": "timeline", "type": "NativeView", "depth": 1, "role": "group", "label": "wittyphotos.timeline"}
       ],
       "focus": {"order": [], "default": ""}
     }

@@ -46,6 +46,8 @@ wire! {
         /// The modules in use.
         #[serde(rename = "moduleUI")]
         module_ui: Vec<ModuleUi>,
+        /// The web views each module's manifest declares: module ID, then view name and title.
+        module_views: BTreeMap<String, BTreeMap<String, String>>,
     }
 }
 
@@ -75,7 +77,7 @@ wire! {
         locale: String,
         /// The profile's spacing for every page: compact, comfortable or spacious.
         density: String,
-        /// The module views the app draws.
+        /// The views the app has built in: guide, coverFlow.
         native_views: Vec<String>,
         /// What the app can do.
         capabilities: Vec<String>,
@@ -244,7 +246,8 @@ impl Resolver for Data {
 impl Input {
     /// The modules of the case.
     pub fn modules(&self) -> ModuleSet {
-        ModuleSet::new(self.module_ui.clone())
+        let set = ModuleSet::new(self.module_ui.clone());
+        self.module_views.iter().fold(set, |set, (module, views)| set.with_views(module, views))
     }
 
     /// Who the case renders for, with its data.

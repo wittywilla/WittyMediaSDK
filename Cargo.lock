@@ -3040,6 +3040,7 @@ dependencies = [
  "tower",
  "witty-diag",
  "witty-hostkit",
+ "witty-manifest",
  "witty-schemas",
  "witty-screens",
  "witty-screens-text",

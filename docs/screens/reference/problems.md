@@ -148,6 +148,12 @@ From where focus starts, no press of left, right, up or down leads to this. A pe
 
 **Fix:** Move the section, or make its neighbours selectable.
 
+## SD3007: Module view with nothing in its place
+
+A module's web view is drawn only by apps that can host web views, such as a browser or a phone. A television app without a web view shows the sections inside the NativeView instead, and this one has none, so people there see an empty space.
+
+**Fix:** Put sections inside the NativeView for the apps that can't draw web views.
+
 ## SD4001: Never shown
 
 The section was on no device when the page was drawn with sample data for a grown-up, a child and an administrator.
