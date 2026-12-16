@@ -8,6 +8,7 @@ called server-driven UI, or SDUI. WittyScreens is the SDK for it, and is part of
 - [Check it](#check-it)
 - [Serve a page](#serve-a-page)
 - [Draw a page](#draw-a-page)
+- [A profile's choices](#a-profiles-choices)
 - [Change SDUI itself](#change-sdui-itself)
 - [What a host must do](HOST.md)
 - Reference, made from the schema: [components](reference/components.md), [cards](reference/cards.md),
@@ -99,6 +100,20 @@ let scene = stage.scene(&view, &mut measure);
 A browser lays pages out with CSS, so it can't use `Stage`. It proves that it draws the same thing
 another way: it writes the layout it made of every golden case, in the form `expected.layout` has, and
 `witty screens test --layouts <folder>` compares them.
+
+## A profile's choices
+
+A profile's choices are sent with the request, so every app draws them the same.
+
+- Spacing for every page: `density` in the request (compact, comfortable or spacious). A page uses its own
+  personal density first, then the profile's, then its own.
+- Libraries on a television's top menu: `top` (library IDs, in order), kept with the menu's personal changes.
+- Menu groups and overflow: `grouped` puts entries under headings (a kind of library, Pages, Settings);
+  `overflow` is `more` or `scroll`.
+- Player and music settings: `Settings` (`settings.rs`, `schemas/sdui/9/settings.json`) holds `PlayerLook` and
+  `MusicLook`. The layout draws none of it; every app reads the same keys, so a profile's choices follow it.
+- Game shelves: personal `view` `cases`, `carts` or `spines` for a Grid whose cards are game cards. They are
+  the card styles `case`, `cart` and `spine`, sized in every device profile.
 
 ## Change SDUI itself
 

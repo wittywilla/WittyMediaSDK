@@ -56,6 +56,24 @@
           "s": 144
         }
       },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
       "channel": {
         "shape": "landscape",
         "aspect": "16/9",
@@ -161,6 +179,15 @@
           "l": 400,
           "m": 320,
           "s": 256
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 56,
+          "m": 44,
+          "s": 36
         }
       },
       "square": {
@@ -284,6 +311,24 @@
           "s": 152
         }
       },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 262,
+          "m": 210,
+          "s": 168
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 236,
+          "m": 190,
+          "s": 152
+        }
+      },
       "channel": {
         "shape": "landscape",
         "aspect": "16/9",
@@ -389,6 +434,15 @@
           "l": 424,
           "m": 340,
           "s": 272
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 60,
+          "m": 48,
+          "s": 38
         }
       },
       "square": {
@@ -508,6 +562,24 @@
           "s": 96
         }
       },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 180,
+          "m": 144,
+          "s": 114
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
       "channel": {
         "shape": "landscape",
         "aspect": "16/9",
@@ -613,6 +685,15 @@
           "l": 280,
           "m": 224,
           "s": 178
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 38,
+          "m": 30,
+          "s": 24
         }
       },
       "square": {
@@ -732,6 +813,24 @@
           "s": 128
         }
       },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 200,
+          "m": 160,
+          "s": 128
+        }
+      },
       "channel": {
         "shape": "landscape",
         "aspect": "16/9",
@@ -837,6 +936,15 @@
           "l": 360,
           "m": 288,
           "s": 230
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 50,
+          "m": 40,
+          "s": 32
         }
       },
       "square": {
@@ -964,6 +1072,26 @@
         },
         "columns": 6
       },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 5
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
       "channel": {
         "shape": "landscape",
         "aspect": "16/9",
@@ -1081,6 +1209,16 @@
           "s": 336
         },
         "columns": 4
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 78,
+          "m": 62,
+          "s": 50
+        },
+        "columns": 14
       },
       "square": {
         "shape": "square",
@@ -1209,6 +1347,26 @@
         },
         "columns": 6
       },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 5
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
       "channel": {
         "shape": "landscape",
         "aspect": "16/9",
@@ -1326,6 +1484,16 @@
           "s": 336
         },
         "columns": 4
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 78,
+          "m": 62,
+          "s": 50
+        },
+        "columns": 14
       },
       "square": {
         "shape": "square",
@@ -1446,6 +1614,24 @@
           "s": 144
         }
       },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
       "channel": {
         "shape": "landscape",
         "aspect": "16/9",
@@ -1551,6 +1737,15 @@
           "l": 400,
           "m": 320,
           "s": 256
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 56,
+          "m": 44,
+          "s": 36
         }
       },
       "square": {

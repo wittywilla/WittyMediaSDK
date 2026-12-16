@@ -8,7 +8,7 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use witty_screens::canned::{Case, SectionAnswer};
-use witty_screens::{VERSION, to_readable, validate_module, validate_page};
+use witty_screens::{VERSION, to_readable, validate_density, validate_module, validate_page, validate_personal};
 
 fn cases() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/sdui/9/cases");
@@ -75,6 +75,8 @@ fn every_case_is_made_of_valid_pages() {
         let case: Case = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut issues: Vec<_> = case.input.module_ui.iter().flat_map(|m| validate_module(m, "")).collect();
         issues.extend(validate_page(&case.input.page, &case.input.modules()));
+        issues.extend(validate_density(&case.input.request.density));
+        issues.extend(case.input.request.personal.iter().flat_map(validate_personal));
         assert!(!witty_screens::has_errors(&issues), "{}: {:#?}", case.id, issues);
     }
 }

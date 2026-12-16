@@ -73,6 +73,8 @@ wire! {
         viewport: String,
         /// The app's language.
         locale: String,
+        /// The profile's spacing for every page: compact, comfortable or spacious.
+        density: String,
         /// The module views the app draws.
         native_views: Vec<String>,
         /// What the app can do.
@@ -271,6 +273,7 @@ impl Input {
             scopes: r.scopes,
             personal: r.personal,
             can_personalise: r.can_personalise,
+            density: r.density,
             resolver: Some(&self.data),
             ui: Some(modules),
             experience: experience(&r.experience),

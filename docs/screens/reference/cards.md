@@ -14,6 +14,9 @@
 | `person` | circle | 1/1 | title, subtitle, badges | A round portrait with a name and a line under it: an artist, an author, someone in a title's cast or crew (the line is the part they played or their job), a friend (the line is where they are and the badge their presence). A person's initials stand in for a missing photo. The card opens something only when the item has a route; without one it is not a button and takes no focus. |
 | `book` | poster | 2/3 | title, subtitle, progress | A book or comic cover with the title and author, and how far it has been read. |
 | `game` | poster | 3/4 | title, subtitle, badges | Box art with the game's name and console. |
+| `case` | poster | 7/10 | title, subtitle, badges | A game as a boxed case, taller than wide; the name and console under it. |
+| `cart` | landscape | 11/10 | title, subtitle, badges | A game as a cartridge, a little wider than tall; the name and console under it. |
+| `spine` | poster | 9/50 |  | A game as the spine of its case on a shelf: tall and thin; its name is only read out. |
 | `photo` | square | 1/1 |  | The picture alone, cropped square; its name is only read out. |
 | `channel` | landscape | 16/9 | number, title, now, next, progress | A channel's logo on a plain tile (or, with no logo, a frame of what is on now), its number and name, what is on now with how far through it is, and what is next. |
 | `tile` | landscape | 16/9 | title, count | A wide tile with its name over the picture, or over a plain tile with an icon: a library, a collection. |

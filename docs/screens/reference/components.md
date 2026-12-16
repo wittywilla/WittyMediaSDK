@@ -75,7 +75,7 @@ Needs a data source.
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `subtitle` | text | A smaller line under the title. |
 | `headingStyle` | `plain`, `band`, `underline` | How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. Default: `"plain"`. |
-| `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
+| `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `case`, `cart`, `spine`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
 | `cardSize` | `s`, `m`, `l` | Small, medium or large cards. A profile may choose its own. Default: `"m"`. |
 | `showTitles` | bool | Off draws the pictures alone; the titles are still read out. Default: `true`. |
 | `seeAll` | `auto`, `always`, `never` | A link to everything the row is drawn from, when the source has such a place. Default: `"auto"`. |
@@ -133,7 +133,7 @@ Needs a data source.
 |---|---|---|
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `headingStyle` | `plain`, `band`, `underline` | How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. Default: `"plain"`. |
-| `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
+| `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `case`, `cart`, `spine`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
 | `cardSize` | `s`, `m`, `l` | Small, medium or large cards. A profile may choose its own. Default: `"m"`. |
 | `showTitles` | bool | Off draws the pictures alone. Default: `true`. |
 | `maxItems` | int | How many cards the first page holds. 0 uses the device's own limit. |
@@ -305,7 +305,7 @@ Needs a data source.
 |---|---|---|
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `headingStyle` | `plain`, `band`, `underline` | How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. Default: `"plain"`. |
-| `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
+| `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `case`, `cart`, `spine`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
 | `cardSize` | `s`, `m`, `l` | Small, medium or large cards. A profile may choose its own. Default: `"m"`. |
 | `showTitles` | bool | The focused card's title and facts under it. Default: `true`. |
 | `maxItems` | int | How many cards are sent before the row asks for more. 0 uses the device's own limit. |

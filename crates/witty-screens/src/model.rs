@@ -287,8 +287,15 @@ wire! {
         /// The tab a Tabs section opens on, by section.
         default_tab: BTreeMap<String, String>,
         /// How a section is shown, by section: grid or list for a Grid, cards or list for a
-        /// SeasonList.
+        /// SeasonList. A Grid of games can also be cases, carts or spines.
         view: BTreeMap<String, String>,
+        /// The menu, on a television: the IDs of libraries to add to the top menu, in order.
+        top: Vec<String>,
+        /// The menu: entries under group headings.
+        grouped: bool,
+        /// The menu: what happens to entries past what fits. more puts them under More, scroll keeps
+        /// them in a scrolling list. Empty: the look's.
+        overflow: String,
     }
 }
 

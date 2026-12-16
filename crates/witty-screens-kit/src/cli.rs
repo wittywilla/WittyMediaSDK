@@ -249,7 +249,7 @@ fn picture(dir: &Path, file: &str, page: &str, device: Device, state: Sample, sc
     };
     // The whole page is in the picture, so the window is as high as the page.
     // The apps' own letters, so lines break where they do in the apps.
-    let mut text = witty_screens_text::Text::default();
+    let mut text = crate::Measure::default();
     let stage = Stage::new(&doc, &window, &Theme::sample(), &mut text);
     let height = stage.height.max(window.height);
     let mut scene = stage.scene(&View::default(), &mut text);
@@ -271,7 +271,7 @@ fn picture(dir: &Path, file: &str, page: &str, device: Device, state: Sample, sc
     }
     scene.pieces.retain(|p| p.when == witty_screens::scene::When::Always);
     let Window { width, .. } = window;
-    Ok(svg::svg("page", &scene, &View::default(), width, height, false))
+    Ok(svg::svg("page", &scene, &View::default(), width, height, false, &mut text))
 }
 
 /// The module's screens file: the first of `ui.documents` in its witty.json, else screens.json.

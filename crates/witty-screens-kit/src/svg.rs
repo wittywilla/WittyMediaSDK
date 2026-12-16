@@ -10,12 +10,12 @@ use std::{
     fmt::Write,
     hash::{DefaultHasher, Hash, Hasher},
 };
-use witty_screens::scene::{Align, Colour, Family, Paint, Piece, RoughMeasure, Scene, Scroller, View, When};
+use witty_screens::scene::{Align, Colour, Family, Paint, Piece, Scene, Scroller, View, When};
 
 /// Draws a scene, `width` by `height` points of it, from the offset it is scrolled to. Two
 /// pictures in one page need different names.
-pub fn svg(name: &str, s: &Scene<'_>, view: &View, width: f32, height: f32, right_to_left: bool) -> String {
-    let mut p = Painter { out: String::with_capacity(s.pieces.len() * 160), defs: String::new(), count: 0, rtl: right_to_left, name };
+pub fn svg(name: &str, s: &Scene<'_>, view: &View, width: f32, height: f32, right_to_left: bool, text: &mut crate::Measure) -> String {
+    let mut p = Painter { out: String::with_capacity(s.pieces.len() * 160), defs: String::new(), count: 0, rtl: right_to_left, name, text };
     let mut open: Option<usize> = None;
     for piece in &s.pieces {
         if piece.scroller != open {
@@ -40,6 +40,8 @@ pub fn svg(name: &str, s: &Scene<'_>, view: &View, width: f32, height: f32, righ
 
 struct Painter<'a> {
     name: &'a str,
+    /// What the layout measured with, so text breaks where the layout broke it.
+    text: &'a mut crate::Measure,
     out: String,
     defs: String,
     count: usize,
@@ -133,16 +135,7 @@ impl Painter<'_> {
                 let _ = write!(self.out, "<rect {place}{} fill=\"url(#f{id})\"{node}/>", round(*corner));
             }
             Paint::Text { text, style, colour, lines, align } => {
-                let mut all: Vec<String> = Vec::new();
-                RoughMeasure::lines(text, style, r.w + 0.5, |l, _| all.push(l.to_owned()));
-                let more = all.len() > *lines as usize;
-                all.truncate(*lines as usize);
-                if let Some(last) = all.last_mut().filter(|l| more || RoughMeasure::width(l, style) > r.w + 1.0) {
-                    while !last.is_empty() && RoughMeasure::width(last, style) + style.size * 0.9 > r.w {
-                        last.pop();
-                    }
-                    *last = format!("{}…", last.trim_end());
-                }
+                let all = crate::shown(self.text, text, style, r.w, *lines);
                 let (x, anchor) = match (align, self.rtl) {
                     (Align::Centre, _) => (r.x + r.w / 2.0, "middle"),
                     (Align::Start, false) | (Align::End, true) => (r.x, "start"),

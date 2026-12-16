@@ -516,6 +516,152 @@
     }
   },
   {
+    "style": "case",
+    "label": "Game case",
+    "description": "A game as a boxed case, taller than wide; the name and console under it.",
+    "shape": "poster",
+    "aspect": "7/10",
+    "image": [
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "game"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "cart",
+    "label": "Game cartridge",
+    "description": "A game as a cartridge, a little wider than tall; the name and console under it.",
+    "shape": "landscape",
+    "aspect": "11/10",
+    "image": [
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "game"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "spine",
+    "label": "Game spine",
+    "description": "A game as the spine of its case on a shelf: tall and thin; its name is only read out.",
+    "shape": "poster",
+    "aspect": "9/50",
+    "image": [
+      "poster"
+    ],
+    "shows": [],
+    "titleLines": 0,
+    "subtitleLines": 0,
+    "kinds": [
+      "game"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
     "style": "photo",
     "label": "Photo",
     "description": "The picture alone, cropped square; its name is only read out.",

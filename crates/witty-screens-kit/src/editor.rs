@@ -60,7 +60,7 @@ struct Editor {
     changes: watch::Receiver<u64>,
     _watcher: Option<notify::RecommendedWatcher>,
     /// The apps' own letters, so lines break where they do in the apps.
-    text: std::sync::Mutex<witty_screens_text::Text>,
+    text: std::sync::Mutex<crate::Measure>,
 }
 
 type Shared = State<Arc<Editor>>;
@@ -136,10 +136,12 @@ pub fn routes(dir: &Path, file: &str) -> Router {
 
 /// One of the apps' fonts, so the browser draws the letters the layout measured.
 async fn font(axum::extract::Path(name): axum::extract::Path<String>) -> Response {
-    match witty_screens_text::FONTS.iter().find(|(n, _)| *n == name) {
-        Some((_, bytes)) => ([(header::CONTENT_TYPE, "font/ttf"), (header::CACHE_CONTROL, "max-age=86400")], *bytes).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+    #[cfg(feature = "text")]
+    if let Some((_, bytes)) = witty_screens_text::FONTS.iter().find(|(n, _)| *n == name) {
+        return ([(header::CONTENT_TYPE, "font/ttf"), (header::CACHE_CONTROL, "max-age=86400")], *bytes).into_response();
     }
+    let _ = name;
+    StatusCode::NOT_FOUND.into_response()
 }
 
 fn page(kind: &'static str, text: &'static str) -> Response {
@@ -254,10 +256,11 @@ async fn drawn(State(e): Shared, Json(a): Json<Ask>) -> Answer {
     let view = View { page: a.scroll.clamp(0.0, (stage.height - window.height).max(0.0)), rows: a.rows, ..View::default() };
     let s = stage.scene(&view, measure);
     let (top, bottom) = (s.covers[0], (s.covers[1] + window.height).min(stage.height.max(window.height)));
-    let picture = svg::svg(on.id, &s, &View { page: top, ..view.clone() }, window.width, bottom - top, a.right_to_left);
+    let picture = svg::svg(on.id, &s, &View { page: top, ..view.clone() }, window.width, bottom - top, a.right_to_left, measure);
+    let mut dock_text = crate::Measure::default();
     let dock = stage.dock(&view, measure).map(|d| {
         json!({"sheet": d.sheet, "height": d.scene.height, "stops": spots(&d.scene, &view),
-            "svg": svg::svg(&format!("{}-dock", on.id), &d.scene, &View::default(), window.width, d.scene.height, a.right_to_left)})
+            "svg": svg::svg(&format!("{}-dock", on.id), &d.scene, &View::default(), window.width, d.scene.height, a.right_to_left, &mut dock_text)})
     });
     Ok(Json(json!({
         "svg": picture, "top": top, "bottom": bottom, "covers": s.covers, "height": stage.height.max(window.height),

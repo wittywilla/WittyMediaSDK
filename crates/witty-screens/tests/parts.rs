@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 use witty_screens::canned::Case;
 use witty_screens::catalogue::stock_page;
 use witty_screens::{
-    Document, ExperiencePolicy, Item, Layout, Navigation, Node, Page, Patch, PatchOp, Personal, RequiredPolicy, Requirement, apply, diff,
-    render, select_page, top_shelf, validate_navigation, validate_personal,
+    Document, ExperiencePolicy, Item, Layout, MenuLibrary, Navigation, Node, Page, Patch, PatchOp, Personal, RenderContext, RequiredPolicy,
+    Requirement, apply, diff, profile_for, render, render_navigation, select_page, top_shelf, validate_density, validate_navigation,
+    validate_personal,
 };
 
 fn documents() -> Vec<(String, Document)> {
@@ -165,6 +166,77 @@ fn what_a_profile_or_administrator_sends_is_checked() {
     assert!(found.iter().any(|i| i.path.starts_with("/items/1")) && found.iter().all(|i| !i.path.starts_with("/items/0")), "{found:?}");
 }
 
+#[test]
+fn a_page_is_spaced_by_its_own_choice_then_the_profiles_then_its_own() {
+    let page: Page =
+        serde_json::from_value(serde_json::json!({"id": "tonight", "kind": "custom", "title": "Tonight", "sections": []})).unwrap();
+    let spacing = |density: &str, own: &str| {
+        let personal = (!own.is_empty()).then(|| Personal { density: own.into(), ..Personal::default() });
+        let ctx = RenderContext { density: density.into(), personal, can_personalise: true, ..RenderContext::default() };
+        render(&page, &ctx).unwrap().root.props.get("density").and_then(|d| d.as_str().map(str::to_owned)).unwrap_or_default()
+    };
+    assert_eq!(spacing("", ""), "");
+    assert_eq!(spacing("spacious", ""), "spacious");
+    assert_eq!(spacing("spacious", "compact"), "compact");
+    assert_eq!(spacing("tiny", ""), "");
+    assert!(validate_density("compact").is_empty() && validate_density("").is_empty());
+    assert_eq!(validate_density("tiny").len(), 1);
+}
+
+fn menu(form_factor: &str, personal: serde_json::Value, many: usize) -> witty_screens::Menu {
+    let items: Vec<_> = (0..many).map(|i| serde_json::json!({"id": format!("r{i}"), "type": "route", "route": format!("/r{i}")})).collect();
+    let mut nav = serde_json::json!({"items": [{"id": "home", "type": "page", "page": "home"}, {"id": "libraries", "type": "libraries",
+        "placement": {"tv": "hidden"}}]});
+    nav["items"].as_array_mut().unwrap().extend(items);
+    let nav: Navigation = serde_json::from_value(nav).unwrap();
+    let home: Page = serde_json::from_value(serde_json::json!({"id": "home", "kind": "home", "title": "Home", "sections": []})).unwrap();
+    let libraries = [
+        MenuLibrary { id: 1, name: "Films".into(), kind: "movies".into(), count: 0 },
+        MenuLibrary { id: 2, name: "Songs".into(), kind: "music".into(), count: 0 },
+    ];
+    let ctx = RenderContext {
+        profile: profile_for(form_factor, ""),
+        personal: Some(serde_json::from_value(personal).unwrap()),
+        can_personalise: true,
+        ..RenderContext::default()
+    };
+    render_navigation(&nav, &|id| (id == "home").then_some(&home), &libraries, &ctx)
+}
+
+#[test]
+fn a_television_adds_the_libraries_a_profile_chose_to_its_top_menu() {
+    let ids = |m: &witty_screens::Menu| m.items.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+    let m = menu("tv", serde_json::json!({"top": ["2", "9", "1", "2"]}), 0);
+    // After the menu's own, in the profile's order, once each; 9 is not a library it can see.
+    assert_eq!(ids(&m), ["home", "settings", "lib-2", "lib-1"]);
+    assert!(m.items.iter().filter(|e| e.id.starts_with("lib-")).all(|e| e.placement == "primary"));
+    assert!(m.personal.unwrap().allow.contains(&"top".to_owned()));
+    // Another device has no top menu to add to.
+    let m = menu("desktop", serde_json::json!({"top": ["2"]}), 0);
+    assert!(!ids(&m).contains(&"lib-2".to_owned()) || m.items.iter().filter(|e| e.id == "lib-2").count() == 1);
+    assert!(!m.personal.unwrap().allow.contains(&"top".to_owned()));
+}
+
+#[test]
+fn a_profile_can_group_a_menu_and_choose_what_happens_past_what_fits() {
+    let past = |m: &witty_screens::Menu, placement: &str| m.items.iter().filter(|e| e.placement == placement).count();
+    let m = menu("phone", serde_json::json!({}), 8);
+    assert_eq!((m.overflow.as_str(), past(&m, "primary") > 0, past(&m, "more") > 0), ("more", true, true));
+    assert!(m.items.iter().all(|e| e.group.is_empty()));
+    let m = menu("phone", serde_json::json!({"overflow": "scroll"}), 8);
+    assert_eq!((m.overflow.as_str(), past(&m, "primary") >= 8), ("scroll", true));
+    assert_eq!(m.items.iter().filter(|e| e.placement == "more").count(), 2, "only what the menu itself puts under More");
+    let m = menu("desktop", serde_json::json!({"grouped": true}), 1);
+    let groups: Vec<_> = m.items.iter().map(|e| (e.id.as_str(), e.group.as_str())).collect();
+    assert_eq!(groups, [("home", "Pages"), ("r0", "Pages"), ("lib-1", "Movies"), ("lib-2", "Music"), ("settings", "Settings")]);
+    let bad = |v: serde_json::Value| validate_personal(&serde_json::from_value::<Personal>(v).unwrap()).len();
+    assert_eq!(bad(serde_json::json!({"top": ["1", "2"], "overflow": "scroll", "grouped": true})), 0);
+    assert_eq!(bad(serde_json::json!({"view": {"games": "cases", "more": "carts", "last": "spines"}})), 0);
+    assert_eq!(bad(serde_json::json!({"view": {"games": "shelves"}})), 1);
+    assert_eq!(bad(serde_json::json!({"top": ["<b>"], "overflow": "wrap"})), 2);
+    assert_eq!(bad(serde_json::json!({"top": (0..100).map(|i| i.to_string()).collect::<Vec<_>>()})), 1);
+}
+
 /// Every `"icon"` text in a piece of JSON, except in theme tokens, where `icon` names a colour.
 fn icon_names(v: &serde_json::Value, out: &mut Vec<String>) {
     match v {
@@ -213,4 +285,43 @@ fn every_icon_in_use_has_a_shape_every_app_can_draw() {
         assert!(!i.path.is_empty() && i.path.chars().all(ok), "the path of {:?} holds a character a path doesn't", i.name);
         assert!(i.path.starts_with(['M', 'm']), "the path of {:?} starts with a move", i.name);
     }
+}
+
+#[test]
+fn player_and_music_settings_are_the_web_apps_and_are_checked() {
+    use witty_screens::{MusicLook, PlayerLook, Settings};
+    // What the web app's viewPrefs and music player start with.
+    let d = serde_json::to_value(PlayerLook::default()).unwrap();
+    assert_eq!(d["seekBar"], true);
+    assert_eq!((d["hideAfter"].as_f64(), d["subtitleSize"].as_i64()), (Some(3.5), Some(1)));
+    assert_eq!((d["picture"].as_str(), d["controls"].as_str(), d["scenesPause"].as_str()), (Some("fit"), Some("auto"), Some("touch")));
+    assert_eq!((d["remote"].as_bool(), d["forcedSubs"].as_bool(), d["discLocks"].as_bool()), (Some(false), Some(true), Some(true)));
+    assert_eq!(d["autoSkip"]["fileAuto"], true);
+    assert_eq!(d["autoSkip"]["intro"], false);
+    // A missing key is the default; a key nobody knows is refused.
+    let own: Settings = serde_json::from_value(serde_json::json!({"player": {"picture": "fill"}, "music": {"viz": true}})).unwrap();
+    assert_eq!((own.player.picture.as_str(), own.player.seek_bar, own.music.viz, own.music.mode.as_str()), ("fill", true, true, "art"));
+    assert!(serde_json::from_value::<Settings>(serde_json::json!({"player": {"colour": "red"}})).is_err());
+    assert!(Settings::default().validate().is_empty());
+    // Odd values are refused with where they are, and clamp puts them right.
+    let mut odd = Settings::default();
+    odd.player.picture = "stretch".into();
+    odd.player.hide_after = 5.0;
+    odd.player.subtitle_size = 3.0;
+    odd.player.quality.home = "h99999".into();
+    odd.player.quality.away = "h720-b4000".into();
+    odd.music.words = "sing".into();
+    let paths: Vec<_> = odd.validate().into_iter().map(|i| i.path).collect();
+    assert_eq!(paths, ["/player/picture", "/player/hideAfter", "/player/subtitleSize", "/player/quality/home", "/music/words"]);
+    odd.clamp();
+    assert!(odd.validate().is_empty());
+    assert_eq!((odd.player.picture.as_str(), odd.player.hide_after, odd.player.subtitle_size), ("fit", 6.0, 1.5));
+    assert_eq!(
+        (odd.player.quality.home.as_str(), odd.player.quality.away.as_str(), odd.music.words.as_str()),
+        ("", "h720-b4000", "follow")
+    );
+    let mut nan = PlayerLook { hide_after: f64::NAN, ..PlayerLook::default() };
+    nan.clamp();
+    assert_eq!(nan.hide_after, 3.5);
+    let _ = MusicLook::default();
 }

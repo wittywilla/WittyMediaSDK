@@ -8,7 +8,7 @@ use schemars::{JsonSchema, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeSet, fmt::Write, io, path::Path, sync::LazyLock};
 use witty_screens::{
-    Document, ModuleUi, Page, VERSION,
+    Document, MUSIC_CHOICES, ModuleUi, PLAYER_CHOICES, Page, Settings, VERSION,
     catalogue::{Catalogue, ComponentSpec, PropSpec, catalogue},
     to_readable,
 };
@@ -51,10 +51,31 @@ pub fn schemas() -> &'static [(&'static str, Value)] {
             ("document", schema::<Document>("document", "A page as a server sends it to an app")),
             ("page", schema::<Page>("page", "A page as people write it")),
             ("module-ui", schema::<ModuleUi>("module-ui", "A module's screens file")),
+            ("settings", settings()),
             ("catalogue", schema::<Catalogue>("catalogue", "Everything there is to make pages with")),
         ]
     });
     &ALL
+}
+
+/// A profile's player and music settings. The choices of each text field and the numbers' range are
+/// closed here, from the same tables the checks use.
+fn settings() -> Value {
+    let mut v = schema::<Settings>("settings", "A profile's player and music settings, as every app keeps them");
+    for (def, table) in [("PlayerLook", PLAYER_CHOICES), ("MusicLook", MUSIC_CHOICES)] {
+        for (field, all) in table {
+            v["$defs"][def]["properties"][*field]["enum"] = names(all.iter().copied());
+        }
+    }
+    v["$defs"]["PlayerLook"]["properties"]["hideAfter"]["enum"] =
+        json!(witty_screens::HIDE_AFTER.iter().map(|s| whole(*s)).collect::<Vec<_>>());
+    v["$defs"]["PlayerLook"]["properties"]["subtitleSize"]["minimum"] = witty_screens::SUBTITLE_SIZE.0.into();
+    v["$defs"]["PlayerLook"]["properties"]["subtitleSize"]["maximum"] = witty_screens::SUBTITLE_SIZE.1.into();
+    v
+}
+
+fn whole(n: f64) -> Value {
+    if n.fract() == 0.0 { (n as i64).into() } else { n.into() }
 }
 
 /// One of [`schemas`] by name.
@@ -254,6 +275,11 @@ pub fn typescript() -> String {
         } else {
             let _ = write!(out, "\n{}export type {name} = {};\n", comment(def, ""), kind(def));
         }
+    }
+    let settings = schema_of("settings").expect("there is a settings schema");
+    interface(&mut out, "Settings", settings);
+    for (name, def) in settings["$defs"].as_object().into_iter().flatten() {
+        interface(&mut out, name, def);
     }
     let _ = write!(out, "\n/** Each component's properties. */\nexport interface ComponentProps {{\n");
     for c in &components {

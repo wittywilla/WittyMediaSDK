@@ -2591,6 +2591,8 @@
           "album": {"shape": "square", "width": {"l": 262, "m": 210, "s": 168}, "aspect": "1/1"},
           "block": {"shape": "landscape", "width": {"l": 424, "m": 340, "s": 272}, "aspect": "16/9"},
           "book": {"shape": "poster", "width": {"l": 236, "m": 190, "s": 152}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 262, "m": 210, "s": 168}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 236, "m": 190, "s": 152}, "aspect": "7/10"},
           "channel": {"shape": "landscape", "width": {"l": 424, "m": 340, "s": 272}, "aspect": "16/9"},
           "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
           "circle": {"shape": "circle", "width": {"l": 186, "m": 150, "s": 120}, "aspect": "1/1"},
@@ -2603,6 +2605,7 @@
           "plate": {"shape": "poster", "width": {"l": 236, "m": 190, "s": 152}, "aspect": "2/3"},
           "poster": {"shape": "poster", "width": {"l": 236, "m": 190, "s": 152}, "aspect": "2/3"},
           "progress": {"shape": "landscape", "width": {"l": 424, "m": 340, "s": 272}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 60, "m": 48, "s": 38}, "aspect": "9/50"},
           "square": {"shape": "square", "width": {"l": 262, "m": 210, "s": 168}, "aspect": "1/1"},
           "tile": {"shape": "landscape", "width": {"l": 424, "m": 340, "s": 272}, "aspect": "16/9"}
         },
@@ -2662,7 +2665,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-48ca42d780af0ade2b96067e95dea152\"",
+        "etag": "W/\"sha256-2c920dc03e7b512df9f10431b8b13148\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

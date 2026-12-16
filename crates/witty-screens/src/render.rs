@@ -148,6 +148,8 @@ pub struct RenderContext<'a> {
     pub personal: Option<Personal>,
     /// Whether it may have one.
     pub can_personalise: bool,
+    /// The profile's spacing for every page: compact, comfortable or spacious. Empty: the page's own.
+    pub density: String,
     /// Says the profile's time for playing is over.
     pub screen_time: Option<ScreenTime>,
     /// Answers the page's data sources. Without one, sections that need data fail.
@@ -190,6 +192,7 @@ impl Default for RenderContext<'_> {
             scopes: BTreeMap::new(),
             personal: None,
             can_personalise: false,
+            density: String::new(),
             screen_time: None,
             resolver: None,
             ui: None,
@@ -459,6 +462,8 @@ impl<'a> Renderer<'a> {
         if let Some(look) = ctx.experience {
             l = l.with_density(look.pages.density.trim());
         }
+        // The profile's spacing for every page, then this page's own choice over it.
+        l = l.with_density(&ctx.density);
         let mut r =
             Self { ctx, page, l: Rc::default(), eager: 0, asked: 0, clock: false, refresh: 0, ids: HashSet::new(), totals: HashMap::new() };
         if let Some(p) = r.personal("density") {
@@ -1071,6 +1076,16 @@ impl<'a> Renderer<'a> {
         // A phone's row of libraries is a row of chips: wide tiles would take a screen for four words.
         if style == "tile" && shelf && s.source_type() == "libraries" && self.l.form_factor == "phone" {
             style = "chip".into();
+        }
+        // A profile can see a grid of games as boxed cases, cartridges or spines.
+        if s.component == "Grid" && style == "game" {
+            style = match self.view(&at.id, &["cases", "carts", "spines"]) {
+                Some("cases") => "case",
+                Some("carts") => "cart",
+                Some("spines") => "spine",
+                _ => "game",
+            }
+            .into();
         }
         let size = self.card_size(at);
         if s.component == "Grid" && self.view(&at.id, &["list"]).is_some() {

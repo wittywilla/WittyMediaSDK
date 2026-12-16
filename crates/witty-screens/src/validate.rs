@@ -136,6 +136,14 @@ pub fn validate_navigation(n: &Navigation, page_exists: &dyn Fn(&str) -> bool) -
     v.issues
 }
 
+/// Checks the spacing a profile chose for every page: empty, or one of the catalogue's densities.
+pub fn validate_density(density: &str) -> Vec<Issue> {
+    let none = ModuleSet::default();
+    let mut v = Validator::new("custom", &none, false);
+    v.choice("/density", "density", density, &lists().densities);
+    v.issues
+}
+
 /// Checks what a profile sent about its own arrangement of a page.
 pub fn validate_personal(p: &Personal) -> Vec<Issue> {
     let none = ModuleSet::default();
@@ -162,8 +170,23 @@ pub fn validate_personal(p: &Personal) -> Vec<Issue> {
     for (id, _) in p.default_tab.iter().filter(|(id, tab)| !safe(id) || !safe(tab)) {
         v.err(format!("/defaultTab/{id}"), "", "a default tab is a tab's ID, for a Tabs section's ID");
     }
-    for (id, _) in p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards")) {
-        v.err(format!("/view/{id}"), "", "a view is grid, list or cards, for a section's ID");
+    if p.top.len() > limits::NAV_ITEMS {
+        v.err("/top", "", format!("the top menu has at most {} libraries", limits::NAV_ITEMS));
+    }
+    for (i, id) in p.top.iter().enumerate().filter(|(_, id)| !safe(id)) {
+        v.err(format!("/top/{i}"), "", format!("{id:?} is not a library's ID"));
+    }
+    if !matches!(p.overflow.as_str(), "" | "more" | "scroll") {
+        v.err(
+            "/overflow",
+            "Choose more or scroll.",
+            format!("{:?} is not a choice for overflow; the choices are more, scroll", p.overflow),
+        );
+    }
+    for (id, _) in
+        p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards" | "cases" | "carts" | "spines"))
+    {
+        v.err(format!("/view/{id}"), "", "a view is grid, list, cards, cases, carts or spines, for a section's ID");
     }
     v.issues
 }

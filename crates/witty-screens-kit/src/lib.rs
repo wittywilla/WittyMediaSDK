@@ -37,3 +37,35 @@ use witty_diag::Diagnostic;
 pub fn check(dir: &Path, path: &str) -> Vec<Diagnostic> {
     open(dir, path).1
 }
+
+/// What the editor and `witty screens draw` measure text with: the apps' own letters, or with the
+/// `text` feature off, an estimate.
+#[cfg(feature = "text")]
+pub type Measure = witty_screens_text::Text;
+/// What the editor and `witty screens draw` measure text with: the apps' own letters, or with the
+/// `text` feature off, an estimate.
+#[cfg(not(feature = "text"))]
+pub type Measure = witty_screens::scene::RoughMeasure;
+
+/// The lines a text is painted as, at most `lines`, the last ending in an ellipsis when it was cut.
+#[cfg(feature = "text")]
+pub(crate) fn shown(m: &mut Measure, text: &str, style: &witty_screens::scene::TextStyle, width: f32, lines: u32) -> Vec<String> {
+    m.layout(text, style, width, lines).lines().map(str::to_owned).collect()
+}
+
+/// The lines a text is painted as, at most `lines`, the last ending in an ellipsis when it was cut.
+#[cfg(not(feature = "text"))]
+pub(crate) fn shown(_: &mut Measure, text: &str, style: &witty_screens::scene::TextStyle, width: f32, lines: u32) -> Vec<String> {
+    use witty_screens::scene::RoughMeasure;
+    let mut all: Vec<String> = Vec::new();
+    RoughMeasure::lines(text, style, width + 0.5, |l, _| all.push(l.to_owned()));
+    let more = all.len() > lines as usize;
+    all.truncate(lines.max(1) as usize);
+    if let Some(last) = all.last_mut().filter(|l| more || RoughMeasure::width(l, style) > width + 1.0) {
+        while !last.is_empty() && RoughMeasure::width(last, style) + style.size * 0.9 > width {
+            last.pop();
+        }
+        *last = format!("{}…", last.trim_end());
+    }
+    all
+}

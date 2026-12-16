@@ -321,6 +321,18 @@
             "label": "Game box"
           },
           {
+            "value": "case",
+            "label": "Game case"
+          },
+          {
+            "value": "cart",
+            "label": "Game cartridge"
+          },
+          {
+            "value": "spine",
+            "label": "Game spine"
+          },
+          {
             "value": "photo",
             "label": "Photo"
           },
@@ -676,6 +688,18 @@
           {
             "value": "game",
             "label": "Game box"
+          },
+          {
+            "value": "case",
+            "label": "Game case"
+          },
+          {
+            "value": "cart",
+            "label": "Game cartridge"
+          },
+          {
+            "value": "spine",
+            "label": "Game spine"
           },
           {
             "value": "photo",
@@ -1415,6 +1439,18 @@
           {
             "value": "game",
             "label": "Game box"
+          },
+          {
+            "value": "case",
+            "label": "Game case"
+          },
+          {
+            "value": "cart",
+            "label": "Game cartridge"
+          },
+          {
+            "value": "spine",
+            "label": "Game spine"
           },
           {
             "value": "photo",

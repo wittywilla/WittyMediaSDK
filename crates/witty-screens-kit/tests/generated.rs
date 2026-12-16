@@ -52,3 +52,15 @@ fn translators_get_every_text() {
     }
     assert!(!all.contains(&"Shelf") && !all.contains(&"NativeView"), "a component's name is code");
 }
+
+#[test]
+fn the_settings_schema_takes_what_the_types_write_and_refuses_the_rest() {
+    let schema = generate::schema_of("settings").expect("there is a settings schema");
+    let ok = jsonschema::validator_for(schema).unwrap();
+    let written = serde_json::to_value(witty_screens::Settings::default()).unwrap();
+    assert!(ok.is_valid(&written), "{:?}", ok.iter_errors(&written).map(|e| e.to_string()).collect::<Vec<_>>());
+    assert!(ok.is_valid(&serde_json::json!({})));
+    assert!(!ok.is_valid(&serde_json::json!({"player": {"picture": "stretch"}})));
+    assert!(!ok.is_valid(&serde_json::json!({"player": {"hideAfter": 4}})));
+    assert!(!ok.is_valid(&serde_json::json!({"music": {"loud": true}})));
+}

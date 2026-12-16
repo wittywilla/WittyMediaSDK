@@ -242,7 +242,7 @@
     },
     {
       "value": "view",
-      "label": "Show a grid as a list"
+      "label": "Choose how a grid is shown"
     }
   ],
   "placements": [
