@@ -72,6 +72,26 @@ API 6 web bundles ran inside the web app with the person's session. API 7 has tw
 Settings move out of `sdui.json` into `settings` (a JSON Schema). Per-person settings (`scope: profile` in API 6)
 have no API 7 counterpart yet: that gap is the SDK's.
 
+## Release steps
+
+Every step of the old `wittymodule` tool has a `witty` command, so a module's CI needs no Go.
+
+| API 6 (`wittymodule`) | API 7 (`witty`) | Notes |
+|---|---|---|
+| `check` | `witty check --strict [--server <version>]` | `--server` also fails when `witty.json`'s `server` range leaves that server out |
+| `pack`, `pack -prebuilt`, `pack -web` | `witty pack [--platform <list> \| --all]` | it builds each platform's programs and packs `witty.json` and the files it names into `dist/<id>-<version>-<platform>.wmod`; the web part is `views` and `ui.documents`, packed by the same command |
+| `sign` | `witty pack --key <file>`, or `witty sign <package>... --key <file>` | the key is `WITTY_KEY` too |
+| `keygen` | `witty keygen <file>` | the private key is a file that is never written over |
+| `bump` | `witty bump [patch\|minor\|major\|<version>] [--note <text>] [--changelog <file>] [--consumer <folder>]` | changes every file that says the version, keeping its formatting, and a note goes under a new `## <version>` heading |
+| `needs-bump` | `witty needs-bump` | fails when the module changed since the tag `v<version>` and the version wasn't raised; `*.md`, `docs/` and `.github/` don't count |
+| `withdraw`, `restore` | `witty withdraw <version> --severity broken\|security --reason <text> --key <file>`, `witty restore <version> --key <file>` | the list is `withdrawals.json` and `withdrawals.json.sig` ([format](reference/withdrawals.md)); there is no serial any more: the signature covers the exact bytes, and `at` says when |
+| `catalog-add` | `witty catalog add <package>... --catalog <file> [--base <url or folder>] [--changelog <file>]` | one package at a time, for its platform; the key that signed the first package is the module's `publisher` |
+| `catalog-sign` | `witty catalog sign --catalog <file> --key <file>` | writes `<catalog>.sig` |
+| `catalog-check` | `witty catalog check --catalog <file> [--pub <public key>]` | the signature is always checked; `--pub` says whose it must be ([format](reference/catalog.md)) |
+
+The tag a release is made on is `v<version>`, as before, and `witty needs-bump` runs before it. A server reads a store
+with `witty_hostkit::catalog::read_catalog`, and a module's withdrawals with `witty_hostkit::withdrawals::read_withdrawals`.
+
 ## Checking a port
 
 - `witty check --strict` and `witty test` pass, on the low-end profile.
