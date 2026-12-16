@@ -1,0 +1,80 @@
+# Porting a module from module API 6 (Go) to module API 7 (Rust)
+
+For 0.10.0-alpha every module is rewritten in Rust on module API 7, with every feature it had. The rule is parity:
+a feature may look different, but it must be there, with every option and layout it had. This guide maps each part
+of an API 6 module to its API 7 counterpart. Where API 7 has no counterpart yet, it says so, and that gap is the
+SDK's to close, not the module's to work around.
+
+Start with `witty new <folder> -t service`, then move the module's code across part by part. Keep the old Go tests
+as a checklist: each one becomes a Rust test, or a `witty test` case, with the same inputs and expectations.
+
+## The manifest: `module.json` and `integration.json` → `witty.json`
+
+| API 6 | API 7 | Notes |
+|---|---|---|
+| `id`, `name`, `version`, `repo`, `license`, `summary`, `status` | the same names | `status` gains `statusNote` for `experimental` and `incomplete` |
+| `api: 6` | `api: "7"` | |
+| `minServer`, `maxServer` | `server: ">=0.10.0-alpha <0.11.0"` | one range |
+| `group` | `categories` | |
+| `updates`, `stays`, `needs` | `description` (a Markdown file) | what stays with the server no longer exists: a module owns all of its feature |
+| `delivery: helper` | `processes` | one entry per program. `run: on-demand` stops it when idle |
+| `delivery: program` | `processes` with `run: on-demand`, or `extends.jobs` | |
+| `delivery: web` | `ui.documents` (SDUI pages), or `views` (a custom view) for what SDUI can't draw | see "The web part" |
+| `delivery: library` | a Rust crate | it isn't a module: its users depend on the crate |
+| `entry` | `processes.<name>.entry` | |
+| `webEntry`, `webStyle`, `style` | `views.<name>.root` | a static web app in an isolated frame, holding no token |
+| `dataFormat`, `dataFrom` | `data.format`, `data.migrations` | |
+| `permissions: ["data"]` | `{"capability": "data", "why": "…"}` | every capability needs a reason |
+| `permissions: ["network"]` | `network` with `hosts`, or `any` | list every host. Discovery and UDP on the home network need `network.listen.lan` |
+| `permissions: ["programs"]` | `programs` with the list, such as `"tool:ffmpeg"` | |
+| `permissions: ["devices"]` | `devices` with the classes: `tuner`, `gpu`, `optical`, `usb:<vid>:<pid>` | |
+| `requires` | `requires`, or better `uses` a shared feature | |
+| `capabilities.logTopics` (`name\|label\|description`) | `declares.logTopics` | |
+| `capabilities.doctor` | `extends.checks` and `runCheck` | |
+| `capabilities.rawExtensions` | `extends.scan.extensions` | |
+| `capabilities.dockerSettings` and other settings lists | `settings` (a JSON Schema) | the host draws the form |
+| `core: true` | nothing | the server's install comes with its default modules |
+| `integration.host.*` | `api` | one number |
+| `integration.data.store` | the `store` capability, the Host API's store | |
+| `integration.data.backup` | `data.backup` and the `lifecycleBackup`/`lifecycleRestore` calls | |
+| `integration.lifecycle.uninstall` | `data.uninstall` and `lifecycleUninstall` | |
+| `integration.scan.libraryKinds`, `describe`, `identify`, `facet` | `extends.scan` (`identify`, `extensions`, `facets`) | |
+| `integration.web.players`, `readers`, `setup` | `extends.players`, `extends.readers`, `extends.setup` | |
+| `integration.web.settings` | `settings` | |
+| `integration.web.routes` | SDUI pages in `ui.documents`, or `views` | |
+| `integration.web.takeover`, `cards`, `navFold`; `frame: fullscreen` | being settled with WittyScreens | don't port these parts until the SDK says how |
+| `integration.sdui.ops` | the module's own `routes` (OpenAPI), called from SDUI by operation id | |
+| `integration.network.hosts` | `network.hosts` | |
+
+## The program
+
+| API 6 (Go kit) | API 7 (`witty` crate) |
+|---|---|
+| `wittymodule.Main`, the helper protocol on standard input and output, `--wms-helper` | `witty::Module::new().run()`: HTTP on a local socket. The host starts the process |
+| a helper's methods, one call at a time | `.route(...)` handlers for the module's own API, run at the same time |
+| `service` package, `X-Witty-User`, `X-Witty-Admin` | every handler gets `Cx`: who is asking, their roles, and a client for the Host API acting for them |
+| `WITTYMODULE_DATA`, `WITTYMODULE_WRITE` | `WITTY_DATA` with the `data` capability, folders picked by an admin with `files.read` |
+| `WITTYMODULE_SETTINGS`, `settings.changed` | the Host API's settings, read when needed |
+| `WITTYMODULE_LOG`, `WITTYMODULE_LOG_TOPICS` | log lines on standard error, JSON or plain; the host keeps them |
+| `service.busy` | `health` answers `busy` |
+| a module's own copy of server data | the Host API's library, items and people, as the person asking |
+
+## The web part
+
+API 6 web bundles ran inside the web app with the person's session. API 7 has two ways, and the first is preferred:
+
+1. **SDUI pages** (`ui.documents`, the WittyScreens format), drawn natively by every app: web, Apple, Android and TV.
+   Pages, rows, settings, menus and actions go here. A page calls the module's routes by operation id.
+2. **A custom view** (`views`), for what SDUI can't draw (a game, a disc menu, a map). It runs in an isolated frame
+   with no token and asks the app over the view bridge, which calls the module's own routes as the person. Give it a
+   `fallback` SDUI page for Apple TV, which has no web views.
+
+Settings move out of `sdui.json` into `settings` (a JSON Schema). Per-person settings (`scope: profile` in API 6)
+have no API 7 counterpart yet: that gap is the SDK's.
+
+## Checking a port
+
+- `witty check --strict` and `witty test` pass, on the low-end profile.
+- Every old Go test has its Rust test, and the module's rows in the parity inventory (WittyMediaServer's
+  `docs/plans/PARITY.md`) are each marked with the test that proves them.
+- No `.go` file is left in the repository.
