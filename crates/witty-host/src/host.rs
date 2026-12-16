@@ -315,13 +315,7 @@ impl HostApi for Api {
         let kind = format!("{}.{}", m.id, b.r#type);
         h.record().add(Kind::Emitted, &c.process, json!({"type": kind, "data": b.data}));
         let e = module::Event { source: m.id.clone(), ..Default::default() };
-        let _ = h.0.events.send(module::Event {
-            id: witty_hostkit::secret()[..16].into(),
-            r#type: kind,
-            time: jiff::Timestamp::now(),
-            data: b.data,
-            ..e
-        });
+        h.queue(module::Event { id: witty_hostkit::secret()[..16].into(), r#type: kind, time: jiff::Timestamp::now(), data: b.data, ..e });
         Ok(())
     }
 
