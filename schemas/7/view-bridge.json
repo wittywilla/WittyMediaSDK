@@ -17,7 +17,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "close"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "image", "close"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -26,7 +26,8 @@
         { "if": { "properties": { "method": { "const": "navigate" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/navigateParams" } } } },
         { "if": { "properties": { "method": { "const": "play" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/playParams" } } } },
         { "if": { "properties": { "method": { "const": "notify" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/notifyParams" } } } },
-        { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } }
+        { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } },
+        { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } }
       ]
     },
     "success": {
@@ -112,6 +113,24 @@
       "type": "object",
       "required": ["height"],
       "properties": { "height": { "type": "integer", "minimum": 0, "maximum": 20000 } },
+      "additionalProperties": false
+    },
+    "imageParams": {
+      "description": "Asks for the address of an item's picture. The host answers with imageResult, only if the person looking may see the item.",
+      "type": "object",
+      "required": ["item"],
+      "properties": {
+        "item": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": { "enum": ["primary", "backdrop", "thumb"], "description": "Which picture: the poster or cover (the default), the wide backdrop, or a small one." },
+        "width": { "type": "integer", "minimum": 1, "maximum": 4096, "description": "The width wanted in pixels; the host may give a smaller picture, never a larger one than it has." }
+      },
+      "additionalProperties": false
+    },
+    "imageResult": {
+      "description": "A short-lived address, good for at most 10 minutes, that serves the picture to this view for the person looking, as an <img> source. Ask again when it has run out.",
+      "type": "object",
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "format": "uri", "pattern": "^https?://" } },
       "additionalProperties": false
     },
     "theme": {

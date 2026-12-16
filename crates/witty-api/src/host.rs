@@ -406,6 +406,86 @@ pub struct SettingsChanged {
     pub keys: Vec<String>,
 }
 
+/// A drive or volume of the server's computer.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Drive {
+    /// Where it is mounted: C:\ or /Volumes/Media.
+    pub path: String,
+    /// Its name, or an empty one when it has none.
+    pub label: String,
+    /// Bytes free.
+    pub free: i64,
+    /// Bytes in all.
+    pub total: i64,
+}
+
+/// A usual folder: the home folder, or one the server knows, such as a media folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// home, media or folder.
+    pub kind: String,
+    /// name
+    pub name: String,
+    /// path
+    pub path: String,
+}
+
+/// Places
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Places {
+    /// drives
+    pub drives: Vec<Drive>,
+    /// folders
+    pub folders: Vec<Place>,
+}
+
+/// One entry of a folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FolderEntry {
+    /// name
+    pub name: String,
+    /// Its whole path.
+    pub path: String,
+    /// A folder, or a link to one.
+    pub dir: bool,
+    /// Bytes, for a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<i64>,
+    /// modified
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<Timestamp>,
+    /// hidden
+    pub hidden: bool,
+    /// For a link: what it leads to, dir, file or missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+}
+
+/// A page of a folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Folder {
+    /// path
+    pub path: String,
+    /// entries
+    pub entries: Vec<FolderEntry>,
+    /// There are entries after this page.
+    pub more: bool,
+    /// How many entries the folder has, hidden ones not counted unless asked for.
+    pub total: i64,
+    /// Why there are no entries when the folder can't be read: denied (it isn't allowed), or empty-mount (a folder where a drive should be mounted, as in a container, with nothing mounted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// LibraryRemoved
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryRemoved {
+    /// library
+    pub library: String,
+    /// The library's kind.
+    pub kind: String,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -433,6 +513,8 @@ pub struct ListItemsParams {
     pub kind: Option<String>,
     /// Words to search for.
     pub q: Option<String>,
+    /// Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further.
+    pub ids: Option<String>,
     /// limit
     pub limit: Option<i64>,
     /// cursor
@@ -453,6 +535,19 @@ pub struct ListStoreParams {
 pub struct PutStoreParams {
     /// The version expected.
     pub if_match: Option<String>,
+}
+
+/// What a call of `listFolder` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListFolderParams {
+    /// The folder's whole path.
+    pub path: String,
+    /// Also give hidden entries.
+    pub show_hidden: Option<bool>,
+    /// Entries in a page; 100 when left out.
+    pub limit: Option<i64>,
+    /// Entries to skip; 0 when left out.
+    pub offset: Option<i64>,
 }
 
 /// Every operation of this API.
@@ -482,6 +577,8 @@ pub const OPERATIONS: &[&Operation] = &[
     &CALL_FEATURE,
     &EMIT_EVENT,
     &LIST_TOOLS,
+    &LIST_PLACES,
+    &LIST_FOLDER,
 ];
 
 /// GET /v1/hello
@@ -734,6 +831,26 @@ pub const LIST_TOOLS: Operation = Operation {
     status: 200,
 };
 
+/// GET /v1/files/places
+pub const LIST_PLACES: Operation = Operation {
+    id: "listPlaces",
+    method: "GET",
+    path: "/v1/files/places",
+    capability: "files.browse",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/files/folder
+pub const LIST_FOLDER: Operation = Operation {
+    id: "listFolder",
+    method: "GET",
+    path: "/v1/files/folder",
+    capability: "files.browse",
+    since: "7.0",
+    status: 200,
+};
+
 /// The events a host sends to the modules that subscribe to them.
 pub mod events {
     /// A library scan finished. Its data is a [`ScanFinished`](super::ScanFinished).
@@ -744,6 +861,8 @@ pub mod events {
     pub const LIBRARY_ITEM_CHANGED: &str = "library.item.changed";
     /// An item was removed. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_REMOVED: &str = "library.item.removed";
+    /// An administrator removed a library. Its data is a [`LibraryRemoved`](super::LibraryRemoved).
+    pub const LIBRARY_REMOVED: &str = "library.removed";
     /// An account was deleted: remove everything kept about it. Its data is a [`UserDeleted`](super::UserDeleted).
     pub const USER_DELETED: &str = "user.deleted";
     /// Someone started playing an item. Its data is a [`PlaybackChange`](super::PlaybackChange).
@@ -758,6 +877,7 @@ pub mod events {
         LIBRARY_ITEM_ADDED,
         LIBRARY_ITEM_CHANGED,
         LIBRARY_ITEM_REMOVED,
+        LIBRARY_REMOVED,
         USER_DELETED,
         PLAYBACK_STARTED,
         PLAYBACK_STOPPED,
@@ -817,6 +937,9 @@ impl HostClient {
         }
         if let Some(v) = &q.q {
             rt_call = rt_call.query("q", &v.to_string());
+        }
+        if let Some(v) = &q.ids {
+            rt_call = rt_call.query("ids", &v.to_string());
         }
         if let Some(v) = &q.limit {
             rt_call = rt_call.query("limit", &v.to_string());
@@ -981,6 +1104,32 @@ impl HostClient {
     /// Needs the capability `programs`.
     pub async fn list_tools(&self) -> Result<Tools, Problem> {
         let rt_call = self.0.call(&LIST_TOOLS, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
+    ///
+    /// Needs the capability `files.browse`.
+    pub async fn list_places(&self) -> Result<Places, Problem> {
+        let rt_call = self.0.call(&LIST_PLACES, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.
+    ///
+    /// Needs the capability `files.browse`.
+    pub async fn list_folder(&self, q: &ListFolderParams) -> Result<Folder, Problem> {
+        let mut rt_call = self.0.call(&LIST_FOLDER, &[]);
+        rt_call = rt_call.query("path", &q.path.to_string());
+        if let Some(v) = &q.show_hidden {
+            rt_call = rt_call.query("showHidden", &v.to_string());
+        }
+        if let Some(v) = &q.limit {
+            rt_call = rt_call.query("limit", &v.to_string());
+        }
+        if let Some(v) = &q.offset {
+            rt_call = rt_call.query("offset", &v.to_string());
+        }
         rt_call.json(None::<&()>).await
     }
 
@@ -1181,6 +1330,22 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listTools")) }
     }
 
+    /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
+    ///
+    /// Needs the capability `files.browse`.
+    fn list_places(&self, ctx: Self::Ctx) -> impl Future<Output = Result<Places, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("listPlaces")) }
+    }
+
+    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.
+    ///
+    /// Needs the capability `files.browse`.
+    fn list_folder(&self, ctx: Self::Ctx, q: ListFolderParams) -> impl Future<Output = Result<Folder, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("listFolder")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -1212,6 +1377,7 @@ where
                 library: rt_call.query("library")?,
                 kind: rt_call.query("kind")?,
                 q: rt_call.query("q")?,
+                ids: rt_call.query("ids")?,
                 limit: rt_call.query("limit")?,
                 cursor: rt_call.query("cursor")?,
             };
@@ -1305,6 +1471,18 @@ where
         }))
         .route(LIST_TOOLS.path, rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
+        }))
+        .route(LIST_PLACES.path, rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&LIST_PLACES, &api.list_places(ctx).await?)
+        }))
+        .route(LIST_FOLDER.path, rt::on(&LIST_FOLDER, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = ListFolderParams {
+                path: rt_call.query("path")?.ok_or_else(|| Problem::missing("path"))?,
+                show_hidden: rt_call.query("showHidden")?,
+                limit: rt_call.query("limit")?,
+                offset: rt_call.query("offset")?,
+            };
+            rt::json(&LIST_FOLDER, &api.list_folder(ctx, q).await?)
         }))
         .fallback(rt::unknown)
 }

@@ -35,6 +35,8 @@ pub struct State {
     #[serde(skip)]
     items: Vec<Item>,
     #[serde(skip)]
+    libraries: Vec<Library>,
+    #[serde(skip)]
     file: Option<PathBuf>,
     #[serde(skip)]
     schema: Option<Value>,
@@ -43,6 +45,13 @@ pub struct State {
 /// The bytes of the one made-up file every item has.
 fn sample() -> Vec<u8> {
     (0..=255).cycle().take(64 << 10).collect()
+}
+
+fn libraries() -> Vec<Library> {
+    let one = |id: &str, name: &str, kind: &str| Library { id: id.into(), name: name.into(), kind: kind.into() };
+    [("films", "Films", "movies"), ("songs", "Songs", "music"), ("pictures", "Pictures", "photos"), ("shelf", "Shelf", "books")]
+        .map(|(id, name, kind)| one(id, name, kind))
+        .into()
 }
 
 fn items() -> Vec<Item> {
@@ -72,7 +81,7 @@ impl State {
             Some(Ok(b)) => serde_json::from_slice(&b).map_err(|e| failed("host.json", e))?,
             _ => Self::default(),
         };
-        (s.file, s.people, s.items) = (file, people().into(), items());
+        (s.file, s.people, s.items, s.libraries) = (file, people().into(), items(), libraries());
         if !o.manifest.settings.is_empty() {
             let text = std::fs::read_to_string(o.dir.join(&o.manifest.settings)).map_err(|e| failed(&o.manifest.settings, e))?;
             let schema: Value = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.settings, e))?;
@@ -121,6 +130,18 @@ impl State {
         let mut all = self.person_defaults();
         all.extend(self.mine.get(&person).cloned().unwrap_or_default());
         all
+    }
+
+    /// Takes a library and its items away, and gives its kind.
+    pub fn remove_library(&mut self, id: &str) -> Result<String, Problem> {
+        let at = self.libraries.iter().position(|l| l.id == id).ok_or_else(|| missing("library", id))?;
+        self.items.retain(|i| i.library != id);
+        Ok(self.libraries.remove(at).kind)
+    }
+
+    /// An item of the test library, if there is one.
+    pub fn item(&self, id: &str) -> Option<&Item> {
+        self.items.iter().find(|i| i.id == id)
     }
 
     pub fn set_settings(&mut self, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
@@ -228,15 +249,14 @@ impl HostApi for Api {
     }
 
     async fn list_libraries(&self, _: Claims) -> Result<Libraries, Problem> {
-        let one = |id: &str, name: &str, kind: &str| Library { id: id.into(), name: name.into(), kind: kind.into() };
-        let all =
-            [("films", "Films", "movies"), ("songs", "Songs", "music"), ("pictures", "Pictures", "photos"), ("shelf", "Shelf", "books")];
-        Ok(Libraries { libraries: all.map(|(id, name, kind)| one(id, name, kind)).into() })
+        let h = self.0.get().ok_or_else(gone)?;
+        let libraries = h.state().libraries.clone();
+        Ok(Libraries { libraries })
     }
 
     async fn rescan_library(&self, _: Claims, id: String) -> Result<ScanStarted, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        if !items().iter().any(|i| i.library == id) {
+        if !h.state().libraries.iter().any(|l| l.id == id) {
             return Err(missing("library", &id));
         }
         h.send(events::LIBRARY_SCAN_FINISHED, json!({"library": id, "added": 0, "changed": 0, "removed": 0}));
@@ -251,7 +271,19 @@ impl HostApi for Api {
                 && q.kind.as_ref().is_none_or(|k| *k == i.kind)
                 && i.title.to_lowercase().contains(&text)
         };
-        let all: Vec<Item> = h.state().items.iter().filter(fits).cloned().collect();
+        let state = h.state();
+        let all: Vec<Item> = match q.ids.as_deref() {
+            None => state.items.iter().filter(fits).cloned().collect(),
+            Some(ids) => {
+                let ids: Vec<&str> = ids.split(',').filter(|i| !i.is_empty()).collect();
+                if ids.len() > 500 {
+                    return Err(Problem::mismatch("ids has more than 500 ids"));
+                }
+                // In the order asked; what the person may see is every item here.
+                ids.iter().filter_map(|id| state.items.iter().find(|i| i.id == *id)).filter(fits).cloned().collect()
+            }
+        };
+        drop(state);
         let (items, next) = page(&all, q.cursor.as_deref(), q.limit.unwrap_or(50))?;
         Ok(ItemPage { items, next })
     }
@@ -312,6 +344,20 @@ impl HostApi for Api {
             .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
         };
         self.0.get().ok_or_else(gone)?.set_person_settings(p.id, b.values)
+    }
+
+    async fn list_places(&self, c: Claims) -> Result<Places, Problem> {
+        if !c.person.as_ref().is_some_and(|p| p.admin) {
+            return Err(crate::browse::admins_only());
+        }
+        tokio::task::spawn_blocking(crate::browse::places).await.map_err(|e| Problem::unreachable(e.to_string()))
+    }
+
+    async fn list_folder(&self, c: Claims, q: ListFolderParams) -> Result<Folder, Problem> {
+        if !c.person.as_ref().is_some_and(|p| p.admin) {
+            return Err(crate::browse::admins_only());
+        }
+        tokio::task::spawn_blocking(move || crate::browse::folder(&q)).await.map_err(|e| Problem::unreachable(e.to_string()))?
     }
 
     async fn get_secret(&self, _: Claims, name: String) -> Result<Secret, Problem> {

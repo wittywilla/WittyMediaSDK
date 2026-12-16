@@ -110,6 +110,14 @@
             "type": "string"
           }
         },
+        "viewImages": {
+          "description": "The outside hosts the module's views may load pictures from (views.<name>.images in witty.json), without repeats and sorted, so a store can show them with the capabilities before anything is downloaded. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https://"
+          }
+        },
         "published": {
           "description": "When it was listed, as RFC 3339.",
           "type": "string",

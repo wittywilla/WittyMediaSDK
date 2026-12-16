@@ -37,6 +37,7 @@ One version of a module.
 | `status` | `"stable"`, `"beta"`, `"experimental"`, `"incomplete"` | yes |  |
 | `statusNote` | string | no | One line on what is missing or may break. |
 | `capabilities` | list of string | yes | The capabilities it asks for, so a store can show what it will want before anything is downloaded. |
+| `viewImages` | list of string | no | The outside hosts the module's views may load pictures from (views.&lt;name>.images in witty.json), without repeats and sorted, so a store can show them with the capabilities before anything is downloaded. Left out when there are none. |
 | `published` | string | yes | When it was listed, as RFC 3339. |
 | `changelog` | string | no | What changed, as Markdown, at most 20000 characters. |
 | `packages` | list of [package](#package) | yes | The package for each platform, sorted by platform. |

@@ -546,6 +546,16 @@
               "clipboard-write"
             ]
           }
+        },
+        "images": {
+          "description": "Outside hosts the view may load pictures from, such as the tile servers of a map: origins only, https://host or https://host:port, at most 8. They are added to the view's img-src and to nothing else. They let the person's browser reach outside, so an administrator is shown them with the module's permissions when it is installed.",
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 260
+          }
         }
       }
     },

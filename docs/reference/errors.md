@@ -88,6 +88,12 @@ What to do: Use "person" for a setting each person sets for themselves, "server"
 
 What to do: Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there.
 
+## WM1015
+
+**A picture host that isn't an https origin.** views.&lt;name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8.
+
+What to do: Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -195,6 +201,18 @@ What to do: Add "x-witty-auth": "user", "admin" or "ticket" to the operation.
 **Unknown event.** The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted.
 
 What to do: Use an event from the Host API's webhooks (witty schema host-api), or &lt;module>.&lt;event> for another module's.
+
+## WM4004
+
+**Only for administrators.** listPlaces and listFolder show the server's own folders, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.
+
+What to do: Make the call from a route marked x-witty-auth admin, so it carries an administrator's token.
+
+## WM4005
+
+**A network path.** listFolder lists folders of the computer the server runs on. A path that starts with two slashes or backslashes, or with \\?\UNC\, is on the network, and the server doesn't reach out to those.
+
+What to do: Mount the share on the server's computer and give the path it has there.
 
 ## WM5001
 

@@ -84,10 +84,15 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/event", post(event))
         .route("/api/settings", put(settings))
         .route("/api/settings/me", put(my_settings))
+        .route("/api/image", post(image))
         .route("/api/test", post(test))
         .route("/api/pack", post(package))
         .layer(middleware::from_fn_with_state(door.clone(), admit));
-    own.route("/view/{key}/{name}/{*file}", get(view)).layer(middleware::from_fn_with_state(door.clone(), here)).with_state(door)
+    // A view has no cookie, so a picture's address holds a ticket that is good for that picture only.
+    own.route("/api/items/{id}/image", get(picture))
+        .route("/view/{key}/{name}/{*file}", get(view))
+        .layer(middleware::from_fn_with_state(door.clone(), here))
+        .with_state(door)
 }
 
 /// Refuses a request that was sent to another name, as one is when a site points its own name at
@@ -337,6 +342,35 @@ async fn my_settings(State(d): Shared, Json(m): Json<Mine>) -> Answer {
     Ok(state(State(d)).await)
 }
 
+#[derive(Deserialize)]
+struct Picture {
+    person: i64,
+    item: String,
+    kind: Option<String>,
+    width: Option<i64>,
+}
+
+/// What a view's `image` asks for: an address that shows the item's picture, for that person.
+async fn image(State(d): Shared, Json(p): Json<Picture>) -> Answer {
+    let person = witty_host::people().into_iter().find(|x| x.id == p.person);
+    let person = person.ok_or_else(|| Problem::mismatch(format!("there is no person {}", p.person)))?;
+    let url = running(&d)?.image_url(&format!("http://{}", d.host), &person, &p.item, p.kind.as_deref().unwrap_or("primary"), p.width)?;
+    Ok(Json(json!({ "url": url })))
+}
+
+/// A picture, for whoever holds its ticket.
+async fn picture(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
+    let found = d.studio.host().and_then(|h| h.picture(&id, q.get("ticket").map_or("", String::as_str)).ok());
+    let Some((kind, bytes)) = found else { return StatusCode::NOT_FOUND.into_response() };
+    let h = [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "private, max-age=60"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    ];
+    (h, bytes).into_response()
+}
+
 async fn test(State(d): Shared) -> Answer {
     Ok(Json(json!(d.studio.test().await?)))
 }
@@ -368,8 +402,11 @@ async fn view(
     let Ok(bytes) = std::fs::read(&path) else { return none() };
     let _ = h;
     let own = format!("http://{}/view/{key}/{name}/", d.host);
+    // The pictures of the test library, and the outside hosts the view's manifest lists.
+    let pictures = format!("http://{}/api/items/", d.host);
+    let outside: String = p.manifest.views[&name].images.iter().map(|h| format!(" {h}")).collect();
     let csp = format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} data: blob:; font-src {own}; media-src {own} blob:; worker-src blob:; frame-ancestors http://{}",
+        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures}{outside} data: blob:; font-src {own}; media-src {own} blob:; worker-src blob:; frame-ancestors http://{}",
         d.host
     );
     let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
@@ -461,6 +498,148 @@ mod tests {
         ] {
             assert!(ask(&d, "GET", uri, &[]).await.status().is_client_error(), "{uri}");
         }
+    }
+
+    /// A module with a view, a setting each person sets and a made-up library, on a running host.
+    async fn live() -> (tempfile::TempDir, Arc<Door>) {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().canonicalize().unwrap();
+        std::fs::create_dir(dir.join("web")).unwrap();
+        std::fs::write(dir.join("web/index.html"), "<p>hi").unwrap();
+        std::fs::write(
+            dir.join("settings.json"),
+            r#"{"type":"object","properties":{"greeting":{"type":"string","default":"Hello"},"volume":{"type":"integer","minimum":0,"maximum":10,"default":5,"x-witty-scope":"person"}}}"#,
+        )
+        .unwrap();
+        let manifest = json!({"id":"live","name":"Live","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha","settings":"settings.json",
+            "views":{"home":{"root":"web","fallback":false,"images":["https://tiles.example.org","https://maps.example.net:8443"]},
+                     "plain":{"root":"web","fallback":false}},
+            "permissions":[{"capability":"library.read","why":"Shows the pictures of items."}]});
+        std::fs::write(dir.join("witty.json"), manifest.to_string()).unwrap();
+        let c = witty_manifest::check(&dir, None);
+        assert!(c.found.iter().all(|f| f.severity != witty_diag::Severity::Error), "{:?}", c.found);
+        let studio = Studio::default();
+        *studio.0.dir.lock().unwrap() = Some(dir.clone());
+        let o = witty_host::Options::new(&dir, c.manifest.unwrap(), c.routes, BTreeMap::new());
+        *studio.0.host.lock().unwrap() = Some(witty_host::WittyHost::start(o).unwrap());
+        let s = |s: &str| s.to_owned();
+        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio }))
+    }
+
+    /// A call from the page itself, with its cookie, and a body.
+    async fn page_call(d: &Arc<Door>, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let r = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", "127.0.0.1:1")
+            .header("cookie", "witty-studio-1=c")
+            .header("origin", "http://127.0.0.1:1")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let a = router(d.clone()).oneshot(r).await.unwrap();
+        let status = a.status().as_u16();
+        let b = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+
+    fn ticket_of(url: &str) -> String {
+        url.split("ticket=").nth(1).unwrap().to_owned()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_may_ask_for_the_picture_of_an_item() {
+        let (_t, d) = live().await;
+        let (status, v) =
+            page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-1", "kind": "backdrop", "width": 640})).await;
+        assert_eq!(status, 200, "{v}");
+        let url = v["url"].as_str().unwrap().to_owned();
+        let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
+        assert!(path.starts_with("/api/items/item-1/image?ticket="), "{url}");
+
+        // The view has no cookie and is no page: only the address lets it in.
+        let a = ask(&d, "GET", path, &[]).await;
+        assert_eq!(a.status(), 200);
+        assert_eq!(a.headers()[header::CONTENT_TYPE], "image/svg+xml");
+        let text = String::from_utf8(to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+        assert!(text.contains("for Sam") && text.contains("Sample film one") && text.contains("width=\"640\""), "{text}");
+
+        // Not for another item, a ticket that was changed, none, nor a host with another name.
+        let other = format!("/api/items/item-2/image?ticket={}", ticket_of(&url));
+        for uri in [other.as_str(), &format!("{path}x"), "/api/items/item-1/image", "/api/items/nope/image?ticket=wtk_x.y"] {
+            assert_eq!(ask(&d, "GET", uri, &[]).await.status(), 404, "{uri}");
+        }
+        assert_eq!(ask(&d, "GET", path, &[("host", "evil.example.com")]).await.status(), 421);
+
+        // After it ran out.
+        let h = d.studio.host().unwrap();
+        let sam = witty_host::people()[1].clone();
+        let old = h.image_url_lasting("http://127.0.0.1:1", &sam, "item-1", "primary", None, std::time::Duration::ZERO).unwrap();
+        assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
+
+        // What can't be asked for.
+        for ask_for in [
+            json!({"person": 2, "item": "nope"}),
+            json!({"person": 9, "item": "item-1"}),
+            json!({"person": 2, "item": "item-1", "kind": "huge"}),
+            json!({"person": 2, "item": "item-1", "width": 5000}),
+        ] {
+            assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
+        }
+        assert_eq!(ask(&d, "POST", "/api/image", &[]).await.status(), 401, "the page's own call needs the cookie");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_loads_pictures_from_the_server_and_the_hosts_it_lists() {
+        let (_t, d) = live().await;
+        let csp = |a: Response| a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let img = |c: &str| c.split("; ").find(|p| p.starts_with("img-src")).unwrap().to_owned();
+        let listed = img(&csp(ask(&d, "GET", "/view/v/home/index.html", &[]).await));
+        assert!(listed.contains("http://127.0.0.1:1/api/items/"), "{listed}");
+        assert!(listed.contains(" https://tiles.example.org https://maps.example.net:8443 "), "{listed}");
+        let plain = img(&csp(ask(&d, "GET", "/view/v/plain/index.html", &[]).await));
+        assert!(plain.contains("/api/items/") && !plain.contains("example"), "{plain}");
+        for other in ["default-src 'none'", "script-src", "style-src", "font-src", "media-src"] {
+            let c = csp(ask(&d, "GET", "/view/v/home/index.html", &[]).await);
+            assert!(!c.split("; ").filter(|p| p.starts_with(other)).any(|p| p.contains("example.org")), "{other}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn your_settings_are_each_persons_own() {
+        let (_t, d) = live().await;
+        let mine = |s: &Value, who: i64| s["personSettings"][who.to_string()].clone();
+        let (_, s) = page_call(&d, "GET", "/api/state", Value::Null).await;
+        // The section is there, with a value for each made-up person, and the server's settings leave it out.
+        for who in [1, 2, 3] {
+            assert_eq!(mine(&s, who), json!({"volume": 5}));
+        }
+        assert_eq!(s["settings"], json!({"greeting": "Hello"}));
+
+        let (status, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": 9}})).await;
+        assert_eq!(status, 200, "{s}");
+        assert_eq!((mine(&s, 2), mine(&s, 1), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 5}), json!({"volume": 5})));
+
+        // Another's change leaves Sam's alone, and a null puts the default back.
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 3, "values": {"volume": 1}})).await;
+        assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 1})));
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": null}})).await;
+        assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 5}), json!({"volume": 1})));
+
+        // What isn't a person's to set, a wrong value and nobody are refused.
+        for bad in [
+            json!({"person": 2, "values": {"greeting": "Hi"}}),
+            json!({"person": 2, "values": {"volume": 11}}),
+            json!({"person": 9, "values": {"volume": 2}}),
+        ] {
+            assert_eq!(page_call(&d, "PUT", "/api/settings/me", bad.clone()).await.0, 400, "{bad}");
+        }
+        let (_, s) = page_call(&d, "GET", "/api/state", Value::Null).await;
+        assert_eq!(
+            (mine(&s, 2), mine(&s, 3), s["settings"].clone()),
+            (json!({"volume": 5}), json!({"volume": 1}), json!({"greeting": "Hello"}))
+        );
     }
 
     #[tokio::test]

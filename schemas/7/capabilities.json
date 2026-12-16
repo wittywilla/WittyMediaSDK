@@ -23,7 +23,8 @@
         "network.listen.lan",
         "programs",
         "devices",
-        "files.read"
+        "files.read",
+        "files.browse"
       ]
     }
   },
@@ -134,6 +135,12 @@
       "name": "files.read",
       "risk": "high",
       "summary": "Read folders an administrator picks at install.",
+      "since": "7.0"
+    },
+    {
+      "name": "files.browse",
+      "risk": "high",
+      "summary": "List the server's drives and folders, for an administrator to pick one. Never reads what is in a file.",
       "since": "7.0"
     }
   ]

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
 use witty::{
     Cx, Module, Problem,
-    host::{EmitEvent, ItemPatch, ListItemsParams, Notification, PersonSettings, PutStoreParams, StorePut},
+    host::{EmitEvent, ItemPatch, ListFolderParams, ListItemsParams, Notification, PersonSettings, PutStoreParams, StorePut},
     web::{Json, Path, Router, get, post},
 };
 use witty_diag::Diagnostic;
@@ -27,7 +27,27 @@ async fn child() {
     async fn ask(cx: Cx, Path(what): Path<String>) -> Result<Json<Value>, Problem> {
         let h = cx.host();
         let patch = ItemPatch { title: Some("New".into()), ..Default::default() };
+        let hex = |s: &str| {
+            String::from_utf8(s.as_bytes().chunks(2).map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap()).collect())
+                .unwrap()
+        };
         Ok(Json(match what.as_str() {
+            w if w.starts_with("ids=") => {
+                json!(h.list_items(&ListItemsParams { ids: Some(w[4..].into()), ..Default::default() }).await?)
+            }
+            // browse-<path in hex>-<hidden>-<limit>-<offset>
+            w if w.starts_with("browse-") => {
+                let p: Vec<&str> = w.split('-').collect();
+                let q = ListFolderParams {
+                    path: hex(p[1]),
+                    show_hidden: Some(p[2] == "1"),
+                    limit: p[3].parse().ok(),
+                    offset: p[4].parse().ok(),
+                };
+                json!(h.list_folder(&q).await?)
+            }
+            "places" => json!(h.list_places().await?),
+            "libraries" => json!(h.list_libraries().await?),
             "hello" => json!(h.hello().await?),
             "items" => json!(h.list_items(&ListItemsParams { limit: Some(2), ..Default::default() }).await?),
             "users" => json!(h.list_users().await?),
@@ -61,6 +81,9 @@ async fn child() {
         })
         .event("user.deleted", |cx: Cx, e| async move {
             cx.host().put_store("deleted", &Default::default(), &StorePut { value: e.data }).await.map(drop)
+        })
+        .event("library.removed", |cx: Cx, e| async move {
+            cx.host().put_store("removed", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         });
     let _ = m.run().await;
 }
@@ -81,7 +104,7 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
         op("file", "ticket", "")
     );
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
-    let all = ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets"];
+    let all = ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse"];
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json",
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
@@ -298,5 +321,169 @@ async fn only_a_module_with_the_network_gets_a_way_out() {
     h.stop().await;
     let (_d, h) = start(json!({ "permissions": network, "events": {}, "extends": {} }), |o| o.refuse = vec!["network".into()]);
     assert_eq!(ask(&h, 1, "way-out").await.1, json!(null), "and not when it is refused");
+    h.stop().await;
+}
+
+fn hex(s: &str) -> String {
+    s.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+fn browse(path: &str, hidden: bool, limit: i64, offset: i64) -> String {
+    format!("browse-{}-{}-{limit}-{offset}", hex(path), u8::from(hidden))
+}
+
+fn names(v: &Value) -> Vec<&str> {
+    v["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn items_can_be_asked_for_by_id() {
+    let (_d, h) = start(json!({}), |_| {});
+    let ids = |v: &Value| v["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let (status, v) = ask(&h, 1, "ids=item-3,item-1,nope,item-5").await;
+    assert_eq!(
+        (status, ids(&v)),
+        (200, ["item-3", "item-1", "item-5"].map(String::from).to_vec()),
+        "in the order asked, unknown ones left out"
+    );
+    assert_eq!(ids(&ask(&h, 1, "ids=nope").await.1), Vec::<String>::new());
+    assert_eq!(ids(&ask(&h, 1, "ids=item-1,item-1").await.1).len(), 2, "what is asked twice comes twice");
+    let many = (0..501).map(|i| format!("item-{i}")).collect::<Vec<_>>().join(",");
+    assert_eq!(ask(&h, 1, &format!("ids={many}")).await.0, 400, "at most 500");
+    let ok = (0..500).map(|i| format!("item-{i}")).collect::<Vec<_>>().join(",");
+    assert_eq!(ask(&h, 1, &format!("ids={ok}")).await.0, 200);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subscribed_module_hears_that_a_library_was_removed() {
+    let subscribe = json!({"events":{"subscribe":["user.deleted","library.removed"]}});
+    let (_d, h) = start(json!({"events": subscribe["events"]}), |_| {});
+    ask(&h, 1, "hello").await;
+    assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 4);
+    h.remove_library("films").unwrap();
+    wait(&h, "removed").await;
+    let heard = h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed").unwrap();
+    assert_eq!(heard.data["data"], json!({"library": "films", "kind": "movies"}));
+    assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 3);
+    assert_eq!(ask(&h, 1, "ids=item-1,item-4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");
+    assert_eq!(h.remove_library("films").unwrap_err().status, 404);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_address_serves_one_item_for_ten_minutes() {
+    let (_d, h) = start(json!({}), |_| {});
+    let sam = people()[1].clone();
+    let url = h.image_url("http://127.0.0.1:1", &sam, "item-1", "primary", Some(300)).unwrap();
+    let ticket = url.split("ticket=").nth(1).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:1/api/items/item-1/image?ticket="));
+    let (kind, bytes) = h.picture("item-1", ticket).unwrap();
+    let svg = String::from_utf8(bytes).unwrap();
+    assert!(
+        kind == "image/svg+xml" && svg.contains("Sample film one") && svg.contains("for Sam") && svg.contains("width=\"300\""),
+        "{svg}"
+    );
+    assert!(h.picture("item-2", ticket).is_err(), "another item");
+    assert!(h.picture("item-1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
+    let gone = h.image_url_lasting("http://h", &sam, "item-1", "thumb", None, Duration::ZERO).unwrap();
+    assert!(h.picture("item-1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
+    assert_eq!(h.image_url("http://h", &sam, "nope", "primary", None).unwrap_err().status, 404);
+    assert_eq!(h.image_url("http://h", &sam, "item-1", "huge", None).unwrap_err().status, 400);
+    assert_eq!(h.image_url("http://h", &sam, "item-1", "primary", Some(4097)).unwrap_err().status, 400);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_administrator_browses_the_folders_of_the_computer() {
+    let (_d, h) = start(json!({}), |_| {});
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().canonicalize().unwrap();
+    for d in ["beta", "Alpha", ".secret"] {
+        std::fs::create_dir(root.join(d)).unwrap();
+    }
+    for (f, n) in [("zed.txt", 3), ("apple.txt", 5), (".hidden", 1)] {
+        std::fs::write(root.join(f), vec![b'x'; n]).unwrap();
+    }
+    let at = root.to_str().unwrap();
+    let (admin, sam) = (0, 1);
+
+    let (status, v) = ask(&h, admin, &browse(at, false, 100, 0)).await;
+    assert_eq!((status, names(&v)), (200, vec!["Alpha", "beta", "apple.txt", "zed.txt"]), "folders first, by name without case");
+    assert_eq!((v["total"].as_i64(), v["more"].as_bool()), (Some(4), Some(false)));
+    let file = &v["entries"][2];
+    assert_eq!((file["dir"].as_bool(), file["size"].as_i64(), file["hidden"].as_bool()), (Some(false), Some(5), Some(false)));
+    assert!(file["modified"].is_string() && v["entries"][0]["dir"] == true && v["entries"][0].get("size").is_none());
+    assert!(v.get("note").is_none());
+
+    let v = ask(&h, admin, &browse(at, true, 100, 0)).await.1;
+    assert_eq!(names(&v), [".secret", "Alpha", "beta", ".hidden", "apple.txt", "zed.txt"]);
+    assert_eq!(v["entries"][0]["hidden"], true);
+
+    // Pages.
+    let v = ask(&h, admin, &browse(at, true, 4, 0)).await.1;
+    assert_eq!((names(&v).len(), v["more"].as_bool(), v["total"].as_i64()), (4, Some(true), Some(6)));
+    let v = ask(&h, admin, &browse(at, true, 4, 4)).await.1;
+    assert_eq!((names(&v), v["more"].as_bool()), (vec!["apple.txt", "zed.txt"], Some(false)));
+    assert!(names(&ask(&h, admin, &browse(at, true, 4, 60)).await.1).is_empty());
+
+    // A link says what it leads to.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("beta"), root.join("to-dir")).unwrap();
+        std::os::unix::fs::symlink(root.join("gone"), root.join("to-nothing")).unwrap();
+        let v = ask(&h, admin, &browse(at, false, 100, 0)).await.1;
+        let by = |n: &str| v["entries"].as_array().unwrap().iter().find(|e| e["name"] == n).unwrap().clone();
+        assert_eq!((by("to-dir")["dir"].clone(), by("to-dir")["link"].clone()), (json!(true), json!("dir")));
+        assert_eq!((by("to-nothing")["dir"].clone(), by("to-nothing")["link"].clone()), (json!(false), json!("missing")));
+        assert!(by("beta").get("link").is_none());
+    }
+
+    // What isn't a folder, and what isn't there.
+    assert_eq!(ask(&h, admin, &browse(&format!("{at}/zed.txt"), false, 10, 0)).await.0, 400);
+    assert_eq!(ask(&h, admin, &browse(&format!("{at}/nowhere"), false, 10, 0)).await.1["code"], "WM4001");
+    assert_eq!(ask(&h, admin, &browse("relative/path", false, 10, 0)).await.0, 400);
+
+    // Network paths.
+    for p in ["//server/share", "\\\\server\\share", "\\\\?\\UNC\\server\\share", "/\\server", "\\/server"] {
+        let (status, v) = ask(&h, admin, &browse(p, false, 10, 0)).await;
+        assert_eq!((status, v["code"].as_str()), (400, Some("WM4005")), "{p}");
+    }
+
+    // Only an administrator.
+    for what in [browse(at, false, 10, 0), "places".to_owned()] {
+        let (status, v) = ask(&h, sam, &what).await;
+        assert_eq!((status, v["code"].as_str()), (403, Some("WM4004")), "{what}");
+    }
+
+    let places = ask(&h, admin, "places").await.1;
+    assert!(places["drives"].is_array() && places["folders"].is_array());
+    for d in places["drives"].as_array().unwrap() {
+        assert!(d["total"].as_i64().unwrap() >= d["free"].as_i64().unwrap());
+    }
+    if let Some(home) = std::env::home_dir().filter(|h| h.is_dir()) {
+        assert_eq!(places["folders"][0]["kind"], "home");
+        assert_eq!(places["folders"][0]["path"], home.to_str().unwrap());
+    }
+    h.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_cannot_be_read_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_d, h) = start(json!({}), |_| {});
+    let t = tempfile::tempdir().unwrap();
+    let locked = t.path().canonicalize().unwrap().join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // The superuser reads anything.
+    let reads = std::fs::read_dir(&locked).is_ok();
+    let (status, v) = ask(&h, 0, &browse(locked.to_str().unwrap(), false, 10, 0)).await;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(status, 200);
+    if !reads {
+        assert_eq!((v["note"].as_str(), names(&v).len()), (Some("denied"), 0));
+    }
     h.stop().await;
 }

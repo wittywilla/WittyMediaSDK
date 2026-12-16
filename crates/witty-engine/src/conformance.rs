@@ -498,6 +498,7 @@ impl Run<'_> {
     fn data(kind: &str) -> Value {
         match kind {
             "library.scan.finished" => json!({"library": "films", "added": 1}),
+            "library.removed" => json!({"library": "films", "kind": "movies"}),
             "user.deleted" => json!({"user": 999}),
             "settings.changed" => json!({"keys": []}),
             k if k.starts_with("playback.") => json!({"item": "item-1", "user": 2, "position": 1.0}),

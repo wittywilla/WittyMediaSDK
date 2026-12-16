@@ -65,6 +65,7 @@ Needs the capability `library.read`.
 | `library` | query | no |  |
 | `kind` | query | no |  |
 | `q` | query | no | Words to search for. |
+| `ids` | query | no | Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further. |
 | `limit` | query | no |  |
 | `cursor` | query | no |  |
 
@@ -304,6 +305,33 @@ Needs the capability `programs`.
 
 Answers 200: `Tools`.
 
+## listPlaces
+
+`GET /v1/files/places`
+
+The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
+
+Needs the capability `files.browse`.
+
+Answers 200: `Places`.
+
+## listFolder
+
+`GET /v1/files/folder`
+
+The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.
+
+Needs the capability `files.browse`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `path` | query | yes | The folder's whole path. |
+| `showHidden` | query | no | Also give hidden entries. |
+| `limit` | query | no | Entries in a page; 100 when left out. |
+| `offset` | query | no | Entries to skip; 0 when left out. |
+
+Answers 200: `Folder`.
+
 ## Events
 
 | Event | Data | |
@@ -312,6 +340,7 @@ Answers 200: `Tools`.
 | `library.item.added` | `ItemChange` | An item was added. |
 | `library.item.changed` | `ItemChange` | An item changed. |
 | `library.item.removed` | `ItemChange` | An item was removed. |
+| `library.removed` | `LibraryRemoved` | An administrator removed a library. |
 | `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |
 | `playback.stopped` | `PlaybackChange` | Someone stopped playing an item. |

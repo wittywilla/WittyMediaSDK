@@ -55,6 +55,9 @@ pub struct Version {
     pub status_note: Option<String>,
     /// What it asks for.
     pub capabilities: Vec<String>,
+    /// The outside hosts its views load pictures from, sorted: shown with what it asks for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_images: Vec<String>,
     /// When it was listed, as RFC 3339.
     pub published: String,
     /// What changed, as Markdown.
@@ -202,6 +205,7 @@ mod tests {
             status: "stable".into(),
             status_note: None,
             capabilities: vec!["network".into()],
+            view_images: vec!["https://tiles.example.org".into()],
             published: "2026-12-01T10:00:00Z".into(),
             changelog: Some("- First.".into()),
             packages: vec![package],

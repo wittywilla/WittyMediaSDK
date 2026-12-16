@@ -196,6 +196,15 @@
             "required": false
           },
           {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further.",
+            "required": false
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -908,6 +917,101 @@
           }
         }
       }
+    },
+    "/v1/files/places": {
+      "get": {
+        "operationId": "listPlaces",
+        "summary": "The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).",
+        "description": "Only for an administrator's call: any other is refused with 403 and WM4004. Gives the drives with their label and free and total space, and the usual folders: the home folder and the media folders the server knows.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "files"
+        ],
+        "x-witty-capability": "files.browse",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Places"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/files/folder": {
+      "get": {
+        "operationId": "listFolder",
+        "summary": "The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.",
+        "description": "Only for an administrator's call: any other is refused with 403 and WM4004. Folders come first, then files, each by name without regard to case. Hidden entries are left out unless showHidden is true. The path must be a whole path on this computer: a network path (two slashes or backslashes at its start, as \\\\server\\share or //server/share, or \\\\?\\UNC\\) is refused with 400 and WM4005, and a folder that isn't there with 404. A folder that can't be read is answered with no entries and a note. Never gives the contents of a file.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "files"
+        ],
+        "x-witty-capability": "files.browse",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The folder's whole path.",
+            "required": true
+          },
+          {
+            "name": "showHidden",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Also give hidden entries.",
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "Entries in a page; 100 when left out.",
+            "required": false
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Entries to skip; 0 when left out.",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -1032,6 +1136,40 @@
                     "properties": {
                       "data": {
                         "$ref": "#/components/schemas/ItemChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "library.removed": {
+      "post": {
+        "operationId": "on_library_removed",
+        "summary": "An administrator removed a library.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "library.removed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/LibraryRemoved"
                       }
                     }
                   }
@@ -1944,6 +2082,173 @@
         "additionalProperties": false,
         "required": [
           "keys"
+        ]
+      },
+      "Drive": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where it is mounted: C:\\ or /Volumes/Media."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name, or an empty one when it has none."
+          },
+          "free": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes free."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes in all."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "label",
+          "free",
+          "total"
+        ],
+        "description": "A drive or volume of the server's computer."
+      },
+      "Place": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "home, media or folder."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "name",
+          "path"
+        ],
+        "description": "A usual folder: the home folder, or one the server knows, such as a media folder."
+      },
+      "Places": {
+        "type": "object",
+        "properties": {
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Drive"
+            }
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "drives",
+          "folders"
+        ]
+      },
+      "FolderEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Its whole path."
+          },
+          "dir": {
+            "type": "boolean",
+            "description": "A folder, or a link to one."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes, for a file."
+          },
+          "modified": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "link": {
+            "type": "string",
+            "description": "For a link: what it leads to, dir, file or missing."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "path",
+          "dir",
+          "hidden"
+        ],
+        "description": "One entry of a folder."
+      },
+      "Folder": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There are entries after this page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many entries the folder has, hidden ones not counted unless asked for."
+          },
+          "note": {
+            "type": "string",
+            "description": "Why there are no entries when the folder can't be read: denied (it isn't allowed), or empty-mount (a folder where a drive should be mounted, as in a container, with nothing mounted)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "entries",
+          "more",
+          "total"
+        ],
+        "description": "A page of a folder."
+      },
+      "LibraryRemoved": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The library's kind."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "kind"
         ]
       }
     },

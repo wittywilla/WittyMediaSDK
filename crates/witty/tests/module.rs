@@ -9,6 +9,7 @@ use axum::{
 };
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use std::{
+    collections::BTreeMap,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -18,7 +19,10 @@ use std::{
 use tokio::sync::oneshot;
 use witty::{
     Boot, Cx, Module, Problem, Timestamp, headers, host,
-    module::{Describe, Described, Event, Identified, Identify, JobRun, Migrate, ModuleClient, Person, RequestContext},
+    module::{
+        Describe, Described, Event, Identified, Identify, JobRun, Migrate, ModuleClient, Person, RequestContext, SourceAnswer,
+        SourceRequest,
+    },
     rt::{self, Caller, Http},
     socket,
     web::{Json, Path, Router, get},
@@ -162,6 +166,33 @@ async fn events_are_handled_once_unless_they_fail() {
     assert_eq!(n.load(Ordering::SeqCst), 2);
     let other = Event { r#type: "other".into(), ..e };
     assert_eq!(r.client.deliver_event(&other).await.unwrap_err().code, "WM3001");
+}
+
+#[tokio::test]
+async fn a_source_answers_the_request_the_host_asks() {
+    let m = Module::new().source("people", |_, q: SourceRequest| async move {
+        // A page of what was asked: from the cursor, as many as the limit says, for the params' kind.
+        let kind = q.params.get("kind").and_then(|k| k.as_str()).unwrap_or_default().to_owned();
+        let from: usize = q.cursor.as_deref().unwrap_or("0").parse().unwrap();
+        let limit = q.limit.unwrap_or(50) as usize;
+        let one = |n: i64| BTreeMap::from([("id".to_owned(), n.into()), ("kind".to_owned(), kind.clone().into())]);
+        let all: Vec<_> = (0..5).map(one).collect();
+        let items: Vec<_> = all.iter().skip(from).take(limit).cloned().collect();
+        let next = (from + limit < all.len()).then(|| (from + limit).to_string());
+        Ok(SourceAnswer { items, next, total: Some(all.len() as i64) })
+    });
+    let r = start(m, Duration::from_secs(900)).await;
+    let ask = SourceRequest { params: [("kind".to_owned(), "admin".into())].into(), cursor: None, limit: Some(2) };
+    let first = r.client.ui_source("people", &ask).await.unwrap();
+    let ids: Vec<_> = first.items.iter().map(|i| (i["id"].clone(), i["kind"].clone())).collect();
+    assert_eq!(ids, [(0.into(), "admin".into()), (1.into(), "admin".into())]);
+    assert_eq!((first.next.as_deref(), first.total), (Some("2"), Some(5)));
+    let last = r.client.ui_source("people", &SourceRequest { cursor: Some("4".into()), ..ask.clone() }).await.unwrap();
+    assert_eq!((last.items.len(), last.next), (1, None), "the end has no next page");
+    let none = r.client.ui_source("nobody", &ask).await.unwrap_err();
+    assert_eq!(none.code, "WM3001", "a source nothing answers");
+    let wrong = r.client.ui_source("people", &SourceRequest { limit: Some(0), ..ask }).await;
+    assert!(wrong.is_ok(), "the module's own handler decides what a limit of 0 is");
 }
 
 #[tokio::test]

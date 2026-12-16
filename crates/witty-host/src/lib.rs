@@ -5,7 +5,9 @@
 //! from a few made-up people and items, starts and limits the module's processes as
 //! WittyMediaServer does, and keeps a record of every call, event and log line.
 
+mod browse;
 mod host;
+mod picture;
 mod record;
 
 pub use record::{Entry, Kind, Record};
@@ -39,12 +41,26 @@ use witty_hostkit::{
 use witty_manifest::Manifest;
 
 /// What WittyHost can report.
-pub const CODES: &[Code] = &[Code {
-    code: "WM5010",
-    title: "WittyHost couldn't start",
-    explain: "The host that runs the module on this computer couldn't open its folder or its sockets.",
-    fix: "Read the message for what it couldn't open. witty doctor checks this computer.",
-}];
+pub const CODES: &[Code] = &[
+    Code {
+        code: "WM5010",
+        title: "WittyHost couldn't start",
+        explain: "The host that runs the module on this computer couldn't open its folder or its sockets.",
+        fix: "Read the message for what it couldn't open. witty doctor checks this computer.",
+    },
+    Code {
+        code: "WM4004",
+        title: "Only for administrators",
+        explain: "listPlaces and listFolder show the server's own folders, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.",
+        fix: "Make the call from a route marked x-witty-auth admin, so it carries an administrator's token.",
+    },
+    Code {
+        code: "WM4005",
+        title: "A network path",
+        explain: "listFolder lists folders of the computer the server runs on. A path that starts with two slashes or backslashes, or with \\\\?\\UNC\\, is on the network, and the server doesn't reach out to those.",
+        fix: "Mount the share on the server's computer and give the path it has there.",
+    },
+];
 
 /// What to run.
 #[derive(Debug, Clone)]
@@ -458,6 +474,60 @@ impl WittyHost {
         }
         drop(s);
         self.send(api::events::USER_DELETED, json!({ "user": id }));
+    }
+
+    /// Removes a library as an administrator would, and tells the module.
+    pub fn remove_library(&self, id: &str) -> Result<(), Problem> {
+        let kind = self.state().remove_library(id)?;
+        self.send(api::events::LIBRARY_REMOVED, json!({ "library": id, "kind": kind }));
+        Ok(())
+    }
+
+    /// The address of a picture of an item, for a view to show to a person: good for ten minutes,
+    /// and only for this item. `kind` is primary, backdrop or thumb.
+    pub fn image_url(&self, base: &str, person: &Person, item: &str, kind: &str, width: Option<i64>) -> Result<String, Problem> {
+        self.image_url_lasting(base, person, item, kind, width, picture::LASTS)
+    }
+
+    /// Like [`image_url`](Self::image_url), for a time of its own, which tests shorten.
+    pub fn image_url_lasting(
+        &self,
+        base: &str,
+        person: &Person,
+        item: &str,
+        kind: &str,
+        width: Option<i64>,
+        lasts: Duration,
+    ) -> Result<String, Problem> {
+        if !["primary", "backdrop", "thumb"].contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
+            return Err(Problem::mismatch("kind is primary, backdrop or thumb, and width is 1 to 4096"));
+        }
+        if self.state().item(item).is_none() {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")));
+        }
+        let what = format!("image:{item}:{kind}:{}", width.unwrap_or(0));
+        let claims =
+            Claims { module: self.0.o.manifest.id.clone(), process: String::new(), person: Some(person.clone()), capabilities: vec![what] };
+        let ticket = self.0.signer.mint(claims, lasts).0;
+        Ok(format!("{}/api/items/{}/image?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(item)))
+    }
+
+    /// The picture an address made by [`image_url`](Self::image_url) serves: its type and bytes.
+    /// An address that ran out, or was made for another item, gets nothing.
+    pub fn picture(&self, item: &str, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
+        let c = self.0.signer.verify(ticket)?;
+        let wrong = || Problem::new(403, "WM2003", "Not for this item", "the address was made for another picture");
+        let what = c.capabilities.first().and_then(|w| w.strip_prefix("image:")).ok_or_else(wrong)?;
+        let mut parts = what.rsplitn(3, ':');
+        let (width, kind, id) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        if id != item || c.module != self.0.o.manifest.id {
+            return Err(wrong());
+        }
+        let width = width.parse::<i64>().ok().filter(|w| *w > 0);
+        let s = self.state();
+        let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        let who = c.person.map(|p| p.name).unwrap_or_default();
+        Ok(("image/svg+xml", picture::svg(&i.title, &i.id, kind, width, &who).into_bytes()))
     }
 
     /// How many things the module keeps in the host's store.

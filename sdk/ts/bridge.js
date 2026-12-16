@@ -67,6 +67,17 @@ export async function connect({ timeout = 10000 } = {}) {
     play: (item, position) => ask('play', { item, ...(position !== undefined && { position }) }),
     /** Shows a short message in the app. */
     notify: (text, tone = 'info') => ask('notify', { text: String(text).slice(0, 200), tone }),
+    /**
+     * The address of an item's picture, to use as an image's `src`: `{ url }`. It works for at
+     * most 10 minutes, for this person only, and only if they may see the item; ask again when
+     * it has run out. `kind` is "primary" (the default), "backdrop" or "thumb", and `width` at
+     * most 4096.
+     * @param {string} item
+     * @param {{ kind?: 'primary' | 'backdrop' | 'thumb', width?: number }} [opts]
+     * @returns {Promise<{ url: string }>}
+     */
+    image: (item, { kind, width } = {}) =>
+      ask('image', { item, ...(kind && { kind }), ...(width !== undefined && { width: Math.min(4096, Math.max(1, Math.round(width))) }) }),
     /** Asks for a height, for a view inside another page. */
     resize: (height) => ask('resize', { height: Math.round(height) }),
     /** Closes the view. */

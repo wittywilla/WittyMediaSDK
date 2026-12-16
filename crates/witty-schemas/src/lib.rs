@@ -387,6 +387,8 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"result":null}),
             json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
             json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
         ] {
             assert_eq!(check_bridge(&m), [], "{m}");
         }
@@ -396,6 +398,12 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"method":"call","params":{"operation":"../x"}}),
             json!({"jsonrpc":"2.0","id":2,"method":"navigate","params":{"url":"https://example.com"}}),
             json!({"jsonrpc":"2.0","id":2,"result":1,"error":{"code":1,"message":"both"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image"}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"poster"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":4097}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":0}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","url":"https://example.com/x.png"}}),
         ] {
             assert_ne!(check_bridge(&m), [], "{m}");
         }
@@ -408,6 +416,17 @@ mod tests {
         let allowed: Vec<String> = serde_json::from_value(parse(CAPABILITIES)["$defs"]["name"]["enum"].clone()).unwrap();
         assert_eq!(names, allowed, "the enum and the catalogue list the same capabilities");
         assert!(caps.iter().all(|c| !c.summary.is_empty() && !c.since.is_empty()));
+        let browse = names.contains(&"files.browse");
+        let folder_calls = ["listPlaces", "listFolder"].map(|id| {
+            let ops = parse(HOST_API)["paths"]
+                .as_object()
+                .unwrap()
+                .values()
+                .flat_map(|o| o.as_object().unwrap().values().cloned().collect::<Vec<_>>())
+                .collect::<Vec<_>>();
+            ops.iter().find(|o| o["operationId"] == id).map(|o| o["x-witty-capability"].clone())
+        });
+        assert!(browse && folder_calls.iter().all(|c| *c == Some("files.browse".into())), "browsing folders needs files.browse");
         for (path, ops) in parse(HOST_API)["paths"].as_object().unwrap() {
             for (method, op) in ops.as_object().unwrap() {
                 assert!(op["operationId"].is_string() && op["x-witty-since"].is_string(), "{method} {path}");

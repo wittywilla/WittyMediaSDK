@@ -35,6 +35,7 @@ codes! {
     WM1012 "Facets that nothing fills" "The scan hook declares facets but doesn't set describe, so nothing would fill them in and they would always be empty." "Set describe to true and put each facet's id in the fields of the answer, or take facets out."
     WM1013 "Unknown settings scope" "A property of the settings schema has an x-witty-scope the host doesn't know. A host would treat the setting as the server's, and people would never see it." "Use \"person\" for a setting each person sets for themselves, \"server\" for one an admin sets, or leave x-witty-scope out."
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
+    WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -43,6 +44,26 @@ codes! {
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
     WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
     WM7002 "Nothing to show on some TVs" "The view is a web page, and Apple TV can't show one. People there would find an entry that opens nothing." "Name an SDUI page in fallback. If the view is of no use on a TV, set fallback to false, and the apps there leave it out."
+}
+
+/// Whether a text is an https origin and nothing more, as it is put into a view's content rules.
+fn https_origin(s: &str) -> Result<(), &'static str> {
+    static ORIGIN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?::([0-9]{1,5}))?$")
+            .expect("it is one")
+    });
+    let Some(rest) = s.strip_prefix("https://") else { return Err("isn't https: pictures from a host without https aren't allowed") };
+    if rest.contains(['/', '?', '#', '@', '\\']) {
+        return Err("has more than an origin: no path, query, fragment or user name");
+    }
+    if rest.contains('*') {
+        return Err("has a wildcard: list each host");
+    }
+    let Some(m) = ORIGIN.captures(s) else { return Err("isn't a host name in lower case, with perhaps a port") };
+    if m.get(2).is_some_and(|p| !(1..=65535).contains(&p.as_str().parse::<u32>().unwrap_or(0))) {
+        return Err("has a port that isn't one");
+    }
+    Ok(())
 }
 
 /// Checks one SDUI document: the module's folder, and the document's path in it.
@@ -269,6 +290,11 @@ impl Checker<'_> {
             if v.fallback.is_null() {
                 let d = Diagnostic::new(&WM7002, format!("the view {name:?} doesn't say what TVs without web pages show"));
                 self.found.push(d.at(FILE, pointer!["views", name]).warning());
+            }
+            for (i, h) in v.images.iter().enumerate() {
+                if let Err(why) = https_origin(h) {
+                    self.bad(&WM1015, &pointer!["views", name, "images", i], format!("{h:?} {why}"));
+                }
             }
             let at = pointer!["views", name, "root"];
             let page = format!("{}/index.html", v.root.trim_end_matches('/'));
@@ -586,6 +612,37 @@ mod tests {
         let required = json!({"type":"object","required":["a"],"properties":{"a":{"x-witty-scope":"person"}}});
         std::fs::write(d.path().join("settings.json"), required.to_string()).unwrap();
         assert_eq!(codes(d.path()), ["WM1014 /properties/a"]);
+    }
+
+    #[test]
+    fn a_view_lists_only_https_origins_to_load_pictures_from() {
+        let views = |images: Value| json!({"views":{"a":{"root":"web","fallback":"home","images":images}}});
+        for (images, want) in [
+            (json!([]), vec![]),
+            (json!(["https://tiles.example.org", "https://a.b.example.com:8443", "https://localhost", "https://203.0.113.7:443"]), vec![]),
+            (json!(["http://tiles.example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["tiles.example.org", "//tiles.example.org"]), vec!["WM1015 /views/a/images/0", "WM1015 /views/a/images/1"]),
+            (json!(["https://tiles.example.org/"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://tiles.example.org/a.png"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://user@tiles.example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://*.example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://Tiles.Example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (
+                json!(["https://tiles.example.org:0", "https://tiles.example.org:65536", "https://tiles.example.org:"]),
+                vec!["WM1015 /views/a/images/0", "WM1015 /views/a/images/1", "WM1015 /views/a/images/2"],
+            ),
+            (
+                json!(["https://a.example.org", "https://b.example.org?x=1", "https://c.example.org#x"]),
+                vec!["WM1015 /views/a/images/1", "WM1015 /views/a/images/2"],
+            ),
+            (json!(["https://[::1]"]), vec!["WM1015 /views/a/images/0"]),
+            // More than 8 are the schema's to refuse, and so is a repeat.
+            (json!((0..9).map(|i| format!("https://h{i}.example.org")).collect::<Vec<_>>()), vec!["WM1003 /views/a/images"]),
+            (json!(["https://a.example.org", "https://a.example.org"]), vec!["WM1003 /views/a/images"]),
+        ] {
+            let d = module(views(images.clone()));
+            assert_eq!(codes(d.path()), want, "{images}");
+        }
     }
 
     #[test]

@@ -337,6 +337,7 @@ function bridge(f, name) {
     notify: (p) => toast(String(p.text)),
     navigate: (p) => toast(`It opens ${JSON.stringify(p)}`),
     play: (p) => toast(`It plays ${p.item}`),
+    image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
     resize: (p) => (f.height = Math.min(20000, Math.max(0, Number(p.height) || 0))),
     close: () => toast('It closes itself'),
   }

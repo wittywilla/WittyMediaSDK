@@ -134,6 +134,34 @@ try {
   assert.equal(await run('origin', view), 'null', 'a view has no origin')
   assert.equal(await run("fetch('/api/state').then(() => 'let in', () => 'refused')", view), 'refused', 'a view reaches nothing itself')
   assert.equal(await run("(() => { try { return parent.document.title } catch { return 'refused' } })()", view), 'refused')
+  // A picture of the server loads in the view, from the address the bridge gives, and another address doesn't.
+  const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: 'item-1', kind: 'thumb', width: 120 }) }).then((r) => r.json()).then((j) => j.url)")
+  const loads = (src) =>
+    run(`new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = ${JSON.stringify(src)} })`, view)
+  assert.equal(await loads(picture), 120, 'a view shows its item picture')
+  assert.equal(await loads(picture.replace('item-1', 'item-2')), 0, 'and not one for another item')
+  assert.equal(await loads('http://localhost:9/other.png'), 0, 'nor one from another host')
+  bad.length = 0 // the refused pictures were on purpose
+
+  // Your settings: a person's own value stays theirs.
+  await open('try')
+  const section = (f) => run(`(() => { const h = [...document.querySelectorAll('h2')].find((h) => h.textContent === 'Your settings'); if (!h) return null; const label = h.nextElementSibling; const select = label.querySelector('select'); const form = label.nextElementSibling; ${f} })()`)
+  assert(await section('return true'), 'the module has a setting each person sets, so Your settings shows')
+  const asPerson = async (name) => {
+    await section(`select.value = [...select.options].find((o) => o.textContent.startsWith(${JSON.stringify(name)})).value; select.dispatchEvent(new Event('change', { bubbles: true }))`)
+  }
+  const mine = async () => JSON.parse(await section('return form.querySelector("textarea").value'))
+  await asPerson('Sam')
+  assert.equal((await mine()).shout, false)
+  await section(`const t = form.querySelector('textarea'); t.value = '{"shout": true}'; form.querySelector('button.main').click()`)
+  await until('it is saved', async () => /Saved/.test(await run("document.getElementById('toast').textContent")))
+  await asPerson('Robin')
+  assert.equal((await mine()).shout, false, 'what Sam set is not Robin’s')
+  await asPerson('Sam')
+  assert.equal((await mine()).shout, true, 'and is still Sam’s')
+  await asPerson('Alex')
+  assert.equal((await mine()).shout, false)
+
   await open('activity')
   bad.length = 0 // the view was just refused, on purpose
 
