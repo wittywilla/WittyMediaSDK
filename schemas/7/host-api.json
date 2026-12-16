@@ -1012,6 +1012,172 @@
           }
         }
       }
+    },
+    "/v1/stats": {
+      "get": {
+        "operationId": "getStatsCatalog",
+        "summary": "What the server can show this person: sections, series, ranges.",
+        "description": "The server measures and keeps the numbers; this is what it says to the person the call acts for. A call that acts for nobody (a job or an event) is refused with 403 and WM4007, and so is a person the server's owner doesn't allow to see statistics (setting statsViewers: administrators, adults or everyone; administrators always may). Always answered for a person: one who may not see anything gets access.visible false and nothing else.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "stats"
+        ],
+        "x-witty-capability": "stats.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsCatalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/stats/now": {
+      "get": {
+        "operationId": "getStatsNow",
+        "summary": "One reading of the state of things, as this person may see it.",
+        "description": "The server measures and keeps the numbers; this is what it says to the person the call acts for. A call that acts for nobody (a job or an event) is refused with 403 and WM4007, and so is a person the server's owner doesn't allow to see statistics (setting statsViewers: administrators, adults or everyone; administrators always may). Without the whole machine only the sections server, streams, games and libraries can be had, and only this person's own streams and games are listed. A reading of the machine takes a moment. For live numbers, ask again every two seconds while someone is looking, and not while nobody is.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "stats"
+        ],
+        "x-witty-capability": "stats.read",
+        "parameters": [
+          {
+            "name": "sections",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A comma separated list of section ids to include: server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries, logs. Left out or empty: every section this person may have.",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsNow"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/stats/history": {
+      "get": {
+        "operationId": "getStatsHistory",
+        "summary": "Charts' worth of past readings. Only for a person with the whole machine.",
+        "description": "The server measures and keeps the numbers; this is what it says to the person the call acts for. A call that acts for nobody (a job or an event) is refused with 403 and WM4007, and so is a person the server's owner doesn't allow to see statistics (setting statsViewers: administrators, adults or everyone; administrators always may). Only for a person with the whole machine (an administrator): any other gets 403 and WM4004. The range is one of 15m, 1h, 6h, 24h, 7d, 30d, 90d and the series names are those getStatsCatalog lists; anything else is 400.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "stats"
+        ],
+        "x-witty-capability": "stats.read",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "15m, 1h, 6h, 24h, 7d, 30d or 90d.",
+            "required": true
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A comma separated list of series names. Left out or empty: every series.",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/stats/drives": {
+      "get": {
+        "operationId": "getStatsDrives",
+        "summary": "What each disk says about its own health. Only for a person with the whole machine.",
+        "description": "The server measures and keeps the numbers; this is what it says to the person the call acts for. A call that acts for nobody (a job or an event) is refused with 403 and WM4007, and so is a person the server's owner doesn't allow to see statistics (setting statsViewers: administrators, adults or everyone; administrators always may). Only for a person with the whole machine (an administrator): any other gets 403 and WM4004. Asking can start a program and wake a disk, so a server keeps the answer for a while: ask no more than every ten minutes.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "stats"
+        ],
+        "x-witty-capability": "stats.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsDrives"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/stats/report": {
+      "get": {
+        "operationId": "getStatsReport",
+        "summary": "The libraries, what is in them and what has gone on.",
+        "description": "The server measures and keeps the numbers; this is what it says to the person the call acts for. A call that acts for nobody (a job or an event) is refused with 403 and WM4007, and so is a person the server's owner doesn't allow to see statistics (setting statsViewers: administrators, adults or everyone; administrators always may). A person without the whole machine gets only the libraries they may open and what they have watched. It takes a look through the server's records, so ask no more than once a minute.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "stats"
+        ],
+        "x-witty-capability": "stats.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -2294,6 +2460,1212 @@
           "library",
           "kind"
         ]
+      },
+      "StatsAccess": {
+        "type": "object",
+        "properties": {
+          "visible": {
+            "type": "boolean",
+            "description": "They may see statistics at all."
+          },
+          "full": {
+            "type": "boolean",
+            "description": "They get the whole machine, not only their own streams and the libraries they can open."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "visible",
+          "full"
+        ],
+        "description": "What this person may see of the statistics."
+      },
+      "StatsSection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries or logs."
+          },
+          "title": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string",
+            "description": "Why there is nothing, when available is false."
+          },
+          "full": {
+            "type": "boolean",
+            "description": "Only for a person who gets the whole machine."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "available"
+        ],
+        "description": "A part of the statistics: whether this server can show anything for it, and if not, why, so a page says so rather than draw a zero."
+      },
+      "StatsCatalog": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/StatsAccess"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsSection"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names for getStatsHistory: cpu, memory, swap, netRx, netTx, diskRead, diskWrite, processCpu, rss, heap, goroutines, streams, transcodes, games. Empty for a person without the whole machine."
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names for getStatsHistory, shortest first: 15m, 1h, 6h, 24h, 7d, 30d, 90d. Empty for a person who may not see statistics."
+          },
+          "everySec": {
+            "type": "integer",
+            "description": "How often the live numbers change, in seconds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "access",
+          "sections",
+          "series",
+          "ranges",
+          "everySec"
+        ],
+        "description": "What the server can show this person: the sections, the series of history, the ranges, and how often live numbers change."
+      },
+      "StatsTemperature": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "celsius": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "celsius"
+        ],
+        "description": "One temperature sensor."
+      },
+      "StatsCpu": {
+        "type": "object",
+        "properties": {
+          "percent": {
+            "type": "number",
+            "description": "Use of the whole processor, 0 to 100."
+          },
+          "cores": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Use of each core, 0 to 100."
+          },
+          "temps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTemperature"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "percent",
+          "cores"
+        ],
+        "description": "The processor now."
+      },
+      "StatsMemory": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "swapTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "swapUsed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "used",
+          "available",
+          "swapTotal",
+          "swapUsed"
+        ],
+        "description": "Memory and swap now, in bytes."
+      },
+      "StatsGpu": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "encoderPercent": {
+            "type": "number"
+          },
+          "decoderPercent": {
+            "type": "number"
+          },
+          "memoryUsed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memoryTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "celsius": {
+            "type": "number"
+          },
+          "encoderSessions": {
+            "type": "integer"
+          },
+          "encoderFps": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "description": "One graphics card now."
+      },
+      "StatsDisk": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "readRate": {
+            "type": "number"
+          },
+          "writeRate": {
+            "type": "number"
+          },
+          "busyPercent": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "readRate",
+          "writeRate"
+        ],
+        "description": "One disk's speed now, in bytes a second."
+      },
+      "StatsVolume": {
+        "type": "object",
+        "properties": {
+          "mount": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it is: fixed, removable, network or other."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "free": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "mount",
+          "kind",
+          "total",
+          "free"
+        ],
+        "description": "One mounted volume's space, in bytes."
+      },
+      "StatsNetwork": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "up": {
+            "type": "boolean"
+          },
+          "speedMbps": {
+            "type": "number"
+          },
+          "rxRate": {
+            "type": "number"
+          },
+          "txRate": {
+            "type": "number"
+          },
+          "rxBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "txBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rxErrs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "txErrs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "up",
+          "rxRate",
+          "txRate",
+          "rxBytes",
+          "txBytes",
+          "rxErrs",
+          "txErrs"
+        ],
+        "description": "One network connection now: rates are bytes a second, totals bytes since it came up."
+      },
+      "StatsProcess": {
+        "type": "object",
+        "properties": {
+          "cpuPercent": {
+            "type": "number"
+          },
+          "rss": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of memory held."
+          },
+          "heapAlloc": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "heapSys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "goroutines": {
+            "type": "integer",
+            "description": "Tasks running inside the program."
+          },
+          "threads": {
+            "type": "integer"
+          },
+          "handles": {
+            "type": "integer"
+          },
+          "gcPauseMs": {
+            "type": "number"
+          },
+          "numGC": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uptimeSec": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "cpuPercent",
+          "rss",
+          "heapAlloc",
+          "heapSys",
+          "goroutines",
+          "gcPauseMs",
+          "numGC",
+          "uptimeSec"
+        ],
+        "description": "The server's own program now."
+      },
+      "StatsServer": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name, for a person with the whole machine."
+          },
+          "version": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "uptimeSec": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updateAvailable": {
+            "type": "string",
+            "description": "A newer version, for a person with the whole machine."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "os",
+          "arch",
+          "uptimeSec"
+        ],
+        "description": "The server itself."
+      },
+      "StatsModule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "latest": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "version",
+          "installed"
+        ],
+        "description": "A module and how it stands."
+      },
+      "StatsStream": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "description": "direct, remux or transcode."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it isn't direct."
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "fileKbps": {
+            "type": "number"
+          },
+          "sendingKbps": {
+            "type": "number"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "userId",
+          "user",
+          "decision",
+          "reasons",
+          "sendingKbps",
+          "bytes",
+          "startedAt"
+        ],
+        "description": "One stream being played."
+      },
+      "StatsGame": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "core": {
+            "type": "string"
+          },
+          "encoder": {
+            "type": "string"
+          },
+          "gameFps": {
+            "type": "number"
+          },
+          "sentFps": {
+            "type": "number"
+          },
+          "encodeMs": {
+            "type": "number"
+          },
+          "kbps": {
+            "type": "number"
+          },
+          "droppedFrames": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "startedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "userId",
+          "user",
+          "title",
+          "gameFps",
+          "sentFps",
+          "encodeMs",
+          "kbps",
+          "droppedFrames",
+          "startedAt"
+        ],
+        "description": "One game session."
+      },
+      "StatsTranscodes": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "integer"
+          },
+          "max": {
+            "type": "integer",
+            "description": "How many the server allows at once."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "active",
+          "max"
+        ],
+        "description": "How busy the converting is."
+      },
+      "StatsTasks": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "integer"
+          },
+          "queued": {
+            "type": "integer"
+          },
+          "paused": {
+            "type": "integer"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "active",
+          "queued",
+          "paused",
+          "percent"
+        ],
+        "description": "The server's background work."
+      },
+      "StatsNow": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "server": {
+            "$ref": "#/components/schemas/StatsServer"
+          },
+          "cpu": {
+            "$ref": "#/components/schemas/StatsCpu"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/StatsMemory"
+          },
+          "gpu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsGpu"
+            }
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsDisk"
+            }
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsVolume"
+            }
+          },
+          "net": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsNetwork"
+            }
+          },
+          "process": {
+            "$ref": "#/components/schemas/StatsProcess"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsModule"
+            }
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsStream"
+            }
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsGame"
+            }
+          },
+          "transcodes": {
+            "$ref": "#/components/schemas/StatsTranscodes"
+          },
+          "tasks": {
+            "$ref": "#/components/schemas/StatsTasks"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "time"
+        ],
+        "description": "The state of things at one moment. A section that wasn't asked for, or that this person or this system doesn't have, is left out."
+      },
+      "StatsHistory": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "stepSec": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds between times."
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Unix seconds."
+          },
+          "series": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "description": "Each series asked for, with a value for each time."
+          },
+          "peak": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "description": "The highest reading in each step, for the series that have one."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "stepSec",
+          "times",
+          "series"
+        ],
+        "description": "Past readings for charts: one value for each time, in each series asked for."
+      },
+      "StatsDriveHealth": {
+        "type": "object",
+        "properties": {
+          "mount": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "The system could be asked."
+          },
+          "bad": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "mount",
+          "checked",
+          "lines"
+        ],
+        "description": "What a disk says about its own health."
+      },
+      "StatsDrives": {
+        "type": "object",
+        "properties": {
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsDriveHealth"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "drives"
+        ],
+        "description": "The health of each disk."
+      },
+      "StatsReportLibrary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastScanAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "type",
+          "items",
+          "bytes",
+          "missing"
+        ],
+        "description": "One library's size."
+      },
+      "StatsReportCount": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "items",
+          "bytes"
+        ],
+        "description": "How many of something, and how big they are."
+      },
+      "StatsReportDupe": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wasted": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "copies",
+          "bytes",
+          "wasted"
+        ],
+        "description": "One title held more than once."
+      },
+      "StatsReportDuplicates": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wastedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is left to free if only the largest of each stays."
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportDupe"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "groups",
+          "wastedBytes",
+          "top"
+        ],
+        "description": "Titles held more than once. An estimate."
+      },
+      "StatsReportSavings": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedSaved": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "bytes",
+          "estimatedSaved"
+        ],
+        "description": "What converting older video might save. An estimate."
+      },
+      "StatsReportScan": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tookSec": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finishedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "state",
+          "files",
+          "tookSec",
+          "finishedAt"
+        ],
+        "description": "How a library scan went."
+      },
+      "StatsReportDatabase": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "walBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "bytes",
+          "walBytes"
+        ],
+        "description": "The size of the server's database."
+      },
+      "StatsReportCache": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "The count stopped early."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "bytes",
+          "files"
+        ],
+        "description": "One of the server's folders of things it can make again."
+      },
+      "StatsReportLogHour": {
+        "type": "object",
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds, at the start of the hour."
+          },
+          "warnings": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "errors": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "hour",
+          "warnings",
+          "errors"
+        ],
+        "description": "Warnings and errors in one hour."
+      },
+      "StatsReportWatched": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "itemId",
+          "title",
+          "seconds",
+          "people"
+        ],
+        "description": "A title that has been played."
+      },
+      "StatsReportBandwidth": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "user",
+          "bytes"
+        ],
+        "description": "What one person has been sent."
+      },
+      "StatsReportPeak": {
+        "type": "object",
+        "properties": {
+          "streams": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "streams"
+        ],
+        "description": "The most streams at once."
+      },
+      "StatsReport": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportLibrary"
+            }
+          },
+          "byType": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportCount"
+            }
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportCount"
+            }
+          },
+          "resolutions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportCount"
+            }
+          },
+          "duplicates": {
+            "$ref": "#/components/schemas/StatsReportDuplicates"
+          },
+          "savings": {
+            "$ref": "#/components/schemas/StatsReportSavings"
+          },
+          "scans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportScan"
+            }
+          },
+          "database": {
+            "$ref": "#/components/schemas/StatsReportDatabase"
+          },
+          "caches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportCache"
+            }
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportLogHour"
+            }
+          },
+          "mostWatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportWatched"
+            }
+          },
+          "bandwidth": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsReportBandwidth"
+            }
+          },
+          "peak": {
+            "$ref": "#/components/schemas/StatsReportPeak"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "generatedAt",
+          "libraries",
+          "byType",
+          "codecs",
+          "resolutions",
+          "mostWatched"
+        ],
+        "description": "The libraries, what is in them and what has gone on, from a look through the server's records. Slow to make, so a server may keep it for a minute. A person without the whole machine gets only the libraries they can open and what they have watched."
       }
     },
     "responses": {

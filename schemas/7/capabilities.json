@@ -24,7 +24,8 @@
         "programs",
         "devices",
         "files.read",
-        "files.browse"
+        "files.browse",
+        "stats.read"
       ]
     }
   },
@@ -141,6 +142,12 @@
       "name": "files.browse",
       "risk": "high",
       "summary": "List the server's drives and folders, for an administrator to pick one. Never reads what is in a file.",
+      "since": "7.0"
+    },
+    {
+      "name": "stats.read",
+      "risk": "medium",
+      "summary": "Read the server's statistics (its load, streams, libraries and history) as the person looking: only what the owner lets that person see.",
       "since": "7.0"
     }
   ]

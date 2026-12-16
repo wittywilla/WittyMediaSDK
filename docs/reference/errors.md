@@ -210,7 +210,7 @@ What to do: Use an event from the Host API's webhooks (witty schema host-api), o
 
 ## WM4004
 
-**Only for administrators.** listPlaces and listFolder show the server's own folders, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.
+**Only for administrators.** listPlaces and listFolder show the server's own folders, and getStatsHistory and getStatsDrives show the whole machine, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.
 
 What to do: Make the call from a route marked x-witty-auth admin, so it carries an administrator's token.
 
@@ -225,6 +225,12 @@ What to do: Mount the share on the server's computer and give the path it has th
 **Not a folder.** listFolder lists a folder, and the path names something else, such as a file.
 
 What to do: List the folder that holds it: the path without its last name.
+
+## WM4007
+
+**Statistics aren't for this call.** The statistics calls (stats.read) answer for a person, and only one the server's owner lets see statistics (the setting statsViewers: administrators, adults or everyone; administrators always may). A call that acts for nobody, such as a job or an event, or for a person who may not, is refused with 403.
+
+What to do: Call it from a route a person called, and ask the owner to let that person see statistics.
 
 ## WM5001
 

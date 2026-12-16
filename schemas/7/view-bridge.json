@@ -17,7 +17,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "image", "close"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "image", "close", "save"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -28,7 +28,8 @@
         { "if": { "properties": { "method": { "const": "notify" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/notifyParams" } } } },
         { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } },
         { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } },
-        { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } }
+        { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } },
+        { "if": { "properties": { "method": { "const": "save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/saveParams" } } } }
       ]
     },
     "success": {
@@ -94,6 +95,17 @@
       "description": "Closes the view. A view that gives something (views.<name>.gives in the manifest) says what it gave in result, and the host hands it to whoever opened the view. Without a result the view was closed without giving anything.",
       "type": "object",
       "properties": { "result": { "description": "Any JSON, at most 64 KB when written out. For gives \"folders\" it is {\"folders\": [\"/a whole path\", ...]}.", "x-witty-max-bytes": 65536 } },
+      "additionalProperties": false
+    },
+    "saveParams": {
+      "description": "Saves a file the view made, for the person looking: a view's frame can't download anything itself. The host asks the person where to put it, or downloads it under this name. The host answers {saved: true}, or {saved: false} when the person said no. At most 8 MB of text.",
+      "type": "object",
+      "required": ["name", "type", "text"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]{1,120}$", "description": "The file's name, with no folder, at most 120 characters." },
+        "type": { "type": "string", "pattern": "^[a-z]+/[a-z0-9.+-]+(; charset=utf-8)?$", "maxLength": 100, "description": "Its media type, such as text/csv; charset=utf-8." },
+        "text": { "type": "string", "description": "What is in it. At most 8 MB when written out.", "x-witty-max-bytes": 8388608 }
+      },
       "additionalProperties": false
     },
     "navigateParams": {

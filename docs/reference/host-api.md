@@ -332,6 +332,65 @@ Needs the capability `files.browse`.
 
 Answers 200: `Folder`.
 
+## getStatsCatalog
+
+`GET /v1/stats`
+
+What the server can show this person: sections, series, ranges.
+
+Needs the capability `stats.read`.
+
+Answers 200: `StatsCatalog`.
+
+## getStatsNow
+
+`GET /v1/stats/now`
+
+One reading of the state of things, as this person may see it.
+
+Needs the capability `stats.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `sections` | query | no | A comma separated list of section ids to include: server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries, logs. Left out or empty: every section this person may have. |
+
+Answers 200: `StatsNow`.
+
+## getStatsHistory
+
+`GET /v1/stats/history`
+
+Charts' worth of past readings. Only for a person with the whole machine.
+
+Needs the capability `stats.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `range` | query | yes | 15m, 1h, 6h, 24h, 7d, 30d or 90d. |
+| `series` | query | no | A comma separated list of series names. Left out or empty: every series. |
+
+Answers 200: `StatsHistory`.
+
+## getStatsDrives
+
+`GET /v1/stats/drives`
+
+What each disk says about its own health. Only for a person with the whole machine.
+
+Needs the capability `stats.read`.
+
+Answers 200: `StatsDrives`.
+
+## getStatsReport
+
+`GET /v1/stats/report`
+
+The libraries, what is in them and what has gone on.
+
+Needs the capability `stats.read`.
+
+Answers 200: `StatsReport`.
+
 ## Events
 
 | Event | Data | |

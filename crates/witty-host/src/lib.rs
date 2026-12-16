@@ -9,8 +9,10 @@ mod browse;
 mod host;
 mod picture;
 mod record;
+mod stats;
 
 pub use record::{Entry, Kind, Record};
+pub use stats::Viewers;
 
 use axum::{
     body::Body,
@@ -51,7 +53,7 @@ pub const CODES: &[Code] = &[
     Code {
         code: "WM4004",
         title: "Only for administrators",
-        explain: "listPlaces and listFolder show the server's own folders, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.",
+        explain: "listPlaces and listFolder show the server's own folders, and getStatsHistory and getStatsDrives show the whole machine, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.",
         fix: "Make the call from a route marked x-witty-auth admin, so it carries an administrator's token.",
     },
     Code {
@@ -65,6 +67,12 @@ pub const CODES: &[Code] = &[
         title: "Not a folder",
         explain: "listFolder lists a folder, and the path names something else, such as a file.",
         fix: "List the folder that holds it: the path without its last name.",
+    },
+    Code {
+        code: "WM4007",
+        title: "Statistics aren't for this call",
+        explain: "The statistics calls (stats.read) answer for a person, and only one the server's owner lets see statistics (the setting statsViewers: administrators, adults or everyone; administrators always may). A call that acts for nobody, such as a job or an event, or for a person who may not, is refused with 403.",
+        fix: "Call it from a route a person called, and ask the owner to let that person see statistics.",
     },
 ];
 
@@ -480,6 +488,11 @@ impl WittyHost {
         }
         drop(s);
         self.send(api::events::USER_DELETED, json!({ "user": id }));
+    }
+
+    /// Chooses who may see statistics besides administrators, as the owner's setting does.
+    pub fn set_stats_viewers(&self, who: Viewers) {
+        self.state().stats.viewers = who;
     }
 
     /// Removes a library as an administrator would, and tells the module.

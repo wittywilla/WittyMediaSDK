@@ -184,6 +184,14 @@ try {
     }
     const huge = await run("witty.close({ folders: [], note: 'x'.repeat(70000) }).then(() => 'taken', (e) => e.message)", pick)
     assert.match(huge, /64 KB/, 'a result over 64 KB is refused by the bridge itself')
+    // A file a view made is saved by Studio, since the frame can't download; a bad one is refused.
+    assert.deepEqual(await run("witty.save('stats-cpu.csv', 'text/csv; charset=utf-8', 'a,b\\n1,2\\n')", pick), { saved: true })
+    assert.match(await run("document.getElementById('saved').textContent"), /pickcheck saved stats-cpu\.csv \(8 bytes, text\/csv; charset=utf-8\)/)
+    for (const [name, type] of [['../x.csv', 'text/csv'], ['a/b.csv', 'text/csv'], ['', 'text/csv'], ['a.csv', 'text/html<script>']]) {
+      const said = await run(`witty.save(${JSON.stringify(name)}, ${JSON.stringify(type)}, 'x').then(() => 'taken', (e) => e.message)`, pick)
+      assert.match(said, /A host refuses this file/, `${name} ${type}`)
+    }
+    assert.match(await run("witty.save('big.csv', 'text/csv', 'x'.repeat(8 * 1024 * 1024 + 1)).then(() => 'taken', (e) => e.message)", pick), /8 MB/, 'the bridge itself refuses a file over 8 MB')
     assert.match(await run("witty.close().then(() => 'closed')", pick), /closed/)
     assert.match(await text(), /closed without giving anything/)
     // A text that isn't an object is not given.

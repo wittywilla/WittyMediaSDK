@@ -509,6 +509,662 @@ pub struct LibraryRemoved {
     pub kind: String,
 }
 
+/// What this person may see of the statistics.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsAccess {
+    /// They may see statistics at all.
+    pub visible: bool,
+    /// They get the whole machine, not only their own streams and the libraries they can open.
+    pub full: bool,
+}
+
+/// A part of the statistics: whether this server can show anything for it, and if not, why, so a page says so rather than draw a zero.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsSection {
+    /// server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries or logs.
+    pub id: String,
+    /// title
+    pub title: String,
+    /// available
+    pub available: bool,
+    /// Why there is nothing, when available is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Only for a person who gets the whole machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full: Option<bool>,
+}
+
+/// What the server can show this person: the sections, the series of history, the ranges, and how often live numbers change.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsCatalog {
+    /// access
+    pub access: StatsAccess,
+    /// sections
+    pub sections: Vec<StatsSection>,
+    /// Names for getStatsHistory: cpu, memory, swap, netRx, netTx, diskRead, diskWrite, processCpu, rss, heap, goroutines, streams, transcodes, games. Empty for a person without the whole machine.
+    pub series: Vec<String>,
+    /// Names for getStatsHistory, shortest first: 15m, 1h, 6h, 24h, 7d, 30d, 90d. Empty for a person who may not see statistics.
+    pub ranges: Vec<String>,
+    /// How often the live numbers change, in seconds.
+    #[serde(rename = "everySec")]
+    pub every_sec: i64,
+}
+
+/// One temperature sensor.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsTemperature {
+    /// name
+    pub name: String,
+    /// celsius
+    pub celsius: f64,
+}
+
+/// The processor now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsCpu {
+    /// Use of the whole processor, 0 to 100.
+    pub percent: f64,
+    /// Use of each core, 0 to 100.
+    pub cores: Vec<f64>,
+    /// temps
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub temps: Vec<StatsTemperature>,
+}
+
+/// Memory and swap now, in bytes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsMemory {
+    /// total
+    pub total: i64,
+    /// used
+    pub used: i64,
+    /// available
+    pub available: i64,
+    /// swapTotal
+    #[serde(rename = "swapTotal")]
+    pub swap_total: i64,
+    /// swapUsed
+    #[serde(rename = "swapUsed")]
+    pub swap_used: i64,
+}
+
+/// One graphics card now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsGpu {
+    /// name
+    pub name: String,
+    /// percent
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<f64>,
+    /// encoderPercent
+    #[serde(rename = "encoderPercent", default, skip_serializing_if = "Option::is_none")]
+    pub encoder_percent: Option<f64>,
+    /// decoderPercent
+    #[serde(rename = "decoderPercent", default, skip_serializing_if = "Option::is_none")]
+    pub decoder_percent: Option<f64>,
+    /// memoryUsed
+    #[serde(rename = "memoryUsed", default, skip_serializing_if = "Option::is_none")]
+    pub memory_used: Option<i64>,
+    /// memoryTotal
+    #[serde(rename = "memoryTotal", default, skip_serializing_if = "Option::is_none")]
+    pub memory_total: Option<i64>,
+    /// celsius
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub celsius: Option<f64>,
+    /// encoderSessions
+    #[serde(rename = "encoderSessions", default, skip_serializing_if = "Option::is_none")]
+    pub encoder_sessions: Option<i64>,
+    /// encoderFps
+    #[serde(rename = "encoderFps", default, skip_serializing_if = "Option::is_none")]
+    pub encoder_fps: Option<f64>,
+}
+
+/// One disk's speed now, in bytes a second.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsDisk {
+    /// name
+    pub name: String,
+    /// readRate
+    #[serde(rename = "readRate")]
+    pub read_rate: f64,
+    /// writeRate
+    #[serde(rename = "writeRate")]
+    pub write_rate: f64,
+    /// busyPercent
+    #[serde(rename = "busyPercent", default, skip_serializing_if = "Option::is_none")]
+    pub busy_percent: Option<f64>,
+}
+
+/// One mounted volume's space, in bytes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsVolume {
+    /// mount
+    pub mount: String,
+    /// device
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// type
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    /// What it is: fixed, removable, network or other.
+    pub kind: String,
+    /// total
+    pub total: i64,
+    /// free
+    pub free: i64,
+}
+
+/// One network connection now: rates are bytes a second, totals bytes since it came up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsNetwork {
+    /// name
+    pub name: String,
+    /// up
+    pub up: bool,
+    /// speedMbps
+    #[serde(rename = "speedMbps", default, skip_serializing_if = "Option::is_none")]
+    pub speed_mbps: Option<f64>,
+    /// rxRate
+    #[serde(rename = "rxRate")]
+    pub rx_rate: f64,
+    /// txRate
+    #[serde(rename = "txRate")]
+    pub tx_rate: f64,
+    /// rxBytes
+    #[serde(rename = "rxBytes")]
+    pub rx_bytes: i64,
+    /// txBytes
+    #[serde(rename = "txBytes")]
+    pub tx_bytes: i64,
+    /// rxErrs
+    #[serde(rename = "rxErrs")]
+    pub rx_errs: i64,
+    /// txErrs
+    #[serde(rename = "txErrs")]
+    pub tx_errs: i64,
+}
+
+/// The server's own program now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsProcess {
+    /// cpuPercent
+    #[serde(rename = "cpuPercent")]
+    pub cpu_percent: f64,
+    /// Bytes of memory held.
+    pub rss: i64,
+    /// heapAlloc
+    #[serde(rename = "heapAlloc")]
+    pub heap_alloc: i64,
+    /// heapSys
+    #[serde(rename = "heapSys")]
+    pub heap_sys: i64,
+    /// Tasks running inside the program.
+    pub goroutines: i64,
+    /// threads
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<i64>,
+    /// handles
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handles: Option<i64>,
+    /// gcPauseMs
+    #[serde(rename = "gcPauseMs")]
+    pub gc_pause_ms: f64,
+    /// numGC
+    #[serde(rename = "numGC")]
+    pub num_gc: i64,
+    /// uptimeSec
+    #[serde(rename = "uptimeSec")]
+    pub uptime_sec: i64,
+}
+
+/// The server itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsServer {
+    /// Its name, for a person with the whole machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// version
+    pub version: String,
+    /// os
+    pub os: String,
+    /// arch
+    pub arch: String,
+    /// uptimeSec
+    #[serde(rename = "uptimeSec")]
+    pub uptime_sec: i64,
+    /// A newer version, for a person with the whole machine.
+    #[serde(rename = "updateAvailable", default, skip_serializing_if = "Option::is_none")]
+    pub update_available: Option<String>,
+}
+
+/// A module and how it stands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsModule {
+    /// id
+    pub id: String,
+    /// name
+    pub name: String,
+    /// version
+    pub version: String,
+    /// latest
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<String>,
+    /// phase
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    /// error
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// installed
+    pub installed: bool,
+}
+
+/// One stream being played.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsStream {
+    /// id
+    pub id: String,
+    /// userId
+    #[serde(rename = "userId")]
+    pub user_id: i64,
+    /// user
+    pub user: String,
+    /// device
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// where
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#where: Option<String>,
+    /// itemId
+    #[serde(rename = "itemId", default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<i64>,
+    /// title
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// direct, remux or transcode.
+    pub decision: String,
+    /// Why it isn't direct.
+    pub reasons: Vec<String>,
+    /// width
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+    /// height
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i64>,
+    /// fileKbps
+    #[serde(rename = "fileKbps", default, skip_serializing_if = "Option::is_none")]
+    pub file_kbps: Option<f64>,
+    /// sendingKbps
+    #[serde(rename = "sendingKbps")]
+    pub sending_kbps: f64,
+    /// bytes
+    pub bytes: i64,
+    /// Unix seconds.
+    #[serde(rename = "startedAt")]
+    pub started_at: i64,
+}
+
+/// One game session.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsGame {
+    /// id
+    pub id: String,
+    /// userId
+    #[serde(rename = "userId")]
+    pub user_id: i64,
+    /// user
+    pub user: String,
+    /// title
+    pub title: String,
+    /// core
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core: Option<String>,
+    /// encoder
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoder: Option<String>,
+    /// gameFps
+    #[serde(rename = "gameFps")]
+    pub game_fps: f64,
+    /// sentFps
+    #[serde(rename = "sentFps")]
+    pub sent_fps: f64,
+    /// encodeMs
+    #[serde(rename = "encodeMs")]
+    pub encode_ms: f64,
+    /// kbps
+    pub kbps: f64,
+    /// droppedFrames
+    #[serde(rename = "droppedFrames")]
+    pub dropped_frames: i64,
+    /// width
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+    /// height
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i64>,
+    /// paused
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    /// Unix seconds.
+    #[serde(rename = "startedAt")]
+    pub started_at: i64,
+}
+
+/// How busy the converting is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsTranscodes {
+    /// active
+    pub active: i64,
+    /// How many the server allows at once.
+    pub max: i64,
+}
+
+/// The server's background work.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsTasks {
+    /// active
+    pub active: i64,
+    /// queued
+    pub queued: i64,
+    /// paused
+    pub paused: i64,
+    /// percent
+    pub percent: f64,
+}
+
+/// The state of things at one moment. A section that wasn't asked for, or that this person or this system doesn't have, is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsNow {
+    /// Unix seconds.
+    pub time: i64,
+    /// server
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<StatsServer>,
+    /// cpu
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<StatsCpu>,
+    /// memory
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<StatsMemory>,
+    /// gpu
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gpu: Vec<StatsGpu>,
+    /// disks
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disks: Vec<StatsDisk>,
+    /// volumes
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub volumes: Vec<StatsVolume>,
+    /// net
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub net: Vec<StatsNetwork>,
+    /// process
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<StatsProcess>,
+    /// modules
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modules: Vec<StatsModule>,
+    /// streams
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streams: Vec<StatsStream>,
+    /// games
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub games: Vec<StatsGame>,
+    /// transcodes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcodes: Option<StatsTranscodes>,
+    /// tasks
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<StatsTasks>,
+}
+
+/// Past readings for charts: one value for each time, in each series asked for.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsHistory {
+    /// Unix seconds.
+    pub from: i64,
+    /// Unix seconds.
+    pub to: i64,
+    /// Seconds between times.
+    #[serde(rename = "stepSec")]
+    pub step_sec: i64,
+    /// Unix seconds.
+    pub times: Vec<i64>,
+    /// Each series asked for, with a value for each time.
+    pub series: BTreeMap<String, Vec<f64>>,
+    /// The highest reading in each step, for the series that have one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub peak: BTreeMap<String, Vec<f64>>,
+}
+
+/// What a disk says about its own health.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsDriveHealth {
+    /// mount
+    pub mount: String,
+    /// The system could be asked.
+    pub checked: bool,
+    /// bad
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bad: Option<bool>,
+    /// lines
+    pub lines: Vec<String>,
+    /// note
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// The health of each disk.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsDrives {
+    /// drives
+    pub drives: Vec<StatsDriveHealth>,
+}
+
+/// One library's size.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportLibrary {
+    /// id
+    pub id: i64,
+    /// name
+    pub name: String,
+    /// type
+    pub r#type: String,
+    /// items
+    pub items: i64,
+    /// bytes
+    pub bytes: i64,
+    /// missing
+    pub missing: i64,
+    /// Unix seconds.
+    #[serde(rename = "lastScanAt", default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<i64>,
+}
+
+/// How many of something, and how big they are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportCount {
+    /// name
+    pub name: String,
+    /// items
+    pub items: i64,
+    /// bytes
+    pub bytes: i64,
+}
+
+/// One title held more than once.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportDupe {
+    /// title
+    pub title: String,
+    /// year
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i64>,
+    /// copies
+    pub copies: i64,
+    /// bytes
+    pub bytes: i64,
+    /// wasted
+    pub wasted: i64,
+}
+
+/// Titles held more than once. An estimate.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportDuplicates {
+    /// groups
+    pub groups: i64,
+    /// What is left to free if only the largest of each stays.
+    #[serde(rename = "wastedBytes")]
+    pub wasted_bytes: i64,
+    /// top
+    pub top: Vec<StatsReportDupe>,
+}
+
+/// What converting older video might save. An estimate.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportSavings {
+    /// items
+    pub items: i64,
+    /// bytes
+    pub bytes: i64,
+    /// estimatedSaved
+    #[serde(rename = "estimatedSaved")]
+    pub estimated_saved: i64,
+}
+
+/// How a library scan went.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportScan {
+    /// library
+    pub library: String,
+    /// state
+    pub state: String,
+    /// files
+    pub files: i64,
+    /// tookSec
+    #[serde(rename = "tookSec")]
+    pub took_sec: i64,
+    /// Unix seconds.
+    #[serde(rename = "finishedAt")]
+    pub finished_at: i64,
+}
+
+/// The size of the server's database.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportDatabase {
+    /// bytes
+    pub bytes: i64,
+    /// walBytes
+    #[serde(rename = "walBytes")]
+    pub wal_bytes: i64,
+}
+
+/// One of the server's folders of things it can make again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportCache {
+    /// name
+    pub name: String,
+    /// bytes
+    pub bytes: i64,
+    /// files
+    pub files: i64,
+    /// The count stopped early.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial: Option<bool>,
+}
+
+/// Warnings and errors in one hour.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportLogHour {
+    /// Unix seconds, at the start of the hour.
+    pub hour: i64,
+    /// warnings
+    pub warnings: i64,
+    /// errors
+    pub errors: i64,
+}
+
+/// A title that has been played.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportWatched {
+    /// itemId
+    #[serde(rename = "itemId")]
+    pub item_id: i64,
+    /// title
+    pub title: String,
+    /// seconds
+    pub seconds: i64,
+    /// people
+    pub people: i64,
+}
+
+/// What one person has been sent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportBandwidth {
+    /// userId
+    #[serde(rename = "userId")]
+    pub user_id: i64,
+    /// user
+    pub user: String,
+    /// bytes
+    pub bytes: i64,
+}
+
+/// The most streams at once.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportPeak {
+    /// streams
+    pub streams: i64,
+    /// Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+}
+
+/// The libraries, what is in them and what has gone on, from a look through the server's records. Slow to make, so a server may keep it for a minute. A person without the whole machine gets only the libraries they can open and what they have watched.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReport {
+    /// Unix seconds.
+    #[serde(rename = "generatedAt")]
+    pub generated_at: i64,
+    /// libraries
+    pub libraries: Vec<StatsReportLibrary>,
+    /// byType
+    #[serde(rename = "byType")]
+    pub by_type: Vec<StatsReportCount>,
+    /// codecs
+    pub codecs: Vec<StatsReportCount>,
+    /// resolutions
+    pub resolutions: Vec<StatsReportCount>,
+    /// duplicates
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicates: Option<StatsReportDuplicates>,
+    /// savings
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub savings: Option<StatsReportSavings>,
+    /// scans
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scans: Vec<StatsReportScan>,
+    /// database
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<StatsReportDatabase>,
+    /// caches
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caches: Vec<StatsReportCache>,
+    /// logs
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub logs: Vec<StatsReportLogHour>,
+    /// mostWatched
+    #[serde(rename = "mostWatched")]
+    pub most_watched: Vec<StatsReportWatched>,
+    /// bandwidth
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bandwidth: Vec<StatsReportBandwidth>,
+    /// peak
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak: Option<StatsReportPeak>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -573,6 +1229,22 @@ pub struct ListFolderParams {
     pub offset: Option<i64>,
 }
 
+/// What a call of `getStatsNow` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetStatsNowParams {
+    /// A comma separated list of section ids to include: server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries, logs. Left out or empty: every section this person may have.
+    pub sections: Option<String>,
+}
+
+/// What a call of `getStatsHistory` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetStatsHistoryParams {
+    /// 15m, 1h, 6h, 24h, 7d, 30d or 90d.
+    pub range: String,
+    /// A comma separated list of series names. Left out or empty: every series.
+    pub series: Option<String>,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &HELLO,
@@ -602,6 +1274,11 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIST_TOOLS,
     &LIST_PLACES,
     &LIST_FOLDER,
+    &GET_STATS_CATALOG,
+    &GET_STATS_NOW,
+    &GET_STATS_HISTORY,
+    &GET_STATS_DRIVES,
+    &GET_STATS_REPORT,
 ];
 
 /// GET /v1/hello
@@ -870,6 +1547,56 @@ pub const LIST_FOLDER: Operation = Operation {
     method: "GET",
     path: "/v1/files/folder",
     capability: "files.browse",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats
+pub const GET_STATS_CATALOG: Operation = Operation {
+    id: "getStatsCatalog",
+    method: "GET",
+    path: "/v1/stats",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/now
+pub const GET_STATS_NOW: Operation = Operation {
+    id: "getStatsNow",
+    method: "GET",
+    path: "/v1/stats/now",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/history
+pub const GET_STATS_HISTORY: Operation = Operation {
+    id: "getStatsHistory",
+    method: "GET",
+    path: "/v1/stats/history",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/drives
+pub const GET_STATS_DRIVES: Operation = Operation {
+    id: "getStatsDrives",
+    method: "GET",
+    path: "/v1/stats/drives",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/report
+pub const GET_STATS_REPORT: Operation = Operation {
+    id: "getStatsReport",
+    method: "GET",
+    path: "/v1/stats/report",
+    capability: "stats.read",
     since: "7.0",
     status: 200,
 };
@@ -1156,6 +1883,53 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// What the server can show this person: sections, series, ranges.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_catalog(&self) -> Result<StatsCatalog, Problem> {
+        let rt_call = self.0.call(&GET_STATS_CATALOG, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// One reading of the state of things, as this person may see it.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_now(&self, q: &GetStatsNowParams) -> Result<StatsNow, Problem> {
+        let mut rt_call = self.0.call(&GET_STATS_NOW, &[]);
+        if let Some(v) = &q.sections {
+            rt_call = rt_call.query("sections", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Charts' worth of past readings. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_history(&self, q: &GetStatsHistoryParams) -> Result<StatsHistory, Problem> {
+        let mut rt_call = self.0.call(&GET_STATS_HISTORY, &[]);
+        rt_call = rt_call.query("range", &q.range.to_string());
+        if let Some(v) = &q.series {
+            rt_call = rt_call.query("series", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
+    /// What each disk says about its own health. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_drives(&self) -> Result<StatsDrives, Problem> {
+        let rt_call = self.0.call(&GET_STATS_DRIVES, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The libraries, what is in them and what has gone on.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_report(&self) -> Result<StatsReport, Problem> {
+        let rt_call = self.0.call(&GET_STATS_REPORT, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
 }
 
 /// The side that answers the WittyMediaServer Host API. An operation that isn't overridden answers that nothing does.
@@ -1369,6 +2143,46 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listFolder")) }
     }
 
+    /// What the server can show this person: sections, series, ranges.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_catalog(&self, ctx: Self::Ctx) -> impl Future<Output = Result<StatsCatalog, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getStatsCatalog")) }
+    }
+
+    /// One reading of the state of things, as this person may see it.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_now(&self, ctx: Self::Ctx, q: GetStatsNowParams) -> impl Future<Output = Result<StatsNow, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("getStatsNow")) }
+    }
+
+    /// Charts' worth of past readings. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_history(&self, ctx: Self::Ctx, q: GetStatsHistoryParams) -> impl Future<Output = Result<StatsHistory, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("getStatsHistory")) }
+    }
+
+    /// What each disk says about its own health. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_drives(&self, ctx: Self::Ctx) -> impl Future<Output = Result<StatsDrives, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getStatsDrives")) }
+    }
+
+    /// The libraries, what is in them and what has gone on.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_report(&self, ctx: Self::Ctx) -> impl Future<Output = Result<StatsReport, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getStatsReport")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -1506,6 +2320,28 @@ where
                 offset: rt_call.query("offset")?,
             };
             rt::json(&LIST_FOLDER, &api.list_folder(ctx, q).await?)
+        }))
+        .route(GET_STATS_CATALOG.path, rt::on(&GET_STATS_CATALOG, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_STATS_CATALOG, &api.get_stats_catalog(ctx).await?)
+        }))
+        .route(GET_STATS_NOW.path, rt::on(&GET_STATS_NOW, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = GetStatsNowParams {
+                sections: rt_call.query("sections")?,
+            };
+            rt::json(&GET_STATS_NOW, &api.get_stats_now(ctx, q).await?)
+        }))
+        .route(GET_STATS_HISTORY.path, rt::on(&GET_STATS_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = GetStatsHistoryParams {
+                range: rt_call.query("range")?.ok_or_else(|| Problem::missing("range"))?,
+                series: rt_call.query("series")?,
+            };
+            rt::json(&GET_STATS_HISTORY, &api.get_stats_history(ctx, q).await?)
+        }))
+        .route(GET_STATS_DRIVES.path, rt::on(&GET_STATS_DRIVES, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_STATS_DRIVES, &api.get_stats_drives(ctx).await?)
+        }))
+        .route(GET_STATS_REPORT.path, rt::on(&GET_STATS_REPORT, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_STATS_REPORT, &api.get_stats_report(ctx).await?)
         }))
         .fallback(rt::unknown)
 }

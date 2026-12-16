@@ -36,6 +36,9 @@ pub struct State {
     items: Vec<Item>,
     #[serde(skip)]
     libraries: Vec<Library>,
+    /// Who may see statistics, and how many readings have been given.
+    #[serde(skip)]
+    pub stats: crate::stats::Stats,
     #[serde(skip)]
     file: Option<PathBuf>,
     #[serde(skip)]
@@ -358,6 +361,40 @@ impl HostApi for Api {
             return Err(crate::browse::admins_only());
         }
         tokio::task::spawn_blocking(move || crate::browse::folder(&q)).await.map_err(|e| Problem::unreachable(e.to_string()))?
+    }
+
+    async fn get_stats_catalog(&self, c: Claims) -> Result<StatsCatalog, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let viewers = h.state().stats.viewers;
+        crate::stats::catalog(viewers, c.person.as_ref())
+    }
+
+    async fn get_stats_now(&self, c: Claims, q: GetStatsNowParams) -> Result<StatsNow, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        let (viewers, n) = (s.stats.viewers, s.stats.readings);
+        let out = crate::stats::now(viewers, c.person.as_ref(), &q, n)?;
+        s.stats.readings += 1;
+        Ok(out)
+    }
+
+    async fn get_stats_history(&self, c: Claims, q: GetStatsHistoryParams) -> Result<StatsHistory, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let viewers = h.state().stats.viewers;
+        crate::stats::history(viewers, c.person.as_ref(), &q)
+    }
+
+    async fn get_stats_drives(&self, c: Claims) -> Result<StatsDrives, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let viewers = h.state().stats.viewers;
+        crate::stats::drives(viewers, c.person.as_ref())
+    }
+
+    async fn get_stats_report(&self, c: Claims) -> Result<StatsReport, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let s = h.state();
+        let libraries: Vec<(String, String, String)> = s.libraries.iter().map(|l| (l.id.clone(), l.name.clone(), l.kind.clone())).collect();
+        crate::stats::report(s.stats.viewers, c.person.as_ref(), &libraries)
     }
 
     async fn get_secret(&self, _: Claims, name: String) -> Result<Secret, Problem> {

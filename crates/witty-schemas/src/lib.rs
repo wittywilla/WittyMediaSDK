@@ -123,6 +123,9 @@ pub fn check_catalog(doc: &Value) -> Vec<Mismatch> {
 /// The most JSON, written out, that `close` may carry as its result.
 pub const MAX_CLOSE_RESULT: usize = 64 * 1024;
 
+/// The most text, in bytes, that `save` may carry.
+pub const MAX_SAVE_TEXT: usize = 8 * 1024 * 1024;
+
 /// The most JSON, written out, that the `params` of the `hello` result may be.
 pub const MAX_VIEW_PARAMS: usize = 16 * 1024;
 
@@ -162,6 +165,16 @@ pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
         && r.to_string().len() > MAX_CLOSE_RESULT
     {
         found.push(too_big("/params/result", "the result", MAX_CLOSE_RESULT));
+    }
+    if message["method"] == "save"
+        && let Some(s) = message["params"]["text"].as_str()
+        && s.len() > MAX_SAVE_TEXT
+    {
+        found.push(Mismatch {
+            pointer: "/params/text".into(),
+            keyword: "x-witty-max-bytes".into(),
+            message: format!("the text is more than {} MB", MAX_SAVE_TEXT >> 20),
+        });
     }
     found
 }
@@ -446,6 +459,8 @@ mod tests {
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","text":"a,b\n1,2\n"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","text":"x".repeat(MAX_SAVE_TEXT)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":{"folders":["/media/films"]}}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":null}}),
@@ -466,6 +481,13 @@ mod tests {
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":0}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","url":"https://example.com/x.png"}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"folders":["/a"]}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save"}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"../a.csv","type":"text/csv","text":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a/b.csv","type":"text/csv","text":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/html<script>","text":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"","path":"/etc"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"x".repeat(MAX_SAVE_TEXT + 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"x".repeat(MAX_CLOSE_RESULT - 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"y".repeat(70000)}}),
         ] {
@@ -514,17 +536,21 @@ mod tests {
         let allowed: Vec<String> = serde_json::from_value(parse(CAPABILITIES)["$defs"]["name"]["enum"].clone()).unwrap();
         assert_eq!(names, allowed, "the enum and the catalogue list the same capabilities");
         assert!(caps.iter().all(|c| !c.summary.is_empty() && !c.since.is_empty()));
-        let browse = names.contains(&"files.browse");
-        let folder_calls = ["listPlaces", "listFolder"].map(|id| {
-            let ops = parse(HOST_API)["paths"]
-                .as_object()
-                .unwrap()
-                .values()
-                .flat_map(|o| o.as_object().unwrap().values().cloned().collect::<Vec<_>>())
-                .collect::<Vec<_>>();
-            ops.iter().find(|o| o["operationId"] == id).map(|o| o["x-witty-capability"].clone())
-        });
-        assert!(browse && folder_calls.iter().all(|c| *c == Some("files.browse".into())), "browsing folders needs files.browse");
+        let ops: Vec<Value> = parse(HOST_API)["paths"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|o| o.as_object().unwrap().values().cloned().collect::<Vec<_>>())
+            .collect();
+        let needs = |ids: &[&str], capability: &str| {
+            assert!(names.contains(&capability), "{capability} is a capability");
+            for id in ids {
+                let op = ops.iter().find(|o| o["operationId"] == *id).unwrap_or_else(|| panic!("{id} is a call"));
+                assert_eq!(op["x-witty-capability"], capability, "{id} needs {capability}");
+            }
+        };
+        needs(&["listPlaces", "listFolder"], "files.browse");
+        needs(&["getStatsCatalog", "getStatsNow", "getStatsHistory", "getStatsDrives", "getStatsReport"], "stats.read");
         for (path, ops) in parse(HOST_API)["paths"].as_object().unwrap() {
             for (method, op) in ops.as_object().unwrap() {
                 assert!(op["operationId"].is_string() && op["x-witty-since"].is_string(), "{method} {path}");

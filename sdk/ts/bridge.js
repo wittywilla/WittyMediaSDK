@@ -97,6 +97,20 @@ export async function connect({ timeout = 10000 } = {}) {
       if (new TextEncoder().encode(JSON.stringify(result) ?? '').length > 65536) return Promise.reject(new WittyError({ message: 'The result is more than 64 KB' }))
       return ask('close', { result })
     },
+    /**
+     * Saves a file the view made (a CSV, a JSON export) for the person looking. A view's frame
+     * can't download anything itself, so the host does: it asks the person where to put the file,
+     * or downloads it under this name. `text` is at most 8 MB. Answers `{ saved }`, which is false
+     * when the person said no.
+     * @param {string} name a file name with no folder, at most 120 characters
+     * @param {string} type a media type, such as "text/csv; charset=utf-8"
+     * @param {string} text
+     * @returns {Promise<{ saved: boolean }>}
+     */
+    save: (name, type, text) => {
+      if (new TextEncoder().encode(String(text)).length > 8 * 1024 * 1024) return Promise.reject(new WittyError({ message: 'The file is more than 8 MB' }))
+      return ask('save', { name, type, text: String(text) })
+    },
     /** Hears theme.changed, visibility, back or message. Returns a function that stops it. */
     on(name, f) {
       if (!listeners.has(name)) listeners.set(name, new Set())

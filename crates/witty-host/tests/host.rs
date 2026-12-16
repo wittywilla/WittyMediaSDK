@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
 use witty::{
     Cx, Module, Problem,
-    host::{EmitEvent, ItemPatch, ListFolderParams, ListItemsParams, Notification, PersonSettings, PutStoreParams, StorePut},
+    host::{
+        EmitEvent, GetStatsHistoryParams, GetStatsNowParams, ItemPatch, ListFolderParams, ListItemsParams, Notification, PersonSettings,
+        PutStoreParams, StorePut,
+    },
     web::{Json, Path, Router, get, post},
 };
 use witty_diag::Diagnostic;
@@ -47,6 +50,19 @@ async fn child() {
                 json!(h.list_folder(&q).await?)
             }
             "places" => json!(h.list_places().await?),
+            "stats" => json!(h.get_stats_catalog().await?),
+            w if w.starts_with("stats-now=") => {
+                json!(h.get_stats_now(&GetStatsNowParams { sections: Some(w[10..].into()) }).await?)
+            }
+            // stats-history-<range>-<series, comma separated>
+            w if w.starts_with("stats-history-") => {
+                let p: Vec<&str> = w.splitn(4, '-').collect();
+                let series = p.get(3).filter(|s| !s.is_empty()).map(|s| s.to_string());
+                json!(h.get_stats_history(&GetStatsHistoryParams { range: p[2].into(), series }).await?)
+            }
+            "stats-drives" => json!(h.get_stats_drives().await?),
+            "stats-report" => json!(h.get_stats_report().await?),
+            "stats-as-module" => json!(cx.host_as_module().get_stats_catalog().await?),
             "libraries" => json!(h.list_libraries().await?),
             "hello" => json!(h.hello().await?),
             "items" => json!(h.list_items(&ListItemsParams { limit: Some(2), ..Default::default() }).await?),
@@ -104,7 +120,8 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
         op("file", "ticket", "")
     );
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
-    let all = ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse"];
+    let all =
+        ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse", "stats.read"];
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json",
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
@@ -485,5 +502,84 @@ async fn a_folder_that_cannot_be_read_says_so() {
     if !reads {
         assert_eq!((v["note"].as_str(), names(&v).len()), (Some("denied"), 0));
     }
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn statistics_are_for_the_person_asking() {
+    let (_d, h) = start(json!({}), |_| {});
+    let (admin, sam) = (0, 1);
+
+    // What each person may see, and how the catalogue says so.
+    let c = ask(&h, admin, "stats").await.1;
+    assert_eq!((c["access"]["visible"].clone(), c["access"]["full"].clone(), c["everySec"].clone()), (json!(true), json!(true), json!(2)));
+    assert_eq!(c["sections"].as_array().unwrap().len(), 14);
+    assert_eq!(c["series"].as_array().unwrap().len(), 14);
+    assert_eq!(c["ranges"], json!(["15m", "1h", "6h", "24h", "7d", "30d", "90d"]));
+    let gpu = c["sections"].as_array().unwrap().iter().find(|s| s["id"] == "gpu").unwrap();
+    assert_eq!((gpu["available"].clone(), gpu["why"].is_string()), (json!(false), true), "what a server can't show says why");
+    let c = ask(&h, sam, "stats").await.1;
+    assert_eq!(c["access"], json!({"visible": true, "full": false}));
+    let ids: Vec<&str> = c["sections"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!((ids, c["series"].clone()), (vec!["server", "streams", "games", "libraries"], json!([])));
+
+    // A call that acts for nobody is refused.
+    let none = ask(&h, sam, "stats-as-module").await;
+    assert_eq!((none.0, none.1["code"].as_str()), (403, Some("WM4007")));
+
+    // One reading: sections asked for, limited to what the person has, and moving a little each time.
+    let a = ask(&h, admin, "stats-now=cpu,memory,streams").await.1;
+    assert!(a["cpu"]["percent"].is_f64() && a["memory"]["total"].is_i64() && a.get("net").is_none() && a.get("server").is_none());
+    assert_eq!(a["streams"].as_array().unwrap().len(), 2);
+    let b = ask(&h, admin, "stats-now=cpu").await.1;
+    assert_ne!(a["cpu"]["percent"], b["cpu"]["percent"], "the numbers change from call to call");
+    assert!((a["cpu"]["percent"].as_f64().unwrap() - b["cpu"]["percent"].as_f64().unwrap()).abs() < 40.0, "and only a little");
+    let s = ask(&h, sam, "stats-now=").await.1;
+    assert!(s.get("cpu").is_none() && s["server"]["name"].is_null(), "no machine and no server name for a limited person");
+    assert_eq!(
+        s["streams"].as_array().unwrap().iter().map(|x| x["user"].clone()).collect::<Vec<_>>(),
+        [json!("Sam")],
+        "only their own streams"
+    );
+    assert!(ask(&h, sam, "stats-now=cpu").await.1.get("cpu").is_none(), "asking for the machine gets nothing, not an error");
+
+    // History is for the whole machine, and checks what it is asked.
+    let v = ask(&h, admin, "stats-history-1h-cpu,memory").await.1;
+    assert_eq!(v["stepSec"], 60);
+    let times = v["times"].as_array().unwrap().len();
+    assert_eq!(
+        (
+            v["series"]["cpu"].as_array().unwrap().len(),
+            v["series"]["memory"].as_array().unwrap().len(),
+            v["series"].as_object().unwrap().len()
+        ),
+        (times, times, 2)
+    );
+    assert!(v["peak"]["cpu"].is_array());
+    let all = ask(&h, admin, "stats-history-15m-").await.1;
+    assert_eq!(all["series"].as_object().unwrap().len(), 14, "none named is all of them");
+    assert_eq!(ask(&h, admin, "stats-history-2h-cpu").await.0, 400);
+    assert_eq!(ask(&h, admin, "stats-history-1h-nope").await.0, 400);
+    for what in ["stats-history-1h-cpu", "stats-drives"] {
+        let r = ask(&h, sam, what).await;
+        assert_eq!((r.0, r.1["code"].as_str()), (403, Some("WM4004")), "{what}");
+    }
+    let d = ask(&h, admin, "stats-drives").await.1;
+    assert!(d["drives"][0]["checked"].as_bool().unwrap());
+
+    // The report: the whole of it, or the libraries and what was watched.
+    let full = ask(&h, admin, "stats-report").await.1;
+    assert!(full["database"].is_object() && full["duplicates"].is_object() && full["peak"].is_object());
+    let own = ask(&h, sam, "stats-report").await.1;
+    assert!(own["database"].is_null() && own["duplicates"].is_null() && own["libraries"].as_array().unwrap().len() == 4);
+    assert!(!own["mostWatched"].as_array().unwrap().is_empty());
+
+    // The owner's choice.
+    h.set_stats_viewers(witty_host::Viewers::Admins);
+    assert_eq!(ask(&h, sam, "stats").await.1["access"], json!({"visible": false, "full": false}));
+    let r = ask(&h, sam, "stats-now=").await;
+    assert_eq!((r.0, r.1["code"].as_str()), (403, Some("WM4007")));
+    assert_eq!(ask(&h, sam, "stats-report").await.0, 403);
+    assert_eq!(ask(&h, admin, "stats-now=server").await.0, 200, "administrators always may");
     h.stop().await;
 }

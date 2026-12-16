@@ -58,6 +58,8 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `WITTYMODULE_LOG`, `WITTYMODULE_LOG_TOPICS` | log lines on standard error, JSON or plain; the host keeps them |
 | `service.busy` | `health` answers `busy` |
 | a module's own copy of server data | the Host API's library, items and people, as the person asking |
+| the server's statistics routes (`/api/system/metrics*`) | the capability `stats.read` and `getStatsCatalog`, `getStatsNow`, `getStatsHistory`, `getStatsDrives`, `getStatsReport`, as the person asking. There is no stream: ask `getStatsNow` again every two seconds while someone is looking |
+| a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
 
 ## The web part
 

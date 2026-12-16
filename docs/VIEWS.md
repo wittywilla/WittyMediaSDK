@@ -17,6 +17,19 @@ const witty = await connect()
 | `witty.resize(height)` | For a view inside another page. |
 | `witty.close(result)` | Closes the view. A view that gives something closes with its result, below. |
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
+| `witty.save(name, type, text)` | Saves a file the view made, below. |
+
+## Saving a file the view made
+
+A view's frame is sandboxed without downloads, so `<a download>` does nothing in it. A view that makes a file (an export, a report) hands it to the host: `await witty.save(name, type, text)` answers `{ saved }`.
+
+- `name` is a file name with no folder: 1 to 120 characters, none of `/ \ : * ? " < > |` or a control character, and not `.` or `..`.
+- `type` is a media type such as `text/csv; charset=utf-8` or `application/json`.
+- `text` is at most 8 MB. The bridge refuses more before it sends anything, and a host refuses it too.
+- The host puts the file where the person chooses, or downloads it under that name, and answers `{ saved: true }`. A person who says no gets `{ saved: false }`. A refused file is an error naming what is wrong.
+- The view can't read the file again, and the host never opens it.
+
+WittyStudio downloads the file itself and says what it saved under the view.
 
 ## Pictures of the server
 

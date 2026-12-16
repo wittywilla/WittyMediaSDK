@@ -298,6 +298,9 @@ const MAX_RESULT = 64 * 1024
 const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length
 const given = {}
 let closed = null
+// The last file a view asked to save, which Studio downloads itself: a view's frame can't.
+const MAX_SAVE = 8 * 1024 * 1024
+let saved = null
 
 /** What a view that gives something has to close with; the same as witty-schemas' check_gives_folders. */
 function badResult(gives, result) {
@@ -349,6 +352,7 @@ function views() {
     el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
     el('div', { className: 'stage' }, f),
     el('section', { id: 'closed' }),
+    el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${saved.size} bytes, ${saved.type})` : ''),
   ]
 }
 
@@ -386,6 +390,25 @@ function bridge(f, name) {
     navigate: (p) => toast(`It opens ${JSON.stringify(p)}`),
     play: (p) => toast(`It plays ${p.item}`),
     image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
+    save: (p) => {
+      // The same limits as witty-schemas' saveParams, which a host checks too.
+      const size = new TextEncoder().encode(p.text).length
+      const why = !/^[^/\\:*?"<>|\u0000-\u001f]{1,120}$/.test(p.name) || p.name === '.' || p.name === '..' ? 'the name has to be a file name with no folder, at most 120 characters'
+        : !/^[a-z]+\/[a-z0-9.+-]+(; charset=utf-8)?$/.test(p.type) ? 'the type has to be a media type such as text/csv; charset=utf-8'
+        : typeof p.text !== 'string' ? 'the text has to be text' : size > MAX_SAVE ? 'the file is more than 8 MB' : null
+      if (why) throw new Failed(`A host refuses this file: ${why}`)
+      saved = { view: name, name: p.name, type: p.type, size }
+      const a = el('a', { href: URL.createObjectURL(new Blob([p.text], { type: p.type })), download: p.name })
+      a.style.display = 'none'
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+      const note = $('saved')
+      if (note) note.textContent = `${name} saved ${p.name} (${size} bytes, ${p.type})`
+      toast(`It saves ${p.name}`)
+      return { saved: true }
+    },
     resize: (p) => (f.height = Math.min(20000, Math.max(0, Number(p.height) || 0))),
     close: (p) => {
       const gives = state.manifest.views[name]?.gives

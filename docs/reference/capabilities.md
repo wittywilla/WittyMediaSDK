@@ -25,3 +25,4 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `devices` | high | Open the device classes it lists, such as a tuner or a graphics card. | 7.0 |
 | `files.read` | high | Read folders an administrator picks at install. | 7.0 |
 | `files.browse` | high | List the server's drives and folders, for an administrator to pick one. Never reads what is in a file. | 7.0 |
+| `stats.read` | medium | Read the server's statistics (its load, streams, libraries and history) as the person looking: only what the owner lets that person see. | 7.0 |
