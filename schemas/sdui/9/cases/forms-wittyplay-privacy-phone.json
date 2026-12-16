@@ -1632,7 +1632,7 @@
       "theme": {"scope": "wittyplay", "tokens": {"accent": "#7F46B8"}},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "online", "title": "Friends and what you play"},
           {"id": "kids", "title": "Approved friends"},
@@ -1642,7 +1642,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-b12c604ed9cb2a849dc5707db4e9894b\"",
+        "etag": "W/\"sha256-bee371b0efb8cf26a81db94ec345c341\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

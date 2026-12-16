@@ -3057,7 +3057,7 @@
       "theme": {"scope": "evening", "tokens": {"accent": "#B24A00"}},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "hero", "title": "Featured"},
           {"id": "libraries", "title": "Your libraries"},
@@ -3076,7 +3076,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-e8a9108a902019748406e0c0318295bb\"",
+        "etag": "W/\"sha256-62260ff5bcb068f9bc3ad91b92388987\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

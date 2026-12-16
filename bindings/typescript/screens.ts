@@ -492,6 +492,8 @@ export interface GridProps {
   more?: More;
   /** Items in all */
   total?: number;
+  /** list: the profile chose to see this grid as a list. Drawn as rows of a List, a picture at the start of each, the same cards in the same order. */
+  view?: 'list' | (string & {});
 }
 
 /** One item in a Shelf, Grid, Hero or SeasonList. Made by the server from the source's items; see the card styles for what each style shows. */

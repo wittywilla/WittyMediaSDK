@@ -375,7 +375,7 @@
       "theme": {"scope": "family", "tokens": {"accent": "#C2185B"}},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "intro", "title": "Text"},
           {"id": "links", "title": "Stack"},
@@ -388,7 +388,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-b16ac5e0166ed8133a1769510e51adb8\"",
+        "etag": "W/\"sha256-c71ee216a67d8632173452151a22959d\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -498,6 +498,10 @@ impl Normaliser<'_> {
         // A grid with a pointer, or a focus engine, is moved through in two directions.
         let two_ways = self.l.focus_engine || matches!(self.l.form_factor.as_str(), "web" | "desktop");
         match n.component.as_str() {
+            "Grid" if p.text("view") == "list" => {
+                e.named("list", p.text_or("title", self.page));
+                e.says("view", "list");
+            }
             "Grid" => e.named(if two_ways { "grid" } else { "list" }, p.text_or("title", self.page)),
             _ => e.named("list", p.text("title")),
         }

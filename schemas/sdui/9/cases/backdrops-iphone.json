@@ -222,13 +222,13 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "hero", "title": "Featured"}],
         "url": "/api/v1/sdui/pages/spotlight/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-49360f5081c07ebf36c18853315d6149\"",
+        "etag": "W/\"sha256-f1ac6bdfe9498539daa0687abce7ce28\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -476,8 +476,18 @@ impl<'a> Renderer<'a> {
 
     /// The profile's arrangement, when it may change this about the page.
     fn personal(&self, what: &str) -> Option<&'a Personal> {
-        let allowed = self.page.personal.as_ref().is_none_or(|p| p.allow.iter().any(|a| a == what));
-        self.ctx.personal.as_ref().filter(|_| self.ctx.can_personalise && allowed)
+        self.ctx.personal.as_ref().filter(|_| self.may(what))
+    }
+
+    /// Whether the profile may change this about the page.
+    fn may(&self, what: &str) -> bool {
+        self.ctx.can_personalise && self.page.personal.as_ref().is_none_or(|p| p.allow.iter().any(|a| a == what))
+    }
+
+    /// How the profile chose to see a section, if it is one of the ways the section has.
+    fn view(&self, id: &str, ways: &[&str]) -> Option<&'a str> {
+        let own = self.personal("view").and_then(|p| p.view.get(id))?;
+        ways.contains(&own.as_str()).then_some(own.as_str())
     }
 
     /// The sections in force: the first variant's whose condition holds, or the page's own.
@@ -1063,6 +1073,9 @@ impl<'a> Renderer<'a> {
             style = "chip".into();
         }
         let size = self.card_size(at);
+        if s.component == "Grid" && self.view(&at.id, &["list"]).is_some() {
+            n.props.insert("view".into(), "list".into());
+        }
         let title = self.fill(p.text("title"), each, Some(&s.source));
         if !title.is_empty() {
             n.props.insert("title".into(), truncate(&title, self.l.text_limits.title).into());
@@ -1349,7 +1362,8 @@ impl<'a> Renderer<'a> {
             m
         });
         let seasons: Vec<Value> = seasons.collect();
-        n.props = object(json!({"seasons": seasons, "style": p.text_or("style", "cards"), "title": "Episodes"}));
+        let style = self.view(&at.id, &["cards", "list"]).unwrap_or(p.text_or("style", "cards"));
+        n.props = object(json!({"seasons": seasons, "style": style, "title": "Episodes"}));
         // Sent only when off: an app draws a playlist's pictures unless told not to.
         if !p.flag("playlistPictures", true) {
             n.props.insert("playlistPictures".into(), false.into());
@@ -1647,7 +1661,7 @@ impl<'a> Renderer<'a> {
                         let chosen = fields.iter().filter_map(Value::as_object).filter(|f| !f.text("value").is_empty()).count();
                         (if chosen > 0 { format!("Filter: {chosen}") } else { "Filter".into() }, "filter")
                     }
-                    ("view", _) => ("View".into(), "grid"),
+                    ("view", _) if self.may("view") => ("View".into(), "grid"),
                     ("jump", Some(s)) if s.text("value") == "title" => ("Jump to a letter".into(), "list"),
                     _ => continue,
                 };

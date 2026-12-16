@@ -1701,7 +1701,7 @@
       "theme": {"scope": "wittyplay", "tokens": {"accent": "#7F46B8"}},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "tabs", "title": "Tabs"}, {"id": "dock", "title": "Dock"}],
         "url": "/api/v1/sdui/pages/wittyplay-online/personal"
       },
@@ -1717,7 +1717,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-cae8f9c1d7edb88c5c628e823c6ce9d4\"",
+        "etag": "W/\"sha256-75c8c82e3b725650a051bf356011733a\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

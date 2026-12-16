@@ -1729,13 +1729,13 @@
       "theme": {"scope": "wittymusic"},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "played", "title": "Recently played"}, {"id": "views", "title": "Tabs"}],
         "url": "/api/v1/sdui/pages/library-music/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-103ca5f6d846c671377f8a662deb6d6d\"",
+        "etag": "W/\"sha256-4af8887a636a9c02ecad70573b85a3b9\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

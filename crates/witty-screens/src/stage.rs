@@ -756,6 +756,7 @@ impl<'d> Pen<'_, 'd> {
                 }
                 h
             }
+            _ if n.component == "Grid" && p.text("view") == "list" => self.rows(n, &n.children, at, self.row_height(false)),
             _ if n.component == "Grid" => self.grid(n, &n.children, style, width, titles, at),
             _ if style == "chip" => self.chips(n, at),
             _ => self.shelf(n, &n.children, style, width, titles, at),

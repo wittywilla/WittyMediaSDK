@@ -1620,13 +1620,13 @@
       "theme": {"scope": "wittymusic"},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "played", "title": "Recently played"}, {"id": "views", "title": "Tabs"}],
         "url": "/api/v1/sdui/pages/library-music/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-5713bd1c9c3a398804ee387fadfe0096\"",
+        "etag": "W/\"sha256-48df4ceb461abe1b2ade1d7a82f1f2da\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -2973,7 +2973,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "listening", "title": "Continue listening", "empty": true},
           {"id": "played-3", "title": "Recently played"},
@@ -2987,7 +2987,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-cbdeb9cf2da36c80209ebd89d85dc8f3\"",
+        "etag": "W/\"sha256-6ecffde87ed0cc3cfbb32a704407c636\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

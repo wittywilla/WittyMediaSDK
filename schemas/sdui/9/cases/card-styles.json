@@ -1282,7 +1282,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "row-poster", "title": "Poster"},
           {"id": "row-landscape", "title": "Landscape"},
@@ -1306,7 +1306,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-62f788d2ef79e340543928bb3cbc683a\"",
+        "etag": "W/\"sha256-5fde385c42d117610cf22397f0370604\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

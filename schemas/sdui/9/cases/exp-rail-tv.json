@@ -2596,7 +2596,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "hero", "title": "Featured"},
           {"id": "jump", "title": "Jump back in"},
@@ -2614,7 +2614,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-5b8517258c98432133dd2a2164e5d719\"",
+        "etag": "W/\"sha256-58de50f773e97806c3093d3ab3505c86\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

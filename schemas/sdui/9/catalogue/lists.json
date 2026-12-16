@@ -239,6 +239,10 @@
     {
       "value": "defaultTab",
       "label": "Choose the opening tab"
+    },
+    {
+      "value": "view",
+      "label": "Show a grid as a list"
     }
   ],
   "placements": [

@@ -2643,7 +2643,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "hero", "title": "Featured"},
           {"id": "libraries", "title": "Your libraries"},
@@ -2662,7 +2662,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-27c736ec23015d050b5f6b3f5cc4512e\"",
+        "etag": "W/\"sha256-48ca42d780af0ade2b96067e95dea152\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

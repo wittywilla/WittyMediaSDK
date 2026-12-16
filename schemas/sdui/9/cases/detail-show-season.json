@@ -2341,7 +2341,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "header", "title": "Title header"},
           {"id": "episodes", "title": "Episodes"},
@@ -2352,7 +2352,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-0f74da869e1bccc23e092fa97d73d5b8\"",
+        "etag": "W/\"sha256-727ba7b22ab6ebbfd14b8ccbb92515ec\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

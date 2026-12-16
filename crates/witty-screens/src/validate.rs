@@ -151,7 +151,7 @@ pub fn validate_personal(p: &Personal) -> Vec<Issue> {
         }
     }
     v.choice("/density", "density", &p.density, &lists().densities);
-    for (field, n) in [("cardSize", p.card_size.len()), ("defaultTab", p.default_tab.len())] {
+    for (field, n) in [("cardSize", p.card_size.len()), ("defaultTab", p.default_tab.len()), ("view", p.view.len())] {
         if n > limits::CHILDREN {
             v.err(format!("/{field}"), "", "too many sections");
         }
@@ -161,6 +161,9 @@ pub fn validate_personal(p: &Personal) -> Vec<Issue> {
     }
     for (id, _) in p.default_tab.iter().filter(|(id, tab)| !safe(id) || !safe(tab)) {
         v.err(format!("/defaultTab/{id}"), "", "a default tab is a tab's ID, for a Tabs section's ID");
+    }
+    for (id, _) in p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards")) {
+        v.err(format!("/view/{id}"), "", "a view is grid, list or cards, for a section's ID");
     }
     v.issues
 }

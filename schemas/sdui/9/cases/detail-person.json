@@ -387,7 +387,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "header", "title": "Title header"},
           {"id": "titles-acting", "title": "Acting"},
@@ -397,7 +397,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-b52b6fb09b36645e621834388c104f66\"",
+        "etag": "W/\"sha256-14b24ad19304494ed688f889168f41b0\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

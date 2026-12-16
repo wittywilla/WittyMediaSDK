@@ -3141,7 +3141,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "onnow", "title": "On TV now", "pinned": true},
           {"id": "nextup", "title": "Next up"},
@@ -3160,7 +3160,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-c61d7da1c008bf15386e0e44f3bdd4a2\"",
+        "etag": "W/\"sha256-c34fad79f937b8cf9b6083fe3dcfe09e\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

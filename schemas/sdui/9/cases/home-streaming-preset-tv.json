@@ -2511,7 +2511,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "hero", "title": "Featured"},
           {"id": "jump", "title": "Continue watching"},
@@ -2531,7 +2531,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-61681f7f950ac755988fd2d0ac3da574\"",
+        "etag": "W/\"sha256-59328f494d936112c917bab5412b2ddc\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

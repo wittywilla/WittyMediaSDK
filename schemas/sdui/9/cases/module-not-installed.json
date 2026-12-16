@@ -340,7 +340,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "night", "title": "wittyboardgames.GameNight", "empty": true},
           {"id": "shelf", "title": "Board games", "empty": true},
@@ -350,7 +350,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-9bb09820616a73c01cd07baefc74bd46\"",
+        "etag": "W/\"sha256-135cab0821dab2deca41f647cb070ba1\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

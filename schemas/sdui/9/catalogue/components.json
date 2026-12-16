@@ -816,13 +816,26 @@
         "type": "object",
         "label": "Button when empty",
         "shape": "LabelledAction"
+      },
+      {
+        "name": "view",
+        "type": "enum",
+        "label": "Shown as",
+        "help": "list: the profile chose to see this grid as a list. Drawn as rows of a List, a picture at the start of each, the same cards in the same order.",
+        "options": [
+          {
+            "value": "list",
+            "label": "List"
+          }
+        ]
       }
     ],
     "renders": {
       "desktop": "As many columns as fit: floor((width + gap) / (card width + gap)), cards stretched to fill the row; the next page is asked for when the end is within one screen.",
       "phone": "As many columns of the card's width as fit, at least 2 (3 for posters at size s or m), 12 points apart.",
       "tablet": "As many columns as fit, 16 points apart.",
-      "tv": "layout.gridColumns columns for the card's shape (6 posters, 4 landscape cards), 40 points apart, focus moving by row and column; the next page is asked for when focus is within two rows of the end."
+      "tv": "layout.gridColumns columns for the card's shape (6 posters, 4 landscape cards), 40 points apart, focus moving by row and column; the next page is asked for when focus is within two rows of the end.",
+      "all": "With view list (the profile's choice, kept with its page's personal changes), rows as a List draws them, in place of columns. The Dock's View control offers the choice when the page lets a profile change it (personal kind view)."
     },
     "states": {
       "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",

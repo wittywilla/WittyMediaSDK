@@ -2195,13 +2195,13 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "tonight", "title": "Tonight"}, {"id": "jump", "title": "Continue watching"}],
         "url": "/api/v1/sdui/pages/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-aa0b0f200027806487e49dc44f8d6b2d\"",
+        "etag": "W/\"sha256-9f46fdaf278ebfb83d32043a37467141\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

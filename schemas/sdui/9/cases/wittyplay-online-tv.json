@@ -1836,7 +1836,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "recent", "title": "Recent"},
           {"id": "classics", "title": "Classics"},
@@ -1847,7 +1847,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-cde6def7965c262c360205e31bbe264a\"",
+        "etag": "W/\"sha256-0aed5f6ea2cf05835178befc251e4e74\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

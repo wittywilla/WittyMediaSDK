@@ -683,7 +683,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "header", "title": "Title header"},
           {"id": "wittydvd-refusal", "title": "This disc can't be played", "empty": true},
@@ -702,7 +702,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-041e9622584eab8d8790ea119d634748\"",
+        "etag": "W/\"sha256-1b6c8202c4666274785bf263b85c3d46\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

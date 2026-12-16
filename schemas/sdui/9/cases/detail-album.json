@@ -475,13 +475,13 @@
       "theme": {"scope": "wittymusic"},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "header", "title": "Title header"}, {"id": "tracks", "title": "Tracks"}, {"id": "more", "title": "More by this artist"}],
         "url": "/api/v1/sdui/pages/detail-album/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-8f04998741e52a0b6f153ed663335341\"",
+        "etag": "W/\"sha256-b330a63e3fe26cb1d07ff41e892e29f9\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

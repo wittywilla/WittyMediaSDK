@@ -286,6 +286,9 @@ wire! {
         card_size: BTreeMap<String, String>,
         /// The tab a Tabs section opens on, by section.
         default_tab: BTreeMap<String, String>,
+        /// How a section is shown, by section: grid or list for a Grid, cards or list for a
+        /// SeasonList.
+        view: BTreeMap<String, String>,
     }
 }
 

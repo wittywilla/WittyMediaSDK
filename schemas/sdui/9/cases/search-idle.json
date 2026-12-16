@@ -2195,11 +2195,11 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "q", "title": "Search box"}, {"id": "recent", "title": "Recent searches", "empty": true}, {"id": "idle", "title": "Text"}],
         "url": "/api/v1/sdui/pages/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-e7acfe595b82e3bf00883a9c260fd94a\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-402295ff32b64ce143b90c049cd70fe7\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},

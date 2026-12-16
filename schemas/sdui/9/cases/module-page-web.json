@@ -794,7 +794,7 @@
       "theme": {"scope": "wittyboardgames", "tokens": {"accent": "#2E7D32"}},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "night", "title": "Game night for 4"},
           {"id": "all", "title": "Every game"},
@@ -804,7 +804,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-98b6f68737635920afa79b49b2da2095\"",
+        "etag": "W/\"sha256-e13f86f2b658c44028bc6ffe6c90a090\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

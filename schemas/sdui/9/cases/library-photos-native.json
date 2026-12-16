@@ -1454,13 +1454,13 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "timeline", "title": "The app's own view"}],
         "url": "/api/v1/sdui/pages/library-photos/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-699bbff82d29178ed6b9dd43d6867a09\"",
+        "etag": "W/\"sha256-431dbf7b9214404389321e8f4ca325b5\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

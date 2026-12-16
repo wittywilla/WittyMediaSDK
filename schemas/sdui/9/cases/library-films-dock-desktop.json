@@ -2493,13 +2493,13 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "filters", "title": "Filter and sort"}, {"id": "all", "title": "Grid"}, {"id": "dock", "title": "Dock"}],
         "url": "/api/v1/sdui/pages/library-movies/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-c944467a77a42c2bcb011850b72ba62c\"",
+        "etag": "W/\"sha256-f776f80f0755924cab5603f6277b4d94\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

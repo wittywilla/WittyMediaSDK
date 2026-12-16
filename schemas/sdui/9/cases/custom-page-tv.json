@@ -367,7 +367,7 @@
       "theme": {"scope": "family"},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "intro", "title": "Text"},
           {"id": "links", "title": "Stack"},
@@ -380,7 +380,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-73b68bdfbecaaf19dbfef36a0002ea2c\"",
+        "etag": "W/\"sha256-708be0e394dfce27ccf14bc2fa9bc5d5\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

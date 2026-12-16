@@ -1712,13 +1712,13 @@
       "theme": {"scope": "wittymusic"},
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "played", "title": "Recently played"}, {"id": "views", "title": "Tabs"}],
         "url": "/api/v1/sdui/pages/library-music/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-8ea5dc6cf8e8aae2c0f3e7bfd5535d36\"",
+        "etag": "W/\"sha256-3f83ea91e0611b2bd3ea5a239681d67e\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -677,7 +677,12 @@
         "card": {"$ref": "#/$defs/CardBox", "description": "Card box"},
         "columns": {"type": "integer", "description": "Columns"},
         "more": {"$ref": "#/$defs/More", "description": "Next page"},
-        "total": {"type": "integer", "description": "Items in all"}
+        "total": {"type": "integer", "description": "Items in all"},
+        "view": {
+          "type": "string",
+          "anyOf": [{"enum": ["list"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}],
+          "description": "list: the profile chose to see this grid as a list. Drawn as rows of a List, a picture at the start of each, the same cards in the same order."
+        }
       },
       "additionalProperties": false
     },

@@ -491,13 +491,13 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "reading", "title": "Continue reading"}, {"id": "shelf", "title": "Tabs"}],
         "url": "/api/v1/sdui/pages/library-books/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-4d48bdb95db111ed4c9a2274bb4e5b02\"",
+        "etag": "W/\"sha256-a8d4c3726d35445e2bdb8ca685f7bf6c\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

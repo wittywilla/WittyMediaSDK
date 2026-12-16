@@ -152,9 +152,11 @@ Added by the server:
 | `more` | object of More | Next page |
 | `total` | int | Items in all |
 | `emptyAction` | object of LabelledAction | Button when empty |
+| `view` | `list` | list: the profile chose to see this grid as a list. Drawn as rows of a List, a picture at the start of each, the same cards in the same order. |
 
 **Accessibility.** Role: grid (list on touch devices), labelled by the title or the page's title.
 
+- **all:** With view list (the profile's choice, kept with its page's personal changes), rows as a List draws them, in place of columns. The Dock's View control offers the choice when the page lets a profile change it (personal kind view).
 - **desktop:** As many columns as fit: floor((width + gap) / (card width + gap)), cards stretched to fill the row; the next page is asked for when the end is within one screen.
 - **phone:** As many columns of the card's width as fit, at least 2 (3 for posters at size s or m), 12 points apart.
 - **tablet:** As many columns as fit, 16 points apart.

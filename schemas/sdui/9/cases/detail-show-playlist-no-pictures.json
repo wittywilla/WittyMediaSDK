@@ -2319,7 +2319,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "header", "title": "Title header"},
           {"id": "episodes", "title": "Episodes"},
@@ -2330,7 +2330,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-3708e5dbcb90272276517f9d802d4fd4\"",
+        "etag": "W/\"sha256-a628c3a0df197b4f787f1a3b53cdad61\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

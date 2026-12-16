@@ -462,7 +462,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "titles", "title": "Most watched this month"},
           {"id": "shows", "title": "Shows this year"},
@@ -474,7 +474,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-8f81daa16b4a9a95a552c79d454a69e9\"",
+        "etag": "W/\"sha256-fbbbeabaeea17546a5c429ed63178aad\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

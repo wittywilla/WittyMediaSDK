@@ -2273,13 +2273,13 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "shuffle", "title": "Can't decide?"}, {"id": "crossbar", "title": "Cross bar"}],
         "url": "/api/v1/sdui/pages/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-5fae218efe5de7c1626e786d0451932a\"",
+        "etag": "W/\"sha256-04f14d1fd0698806c600cb98b783ddba\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

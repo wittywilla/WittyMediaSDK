@@ -1133,7 +1133,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "header", "title": "Title header"},
           {"id": "credits", "title": "Cast and crew"},
@@ -1143,7 +1143,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-73fcd6934d9c66c3423a8ccfae8324ce\"",
+        "etag": "W/\"sha256-b2eeb2e23c6c94f07dc6ddbf5ba26774\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

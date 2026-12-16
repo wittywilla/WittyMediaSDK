@@ -3060,7 +3060,7 @@
       },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
           {"id": "setup", "title": "Finish setting up"},
           {"id": "hero", "title": "Featured"},
@@ -3080,7 +3080,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-686d4ebaa169b1d77040cfd2764c5683\"",
+        "etag": "W/\"sha256-ca7a4bb457dce3c07cc5a0aee1030511\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
