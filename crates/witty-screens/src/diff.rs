@@ -129,6 +129,9 @@ pub fn diff(old: &Document, new: &Document) -> Vec<Patch> {
         }
     }
     if old.root.id == new.root.id {
+        // Everything that goes, goes first: a node that moves to another parent would otherwise be
+        // there twice for a while, and the wrong one would be taken away.
+        removed(&mut out, &old.root, &new.root);
         diff_node(&mut out, &old.root, &new.root);
     } else {
         out.push(Patch { path: "/root".into(), node: Some(new.root.clone().into()), ..Patch::default() });
@@ -140,19 +143,22 @@ fn bare(n: &Node) -> Node {
     Node { children: Vec::new(), ..n.clone() }
 }
 
+fn removed(out: &mut Vec<Patch>, old: &Node, new: &Node) {
+    for c in &old.children {
+        match new.children.iter().find(|n| n.id == c.id) {
+            Some(n) => removed(out, c, n),
+            None => out.push(Patch { op: PatchOp::Remove, path: format!("#{}", c.id), ..Patch::default() }),
+        }
+    }
+}
+
 fn diff_node(out: &mut Vec<Patch>, old: &Node, new: &Node) {
     let node = bare(new);
     if bare(old) != node {
         out.push(Patch { path: format!("#{}", new.id), node: Some(node.into()), ..Patch::default() });
     }
-    let mut order: Vec<&str> = Vec::new();
-    for c in &old.children {
-        if new.children.iter().any(|n| n.id == c.id) {
-            order.push(&c.id);
-        } else {
-            out.push(Patch { op: PatchOp::Remove, path: format!("#{}", c.id), ..Patch::default() });
-        }
-    }
+    let stays = |c: &&Node| new.children.iter().any(|n| n.id == c.id);
+    let mut order: Vec<&str> = old.children.iter().filter(stays).map(|c| c.id.as_str()).collect();
     for (i, c) in new.children.iter().enumerate() {
         let path = format!("#{}/children/{i}", new.id);
         let Some(was) = old.children.iter().find(|o| o.id == c.id) else {

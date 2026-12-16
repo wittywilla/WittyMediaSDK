@@ -104,7 +104,15 @@ pub fn draw(f: &File, page: &Page, on: Frame, o: &Options, mock: Option<&Data>) 
         return Ok((**d).clone());
     }
     let modules = f.modules();
-    let vars = [("library", "1"), ("libraryKind", "movies"), ("libraryName", "Films"), ("item", "1"), ("show", "1"), ("query", "river"), ("title", TITLES[0])];
+    let vars = [
+        ("library", "1"),
+        ("libraryKind", "movies"),
+        ("libraryName", "Films"),
+        ("item", "1"),
+        ("show", "1"),
+        ("query", "river"),
+        ("title", TITLES[0]),
+    ];
     let every = catalogue().page_kinds.iter().flat_map(|k| &k.variables).map(|v| (v.trim_start_matches('$').to_owned(), "1".to_owned()));
     let sample = Sample { state: o.state, mock, modules: &modules, page };
     let ctx = RenderContext {

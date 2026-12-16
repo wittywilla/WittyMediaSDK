@@ -335,7 +335,6 @@
       {
         "sdui": 9,
         "module": "wittyplay",
-        "theme": {"scope": "wittyplay", "label": "Games", "tokens": {"accent": "#7F46B8"}},
         "pages": [
           {
             "id": "wittyplay",
@@ -1317,6 +1316,7 @@
             "slot": "people.profile"
           }
         ],
+        "theme": {"label": "Games", "tokens": {"accent": "#7F46B8"}},
         "inserts": [
           {
             "page": "games",

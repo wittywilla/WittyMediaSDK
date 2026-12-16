@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0-alpha",
+  "publisher": "{{publisher}}",
+  "license": "MIT",
+  "status": "experimental",
+  "statusNote": "It is new.",
+  "api": "7",
+  "server": ">=0.10.0-alpha",
+  "summary": "Adds a page that helps people choose something short.",
+  "icon": "icon.svg",
+  "ui": { "documents": ["screens.json"] }
+}

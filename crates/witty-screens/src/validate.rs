@@ -1316,9 +1316,6 @@ impl Validator<'_> {
     }
 
     fn theme(&mut self, ui: &ModuleUi) {
-        if ui.theme.scope != ui.module {
-            self.err("/theme/scope", "Use the module's ID as its scope.", format!("a module's theme scope is its own ID, {:?}", ui.module));
-        }
         self.at_most("/theme/label", "a label", &ui.theme.label, 60);
         let tokens: Vec<String> = catalogue().theme["colorTokens"]
             .as_array()
@@ -1353,7 +1350,12 @@ impl Validator<'_> {
             }
             names.add(self, format!("{p}/op"), "command", &c.op);
             self.described(&p, &c.label, &c.description);
-            if !matches!(c.method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
+            let called = !c.call.is_empty();
+            if called && !(c.method.is_empty() && c.path.is_empty()) {
+                let fix = "Keep call, and take method and path out.";
+                self.err(format!("{p}/call"), fix, "a command that names an operation has no method or path of its own");
+            }
+            if !called && !matches!(c.method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
                 self.err(
                     format!("{p}/method"),
                     "Use GET, POST, PUT, PATCH or DELETE.",
@@ -1361,8 +1363,9 @@ impl Validator<'_> {
                 );
             }
             let routes = format!("/api/modules/{m}/");
-            if !c.path.starts_with(&routes) || c.path.contains("..") || c.path.contains(['?', '#', '\\', ' ']) || c.path.len() > 300 {
-                let fix = format!("Point it at one of the module's own routes, under {routes}.");
+            let good = |p: &str| p.starts_with(&routes) && !p.contains("..") && !p.contains(['?', '#', '\\', ' ']) && p.len() <= 300;
+            if !called && !good(&c.path) {
+                let fix = format!("Name one of the module's operations in call, or give a path under {routes}.");
                 self.err(format!("{p}/path"), fix, format!("{:?} is not a path of this module's", c.path));
             }
             let json = || serde_json::from_str::<Value>(&HOLE.replace_all(&c.body, "\"x\"")).is_ok();

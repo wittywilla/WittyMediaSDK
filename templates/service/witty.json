@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0-alpha",
+  "publisher": "{{publisher}}",
+  "license": "MIT",
+  "status": "experimental",
+  "statusNote": "It is new.",
+  "api": "7",
+  "server": ">=0.10.0-alpha",
+  "summary": "Says hello, and counts how often.",
+  "icon": "icon.svg",
+  "permissions": [
+    { "capability": "store", "why": "Keeps how often each person said hello." },
+    { "capability": "jobs", "why": "Shows how far its clean-up has got." }
+  ],
+  "processes": {
+    "main": { "idleStop": "2m", "limits": { "memory": "24MB", "cpu": 0.25 } }
+  },
+  "build": {
+    "main": { "kind": "rust", "main": "{{id}}" }
+  },
+  "routes": "api.json",
+  "settings": "settings.json",
+  "ui": { "documents": ["screens.json"] },
+  "extends": {
+    "menus": [
+      { "id": "hello", "label": "Say hello", "menu": "account", "icon": "hand-wave", "run": { "call": "sayHello" } }
+    ],
+    "jobs": [
+      { "id": "tidy", "label": "Forget old greetings", "process": "main", "every": "24h", "byHand": true, "timeout": "5m" }
+    ]
+  },
+  "events": { "subscribe": ["user.deleted"] }
+}

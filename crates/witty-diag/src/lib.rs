@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The one shape every tool of the Witty SDK reports a problem in: the `witty` CLI, Studio, the
-//! SDUI tools, the dev host and conformance.
+//! SDUI tools, WittyHost and conformance.
 //!
 //! A diagnostic has a stable code with a page of its own, says where the problem is (a file and
 //! an RFC 6901 JSON Pointer, with a line and column when known) and, when there is one, how to

@@ -1,0 +1,518 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+// The page of WittyStudio. It shows what the server says and asks it for things: there is no logic
+// about modules here.
+
+const $ = (id) => document.getElementById(id)
+
+/** Makes an element. Text is always text, never markup. */
+function el(tag, props = {}, ...inside) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
+    else if (k in e && k !== 'list') e[k] = v
+    else if (v !== undefined && v !== false) e.setAttribute(k, v === true ? '' : v)
+  }
+  e.append(...inside.flat(9).filter((x) => x !== null && x !== undefined && x !== false))
+  return e
+}
+
+let state = { folder: null, templates: [] }
+let tab = 'overview'
+let entries = []
+let tests = null
+let draft = null
+let person = 1
+
+class Failed extends Error {}
+
+async function ask(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await r.text()
+  let v = null
+  try {
+    v = JSON.parse(text)
+  } catch {
+    /* it isn't JSON */
+  }
+  if (r.ok) return v
+  const e = new Failed(v?.problems?.map((p) => `${p.code}: ${p.message}`).join('\n') ?? (v?.title ? `${v.title}${v.detail ? `: ${v.detail}` : ''}${v.fix ? `. ${v.fix}` : ''}` : text || `${r.status}`))
+  e.problem = v
+  e.status = r.status
+  throw e
+}
+
+let hide
+function toast(text) {
+  $('toast').textContent = text
+  $('toast').hidden = false
+  clearTimeout(hide)
+  hide = setTimeout(() => ($('toast').hidden = true), 8000)
+}
+
+/** Runs what a button does, with the button off meanwhile. */
+const doing = (f) => async (e) => {
+  const b = e.currentTarget.tagName === 'FORM' ? e.currentTarget.querySelector('button.main') : e.currentTarget
+  e.preventDefault()
+  b.disabled = true
+  try {
+    await f(e)
+  } catch (x) {
+    toast(x.message)
+  } finally {
+    b.disabled = false
+  }
+}
+
+async function look() {
+  state = await ask('GET', '/api/state')
+  draw()
+}
+
+// ---- The parts
+
+const TABS = {
+  overview: ['Overview', overview],
+  manifest: ['Manifest', manifest],
+  try: ['Try it', tryIt],
+  screens: ['Screens', screens],
+  views: ['Views', views],
+  activity: ['Activity', activity],
+  test: ['Test', testing],
+  package: ['Package', packaging],
+}
+
+function problems(list) {
+  if (!list.length) return el('p', { className: 'good' }, 'Nothing is wrong.')
+  return list.map((p) =>
+    el('div', { className: 'card' },
+      el('strong', { className: p.severity === 'error' ? 'bad' : 'warn' }, `${p.code} `),
+      p.message,
+      el('div', { className: 'quiet' }, [p.file, p.line && `line ${p.line}`, p.pointer].filter(Boolean).join(' · ')),
+      p.fix && el('div', {}, p.fix)))
+}
+
+const mb = (b) => (b === undefined || b === null ? '' : `${(b / 1048576).toFixed(1)} MB`)
+
+function overview() {
+  const m = state.manifest
+  return [
+    m && el('h2', {}, `${m.name} ${m.version}`),
+    m?.summary && el('p', {}, m.summary),
+    el('h2', {}, 'Problems'),
+    problems(state.problems),
+    el('h2', {}, 'Processes'),
+    state.processes.length
+      ? el('table', {},
+          el('thead', {}, el('tr', {}, ['Process', 'State', 'Memory', 'Budget', 'CPU time'].map((t) => el('th', { scope: 'col' }, t)))),
+          el('tbody', {}, state.processes.map((p) =>
+            el('tr', {},
+              el('td', {}, p.name),
+              el('td', {}, p.state, p.why && el('div', { className: 'quiet' }, p.why)),
+              el('td', {}, mb(p.memory)),
+              el('td', {}, m?.processes?.[p.name]?.limits?.memory ?? ''),
+              el('td', {}, p.cpuMs === null ? '' : `${p.cpuMs} ms`)))))
+      : el('p', { className: 'quiet' }, state.running ? 'The module runs no process.' : 'Start the module to see them.'),
+    el('button', { type: 'button', onclick: doing(look) }, 'Measure again'),
+    el('h2', {}, 'Another module'),
+    starting(),
+  ]
+}
+
+function starting() {
+  const open = el('form', { className: 'row', onsubmit: doing(async () => { entries = []; tests = draft = null; state = await ask('POST', '/api/open', { folder: folder.value }); draw() }) })
+  const folder = el('input', { required: true, size: 46, placeholder: '/path/to/module' })
+  open.append(el('label', {}, 'Folder of a module', folder), el('button', { className: 'main' }, 'Open'))
+
+  const at = el('input', { required: true, size: 46, placeholder: '/path/to/mymodule' })
+  const name = el('input', { placeholder: 'My module' })
+  const by = el('input', { required: true, pattern: '[a-z0-9][a-z0-9\\-]{1,38}', placeholder: 'my-name' })
+  const from = el('select', {}, state.templates.map((t) => el('option', { value: t.name }, `${t.name}: ${t.about}`)))
+  const make = el('form', { className: 'card', onsubmit: doing(async () => {
+    entries = []; tests = draft = null
+    state = await ask('POST', '/api/new', { folder: at.value, template: from.value, name: name.value, publisher: by.value })
+    draw()
+  }) },
+    el('label', {}, 'New folder. Its name becomes the module’s id', at),
+    el('label', {}, 'Name people see', name),
+    el('label', {}, 'Your publisher id', by),
+    el('label', {}, 'Start from', from),
+    el('button', { className: 'main' }, 'Make the module'))
+  return [el('h3', {}, 'Open one'), open, el('h3', {}, 'Make a new one'), make]
+}
+
+function manifest() {
+  const text = el('textarea', { rows: 28, spellcheck: false, value: draft ?? state.text, 'aria-label': 'witty.json' })
+  const found = el('div', { 'aria-live': 'polite' }, draft === null ? problems(state.problems) : [])
+  const asked = el('div')
+  let wait
+  const check = () => {
+    clearTimeout(wait)
+    wait = setTimeout(async () => {
+      found.replaceChildren(...[problems((await ask('POST', '/api/check', { text: text.value })).problems)].flat())
+    }, 250)
+  }
+  const put = (change) => {
+    const m = JSON.parse(text.value)
+    change(m)
+    text.value = draft = `${JSON.stringify(m, null, 2)}\n`
+    check()
+    permissions()
+  }
+  const permissions = () => {
+    let m
+    try {
+      m = JSON.parse(text.value)
+    } catch {
+      asked.replaceChildren(el('p', { className: 'quiet' }, 'Fix the JSON to change permissions here.'))
+      return
+    }
+    const have = new Map((m.permissions ?? []).map((p) => [p.capability, p]))
+    asked.replaceChildren(...state.capabilities.map((c) => {
+      const p = have.get(c.name)
+      const id = `cap-${c.name}`
+      return el('div', { className: 'card' },
+        el('div', { className: 'row' },
+          el('input', { id, type: 'checkbox', checked: !!p, onchange: (e) => {
+            const on = e.target.checked
+            put((m) => {
+              m.permissions = (m.permissions ?? []).filter((x) => x.capability !== c.name)
+              if (on) m.permissions.push({ capability: c.name, why: '' })
+            })
+            $(id)?.focus()
+          } }),
+          el('label', { htmlFor: id }, el('strong', {}, `${c.name} `), el('span', { className: c.risk === 'high' ? 'bad' : 'quiet' }, `${c.risk} risk. ${c.summary}`))),
+        p && el('label', {}, 'Why, as the administrator will read it',
+          el('input', { value: p.why, minLength: 10, maxLength: 200, onchange: (e) => put((m) => (m.permissions.find((x) => x.capability === c.name).why = e.target.value)) })))
+    }))
+  }
+  text.addEventListener('input', () => { draft = text.value; check() })
+  text.addEventListener('change', permissions)
+  permissions()
+  if (draft !== null) check()
+  return [
+    el('h2', {}, 'witty.json'),
+    el('div', { className: 'row' },
+      el('button', { className: 'main', type: 'button', onclick: doing(async () => { state = await ask('PUT', '/api/manifest', { text: text.value }); draft = null; draw(); toast('Saved') }) }, 'Save'),
+      el('button', { type: 'button', onclick: () => { draft = null; draw() } }, 'Undo changes')),
+    text,
+    found,
+    el('h2', {}, 'Permissions'),
+    asked,
+  ]
+}
+
+const json = (v) => el('pre', { tabIndex: 0 }, typeof v === 'string' ? v : JSON.stringify(v, null, 2))
+
+function who() {
+  return el('label', {}, 'As', el('select', { onchange: (e) => (person = Number(e.target.value)) },
+    state.people.map((p) => el('option', { value: p.id, selected: p.id === person }, p.name)),
+    el('option', { value: 0, selected: person === 0 }, 'Nobody')))
+}
+
+function tryIt() {
+  if (!state.running) return el('p', {}, 'Start the module first.')
+  const m = state.manifest
+  return [
+    el('h2', {}, 'Routes'),
+    state.routes.length ? who() : el('p', { className: 'quiet' }, 'The module has no routes.'),
+    state.routes.map((o) => {
+      const out = el('div', { 'aria-live': 'polite' })
+      const params = o.params.map((name) => [name, el('input', {})])
+      const body = o.body && el('textarea', { rows: 4, value: '{}' })
+      return el('form', { className: 'card', onsubmit: doing(async () => {
+        const given = Object.fromEntries(params.filter(([, i]) => i.value).map(([n, i]) => [n, i.value]))
+        const inPath = (n) => o.path.includes(`{${n}}`)
+        const split = (want) => Object.fromEntries(Object.entries(given).filter(([n]) => inPath(n) === want))
+        try {
+          const a = await ask('POST', '/api/call', { person, operation: o.id, path: split(true), query: split(false), body: body ? JSON.parse(body.value) : null })
+          out.replaceChildren(el('p', { className: a.status < 400 ? 'good' : 'bad' }, `Answered ${a.status}`), json(a.body))
+        } catch (e) {
+          out.replaceChildren(el('p', { className: 'bad' }, e.message))
+        }
+      }) },
+        el('div', {}, el('code', {}, `${o.method} ${o.path}`), ' ', el('span', { className: 'quiet' }, `${o.summary} For: ${o.auth}.`)),
+        params.map(([name, i]) => el('label', {}, name, i)),
+        body && el('label', {}, 'Body', body),
+        el('button', { className: 'main' }, 'Call'),
+        out)
+    }),
+    el('h2', {}, 'Jobs'),
+    m?.extends?.jobs?.length
+      ? m.extends.jobs.map((j) => el('div', { className: 'card row' }, el('span', {}, j.label), el('button', { type: 'button', onclick: doing(async () => { await ask('POST', '/api/job', { id: j.id }); toast(`${j.label}: done`) }) }, 'Run')))
+      : el('p', { className: 'quiet' }, 'The module has no jobs.'),
+    el('h2', {}, 'Events'),
+    events(m),
+    el('h2', {}, 'Settings'),
+    settings(),
+  ]
+}
+
+function events(m) {
+  const mine = (m?.events?.subscribe ?? []).map((s) => s.type ?? s)
+  if (!mine.length) return el('p', { className: 'quiet' }, 'The module subscribes to no events.')
+  const kind = el('select', {}, mine.map((t) => el('option', {}, t)))
+  const data = el('textarea', { rows: 4, value: '{"user": 2}' })
+  return el('form', { className: 'card', onsubmit: doing(async () => { await ask('POST', '/api/event', { type: kind.value, data: JSON.parse(data.value) }); toast('Sent. Activity shows how it went.') }) },
+    el('label', {}, 'Event', kind), el('label', {}, 'Its data', data), el('button', { className: 'main' }, 'Send'))
+}
+
+function settings() {
+  const text = el('textarea', { rows: 5, value: JSON.stringify(state.settings ?? {}, null, 2) })
+  return el('form', { className: 'card', onsubmit: doing(async () => { state = await ask('PUT', '/api/settings', JSON.parse(text.value)); toast('Saved') }) },
+    el('label', {}, 'As an administrator would set them', text), el('button', { className: 'main' }, 'Save'))
+}
+
+// ---- Views
+
+const FRAMES = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900], tv: [1920, 1080] }
+const PLATFORM = { phone: 'ios', tablet: 'ios', desktop: 'web', tv: 'androidtv' }
+let frame = 'phone'
+let mode = 'dark'
+let openFrame = null
+
+function screens() {
+  const all = state.screens ?? []
+  if (!all.length) return el('p', {}, 'The module has no screens. Add a file of them to ui.documents in the manifest.')
+  return [
+    el('h2', {}, 'Screens'),
+    el('p', {}, 'Change a screen and see it on a phone, a tablet, a television and a desktop. The same as: witty screens edit'),
+    all.map((file, n) =>
+      el('div', { className: 'card' },
+        el('a', { href: `/screens/${n}/`, target: '_blank' }, `Edit ${file}`),
+        problems(state.problems.filter((p) => p.file === file)))),
+  ]
+}
+
+function views() {
+  const all = Object.keys(state.manifest?.views ?? {})
+  if (!all.length) return el('p', {}, 'The module has no views of its own.')
+  const name = all.includes(views.name) ? views.name : all[0]
+  const pick = (label, value, options, set) =>
+    el('label', {}, label, el('select', { onchange: (e) => { set(e.target.value); draw() } }, options.map((o) => el('option', { selected: o === value }, o))))
+  const [w, h] = FRAMES[frame]
+  const scale = Math.min(1, (Math.min(innerWidth, 1200) - 64) / w)
+  const f = el('iframe', { className: 'frame', title: `${name} on a ${frame}`, sandbox: 'allow-scripts', width: w, height: h, src: `${state.views}${name}/index.html` })
+  f.style.transform = `scale(${scale})`
+  f.style.marginBottom = `${-h * (1 - scale)}px`
+  f.style.marginRight = `${-w * (1 - scale)}px`
+  f.addEventListener('load', () => bridge(f, name))
+  openFrame = f
+  return [
+    !state.running && el('p', { className: 'warn' }, 'Start the module, or the view’s calls will fail.'),
+    el('div', { className: 'row' },
+      pick('View', name, all, (v) => (views.name = v)),
+      pick('Screen', frame, Object.keys(FRAMES), (v) => (frame = v)),
+      pick('Look', mode, ['dark', 'light'], (v) => (mode = v)),
+      who(),
+      el('button', { type: 'button', onclick: draw }, 'Load again')),
+    el('div', { className: 'stage' }, f),
+  ]
+}
+
+/** The host's side of the view bridge. The view says which operation; this makes the call. */
+function bridge(f, name) {
+  const { port1: port, port2 } = new MessageChannel()
+  const look = { mode, tokens: {} }
+  const does = {
+    hello: () => {
+      const p = state.people.find((p) => p.id === person)
+      return { api: '7.0', module: state.manifest.id, view: name, person: { name: p?.name ?? '', admin: !!p?.admin }, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+    },
+    call: async (p) => {
+      const a = await ask('POST', '/api/call', { person, operation: p.operation, path: p.path ?? null, query: p.query ?? {}, body: p.body ?? null })
+      if (a.status < 400) return a.body
+      const e = new Failed(a.body?.title ?? `The call answered ${a.status}`)
+      e.problem = a.body
+      throw e
+    },
+    theme: () => look,
+    notify: (p) => toast(String(p.text)),
+    navigate: (p) => toast(`It opens ${JSON.stringify(p)}`),
+    play: (p) => toast(`It plays ${p.item}`),
+    resize: (p) => (f.height = Math.min(20000, Math.max(0, Number(p.height) || 0))),
+    close: () => toast('It closes itself'),
+  }
+  port.onmessage = async ({ data: q }) => {
+    if (q?.jsonrpc !== '2.0' || !Number.isInteger(q.id) || !Object.hasOwn(does, q.method)) return
+    try {
+      port.postMessage({ jsonrpc: '2.0', id: q.id, result: (await does[q.method](q.params ?? {})) ?? null })
+    } catch (e) {
+      port.postMessage({ jsonrpc: '2.0', id: q.id, error: { code: -32000, message: e.message, ...(e.problem?.code && { data: e.problem }) } })
+    }
+  }
+  // The frame has no origin to name. Only it gets the port.
+  f.contentWindow.postMessage({ witty: 7 }, '*', [port2])
+}
+
+// ---- Activity
+
+const KINDS = { log: 'Log', state: 'State', 'host-call': 'Host calls', 'route-call': 'Route calls', event: 'Events', emitted: 'Events sent', job: 'Jobs', notification: 'Notifications', tool: 'Tools' }
+const hidden = new Set()
+let filter = ''
+
+function line(e) {
+  const d = e.data
+  switch (e.kind) {
+    case 'log': return `${d.level}: ${d.text}${d.fields && Object.keys(d.fields).length ? ` ${JSON.stringify(d.fields)}` : ''}`
+    case 'state': return [d.state, d.why].filter(Boolean).join(': ')
+    case 'host-call': return `${d.operation} ${d.path}${d.for ? ` for ${d.for}` : ''}${d.refused ? `, refused: ${d.refused}` : ''}`
+    case 'route-call': return `${d.method} ${d.path} → ${d.status} in ${d.ms} ms${d.for ? ` for ${d.for}` : ''}${d.problem ? `: ${d.problem}` : ''}`
+    case 'tool': return d
+    default: return JSON.stringify(d)
+  }
+}
+
+const shown = (e) => !hidden.has(e.kind) && (!filter || line(e).toLowerCase().includes(filter))
+const row = (e) => el('li', { className: e.data.problem || e.data.refused || ['error', 'warn'].includes(e.data.level) ? 'bad' : '' },
+  el('span', { className: 'quiet' }, new Date(e.time).toLocaleTimeString()), el('span', {}, KINDS[e.kind]), el('span', {}, e.process ?? ''), el('span', {}, line(e)))
+
+function activity() {
+  const list = el('ol', { id: 'entries' }, entries.filter(shown).map(row))
+  const again = () => $('entries').replaceChildren(...entries.filter(shown).map(row))
+  return [
+    el('div', { className: 'row' },
+      el('label', {}, 'Only with', el('input', { type: 'search', value: filter, oninput: (e) => { filter = e.target.value.toLowerCase(); again() } })),
+      Object.entries(KINDS).map(([k, name]) => el('label', {}, name, el('input', { type: 'checkbox', checked: !hidden.has(k), onchange: (e) => { if (e.target.checked) hidden.delete(k); else hidden.add(k); again() } }))),
+      el('button', { type: 'button', onclick: () => { entries = []; again() } }, 'Clear')),
+    el('div', { className: 'entries', tabIndex: 0, role: 'region', 'aria-label': 'What happened' }, list),
+  ]
+}
+
+function add(e) {
+  entries.push(e)
+  if (entries.length > 3000) entries.splice(0, 500)
+  const list = $('entries')
+  if (!list || !shown(e)) return
+  const box = list.parentElement
+  const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40
+  list.append(row(e))
+  if (end) box.scrollTop = box.scrollHeight
+}
+
+// ---- Testing and packaging
+
+function testing() {
+  return [
+    el('h2', {}, 'Conformance'),
+    el('p', {}, 'Builds the module as it is released, tries everything a host counts on, and measures what it uses. The same as: witty test'),
+    el('button', { className: 'main', type: 'button', onclick: doing(async () => {
+      tests = { tests: [] }
+      draw()
+      try {
+        tests = await ask('POST', '/api/test')
+      } finally {
+        draw()
+      }
+    }) }, 'Run the tests'),
+    tests && el('table', {}, el('tbody', {}, tests.tests.map((t) =>
+      el('tr', {},
+        el('td', { className: { passed: 'good', failed: 'bad', skipped: 'quiet' }[t.outcome] }, t.outcome),
+        el('td', {}, t.title, (t.found ?? []).map((f) => el('div', { className: 'quiet' }, f))),
+        el('td', { className: 'quiet' }, `${t.ms} ms`))))),
+    tests?.used && Object.entries(tests.used).map(([name, u]) =>
+      el('p', {}, `${name}: ${mb(u.idle_memory)} with nothing to do, ${mb(u.peak_memory)} at most, of ${mb(u.budget)}. ${u.start_cpu_ms} ms of CPU to start.`)),
+    tests?.used && el('p', { className: tests.ok ? 'good' : 'bad' }, tests.ok ? 'Every host can count on it.' : 'It isn’t ready: see what failed.'),
+  ]
+}
+
+function packaging() {
+  const out = el('div', { 'aria-live': 'polite' })
+  return [
+    el('h2', {}, 'Package'),
+    el('p', {}, 'Makes the package people install, for this computer’s platform. The same as: witty pack'),
+    el('button', { className: 'main', type: 'button', onclick: doing(async () => {
+      const r = await ask('POST', '/api/pack')
+      out.replaceChildren(el('p', { className: 'good' }, `Made ${r.file} (${mb(r.size)})`))
+    }) }, 'Make the package'),
+    out,
+    el('h2', {}, 'Sign it, and make the others'),
+    el('p', {}, 'Your key stays out of this page. In a terminal:'),
+    json('witty keygen ~/witty.key\nwitty pack --all --key ~/witty.key\nwitty verify dist/*.wmod'),
+  ]
+}
+
+// ---- The page
+
+const status = () => (!state.folder ? '' : state.busy ? 'Building' : state.running ? 'Running' : 'Stopped')
+
+function draw() {
+  const open = !!state.folder
+  $('folder').textContent = state.folder ?? ''
+  $('run').hidden = !open
+  $('run').textContent = state.running ? 'Stop' : 'Start'
+  $('status').textContent = status()
+  $('status').className = state.running ? 'good' : 'quiet'
+  $('tabs').hidden = !open
+  if (open) {
+    $('tabs').replaceChildren(...Object.entries(TABS).map(([id, [name]]) =>
+      el('button', { role: 'tab', type: 'button', id: `tab-${id}`, 'aria-selected': String(id === tab), 'aria-controls': 'main', tabIndex: id === tab ? 0 : -1, onclick: () => go(id) }, name)))
+    $('main').setAttribute('role', 'tabpanel')
+    $('main').setAttribute('aria-labelledby', `tab-${tab}`)
+  }
+  openFrame = null
+  $('main').replaceChildren(...[open ? TABS[tab][1]() : [el('h2', {}, 'Start with a module'), starting()]].flat(9).filter(Boolean))
+}
+
+function go(id) {
+  tab = id
+  draw()
+  $(`tab-${id}`).focus()
+}
+
+$('tabs').addEventListener('keydown', (e) => {
+  const ids = Object.keys(TABS)
+  const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+  if (by) go(ids[(ids.indexOf(tab) + by + ids.length) % ids.length])
+  else if (e.key === 'Home') go(ids[0])
+  else if (e.key === 'End') go(ids.at(-1))
+})
+
+$('run').addEventListener('click', doing(async () => {
+  if (!state.running) $('status').textContent = 'Building'
+  try {
+    state = await ask('POST', state.running ? '/api/stop' : '/api/start')
+  } finally {
+    draw()
+  }
+}))
+
+/** Looks again, unless that would take away what someone is typing. */
+async function changed() {
+  const typing = $('main').contains(document.activeElement) && document.activeElement.matches('input, textarea, select')
+  const s = await ask('GET', '/api/state')
+  state = s
+  if (!typing && tab !== 'test') draw()
+  else {
+    $('run').textContent = s.running ? 'Stop' : 'Start'
+    $('status').textContent = status()
+  }
+}
+
+const news = new EventSource('/api/news')
+// What is kept comes again after the line was cut, so it starts from nothing.
+news.onopen = () => {
+  entries = []
+  if (tab === 'activity') draw()
+}
+news.onmessage = ({ data }) => {
+  const { what, is } = JSON.parse(data)
+  if (what === 'entry') add(is)
+  else if (what === 'say') add({ time: Date.now(), kind: 'tool', data: is })
+  else if (what === 'changed') void changed()
+  else if (what === 'reload' && openFrame) draw()
+  else if (what === 'problems') {
+    state.problems = is
+    if (tab === 'overview') draw()
+  } else if (what === 'test' && tests) {
+    tests.tests.push(is)
+    if (tab === 'test') draw()
+  }
+}
+
+look().catch((e) => ($('main').textContent = e.message))

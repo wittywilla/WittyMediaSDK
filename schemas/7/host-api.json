@@ -1197,7 +1197,7 @@
         "properties": {
           "host": {
             "type": "string",
-            "description": "The host's name: wittymediaserver or witty-devhost."
+            "description": "The host's name: wittymediaserver or witty-host."
           },
           "version": {
             "type": "string",

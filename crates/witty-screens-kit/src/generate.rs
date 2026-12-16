@@ -204,8 +204,10 @@ fn property(p: &PropSpec) -> Value {
         "int" => json!({"type": "integer"}),
         "number" | "time" => json!({"type": "number"}),
         "bool" => json!({"type": "boolean"}),
-        // A view is one of the catalogue's, or a module's own: <module>.<view>.
-        "enum" if p.name == "view" => json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*\\."}]}),
+        // A view or a command is one of the catalogue's, or a module's own: <module>.<name>.
+        "enum" if p.name == "view" || p.name == "op" => {
+            json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*\\."}]})
+        }
         "enum" if !p.options.is_empty() => json!({"type": "string", "enum": options()}),
         "enumList" if !p.options.is_empty() => json!({"type": "array", "items": {"type": "string", "enum": options()}}),
         "enumList" | "stringList" => json!({"type": "array", "items": {"type": "string"}}),

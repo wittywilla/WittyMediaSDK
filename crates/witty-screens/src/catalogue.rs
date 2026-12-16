@@ -242,11 +242,14 @@ wire! {
         op: String,
         /// What a button for it says.
         label: String,
+        ;
+        /// In a module's file: the operationId of the module's own route it calls, in place of a
+        /// method and a path. A server fills those in from the module's routes document.
+        call: String,
         /// The request's method.
         method: String,
         /// The request's path, with {item} and {param} placeholders.
         path: String,
-        ;
         /// What it does.
         description: String,
         /// The request's body, with the same placeholders inside strings.

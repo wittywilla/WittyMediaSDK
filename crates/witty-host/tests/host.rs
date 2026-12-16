@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A module on the dev host: this test program, started again as the module.
+//! A module on WittyHost: this test program, started again as the module.
 
 use axum::{
     body::{Body, to_bytes},
@@ -14,8 +14,8 @@ use witty::{
     host::{EmitEvent, ItemPatch, ListItemsParams, Notification, PutStoreParams, StorePut},
     web::{Json, Path, Router, get, post},
 };
-use witty_devhost::{DevHost, Kind, Options, people};
 use witty_diag::Diagnostic;
+use witty_host::{Kind, Options, WittyHost, people};
 
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
@@ -54,7 +54,7 @@ async fn child() {
     let _ = m.run().await;
 }
 
-fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, DevHost) {
+fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
     let dir = tempfile::tempdir().unwrap();
     let op =
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
@@ -88,10 +88,10 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
     let commands = BTreeMap::from([("main".to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into())]);
     let mut o = Options::new(dir.path(), c.manifest.unwrap(), c.routes, commands);
     change(&mut o);
-    (dir, DevHost::start(o).unwrap())
+    (dir, WittyHost::start(o).unwrap())
 }
 
-async fn ask(h: &DevHost, person: usize, what: &str) -> (u16, Value) {
+async fn ask(h: &WittyHost, person: usize, what: &str) -> (u16, Value) {
     let r = Request::get(format!("/ask/{what}")).header("cookie", "secret=1").body(Body::empty()).unwrap();
     let a = h.request(people().get(person), r).await.unwrap();
     let status = a.status().as_u16();

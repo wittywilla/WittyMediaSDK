@@ -21,14 +21,14 @@ wire! {
         sdui: u32,
         /// The module's ID, as in its manifest.
         module: String,
-        /// Its theme scope.
-        theme: ModuleTheme,
         ;
         /// The schema an editor checks the file with.
         #[serde(rename = "$schema")]
         schema: String,
         /// Pages of its own, or for a kind of library or title it is about.
         pages: Vec<Page>,
+        /// Its own colours, which a theme can change on its pages alone.
+        theme: ModuleTheme,
         /// Its sections on built-in pages, such as a row on Home.
         inserts: Vec<ModuleInsert>,
         /// Sections the page editor offers.
@@ -49,10 +49,8 @@ wire! {
 }
 
 wire! {
-    /// A module's theme scope.
+    /// A module's colours, kept apart from others' under the module's ID.
     ModuleTheme {
-        /// The module's ID.
-        scope: String,
         ;
         /// What an editor calls it.
         label: String,
@@ -225,6 +223,25 @@ pub struct ModuleSet {
     pages: Vec<(String, Page)>,
 }
 
+impl ModuleUi {
+    /// Gives each command that names an operation its method and path, from `find`, which knows
+    /// the module's routes document. A server does this before an app sees the commands. Returns
+    /// the place of each command whose operation isn't there.
+    pub fn resolve(&mut self, find: impl Fn(&str) -> Option<(String, String)>) -> Vec<usize> {
+        let mut missing = Vec::new();
+        for (i, c) in self.commands.iter_mut().enumerate().filter(|(_, c)| !c.call.is_empty()) {
+            match find(&c.call) {
+                Some((method, path)) => {
+                    (c.method, c.path) = (method, format!("/api/modules/{}{path}", self.module));
+                    c.call.clear();
+                }
+                None => missing.push(i),
+            }
+        }
+        missing
+    }
+}
+
 impl ModuleSet {
     /// Puts modules to use.
     pub fn new(mut uis: Vec<ModuleUi>) -> Self {
@@ -240,7 +257,7 @@ impl ModuleSet {
                 s.sources.entry(x.kind.clone()).or_insert_with(own);
             }
             let routes = format!("/api/modules/{m}/");
-            for c in ui.commands.iter().filter(|c| module_of(&c.op) == m && c.path.starts_with(&routes)) {
+            for c in ui.commands.iter().filter(|c| module_of(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty())) {
                 s.commands.entry(c.op.clone()).or_insert_with(|| CommandSpec { module: m.clone(), ..c.clone() });
             }
             for v in ui.views.iter().filter(|v| module_of(&v.id) == m) {
@@ -311,7 +328,7 @@ impl ModuleSet {
 
     /// The colours each module's scope changes.
     pub fn scopes(&self) -> BTreeMap<String, BTreeMap<String, String>> {
-        self.uis.iter().map(|u| &u.theme).filter(|t| !t.tokens.is_empty()).map(|t| (t.scope.clone(), t.tokens.clone())).collect()
+        self.uis.iter().filter(|u| !u.theme.tokens.is_empty()).map(|u| (u.module.clone(), u.theme.tokens.clone())).collect()
     }
 
     /// The modules' presets.

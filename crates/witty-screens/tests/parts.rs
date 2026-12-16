@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the golden cases don't pin down: updates, the look a profile gets, which page is shown,
+//! and what is refused.
+
+use std::collections::BTreeMap;
+use witty_screens::canned::Case;
+use witty_screens::catalogue::stock_page;
+use witty_screens::{
+    Document, ExperiencePolicy, Item, Layout, Navigation, Node, Page, Patch, PatchOp, Personal, RequiredPolicy, Requirement, apply, diff,
+    render, select_page, top_shelf, validate_navigation, validate_personal,
+};
+
+fn documents() -> Vec<(String, Document)> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9/cases");
+    let mut paths: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    paths.sort();
+    let one = |p: &std::path::PathBuf| {
+        let case: Case = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let modules = case.input.modules();
+        Some((case.id, render(&case.input.page, &case.input.context(&modules)).ok()?))
+    };
+    paths.iter().filter_map(one).collect()
+}
+
+fn node(id: &str, children: Vec<Node>) -> Node {
+    Node { id: id.into(), component: "Stack".into(), children, ..Node::default() }
+}
+
+fn document(root: Node) -> Document {
+    Document { root, ..Document::default() }
+}
+
+#[test]
+fn patches_turn_any_document_into_any_other() {
+    let all = documents();
+    // Every document with the ones after it, which are most like it, and with one far away.
+    for (i, (name, a)) in all.iter().enumerate() {
+        for j in [i + 1, i + 2, i + 5, i + 61].map(|j| j % all.len()) {
+            let (other, b) = &all[j];
+            let made = apply(a, &diff(a, b)).unwrap_or_else(|e| panic!("{name} to {other}: {e}"));
+            assert!(diff(&made, b).is_empty(), "{name} to {other}");
+            assert_eq!(made.root, b.root, "{name} to {other}");
+        }
+    }
+}
+
+#[test]
+fn a_node_can_move_to_another_parent() {
+    let x = || node("x", vec![]);
+    let trees = [
+        node("r", vec![node("a", vec![]), node("b", vec![x()])]),
+        node("r", vec![node("a", vec![x()]), node("b", vec![])]),
+        node("r", vec![node("new", vec![node("b", vec![x()])]), node("a", vec![])]),
+        node("r", vec![x(), node("b", vec![node("a", vec![])])]),
+    ];
+    for a in &trees {
+        for b in &trees {
+            let (a, b) = (document(a.clone()), document(b.clone()));
+            assert_eq!(apply(&a, &diff(&a, &b)).unwrap().root, b.root);
+        }
+    }
+}
+
+#[test]
+fn a_patch_that_does_not_fit_is_refused() {
+    let d = document(node("r", vec![node("a", vec![])]));
+    let add = |path: &str| Patch { op: PatchOp::Add, path: path.into(), node: Some(node("n", vec![]).into()), ..Patch::default() };
+    for p in [
+        add("#r/children/9"),
+        add("#nobody/children/0"),
+        add("#r/children/x"),
+        add("r"),
+        Patch { op: PatchOp::Remove, path: "#nobody".into(), ..Patch::default() },
+        Patch { op: PatchOp::Move, path: "#a/children/0".into(), from: "#a".into(), ..Patch::default() },
+        Patch { path: "/nothing".into(), value: Some(1.into()), ..Patch::default() },
+    ] {
+        let e = apply(&d, &[add("#r/children/0"), p.clone()]).expect_err(&p.path);
+        assert_eq!((e.index, &e.path), (1, &p.path));
+    }
+}
+
+#[test]
+fn the_most_specific_requirement_wins_part_by_part() {
+    let of = |experience: &str, theme: &str| Requirement { experience: experience.into(), theme: theme.into(), ..Requirement::default() };
+    let p = RequiredPolicy {
+        everyone: Some(of("rail", "plain")),
+        kids: Some(of("paper", "")),
+        profiles: BTreeMap::from([("7".to_owned(), of("", "night"))]),
+    };
+    let said = |profile: &str, kids: bool| {
+        let (look, theme) = p.resolve(profile, kids);
+        [look, theme].map(|r| r.map(|r| (r.value, r.scope)).unwrap())
+    };
+    let s = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    assert_eq!(said("1", false), [s("rail", "everyone"), s("plain", "everyone")]);
+    assert_eq!(said("1", true), [s("paper", "kids"), s("plain", "everyone")]);
+    assert_eq!(said("7", true), [s("paper", "kids"), s("night", "profile")]);
+}
+
+#[test]
+fn a_look_that_is_not_allowed_is_passed_over() {
+    let p = ExperiencePolicy {
+        allowed: vec!["paper".into(), "rail".into()],
+        default: BTreeMap::from([("tv".to_owned(), "rail".to_owned())]),
+        ..ExperiencePolicy::default()
+    };
+    assert_eq!(p.choose("", "paper", "tv"), "paper");
+    assert_eq!(p.choose("", "retro", "tv"), "rail", "the server's for the form factor");
+    assert_eq!(p.choose("retro", "paper", "tv"), "retro", "what is required needs no leave");
+    assert_eq!(p.choose("gone", "gone", "phone"), "paper", "the first that is allowed");
+    assert_eq!(p.options().len(), 2);
+    let wrong = ExperiencePolicy { allowed: vec!["papper".into()], ..ExperiencePolicy::default() };
+    assert!(wrong.validate()[0].fix.contains("paper"));
+}
+
+#[test]
+fn the_closest_page_is_shown() {
+    let page = |id: &str, matches: serde_json::Value| -> Page {
+        serde_json::from_value(serde_json::json!({"id": id, "kind": "detail", "title": "x", "match": matches, "sections": []})).unwrap()
+    };
+    let pages = [
+        page("all", serde_json::json!({})),
+        page("films", serde_json::json!({"libraryKind": "movies"})),
+        page("people", serde_json::json!({"mediaKind": "person"})),
+        page("one", serde_json::json!({"library": 3})),
+    ];
+    let pick = |library, kind, media| select_page(&pages, "detail", library, kind, media).map(|p| p.id.as_str());
+    assert_eq!(pick(1, "shows", "show"), Some("all"));
+    assert_eq!(pick(1, "movies", "movie"), Some("films"));
+    assert_eq!(pick(1, "movies", "person"), Some("people"));
+    assert_eq!(pick(3, "movies", "person"), Some("one"));
+    assert!(select_page(&pages, "home", 1, "", "").is_none());
+    assert!(stock_page("home").is_some());
+}
+
+#[test]
+fn the_top_shelf_leaves_out_what_leads_nowhere() {
+    let item = |id: &str, route: &str, kind: &str| Item {
+        id: id.into(),
+        title: id.into(),
+        route: route.into(),
+        kind: kind.into(),
+        ..Item::default()
+    };
+    let rows = [
+        ("Next up".to_owned(), vec![item("a", "/item/a", "episode"), item("b", "", "movie")]),
+        ("Nothing".to_owned(), vec![item("c", "https://example.com", "movie")]),
+    ];
+    let t = top_shelf(&rows, &Layout::default(), 60);
+    assert_eq!(t.sections.len(), 1);
+    assert_eq!((t.sections[0].items.len(), t.sections[0].items[0].shape.as_str()), (1, "wide"));
+}
+
+#[test]
+fn what_a_profile_or_administrator_sends_is_checked() {
+    let personal = |v: serde_json::Value| validate_personal(&serde_json::from_value::<Personal>(v).unwrap()).len();
+    assert_eq!(personal(serde_json::json!({"order": ["hero", "jump"], "cardSize": {"jump": "l"}})), 0);
+    assert_eq!(personal(serde_json::json!({"order": ["<script>"], "density": "tiny", "cardSize": {"jump": "xxl"}})), 3);
+    let nav: Navigation = serde_json::from_value(serde_json::json!({"items": [
+        {"id": "home", "type": "page", "page": "home"}, {"id": "gone", "type": "page", "page": "gone"}]}))
+    .unwrap();
+    let found = validate_navigation(&nav, &|p| p == "home");
+    assert!(found.iter().any(|i| i.path.starts_with("/items/1")) && found.iter().all(|i| !i.path.starts_with("/items/0")), "{found:?}");
+}

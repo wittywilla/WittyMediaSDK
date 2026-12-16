@@ -16,7 +16,7 @@ pub const VERSION: &str = "7.0.0";
 /// HostInfo
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HostInfo {
-    /// The host's name: wittymediaserver or witty-devhost.
+    /// The host's name: wittymediaserver or witty-host.
     pub host: String,
     /// The host's version.
     pub version: String,

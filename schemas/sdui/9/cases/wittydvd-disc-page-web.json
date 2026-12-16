@@ -203,7 +203,7 @@
       {
         "sdui": 9,
         "module": "wittydvd",
-        "theme": {"scope": "wittydvd", "label": "DVDs"},
+        "theme": {"label": "DVDs"},
         "inserts": [
           {
             "page": "detail",

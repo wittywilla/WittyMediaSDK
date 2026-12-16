@@ -7,6 +7,9 @@
   "readMicros": 500,
   "readAllocatedBytes": 327680,
   "layoutMicros": 300,
+  "layoutAllocatedBytes": 524288,
+  "scrollMicros": 400,
+  "scrollAllocatedBytes": 196608,
   "catalogueBytes": 2359296,
   "page": {
     "documentBytes": 65536,

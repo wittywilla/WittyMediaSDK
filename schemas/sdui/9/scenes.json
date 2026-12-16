@@ -71,7 +71,7 @@
   "exp-stage-desktop": {"height": 3566, "pieces": 137, "stops": 21, "digest": "9e3982250c7199c4"},
   "exp-stage-phone": {"height": 2555, "pieces": 116, "stops": 15, "digest": "ae6e94a0f8321511"},
   "exp-stage-tv": {"height": 5758, "pieces": 107, "stops": 15, "digest": "967606fc26af1a62"},
-  "forms-wittyplay-privacy-phone": {"height": 574, "pieces": 57, "stops": 7, "digest": "c97f657fa48d67a0"},
+  "forms-wittyplay-privacy-phone": {"height": 574, "pieces": 57, "stops": 7, "digest": "9b03ecc53cc8654a"},
   "home-admin-setup": {"height": 4141, "pieces": 139, "stops": 20, "digest": "4e87e35b3baf5028"},
   "home-density-card-size": {"height": 3787, "pieces": 137, "stops": 21, "digest": "4bec42ae5efeb1b7"},
   "home-desktop": {"height": 3926, "pieces": 128, "stops": 19, "digest": "eed5c8cbd185a94e"},
@@ -130,5 +130,5 @@
   "wittyplay-online-focus-tv": {"height": 1419, "pieces": 50, "stops": 7, "digest": "e4e6bec1d4c59386"},
   "wittyplay-online-home-tv": {"height": 1072, "pieces": 50, "stops": 10, "digest": "4eee3f951ee906a9"},
   "wittyplay-online-tv": {"height": 2292, "pieces": 77, "stops": 8, "digest": "96afa7b0f11d66ea"},
-  "wittyplay-people-tv": {"height": 1286, "pieces": 39, "stops": 2, "digest": "207bd418634e323c"}
+  "wittyplay-people-tv": {"height": 1286, "pieces": 39, "stops": 2, "digest": "8eada8cbc936ad3c"}
 }

@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Everything the `witty` CLI and Studio do. They only show it: neither has logic of its own.
+
+#![allow(clippy::result_large_err, reason = "a diagnostic is made once, when something is already wrong")]
+
+pub mod build;
+pub mod conformance;
+pub mod doctor;
+pub mod new;
+pub mod pack;
+pub mod project;
+mod weight;
+
+use witty_diag::Code;
+
+macro_rules! codes {
+    ($($id:ident $title:literal $explain:literal $fix:literal)*) => {
+        $(pub(crate) const $id: Code = Code { code: stringify!($id), title: $title, explain: $explain, fix: $fix };)*
+        const OWN: &[Code] = &[$($id),*];
+    };
+}
+
+codes! {
+    WM6001 "The build failed" "A process of the module couldn't be built, so there is nothing to run." "Read the compiler's message above."
+    WM6002 "No way to build it" "The module has a process, and neither a build entry for it nor a Cargo.toml to build it from." "Add the process to build in witty.json, with kind rust or command."
+    WM6003 "Can't build for that platform here" "This computer has no toolchain for the platform asked for." "Install the target with rustup, and a linker for it, or build there: the witty GitHub Action builds each platform on its own machine."
+    WM6004 "The folder isn't empty" "A new module is only made in a new or empty folder, so nothing of yours is overwritten." "Choose another folder."
+    WM6005 "The package isn't sound" "A file in the package doesn't match its digest, or isn't listed, so the package was changed after it was made." "Make the package again with witty pack, or get it again from its publisher."
+    WM6006 "The signature isn't good" "The package isn't signed, or not with the key given." "Sign it with witty sign. Check with the publisher that the key is theirs."
+    WM6007 "The key can't be read" "The file isn't an Ed25519 private key as witty keygen makes it." "Make a key with: witty keygen"
+    WM6008 "The file can't be read or written" "The computer refused to read or write a file the tool needs." "Check that the file is there, that you may change it, and that the disk isn't full."
+    WM6009 "A heavy dependency" "The module builds in something that takes much memory, disk or time to start. On a small computer that slows down everything else." "Use what the fix names, or ask the host for it: it makes HTTP requests, keeps data and shows pages for modules already."
+    WM8001 "A conformance test failed" "The module doesn't do something every host counts on." "Read what the test found. Each is described in the SDK's documentation."
+    WM8002 "Over the low-end profile" "The module uses more than a small computer can spare, so it would slow down everything else on one." "Start on demand, stream in place of reading whole files, bound caches, and use few threads."
+}
+
+/// The page for an error code: of this crate, and of everything it stands on.
+pub fn explain(code: &str) -> Option<&'static Code> {
+    codes().find(|c| c.code.eq_ignore_ascii_case(code))
+}
+
+/// Every error code there is.
+pub fn codes() -> impl Iterator<Item = &'static Code> {
+    let all: [&[Code]; 6] = [witty_manifest::CODES, witty_hostkit::CODES, witty_host::CODES, OWN, API, witty_screens_kit::CODES];
+    all.into_iter().flatten()
+}
+
+/// What the transport can report.
+const API: &[Code] = &[
+    Code {
+        code: "WM3000",
+        title: "It failed without saying why",
+        explain: "The other side answered with an error that isn't a problem document.",
+        fix: "Answer errors with the SDK's Problem, which has a code and says what to do.",
+    },
+    Code {
+        code: "WM3001",
+        title: "Nothing answers this",
+        explain: "The operation, job, source, event or feature call has no handler.",
+        fix: "Add a handler to the Module in main.rs, with the same name as in witty.json.",
+    },
+    Code {
+        code: "WM3002",
+        title: "The request doesn't match the contract",
+        explain: "A parameter or the body isn't what the API document says.",
+        fix: "Compare the call with the document: witty schema host-api",
+    },
+    Code {
+        code: "WM3003",
+        title: "The body is too large",
+        explain: "JSON bodies are at most 8 MB, so one call can't fill the memory.",
+        fix: "Page a long list, and send files as streams.",
+    },
+    Code {
+        code: "WM3004",
+        title: "Something went wrong inside",
+        explain: "The handler panicked, or its answer couldn't be written.",
+        fix: "Read the module's log.",
+    },
+    Code {
+        code: "WM3005",
+        title: "No answer",
+        explain: "The other side isn't running, or took too long.",
+        fix: "Read the log for a crash. Do long work in a job.",
+    },
+    Code {
+        code: "WM3006",
+        title: "The answer doesn't match the contract",
+        explain: "The answer isn't what the API document says, so it couldn't be read.",
+        fix: "Return the type the document names.",
+    },
+    Code {
+        code: "WM3007",
+        title: "No such operation",
+        explain: "The address or method isn't in the API document.",
+        fix: "Check the path and method, or add the operation to the document.",
+    },
+];
+
+#[cfg(test)]
+#[test]
+fn every_code_is_sound_and_there_once() {
+    witty_diag::check_codes(OWN).unwrap();
+    witty_diag::check_codes(API).unwrap();
+    let mut all: Vec<_> = codes().map(|c| c.code).collect();
+    let n = all.len();
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), n);
+}

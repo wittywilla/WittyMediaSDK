@@ -305,7 +305,6 @@
       {
         "sdui": 9,
         "module": "wittyboardgames",
-        "theme": {"scope": "wittyboardgames", "label": "Board games", "tokens": {"accent": "#2E7D32"}},
         "pages": [
           {
             "id": "wittyboardgames",
@@ -329,6 +328,7 @@
             "icon": "game"
           }
         ],
+        "theme": {"label": "Board games", "tokens": {"accent": "#2E7D32"}},
         "inserts": [
           {
             "page": "home",

@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+// Opens WittyStudio in a headless Chrome and uses it as a person would. It needs Node 22 or later
+// and Chrome, and nothing from npm:
+//
+//   node crates/witty-studio/tests/page.mjs target/debug/witty path/to/a/view/module [screenshots]
+//
+// Chrome gets a new profile that is thrown away, and makes no sound.
+
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+
+const [witty, module, shots] = process.argv.slice(2)
+assert(witty && module, 'say which witty, and which module')
+const chrome = [
+  process.env.CHROME,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+].find((f) => f && existsSync(f))
+assert(chrome, 'Chrome is missing. Set CHROME to its program.')
+
+const profile = mkdtempSync(join(tmpdir(), 'witty-studio-'))
+const running = []
+const start = (file, args) => {
+  const p = spawn(file, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+  running.push(p)
+  return p
+}
+/** The first line of a stream that matches. The rest is read too, so the program never waits. */
+const line = (stream, re) =>
+  new Promise((ok, no) => {
+    const late = setTimeout(() => no(new Error(`nothing said ${re}`)), 180_000)
+    createInterface({ input: stream }).on('line', (l) => {
+      const m = re.exec(l)
+      if (m) {
+        clearTimeout(late)
+        ok(m[1])
+      }
+    })
+  })
+
+try {
+  const studio = start(witty, ['-C', resolve(module), 'studio', '--ci'])
+  studio.stderr.resume()
+  const page = await line(studio.stdout, /(http:\S+)/)
+  const browser = start(chrome, ['--headless=new', '--mute-audio', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,900', 'about:blank'])
+  const ws = new WebSocket(await line(browser.stderr, /(ws:\S+)/))
+  await new Promise((ok, no) => {
+    ws.onopen = ok
+    ws.onerror = no
+  })
+
+  let last = 0
+  const waiting = new Map()
+  const bad = []
+  const frames = new Map()
+  const send = (method, params = {}, sessionId) =>
+    new Promise((ok, no) => {
+      const id = ++last
+      waiting.set(id, (m) => (m.error ? no(new Error(`${method}: ${m.error.message}`)) : ok(m.result)))
+      ws.send(JSON.stringify({ id, method, params, sessionId }))
+    })
+  const ready = (s) =>
+    Promise.all([
+      send('Runtime.enable', {}, s),
+      send('Log.enable', {}, s),
+      send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s),
+    ])
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data)
+    if (m.id) {
+      waiting.get(m.id)(m)
+      return
+    }
+    const p = m.params
+    if (m.method === 'Runtime.exceptionThrown') bad.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text)
+    if (m.method === 'Log.entryAdded' && p.entry.level === 'error') bad.push(`${p.entry.text} ${p.entry.url ?? ''}`)
+    if (m.method === 'Runtime.executionContextCreated') frames.set(p.context.auxData.frameId, { session: m.sessionId, context: p.context.id })
+    if (m.method === 'Target.attachedToTarget') ready(p.sessionId).catch(() => {}) // it may be gone already
+  }
+  const { targetInfos } = await send('Target.getTargets')
+  const { sessionId } = await send('Target.attachToTarget', { targetId: targetInfos.find((t) => t.type === 'page').targetId, flatten: true })
+  await ready(sessionId)
+
+  const run = async (expression, at = { session: sessionId }) => {
+    const r = await send('Runtime.evaluate', { expression, contextId: at.context, awaitPromise: true, returnByValue: true }, at.session)
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+    return r.result.value
+  }
+  const until = async (what, f, ms = 15_000) => {
+    const end = Date.now() + ms
+    for (;;) {
+      const v = await f().catch(() => null)
+      if (v) return v
+      if (Date.now() > end) throw new Error(`it never came: ${what}\n${bad.join('\n')}`)
+      await new Promise((r) => setTimeout(r, 100))
+    }
+  }
+  const shot = async (name) => {
+    if (!shots) return
+    const { data } = await send('Page.captureScreenshot', {}, sessionId)
+    writeFileSync(join(shots, `${name}.png`), Buffer.from(data, 'base64'))
+  }
+  const text = () => run('document.body.innerText')
+  const open = (tab) => run(`document.getElementById('tab-${tab}').click()`)
+  const status = (want) => async () => (await run("document.getElementById('status').textContent")) === want
+
+  await send('Page.navigate', { url: page }, sessionId)
+  await until('the module runs', status('Running'), 180_000)
+  assert(!(await run('location.href')).includes('key='), 'the key stays out of the address')
+  await shot('overview')
+
+  await open('views')
+  const top = (await send('Page.getFrameTree', {}, sessionId)).frameTree.frame.id
+  const view = await until('the view says hello', async () => {
+    for (const [id, at] of frames) {
+      if (id !== top && /Hello, /.test(await run('document.body.innerText', at).catch(() => ''))) return at
+    }
+    return null
+  })
+  const times = () => run("document.getElementById('times').textContent", view)
+  const before = await times()
+  await run("document.getElementById('say').click()", view)
+  await until('the view counts', async () => (await times()) !== before)
+  await shot('views')
+  assert.deepEqual(bad, [], 'the view loads without an error')
+  assert.equal(await run('origin', view), 'null', 'a view has no origin')
+  assert.equal(await run("fetch('/api/state').then(() => 'let in', () => 'refused')", view), 'refused', 'a view reaches nothing itself')
+  assert.equal(await run("(() => { try { return parent.document.title } catch { return 'refused' } })()", view), 'refused')
+  await open('activity')
+  bad.length = 0 // the view was just refused, on purpose
+
+  assert.match(await text(), /POST \/hello → 200/)
+  await shot('activity')
+  await open('manifest')
+  await run("(() => { const t = document.querySelector('textarea'); t.value = '{'; t.dispatchEvent(new Event('input', { bubbles: true })) })()")
+  await until('the mistake shows', async () => /WM1002/.test(await text()))
+  await open('overview')
+  await run("document.getElementById('run').click()")
+  await until('the module stops', status('Stopped'))
+  assert.deepEqual(bad, [], 'nothing failed on the page')
+  console.log('WittyStudio works')
+} finally {
+  for (const p of running) p.kill('SIGINT')
+  await Promise.all(running.map((p) => p.exitCode ?? p.signalCode ?? new Promise((r) => p.on('exit', r))))
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+}

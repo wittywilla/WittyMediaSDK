@@ -80,7 +80,6 @@
       {
         "sdui": 9,
         "module": "wittyplay",
-        "theme": {"scope": "wittyplay", "label": "Games", "tokens": {"accent": "#7F46B8"}},
         "pages": [
           {
             "id": "wittyplay",
@@ -1062,6 +1061,7 @@
             "slot": "people.profile"
           }
         ],
+        "theme": {"label": "Games", "tokens": {"accent": "#7F46B8"}},
         "inserts": [
           {
             "page": "games",
@@ -1627,7 +1627,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-34b240d43b4236d75fad834d1f6ba3e1\"",
+        "etag": "W/\"sha256-28cc22167dad631e4740c5add0c6e776\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
