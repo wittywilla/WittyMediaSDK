@@ -6,18 +6,20 @@
 //! `HTTP_PROXY`.
 //!
 //! By itself it stops no module that opens its own sockets: the sandbox does that, and leaves this
-//! as the only way out. It looks at names, so it can't tell apart sites that share an address.
+//! as the only way out. A sandbox that can't allow one port of this computer alone gives the module
+//! no network at all, and reaches the proxy through a local socket instead: see
+//! [`serve`](Egress::serve). It looks at names, so it can't tell apart sites that share an address.
 
 use base64::prelude::{BASE64_STANDARD, Engine};
 use std::{
     fmt, io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use subtle::ConstantTimeEq;
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, copy, split},
     net::{TcpListener, TcpStream},
     sync::Semaphore,
     task::{JoinHandle, JoinSet},
@@ -89,7 +91,9 @@ pub struct Asked {
 /// A running proxy. It ends, with every connection through it, when this is dropped.
 pub struct Egress {
     url: String,
-    task: JoinHandle<()>,
+    port: u16,
+    way: Arc<Way>,
+    tasks: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl fmt::Debug for Egress {
@@ -100,7 +104,7 @@ impl fmt::Debug for Egress {
 
 impl Drop for Egress {
     fn drop(&mut self) {
-        self.task.abort();
+        self.tasks.lock().expect("never held over a panic").iter().for_each(JoinHandle::abort);
     }
 }
 
@@ -108,6 +112,8 @@ struct Way {
     allowed: Allowed,
     auth: String,
     told: Box<dyn Fn(Asked) + Send + Sync>,
+    /// Places for connections, however they come.
+    room: Arc<Semaphore>,
     /// The tests' servers are on this computer.
     #[cfg(test)]
     local: bool,
@@ -117,6 +123,9 @@ struct Way {
 const MOST: usize = 64;
 /// How long a module may take to say what it wants, and a server to be reached.
 const PATIENCE: Duration = Duration::from_secs(15);
+/// How long a connection is kept once the server has sent everything. A named pipe can't say that
+/// nothing more comes, so it is closed, and the module needs a moment to read the last of it.
+const LAST: Duration = Duration::from_secs(5);
 /// The longest start of a request.
 const HEAD: usize = 32 << 10;
 
@@ -127,6 +136,7 @@ impl Egress {
             allowed,
             auth: String::new(),
             told: Box::new(told),
+            room: Arc::new(Semaphore::new(MOST)),
             #[cfg(test)]
             local: false,
         })
@@ -139,28 +149,43 @@ impl Egress {
         let secret = crate::secret();
         // Anything on this computer can reach the port, so the module proves who it is.
         way.auth = format!("Basic {}", BASE64_STANDARD.encode(format!("module:{secret}")));
-        let url = format!("http://module:{secret}@{}", l.local_addr()?);
-        let way = Arc::new(way);
+        let port = l.local_addr()?.port();
+        let url = format!("http://module:{secret}@127.0.0.1:{port}");
+        let e = Self { url, port, way: Arc::new(way), tasks: Mutex::default() };
+        e.serve(l);
+        Ok(e)
+    }
+
+    /// Takes connections from another listener too, such as a local socket
+    /// ([`witty_api::socket::Listener`]) or a pipe the sandbox made. They are held to the same hosts
+    /// and the same secret, and share the same number of places.
+    pub fn serve<L>(&self, mut l: L)
+    where
+        L: axum::serve::Listener,
+        L::Io: AsyncRead + AsyncWrite,
+    {
+        let way = self.way.clone();
         let task = tokio::spawn(async move {
-            let room = Arc::new(Semaphore::new(MOST));
             // They end with this task, as a set of tasks does when it is dropped.
             let mut all = JoinSet::new();
             loop {
                 while all.try_join_next().is_some() {}
-                let place = room.clone().acquire_owned().await.expect("it is never closed");
-                match l.accept().await {
-                    Ok((c, _)) => {
-                        let way = way.clone();
-                        all.spawn(async move {
-                            let _place = place;
-                            drop(way.serve(c).await);
-                        });
-                    }
-                    Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
-                }
+                let place = way.room.clone().acquire_owned().await.expect("it is never closed");
+                let (c, _) = l.accept().await;
+                let way = way.clone();
+                all.spawn(async move {
+                    let _place = place;
+                    drop(way.serve(c).await);
+                });
             }
         });
-        Ok(Self { url, task })
+        self.tasks.lock().expect("never held over a panic").push(task);
+    }
+
+    /// Its port on this computer. A sandbox that leads a module here through a socket listens on the
+    /// same one, so [`env`](Self::env) is right inside it too.
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     /// What a module's environment needs to use it. The address holds a secret.
@@ -185,7 +210,7 @@ fn target(s: &str, port: Option<u16>) -> Option<(String, u16)> {
 }
 
 impl Way {
-    async fn serve(&self, mut c: TcpStream) -> io::Result<()> {
+    async fn serve(&self, mut c: impl AsyncRead + AsyncWrite + Unpin) -> io::Result<()> {
         let mut b = Vec::with_capacity(1024);
         let read = async {
             loop {
@@ -239,7 +264,24 @@ impl Way {
             s.write_all((out + "\r\n").as_bytes()).await?;
         }
         s.write_all(&body).await?;
-        copy_bidirectional(&mut c, &mut s).await.map(drop)
+        let (mut from_c, mut to_c) = split(c);
+        let (mut from_s, mut to_s) = s.split();
+        let up = async {
+            drop(copy(&mut from_c, &mut to_s).await);
+            drop(to_s.shutdown().await);
+        };
+        let down = async {
+            drop(copy(&mut from_s, &mut to_c).await);
+            drop(to_c.shutdown().await);
+        };
+        tokio::pin!(up);
+        tokio::pin!(down);
+        // The module may be done sending long before the server is. Once the server is done, it's over.
+        tokio::select! {
+            () = &mut up => down.await,
+            () = &mut down => drop(tokio::time::timeout(LAST, up).await),
+        }
+        Ok(())
     }
 
     /// Connects to a host, if it may be reached: to the very address that was checked.
@@ -264,7 +306,7 @@ impl Way {
     }
 }
 
-async fn answer(c: &mut TcpStream, status: &str, headers: &str) -> io::Result<()> {
+async fn answer(c: &mut (impl AsyncWrite + Unpin), status: &str, headers: &str) -> io::Result<()> {
     c.write_all(format!("HTTP/1.1 {status}\r\n{headers}Content-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await?;
     c.shutdown().await
 }
@@ -272,7 +314,7 @@ async fn answer(c: &mut TcpStream, status: &str, headers: &str) -> io::Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
+    use witty_api::socket;
 
     #[test]
     fn names_and_addresses() {
@@ -324,14 +366,19 @@ mod tests {
     }
 
     async fn say(e: &Egress, auth: bool, text: &str) -> String {
-        let at = e.url.rsplit('@').next().unwrap();
+        talk(e, auth, text, TcpStream::connect((Ipv4Addr::LOCALHOST, e.port())).await.unwrap()).await
+    }
+
+    async fn talk(e: &Egress, auth: bool, text: &str, mut c: impl AsyncRead + AsyncWrite + Unpin) -> String {
         let secret = e.url["http://".len()..].split('@').next().unwrap();
         let auth = if auth { format!("Proxy-Authorization: Basic {}\r\n", BASE64_STANDARD.encode(secret)) } else { String::new() };
-        let mut c = TcpStream::connect(at).await.unwrap();
         c.write_all(text.replace("AUTH", &auth).as_bytes()).await.unwrap();
-        let mut out = String::new();
-        let read = tokio::time::timeout(Duration::from_secs(5), c.read_to_string(&mut out)).await;
-        assert!(read.is_ok(), "it never ended: {out}");
+        let mut out = vec![];
+        // A pipe ends with an error, and a socket with nothing.
+        let all = async { while let Ok(1..) = c.read_buf(&mut out).await {} };
+        let ended = tokio::time::timeout(LAST * 2, all).await.is_ok();
+        let out = String::from_utf8(out).unwrap();
+        assert!(ended, "it never ended: {out}");
         out
     }
 
@@ -344,6 +391,7 @@ mod tests {
             allowed: allowed.clone(),
             auth: String::new(),
             told: Box::new(move |a| t.lock().unwrap().push((a.host, a.refused.is_some()))),
+            room: Arc::new(Semaphore::new(MOST)),
             local: true,
         })
         .unwrap();
@@ -359,6 +407,18 @@ mod tests {
         assert_eq!(a, want);
         let want = [("other.example.com", true), ("localhost", false), ("localhost", false)].map(|(h, r)| (h.to_owned(), r));
         assert_eq!(*told.lock().unwrap(), want);
+
+        // Through a local socket, as from a sandbox without a network, it is all the same.
+        let d = tempfile::tempdir().unwrap();
+        let at = socket::address(d.path(), "egress");
+        e.serve(socket::Listener::bind(&at).unwrap());
+        let a = talk(&e, true, &connect("localhost"), socket::connect(&at).await.unwrap()).await;
+        assert!(a.starts_with("HTTP/1.1 200") && a.ends_with("\r\n\r\nhello end"), "{a}");
+        let a = talk(&e, false, &connect("localhost"), socket::connect(&at).await.unwrap()).await;
+        assert!(a.starts_with("HTTP/1.1 407"), "{a}");
+        drop(e);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(socket::connect(&at).await.is_err(), "both ways in end with it");
 
         // A name that is allowed and leads to this computer.
         let e = Egress::start(allowed, |_| {}).unwrap();
