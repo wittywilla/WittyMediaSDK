@@ -74,6 +74,12 @@ pub const CODES: &[Code] = &[
         explain: "The statistics calls (stats.read) answer for a person, and only one the server's owner lets see statistics (the setting statsViewers: administrators, adults or everyone; administrators always may). A call that acts for nobody, such as a job or an event, or for a person who may not, is refused with 403.",
         fix: "Call it from a route a person called, and ask the owner to let that person see statistics.",
     },
+    Code {
+        code: "WM4008",
+        title: "The item has no motion clip",
+        explain: "A view asked the bridge's image for kind motion, the short video of a live photo, and the item has none. The host answers with this instead of an address that would fail when the view used it.",
+        fix: "Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.",
+    },
 ];
 
 /// What to run.
@@ -529,6 +535,47 @@ impl WittyHost {
             Claims { module: self.0.o.manifest.id.clone(), process: String::new(), person: Some(person.clone()), capabilities: vec![what] };
         let ticket = self.0.signer.mint(claims, lasts).0;
         Ok(format!("{}/api/items/{}/image?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(item)))
+    }
+
+    /// The address of an item's motion clip, the video of a live photo, for a view to play for a
+    /// person: good for ten minutes, and only for this item. An item with no clip gets WM4008.
+    pub fn motion_url(&self, base: &str, person: &Person, item: &str) -> Result<String, Problem> {
+        self.motion_url_lasting(base, person, item, picture::LASTS)
+    }
+
+    /// Like [`motion_url`](Self::motion_url), for a time of its own, which tests shorten.
+    pub fn motion_url_lasting(&self, base: &str, person: &Person, item: &str, lasts: Duration) -> Result<String, Problem> {
+        let s = self.state();
+        let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        if !picture::has_motion(&i.kind) {
+            return Err(Problem::new(404, "WM4008", "The item has no motion clip", format!("item {item:?} has no motion clip")));
+        }
+        drop(s);
+        let claims = Claims {
+            module: self.0.o.manifest.id.clone(),
+            process: String::new(),
+            person: Some(person.clone()),
+            capabilities: vec![format!("motion:{item}")],
+        };
+        let ticket = self.0.signer.mint(claims, lasts).0;
+        Ok(format!("{}/api/items/{}/motion?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(item)))
+    }
+
+    /// The clip an address made by [`motion_url`](Self::motion_url) serves: its type and bytes.
+    /// An address that ran out, or was made for another item or for a picture, gets nothing.
+    pub fn motion(&self, item: &str, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
+        let c = self.0.signer.verify(ticket)?;
+        let wrong = || Problem::new(403, "WM2003", "Not for this item", "the address was made for another item");
+        let id = c.capabilities.first().and_then(|w| w.strip_prefix("motion:")).ok_or_else(wrong)?;
+        if id != item || c.module != self.0.o.manifest.id {
+            return Err(wrong());
+        }
+        let s = self.state();
+        let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        if !picture::has_motion(&i.kind) {
+            return Err(Problem::new(404, "WM4008", "The item has no motion clip", format!("item {item:?} has no motion clip")));
+        }
+        Ok(("video/mp4", picture::CLIP.to_vec()))
     }
 
     /// The picture an address made by [`image_url`](Self::image_url) serves: its type and bytes.

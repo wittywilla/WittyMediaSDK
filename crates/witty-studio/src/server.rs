@@ -90,6 +90,7 @@ fn router(door: Arc<Door>) -> Router {
         .layer(middleware::from_fn_with_state(door.clone(), admit));
     // A view has no cookie, so a picture's address holds a ticket that is good for that picture only.
     own.route("/api/items/{id}/image", get(picture))
+        .route("/api/items/{id}/motion", get(motion))
         .route("/view/{key}/{name}/{*file}", get(view))
         .layer(middleware::from_fn_with_state(door.clone(), here))
         .with_state(door)
@@ -354,7 +355,12 @@ struct Picture {
 async fn image(State(d): Shared, Json(p): Json<Picture>) -> Answer {
     let person = witty_host::people().into_iter().find(|x| x.id == p.person);
     let person = person.ok_or_else(|| Problem::mismatch(format!("there is no person {}", p.person)))?;
-    let url = running(&d)?.image_url(&format!("http://{}", d.host), &person, &p.item, p.kind.as_deref().unwrap_or("primary"), p.width)?;
+    let (host, base) = (running(&d)?, format!("http://{}", d.host));
+    let url = match p.kind.as_deref() {
+        // The clip has no width, so it is ignored.
+        Some("motion") => host.motion_url(&base, &person, &p.item)?,
+        kind => host.image_url(&base, &person, &p.item, kind.unwrap_or("primary"), p.width)?,
+    };
     Ok(Json(json!({ "url": url })))
 }
 
@@ -367,6 +373,19 @@ async fn picture(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTree
         (header::CACHE_CONTROL, "private, max-age=60"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    ];
+    (h, bytes).into_response()
+}
+
+/// An item's motion clip, for whoever holds its ticket.
+async fn motion(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
+    let found = d.studio.host().and_then(|h| h.motion(&id, q.get("ticket").map_or("", String::as_str)).ok());
+    let Some((kind, bytes)) = found else { return StatusCode::NOT_FOUND.into_response() };
+    let h = [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "private, max-age=60"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
     ];
     (h, bytes).into_response()
 }
@@ -406,7 +425,7 @@ async fn view(
     let pictures = format!("http://{}/api/items/", d.host);
     let outside: String = p.manifest.views[&name].images.iter().map(|h| format!(" {h}")).collect();
     let csp = format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures}{outside} data: blob:; font-src {own}; media-src {own} blob:; worker-src blob:; frame-ancestors http://{}",
+        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures}{outside} data: blob:; font-src {own}; media-src {own} {pictures} blob:; worker-src blob:; frame-ancestors http://{}",
         d.host
     );
     let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
@@ -588,6 +607,65 @@ mod tests {
             assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
         }
         assert_eq!(ask(&d, "POST", "/api/image", &[]).await.status(), 401, "the page's own call needs the cookie");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_may_ask_for_the_motion_clip_of_an_item() {
+        let (_t, d) = live().await;
+        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-5", "kind": "motion", "width": 99})).await;
+        assert_eq!(status, 200, "{v}");
+        let url = v["url"].as_str().unwrap().to_owned();
+        let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
+        assert!(path.starts_with("/api/items/item-5/motion?ticket="), "{url}");
+
+        // It serves for the person it was made for, to a view that has no cookie.
+        let a = ask(&d, "GET", path, &[]).await;
+        assert_eq!(a.status(), 200);
+        assert_eq!(a.headers()[header::CONTENT_TYPE], "video/mp4");
+        let bytes = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+        assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
+        let h = d.studio.host().unwrap();
+        let sam = witty_host::people()[1].clone();
+        assert_eq!(h.motion("item-5", &ticket_of(&url)).unwrap().1, bytes.to_vec(), "the clip made for Sam");
+
+        // Not for another item, a changed ticket, none, a picture's address, nor another host name.
+        let picture =
+            page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-5"})).await.1["url"].as_str().unwrap().to_owned();
+        let other = format!("/api/items/item-1/motion?ticket={}", ticket_of(&url));
+        let as_picture = format!("/api/items/item-5/motion?ticket={}", ticket_of(&picture));
+        let as_clip = format!("/api/items/item-5/image?ticket={}", ticket_of(&url));
+        for uri in [other.as_str(), &format!("{path}x"), "/api/items/item-5/motion", as_picture.as_str(), as_clip.as_str()] {
+            assert_eq!(ask(&d, "GET", uri, &[]).await.status(), 404, "{uri}");
+        }
+        assert_eq!(ask(&d, "GET", path, &[("host", "evil.example.com")]).await.status(), 421);
+
+        // After it ran out.
+        let old = h.motion_url_lasting("http://127.0.0.1:1", &sam, "item-5", std::time::Duration::ZERO).unwrap();
+        assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
+
+        // An item with no clip gets the error, not an address; an unknown one, or another person, can't ask.
+        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-1", "kind": "motion"})).await;
+        assert_eq!((status, v["code"].as_str()), (404, Some("WM4008")), "{v}");
+        assert!(v.get("url").is_none(), "{v}");
+        for ask_for in [json!({"person": 2, "item": "nope", "kind": "motion"}), json!({"person": 9, "item": "item-5", "kind": "motion"})] {
+            assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_may_play_the_server_clips_and_no_other_media() {
+        let (_t, d) = live().await;
+        let csp = |a: Response| a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let media = |c: &str| c.split("; ").find(|p| p.starts_with("media-src")).unwrap().to_owned();
+        for view in ["home", "plain"] {
+            let m = media(&csp(ask(&d, "GET", &format!("/view/v/{view}/index.html"), &[]).await));
+            assert!(m.contains("http://127.0.0.1:1/api/items/"), "{m}");
+            assert!(
+                !m.contains("example") && !m.contains('*') && !m.contains("https:") && !m.contains("http: "),
+                "only the view and the server: {m}"
+            );
+            assert_eq!(m.split(' ').filter(|p| p.starts_with("http")).count(), 2, "{m}");
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

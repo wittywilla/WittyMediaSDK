@@ -36,3 +36,13 @@ pub fn svg(title: &str, id: &str, kind: &str, width: Option<i64>, person: &str) 
         fs = nw / 14
     )
 }
+
+/// The made-up motion clip every photo of the test library has: a 64 by 64 video of one colour,
+/// 0.3 seconds, without sound (H.264 in MP4, made once with ffmpeg and kept as these bytes).
+pub const CLIP: &[u8] = include_bytes!("motion.mp4");
+
+/// Whether an item of this kind has a motion clip in the test library: its photos do (live
+/// photos), nothing else.
+pub fn has_motion(kind: &str) -> bool {
+    kind == "photo"
+}

@@ -232,6 +232,12 @@ What to do: List the folder that holds it: the path without its last name.
 
 What to do: Call it from a route a person called, and ask the owner to let that person see statistics.
 
+## WM4008
+
+**The item has no motion clip.** A view asked the bridge's image for kind motion, the short video of a live photo, and the item has none. The host answers with this instead of an address that would fail when the view used it.
+
+What to do: Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.
+
 ## WM5001
 
 **The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.

@@ -142,6 +142,15 @@ try {
   assert.equal(await loads(picture), 120, 'a view shows its item picture')
   assert.equal(await loads(picture.replace('item-1', 'item-2')), 0, 'and not one for another item')
   assert.equal(await loads('http://localhost:9/other.png'), 0, 'nor one from another host')
+  // A motion clip loads in a <video> of the view, from its address, and not from another item.
+  const ask = (item) => run(`fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: ${JSON.stringify(item)}, kind: 'motion' }) }).then((r) => r.json())`)
+  const clip = (await ask('item-5')).url
+  assert.match(clip, /\/api\/items\/item-5\/motion\?ticket=/, 'a photo has a motion address')
+  assert.equal((await ask('item-1')).code, 'WM4008', 'an item with no clip gets the error')
+  const plays = (src) =>
+    run(`new Promise((ok) => { const v = document.createElement('video'); v.muted = true; v.onloadeddata = () => ok(v.videoWidth); v.onerror = () => ok(0); v.src = ${JSON.stringify(src)} })`, view)
+  assert.ok((await plays(clip)) > 0 || (await run("document.createElement('video').canPlayType('video/mp4; codecs=\"avc1.42E01E\"')", view)) === '', 'a view plays its item clip')
+  assert.equal(await plays(clip.replace('item-5', 'item-4')), 0, 'and not one for another item')
   bad.length = 0 // the refused pictures were on purpose
 
   // A dialog that gives folders: what it is given reaches it, and what it closes with shows, or is refused.

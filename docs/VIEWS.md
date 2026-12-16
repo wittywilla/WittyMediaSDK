@@ -36,6 +36,7 @@ WittyStudio downloads the file itself and says what it saved under the view.
 A view's content rules allow its own files and nothing from outside, so the server's pictures need the bridge. `await witty.image(item, { kind, width })` answers `{ url }`:
 
 - `kind` is `"primary"` (the poster or cover, the default), `"backdrop"` or `"thumb"`. `width` is at most 4096.
+- `kind: "motion"` is the item's motion clip, the video of a live photo, for a `<video>`'s `src` (`width` is ignored): `video.src = (await witty.image(item.id, { kind: 'motion' })).url`. An item with no clip is answered with an error, code `WM4008`, not an address, so catch it and leave the Live button out. The view's `media-src` has the server's address for it and nothing else outside the view.
 - The address serves that item's picture to this view, for the person looking, and only if they may see the item. In WittyMediaServer it is the server's own `/api/items/{id}/image` with a signed ticket. It works for at most 10 minutes, so ask again when it has run out (an `<img>` that fails to load is the time).
 - The server's address is in the view's `img-src`, so `img.src = url` works with no more in the manifest.
 

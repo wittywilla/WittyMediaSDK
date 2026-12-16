@@ -412,6 +412,29 @@ async fn a_picture_address_serves_one_item_for_ten_minutes() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_motion_address_serves_the_clip_of_one_item_for_ten_minutes() {
+    let (_d, h) = start(json!({}), |_| {});
+    let sam = people()[1].clone();
+    let url = h.motion_url("http://127.0.0.1:1", &sam, "item-5").unwrap();
+    let ticket = url.split("ticket=").nth(1).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:1/api/items/item-5/motion?ticket="));
+    let (kind, bytes) = h.motion("item-5", ticket).unwrap();
+    assert_eq!(kind, "video/mp4");
+    assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
+    assert!(h.motion("item-1", ticket).is_err(), "another item");
+    assert!(h.motion("item-5", &format!("{ticket}x")).is_err(), "a ticket that was changed");
+    let picture = h.image_url("http://h", &sam, "item-5", "primary", None).unwrap();
+    assert!(h.motion("item-5", picture.split("ticket=").nth(1).unwrap()).is_err(), "a picture's address isn't a clip's");
+    assert!(h.picture("item-5", ticket).is_err(), "nor the other way round");
+    let gone = h.motion_url_lasting("http://h", &sam, "item-5", Duration::ZERO).unwrap();
+    assert!(h.motion("item-5", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
+    let none = h.motion_url("http://h", &sam, "item-1").unwrap_err();
+    assert_eq!((none.status, none.code.as_str()), (404, "WM4008"), "an item with no clip");
+    assert_eq!(h.motion_url("http://h", &sam, "nope").unwrap_err().status, 404);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_administrator_browses_the_folders_of_the_computer() {
     let (_d, h) = start(json!({}), |_| {});
     let t = tempfile::tempdir().unwrap();
