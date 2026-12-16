@@ -169,7 +169,8 @@ const TITLES: [&str; 12] = [
     "Every Other Tuesday",
 ];
 const PEOPLE: [&str; 6] = ["Ada Field", "Ben Okoro", "Chloe Marsh", "Dev Patil", "Elin Strand", "Farah Nasser"];
-const LIBRARIES: [(&str, &str); 4] = [("Films", "movies"), ("Shows", "shows"), ("Music", "music"), ("Photos", "photos")];
+const LIBRARIES: [(&str, &str); 6] =
+    [("Films", "movies"), ("Shows", "shows"), ("Music", "music"), ("Photos", "photos"), ("Books", "books"), ("Games", "games")];
 
 impl Sample<'_> {
     fn item(&self, kind: &str, i: usize, from: &str) -> Item {
