@@ -219,18 +219,8 @@ impl Painter<'_> {
 /// An icon: those whose shape says something are drawn; for the rest a ring with its first
 /// letter. The apps draw their own set.
 fn glyph(name: &str, x: f32, y: f32, side: f32, c: Colour) -> String {
-    let path = match name {
-        "play" | "resume" => "M7 4l13 8-13 8z",
-        "check" | "watched" => "M9.5 17.5L4 12l2-2 3.5 3.5L18 5l2 2z",
-        "plus" | "add" => "M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z",
-        "more" => "M4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z",
-        "search" => "M10 3a7 7 0 1 0 4.2 12.6l5 5 1.4-1.4-5-5A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z",
-        "home" => "M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z",
-        "list" | "playlist" => "M4 5h16v2H4zm0 6h16v2H4zm0 6h16v2H4z",
-        "library" | "movies" | "shows" | "video" => "M4 5h16v14H4zm2 2v10h12V7z",
-        "info" | "warning" => "M11 10h2v8h-2zm0-4h2v2h-2z",
-        _ => "",
-    };
+    // The catalogue's shapes, the ones every app draws.
+    let path = witty_screens::catalogue::icon(name).map_or("", |i| i.path.as_str());
     let fill = ink("fill", c);
     let k = side / 24.0;
     if !path.is_empty() {
