@@ -144,6 +144,41 @@ pub fn compile(schema: &Value) -> Result<Validator, String> {
     jsonschema::options().should_validate_formats(true).build(schema).map_err(|e| e.to_string())
 }
 
+/// The keyword of a settings property that says whose it is. Without it the server's.
+pub const SCOPE: &str = "x-witty-scope";
+
+/// What [`SCOPE`] says for a property each person sets for themselves.
+pub const SCOPE_PERSON: &str = "person";
+
+/// The names of the properties of a module's settings schema that each person sets for
+/// themselves (`"x-witty-scope": "person"`), in the schema's order of names.
+pub fn person_settings(schema: &Value) -> Vec<String> {
+    let all = schema["properties"].as_object().into_iter().flatten();
+    all.filter(|(_, p)| p[SCOPE] == SCOPE_PERSON).map(|(k, _)| k.clone()).collect()
+}
+
+/// Splits a module's settings schema in two: what an admin sets for the server, and what each
+/// person sets for themselves. Each is a schema of its own, with only its properties; a
+/// person's has no `required`, since a person who sets nothing has the defaults.
+pub fn split_settings(schema: &Value) -> (Value, Value) {
+    let mine = person_settings(schema);
+    let (mut server, mut person) = (schema.clone(), schema.clone());
+    let names = |v: &Value| v["properties"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+    for k in names(schema) {
+        let from = if mine.contains(&k) { &mut server } else { &mut person };
+        if let Some(o) = from.get_mut("properties").and_then(Value::as_object_mut) {
+            o.remove(&k);
+        }
+    }
+    if let Some(o) = server.get_mut("required").and_then(Value::as_array_mut) {
+        o.retain(|k| !k.as_str().is_some_and(|k| mine.iter().any(|m| m == k)));
+    }
+    if let Some(o) = person.as_object_mut() {
+        o.remove("required");
+    }
+    (server, person)
+}
+
 /// Checks a document, with every problem in plain words, in the document's order of pointers.
 pub fn mismatches(v: &Validator, doc: &Value) -> Vec<Mismatch> {
     let mut out = Vec::new();
@@ -381,5 +416,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn settings_split_by_who_sets_them() {
+        let schema = json!({"type":"object","required":["a","b"],"additionalProperties":false,"properties":{
+            "a":{"type":"string"},
+            "b":{"type":"integer","default":3,"x-witty-scope":"person"},
+            "c":{"type":"boolean","x-witty-scope":"server"}}});
+        assert_eq!(person_settings(&schema), ["b"]);
+        let (server, person) = split_settings(&schema);
+        assert_eq!(server["required"], json!(["a"]));
+        assert_eq!(server["properties"].as_object().unwrap().keys().collect::<Vec<_>>(), ["a", "c"]);
+        assert_eq!(person["properties"].as_object().unwrap().keys().collect::<Vec<_>>(), ["b"]);
+        assert!(person.get("required").is_none());
+        let v = compile(&person).unwrap();
+        assert_eq!(mismatches(&v, &json!({"b": 4})), []);
+        assert_ne!(mismatches(&v, &json!({"a": "x"})), [], "a server property isn't allowed");
+        assert_ne!(mismatches(&v, &json!({"b": "x"})), []);
+        assert_eq!(split_settings(&json!({})).0, json!({}));
     }
 }

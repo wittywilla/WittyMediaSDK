@@ -145,6 +145,14 @@ The module's settings.
 
 Answers 200: `Settings`.
 
+## putMySettings
+
+`PUT /v1/settings/me`
+
+Set the settings the person this call acts for has of their own.
+
+Takes `PersonSettings`. Answers 204: nothing.
+
 ## getSecret
 
 `GET /v1/secrets/{name}`
@@ -307,4 +315,4 @@ Answers 200: `Tools`.
 | `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |
 | `playback.stopped` | `PlaybackChange` | Someone stopped playing an item. |
-| `settings.changed` | `SettingsChanged` | An admin changed the module's settings. |
+| `settings.changed` | `SettingsChanged` | Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. |

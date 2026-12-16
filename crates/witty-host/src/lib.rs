@@ -408,9 +408,29 @@ impl WittyHost {
         answer
     }
 
-    /// The module's settings, with their defaults.
+    /// The module's settings, with their defaults: the server's, and the defaults of the ones
+    /// each person sets.
     pub fn settings(&self) -> BTreeMap<String, Value> {
-        self.state().settings.clone()
+        self.state().values()
+    }
+
+    /// What one person has set for themselves, with the defaults.
+    pub fn person_settings(&self, person: i64) -> BTreeMap<String, Value> {
+        self.state().person_values(person)
+    }
+
+    /// The names of the settings each person sets for themselves.
+    pub fn person_setting_names(&self) -> Vec<String> {
+        self.state().person_names()
+    }
+
+    /// Changes what a person has set for themselves, as they would, and tells the module.
+    pub fn set_person_settings(&self, person: i64, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
+        let keys: Vec<&String> = changed.keys().collect();
+        let data = json!({ "keys": keys });
+        self.state().set_person_settings(person, changed)?;
+        self.send(api::events::SETTINGS_CHANGED, data);
+        Ok(())
     }
 
     /// Changes settings, as an administrator would, and tells the module.
@@ -431,7 +451,12 @@ impl WittyHost {
 
     /// Removes a person, and tells the module.
     pub fn delete_person(&self, id: i64) {
-        self.state().people.retain(|p| p.id != id);
+        let mut s = self.state();
+        s.people.retain(|p| p.id != id);
+        if s.mine.remove(&id).is_some() {
+            let _ = s.save();
+        }
+        drop(s);
         self.send(api::events::USER_DELETED, json!({ "user": id }));
     }
 

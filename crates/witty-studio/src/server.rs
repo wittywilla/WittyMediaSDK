@@ -83,6 +83,7 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/run-check", post(run_check))
         .route("/api/event", post(event))
         .route("/api/settings", put(settings))
+        .route("/api/settings/me", put(my_settings))
         .route("/api/test", post(test))
         .route("/api/pack", post(package))
         .layer(middleware::from_fn_with_state(door.clone(), admit));
@@ -318,6 +319,21 @@ async fn event(State(d): Shared, Json(e): Json<Sent>) -> Answer {
 
 async fn settings(State(d): Shared, Json(s): Json<BTreeMap<String, Value>>) -> Answer {
     running(&d)?.set_settings(s)?;
+    Ok(state(State(d)).await)
+}
+
+#[derive(Deserialize)]
+struct Mine {
+    person: i64,
+    values: BTreeMap<String, Value>,
+}
+
+/// What a made-up person sets for themselves: the same as the module's own call to putMySettings.
+async fn my_settings(State(d): Shared, Json(m): Json<Mine>) -> Answer {
+    if !witty_host::people().iter().any(|p| p.id == m.person) {
+        Err(Problem::mismatch(format!("there is no person {}", m.person)))?;
+    }
+    running(&d)?.set_person_settings(m.person, m.values)?;
     Ok(state(State(d)).await)
 }
 

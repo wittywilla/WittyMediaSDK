@@ -258,7 +258,13 @@ impl Studio {
             "routes": ops,
             "people": witty_host::people(),
             "events": witty_api::host::events::ALL,
-            "settings": h.as_ref().map(WittyHost::settings),
+            "settings": h.as_ref().map(|h| {
+                let mine = h.person_setting_names();
+                h.settings().into_iter().filter(|(k, _)| !mine.contains(k)).collect::<std::collections::BTreeMap<_, _>>()
+            }),
+            "personSettings": h.as_ref().filter(|h| !h.person_setting_names().is_empty()).map(|h| {
+                witty_host::people().iter().map(|p| (p.id.to_string(), h.person_settings(p.id))).collect::<std::collections::BTreeMap<_, _>>()
+            }),
             "capabilities": witty_schemas::capabilities().iter().map(|c| json!({"name": c.name, "summary": c.summary, "risk": format!("{:?}", c.risk).to_lowercase()})).collect::<Vec<_>>(),
         })
     }

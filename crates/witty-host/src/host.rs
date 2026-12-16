@@ -26,6 +26,8 @@ use witty_hostkit::token::{self, Claims};
 #[serde(default)]
 pub struct State {
     pub settings: BTreeMap<String, Value>,
+    /// What each person has set for themselves, by the person's id: only what they changed.
+    pub mine: BTreeMap<i64, BTreeMap<String, Value>>,
     pub secrets: BTreeMap<String, String>,
     pub store: BTreeMap<String, (i64, Value)>,
     #[serde(skip)]
@@ -74,7 +76,8 @@ impl State {
         if !o.manifest.settings.is_empty() {
             let text = std::fs::read_to_string(o.dir.join(&o.manifest.settings)).map_err(|e| failed(&o.manifest.settings, e))?;
             let schema: Value = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.settings, e))?;
-            for (k, v) in schema["properties"].as_object().into_iter().flatten() {
+            let mine = witty_schemas::person_settings(&schema);
+            for (k, v) in schema["properties"].as_object().into_iter().flatten().filter(|(k, _)| !mine.contains(k)) {
                 if let Some(d) = v.get("default") {
                     s.settings.entry(k.clone()).or_insert_with(|| d.clone());
                 }
@@ -92,17 +95,85 @@ impl State {
         std::fs::write(&new, b).and_then(|()| std::fs::rename(&new, f)).map_err(|e| failed("host.json", e))
     }
 
+    /// The names of the properties each person sets for themselves.
+    pub fn person_names(&self) -> Vec<String> {
+        self.schema.as_ref().map(witty_schemas::person_settings).unwrap_or_default()
+    }
+
+    /// The defaults of the properties each person sets for themselves.
+    fn person_defaults(&self) -> BTreeMap<String, Value> {
+        let Some(schema) = &self.schema else { return BTreeMap::new() };
+        let mine = witty_schemas::person_settings(schema);
+        let all = schema["properties"].as_object().into_iter().flatten();
+        all.filter(|(k, _)| mine.contains(k)).filter_map(|(k, v)| Some((k.clone(), v.get("default")?.clone()))).collect()
+    }
+
+    /// The server's settings, and the defaults of what each person sets, so a job that acts for
+    /// nobody reads something.
+    pub fn values(&self) -> BTreeMap<String, Value> {
+        let mut all = self.person_defaults();
+        all.extend(self.settings.clone());
+        all
+    }
+
+    /// What a person has: the defaults, and what they set.
+    pub fn person_values(&self, person: i64) -> BTreeMap<String, Value> {
+        let mut all = self.person_defaults();
+        all.extend(self.mine.get(&person).cloned().unwrap_or_default());
+        all
+    }
+
     pub fn set_settings(&mut self, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let mut all = self.settings.clone();
-        all.extend(changed);
+        all.extend(changed.clone());
         if let Some(s) = &self.schema {
-            let v = witty_schemas::compile(s).map_err(Problem::mismatch)?;
+            let mine = witty_schemas::person_settings(s);
+            if let Some(k) = changed.keys().find(|k| mine.contains(k)) {
+                return Err(Problem::mismatch(format!("{k} is a setting each person sets for themselves, not the server's")));
+            }
+            let v = witty_schemas::compile(&witty_schemas::split_settings(s).0).map_err(Problem::mismatch)?;
             let wrong = witty_schemas::mismatches(&v, &json!(all));
             if let Some(m) = wrong.first() {
                 return Err(Problem::mismatch(format!("{}: {}", m.pointer, m.message)));
             }
         }
         self.settings = all;
+        self.save()
+    }
+
+    /// Changes what a person has set for themselves. A null takes a value away, so the default
+    /// applies again.
+    pub fn set_person_settings(&mut self, person: i64, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
+        let Some(schema) = &self.schema else {
+            let k = changed.keys().next().map_or(String::new(), |k| format!(" ({k})"));
+            return Err(Problem::mismatch(format!("the module has no settings schema{k}")));
+        };
+        let mine = witty_schemas::person_settings(schema);
+        if let Some(k) = changed.keys().find(|k| !mine.contains(k)) {
+            let how = if schema["properties"].get(k).is_some() {
+                "is a setting of the server's, not a person's"
+            } else {
+                "isn't one of the module's settings"
+            };
+            return Err(Problem::mismatch(format!("{k} {how}")));
+        }
+        let mut own = self.mine.get(&person).cloned().unwrap_or_default();
+        for (k, v) in changed {
+            if v.is_null() {
+                own.remove(&k);
+            } else {
+                own.insert(k, v);
+            }
+        }
+        let v = witty_schemas::compile(&witty_schemas::split_settings(schema).1).map_err(Problem::mismatch)?;
+        if let Some(m) = witty_schemas::mismatches(&v, &json!(own)).first() {
+            return Err(Problem::mismatch(format!("{}: {}", m.pointer, m.message)));
+        }
+        if own.is_empty() {
+            self.mine.remove(&person);
+        } else {
+            self.mine.insert(person, own);
+        }
         self.save()
     }
 }
@@ -224,8 +295,23 @@ impl HostApi for Api {
         Ok(TranscodeStream { url: format!("/api/streams/{id}/index.m3u8"), id })
     }
 
-    async fn get_settings(&self, _: Claims) -> Result<Settings, Problem> {
-        Ok(Settings { values: self.0.get().ok_or_else(gone)?.settings() })
+    async fn get_settings(&self, c: Claims) -> Result<Settings, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let person = c.person.map(|p| h.state().person_values(p.id)).unwrap_or_default();
+        Ok(Settings { values: h.settings(), person })
+    }
+
+    async fn put_my_settings(&self, c: Claims, b: PersonSettings) -> Result<(), Problem> {
+        let Some(p) = c.person else {
+            return Err(Problem::new(
+                403,
+                "WM4003",
+                "No person",
+                "putMySettings changes a person's own settings, and this call acts for nobody",
+            )
+            .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
+        };
+        self.0.get().ok_or_else(gone)?.set_person_settings(p.id, b.values)
     }
 
     async fn get_secret(&self, _: Claims, name: String) -> Result<Secret, Problem> {

@@ -34,8 +34,11 @@ async fn times(cx: &Cx) -> Result<i64, Problem> {
 async fn greeting(cx: &Cx, times: i64) -> Result<Json<Greeting>, Problem> {
     let settings = cx.host().get_settings().await?;
     let word = settings.values.get("greeting").and_then(|v| v.as_str()).unwrap_or("Hello").to_owned();
+    // "shout" is one each person sets for themselves: this is theirs, or its default for a job.
+    let loud = settings.get("shout").and_then(|v| v.as_bool()).unwrap_or(false);
     let name = cx.person().map_or("", |p| &p.name);
-    Ok(Json(Greeting { text: format!("{word}, {name}"), times }))
+    let text = format!("{word}, {name}");
+    Ok(Json(Greeting { text: if loud { text.to_uppercase() } else { text }, times }))
 }
 
 /// GET /hello

@@ -455,6 +455,35 @@
         }
       }
     },
+    "/v1/settings/me": {
+      "put": {
+        "operationId": "putMySettings",
+        "summary": "Set the settings the person this call acts for has of their own.",
+        "description": "Only properties of the module's settings schema with \"x-witty-scope\": \"person\". A null value removes the person's own value, so the default applies again. Needs a person: a call without one is refused with WM4003.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "settings"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/secrets/{name}": {
       "get": {
         "operationId": "getSecret",
@@ -1123,7 +1152,7 @@
     "settings.changed": {
       "post": {
         "operationId": "on_settings_changed",
-        "summary": "An admin changed the module's settings.",
+        "summary": "Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed.",
         "x-witty-since": "7.0",
         "x-witty-event": "settings.changed",
         "requestBody": {
@@ -1523,13 +1552,36 @@
             "additionalProperties": {
               "description": "Any JSON value."
             }
+          },
+          "person": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person."
           }
         },
         "additionalProperties": false,
         "required": [
           "values"
         ],
-        "description": "The module's settings, as an admin set them; validated against the module's settings schema."
+        "description": "The module's settings: what an admin set, validated against the module's settings schema. Person-scoped properties have their defaults in values too, so a call without a person still reads something."
+      },
+      "PersonSettings": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value; null removes the person's own value."
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "values"
+        ],
+        "description": "Settings of one person: only properties with x-witty-scope person."
       },
       "Secret": {
         "type": "object",

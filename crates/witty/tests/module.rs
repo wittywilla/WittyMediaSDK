@@ -29,7 +29,9 @@ struct Host(Arc<AtomicUsize>);
 impl host::HostApi for Host {
     type Ctx = String;
     async fn get_settings(&self, token: String) -> Result<host::Settings, Problem> {
-        Ok(host::Settings { values: [("token".to_owned(), token.into())].into() })
+        // Only a person's token has a person's own values.
+        let person = if token == "sams" { [("volume".to_owned(), 8.into())].into() } else { Default::default() };
+        Ok(host::Settings { values: [("token".to_owned(), token.into()), ("volume".to_owned(), 5.into())].into(), person })
     }
     async fn renew_token(&self, _: String) -> Result<host::Token, Problem> {
         self.0.fetch_add(1, Ordering::SeqCst);
@@ -46,6 +48,11 @@ async fn who(cx: Cx, Path(n): Path<u32>) -> Result<Json<Vec<String>>, Problem> {
         token(cx.host().get_settings().await?),
         token(cx.host_as_module().get_settings().await?),
     ]))
+}
+
+/// A setting each person sets, as the person who asked has it, else the server's.
+async fn volume(cx: Cx) -> Result<Json<serde_json::Value>, Problem> {
+    Ok(Json(cx.host().get_settings().await?.get("volume").cloned().unwrap_or_default()))
 }
 
 struct Running {
@@ -105,6 +112,13 @@ async fn a_route_acts_for_the_person_who_asked() {
     assert_eq!(text(a).await, r#"["7","Sam","sams","first"]"#);
     let a = r.http.send(asked("/http/who/7", None)).await.unwrap();
     assert_eq!(text(a).await, r#"["7","","first","first"]"#, "without a person it is the module");
+}
+
+#[tokio::test]
+async fn a_setting_is_the_persons_when_the_call_has_one_else_the_servers() {
+    let r = start(Module::new().routes(Router::new().route("/volume", get(volume))), Duration::from_secs(900)).await;
+    assert_eq!(text(r.http.send(asked("/http/volume", Some("sams"))).await.unwrap()).await, "8");
+    assert_eq!(text(r.http.send(asked("/http/volume", None)).await.unwrap()).await, "5", "a call without a person");
 }
 
 #[tokio::test]

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
 use witty::{
     Cx, Module, Problem,
-    host::{EmitEvent, ItemPatch, ListItemsParams, Notification, PutStoreParams, StorePut},
+    host::{EmitEvent, ItemPatch, ListItemsParams, Notification, PersonSettings, PutStoreParams, StorePut},
     web::{Json, Path, Router, get, post},
 };
 use witty_diag::Diagnostic;
@@ -34,6 +34,13 @@ async fn child() {
             "change" => json!(h.update_item("item-1", &patch).await?),
             "change-as-module" => json!(cx.host_as_module().update_item("item-1", &patch).await?),
             "settings" => json!(h.get_settings().await?),
+            "mine-set" => json!(h.put_my_settings(&mine(json!({"volume": 9}))).await?),
+            "mine-clear" => json!(h.put_my_settings(&mine(json!({"volume": null}))).await?),
+            "mine-wrong" => json!(h.put_my_settings(&mine(json!({"volume": "loud"}))).await?),
+            "mine-server" => json!(h.put_my_settings(&mine(json!({"colour": "blue"}))).await?),
+            "mine-unknown" => json!(h.put_my_settings(&mine(json!({"nope": 1}))).await?),
+            "mine-as-module" => json!(cx.host_as_module().put_my_settings(&mine(json!({"volume": 9}))).await?),
+            "settings-as-module" => json!(cx.host_as_module().get_settings().await?),
             "put" => json!(h.put_store("a/b", &Default::default(), &StorePut { value: json!([1]) }).await?),
             "put-old" => {
                 json!(h.put_store("a/b", &PutStoreParams { if_match: Some("7".into()) }, &StorePut { value: json!([2]) }).await?)
@@ -56,6 +63,10 @@ async fn child() {
             cx.host().put_store("deleted", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         });
     let _ = m.run().await;
+}
+
+fn mine(values: Value) -> PersonSettings {
+    PersonSettings { values: serde_json::from_value(values).unwrap() }
 }
 
 fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
@@ -82,7 +93,12 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
     for (name, text) in [
         ("witty.json", m.to_string()),
         ("api.json", routes),
-        ("settings.json", r#"{"properties":{"colour":{"type":"string","default":"red"}}}"#.into()),
+        (
+            "settings.json",
+            r#"{"properties":{"colour":{"type":"string","default":"red"},
+            "volume":{"type":"integer","minimum":0,"maximum":10,"default":5,"x-witty-scope":"person"}}}"#
+                .into(),
+        ),
         ("done.json", r#"{"type":"object","properties":{"n":{"type":"integer"}}}"#.into()),
     ] {
         std::fs::write(dir.path().join(name), text).unwrap();
@@ -167,6 +183,61 @@ async fn jobs_and_events() {
 
     h.delete_person(2);
     wait(&h, "deleted").await;
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_has_settings_of_their_own() {
+    let (_d, h) = start(json!({}), |_| {});
+    let (admin, sam) = (0, 1);
+    // The default, for a person, and in the server's values for a call that acts for nobody.
+    let s = ask(&h, sam, "settings").await.1;
+    assert_eq!((&s["values"]["volume"], &s["person"]["volume"], &s["values"]["colour"]), (&json!(5), &json!(5), &json!("red")));
+    assert!(ask(&h, sam, "settings-as-module").await.1.get("person").is_none(), "no person in the call, none in the answer");
+    assert_eq!(ask(&h, sam, "settings-as-module").await.1["values"]["volume"], 5);
+
+    // Each person has their own.
+    assert_eq!(ask(&h, sam, "mine-set").await.0, 200);
+    assert_eq!(ask(&h, sam, "settings").await.1["person"]["volume"], 9);
+    assert_eq!(ask(&h, admin, "settings").await.1["person"]["volume"], 5);
+    assert_eq!(ask(&h, sam, "settings").await.1["values"]["volume"], 5, "the server's values keep the default");
+    assert_eq!(h.person_settings(people().get(sam).unwrap().id)["volume"], 9);
+
+    // Null takes it away, so the default applies again.
+    assert_eq!(ask(&h, sam, "mine-clear").await.0, 200);
+    assert_eq!(ask(&h, sam, "settings").await.1["person"]["volume"], 5);
+
+    // What isn't allowed, and what it says.
+    let wrong = ask(&h, sam, "mine-wrong").await;
+    assert_eq!((wrong.0, wrong.1["detail"].as_str().unwrap().contains("/volume")), (400, true), "{wrong:?}");
+    let server = ask(&h, sam, "mine-server").await;
+    assert_eq!((server.0, server.1["detail"].as_str().unwrap().starts_with("colour ")), (400, true), "{server:?}");
+    let unknown = ask(&h, sam, "mine-unknown").await;
+    assert_eq!((unknown.0, unknown.1["detail"].as_str().unwrap().starts_with("nope ")), (400, true), "{unknown:?}");
+    let nobody = ask(&h, sam, "mine-as-module").await;
+    assert_eq!((nobody.0, nobody.1["code"].as_str()), (403, Some("WM4003")));
+    assert_eq!(ask(&h, sam, "settings").await.1["person"]["volume"], 5, "nothing refused changed anything");
+
+    // An admin changes the server's, not a person's.
+    let by_admin = h.set_settings([("volume".to_owned(), json!(1))].into()).unwrap_err();
+    assert!(by_admin.detail.starts_with("volume "), "{by_admin:?}");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_persons_settings_are_there_next_time() {
+    let keep = tempfile::tempdir().unwrap();
+    let k = keep.path().to_owned();
+    let (_d, h) = start(json!({}), |o| o.keep = Some(k.clone()));
+    assert_eq!(ask(&h, 1, "mine-set").await.0, 200);
+    h.stop().await;
+    let (_d, h) = start(json!({}), |o| o.keep = Some(k.clone()));
+    assert_eq!(ask(&h, 1, "settings").await.1["person"]["volume"], 9);
+    assert_eq!(ask(&h, 2, "settings").await.1["person"]["volume"], 5);
+    assert_eq!(ask(&h, 1, "mine-clear").await.0, 200);
+    h.stop().await;
+    let (_d, h) = start(json!({}), |o| o.keep = Some(k));
+    assert_eq!(ask(&h, 1, "settings").await.1["person"]["volume"], 5, "a removed value stays removed");
     h.stop().await;
 }
 

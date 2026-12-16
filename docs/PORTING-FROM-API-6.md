@@ -69,8 +69,21 @@ API 6 web bundles ran inside the web app with the person's session. API 7 has tw
    with no token and asks the app over the view bridge, which calls the module's own routes as the person. Give it a
    `fallback` SDUI page for Apple TV, which has no web views.
 
-Settings move out of `sdui.json` into `settings` (a JSON Schema). Per-person settings (`scope: profile` in API 6)
-have no API 7 counterpart yet: that gap is the SDK's.
+Settings move out of `sdui.json` into `settings` (a JSON Schema). A row with `scope: profile` (each person sets the
+value for themselves) becomes a property with `"x-witty-scope": "person"`; a row without it stays an ordinary
+property, which an admin sets for the server:
+
+```json
+"volume": { "type": "integer", "title": "Volume", "minimum": 0, "maximum": 10, "default": 5, "x-witty-scope": "person" }
+```
+
+A person's property can't be secret (`x-witty-secret` or `writeOnly`) or listed in `required` (`witty check` says so:
+WM1014), and a scope other than `person` or `server` is WM1013. Where API 6 handed the module the profile's values with
+every `sdui.items`, `getSettings` now has them: `person` holds what the person the call acts for has set, with
+defaults, and `settings.get("volume")` of the `witty` crate gives theirs when there is a person and the server's
+(or the default) when there isn't, as in a job. A person changes their own with `putMySettings` (`PUT /v1/settings/me`,
+`{"values": {...}}`, a `null` puts the default back); it needs no capability, and a call that acts for nobody is
+refused with WM4003.
 
 ## Release steps
 

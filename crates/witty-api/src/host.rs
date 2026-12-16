@@ -186,9 +186,19 @@ pub struct TranscodeStream {
     pub url: String,
 }
 
-/// The module's settings, as an admin set them; validated against the module's settings schema.
+/// The module's settings: what an admin set, validated against the module's settings schema. Person-scoped properties have their defaults in values too, so a call without a person still reads something.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
+    /// values
+    pub values: BTreeMap<String, Value>,
+    /// What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub person: BTreeMap<String, Value>,
+}
+
+/// Settings of one person: only properties with x-witty-scope person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PersonSettings {
     /// values
     pub values: BTreeMap<String, Value>,
 }
@@ -459,6 +469,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &GET_IMAGE,
     &TRANSCODE,
     &GET_SETTINGS,
+    &PUT_MY_SETTINGS,
     &GET_SECRET,
     &LIST_STORE,
     &GET_STORE,
@@ -591,6 +602,16 @@ pub const GET_SETTINGS: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 200,
+};
+
+/// PUT /v1/settings/me
+pub const PUT_MY_SETTINGS: Operation = Operation {
+    id: "putMySettings",
+    method: "PUT",
+    path: "/v1/settings/me",
+    capability: "",
+    since: "7.0",
+    status: 204,
 };
 
 /// GET /v1/secrets/{name}
@@ -729,7 +750,7 @@ pub mod events {
     pub const PLAYBACK_STARTED: &str = "playback.started";
     /// Someone stopped playing an item. Its data is a [`PlaybackChange`](super::PlaybackChange).
     pub const PLAYBACK_STOPPED: &str = "playback.stopped";
-    /// An admin changed the module's settings. Its data is a [`SettingsChanged`](super::SettingsChanged).
+    /// Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. Its data is a [`SettingsChanged`](super::SettingsChanged).
     pub const SETTINGS_CHANGED: &str = "settings.changed";
     /// All of them.
     pub const ALL: &[&str] = &[
@@ -850,6 +871,12 @@ impl HostClient {
     pub async fn get_settings(&self) -> Result<Settings, Problem> {
         let rt_call = self.0.call(&GET_SETTINGS, &[]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// Set the settings the person this call acts for has of their own.
+    pub async fn put_my_settings(&self, body: &PersonSettings) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_MY_SETTINGS, &[]);
+        rt_call.empty(Some(body)).await
     }
 
     /// A secret an admin entered.
@@ -1052,6 +1079,12 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("getSettings")) }
     }
 
+    /// Set the settings the person this call acts for has of their own.
+    fn put_my_settings(&self, ctx: Self::Ctx, body: PersonSettings) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("putMySettings")) }
+    }
+
     /// A secret an admin entered.
     ///
     /// Needs the capability `secrets`.
@@ -1208,6 +1241,11 @@ where
         }))
         .route(GET_SETTINGS.path, rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
+        }))
+        .route(PUT_MY_SETTINGS.path, rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            api.put_my_settings(ctx, body).await?;
+            rt::empty(&PUT_MY_SETTINGS)
         }))
         .route(GET_SECRET.path, rt::on(&GET_SECRET, &api, &guard, |api, ctx, rt_call: Call| async move {
             let name = rt_call.path(0, "name")?;

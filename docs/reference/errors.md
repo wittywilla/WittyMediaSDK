@@ -76,6 +76,18 @@ What to do: Set identify to true, or take extensions out.
 
 What to do: Set describe to true and put each facet's id in the fields of the answer, or take facets out.
 
+## WM1013
+
+**Unknown settings scope.** A property of the settings schema has an x-witty-scope the host doesn't know. A host would treat the setting as the server's, and people would never see it.
+
+What to do: Use "person" for a setting each person sets for themselves, "server" for one an admin sets, or leave x-witty-scope out.
+
+## WM1014
+
+**A setting each person sets can't be secret or required.** A property with "x-witty-scope": "person" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there.
+
+What to do: Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

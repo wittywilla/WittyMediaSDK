@@ -253,6 +253,7 @@ function tryIt() {
     events(m),
     el('h2', {}, 'Settings'),
     settings(),
+    state.personSettings && [el('h2', {}, 'Your settings'), yourSettings()],
   ]
 }
 
@@ -269,6 +270,17 @@ function settings() {
   const text = el('textarea', { rows: 5, value: JSON.stringify(state.settings ?? {}, null, 2) })
   return el('form', { className: 'card', onsubmit: doing(async () => { state = await ask('PUT', '/api/settings', JSON.parse(text.value)); toast('Saved') }) },
     el('label', {}, 'As an administrator would set them', text), el('button', { className: 'main' }, 'Save'))
+}
+
+function yourSettings() {
+  const pick = el('label', {}, 'As', el('select', { onchange: (e) => { person = Number(e.target.value); draw() } },
+    state.people.map((p) => el('option', { value: p.id, selected: p.id === person }, p.name)),
+    el('option', { value: 0, selected: person === 0 }, 'Nobody')))
+  const mine = state.personSettings[person]
+  if (!mine) return [pick, el('p', { className: 'quiet' }, 'Nobody has settings of their own: choose a person.')]
+  const text = el('textarea', { rows: 5, value: JSON.stringify(mine, null, 2) })
+  return [pick, el('form', { className: 'card', onsubmit: doing(async () => { state = await ask('PUT', '/api/settings/me', { person, values: JSON.parse(text.value) }); toast('Saved') }) },
+    el('label', {}, 'As this person would set them. A null puts the default back', text), el('button', { className: 'main' }, 'Save'))]
 }
 
 // ---- Views

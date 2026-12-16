@@ -33,6 +33,8 @@ codes! {
     WM1010 "A job that never runs" "The job has no schedule, doesn't run at start and can't be started by hand." "Give it every, at, atStart or byHand."
     WM1011 "Extensions that nothing sends" "The scan hook lists file name endings but doesn't set identify, so the host would never send those files to the module." "Set identify to true, or take extensions out."
     WM1012 "Facets that nothing fills" "The scan hook declares facets but doesn't set describe, so nothing would fill them in and they would always be empty." "Set describe to true and put each facet's id in the fields of the answer, or take facets out."
+    WM1013 "Unknown settings scope" "A property of the settings schema has an x-witty-scope the host doesn't know. A host would treat the setting as the server's, and people would never see it." "Use \"person\" for a setting each person sets for themselves, \"server\" for one an admin sets, or leave x-witty-scope out."
+    WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -406,6 +408,33 @@ impl Checker<'_> {
         }
     }
 
+    /// Whose each property of the settings schema is: only the server's and each person's exist.
+    fn scopes(&mut self) {
+        let file = self.m.settings.clone();
+        let Some(schema) = std::fs::read_to_string(self.dir.join(&file)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
+            return;
+        };
+        let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        for (k, p) in schema["properties"].as_object().into_iter().flatten() {
+            let at = pointer!["properties", k];
+            match p.get(witty_schemas::SCOPE) {
+                None => continue,
+                Some(Value::String(s)) if s == "server" => continue,
+                Some(Value::String(s)) if s == witty_schemas::SCOPE_PERSON => {}
+                Some(other) => {
+                    let message = format!("{k}: {other} isn't a scope; use \"person\" or \"server\"");
+                    self.bad_in(&WM1013, &file, &format!("{at}/{}", witty_schemas::SCOPE), message);
+                    continue;
+                }
+            }
+            let secret = p["x-witty-secret"] == true || p["writeOnly"] == true;
+            if secret || required.contains(&k.as_str()) {
+                let what = if secret { "secret" } else { "required" };
+                self.bad_in(&WM1014, &file, &at, format!("{k} is set by each person, so it can't be {what}"));
+            }
+        }
+    }
+
     fn rest(&mut self, ui: Option<UiCheck>) {
         for (at, name) in [("/description", &self.m.description), ("/icon", &self.m.icon)] {
             if !name.is_empty() {
@@ -414,6 +443,7 @@ impl Checker<'_> {
         }
         if !self.m.settings.is_empty() {
             self.schema(&self.m.settings, "/settings");
+            self.scopes();
         }
         if !self.m.locales.is_empty() && self.path(&self.m.locales, "/locales", true).is_some() {
             for f in files(self.dir, &format!("{}/*.json", self.m.locales.trim_end_matches('/'))) {
@@ -532,6 +562,30 @@ mod tests {
             let d = module(more.clone());
             assert_eq!(codes(d.path()), want, "{more}");
         }
+    }
+
+    #[test]
+    fn settings_belong_to_the_server_or_to_each_person() {
+        let d = module(json!({"settings":"settings.json"}));
+        for (props, want) in [
+            (
+                json!({"a":{"type":"string"},"b":{"type":"integer","default":1,"x-witty-scope":"person"},"c":{"x-witty-scope":"server"}}),
+                vec![],
+            ),
+            (json!({"a":{"x-witty-scope":"everyone"}}), vec!["WM1013 /properties/a/x-witty-scope"]),
+            (json!({"a":{"x-witty-scope":3}}), vec!["WM1013 /properties/a/x-witty-scope"]),
+            (json!({"a":{"x-witty-scope":"person","x-witty-secret":true}}), vec!["WM1014 /properties/a"]),
+            (json!({"a":{"x-witty-scope":"person","writeOnly":true}}), vec!["WM1014 /properties/a"]),
+            (json!({"a":{"x-witty-scope":"person","x-witty-secret":false}}), vec![]),
+            (json!({"a":{"x-witty-secret":true},"b":{"writeOnly":true,"x-witty-scope":"server"}}), vec![]),
+        ] {
+            let schema = json!({"type":"object","properties":props});
+            std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+            assert_eq!(codes(d.path()), want, "{schema}");
+        }
+        let required = json!({"type":"object","required":["a"],"properties":{"a":{"x-witty-scope":"person"}}});
+        std::fs::write(d.path().join("settings.json"), required.to_string()).unwrap();
+        assert_eq!(codes(d.path()), ["WM1014 /properties/a"]);
     }
 
     #[test]
