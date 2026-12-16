@@ -66,7 +66,7 @@ pub fn typescript(d: &Doc, client: &str, source: &str) -> String {
         };
         put!(out, "export interface {} {{", n.name);
         for p in props {
-            let Schema { description, kind } = &p.schema;
+            let Schema { description, kind, .. } = &p.schema;
             docs(&mut out, "  ", description);
             put!(out, "  {}{}: {}", key(&p.name), if p.required { "" } else { "?" }, ty(kind));
         }
