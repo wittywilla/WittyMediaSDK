@@ -47,6 +47,7 @@ A module's button calls the module by naming an operation from its routes docume
 | `witty screens check <file>` | Would a server take this file? |
 | `witty screens lint <file>` | Is it good on every device? Adds accessibility, remote control, contrast and weight |
 | `witty screens draw <file> --device tv` | Draws a page as an SVG picture |
+| `witty screens frame <file>` | Draws a golden frame (`schemas/sdui/9/frames`) with its page inside, as an SVG picture |
 | `witty screens docs [name]` | Explains a component, source or action |
 | `witty screens test` | Runs the golden cases |
 | `witty explain SD3001` | Explains a problem and how to fix it |
@@ -106,6 +107,55 @@ let scene = stage.scene(&view, &mut measure);
 A browser lays pages out with CSS, so it can't use `Stage`. It proves that it draws the same thing
 another way: it writes the layout it made of every golden case, in the form `expected.layout` has, and
 `witty screens test --layouts <folder>` compares them.
+
+## The frame
+
+The frame is everything around a page: the main menu and the regions (the server's name, nav, search,
+You, the clock, the dock, the key legend, the status bar and the system dock). `Frame` lays it out, so
+every app draws it the same, in every look and menu style, on every device.
+
+```rust
+// Once, and again when the menu, the window, the look or the server's name changes.
+let frame = Frame::new(&menu, &shell, &window, &theme, &server, &mut measure);
+// For each page: lay it out in the window the frame leaves it, and paint the frame over it.
+let stage = Stage::new(&document, &frame.page(Some(&document)), &theme, &mut measure);
+let page = stage.scene(&view, &mut measure);
+let over = frame.scene(&state, Some(&document), &mut measure);
+```
+
+1. `menu` is the navigation the server sends (`render_navigation`), `shell` its `menu.shell` (the look's
+   menu style on this device and where the regions are), and `server` the server's name as the server
+   sends it, in styled parts (`ServerName`, `NamePart`, `NameColour`). Draw the name exactly as its parts
+   say: a part's colour comes before the accent, which comes before the frame's own name colour.
+2. `frame.page(doc)` is the whole screen, with insets where the frame takes room. The page is laid out on
+   the screen, from its top left, so a hero runs up under a bar the way the website's does. A page whose
+   document has no `layout.shell` (`"frame": "fullscreen"`) has no frame: give it the screen.
+3. Paint the page's scene first and the frame's over it. A menu that opens (a rail, a library's drawer,
+   More, a group) lies over the page and changes nothing in it.
+4. `FrameState` is what the frame shows now: the current entry (`current`, and `route` for a drawer's
+   view), whether a rail is `open`, the library whose `drawer` is open, whether `more` is open, the open
+   `group`, the `clock`'s text and how far the menu is `scrolled`. The app keeps it, and asks for a new
+   frame scene when it changes. Nothing else is laid out again.
+5. Every entry is a stop in a focus group named `frame.<region>` (`frame.nav`, `frame.nav.more`,
+   `frame.nav.group`, `frame.nav.drawer`, `frame.brand`, `frame.search`, `frame.profile`,
+   `frame.systemDock`). The current entry is `selected` in `scene.access`, and More, a group or a rail
+   says whether it is `expanded`. `frame.pick(&scene, stop, &mut state)` says what selecting a stop does:
+   an action to carry out, or `None` when it only opened or closed something.
+6. Moving focus: inside the frame, `scene.next`. From the page, moving `frame.edge()` (Up to a bar at the
+   top, Left to a side menu, mirrored for a language read from the right) past the page's last stop goes
+   into the frame, to `frame.enter(&scene, &state, from, &view)`: the current entry, else the nearest
+   stop that way (`Scene::towards`). Moving back out goes to the page's stop nearest the frame's
+   (`Scene::towards` on the page's scene). When `frame.back_to_menu()` (a television), Back on a page
+   goes to the menu before it goes back.
+7. `frame.dock_at(doc, height)` is where the page's dock (`Stage::dock`) goes: at the foot, above a bar
+   there, or under the bar at the top.
+8. A language read from the right mirrors the frame: a side menu is on the right, a bar's tabs run from
+   the right. Text scale grows the bars; the window's insets (a notch, a system bar) are kept clear.
+
+The golden frames in [frames](../../schemas/sdui/9/frames) show every menu style on its devices with a page
+inside; `witty screens test` holds them to [frames.json](../../schemas/sdui/9/frames.json), and
+`witty screens frame <file>` draws one. What the frame may cost is `frame` in
+[budgets.json](../../schemas/sdui/9/budgets.json).
 
 ## A profile's choices
 

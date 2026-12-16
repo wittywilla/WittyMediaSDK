@@ -46,6 +46,24 @@ What an app does with a module view in a `NativeView`:
   `hello` result: what opened the view.
 - An app that can't host web views leaves `moduleViews` out and draws the children.
 
+## The frame
+
+Every app lays the frame around a page out with `Frame` (see the README's "The frame"). What it needs
+from the server:
+
+1. The menu, from `render_navigation`, with `shell` set to `shell_for(look, form factor)` and the
+   administrator's and the profile's region placements merged in (`merge_placements`). The menu's
+   `overflow` (`more` or `scroll`) and the profile's `grouped` choice say what a bar does with entries
+   that don't fit.
+2. The server's name in styled parts (`ServerName`): its plain `name`, the `parts` the administrator
+   coloured (`accent`, `bold`, or a `color` that is a theme token, a hex colour or a gradient), and the
+   `mark` for the badge. An app draws the parts exactly; one without parts draws the name in the frame's
+   name colour.
+3. A page's `regions`: the status bar's items and the system dock's entries, which the frame draws when a
+   page has them.
+4. A library's drawer (`drawer` on its menu entry: its views and how many titles it holds), for menu
+   styles that open one.
+
 ## Versions
 
 An app says which SDUI version it draws. When it isn't the server's `VERSION`, answer with an error that
