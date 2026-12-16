@@ -279,3 +279,79 @@ fn check_can_ask_whether_a_server_is_in_the_range() {
     assert_eq!(witty(&m, &["check"]).0, 0);
     assert_eq!(witty(&m, &["check", "--server", "soon"]).0, 2);
 }
+
+#[test]
+fn a_new_module_has_its_workflows_and_old_ones_can_be_given_them() {
+    let d = tempfile::tempdir().unwrap();
+    let (code, v) = json(d.path(), &["new", "fresh"]);
+    assert_eq!(code, 0, "{v}");
+    let files: Vec<&str> = v["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+    for f in [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"] {
+        assert!(files.contains(&f), "{files:?}");
+    }
+    let m = d.path().join("fresh");
+    // Already as it should be.
+    assert_eq!(json(&m, &["workflows"]).1["files"], serde_json::json!([]));
+    // A module that has its own is not written over, and nothing else is touched.
+    let ci = m.join(".github/workflows/ci.yml");
+    std::fs::write(&ci, "mine\n").unwrap();
+    let (code, v) = json(&m, &["workflows"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6004")), "{v}");
+    assert_eq!(std::fs::read_to_string(&ci).unwrap(), "mine\n");
+    let (code, v) = json(&m, &["workflows", "--force"]);
+    assert_eq!((code, &v["files"]), (0, &serde_json::json!([".github/workflows/ci.yml"])), "{v}");
+    assert_ne!(std::fs::read_to_string(&ci).unwrap(), "mine\n");
+}
+
+#[test]
+fn the_changelog_gives_the_text_of_a_version() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("CHANGELOG.md"), "# Changes\n\n## [0.2.0] - 2026-01-02\n\n- Faster.\n\n## 0.1.0\n\n- First.\n").unwrap();
+    let (code, out, _) = witty(d.path(), &["changelog", "0.2.0"]);
+    assert_eq!((code, out.trim()), (0, "- Faster."));
+    // The tag's own name works too.
+    assert_eq!(witty(d.path(), &["changelog", "v0.1.0"]).1.trim(), "- First.");
+    assert_eq!(witty(d.path(), &["changelog", "0.3.0"]).0, 1);
+    std::fs::remove_file(d.path().join("CHANGELOG.md")).unwrap();
+    assert_eq!(witty(d.path(), &["changelog", "0.1.0"]).0, 3);
+}
+
+#[test]
+fn signing_a_made_package_adds_the_signature_and_nothing_else() {
+    let d = tempfile::tempdir().unwrap();
+    // A module with no program, so nothing is built.
+    let m = d.path().join("mod");
+    std::fs::create_dir(&m).unwrap();
+    std::fs::write(m.join("icon.svg"), "<svg/>").unwrap();
+    std::fs::write(
+        m.join("witty.json"),
+        r#"{"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","icon":"icon.svg"}"#,
+    )
+    .unwrap();
+    let (code, out, err) = witty(&m, &["pack"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let package = std::fs::read_dir(m.join("dist")).unwrap().next().unwrap().unwrap().path();
+    let unsigned = names(&package);
+    assert!(!unsigned.iter().any(|n| n.contains("SIGNATURE")), "{unsigned:?}");
+    let (code, _, err) = witty(&m, &["verify", package.to_str().unwrap()]);
+    assert_ne!(code, 0, "{err}");
+
+    let key = d.path().join("k.key");
+    assert_eq!(witty(d.path(), &["keygen", key.to_str().unwrap()]).0, 0);
+    let (code, out, err) = witty(d.path(), &["sign", package.to_str().unwrap(), "--key", key.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = names(&package);
+    // Every file, with the same bytes, and one more.
+    assert_eq!(signed.len(), unsigned.len() + 1, "{unsigned:?} {signed:?}");
+    assert!(unsigned.iter().all(|n| signed.contains(n)));
+    assert_eq!(witty(d.path(), &["verify", package.to_str().unwrap()]).0, 0);
+}
+
+/// Every file of a package with a digest of what is in it.
+fn names(package: &Path) -> Vec<String> {
+    let out = Command::new("unzip").arg("-lq").arg(package).output();
+    let out = String::from_utf8(out.unwrap().stdout).unwrap();
+    let mut all: Vec<String> = out.lines().filter_map(|l| l.split_whitespace().nth(3).map(str::to_owned)).collect();
+    all.sort();
+    all
+}

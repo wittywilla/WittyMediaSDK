@@ -35,6 +35,12 @@ pub const TEMPLATES: &[Template] = &[
     },
 ];
 
+/// What calls the reusable workflows of WittySDK, which every module has, and where it goes.
+pub const WORKFLOWS: [(&str, &str); 2] = [
+    (".github/workflows/ci.yml", include_str!("../../../templates/workflows/ci.yml")),
+    (".github/workflows/release.yml", include_str!("../../../templates/workflows/release.yml")),
+];
+
 /// The view bridge, which a view's page loads.
 pub const BRIDGE: &str = include_str!("../../../sdk/ts/bridge.js");
 
@@ -106,6 +112,115 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
         std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
         wrote.push(file.to_owned());
     }
+    for (file, text) in WORKFLOWS {
+        let path = n.dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap_or(&n.dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
+        wrote.push(file.to_owned());
+    }
     wrote.sort();
     Ok(wrote)
+}
+
+/// Writes the CI and release workflows into a module that is there already, and its `.gitignore`
+/// if it has none. Nothing else is touched. A workflow that is there and differs is left alone,
+/// and refused, unless `force` says to replace it; nothing is written when any is refused. Gives
+/// the files written: not those that were already as they should be.
+pub fn workflows(dir: &Path, force: bool) -> Result<Vec<String>, Diagnostic> {
+    let io = |e: std::io::Error, p: &Path| Diagnostic::new(&WM6008, format!("{}: {e}", p.display()));
+    let gitignore = TEMPLATES[0].files.iter().find(|(f, _)| *f == "gitignore").map_or("", |(_, t)| t);
+    let mut todo = Vec::new();
+    let mut differs = Vec::new();
+    for (file, text) in WORKFLOWS.into_iter().chain([(".gitignore", gitignore)]) {
+        let path = dir.join(file);
+        match std::fs::read_to_string(&path) {
+            Ok(have) if have == text => {}
+            // A module's own .gitignore is its own.
+            Ok(_) if file == ".gitignore" => {}
+            Ok(_) if !force => differs.push(file),
+            Ok(_) => todo.push((file, text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => todo.push((file, text)),
+            Err(e) => return Err(io(e, &path)),
+        }
+    }
+    if !differs.is_empty() {
+        return Err(Diagnostic::new(
+            &WM6004,
+            format!(
+                "{} differ{} from the standard, and aren't written over",
+                differs.join(", "),
+                if differs.len() == 1 { "s" } else { "" }
+            ),
+        )
+        .fix("Look at the difference, then run witty workflows --force to replace them."));
+    }
+    let mut wrote = Vec::new();
+    for (file, text) in todo {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap_or(dir)).and_then(|()| std::fs::write(&path, text)).map_err(|e| io(e, &path))?;
+        wrote.push(file.to_owned());
+    }
+    Ok(wrote)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn made(dir: &Path) -> PathBuf {
+        let m = dir.join("hello");
+        new(&New { dir: m.clone(), template: "service".into(), name: String::new(), publisher: "me".into(), sdk: None }).unwrap();
+        m
+    }
+
+    #[test]
+    fn a_new_module_has_workflows_and_a_gitignore() {
+        let d = tempfile::tempdir().unwrap();
+        let m = made(d.path());
+        for (file, text) in WORKFLOWS {
+            assert_eq!(std::fs::read_to_string(m.join(file)).unwrap(), text);
+        }
+        let ignore = std::fs::read_to_string(m.join(".gitignore")).unwrap();
+        assert!(["/target", "/.witty", "/dist", "*.key"].iter().all(|l| ignore.lines().any(|i| i == *l)), "{ignore}");
+        // They call the reusable workflows, and are not the workflows.
+        let ci = std::fs::read_to_string(m.join(".github/workflows/ci.yml")).unwrap();
+        assert!(ci.contains("wittywilla/WittyModule/.github/workflows/module-ci.yml@"));
+        let release = std::fs::read_to_string(m.join(".github/workflows/release.yml")).unwrap();
+        assert!(release.contains("/module-release.yml@") && release.contains("permissions: {}"));
+    }
+
+    #[test]
+    fn workflows_fill_in_what_is_missing_and_touch_nothing_else() {
+        let d = tempfile::tempdir().unwrap();
+        let m = d.path().join("old");
+        std::fs::create_dir_all(m.join(".github/workflows")).unwrap();
+        std::fs::write(m.join("witty.json"), "{}").unwrap();
+        std::fs::write(m.join(".gitignore"), "mine\n").unwrap();
+        std::fs::write(m.join(".github/workflows/other.yml"), "other\n").unwrap();
+        let mut wrote = workflows(&m, false).unwrap();
+        wrote.sort();
+        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml"]);
+        assert_eq!(std::fs::read_to_string(m.join(".gitignore")).unwrap(), "mine\n");
+        assert_eq!(std::fs::read_to_string(m.join(".github/workflows/other.yml")).unwrap(), "other\n");
+        assert_eq!(std::fs::read_to_string(m.join("witty.json")).unwrap(), "{}");
+        // Again, there is nothing to do.
+        assert!(workflows(&m, false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_workflow_that_differs_is_not_written_over_without_force() {
+        let d = tempfile::tempdir().unwrap();
+        let m = made(d.path());
+        let (ci, release) = (m.join(".github/workflows/ci.yml"), m.join(".github/workflows/release.yml"));
+        std::fs::write(&ci, "mine\n").unwrap();
+        std::fs::write(&release, "also mine\n").unwrap();
+        std::fs::remove_file(m.join(".gitignore")).unwrap();
+        let e = workflows(&m, false).unwrap_err();
+        assert_eq!(e.code, "WM6004");
+        // Not even the file that was free to write.
+        assert_eq!((std::fs::read_to_string(&ci).unwrap(), m.join(".gitignore").exists()), ("mine\n".to_owned(), false));
+        let mut wrote = workflows(&m, true).unwrap();
+        wrote.sort();
+        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"]);
+        assert_eq!(std::fs::read_to_string(&ci).unwrap(), WORKFLOWS[0].1);
+    }
 }

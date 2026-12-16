@@ -2420,6 +2420,7 @@ dependencies = [
  "witty-hostkit",
  "witty-schemas",
  "witty-studio",
+ "zip",
 ]
 
 [[package]]
@@ -2474,6 +2475,7 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "sysinfo",
  "tempfile",
  "tokio",
  "witty",

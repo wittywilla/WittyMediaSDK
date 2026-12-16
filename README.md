@@ -18,7 +18,7 @@ What a [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer) module
 
 ## How it fits
 
-WittyMediaServer 0.9.5-alpha takes module API 7 only, with no backwards compatibility: a module built for an older server is turned off (nothing it saved is lost) until it's updated. This version of WittyModule is module API 7 (`api: 7` in [module.json](module.json)). API 7 gives every module the same way in: named [extension points and shared features](docs/EXTENSION-POINTS.md). Start a new module from a copy of [template/wittyhello](template/wittyhello). Every module in the store is built with it, and the server uses the same code to read and check what a module says about itself.
+WittyMediaServer 0.9.5-alpha takes module API 7 only, with no backwards compatibility: a module built for an older server is turned off (nothing it saved is lost) until it's updated. This version of WittyModule is module API 7 (`api: 7` in [module.json](module.json)). API 7 gives every module the same way in: named [extension points and shared features](docs/EXTENSION-POINTS.md). Releasing a module (CI, signed packages, withdrawing a version, catalogues) is in [docs/RELEASING.md](docs/RELEASING.md). Start a new module from a copy of [template/wittyhello](template/wittyhello). Every module in the store is built with it, and the server uses the same code to read and check what a module says about itself.
 
 It's a library, not a module you install: a server gets it inside the modules built with it, so there's nothing to add from the store. Its own manifest gives WittyMediaServer 0.9.0-alpha through 0.9.x as its range, and a module built with it runs on a 0.9 server. People add the modules themselves in **Settings → Module store**, on the **Browse** tab, with **Install**.
 

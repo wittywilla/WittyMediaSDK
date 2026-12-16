@@ -87,7 +87,7 @@ refused with WM4003.
 
 ## Release steps
 
-Every step of the old `wittymodule` tool has a `witty` command, so a module's CI needs no Go.
+Every step of the old `wittymodule` tool has a `witty` command, so a module's CI needs no Go. `witty workflows` writes the CI and release workflows that replace the generated ones (and `.gitignore` if there is none): delete the old `.github/workflows/*.yml` and `kit` files first, or run it with `--force`. [RELEASING.md](RELEASING.md) covers the `release` environment, the `WITTY_KEY` secret, withdrawing a version and catalogues.
 
 | API 6 (`wittymodule`) | API 7 (`witty`) | Notes |
 |---|---|---|

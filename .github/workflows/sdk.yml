@@ -34,3 +34,32 @@ jobs:
       - run: cargo test --workspace --locked
       - name: A new module, from witty new to a package
         uses: ./.github/actions/new-module
+
+  # The workflows every module gets, and the ones modules call: made from witty new, linted, and
+  # the same ref said everywhere.
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+          cache: false
+      - name: The workflows of a new module, and the reusable ones
+        run: |
+          # Go checks what it downloads against its checksum database.
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          cargo build --locked -p witty-cli
+          witty="$PWD/target/debug/witty"
+          cd "$RUNNER_TEMP"
+          "$witty" new madeservice
+          "$witty" -C madeservice workflows
+          cd "$GITHUB_WORKSPACE"
+          "$(go env GOPATH)/bin/actionlint" -color .github/workflows/*.yml "$RUNNER_TEMP"/madeservice/.github/workflows/*.yml
+      - name: One ref everywhere
+        run: |
+          refs="$(grep -rhoE 'wittywilla/WittyModule[A-Za-z/._-]*@[A-Za-z0-9/._-]+' .github/workflows/module-*.yml templates/workflows | sed 's/.*@//' | sort -u)"
+          [ "$(echo "$refs" | wc -l)" -eq 1 ] || { echo "The workflows name more than one ref of WittyModule:"; echo "$refs"; exit 1; }

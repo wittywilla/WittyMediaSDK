@@ -55,6 +55,12 @@ enum Command {
         #[arg(long, env = "WITTY_SDK")]
         sdk: Option<PathBuf>,
     },
+    /// Write the CI and release workflows and .gitignore into an existing module, and nothing else
+    Workflows {
+        /// Replace a workflow that differs from the standard one
+        #[arg(long)]
+        force: bool,
+    },
     /// Find mistakes without running the module
     Check {
         /// Fail on warnings too
@@ -78,6 +84,14 @@ enum Command {
         /// The folder of a module or server that requires this one: its range starts at the new version. Repeat for more.
         #[arg(long)]
         consumer: Vec<PathBuf>,
+    },
+    /// Print what the changelog says under a version, as the notes of its release
+    Changelog {
+        /// The version, such as 0.3.0
+        version: String,
+        /// The changelog. CHANGELOG.md in the module's folder, without it.
+        #[arg(long)]
+        file: Option<PathBuf>,
     },
     /// Fail when the module changed since its version was tagged and the version wasn't raised
     NeedsBump,
@@ -329,6 +343,26 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let files = new::new(&new::New { dir: folder.clone(), template, name, publisher, sdk })?;
             let text = format!("Made {} with {} files. Next:\n\n  cd {}\n  witty dev", folder.display(), files.len(), folder.display());
             Done::ok(json!({"folder": folder, "files": files}), text)
+        }
+        Command::Workflows { force } => {
+            let files = new::workflows(&dir, force)?;
+            let text =
+                if files.is_empty() { "Everything is as it should be already.".to_owned() } else { format!("Wrote {}", files.join(", ")) };
+            Done::ok(json!({"folder": dir, "files": files}), text)
+        }
+        Command::Changelog { version, file } => {
+            let file = file.unwrap_or_else(|| dir.join("CHANGELOG.md"));
+            let md = std::fs::read_to_string(&file).map_err(|e| Done {
+                json: json!({"error": e.to_string()}),
+                text: format!("{}: {e}", file.display()),
+                code: 3,
+            })?;
+            let notes = catalog::changelog_for(&md, version.trim_start_matches('v'));
+            if notes.is_empty() {
+                let text = format!("{} has nothing under {version}", file.display());
+                return Err(Done { json: json!({"error": text, "version": version}), text, code: 1 });
+            }
+            Done::ok(json!({"version": version, "notes": notes}), notes)
         }
         Command::Check { strict, server } => {
             let (project, mut found) = project::check(&dir);

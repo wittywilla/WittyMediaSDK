@@ -13,3 +13,5 @@ witty pack    # make the package people install
 - `api.json`: its own routes. The server lets in only whom each route's `x-witty-auth` says.
 - `src/main.rs`: what answers them.
 - `settings.json`: what an administrator can set. The server draws the form.
+
+To release it, see `docs/RELEASING.md` in WittyModule: `.github/workflows` already calls the reusable CI and release workflows, and a `v<version>` tag makes a release signed in the `release` environment.

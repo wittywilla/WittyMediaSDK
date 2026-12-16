@@ -1,0 +1,121 @@
+# Releasing a module
+
+A module made with WittySDK (module API 7) gets two small workflow files from `witty new`. They call reusable
+workflows in this repository, so the checks and the release steps are the same for every module and are fixed in one
+place.
+
+| File in the module | Calls | When |
+|---|---|---|
+| `.github/workflows/ci.yml` | `module-ci.yml` | a push to `main`, a pull request, or by hand |
+| `.github/workflows/release.yml` | `module-release.yml` | a tag that starts with `v` |
+
+A module that was made before, or ported from API 6, gets the same files with `witty workflows` (below).
+
+**Which version of the workflows.** For now both callers name the branch `sdk/witty-0.10`, as in
+`wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10`, and the workflows install `witty` from that
+same branch with `uses: wittywilla/WittyModule@sdk/witty-0.10`. When 0.10.0 is tagged, replace the ref with the tag
+everywhere (`sdk/witty-0.10` appears in two files of the module, and in `module-ci.yml` and `module-release.yml`
+here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
+a change in the module.
+
+## CI
+
+On every push to `main` and every pull request, on Linux, macOS and Windows:
+
+1. `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
+2. The module's web tests, when `package.json` has a `test` script.
+3. `witty check --strict`, `witty test` and `witty pack` (unsigned) from the `wittywilla/WittyModule` action.
+4. On a pull request only, `witty needs-bump`: it fails when the module's code changed since the tag `v<version>` and
+   `witty.json` still says that version. A tag never moves, so what changed would never reach anyone. `*.md`, `docs/`
+   and `.github/` don't count. Raise the version with `witty bump`.
+
+`ci.yml` takes the Rust toolchain from the input `rust` of the reusable workflow (`stable` unless you set it with
+`with: rust: "1.95"` in the caller).
+
+## Releasing
+
+1. `witty bump` (add `--note "what changed"` to write the changelog entry), commit and merge.
+2. Tag the commit `v<version>` and push the tag. The tag has to equal the `version` in `witty.json`, or the release
+   stops at its first job.
+
+`release.yml` then runs four jobs, each with only the permissions it needs (`permissions: {}` is the default of the
+whole workflow):
+
+| Job | What it does | Holds |
+|---|---|---|
+| `prepare` | checks that the tag equals the version, runs `witty check --strict`, the module's web tests, and finds the section of `CHANGELOG.md` for this version with `witty changelog` | `contents: read` |
+| `build` | on each system, builds and packs the module without a signature: linux x64 and arm64 (musl), macOS arm64 and x64, Windows x64 and arm64. A module with no program is the same everywhere, so it is packed on Linux only. When `package.json` has a `build` script, it runs first | `contents: read` |
+| `sign` | in the `release` environment, signs those exact packages with `witty sign`, then checks that every package is one module, at the tag's version, signed by one key | the secret `WITTY_KEY` and nothing of the repository: no checkout, no permissions |
+| `publish` | makes the GitHub release with the signed packages and the changelog section as its text | `contents: write`, and runs no code of the module |
+
+A version with a `-` in it, such as `1.2.0-beta.1`, becomes a pre-release. Without a section for the version in
+`CHANGELOG.md`, GitHub writes the release notes from the merged changes.
+
+`witty sign` opens a package as a file and adds its signature. It doesn't run anything in it, and every other file
+in the package stays byte for byte as `build` made it, so the key is only ever next to what `build` made, never
+next to the module's code.
+
+## Setting it up once
+
+**1. A key.** Run `witty keygen publisher.key` on your own computer. It writes the private key, which is never
+written over a file that is there, and shows the public key (`ed25519:...`). Keep a copy of the private key
+somewhere safe: without it you can't release updates, and the `.gitignore` of a new module already ignores `*.key`.
+The public key is the publisher's identity: a catalogue lists a module under the key that signed its first package.
+
+**2. An environment.** In the repository, **Settings → Environments → New environment**, named `release`:
+
+- Add yourself, and anyone else who may approve a release, as **Required reviewers**. Nothing is signed until one of
+  them approves the `sign` job. Before approving, look at the job's summary after it ran, or the artifacts of
+  `build`: it names the module, version and key.
+- Under **Deployment branches and tags**, allow tags that match `v*` only.
+- Add the secret `WITTY_KEY` to the environment, not to the repository: the contents of `publisher.key`, all of it,
+  with its `-----BEGIN` and `-----END` lines. Only the `sign` job can read it.
+
+**3. Rules for tags** (optional, recommended). In **Settings → Rules**, a ruleset that stops others from moving or
+deleting a `v*` tag.
+
+## Adding the workflows to an existing module
+
+```
+witty workflows
+```
+
+writes `.github/workflows/ci.yml` and `.github/workflows/release.yml`, and a `.gitignore` when there is none. It
+touches nothing else. A workflow that is there and differs from the standard is refused (and then none is written)
+unless you run `witty workflows --force`; a `.gitignore` is never changed, so add `/target`, `/.witty`, `/dist` and
+`*.key` to yours. The same command in a module that is up to date writes nothing.
+
+## Withdrawing a version
+
+A version that turns out broken or unsafe is withdrawn: hosts stop offering it, and (for `security`) stop it where
+it runs. The list is `withdrawals.json` and `withdrawals.json.sig` in the module's folder ([format](reference/withdrawals.md)).
+It is signed with the same key, so it is done on the computer that has `publisher.key`, not in CI:
+
+```
+witty withdraw 1.2.3 --severity broken --reason "It lost the person's settings on update." --key publisher.key
+witty restore 1.2.3 --key publisher.key       # takes it back
+```
+
+Commit both files, and put them where the catalogue's entry for the module points (`--withdrawn <url>` of
+`witty catalog add`). A list that exists is only changed by the key that signed it.
+
+## Adding a module to a catalogue
+
+A catalogue is the list a store offers; [its format](reference/catalog.md) is signed by the store's own key. The
+person who runs the store adds each release:
+
+```
+witty catalog add dist/*.wmod --catalog catalog.json --base https://example.com/downloads --changelog CHANGELOG.md
+witty catalog sign --catalog catalog.json --key store.key
+witty catalog check --catalog catalog.json
+```
+
+`--base` is the address (or a folder) the packages are downloaded from. Take the packages from the release, signed.
+The key that signed a module's first package becomes its publisher in that catalogue, and a package signed with
+another key is never listed for it.
+
+## The commands the workflows use
+
+`witty check --strict`, `witty test`, `witty pack`, `witty needs-bump`, `witty changelog <version>` (prints what
+`CHANGELOG.md` says under that version, exit 1 when there is nothing), `witty sign <package>... --key <file>`,
+`witty verify <package>`. Each can be run by hand to see what CI sees.
