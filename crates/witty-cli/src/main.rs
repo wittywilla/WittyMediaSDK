@@ -60,6 +60,9 @@ enum Command {
         /// Fail on warnings too
         #[arg(long)]
         strict: bool,
+        /// Also fail when witty.json's server range doesn't include this server version, such as 0.10.3-alpha
+        #[arg(long)]
+        server: Option<String>,
     },
     /// Raise the version in witty.json and every file that says it
     Bump {
@@ -327,7 +330,13 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text = format!("Made {} with {} files. Next:\n\n  cd {}\n  witty dev", folder.display(), files.len(), folder.display());
             Done::ok(json!({"folder": folder, "files": files}), text)
         }
-        Command::Check { strict } => Done::found(project::check(&dir).1, strict),
+        Command::Check { strict, server } => {
+            let (project, mut found) = project::check(&dir);
+            if let (Some(p), Some(server)) = (&project, &server) {
+                found.extend(project::check_server(&dir, &p.manifest, server).map_err(usage)?);
+            }
+            Done::found(found, strict)
+        }
         Command::Bump { to, note, changelog, consumer } => {
             let by = bump::Bump::parse(&to).map_err(usage)?;
             let b = bump::bump(&dir, &by, note.as_deref(), changelog.as_deref(), &consumer)?;

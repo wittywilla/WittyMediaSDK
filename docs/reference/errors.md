@@ -346,6 +346,12 @@ What to do: Look at the list: it is the file withdrawals.json, beside the module
 
 What to do: Sign with the module's own key. Give witty.json a summary and a repo. Add one package for each platform, each as witty pack made it.
 
+## WM6021
+
+**Not for that server.** The server range in witty.json doesn't include the server version that was asked about, so that server would refuse to install the module.
+
+What to do: Widen server in witty.json, or release a version of the module that runs on that server.
+
 ## WM7001
 
 **View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.

@@ -260,3 +260,22 @@ fn a_catalogue_is_made_signed_and_checked() {
     assert_eq!(witty(&m, &["catalog", "add", "--catalog", "../catalog.json"]).0, 2);
     assert_eq!(witty(&m, &["schema", "catalog"]).0, 0);
 }
+
+#[test]
+fn check_can_ask_whether_a_server_is_in_the_range() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    let range = serde_json::from_str::<Value>(&std::fs::read_to_string(m.join("witty.json")).unwrap()).unwrap()["server"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(range.starts_with(">=0.10"), "{range}");
+    assert_eq!(witty(&m, &["check", "--strict", "--server", "0.10.9-alpha"]).0, 0);
+    let (code, v) = json(&m, &["check", "--server", "0.9.5-alpha"]);
+    let found = &v["diagnostics"][0];
+    assert_eq!((code, found["code"].as_str(), found["pointer"].as_str()), (1, Some("WM6021"), Some("/server")), "{v}");
+    // Without it nothing is asked, and a version that isn't one is a mistake in the command.
+    assert_eq!(witty(&m, &["check"]).0, 0);
+    assert_eq!(witty(&m, &["check", "--server", "soon"]).0, 2);
+}
