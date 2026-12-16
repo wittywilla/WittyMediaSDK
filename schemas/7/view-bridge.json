@@ -27,7 +27,8 @@
         { "if": { "properties": { "method": { "const": "play" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/playParams" } } } },
         { "if": { "properties": { "method": { "const": "notify" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/notifyParams" } } } },
         { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } },
-        { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } }
+        { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } },
+        { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } }
       ]
     },
     "success": {
@@ -69,7 +70,7 @@
         "api": { "type": "string" },
         "module": { "type": "string" },
         "view": { "type": "string" },
-        "params": { "type": "object", "description": "What opened the view: an item, a library, a run's arguments." },
+        "params": { "type": "object", "description": "What opened the view: an item, a library, a run's arguments. At most 16 KB of JSON.", "x-witty-max-bytes": 16384 },
         "person": { "type": "object", "required": ["name", "admin"], "properties": { "name": { "type": "string" }, "admin": { "type": "boolean" } }, "additionalProperties": false },
         "platform": { "enum": ["web", "ios", "tvos", "macos", "android", "androidtv", "windows", "linux"] },
         "theme": { "$ref": "#/$defs/theme" },
@@ -87,6 +88,12 @@
         "query": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
         "body": true
       },
+      "additionalProperties": false
+    },
+    "closeParams": {
+      "description": "Closes the view. A view that gives something (views.<name>.gives in the manifest) says what it gave in result, and the host hands it to whoever opened the view. Without a result the view was closed without giving anything.",
+      "type": "object",
+      "properties": { "result": { "description": "Any JSON, at most 64 KB when written out. For gives \"folders\" it is {\"folders\": [\"/a whole path\", ...]}.", "x-witty-max-bytes": 65536 } },
       "additionalProperties": false
     },
     "navigateParams": {

@@ -94,6 +94,12 @@ What to do: Take x-witty-secret, writeOnly or the property's name in required aw
 
 What to do: Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed.
 
+## WM1016
+
+**A view gives something but isn't a dialog.** views.&lt;name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes.
+
+What to do: Set display to "dialog" on the view, or take gives out.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -213,6 +219,12 @@ What to do: Make the call from a route marked x-witty-auth admin, so it carries 
 **A network path.** listFolder lists folders of the computer the server runs on. A path that starts with two slashes or backslashes, or with \\?\UNC\, is on the network, and the server doesn't reach out to those.
 
 What to do: Mount the share on the server's computer and give the path it has there.
+
+## WM4006
+
+**Not a folder.** listFolder lists a folder, and the path names something else, such as a file.
+
+What to do: List the folder that holds it: the path without its last name.
 
 ## WM5001
 

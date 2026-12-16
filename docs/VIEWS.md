@@ -10,10 +10,12 @@ const witty = await connect()
 | Method | What it does |
 | --- | --- |
 | `witty.hello` | Who is looking, the theme, the language and what opened the view. |
+| `witty.params` | What the page that placed the view gave it, from `hello`: an object of at most 16 KB, `{}` when nothing was given. |
 | `witty.call(operation, { path, query, body })` | Calls one of the module's own routes, as the person. |
 | `witty.navigate(to)`, `witty.play(item, position)` | Opens something in the app, or plays an item. |
 | `witty.notify(text, tone)` | Shows a short message. |
-| `witty.resize(height)`, `witty.close()` | For a view inside another page. |
+| `witty.resize(height)` | For a view inside another page. |
+| `witty.close(result)` | Closes the view. A view that gives something closes with its result, below. |
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
 
 ## Pictures of the server
@@ -41,3 +43,29 @@ A map needs its tile servers. List their origins in the manifest:
 - Origins only: `https://host` or `https://host:port`, in lower case, no path, query, user name or wildcard. At most 8. Anything else is refused by `witty check` with WM1015.
 - They are added to that view's `img-src` and to nothing else: scripts, styles, fonts, frames and `fetch` still can't leave.
 - They let the person's browser reach outside, so they are shown to an administrator with the module's permissions when it is installed, as `network` hosts are. A catalogue lists them in `viewImages` of each version, so a store can show them before anything is downloaded.
+
+## What a view is given: `params`
+
+The page that places a view can give it a few facts, such as `{ "library": "12" }` from a screens NativeView. They arrive as `params` in the answer to `hello`, and `witty.params` is that object after `connect()` (an empty one when nothing was given). It is an object of at most 16 KB written out; a host never sends more. `witty dev` and WittyStudio's Views page have a text box of JSON for it, per view.
+
+```js
+const witty = await connect()
+const library = witty.params.library
+```
+
+## What a view gives: dialogs and `close(result)`
+
+A view that is opened to choose something is a dialog: the app opens it over what the person was doing, and takes the answer when it closes. The manifest says so, and says what it gives:
+
+```json
+"views": { "pick": { "root": "web", "display": "dialog", "gives": "folders", "fallback": false } }
+```
+
+- `display` is `"page"` (the default) or `"dialog"`.
+- `gives` is a closed set, for now only `"folders"`. It is only allowed on a view with `display: "dialog"`; `witty check` says WM1016 otherwise, and WM1003 for a value that isn't in the set.
+- The view closes with `witty.close(result)`, where `result` is any JSON of at most 64 KB written out (the bridge refuses more). The host hands it to whoever opened the view. `witty.close()` with nothing means the person closed it without choosing.
+- For `"folders"` the result is `{ "folders": ["/whole/path", ...] }`: whole paths on the server, from the module's own routes (which call the Host API's `listPlaces` and `listFolder`, so the module needs `files.browse`). A host checks the shape before it uses the result.
+
+Which module answers WittyMediaServer's **Browse folders** button is the one whose view has `gives: "folders"`. A server with none keeps the box where a path is typed; how it chooses among several is the server's to decide.
+
+WittyStudio shows what a dialog closed with, under the view, and says when a host would refuse it (too big, or not the shape its `gives` needs).

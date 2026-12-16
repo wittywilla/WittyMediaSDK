@@ -58,6 +58,12 @@ export async function connect({ timeout = 10000 } = {}) {
   return {
     /** Who is looking, in which language and theme, and what opened the view. */
     hello,
+    /**
+     * What the page that placed the view gave it, such as `{ library: "12" }`: an object of at
+     * most 16 KB, empty when nothing was given.
+     * @type {Record<string, unknown>}
+     */
+    params: hello.params ?? {},
     /** Calls one of the module's own routes, by its operationId. */
     call: (operation, { path, query, body } = {}) =>
       ask('call', { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }) }),
@@ -80,8 +86,17 @@ export async function connect({ timeout = 10000 } = {}) {
       ask('image', { item, ...(kind && { kind }), ...(width !== undefined && { width: Math.min(4096, Math.max(1, Math.round(width))) }) }),
     /** Asks for a height, for a view inside another page. */
     resize: (height) => ask('resize', { height: Math.round(height) }),
-    /** Closes the view. */
-    close: () => ask('close'),
+    /**
+     * Closes the view. A view that gives something (`views.<name>.gives` in the manifest) says
+     * what it gave as `result`: any JSON, at most 64 KB written out, which the host hands to
+     * whoever opened the view. A view that gives `"folders"` closes with `{ folders: [paths] }`.
+     * @param {unknown} [result]
+     */
+    close: (result) => {
+      if (result === undefined) return ask('close')
+      if (new TextEncoder().encode(JSON.stringify(result) ?? '').length > 65536) return Promise.reject(new WittyError({ message: 'The result is more than 64 KB' }))
+      return ask('close', { result })
+    },
     /** Hears theme.changed, visibility, back or message. Returns a function that stops it. */
     on(name, f) {
       if (!listeners.has(name)) listeners.set(name, new Set())

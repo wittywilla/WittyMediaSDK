@@ -36,6 +36,7 @@ codes! {
     WM1013 "Unknown settings scope" "A property of the settings schema has an x-witty-scope the host doesn't know. A host would treat the setting as the server's, and people would never see it." "Use \"person\" for a setting each person sets for themselves, \"server\" for one an admin sets, or leave x-witty-scope out."
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
+    WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -290,6 +291,17 @@ impl Checker<'_> {
             if v.fallback.is_null() {
                 let d = Diagnostic::new(&WM7002, format!("the view {name:?} doesn't say what TVs without web pages show"));
                 self.found.push(d.at(FILE, pointer!["views", name]).warning());
+            }
+            if !v.gives.is_empty() && v.display != "dialog" {
+                self.bad(
+                    &WM1016,
+                    &pointer!["views", name, "gives"],
+                    format!(
+                        "the view {name:?} gives {} but its display is {:?}",
+                        v.gives,
+                        if v.display.is_empty() { "page" } else { &v.display }
+                    ),
+                );
             }
             for (i, h) in v.images.iter().enumerate() {
                 if let Err(why) = https_origin(h) {
@@ -642,6 +654,29 @@ mod tests {
         ] {
             let d = module(views(images.clone()));
             assert_eq!(codes(d.path()), want, "{images}");
+        }
+    }
+
+    #[test]
+    fn only_a_dialog_gives_something() {
+        let view = |extra: Value| {
+            let mut v = json!({"root":"web","fallback":"home"});
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            json!({"views":{"a":v}})
+        };
+        for (extra, want) in [
+            (json!({}), vec![]),
+            (json!({"display":"page"}), vec![]),
+            (json!({"display":"dialog"}), vec![]),
+            (json!({"display":"dialog","gives":"folders"}), vec![]),
+            (json!({"gives":"folders"}), vec!["WM1016 /views/a/gives"]),
+            (json!({"display":"page","gives":"folders"}), vec!["WM1016 /views/a/gives"]),
+            // What a view may give is a closed set, and the schema's to refuse.
+            (json!({"display":"dialog","gives":"movies"}), vec!["WM1003 /views/a/gives"]),
+            (json!({"display":"window"}), vec!["WM1003 /views/a/display"]),
+        ] {
+            let d = module(view(extra.clone()));
+            assert_eq!(codes(d.path()), want, "{extra}");
         }
     }
 

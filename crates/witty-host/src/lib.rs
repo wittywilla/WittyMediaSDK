@@ -60,6 +60,12 @@ pub const CODES: &[Code] = &[
         explain: "listFolder lists folders of the computer the server runs on. A path that starts with two slashes or backslashes, or with \\\\?\\UNC\\, is on the network, and the server doesn't reach out to those.",
         fix: "Mount the share on the server's computer and give the path it has there.",
     },
+    Code {
+        code: "WM4006",
+        title: "Not a folder",
+        explain: "listFolder lists a folder, and the path names something else, such as a file.",
+        fix: "List the folder that holds it: the path without its last name.",
+    },
 ];
 
 /// What to run.

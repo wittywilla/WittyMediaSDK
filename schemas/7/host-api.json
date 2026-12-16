@@ -948,8 +948,8 @@
     "/v1/files/folder": {
       "get": {
         "operationId": "listFolder",
-        "summary": "The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.",
-        "description": "Only for an administrator's call: any other is refused with 403 and WM4004. Folders come first, then files, each by name without regard to case. Hidden entries are left out unless showHidden is true. The path must be a whole path on this computer: a network path (two slashes or backslashes at its start, as \\\\server\\share or //server/share, or \\\\?\\UNC\\) is refused with 400 and WM4005, and a folder that isn't there with 404. A folder that can't be read is answered with no entries and a note. Never gives the contents of a file.",
+        "summary": "The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note, and in a container the numbers to compare with the folder's owner. Never gives what is in a file.",
+        "description": "Only for an administrator's call: any other is refused with 403 and WM4004. Folders come first, then files, each by name without regard to case. Hidden entries are left out unless showHidden is true. The path must be a whole path on this computer: a network path (two slashes or backslashes at its start, as \\\\server\\share or //server/share, or \\\\?\\UNC\\) is refused with 400 and WM4005, a folder that isn't there with 404, and a file, or anything else that isn't a folder, with 400 and WM4006. A folder that can't be read, or that lies under one that can't be gone through, is answered with no entries and a note; in a container it also carries the numbers to compare with the folder's owner (access). Leading spaces are ignored, and a bare drive letter such as D: on Windows means the drive's root. Never gives the contents of a file.",
         "x-witty-since": "7.0",
         "tags": [
           "files"
@@ -2199,6 +2199,47 @@
         ],
         "description": "One entry of a folder."
       },
+      "FolderAccess": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "The folder in the way: the one asked for, or the nearest one above it that can be seen when a folder above can't be gone through."
+          },
+          "uid": {
+            "type": "integer",
+            "description": "The user the server runs as."
+          },
+          "gid": {
+            "type": "integer",
+            "description": "The group the server runs as."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "The server's other groups."
+          },
+          "ownerUid": {
+            "type": "integer",
+            "description": "The user the folder in the way belongs to."
+          },
+          "ownerGid": {
+            "type": "integer",
+            "description": "The group the folder in the way belongs to."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "uid",
+          "gid",
+          "ownerUid",
+          "ownerGid"
+        ],
+        "description": "Numbers to compare when a folder can't be read in a container, where the user and group the server runs as often don't match the folder's owner. Only given when the server runs in a container, with the note denied or empty-mount, on Linux. Never names anyone."
+      },
       "Folder": {
         "type": "object",
         "properties": {
@@ -2223,6 +2264,9 @@
           "note": {
             "type": "string",
             "description": "Why there are no entries when the folder can't be read: denied (it isn't allowed), or empty-mount (a folder where a drive should be mounted, as in a container, with nothing mounted)."
+          },
+          "access": {
+            "$ref": "#/components/schemas/FolderAccess"
           }
         },
         "additionalProperties": false,

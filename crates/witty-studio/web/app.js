@@ -290,11 +290,38 @@ const PLATFORM = { phone: 'ios', tablet: 'ios', desktop: 'web', tv: 'androidtv' 
 let frame = 'phone'
 let mode = 'dark'
 let openFrame = null
+// The view being looked at (a function's own name can't be set).
+let shownView = ''
+// What each view is given when it opens (hello's params: at most 16 KB), and what it closed with.
+const MAX_PARAMS = 16 * 1024
+const MAX_RESULT = 64 * 1024
+const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length
+const given = {}
+let closed = null
+
+/** What a view that gives something has to close with; the same as witty-schemas' check_gives_folders. */
+function badResult(gives, result) {
+  if (gives !== 'folders') return null
+  const list = result?.folders
+  if (!Array.isArray(list)) return 'a view that gives folders closes with {"folders": [paths]}'
+  if (!list.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 4096)) return 'each folder is a path, a text of 1 to 4096 characters'
+  if (Object.keys(result).length > 1) return 'only folders is given'
+  return null
+}
+
+function showClosed() {
+  const box = $('closed')
+  if (!box) return
+  box.replaceChildren(...(closed
+    ? [el('h2', {}, `${closed.view} closed`), el('p', { className: closed.problem ? 'bad' : 'quiet' }, closed.problem ?? (closed.gives ? `It gives ${closed.gives}, and this is what it closed with:` : 'It gives nothing in its manifest, so a host would ignore this:')),
+      el('pre', { id: 'closed-result' }, JSON.stringify(closed.result, null, 2))]
+    : []))
+}
 
 function views() {
   const all = Object.keys(state.manifest?.views ?? {})
   if (!all.length) return el('p', {}, 'The module has no views of its own.')
-  const name = all.includes(views.name) ? views.name : all[0]
+  const name = all.includes(shownView) ? shownView : all[0]
   const pick = (label, value, options, set) =>
     el('label', {}, label, el('select', { onchange: (e) => { set(e.target.value); draw() } }, options.map((o) => el('option', { selected: o === value }, o))))
   const [w, h] = FRAMES[frame]
@@ -305,15 +332,23 @@ function views() {
   f.style.marginRight = `${-w * (1 - scale)}px`
   f.addEventListener('load', () => bridge(f, name))
   openFrame = f
+  const v = state.manifest.views[name]
+  const text = el('textarea', { id: 'params', rows: 3, spellcheck: false, 'aria-label': 'What the view is given when it opens, as JSON', value: given[name] ?? '' })
+  text.addEventListener('input', () => (given[name] = text.value))
   return [
     !state.running && el('p', { className: 'warn' }, 'Start the module, or the view’s calls will fail.'),
     el('div', { className: 'row' },
-      pick('View', name, all, (v) => (views.name = v)),
+      pick('View', name, all, (v) => (shownView = v)),
       pick('Screen', frame, Object.keys(FRAMES), (v) => (frame = v)),
       pick('Look', mode, ['dark', 'light'], (v) => (mode = v)),
       who(),
       el('button', { type: 'button', onclick: draw }, 'Load again')),
+    v.display === 'dialog' || v.gives
+      ? el('p', { className: 'quiet' }, `It opens as a dialog${v.gives ? ` and gives ${v.gives}` : ''}.`)
+      : null,
+    el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
     el('div', { className: 'stage' }, f),
+    el('section', { id: 'closed' }),
   ]
 }
 
@@ -324,7 +359,20 @@ function bridge(f, name) {
   const does = {
     hello: () => {
       const p = state.people.find((p) => p.id === person)
-      return { api: '7.0', module: state.manifest.id, view: name, person: { name: p?.name ?? '', admin: !!p?.admin }, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { name: p?.name ?? '', admin: !!p?.admin }, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const text = (given[name] ?? '').trim()
+      if (!text) return hello
+      let params
+      try {
+        params = JSON.parse(text)
+      } catch (e) {
+        toast(`What the view is given isn't JSON: ${e.message}`)
+        return hello
+      }
+      if (params === null || typeof params !== 'object' || Array.isArray(params)) toast('What the view is given has to be an object')
+      else if (bytes(params) > MAX_PARAMS) toast('What the view is given is more than 16 KB')
+      else hello.params = params
+      return hello
     },
     call: async (p) => {
       const a = await ask('POST', '/api/call', { person, operation: p.operation, path: p.path ?? null, query: p.query ?? {}, body: p.body ?? null })
@@ -339,7 +387,19 @@ function bridge(f, name) {
     play: (p) => toast(`It plays ${p.item}`),
     image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
     resize: (p) => (f.height = Math.min(20000, Math.max(0, Number(p.height) || 0))),
-    close: () => toast('It closes itself'),
+    close: (p) => {
+      const gives = state.manifest.views[name]?.gives
+      if (p.result === undefined) {
+        closed = { view: name, gives, result: null, problem: 'It closed without giving anything.' }
+        showClosed()
+        return toast('It closes itself')
+      }
+      const problem = bytes(p.result) > MAX_RESULT ? 'The result is more than 64 KB, so a host refuses it.' : gives ? badResult(gives, p.result) : null
+      closed = { view: name, gives, result: p.result, problem: problem && `A host refuses this result: ${problem}` }
+      showClosed()
+      if (problem) throw new Failed(problem)
+      toast('It closes itself, with a result')
+    },
   }
   port.onmessage = async ({ data: q }) => {
     if (q?.jsonrpc !== '2.0' || !Number.isInteger(q.id) || !Object.hasOwn(does, q.method)) return
@@ -349,7 +409,8 @@ function bridge(f, name) {
       port.postMessage({ jsonrpc: '2.0', id: q.id, error: { code: -32000, message: e.message, ...(e.problem?.code && { data: e.problem }) } })
     }
   }
-  // The frame has no origin to name. Only it gets the port.
+  // The frame has no origin to name. Only it gets the port. A new view starts with nothing closed.
+  closed = null
   f.contentWindow.postMessage({ witty: 7 }, '*', [port2])
 }
 

@@ -10,9 +10,10 @@
 
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 
 const [witty, module, shots] = process.argv.slice(2)
@@ -142,6 +143,64 @@ try {
   assert.equal(await loads(picture.replace('item-1', 'item-2')), 0, 'and not one for another item')
   assert.equal(await loads('http://localhost:9/other.png'), 0, 'nor one from another host')
   bad.length = 0 // the refused pictures were on purpose
+
+  // A dialog that gives folders: what it is given reaches it, and what it closes with shows, or is refused.
+  const original = readFileSync(join(resolve(module), 'witty.json'), 'utf8')
+  const extra = join(resolve(module), 'pickcheck')
+  mkdirSync(extra, { recursive: true })
+  copyFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../sdk/ts/bridge.js'), join(extra, 'witty.js'))
+  writeFileSync(join(extra, 'index.html'), '<!doctype html><title>pick</title><p>A dialog.</p><script type="module" src="main.js"></script>')
+  writeFileSync(join(extra, 'main.js'), "import { connect } from './witty.js'\nconst witty = await connect()\nwindow.witty = witty\ndocument.body.append('Given ' + JSON.stringify(witty.params))\n")
+  try {
+    const withDialog = JSON.parse(original)
+    withDialog.views.pickcheck = { root: 'pickcheck', display: 'dialog', gives: 'folders', fallback: false }
+    await run(`fetch('/api/manifest', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: ${JSON.stringify(JSON.stringify(withDialog))} }) }).then((r) => r.ok || Promise.reject(new Error('the manifest was refused')))`)
+    await send('Page.navigate', { url: page }, sessionId)
+    await until('the page has the new manifest', async () => (await run("fetch('/api/state').then((r) => r.json()).then((s) => Object.keys(s.manifest.views).includes('pickcheck'))")) && (await run("document.getElementById('status').textContent")) === 'Running')
+    await open('views')
+    await run("(() => { const l = [...document.querySelectorAll('label')].find((l) => l.firstChild.textContent === 'View'); const s = l.querySelector('select'); s.value = 'pickcheck'; s.dispatchEvent(new Event('change', { bubbles: true })) })()")
+    await until('it says it is a dialog', async () => /It opens as a dialog and gives folders/.test(await text()))
+    // What the page that places the view gives it reaches it as witty.params.
+    await run("(() => { const t = document.getElementById('params'); t.value = '{\"library\":\"12\"}'; t.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load again').click() })()")
+    const dialog = async () => {
+      for (const [id, at] of frames) if (id !== top && /^Given|A dialog/.test(await run('document.body.innerText', at).catch(() => ''))) return at
+      return null
+    }
+    const pick = await until('the dialog connects', async () => {
+      const at = await dialog()
+      return at && (await run('typeof witty !== "undefined"', at).catch(() => false)) ? at : null
+    })
+    assert.equal(await run('JSON.stringify(witty.params)', pick), '{"library":"12"}', 'the view is given what the page placed')
+    // It closes with folders.
+    await run("witty.close({ folders: ['/media/films', 'C:\\\\Films'] }).then(() => 'closed')", pick)
+    assert.match(await run("document.getElementById('closed-result').textContent"), /\/media\/films/)
+    assert.match(await text(), /pickcheck closed/)
+    assert.doesNotMatch(await text(), /A host refuses/, 'a good result is taken')
+    // Not the shape a view that gives folders closes with, and too much: a host refuses both, and so does Studio.
+    for (const bad of ["{ folders: '/media' }", "{ paths: ['/media'] }", "{ folders: [''] }", "{ folders: ['/a'], more: 1 }", `{ folders: ['/${'x'.repeat(5000)}'] }`]) {
+      const said = await run(`witty.close(${bad}).then(() => 'taken', (e) => e.message)`, pick)
+      assert.notEqual(said, 'taken', bad.slice(0, 40))
+      assert.match(await text(), /A host refuses this result/)
+    }
+    const huge = await run("witty.close({ folders: [], note: 'x'.repeat(70000) }).then(() => 'taken', (e) => e.message)", pick)
+    assert.match(huge, /64 KB/, 'a result over 64 KB is refused by the bridge itself')
+    assert.match(await run("witty.close().then(() => 'closed')", pick), /closed/)
+    assert.match(await text(), /closed without giving anything/)
+    // A text that isn't an object is not given.
+    await run("(() => { const t = document.getElementById('params'); t.value = '[1]'; t.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load again').click() })()")
+    const again = await until('the dialog connects again', async () => {
+      const at = await dialog()
+      return at && (await run('typeof witty !== "undefined"', at).catch(() => false)) ? at : null
+    })
+    assert.equal(await run('JSON.stringify(witty.params)', again), '{}', 'what is not an object is not given')
+    await shot('dialog')
+  } finally {
+    writeFileSync(join(resolve(module), 'witty.json'), original)
+    rmSync(extra, { recursive: true, force: true })
+  }
+  bad.length = 0 // refused on purpose
+  await send('Page.navigate', { url: page }, sessionId)
+  await until('the module runs again', status('Running'), 180_000)
 
   // Your settings: a person's own value stays theirs.
   await open('try')

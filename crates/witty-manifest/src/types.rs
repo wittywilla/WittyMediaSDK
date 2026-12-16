@@ -81,7 +81,7 @@ object! {
     /// The module's SDUI documents.
     Ui { documents: Vec<String>, }
     /// A custom view.
-    View { root: String, title: String, fallback: serde_json::Value, features: Vec<String>, images: Vec<String>, }
+    View { root: String, title: String, fallback: serde_json::Value, features: Vec<String>, images: Vec<String>, display: String, gives: String, }
     /// What an entry does when picked: one of the three.
     Run { call: Option<String>, page: Option<String>, view: Option<String>, }
     /// An entry in one of the host's menus, on an item or library, or in the player.

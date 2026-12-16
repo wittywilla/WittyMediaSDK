@@ -319,7 +319,7 @@ Answers 200: `Places`.
 
 `GET /v1/files/folder`
 
-The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.
+The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note, and in a container the numbers to compare with the folder's owner. Never gives what is in a file.
 
 Needs the capability `files.browse`.
 

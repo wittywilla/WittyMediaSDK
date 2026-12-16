@@ -120,10 +120,66 @@ pub fn check_catalog(doc: &Value) -> Vec<Mismatch> {
     mismatches(&V, doc)
 }
 
-/// Checks a message of the view bridge.
+/// The most JSON, written out, that `close` may carry as its result.
+pub const MAX_CLOSE_RESULT: usize = 64 * 1024;
+
+/// The most JSON, written out, that the `params` of the `hello` result may be.
+pub const MAX_VIEW_PARAMS: usize = 16 * 1024;
+
+/// What a view that gives `"folders"` closes with: `{"folders": ["/a whole path", ...]}`.
+pub fn check_gives_folders(result: &Value) -> Vec<Mismatch> {
+    let bad = |pointer: &str, message: &str| Mismatch { pointer: pointer.into(), keyword: "gives".into(), message: message.into() };
+    let Some(list) = result.get("folders").and_then(Value::as_array) else {
+        return vec![bad("/folders", "a view that gives folders closes with {\"folders\": [paths]}")];
+    };
+    let mut out: Vec<_> = list
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !p.as_str().is_some_and(|p| !p.is_empty() && p.len() <= 4096))
+        .map(|(i, _)| bad(&format!("/folders/{i}"), "each folder is a path, a text of 1 to 4096 characters"))
+        .collect();
+    if result.as_object().is_some_and(|o| o.len() > 1) {
+        out.push(bad("", "only folders is given"));
+    }
+    out
+}
+
+fn too_big(pointer: &str, what: &str, max: usize) -> Mismatch {
+    Mismatch {
+        pointer: pointer.into(),
+        keyword: "x-witty-max-bytes".into(),
+        message: format!("{what} is more than {} KB of JSON", max / 1024),
+    }
+}
+
+/// Checks a message of the view bridge: its shape, and the sizes a schema can't say (the result
+/// of `close` is at most [`MAX_CLOSE_RESULT`] bytes).
 pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(VIEW_BRIDGE));
-    mismatches(&V, message)
+    let mut found = mismatches(&V, message);
+    if message["method"] == "close"
+        && let Some(r) = message["params"].get("result")
+        && r.to_string().len() > MAX_CLOSE_RESULT
+    {
+        found.push(too_big("/params/result", "the result", MAX_CLOSE_RESULT));
+    }
+    found
+}
+
+/// Checks the answer to `hello`: its shape, and that `params` is at most [`MAX_VIEW_PARAMS`] bytes.
+pub fn check_hello_result(result: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<Validator> = LazyLock::new(|| {
+        let mut doc = parse(VIEW_BRIDGE);
+        let o = doc.as_object_mut().expect("it is an object");
+        o.remove("oneOf");
+        o.insert("$ref".into(), Value::String("#/$defs/helloResult".into()));
+        ours(&doc.to_string())
+    });
+    let mut found = mismatches(&V, result);
+    if result.get("params").is_some_and(|p| p.to_string().len() > MAX_VIEW_PARAMS) {
+        found.push(too_big("/params", "params", MAX_VIEW_PARAMS));
+    }
+    found
 }
 
 fn parse(doc: &str) -> Value {
@@ -389,6 +445,11 @@ mod tests {
             json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close"}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close","params":{}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":{"folders":["/media/films"]}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":null}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"x".repeat(MAX_CLOSE_RESULT - 2)}}),
         ] {
             assert_eq!(check_bridge(&m), [], "{m}");
         }
@@ -404,8 +465,45 @@ mod tests {
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":4097}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":0}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","url":"https://example.com/x.png"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"folders":["/a"]}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"x".repeat(MAX_CLOSE_RESULT - 1)}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"y".repeat(70000)}}),
         ] {
             assert_ne!(check_bridge(&m), [], "{m}");
+        }
+    }
+
+    #[test]
+    fn the_hello_answer_carries_what_opened_the_view() {
+        let hello = |params: Value| {
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"name":"Sam","admin":true},"theme":{"mode":"dark","tokens":{}},"locale":"en"});
+            if !params.is_null() {
+                v["params"] = params;
+            }
+            v
+        };
+        for fine in [Value::Null, json!({}), json!({"library":"12"}), json!({"text":"x".repeat(MAX_VIEW_PARAMS - 12)})] {
+            assert_eq!(check_hello_result(&hello(fine.clone())), [], "{fine}");
+        }
+        for bad in [json!([1]), json!("12"), json!({"text":"x".repeat(MAX_VIEW_PARAMS)})] {
+            assert_ne!(check_hello_result(&hello(bad.clone())), [], "{bad:.60}");
+        }
+        assert_ne!(check_hello_result(&json!({"api":"7.0"})), []);
+    }
+
+    #[test]
+    fn a_view_that_gives_folders_closes_with_paths() {
+        assert_eq!(check_gives_folders(&json!({"folders":[]})), []);
+        assert_eq!(check_gives_folders(&json!({"folders":["/media/a","C:\\Films"]})), []);
+        for bad in [
+            json!(null),
+            json!({}),
+            json!({"folders":"/a"}),
+            json!({"folders":[1]}),
+            json!({"folders":[""]}),
+            json!({"folders":["/a"],"other":1}),
+        ] {
+            assert_ne!(check_gives_folders(&bad), [], "{bad}");
         }
     }
 

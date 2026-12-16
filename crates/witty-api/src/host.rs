@@ -461,6 +461,26 @@ pub struct FolderEntry {
     pub link: Option<String>,
 }
 
+/// Numbers to compare when a folder can't be read in a container, where the user and group the server runs as often don't match the folder's owner. Only given when the server runs in a container, with the note denied or empty-mount, on Linux. Never names anyone.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FolderAccess {
+    /// The folder in the way: the one asked for, or the nearest one above it that can be seen when a folder above can't be gone through.
+    pub folder: String,
+    /// The user the server runs as.
+    pub uid: i64,
+    /// The group the server runs as.
+    pub gid: i64,
+    /// The server's other groups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<i64>,
+    /// The user the folder in the way belongs to.
+    #[serde(rename = "ownerUid")]
+    pub owner_uid: i64,
+    /// The group the folder in the way belongs to.
+    #[serde(rename = "ownerGid")]
+    pub owner_gid: i64,
+}
+
 /// A page of a folder.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Folder {
@@ -475,6 +495,9 @@ pub struct Folder {
     /// Why there are no entries when the folder can't be read: denied (it isn't allowed), or empty-mount (a folder where a drive should be mounted, as in a container, with nothing mounted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// access
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<FolderAccess>,
 }
 
 /// LibraryRemoved
@@ -1115,7 +1138,7 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
-    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.
+    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note, and in a container the numbers to compare with the folder's owner. Never gives what is in a file.
     ///
     /// Needs the capability `files.browse`.
     pub async fn list_folder(&self, q: &ListFolderParams) -> Result<Folder, Problem> {
@@ -1338,7 +1361,7 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listPlaces")) }
     }
 
-    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note. Never gives what is in a file.
+    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note, and in a container the numbers to compare with the folder's owner. Never gives what is in a file.
     ///
     /// Needs the capability `files.browse`.
     fn list_folder(&self, ctx: Self::Ctx, q: ListFolderParams) -> impl Future<Output = Result<Folder, Problem>> + Send {

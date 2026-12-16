@@ -556,6 +556,19 @@
             "type": "string",
             "maxLength": 260
           }
+        },
+        "display": {
+          "description": "How the app shows the view: page (the default) takes the screen; dialog opens over what the person was doing, which is what a view that gives something needs.",
+          "enum": [
+            "page",
+            "dialog"
+          ]
+        },
+        "gives": {
+          "description": "What a dialog gives to whoever opened it, as the result of close in the view bridge. folders: {\"folders\": [whole paths]}, a choice of the server's folders; the server's Browse folders button opens the module that gives it. Only a view with display dialog may give.",
+          "enum": [
+            "folders"
+          ]
         }
       }
     },
