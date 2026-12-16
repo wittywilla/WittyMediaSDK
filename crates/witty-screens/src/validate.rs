@@ -136,6 +136,14 @@ pub fn validate_navigation(n: &Navigation, page_exists: &dyn Fn(&str) -> bool) -
     v.issues
 }
 
+/// Checks the spacing a profile chose for every page: empty, or one of the catalogue's densities.
+pub fn validate_density(density: &str) -> Vec<Issue> {
+    let none = ModuleSet::default();
+    let mut v = Validator::new("custom", &none, false);
+    v.choice("/density", "density", density, &lists().densities);
+    v.issues
+}
+
 /// Checks what a profile sent about its own arrangement of a page.
 pub fn validate_personal(p: &Personal) -> Vec<Issue> {
     let none = ModuleSet::default();

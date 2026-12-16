@@ -75,6 +75,7 @@
   "forms-wittyplay-privacy-phone": {"height": 574, "pieces": 57, "stops": 7, "digest": "9b03ecc53cc8654a"},
   "home-admin-setup": {"height": 4141, "pieces": 139, "stops": 20, "digest": "4e87e35b3baf5028"},
   "home-density-card-size": {"height": 3787, "pieces": 137, "stops": 21, "digest": "4bec42ae5efeb1b7"},
+  "home-density-profile": {"height": 4036, "pieces": 128, "stops": 19, "digest": "d6f34fb6a5af0891"},
   "home-desktop": {"height": 3926, "pieces": 128, "stops": 19, "digest": "eed5c8cbd185a94e"},
   "home-evening-row": {"height": 596, "pieces": 44, "stops": 8, "digest": "5e4b80eefbe35bc4"},
   "home-evening-row-morning": {"height": 313, "pieces": 23, "stops": 3, "digest": "1862ef72527ccba5"},

@@ -148,6 +148,8 @@ pub struct RenderContext<'a> {
     pub personal: Option<Personal>,
     /// Whether it may have one.
     pub can_personalise: bool,
+    /// The profile's spacing for every page: compact, comfortable or spacious. Empty: the page's own.
+    pub density: String,
     /// Says the profile's time for playing is over.
     pub screen_time: Option<ScreenTime>,
     /// Answers the page's data sources. Without one, sections that need data fail.
@@ -190,6 +192,7 @@ impl Default for RenderContext<'_> {
             scopes: BTreeMap::new(),
             personal: None,
             can_personalise: false,
+            density: String::new(),
             screen_time: None,
             resolver: None,
             ui: None,
@@ -459,6 +462,8 @@ impl<'a> Renderer<'a> {
         if let Some(look) = ctx.experience {
             l = l.with_density(look.pages.density.trim());
         }
+        // The profile's spacing for every page, then this page's own choice over it.
+        l = l.with_density(&ctx.density);
         let mut r =
             Self { ctx, page, l: Rc::default(), eager: 0, asked: 0, clock: false, refresh: 0, ids: HashSet::new(), totals: HashMap::new() };
         if let Some(p) = r.personal("density") {

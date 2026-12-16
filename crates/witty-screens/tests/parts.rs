@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use witty_screens::canned::Case;
 use witty_screens::catalogue::stock_page;
 use witty_screens::{
-    Document, ExperiencePolicy, Item, Layout, Navigation, Node, Page, Patch, PatchOp, Personal, RequiredPolicy, Requirement, apply, diff,
-    render, select_page, top_shelf, validate_navigation, validate_personal,
+    Document, ExperiencePolicy, Item, Layout, Navigation, Node, Page, Patch, PatchOp, Personal, RenderContext, RequiredPolicy, Requirement,
+    apply, diff, render, select_page, top_shelf, validate_density, validate_navigation, validate_personal,
 };
 
 fn documents() -> Vec<(String, Document)> {
@@ -163,6 +163,23 @@ fn what_a_profile_or_administrator_sends_is_checked() {
     .unwrap();
     let found = validate_navigation(&nav, &|p| p == "home");
     assert!(found.iter().any(|i| i.path.starts_with("/items/1")) && found.iter().all(|i| !i.path.starts_with("/items/0")), "{found:?}");
+}
+
+#[test]
+fn a_page_is_spaced_by_its_own_choice_then_the_profiles_then_its_own() {
+    let page: Page =
+        serde_json::from_value(serde_json::json!({"id": "tonight", "kind": "custom", "title": "Tonight", "sections": []})).unwrap();
+    let spacing = |density: &str, own: &str| {
+        let personal = (!own.is_empty()).then(|| Personal { density: own.into(), ..Personal::default() });
+        let ctx = RenderContext { density: density.into(), personal, can_personalise: true, ..RenderContext::default() };
+        render(&page, &ctx).unwrap().root.props.get("density").and_then(|d| d.as_str().map(str::to_owned)).unwrap_or_default()
+    };
+    assert_eq!(spacing("", ""), "");
+    assert_eq!(spacing("spacious", ""), "spacious");
+    assert_eq!(spacing("spacious", "compact"), "compact");
+    assert_eq!(spacing("tiny", ""), "");
+    assert!(validate_density("compact").is_empty() && validate_density("").is_empty());
+    assert_eq!(validate_density("tiny").len(), 1);
 }
 
 /// Every `"icon"` text in a piece of JSON, except in theme tokens, where `icon` names a colour.
