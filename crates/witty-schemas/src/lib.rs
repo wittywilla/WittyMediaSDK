@@ -29,13 +29,17 @@ pub const MODULE_API: &str = include_str!("../../../schemas/7/module-api.json");
 /// The messages between a custom view and the app around it, as JSON Schema 2020-12.
 pub const VIEW_BRIDGE: &str = include_str!("../../../schemas/7/view-bridge.json");
 
+/// A module's signed list of withdrawn versions.
+pub const WITHDRAWALS: &str = include_str!("../../../schemas/7/withdrawals.json");
+
 /// Every document, by its short name.
-pub const ALL: [(&str, &str); 5] = [
+pub const ALL: [(&str, &str); 6] = [
     ("manifest", MANIFEST),
     ("capabilities", CAPABILITIES),
     ("host-api", HOST_API),
     ("module-api", MODULE_API),
     ("view-bridge", VIEW_BRIDGE),
+    ("withdrawals", WITHDRAWALS),
 ];
 
 /// One way a document doesn't match a schema.
@@ -97,6 +101,12 @@ pub fn capabilities() -> &'static [Capability] {
 /// Checks a manifest against its schema.
 pub fn check_manifest(doc: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(MANIFEST));
+    mismatches(&V, doc)
+}
+
+/// Checks a list of withdrawn versions.
+pub fn check_withdrawals(doc: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<Validator> = LazyLock::new(|| ours(WITHDRAWALS));
     mismatches(&V, doc)
 }
 
@@ -239,6 +249,49 @@ mod tests {
             let l = check_manifest(&manifest(more.clone()));
             assert!(l.iter().any(|m| m.pointer == at), "{more}: want a problem at {at:?}, got {l:#?}");
             assert!(l.len() <= 3, "{more}: too much at once: {l:#?}");
+        }
+    }
+
+    #[test]
+    fn every_json_schema_compiles() {
+        // The two APIs are OpenAPI documents, which have no $id.
+        for (name, text) in ALL.into_iter().filter(|(n, _)| !n.ends_with("-api")) {
+            let doc = parse(text);
+            assert_eq!(doc["$id"], format!("{BASE}{}.json", name), "{name}");
+            ours(text);
+        }
+    }
+
+    #[test]
+    fn withdrawals() {
+        let fine = json!({"format":1,"module":"hello","withdrawn":[
+            {"version":"1.0.0","severity":"broken","reason":"It loses data.","at":"2026-12-01T10:00:00Z"}]});
+        assert_eq!(check_withdrawals(&fine), []);
+        assert_eq!(check_withdrawals(&json!({"format":1,"module":"hello","withdrawn":[]})), []);
+        for (doc, at) in [
+            (json!({"format":2,"module":"hello","withdrawn":[]}), "/format"),
+            (json!({"format":1,"module":"Hello","withdrawn":[]}), "/module"),
+            (json!({"format":1,"module":"hello"}), ""),
+            (
+                json!({"format":1,"module":"hello","withdrawn":[{"version":"1.0","severity":"broken","reason":"x","at":"2026-12-01T10:00:00Z"}]}),
+                "/withdrawn/0/version",
+            ),
+            (
+                json!({"format":1,"module":"hello","withdrawn":[{"version":"1.0.0","severity":"bad","reason":"x","at":"2026-12-01T10:00:00Z"}]}),
+                "/withdrawn/0/severity",
+            ),
+            (
+                json!({"format":1,"module":"hello","withdrawn":[{"version":"1.0.0","severity":"broken","reason":"a\nb","at":"2026-12-01T10:00:00Z"}]}),
+                "/withdrawn/0/reason",
+            ),
+            (
+                json!({"format":1,"module":"hello","withdrawn":[{"version":"1.0.0","severity":"broken","reason":"x","at":"yesterday"}]}),
+                "/withdrawn/0/at",
+            ),
+            (json!({"format":1,"module":"hello","withdrawn":[],"more":1}), "/more"),
+        ] {
+            let l = check_withdrawals(&doc);
+            assert!(l.iter().any(|m| m.pointer == at), "{doc}: want a problem at {at:?}, got {l:#?}");
         }
     }
 

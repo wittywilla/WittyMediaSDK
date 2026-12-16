@@ -14,9 +14,10 @@ use witty_engine::{
     build::{self, PLATFORMS, Platform},
     bump,
     conformance::{self, Outcome},
-    doctor, needs_bump, new, pack, project,
+    doctor, needs_bump, new, pack, project, withdraw,
 };
 use witty_host::Kind;
+use witty_hostkit::withdrawals;
 use witty_studio::{News, Studio};
 
 #[derive(Parser)]
@@ -130,6 +131,26 @@ enum Command {
         #[arg(long)]
         key: Option<String>,
     },
+    /// Withdraw a version of the module, so hosts stop offering it, and sign the list
+    Withdraw {
+        /// The version to withdraw
+        version: String,
+        /// broken: never installed on its own. security: refused, and stopped where it is in use.
+        #[arg(long, value_enum)]
+        severity: Severity,
+        /// Why, in one line of at most 500 characters. People read it.
+        #[arg(long)]
+        reason: String,
+        #[command(flatten)]
+        list: ListArgs,
+    },
+    /// Take a withdrawn version back, and sign the list again
+    Restore {
+        /// The version
+        version: String,
+        #[command(flatten)]
+        list: ListArgs,
+    },
     /// See whether this computer has what making modules needs
     Doctor,
     /// Say what an error code means, and what to do
@@ -139,7 +160,7 @@ enum Command {
     },
     /// Print one of the published schemas
     Schema {
-        /// manifest, capabilities, host-api, module-api or view-bridge. Their names, without one.
+        /// manifest, capabilities, host-api, module-api, view-bridge or withdrawals. Their names, without one.
         name: Option<String>,
     },
 }
@@ -162,6 +183,34 @@ impl Platforms {
             _ => self.platform.clone(),
         }
     }
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Severity {
+    Broken,
+    Security,
+}
+
+impl From<Severity> for withdrawals::Severity {
+    fn from(s: Severity) -> Self {
+        match s {
+            Severity::Broken => Self::Broken,
+            Severity::Security => Self::Security,
+        }
+    }
+}
+
+#[derive(clap::Args)]
+struct ListArgs {
+    /// The list of withdrawn versions. withdrawals.json in the module's folder, without it.
+    #[arg(long)]
+    list: Option<PathBuf>,
+    /// The module's id, needed only when there is no list yet and no witty.json
+    #[arg(long)]
+    module: Option<String>,
+    /// The private key of the module's publisher. The signature goes in the file of the list and .sig.
+    #[arg(long, env = "WITTY_KEY")]
+    key: PathBuf,
 }
 
 /// What a command came to: its result as JSON, and whether it found something wrong.
@@ -303,6 +352,18 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let (m, by) = pack::verify(&package, key.as_deref())?;
             let text = format!("{} {} is whole, and signed with {by}", m.name, m.version);
             Done::ok(json!({"id": m.id, "version": m.version, "publisher": m.publisher, "public": by}), text)
+        }
+        Command::Withdraw { version, severity, reason, list: l } => {
+            let file = withdraw::list_file(&dir, l.list.as_deref());
+            let c = withdraw::withdraw(&dir, &file, l.module.as_deref(), &version, severity.into(), &reason, &l.key)?;
+            let text = format!("Withdrew {version} in {}, and signed it with {}", file.display(), c.public);
+            Done::ok(json!({"list": file, "signature": c.sig, "public": c.public, "version": version, "withdrawn": c.list.withdrawn}), text)
+        }
+        Command::Restore { version, list: l } => {
+            let file = withdraw::list_file(&dir, l.list.as_deref());
+            let c = withdraw::restore(&dir, &file, l.module.as_deref(), &version, &l.key)?;
+            let text = format!("Took {version} off {}, and signed it with {}", file.display(), c.public);
+            Done::ok(json!({"list": file, "signature": c.sig, "public": c.public, "version": version, "withdrawn": c.list.withdrawn}), text)
         }
         Command::Doctor => {
             let all = doctor::doctor().await;

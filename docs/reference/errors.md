@@ -258,9 +258,9 @@ What to do: Make the package again with witty pack, or get it again from its pub
 
 ## WM6006
 
-**The signature isn't good.** The package isn't signed, or not with the key it must be signed with.
+**The signature isn't good.** The package, the list of withdrawn versions or the catalogue isn't signed, or its signature doesn't match its bytes, or it isn't signed with the key it must be signed with.
 
-What to do: Sign it with witty sign. Check with the publisher that the key is theirs.
+What to do: Sign a package with witty sign, a list with witty withdraw or witty restore, and a catalogue with witty catalog sign. Check with the publisher that the key is theirs.
 
 ## WM6007
 
@@ -292,6 +292,18 @@ What to do: Get the package for this platform, or update the server.
 
 What to do: Install a newer version. While making a module, raise its version, or use witty dev.
 
+## WM6012
+
+**Withdrawn for security.** The module's publisher withdrew this version for security, in the signed list of withdrawn versions, so it isn't installed, and a host stops using it where it is.
+
+What to do: Install a newer version. The reason is in the list.
+
+## WM6013
+
+**The list of withdrawn versions isn't sound.** The list isn't what schemas/7/withdrawals.json says, is another module's, is a format this tool doesn't read, or an entry to add isn't right: a version that isn't one, or a reason that is empty, longer than 500 characters or on more lines than one.
+
+What to do: Change the list only with witty withdraw and witty restore, which write it as it must be, and sign it again.
+
 ## WM6016
 
 **The version wasn't raised.** The module's files changed since the tag of its version, and witty.json still says that version. A tag never moves, because people have installed from it, so what changed could never reach anyone.
@@ -309,6 +321,12 @@ What to do: Give a version that is newer, such as patch, minor, major or 0.5.0. 
 **git can't tell.** The folder isn't in a git repository, or the git program isn't there, so what changed since the last release can't be found.
 
 What to do: Install git, and run this in the module's repository, with its tags fetched (in CI, fetch-depth: 0).
+
+## WM6019
+
+**Not on the list.** The version isn't in the list of withdrawn versions, so there is nothing to restore.
+
+What to do: Look at the list: it is the file withdrawals.json, beside the module.
 
 ## WM7001
 

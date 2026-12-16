@@ -148,3 +148,47 @@ fn needs_bump_asks_git_what_changed_since_the_tag() {
     assert_eq!(witty(&m, &["bump"]).0, 0);
     assert_eq!(witty(&m, &["needs-bump"]).0, 0);
 }
+
+#[test]
+fn withdrawals_are_signed_and_taken_back() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    let (code, k) = json(d.path(), &["keygen", "a.key"]);
+    assert_eq!(code, 0);
+    let public = k["public"].as_str().unwrap().to_owned();
+
+    let (code, v) = json(&m, &["withdraw", "0.1.0", "--severity", "security", "--reason", "Leaks tokens.", "--key", "../a.key"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["public"], public.as_str());
+    let list = std::fs::read_to_string(m.join("withdrawals.json")).unwrap();
+    let doc: Value = serde_json::from_str(&list).unwrap();
+    assert_eq!((doc["module"].as_str(), doc["withdrawn"][0]["severity"].as_str()), (Some("mod"), Some("security")), "{list}");
+    let sig = std::fs::read_to_string(m.join("withdrawals.json.sig")).unwrap();
+    assert!(sig.starts_with(&format!("{public} ")) && sig.ends_with('\n') && sig.lines().count() == 1, "{sig}");
+    // The list is part of the module's folder, and is not in its package.
+    assert_eq!(witty(&m, &["check", "--strict"]).0, 0);
+
+    // A list of another name, and one more version.
+    let other = d.path().join("other.json");
+    let args =
+        ["withdraw", "0.2.0", "--severity", "broken", "--reason", "Crashes.", "--key", "../a.key", "--list", other.to_str().unwrap()];
+    assert_eq!(json(&m, &args).0, 0);
+    assert!(std::fs::read_to_string(d.path().join("other.json.sig")).is_ok());
+
+    let (code, v) = json(&m, &["restore", "0.1.0", "--key", "../a.key"]);
+    assert_eq!((code, v["withdrawn"].as_array().map(Vec::len)), (0, Some(0)), "{v}");
+    let (code, v) = json(&m, &["restore", "0.1.0", "--key", "../a.key"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6019")), "{v}");
+
+    // Mistakes in the command, and in the entry.
+    let bad = |args: &[&str]| witty(&m, args).0;
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "awful", "--reason", "x", "--key", "../a.key"]), 2);
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "broken", "--key", "../a.key"]), 2);
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "broken", "--reason", "x\ny", "--key", "../a.key"]), 1);
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "broken", "--reason", "x", "--key", "../none.key"]), 1);
+    let before = std::fs::read_to_string(m.join("withdrawals.json")).unwrap();
+    assert_eq!(bad(&["withdraw", "nonsense", "--severity", "broken", "--reason", "x", "--key", "../a.key"]), 1);
+    assert_eq!(std::fs::read_to_string(m.join("withdrawals.json")).unwrap(), before);
+    assert_eq!(bad(&["schema", "withdrawals"]), 0);
+}

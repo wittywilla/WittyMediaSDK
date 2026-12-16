@@ -12,7 +12,8 @@ use witty_gen::{Doc, Place};
 /// Every page: its path in this repository, and its text.
 pub fn pages() -> Vec<(&'static str, String)> {
     vec![
-        ("docs/reference/manifest.md", manifest()),
+        ("docs/reference/manifest.md", schema_page("witty.json", witty_schemas::MANIFEST)),
+        ("docs/reference/withdrawals.md", schema_page("withdrawals.json", witty_schemas::WITHDRAWALS)),
         ("docs/reference/capabilities.md", capabilities()),
         ("docs/reference/host-api.md", api("What a module calls on its host", witty_schemas::HOST_API)),
         ("docs/reference/module-api.md", api("What a host calls on a module", witty_schemas::MODULE_API)),
@@ -128,10 +129,11 @@ fn fields(out: &mut String, v: &Value) {
     }
 }
 
-fn manifest() -> String {
-    let m: Value = serde_json::from_str(witty_schemas::MANIFEST).expect("the tests read it");
-    let mut out = top("witty.json");
-    let _ = write!(out, "\n{}\n", m["description"].as_str().unwrap_or("Every module has one at its root."));
+/// The page of a JSON Schema: its fields, and what each of its definitions has.
+fn schema_page(title: &str, text: &str) -> String {
+    let m: Value = serde_json::from_str(text).expect("the tests read it");
+    let mut out = top(title);
+    let _ = write!(out, "\n{}\n", m["description"].as_str().unwrap_or_default());
     fields(&mut out, &m);
     for (name, v) in m["$defs"].as_object().into_iter().flatten() {
         let _ = write!(out, "\n## {name}\n");
