@@ -34,6 +34,7 @@ pub mod scene;
 mod settings;
 #[cfg(feature = "scene")]
 mod stage;
+mod summary;
 mod topshelf;
 mod validate;
 
@@ -55,6 +56,7 @@ pub use render::{
 pub use settings::*;
 #[cfg(feature = "scene")]
 pub use stage::{DockScene, Stage};
+pub use summary::*;
 pub use topshelf::*;
 pub use validate::*;
 pub use wire::to_readable;

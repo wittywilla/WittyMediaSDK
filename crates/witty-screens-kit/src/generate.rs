@@ -44,7 +44,7 @@ pub fn sync(root: &Path, write: bool) -> io::Result<Vec<String>> {
     Ok(stale)
 }
 
-/// The published schemas: document, page, module-ui and catalogue.
+/// The published schemas: document, page, module-ui, settings, summary and catalogue.
 pub fn schemas() -> &'static [(&'static str, Value)] {
     static ALL: LazyLock<Vec<(&str, Value)>> = LazyLock::new(|| {
         vec![
@@ -52,10 +52,29 @@ pub fn schemas() -> &'static [(&'static str, Value)] {
             ("page", schema::<Page>("page", "A page as people write it")),
             ("module-ui", schema::<ModuleUi>("module-ui", "A module's screens file")),
             ("settings", settings()),
+            ("summary", summary()),
             ("catalogue", schema::<Catalogue>("catalogue", "Everything there is to make pages with")),
         ]
     });
     &ALL
+}
+
+/// What a store shows about a module's screens, with the limits a summary keeps.
+fn summary() -> Value {
+    use witty_screens::{SUMMARY_LABEL, SUMMARY_NAVIGATION, SUMMARY_PAGES, SUMMARY_PRESETS, SUMMARY_TITLE};
+    let mut v = schema::<witty_screens::Summary>("summary", "What a store shows about a module's screens");
+    for (list, most, long) in [
+        ("navigation", SUMMARY_NAVIGATION, SUMMARY_LABEL),
+        ("presets", SUMMARY_PRESETS, SUMMARY_LABEL),
+        ("libraryKinds", SUMMARY_NAVIGATION, SUMMARY_LABEL),
+        ("mediaKinds", SUMMARY_NAVIGATION, SUMMARY_LABEL),
+    ] {
+        v["properties"][list]["maxItems"] = most.into();
+        v["properties"][list]["items"]["maxLength"] = long.into();
+    }
+    v["properties"]["pages"]["maxItems"] = SUMMARY_PAGES.into();
+    v["$defs"]["SummaryPage"]["properties"]["title"]["maxLength"] = SUMMARY_TITLE.into();
+    v
 }
 
 /// A profile's player and music settings. The choices of each text field and the numbers' range are
