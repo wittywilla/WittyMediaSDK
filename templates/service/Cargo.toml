@@ -1,0 +1,19 @@
+[package]
+name = "{{id}}"
+version = "0.1.0-alpha"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+witty = {{sdk}}
+
+# Small programs start faster and use less memory.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

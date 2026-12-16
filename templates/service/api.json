@@ -1,0 +1,42 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "{{name}}", "version": "1.0.0" },
+  "paths": {
+    "/hello": {
+      "get": {
+        "operationId": "hello",
+        "summary": "A greeting, and how often this person said hello.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The greeting.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Greeting" } } }
+          }
+        }
+      },
+      "post": {
+        "operationId": "sayHello",
+        "summary": "Say hello once more.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The new greeting.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Greeting" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Greeting": {
+        "type": "object",
+        "required": ["text", "times"],
+        "properties": {
+          "text": { "type": "string" },
+          "times": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

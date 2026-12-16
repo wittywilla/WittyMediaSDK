@@ -147,7 +147,7 @@
       "additionalProperties": false,
       "properties": {
         "documents": {
-          "description": "SDUI documents (glob patterns), checked against https://schemas.wittymediaserver.com/sdui/9/document.json.",
+          "description": "SDUI documents (glob patterns), checked against https://schemas.wittymediaserver.com/sdui/9/module-ui.json.",
           "type": "array",
           "minItems": 1,
           "maxItems": 64,
@@ -453,7 +453,7 @@
           "default": "on-demand"
         },
         "entry": {
-          "description": "The program, relative to the package's bin/<os>-<arch>/ (without .exe), or a script run by a runtime the package carries. Defaults to the process's name.",
+          "description": "The program, relative to the package's bin/<os>-<arch>/ (without .exe). Defaults to the process's name.",
           "$ref": "#/$defs/path"
         },
         "idleStop": {
@@ -1113,7 +1113,7 @@
       ]
     },
     "build": {
-      "description": "How witty build makes each process. The SDK knows Rust and Node; command runs anything else.",
+      "description": "How witty build makes each process. The SDK knows Rust; command runs anything else.",
       "type": "object",
       "additionalProperties": false,
       "propertyNames": {
@@ -1130,17 +1130,16 @@
             "kind": {
               "enum": [
                 "rust",
-                "node",
                 "command"
               ]
             },
             "main": {
-              "description": "rust: the binary target. node: the entry script.",
+              "description": "rust: the binary target. Defaults to the process's name.",
               "type": "string",
               "maxLength": 200
             },
             "command": {
-              "description": "command: run with WITTY_OS, WITTY_ARCH and WITTY_OUT set.",
+              "description": "command: run in the module's folder with WITTY_OS, WITTY_ARCH and WITTY_OUT set. It leaves the program at WITTY_OUT.",
               "type": "array",
               "minItems": 1,
               "items": {

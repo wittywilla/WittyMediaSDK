@@ -565,6 +565,13 @@ impl Process {
         self.now().run.as_ref().map(|l| l.pid)
     }
 
+    /// Ends the running program as a crash would, to see what happens then.
+    pub fn crash(&self) {
+        if let Some(l) = self.now().run.as_ref() {
+            l.kill();
+        }
+    }
+
     /// What it uses now, with everything it started.
     pub fn usage(&self) -> Option<Usage> {
         self.pid().map(usage::of)

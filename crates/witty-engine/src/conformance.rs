@@ -1,0 +1,554 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What every host counts on, tried on a module that runs on WittyHost.
+
+use crate::{WM8001, WM8002, project::Project};
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use witty_api::{Problem, module::JobRunWhy};
+use witty_diag::Diagnostic;
+use witty_gen::{Kind, Op, Place};
+use witty_host::{WittyHost, people};
+use witty_hostkit::{
+    process::{Asked, State},
+    routes::{Auth, auth},
+};
+
+/// The low-end computer every module has to fit on: two slow cores and 2 GB of memory, with the
+/// server and a film on it too.
+pub mod low_end {
+    use std::time::Duration;
+    /// The most memory all of a module's processes may declare, without saying why it needs more.
+    pub const MEMORY: u64 = 128 << 20;
+    /// The most CPU time a process may take to be ready.
+    pub const START: Duration = Duration::from_millis(250);
+    /// The largest share of a core a process may use with nothing to do.
+    pub const IDLE: f64 = 0.01;
+}
+
+/// How a test went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outcome {
+    /// As it should be.
+    Passed,
+    /// Not as it should be.
+    Failed,
+    /// It isn't for this module, or can't be tried.
+    Skipped,
+}
+
+/// One test.
+#[derive(Debug, Clone, Serialize)]
+pub struct Test {
+    /// `routes.answer`.
+    pub id: &'static str,
+    /// What should be so.
+    pub title: &'static str,
+    /// How it went.
+    pub outcome: Outcome,
+    /// What was found.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub found: Vec<String>,
+    /// How long it took, in milliseconds.
+    pub ms: u64,
+}
+
+/// What a process used.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Used {
+    /// Memory with nothing to do, in bytes.
+    pub idle_memory: u64,
+    /// The most memory seen, in bytes.
+    pub peak_memory: u64,
+    /// What witty.json says it needs, in bytes.
+    pub budget: u64,
+    /// CPU time until it was ready, in milliseconds.
+    pub start_cpu_ms: u64,
+    /// The share of a core it used with nothing to do.
+    pub idle_cpu: f64,
+}
+
+/// Everything that came out.
+#[derive(Debug, Serialize)]
+pub struct Results {
+    /// The module.
+    pub module: String,
+    /// The module API it was held to.
+    pub api: &'static str,
+    /// Whether nothing failed.
+    pub ok: bool,
+    /// Each test.
+    pub tests: Vec<Test>,
+    /// What each process used.
+    pub used: BTreeMap<String, Used>,
+}
+
+impl Results {
+    /// The failed tests as diagnostics, for tools that show those.
+    pub fn diagnostics(&self) -> Vec<Diagnostic> {
+        let failed = self.tests.iter().filter(|t| t.outcome == Outcome::Failed);
+        failed
+            .map(|t| {
+                Diagnostic::new(if t.id.starts_with("budget.") { &WM8002 } else { &WM8001 }, format!("{}: {}", t.title, t.found.join("; ")))
+            })
+            .collect()
+    }
+
+    /// The results as JUnit XML, which CI systems show.
+    pub fn junit(&self) -> String {
+        let safe = |s: &str| {
+            s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace(|c: char| c.is_control(), " ")
+        };
+        let count = |o| self.tests.iter().filter(|t| t.outcome == o).count();
+        let mut out = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"witty test {}\" tests=\"{}\" failures=\"{}\" skipped=\"{}\">\n",
+            self.module,
+            self.tests.len(),
+            count(Outcome::Failed),
+            count(Outcome::Skipped)
+        );
+        for t in &self.tests {
+            let inner = match t.outcome {
+                Outcome::Passed => String::new(),
+                Outcome::Failed => format!("<failure message=\"{}\"/>", safe(&t.found.join("; "))),
+                Outcome::Skipped => format!("<skipped message=\"{}\"/>", safe(&t.found.join("; "))),
+            };
+            out += &format!(
+                "  <testcase classname=\"{}\" name=\"{}\" time=\"{:.3}\">{inner}</testcase>\n",
+                t.id,
+                safe(t.title),
+                t.ms as f64 / 1000.0
+            );
+        }
+        out + "</testsuite>\n"
+    }
+}
+
+/// What a test found wrong, or that it doesn't apply.
+enum Found {
+    Wrong(Vec<String>),
+    Skip(String),
+}
+
+type Checked = Result<(), Found>;
+
+fn wrong(v: Vec<String>) -> Checked {
+    if v.is_empty() { Ok(()) } else { Err(Found::Wrong(v)) }
+}
+
+fn skip(why: &str) -> Checked {
+    Err(Found::Skip(why.into()))
+}
+
+impl From<Problem> for Found {
+    fn from(p: Problem) -> Self {
+        Self::Wrong(vec![p.to_string()])
+    }
+}
+
+struct Run<'a> {
+    p: &'a Project,
+    h: WittyHost,
+    doc: Value,
+    used: BTreeMap<String, Used>,
+}
+
+/// Tries a module, from programs built before. `told` hears of each test as it ends.
+pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut (dyn FnMut(&Test) + Send)) -> Result<Results, Problem> {
+    let h = p.run(programs, |o| o.adjust = |policy| policy.idle = None)?;
+    let doc = std::fs::read_to_string(p.dir.join(&p.manifest.routes)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut r = Run { p, h, doc, used: BTreeMap::new() };
+    let mut tests = Vec::new();
+    macro_rules! tests {
+        ($($id:literal $title:literal $f:ident)*) => { $({
+            let start = Instant::now();
+            let found = if p.manifest.processes.is_empty() { skip("the module runs nothing") } else { r.$f().await };
+            let (outcome, found) = match found {
+                Ok(()) => (Outcome::Passed, vec![]),
+                Err(Found::Wrong(w)) => (Outcome::Failed, w),
+                Err(Found::Skip(w)) => (Outcome::Skipped, vec![w]),
+            };
+            let t = Test { id: $id, title: $title, outcome, found, ms: start.elapsed().as_millis() as u64 };
+            told(&t);
+            tests.push(t);
+        })* };
+    }
+    tests! {
+        "process.start" "Every process starts, and says it is ready" start
+        "budget.start" "Starting takes little of the CPU" start_budget
+        "budget.idle" "A process with nothing to do uses next to nothing" idle_budget
+        "security.host-only" "Only the host is answered" host_only
+        "routes.answer" "Every route answers as the routes document says" routes_answer
+        "routes.refuse" "A request that makes no sense is refused, not a failure" routes_refuse
+        "jobs.run" "Every job runs" jobs
+        "events.once" "An event that comes twice is fine" events
+        "lifecycle.switch" "It can be turned off and on" switch
+        "lifecycle.backup" "It can be backed up and restored" backup
+        "people.forget" "Nothing is kept about an account that was deleted" forget
+        "budget.memory" "It stays within the memory it declares, with room to spare" memory
+        "process.recover" "It works again after a crash" recover
+        "process.stop" "It stops by itself when asked" stop
+    }
+    r.h.stop().await;
+    Ok(Results {
+        module: p.manifest.id.clone(),
+        api: witty_schemas::API,
+        ok: tests.iter().all(|t| t.outcome != Outcome::Failed),
+        tests,
+        used: r.used,
+    })
+}
+
+const QUIET: Duration = Duration::from_secs(3);
+
+impl Run<'_> {
+    fn measure(&mut self) {
+        for (name, p) in self.h.processes() {
+            if let Some(u) = p.usage() {
+                let used = self.used.entry(name.clone()).or_default();
+                used.peak_memory = used.peak_memory.max(u.memory);
+            }
+        }
+    }
+
+    async fn start(&mut self) -> Checked {
+        let mut bad = vec![];
+        for (name, p) in self.h.processes() {
+            match p.acquire().await {
+                Err(e) => {
+                    bad.push(e.to_string());
+                    // What it printed says why, when it started at all.
+                    let lines = self.h.record().since(0).into_iter().filter(|e| e.kind == witty_host::Kind::Log && e.process == *name);
+                    bad.extend(lines.filter_map(|e| e.data["text"].as_str().map(str::to_owned)).take(10));
+                }
+                Ok(_) => {
+                    let u = p.usage().unwrap_or_default();
+                    let budget = witty_manifest::size(&self.p.manifest.processes[name].limits.memory).unwrap_or_default();
+                    self.used.insert(name.clone(), Used { start_cpu_ms: u.cpu.as_millis() as u64, budget, ..Default::default() });
+                }
+            }
+        }
+        wrong(bad)
+    }
+
+    async fn start_budget(&mut self) -> Checked {
+        let most = low_end::START.as_millis() as u64;
+        let slow = self.used.iter().filter(|(_, u)| u.start_cpu_ms > most);
+        wrong(slow.map(|(n, u)| format!("{n} took {} ms of CPU time to be ready, and may take {most}", u.start_cpu_ms)).collect())
+    }
+
+    async fn idle_budget(&mut self) -> Checked {
+        let before: BTreeMap<String, _> = self.h.processes().iter().filter_map(|(n, p)| Some((n.clone(), p.usage()?))).collect();
+        let start = Instant::now();
+        tokio::time::sleep(QUIET).await;
+        let mut bad = vec![];
+        for (name, p) in self.h.processes() {
+            let (Some(b), Some(u)) = (before.get(name), p.usage()) else { continue };
+            let share = u.cpu.saturating_sub(b.cpu).as_secs_f64() / start.elapsed().as_secs_f64();
+            let used = self.used.entry(name.clone()).or_default();
+            (used.idle_cpu, used.idle_memory) = (share, u.memory);
+            if share > low_end::IDLE {
+                bad.push(format!(
+                    "{name} used {:.1}% of a core with nothing to do, and may use {:.0}%",
+                    share * 100.0,
+                    low_end::IDLE * 100.0
+                ));
+            }
+        }
+        wrong(bad)
+    }
+
+    async fn host_only(&mut self) -> Checked {
+        let mut bad = vec![];
+        for (name, p) in self.h.processes() {
+            let l = p.acquire().await?;
+            for path in ["/.well-known/witty/health", "/v1/lifecycle/disable", "/http/"] {
+                for secret in [None, Some("Bearer guess")] {
+                    let mut r = Request::get(format!("http://m{path}"));
+                    if let Some(s) = secret {
+                        r = r.header("authorization", s);
+                    }
+                    let a = l.http().send(r.body(Body::empty()).expect("a request")).await?;
+                    if a.status() != StatusCode::UNAUTHORIZED {
+                        bad.push(format!("{name} answered {} to a stranger at {path}, and should answer 401", a.status()));
+                    }
+                }
+            }
+        }
+        wrong(bad)
+    }
+
+    /// Makes a request for an operation from its document, or says what it would need.
+    fn request(&self, op: &Op, body: Option<&str>) -> Result<Request<Body>, String> {
+        let spec = &self.doc["paths"][&op.path][op.method.to_lowercase()];
+        let example = |name: &str| {
+            let p = spec["parameters"].as_array()?.iter().find(|p| p["name"] == name)?;
+            let v = p["schema"]["examples"].get(0).or_else(|| p["schema"].get("default"))?;
+            Some(v.as_str().map_or_else(|| v.to_string(), str::to_owned))
+        };
+        let (mut path, mut query) = (op.path.clone(), vec![]);
+        for p in op.params.iter().filter(|p| p.required) {
+            let v = example(&p.name).ok_or_else(|| format!("{} needs an example of {} in the document to be tried", op.id, p.name))?;
+            match p.place {
+                Place::Path => path = path.replace(&format!("{{{}}}", p.name), &v),
+                Place::Query => query.push(format!("{}={v}", p.name)),
+                Place::Header => return Err(format!("{} needs a header", op.id)),
+            }
+        }
+        if auth(op) == Auth::Ticket {
+            query.push(format!("ticket={}", self.h.ticket(&op.id)));
+        }
+        if !query.is_empty() {
+            path = format!("{path}?{}", query.join("&"));
+        }
+        let mut r = Request::builder().method(op.method.as_str()).uri(path);
+        if body.is_some() {
+            r = r.header("content-type", "application/json");
+        }
+        r.body(Body::from(body.unwrap_or_default().to_owned())).map_err(|e| e.to_string())
+    }
+
+    async fn routes_answer(&mut self) -> Checked {
+        let Some(routes) = self.h.routes().cloned() else { return skip("the module has no routes") };
+        let (mut bad, mut tried) = (vec![], 0);
+        let mut not = vec![];
+        for op in routes.all() {
+            let example =
+                self.doc["paths"][&op.path][op.method.to_lowercase()]["requestBody"]["content"]["application/json"]["example"].clone();
+            let body = match (&op.body, example) {
+                (Some(_), Value::Null) => {
+                    not.push(format!("{} needs an example body in the document to be tried", op.id));
+                    continue;
+                }
+                (Some(_), v) => Some(v.to_string()),
+                _ => None,
+            };
+            let r = match self.request(op, body.as_deref()) {
+                Ok(r) => r,
+                Err(why) => {
+                    not.push(why);
+                    continue;
+                }
+            };
+            tried += 1;
+            let [admin, person, _] = people();
+            let who = if auth(op) == Auth::Admin { admin } else { person };
+            match self.h.request(Some(&who), r).await {
+                Err(p) => bad.push(format!("{}: {p}", op.id)),
+                Ok(a) => bad.extend(self.answer(op, a).await.err().map(|e| format!("{}: {e}", op.id))),
+            }
+            self.measure();
+        }
+        match (tried, bad.is_empty()) {
+            (0, true) => Err(Found::Skip(not.join("; "))),
+            _ => wrong(bad),
+        }
+    }
+
+    async fn answer(&self, op: &Op, a: axum::http::Response<Body>) -> Result<(), String> {
+        let status = a.status().as_u16();
+        let body = to_bytes(a.into_body(), 64 << 20).await.map_err(|e| e.to_string())?;
+        if status != op.status {
+            return Err(format!(
+                "it answered {status}, not {}: {}",
+                op.status,
+                String::from_utf8_lossy(&body).chars().take(200).collect::<String>()
+            ));
+        }
+        let Some(name) = &op.answer else { return Ok(()) };
+        let v: Value = serde_json::from_slice(&body).map_err(|e| format!("the answer isn't JSON: {e}"))?;
+        let schema = json!({"$ref": format!("#/components/schemas/{name}"), "components": self.doc["components"]});
+        let m = witty_schemas::mismatches(&witty_schemas::compile(&schema)?, &v);
+        m.first().map_or(Ok(()), |m| Err(format!("the answer isn't a {name}: {} {}", m.pointer, m.message)))
+    }
+
+    async fn routes_refuse(&mut self) -> Checked {
+        let Some(routes) = self.h.routes().cloned() else { return skip("the module has no routes") };
+        let admin = &people()[0];
+        let mut bad = vec![];
+        let mut tried = 0;
+        for op in routes.all() {
+            // A body that isn't JSON, and for a whole number in the path, a word.
+            let word = op.params.iter().find(|p| p.place == Place::Path && matches!(p.kind, Kind::Integer));
+            let r = match (&op.body, word) {
+                (Some(_), _) => self.request(op, Some("{")),
+                (None, Some(p)) => Request::builder()
+                    .method(op.method.as_str())
+                    .uri(op.path.replace(&format!("{{{}}}", p.name), "word").replace(['{', '}'], ""))
+                    .body(Body::empty())
+                    .map_err(|e| e.to_string()),
+                _ => continue,
+            };
+            let Ok(r) = r else { continue };
+            tried += 1;
+            let status = self.h.request(Some(admin), r).await.map_or_else(|p| p.status, |a| a.status().as_u16());
+            if !(400..500).contains(&status) {
+                bad.push(format!("{} answered {status}, and should answer 400", op.id));
+            }
+        }
+        if tried == 0 { skip("no route takes a body or a number") } else { wrong(bad) }
+    }
+
+    async fn jobs(&mut self) -> Checked {
+        let jobs = self.p.manifest.extends.jobs.clone();
+        if jobs.is_empty() {
+            return skip("the module has no jobs");
+        }
+        let mut bad = vec![];
+        for j in jobs {
+            let within = Duration::from_secs(120);
+            match tokio::time::timeout(within, self.h.run_job(&j.id, JobRunWhy::default())).await {
+                Err(_) => bad.push(format!("{} wasn't done after {within:?}", j.id)),
+                Ok(Err(p)) => bad.push(format!("{}: {p}", j.id)),
+                Ok(Ok(_)) => {}
+            }
+            self.measure();
+        }
+        wrong(bad)
+    }
+
+    /// Made-up data for one of the host's events.
+    fn data(kind: &str) -> Value {
+        match kind {
+            "library.scan.finished" => json!({"library": "films", "added": 1}),
+            "user.deleted" => json!({"user": 999}),
+            "settings.changed" => json!({"keys": []}),
+            k if k.starts_with("playback.") => json!({"item": "item-1", "user": 2, "position": 1.0}),
+            _ => json!({"item": "item-1", "library": "films", "kind": "movie"}),
+        }
+    }
+
+    async fn events(&mut self) -> Checked {
+        let host: Vec<_> =
+            self.p.manifest.events.subscribe.iter().filter(|s| witty_api::host::events::ALL.contains(&s.r#type.as_str())).collect();
+        if host.is_empty() {
+            return skip("the module subscribes to none of the host's events");
+        }
+        let mut bad = vec![];
+        for s in host {
+            let e = witty_api::module::Event {
+                id: format!("test-{}", s.r#type),
+                r#type: s.r#type.clone(),
+                source: "host".into(),
+                data: Self::data(&s.r#type),
+                ..Default::default()
+            };
+            for time in ["first", "second"] {
+                if let Err(p) = self.h.deliver(&e).await {
+                    bad.push(format!("{}, the {time} time: {p}", s.r#type));
+                }
+            }
+        }
+        wrong(bad)
+    }
+
+    async fn switch(&mut self) -> Checked {
+        for p in self.h.processes().values() {
+            let c = p.acquire().await?.client(&Asked::default())?;
+            c.lifecycle_disable().await?;
+            c.lifecycle_enable().await?;
+            c.health().await?;
+        }
+        Ok(())
+    }
+
+    async fn backup(&mut self) -> Checked {
+        if self.p.manifest.data.is_none() {
+            return skip("the module keeps no files");
+        }
+        let p = self.h.process("")?;
+        let c = p.acquire().await?.client(&Asked::default())?;
+        c.lifecycle_backup().await?;
+        let copy = tempfile::tempdir().map_err(|e| Found::Wrong(vec![e.to_string()]))?;
+        copy_all(self.h.data(), copy.path()).map_err(|e| Found::Wrong(vec![format!("copying the data folder: {e}")]))?;
+        c.lifecycle_restore().await?;
+        c.health().await?;
+        Ok(())
+    }
+
+    async fn forget(&mut self) -> Checked {
+        let about = |k: &String| k.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s == "2");
+        if !self.h.stored().iter().any(about) {
+            return skip("the store has no entry with an account's id in its key");
+        }
+        self.h.delete_person(2);
+        for _ in 0..100 {
+            if !self.h.stored().iter().any(about) {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+        let left: Vec<String> = self.h.stored().into_iter().filter(about).collect();
+        wrong(vec![format!("after user.deleted for account 2, the store still has {}", left.join(", "))])
+    }
+
+    async fn memory(&mut self) -> Checked {
+        self.measure();
+        let mut bad = vec![];
+        for (name, u) in &self.used {
+            if u.peak_memory > u.budget / 10 * 9 {
+                bad.push(format!("{name} held {:.1} MB of the {} MB it declares", u.peak_memory as f64 / 1048576.0, u.budget >> 20));
+            }
+        }
+        let all: u64 = self.used.values().map(|u| u.budget).sum();
+        if all > low_end::MEMORY {
+            bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
+        }
+        wrong(bad)
+    }
+
+    async fn recover(&mut self) -> Checked {
+        for (name, p) in self.h.processes() {
+            let first = p.pid();
+            p.crash();
+            for _ in 0..200 {
+                if p.state() != State::Running {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            p.acquire().await?.client(&Asked::default())?.health().await?;
+            if p.pid() == first {
+                return wrong(vec![format!("{name} couldn't be ended")]);
+            }
+        }
+        Ok(())
+    }
+
+    async fn stop(&mut self) -> Checked {
+        let start = Instant::now();
+        self.h.stop().await;
+        let killed =
+            self.h.record().since(0).iter().any(|e| e.data["text"].as_str().is_some_and(|t| t.contains("after being asked to stop")));
+        wrong(if killed {
+            vec![format!("it was still running {:?} after being asked to stop, and had to be ended", start.elapsed())]
+        } else {
+            vec![]
+        })
+    }
+}
+
+fn copy_all(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let there = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            std::fs::create_dir(&there)?;
+            copy_all(&e.path(), &there)?;
+        } else {
+            std::fs::copy(e.path(), there)?;
+        }
+    }
+    Ok(())
+}

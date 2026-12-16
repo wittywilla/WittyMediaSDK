@@ -36,10 +36,10 @@ use witty_hostkit::{
 };
 use witty_manifest::Manifest;
 
-/// What the dev host can report.
+/// What WittyHost can report.
 pub const CODES: &[Code] = &[Code {
     code: "WM5010",
-    title: "The dev host couldn't start",
+    title: "WittyHost couldn't start",
     explain: "The host that runs the module on this computer couldn't open its folder or its sockets.",
     fix: "Read the message for what it couldn't open. witty doctor checks this computer.",
 }];
@@ -71,7 +71,7 @@ impl Options {
     }
 }
 
-/// The people every dev host has.
+/// The people every WittyHost has.
 pub fn people() -> [Person; 3] {
     let one = |id, name: &str, admin| Person { id, name: name.into(), admin, ..Default::default() };
     [one(1, "Alex (admin)", true), one(2, "Sam", false), one(3, "Robin", false)]
@@ -79,7 +79,7 @@ pub fn people() -> [Person; 3] {
 
 /// A running host. Clones are the same one. [`stop`](Self::stop) it when done.
 #[derive(Clone)]
-pub struct DevHost(Arc<Inner>);
+pub struct WittyHost(Arc<Inner>);
 
 struct Inner {
     o: Options,
@@ -94,17 +94,17 @@ struct Inner {
     _run: tempfile::TempDir,
 }
 
-impl std::fmt::Debug for DevHost {
+impl std::fmt::Debug for WittyHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DevHost").field("module", &self.0.o.manifest.id).finish_non_exhaustive()
+        f.debug_struct("WittyHost").field("module", &self.0.o.manifest.id).finish_non_exhaustive()
     }
 }
 
 fn failed(what: &str, e: impl std::fmt::Display) -> Problem {
-    Problem::new(500, "WM5010", "The dev host couldn't start", format!("{what}: {e}"))
+    Problem::new(500, "WM5010", "WittyHost couldn't start", format!("{what}: {e}"))
 }
 
-impl DevHost {
+impl WittyHost {
     /// Starts the host, and the processes that are always on.
     pub fn start(o: Options) -> Result<Self, Problem> {
         // Socket addresses must be short, and the system's folder for temporary files may not be.
@@ -384,8 +384,8 @@ fn granted(o: &Options, process: &str) -> Vec<String> {
 struct Weak(std::sync::Weak<Inner>);
 
 impl Weak {
-    fn get(&self) -> Option<DevHost> {
-        self.0.upgrade().map(DevHost)
+    fn get(&self) -> Option<WittyHost> {
+        self.0.upgrade().map(WittyHost)
     }
 }
 

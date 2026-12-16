@@ -137,6 +137,11 @@ pub struct Operation {
 /// What a path segment may not hold as it is.
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
 
+/// Writes text so that it can stand in one segment of a path, or in a query.
+pub fn escape(s: &str) -> String {
+    utf8_percent_encode(s, SEGMENT).to_string()
+}
+
 type Later<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// Adds to a call what says who makes it.

@@ -110,7 +110,7 @@ impl State {
 pub struct Api(pub Weak);
 
 fn gone() -> Problem {
-    Problem::unreachable("the dev host is stopping")
+    Problem::unreachable("WittyHost is stopping")
 }
 
 fn missing(what: &str, id: &str) -> Problem {

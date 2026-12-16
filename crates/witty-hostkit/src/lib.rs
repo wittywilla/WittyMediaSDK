@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The host's side of the module system: the [`token`]s modules carry, and the supervisor that
-//! runs their [`process`]es. The dev host is built on it, and WittyMediaServer is meant to be, so
+//! runs their [`process`]es. WittyHost is built on it, and WittyMediaServer is meant to be, so
 //! both start, limit and check a module in the same way.
 
 pub mod process;

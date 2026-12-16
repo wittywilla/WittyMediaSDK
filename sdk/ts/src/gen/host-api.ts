@@ -21,7 +21,7 @@ export interface Problem {
 }
 
 export interface HostInfo {
-  /** The host's name: wittymediaserver or witty-devhost. */
+  /** The host's name: wittymediaserver or witty-host. */
   host: string
   /** The host's version. */
   version: string

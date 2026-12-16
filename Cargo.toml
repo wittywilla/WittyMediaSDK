@@ -24,7 +24,9 @@ witty-api = { path = "crates/witty-api", version = "0.10.0-alpha" }
 witty = { path = "crates/witty", version = "0.10.0-alpha" }
 witty-manifest = { path = "crates/witty-manifest", version = "0.10.0-alpha" }
 witty-hostkit = { path = "crates/witty-hostkit", version = "0.10.0-alpha" }
-witty-devhost = { path = "crates/witty-devhost", version = "0.10.0-alpha" }
+witty-engine = { path = "crates/witty-engine", version = "0.10.0-alpha" }
+witty-studio = { path = "crates/witty-studio", version = "0.10.0-alpha" }
+witty-host = { path = "crates/witty-host", version = "0.10.0-alpha" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -50,3 +52,8 @@ sha2 = "0.10"
 getrandom = "0.3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 http-body = "1"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
+clap = { version = "4", features = ["derive", "env"] }
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
