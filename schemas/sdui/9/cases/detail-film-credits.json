@@ -1149,7 +1149,7 @@
       }
     },
     "layout": {
-      "page": {"title": "Film 3", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1408, "sectionGap": 24},
+      "page": {"title": "Film 3", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Film 3"},
         {
@@ -1736,7 +1736,8 @@
                 "image": {"url": "/api/people/701/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/701"}
+              "action": {"type": "navigate", "to": "/person/701"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1751,7 +1752,8 @@
                 "image": {"url": "/api/people/702/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/702"}
+              "action": {"type": "navigate", "to": "/person/702"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1765,7 +1767,8 @@
                 "subtitle": "Character 3",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/703"}
+              "action": {"type": "navigate", "to": "/person/703"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1780,7 +1783,8 @@
                 "image": {"url": "/api/people/704/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/704"}
+              "action": {"type": "navigate", "to": "/person/704"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1795,7 +1799,8 @@
                 "image": {"url": "/api/people/705/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/705"}
+              "action": {"type": "navigate", "to": "/person/705"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1809,7 +1814,8 @@
                 "subtitle": "Character 6",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/706"}
+              "action": {"type": "navigate", "to": "/person/706"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1824,7 +1830,8 @@
                 "image": {"url": "/api/people/707/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/707"}
+              "action": {"type": "navigate", "to": "/person/707"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1839,7 +1846,8 @@
                 "image": {"url": "/api/people/708/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/708"}
+              "action": {"type": "navigate", "to": "/person/708"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1853,7 +1861,8 @@
                 "subtitle": "Character 9",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/709"}
+              "action": {"type": "navigate", "to": "/person/709"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1868,7 +1877,8 @@
                 "image": {"url": "/api/people/710/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/710"}
+              "action": {"type": "navigate", "to": "/person/710"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1883,7 +1893,8 @@
                 "image": {"url": "/api/people/711/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/711"}
+              "action": {"type": "navigate", "to": "/person/711"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1897,7 +1908,8 @@
                 "subtitle": "Character 12",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/712"}
+              "action": {"type": "navigate", "to": "/person/712"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1912,7 +1924,8 @@
                 "image": {"url": "/api/people/713/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/713"}
+              "action": {"type": "navigate", "to": "/person/713"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1927,7 +1940,8 @@
                 "image": {"url": "/api/people/714/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/714"}
+              "action": {"type": "navigate", "to": "/person/714"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1941,7 +1955,8 @@
                 "subtitle": "Character 15",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/715"}
+              "action": {"type": "navigate", "to": "/person/715"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1956,7 +1971,8 @@
                 "image": {"url": "/api/people/716/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/716"}
+              "action": {"type": "navigate", "to": "/person/716"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1971,7 +1987,8 @@
                 "image": {"url": "/api/people/717/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/717"}
+              "action": {"type": "navigate", "to": "/person/717"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -1985,7 +2002,8 @@
                 "subtitle": "Character 18",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/718"}
+              "action": {"type": "navigate", "to": "/person/718"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2000,7 +2018,8 @@
                 "image": {"url": "/api/people/719/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/719"}
+              "action": {"type": "navigate", "to": "/person/719"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2015,7 +2034,8 @@
                 "image": {"url": "/api/people/720/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/720"}
+              "action": {"type": "navigate", "to": "/person/720"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2029,7 +2049,8 @@
                 "subtitle": "Character 21",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/721"}
+              "action": {"type": "navigate", "to": "/person/721"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2044,7 +2065,8 @@
                 "image": {"url": "/api/people/722/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/722"}
+              "action": {"type": "navigate", "to": "/person/722"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2059,7 +2081,8 @@
                 "image": {"url": "/api/people/723/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/723"}
+              "action": {"type": "navigate", "to": "/person/723"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2073,7 +2096,8 @@
                 "subtitle": "Character 24",
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/724"}
+              "action": {"type": "navigate", "to": "/person/724"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2088,7 +2112,8 @@
                 "image": {"url": "/api/people/725/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/725"}
+              "action": {"type": "navigate", "to": "/person/725"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2103,7 +2128,8 @@
                 "image": {"url": "/api/people/726/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "cast"
               },
-              "action": {"type": "navigate", "to": "/person/726"}
+              "action": {"type": "navigate", "to": "/person/726"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2117,7 +2143,8 @@
                 "subtitle": "Director",
                 "group": "directing"
               },
-              "action": {"type": "navigate", "to": "/person/727"}
+              "action": {"type": "navigate", "to": "/person/727"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2132,7 +2159,8 @@
                 "image": {"url": "/api/people/728/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "directing"
               },
-              "action": {"type": "navigate", "to": "/person/728"}
+              "action": {"type": "navigate", "to": "/person/728"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2147,7 +2175,8 @@
                 "image": {"url": "/api/people/729/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "writing"
               },
-              "action": {"type": "navigate", "to": "/person/729"}
+              "action": {"type": "navigate", "to": "/person/729"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2161,7 +2190,8 @@
                 "subtitle": "Screenplay",
                 "group": "writing"
               },
-              "action": {"type": "navigate", "to": "/person/730"}
+              "action": {"type": "navigate", "to": "/person/730"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2176,7 +2206,8 @@
                 "image": {"url": "/api/people/731/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "sound"
               },
-              "action": {"type": "navigate", "to": "/person/731"}
+              "action": {"type": "navigate", "to": "/person/731"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2191,7 +2222,8 @@
                 "image": {"url": "/api/people/732/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/732"}
+              "action": {"type": "navigate", "to": "/person/732"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2205,7 +2237,8 @@
                 "subtitle": "Set Decoration",
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/733"}
+              "action": {"type": "navigate", "to": "/person/733"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2220,7 +2253,8 @@
                 "image": {"url": "/api/people/734/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/734"}
+              "action": {"type": "navigate", "to": "/person/734"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2235,7 +2269,8 @@
                 "image": {"url": "/api/people/735/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/735"}
+              "action": {"type": "navigate", "to": "/person/735"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2249,7 +2284,8 @@
                 "subtitle": "Set Decoration",
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/736"}
+              "action": {"type": "navigate", "to": "/person/736"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2264,7 +2300,8 @@
                 "image": {"url": "/api/people/737/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/737"}
+              "action": {"type": "navigate", "to": "/person/737"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2279,7 +2316,8 @@
                 "image": {"url": "/api/people/738/photo?w=320", "width": 320, "height": 320, "aspect": "1/1", "kind": "square"},
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/738"}
+              "action": {"type": "navigate", "to": "/person/738"},
+              "focus": {"order": 0, "group": "credits"}
             },
             {
               "type": "Card",
@@ -2293,7 +2331,8 @@
                 "subtitle": "Set Decoration",
                 "group": "art"
               },
-              "action": {"type": "navigate", "to": "/person/739"}
+              "action": {"type": "navigate", "to": "/person/739"},
+              "focus": {"order": 0, "group": "credits"}
             }
           ],
           "props": {

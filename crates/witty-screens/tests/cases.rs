@@ -78,3 +78,20 @@ fn every_case_is_made_of_valid_pages() {
         assert!(!witty_screens::has_errors(&issues), "{}: {:#?}", case.id, issues);
     }
 }
+
+#[test]
+fn cards_that_come_later_are_in_their_sections_focus_group() {
+    let mut seen = 0;
+    for path in cases() {
+        let case: Case = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for m in &case.expected.more {
+            let answer = case.input.run_section(&m.section, m.cursor, &m.season).unwrap();
+            for item in answer.items.iter().filter(|i| i.focus.is_some()) {
+                let f = item.focus.as_ref().unwrap();
+                assert_eq!((f.group.as_str(), f.order), (m.section.as_str(), 0), "{}", item.id);
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 0);
+}

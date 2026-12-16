@@ -261,9 +261,14 @@ impl Layout {
         self.window_width() - if sides > 0 { sides } else { 2 * self.side_margin() }
     }
 
-    /// The margin at each side of a page: the safe area's on a television, the m spacing elsewhere.
+    /// The margin at each side of a page: the safe area's on a television, the l spacing on a
+    /// computer, and the m spacing on a phone or tablet.
     pub fn side_margin(&self) -> i64 {
-        if self.safe_area.left + self.safe_area.right > 0 { self.safe_area.left } else { self.space("m") }
+        if self.safe_area.left + self.safe_area.right > 0 {
+            self.safe_area.left
+        } else {
+            self.space(if matches!(self.form_factor.as_str(), "desktop" | "web") { "l" } else { "m" })
+        }
     }
 
     /// How many grey placeholders a row of cards this wide shows while it loads.

@@ -3220,7 +3220,7 @@
         "formFactor": "desktop",
         "breakpoint": "large",
         "density": "compact",
-        "contentWidth": 1416,
+        "contentWidth": 1404,
         "sectionGap": 18,
         "shell": {
           "experience": "compact",

@@ -166,3 +166,72 @@ fn larger_text_makes_room_for_itself() {
         assert!(b.height + 0.5 >= a.height, "{id}: {} then {}", a.height, b.height);
     }
 }
+
+/// Every row of a scene scrolled some way along.
+fn scrolled(s: &Scene<'_>, by: f32) -> View {
+    View { rows: s.scrollers.iter().map(|r| (r.node.to_owned(), by.min((r.content - r.rect.w).max(0.0)))).collect(), ..View::default() }
+}
+
+#[test]
+fn focus_moves_alike_in_rows_read_from_the_right() {
+    for (id, doc, window) in documents().into_iter().filter(|d| d.2.width > 1900.0) {
+        let theme = Theme::sample();
+        let turned = Window { right_to_left: true, ..window.clone() };
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &turned, &theme, &mut RoughMeasure));
+        let (a, b) = (a.scene(&View::default(), &mut RoughMeasure), b.scene(&View::default(), &mut RoughMeasure));
+        let (va, vb) = (scrolled(&a, 300.0), scrolled(&b, 300.0));
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &turned, &theme, &mut RoughMeasure));
+        let (a, b) = (a.scene(&va, &mut RoughMeasure), b.scene(&vb, &mut RoughMeasure));
+        for i in 0..a.stops.len() {
+            for (t, mirrored) in [
+                (Towards::Up, Towards::Up),
+                (Towards::Down, Towards::Down),
+                (Towards::Left, Towards::Right),
+                (Towards::Right, Towards::Left),
+            ] {
+                let (x, y) = (a.next(i, t, &va), b.next(i, mirrored, &vb));
+                assert_eq!(x, y, "{id}: from {} {t:?}", a.stops[i].node);
+            }
+        }
+    }
+}
+
+#[test]
+fn coming_back_to_a_row_goes_where_focus_was() {
+    let mut tried = 0;
+    for (id, doc, window) in documents().into_iter().filter(|d| d.2.width > 1900.0) {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let mut view = View::default();
+        let s = stage.scene(&view, &mut RoughMeasure);
+        let group = |i: usize| s.stops[i].focus.map_or("", |f| f.group.as_str());
+        // A stop with a neighbour to its right in its own row, and a row under it.
+        let found = (0..s.stops.len()).find_map(|i| {
+            let right = s.next(i, Towards::Right, &view).filter(|j| !group(i).is_empty() && group(*j) == group(i))?;
+            let down = s.next(right, Towards::Down, &view).filter(|k| group(*k) != group(i))?;
+            Some((right, down))
+        });
+        let Some((right, down)) = found else { continue };
+        view.focused(&s, right);
+        view.focused(&s, down);
+        assert_eq!(s.next(down, Towards::Up, &view), Some(right), "{id}");
+        tried += 1;
+    }
+    assert!(tried > 0, "no case has two rows");
+}
+
+#[test]
+fn the_page_scrolls_to_show_what_has_focus() {
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let s = stage.scene(&View::default(), &mut RoughMeasure);
+        let Some(first) = s.stops.iter().map(|s| s.rect.y).reduce(f32::min) else { continue };
+        for (i, stop) in s.stops.iter().enumerate() {
+            let page = s.reveal(i, &View::default(), &window);
+            if stop.rect.y <= first + 1.0 {
+                assert_eq!(page, 0.0, "{id}: {}", stop.node);
+            } else if stop.rect.h < window.height * 0.7 && page < s.height - window.height {
+                assert!(stop.rect.y >= page && stop.rect.y + stop.rect.h <= page + window.height, "{id}: {} at {page}", stop.node);
+            }
+        }
+    }
+}

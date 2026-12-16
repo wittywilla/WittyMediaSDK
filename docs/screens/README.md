@@ -80,7 +80,12 @@ let scene = stage.scene(&view, &mut measure);
 3. Fetch the pictures in `scene.wanted`, at the size it gives. Let go of those no longer in it.
 4. Ask for a new scene when the view leaves `scene.covers`. A scene holds only what is near the window,
    so a library of 50,000 titles costs no more than one of 50.
-5. Move focus with `scene.next`.
+5. Move focus with `scene.next`, and tell the view where it went with `view.focused`, so a row goes back
+   to its last card when focus comes into it again. Scroll the page to `scene.reveal`: the very top
+   for the first line of stops, so a hero's title isn't cut off. A row with `from_right` set (a
+   language read from the right) moves its items right as it scrolls on.
+   Cards that load later (`render_section`) come with their section's focus group and order 0: put
+   them after the cards the group has already.
 6. Give `scene.access` to the platform's accessibility API.
 7. Draw a module's own view in the rectangle of its `View` piece. Never run its code in your process.
 

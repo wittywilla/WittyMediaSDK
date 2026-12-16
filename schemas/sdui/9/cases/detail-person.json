@@ -403,7 +403,7 @@
       }
     },
     "layout": {
-      "page": {"title": "Ana Lima", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1408, "sectionGap": 24},
+      "page": {"title": "Ana Lima", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Ana Lima"},
         {

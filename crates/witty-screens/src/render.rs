@@ -413,8 +413,11 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
     if offset == 0 {
         out.props = n.props;
     }
-    // Cards that arrive later take no part in the page's focus order: the app puts them in
-    // their group in the order given.
+    // Cards that arrive later are in their section's focus group. Their order is 0: they come
+    // after what the group has already, in the order given.
+    for c in &mut n.children {
+        c.focus = crate::focus::focusable(c, false).then(|| crate::Focus { order: 0, group: node.into(), default: false });
+    }
     out.items = n.children;
     Ok(out)
 }

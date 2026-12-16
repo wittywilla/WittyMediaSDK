@@ -399,7 +399,7 @@
         "formFactor": "desktop",
         "breakpoint": "large",
         "density": "comfortable",
-        "contentWidth": 1248,
+        "contentWidth": 1232,
         "sectionGap": 24,
         "scope": "family"
       },

@@ -603,7 +603,7 @@
       "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-bdc98d682b28435e1a35fe1837847b8e\"", "source": "builtin"}
     },
     "layout": {
-      "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1408, "sectionGap": 24},
+      "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Search"},
         {

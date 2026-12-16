@@ -691,7 +691,8 @@
                 "image": {"url": "/api/items/101/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "101"
               },
-              "action": {"type": "navigate", "to": "/item/101"}
+              "action": {"type": "navigate", "to": "/item/101"},
+              "focus": {"order": 0, "group": "everyone"}
             },
             {
               "type": "Card",
@@ -706,7 +707,8 @@
                 "image": {"url": "/api/items/105/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "105"
               },
-              "action": {"type": "navigate", "to": "/item/105"}
+              "action": {"type": "navigate", "to": "/item/105"},
+              "focus": {"order": 0, "group": "everyone"}
             }
           ],
           "props": {

@@ -2464,7 +2464,7 @@
       }
     },
     "layout": {
-      "page": {"title": "Films", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1408, "sectionGap": 24},
+      "page": {"title": "Films", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Films"},
         {
@@ -3364,7 +3364,8 @@
                 "image": {"url": "/api/items/161/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
                 "playId": "161"
               },
-              "action": {"type": "navigate", "to": "/item/161"}
+              "action": {"type": "navigate", "to": "/item/161"},
+              "focus": {"order": 0, "group": "all"}
             },
             {
               "type": "Card",
@@ -3379,7 +3380,8 @@
                 "image": {"url": "/api/items/162/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
                 "playId": "162"
               },
-              "action": {"type": "navigate", "to": "/item/162"}
+              "action": {"type": "navigate", "to": "/item/162"},
+              "focus": {"order": 0, "group": "all"}
             },
             {
               "type": "Card",
@@ -3394,7 +3396,8 @@
                 "image": {"url": "/api/items/163/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
                 "playId": "163"
               },
-              "action": {"type": "navigate", "to": "/item/163"}
+              "action": {"type": "navigate", "to": "/item/163"},
+              "focus": {"order": 0, "group": "all"}
             },
             {
               "type": "Card",
@@ -3409,7 +3412,8 @@
                 "image": {"url": "/api/items/164/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
                 "playId": "164"
               },
-              "action": {"type": "navigate", "to": "/item/164"}
+              "action": {"type": "navigate", "to": "/item/164"},
+              "focus": {"order": 0, "group": "all"}
             }
           ],
           "next": "/api/v1/sdui/pages/library-movies/sections/all/items?cursor=64&library=1"

@@ -3071,7 +3071,8 @@
                 "image": {"url": "/api/items/101/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "101"
               },
-              "action": {"type": "navigate", "to": "/item/101"}
+              "action": {"type": "navigate", "to": "/item/101"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3086,7 +3087,8 @@
                 "image": {"url": "/api/items/102/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "102"
               },
-              "action": {"type": "navigate", "to": "/item/102"}
+              "action": {"type": "navigate", "to": "/item/102"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3101,7 +3103,8 @@
                 "image": {"url": "/api/items/103/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "103"
               },
-              "action": {"type": "navigate", "to": "/item/103"}
+              "action": {"type": "navigate", "to": "/item/103"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3116,7 +3119,8 @@
                 "image": {"url": "/api/items/104/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "104"
               },
-              "action": {"type": "navigate", "to": "/item/104"}
+              "action": {"type": "navigate", "to": "/item/104"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3131,7 +3135,8 @@
                 "image": {"url": "/api/items/105/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "105"
               },
-              "action": {"type": "navigate", "to": "/item/105"}
+              "action": {"type": "navigate", "to": "/item/105"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3146,7 +3151,8 @@
                 "image": {"url": "/api/items/106/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "106"
               },
-              "action": {"type": "navigate", "to": "/item/106"}
+              "action": {"type": "navigate", "to": "/item/106"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3161,7 +3167,8 @@
                 "image": {"url": "/api/items/107/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "107"
               },
-              "action": {"type": "navigate", "to": "/item/107"}
+              "action": {"type": "navigate", "to": "/item/107"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3176,7 +3183,8 @@
                 "image": {"url": "/api/items/108/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "108"
               },
-              "action": {"type": "navigate", "to": "/item/108"}
+              "action": {"type": "navigate", "to": "/item/108"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3191,7 +3199,8 @@
                 "image": {"url": "/api/items/109/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "109"
               },
-              "action": {"type": "navigate", "to": "/item/109"}
+              "action": {"type": "navigate", "to": "/item/109"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3206,7 +3215,8 @@
                 "image": {"url": "/api/items/110/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "110"
               },
-              "action": {"type": "navigate", "to": "/item/110"}
+              "action": {"type": "navigate", "to": "/item/110"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3221,7 +3231,8 @@
                 "image": {"url": "/api/items/111/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "111"
               },
-              "action": {"type": "navigate", "to": "/item/111"}
+              "action": {"type": "navigate", "to": "/item/111"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3236,7 +3247,8 @@
                 "image": {"url": "/api/items/112/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "112"
               },
-              "action": {"type": "navigate", "to": "/item/112"}
+              "action": {"type": "navigate", "to": "/item/112"},
+              "focus": {"order": 0, "group": "recent-1"}
             }
           ],
           "props": {
@@ -3271,7 +3283,8 @@
                 "image": {"url": "/api/items/113/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "113"
               },
-              "action": {"type": "navigate", "to": "/item/113"}
+              "action": {"type": "navigate", "to": "/item/113"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3286,7 +3299,8 @@
                 "image": {"url": "/api/items/114/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "114"
               },
-              "action": {"type": "navigate", "to": "/item/114"}
+              "action": {"type": "navigate", "to": "/item/114"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3301,7 +3315,8 @@
                 "image": {"url": "/api/items/115/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "115"
               },
-              "action": {"type": "navigate", "to": "/item/115"}
+              "action": {"type": "navigate", "to": "/item/115"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3316,7 +3331,8 @@
                 "image": {"url": "/api/items/116/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "116"
               },
-              "action": {"type": "navigate", "to": "/item/116"}
+              "action": {"type": "navigate", "to": "/item/116"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3331,7 +3347,8 @@
                 "image": {"url": "/api/items/117/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "117"
               },
-              "action": {"type": "navigate", "to": "/item/117"}
+              "action": {"type": "navigate", "to": "/item/117"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3346,7 +3363,8 @@
                 "image": {"url": "/api/items/118/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "118"
               },
-              "action": {"type": "navigate", "to": "/item/118"}
+              "action": {"type": "navigate", "to": "/item/118"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3361,7 +3379,8 @@
                 "image": {"url": "/api/items/119/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "119"
               },
-              "action": {"type": "navigate", "to": "/item/119"}
+              "action": {"type": "navigate", "to": "/item/119"},
+              "focus": {"order": 0, "group": "recent-1"}
             },
             {
               "type": "Card",
@@ -3376,7 +3395,8 @@
                 "image": {"url": "/api/items/120/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "120"
               },
-              "action": {"type": "navigate", "to": "/item/120"}
+              "action": {"type": "navigate", "to": "/item/120"},
+              "focus": {"order": 0, "group": "recent-1"}
             }
           ]
         }
@@ -3401,7 +3421,8 @@
                 "image": {"url": "/api/items/101/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "101"
               },
-              "action": {"type": "navigate", "to": "/item/101"}
+              "action": {"type": "navigate", "to": "/item/101"},
+              "focus": {"order": 0, "group": "view-7"}
             },
             {
               "type": "Card",
@@ -3416,7 +3437,8 @@
                 "image": {"url": "/api/items/102/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "102"
               },
-              "action": {"type": "navigate", "to": "/item/102"}
+              "action": {"type": "navigate", "to": "/item/102"},
+              "focus": {"order": 0, "group": "view-7"}
             },
             {
               "type": "Card",
@@ -3431,7 +3453,8 @@
                 "image": {"url": "/api/items/103/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "103"
               },
-              "action": {"type": "navigate", "to": "/item/103"}
+              "action": {"type": "navigate", "to": "/item/103"},
+              "focus": {"order": 0, "group": "view-7"}
             },
             {
               "type": "Card",
@@ -3446,7 +3469,8 @@
                 "image": {"url": "/api/items/104/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "104"
               },
-              "action": {"type": "navigate", "to": "/item/104"}
+              "action": {"type": "navigate", "to": "/item/104"},
+              "focus": {"order": 0, "group": "view-7"}
             },
             {
               "type": "Card",
@@ -3461,7 +3485,8 @@
                 "image": {"url": "/api/items/105/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
                 "playId": "105"
               },
-              "action": {"type": "navigate", "to": "/item/105"}
+              "action": {"type": "navigate", "to": "/item/105"},
+              "focus": {"order": 0, "group": "view-7"}
             }
           ],
           "props": {

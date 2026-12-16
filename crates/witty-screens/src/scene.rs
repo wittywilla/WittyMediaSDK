@@ -179,6 +179,21 @@ pub struct View {
     pub rows: BTreeMap<String, f32>,
     /// The slide each Hero shows, by node ID.
     pub slides: BTreeMap<String, usize>,
+    /// The node focus was last on in each focus group, by the group's ID. [`View::focused`]
+    /// keeps it, and [`Scene::next`] goes back to it when focus comes into the group again.
+    pub remembered: BTreeMap<String, String>,
+}
+
+impl View {
+    /// Notes that focus is on a stop, so its group goes back to it.
+    pub fn focused(&mut self, scene: &Scene<'_>, stop: usize) {
+        if let Some(s) = scene.stops.get(stop) {
+            let group = s.focus.map_or("", |f| f.group.as_str());
+            if !group.is_empty() {
+                self.remembered.insert(group.into(), s.node.into());
+            }
+        }
+    }
 }
 
 /// A family of type.
@@ -442,6 +457,10 @@ pub struct Scroller<'d> {
     pub content: f32,
     /// The offsets this scene holds the items for.
     pub covers: [f32; 2],
+    /// Its items start at the right, for a language read from the right: scrolling it on moves
+    /// them right, not left.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub from_right: bool,
 }
 
 /// Something that can be selected.
@@ -537,13 +556,14 @@ pub enum Towards {
 impl Scene<'_> {
     /// Where a stop is seen, its row's offset taken off.
     fn seen(&self, s: &Stop<'_>, view: &View) -> Rect {
-        let node = s.scroller.map_or("", |i| self.scrollers[i].node);
-        Rect { x: s.rect.x - view.rows.get(node).copied().unwrap_or(0.0), ..s.rect }
+        let Some(row) = s.scroller.map(|i| &self.scrollers[i]) else { return s.rect };
+        let along = view.rows.get(row.node).copied().unwrap_or(0.0);
+        Rect { x: if row.from_right { s.rect.x + along } else { s.rect.x - along }, ..s.rect }
     }
 
     /// The stop that focus goes to from another, by its place in [`Scene::stops`]. Along a row it
     /// is the next one. Up and down it is the nearest line of stops, and of those the one nearest
-    /// in front.
+    /// in front; but coming into a focus group again, it is the one focus was last on there.
     pub fn next(&self, from: usize, towards: Towards, view: &View) -> Option<usize> {
         let start = self.stops.get(from)?;
         let at = self.seen(start, view);
@@ -563,7 +583,8 @@ impl Scene<'_> {
             }
             let off = match towards {
                 Towards::Left | Towards::Right => (r.y - at.y).abs(),
-                _ => gap(r.right(), at.x) + gap(at.right(), r.x) + (r.x - at.x).abs() / 1000.0,
+                // Then the nearest by its middle, the same either way round.
+                _ => gap(r.right(), at.x) + gap(at.right(), r.x) + (r.x + r.w / 2.0 - at.x - at.w / 2.0).abs() / 1000.0,
             };
             // Stops on one line are as far away as each other, give or take their own heights.
             let line = if matches!(towards, Towards::Up | Towards::Down) { (away / 24.0).floor() } else { away };
@@ -571,6 +592,37 @@ impl Scene<'_> {
                 best = Some((line, off, i));
             }
         }
-        best.map(|(.., i)| i)
+        let best = best.map(|(.., i)| i)?;
+        let into = group_of(&self.stops[best]);
+        if !into.is_empty() && into != group_of(start) {
+            let last = view.remembered.get(into).and_then(|node| self.stops.iter().position(|s| s.node == node && group_of(s) == into));
+            return Some(last.unwrap_or(best));
+        }
+        Some(best)
     }
+
+    /// Where to scroll the page to so a stop is seen: to the very top for one on the first line of
+    /// stops, so what is above it (a hero's title, a heading) is seen too; otherwise as little as
+    /// keeps it, and a tenth of the window around it, inside what the window's insets leave.
+    pub fn reveal(&self, stop: usize, view: &View, window: &Window) -> f32 {
+        let Some(s) = self.stops.get(stop) else { return view.page };
+        let first = self.stops.iter().map(|s| s.rect.y).fold(f32::MAX, f32::min);
+        if s.rect.y <= first + 1.0 {
+            return 0.0;
+        }
+        let room = window.height * 0.1;
+        let (top, bottom) = (view.page + window.insets[0], view.page + window.height - window.insets[2]);
+        let page = if s.rect.y - room < top {
+            s.rect.y - room - window.insets[0]
+        } else if s.rect.bottom() + room > bottom {
+            s.rect.bottom() + room + window.insets[2] - window.height
+        } else {
+            view.page
+        };
+        page.clamp(0.0, (self.height - window.height).max(0.0))
+    }
+}
+
+fn group_of<'a>(s: &'a Stop<'_>) -> &'a str {
+    s.focus.map_or("", |f| f.group.as_str())
 }

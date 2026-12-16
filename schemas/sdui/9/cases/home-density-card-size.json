@@ -3073,7 +3073,7 @@
       }
     },
     "layout": {
-      "page": {"title": "Home", "formFactor": "desktop", "breakpoint": "large", "density": "compact", "contentWidth": 1416, "sectionGap": 18},
+      "page": {"title": "Home", "formFactor": "desktop", "breakpoint": "large", "density": "compact", "contentWidth": 1404, "sectionGap": 18},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Home"},
         {

@@ -818,8 +818,9 @@ impl<'d> Pen<'_, 'd> {
     /// Draws into a row that scrolls along.
     fn scroll(&mut self, n: &'d Node, rect: Rect, content: f32, covers: [f32; 2], draw: impl FnOnce(&mut Self)) {
         let before = self.scroller;
+        let (rect, from_right) = (self.turned(rect), self.window.right_to_left);
         if let Some(out) = &mut self.out {
-            out.scrollers.push(Scroller { node: &n.id, rect, content, covers });
+            out.scrollers.push(Scroller { node: &n.id, rect, content, covers, from_right });
             self.scroller = Some(out.scrollers.len() - 1);
         }
         draw(self);

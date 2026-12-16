@@ -815,7 +815,7 @@
         "formFactor": "web",
         "breakpoint": "large",
         "density": "comfortable",
-        "contentWidth": 1408,
+        "contentWidth": 1392,
         "sectionGap": 24,
         "scope": "wittyboardgames"
       },

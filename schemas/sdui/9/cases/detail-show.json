@@ -2331,7 +2331,7 @@
       }
     },
     "layout": {
-      "page": {"title": "Show 1", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1408, "sectionGap": 24},
+      "page": {"title": "Show 1", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Show 1"},
         {
@@ -3220,7 +3220,8 @@
                 "image": {"url": "/api/items/1101/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1101"
               },
-              "action": {"type": "navigate", "to": "/item/1101"}
+              "action": {"type": "navigate", "to": "/item/1101"},
+              "focus": {"order": 0, "group": "episodes"}
             },
             {
               "type": "Card",
@@ -3238,7 +3239,8 @@
                 "image": {"url": "/api/items/1102/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1102"
               },
-              "action": {"type": "navigate", "to": "/item/1102"}
+              "action": {"type": "navigate", "to": "/item/1102"},
+              "focus": {"order": 0, "group": "episodes"}
             },
             {
               "type": "Card",
@@ -3256,7 +3258,8 @@
                 "image": {"url": "/api/items/1103/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1103"
               },
-              "action": {"type": "navigate", "to": "/item/1103"}
+              "action": {"type": "navigate", "to": "/item/1103"},
+              "focus": {"order": 0, "group": "episodes"}
             },
             {
               "type": "Card",
@@ -3274,7 +3277,8 @@
                 "image": {"url": "/api/items/1104/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1104"
               },
-              "action": {"type": "navigate", "to": "/item/1104"}
+              "action": {"type": "navigate", "to": "/item/1104"},
+              "focus": {"order": 0, "group": "episodes"}
             },
             {
               "type": "Card",
@@ -3292,7 +3296,8 @@
                 "image": {"url": "/api/items/1105/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1105"
               },
-              "action": {"type": "navigate", "to": "/item/1105"}
+              "action": {"type": "navigate", "to": "/item/1105"},
+              "focus": {"order": 0, "group": "episodes"}
             },
             {
               "type": "Card",
@@ -3310,7 +3315,8 @@
                 "image": {"url": "/api/items/1106/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1106"
               },
-              "action": {"type": "navigate", "to": "/item/1106"}
+              "action": {"type": "navigate", "to": "/item/1106"},
+              "focus": {"order": 0, "group": "episodes"}
             },
             {
               "type": "Card",
@@ -3328,7 +3334,8 @@
                 "image": {"url": "/api/items/1107/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1107"
               },
-              "action": {"type": "navigate", "to": "/item/1107"}
+              "action": {"type": "navigate", "to": "/item/1107"},
+              "focus": {"order": 0, "group": "episodes"}
             },
             {
               "type": "Card",
@@ -3346,7 +3353,8 @@
                 "image": {"url": "/api/items/1108/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
                 "playId": "1108"
               },
-              "action": {"type": "navigate", "to": "/item/1108"}
+              "action": {"type": "navigate", "to": "/item/1108"},
+              "focus": {"order": 0, "group": "episodes"}
             }
           ],
           "props": {

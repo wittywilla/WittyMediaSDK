@@ -708,7 +708,7 @@
       }
     },
     "layout": {
-      "page": {"title": "Harbour Lights", "formFactor": "web", "breakpoint": "large", "density": "comfortable", "contentWidth": 1408, "sectionGap": 24},
+      "page": {"title": "Harbour Lights", "formFactor": "web", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Harbour Lights"},
         {
