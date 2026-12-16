@@ -157,6 +157,11 @@ impl Package {
         Ok(())
     }
 
+    /// The platforms it has programs for, such as `linux-x64`. None for a module without programs.
+    pub fn platforms(&self) -> BTreeSet<String> {
+        self.digests.keys().filter_map(|n| n.strip_prefix("bin/")?.split('/').next()).map(str::to_owned).collect()
+    }
+
     /// Its manifest.
     pub fn manifest(&mut self) -> Result<Manifest> {
         let text = self.small(FILE)?.ok_or_else(|| problem("WM6005", &self.file, "it has no witty.json"))?;

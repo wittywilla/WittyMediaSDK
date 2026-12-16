@@ -23,7 +23,7 @@ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::SimpleFileO
 
 pub use witty_hostkit::package::{DIGESTS, SIGNATURE, verify};
 
-type Files = BTreeMap<String, Vec<u8>>;
+pub(crate) type Files = BTreeMap<String, Vec<u8>>;
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
 fn io(p: &Path) -> impl Fn(std::io::Error) -> Vec<Diagnostic> + '_ {
@@ -71,7 +71,7 @@ fn named(dir: &Path, m: &Manifest) -> BTreeSet<String> {
     out
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -81,7 +81,7 @@ fn options(name: &str) -> SimpleFileOptions {
     o.unix_permissions(mode)
 }
 
-fn write(out: &Path, files: &Files) -> Result<()> {
+pub(crate) fn write(out: &Path, files: &Files) -> Result<()> {
     let bad = |e: zip::result::ZipError| vec![Diagnostic::new(&WM6008, format!("{}: {e}", out.display()))];
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in files {
@@ -117,6 +117,13 @@ fn load(key: &Path) -> Result<SigningKey> {
 pub fn sign_bytes(data: &[u8], key: &Path) -> Result<(String, String)> {
     let k = load(key)?;
     Ok((format!("{} {}\n", public(&k), BASE64_STANDARD.encode(k.sign(data).to_bytes())), public(&k)))
+}
+
+/// Where the signature of a list or a catalogue is: its file's name and `.sig`.
+pub fn sig_file(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_os_string();
+    name.push(".sig");
+    name.into()
 }
 
 /// Writes a file whole or not at all.

@@ -1,0 +1,63 @@
+<!-- Made by witty-engine from the schemas. Don't edit it: WITTY_GEN=write cargo test -p witty-engine -->
+
+# catalog.json
+
+The list a server reads from a store, at most 8 MB. Modules are sorted by id, and each module's versions newest first. It is signed by the store's own key: the file `catalog.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64. A reader ignores fields it doesn't know, and refuses a format newer than it reads. Each module's publisher is the key that signed its first package, and a package signed with another key is never listed for it.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `$schema` | string | no |  |
+| `format` | `7` | yes | The format of this file: the module API it is for. |
+| `modules` | list of [module](#module) | yes | The modules, sorted by id. |
+
+## module
+
+One module, and every version of it that is listed.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | string | yes | The module's id. |
+| `name` | string | yes | The name people see. |
+| `summary` | string | yes | What it does, in a line. |
+| `publisher` | [key](#key) | yes | The public key that signs the module's packages, as `ed25519:` and base64. |
+| `repo` | string | yes | owner/name on GitHub, where releases are published. |
+| `categories` | list of string | yes |  |
+| `versions` | list of [version](#version) | yes | Its versions, newest first. |
+| `withdrawn` | string | no | The address of the module's signed list of withdrawn versions, withdrawals.json. |
+
+## version
+
+One version of a module.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `version` | [semver](#semver) | yes |  |
+| `api` | string | yes | The module API minor it needs: "7" or "7.N". |
+| `server` | string | yes | The server versions it runs on, as in witty.json. |
+| `status` | `"stable"`, `"beta"`, `"experimental"`, `"incomplete"` | yes |  |
+| `statusNote` | string | no | One line on what is missing or may break. |
+| `capabilities` | list of string | yes | The capabilities it asks for, so a store can show what it will want before anything is downloaded. |
+| `published` | string | yes | When it was listed, as RFC 3339. |
+| `changelog` | string | no | What changed, as Markdown, at most 20000 characters. |
+| `packages` | list of [package](#package) | yes | The package for each platform, sorted by platform. |
+
+## package
+
+A package to download, and what it must be.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `platform` | string | yes | &lt;os>-&lt;arch>, such as linux-x64, or any-any for a module without programs. |
+| `url` | string | yes |  |
+| `size` | integer | yes | In bytes. |
+| `sha256` | string | yes | The digest of the whole file, in lowercase hexadecimal. |
+
+## key
+
+A value of the type: string, matching `^ed25519:[A-Za-z0-9+/]{43}=$`.
+
+## semver
+
+Semantic version; a pre-release names the channel (alpha or beta).
+
+A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)(\.[0-9]+)?)?$`.

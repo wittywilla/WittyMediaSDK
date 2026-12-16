@@ -304,6 +304,18 @@ What to do: Install a newer version. The reason is in the list.
 
 What to do: Change the list only with witty withdraw and witty restore, which write it as it must be, and sign it again.
 
+## WM6014
+
+**The catalogue isn't sound.** The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, versions newest first), or lists something twice, so a server can't trust what it offers.
+
+What to do: Make it with witty catalog add, which keeps it sorted, and look for what is wrong with witty catalog check.
+
+## WM6015
+
+**The catalogue is newer than this reads.** The catalogue's format is newer than the one this server or tool reads, so it can't know what the fields mean. Nothing of it is used.
+
+What to do: Update the server or the SDK.
+
 ## WM6016
 
 **The version wasn't raised.** The module's files changed since the tag of its version, and witty.json still says that version. A tag never moves, because people have installed from it, so what changed could never reach anyone.
@@ -327,6 +339,12 @@ What to do: Install git, and run this in the module's repository, with its tags 
 **Not on the list.** The version isn't in the list of withdrawn versions, so there is nothing to restore.
 
 What to do: Look at the list: it is the file withdrawals.json, beside the module.
+
+## WM6020
+
+**Can't list that package.** The package can't be added to the catalogue: it is signed with another key than the module's publisher, its manifest lacks the summary or the repository a catalogue entry needs, it has programs for no platform or for several, or it would share a version with a package for every platform and one for a single platform.
+
+What to do: Sign with the module's own key. Give witty.json a summary and a repo. Add one package for each platform, each as witty pack made it.
 
 ## WM7001
 

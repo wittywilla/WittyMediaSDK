@@ -192,3 +192,71 @@ fn withdrawals_are_signed_and_taken_back() {
     assert_eq!(std::fs::read_to_string(m.join("withdrawals.json")).unwrap(), before);
     assert_eq!(bad(&["schema", "withdrawals"]), 0);
 }
+
+#[test]
+fn a_catalogue_is_made_signed_and_checked() {
+    let d = tempfile::tempdir().unwrap();
+    // A module with no program, which packs for every platform without building anything.
+    let m = d.path().join("mod");
+    std::fs::create_dir(&m).unwrap();
+    std::fs::write(
+        m.join("witty.json"),
+        r#"{"id":"mod","name":"Mod","version":"0.3.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","repo":"someone/mod","summary":"Does it."}"#,
+    )
+    .unwrap();
+    let version = version_of(&m);
+    std::fs::write(m.join("CHANGELOG.md"), format!("# Log\n\n## {version}\n\n- Started.\n")).unwrap();
+    let key = |name: &str| json(d.path(), &["keygen", name]).1["public"].as_str().unwrap().to_owned();
+    let (publisher, store) = (key("mod.key"), key("store.key"));
+    let package = format!("dist/mod-{version}-any.wmod");
+    let catalog = d.path().join("catalog.json");
+    let read = || -> Value { serde_json::from_str(&std::fs::read_to_string(&catalog).unwrap()).unwrap() };
+
+    // A package that isn't signed isn't listed, and nothing is made of it.
+    assert_eq!(witty(&m, &["pack"]).0, 0);
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6006")), "{v}");
+    assert!(!catalog.exists());
+
+    assert_eq!(witty(&m, &["pack", "--key", "../mod.key"]).0, 0);
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json", "--changelog", "CHANGELOG.md"]);
+    assert_eq!(code, 0, "{v}");
+    let c = read();
+    let (module, listed) = (&c["modules"][0], &c["modules"][0]["versions"][0]);
+    assert_eq!((c["format"].as_i64(), module["publisher"].as_str()), (Some(7), Some(publisher.as_str())), "{c}");
+    assert_eq!((listed["changelog"].as_str(), listed["packages"][0]["platform"].as_str()), (Some("- Started."), Some("any-any")));
+    assert_eq!(listed["packages"][0]["url"], format!("https://github.com/someone/mod/releases/download/v{version}/mod-{version}-any.wmod"));
+
+    // The same package again replaces its entry.
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json", "--base", "https://dl.example.com"]);
+    assert_eq!((code, v["added"][0]["replaced"].as_bool()), (0, Some(true)), "{v}");
+    assert_eq!(read()["modules"][0]["versions"][0]["packages"].as_array().unwrap().len(), 1);
+
+    // A catalogue is checked whole, and only the store's key makes it one.
+    fn args<'a>(more: &[&'a str]) -> Vec<&'a str> {
+        [&["catalog"][..], more, &["--catalog", "../catalog.json"]].concat()
+    }
+    let (code, v) = json(&m, &args(&["check"]));
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6006")), "{v}");
+    assert_eq!(witty(&m, &[&args(&["sign"])[..], &["--key", "../store.key"]].concat()).0, 0);
+    let (code, v) = json(&m, &args(&["check"]));
+    assert_eq!((code, v["public"].as_str(), v["versions"].as_u64()), (0, Some(store.as_str()), Some(1)), "{v}");
+    assert_eq!(witty(&m, &[&args(&["check"])[..], &["--pub", &store]].concat()).0, 0);
+    assert_eq!(witty(&m, &[&args(&["check"])[..], &["--pub", &publisher]].concat()).0, 1);
+
+    // Changed after it was signed.
+    let signed = std::fs::read_to_string(&catalog).unwrap();
+    std::fs::write(&catalog, signed.replace("- Started.", "- Started!")).unwrap();
+    let (code, v) = json(&m, &args(&["check"]));
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6006")), "{v}");
+    std::fs::write(&catalog, &signed).unwrap();
+
+    // Another key can't speak for the module.
+    key("other.key");
+    assert_eq!(witty(&m, &["pack", "--key", "../other.key"]).0, 0);
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6020")), "{v}");
+    assert_eq!(std::fs::read_to_string(&catalog).unwrap(), signed);
+    assert_eq!(witty(&m, &["catalog", "add", "--catalog", "../catalog.json"]).0, 2);
+    assert_eq!(witty(&m, &["schema", "catalog"]).0, 0);
+}

@@ -31,13 +31,6 @@ fn wrong(why: impl Into<String>) -> Vec<Diagnostic> {
     vec![Diagnostic::new(witty_hostkit::CODES.iter().find(|c| c.code == "WM6013").expect("it is in the table"), why)]
 }
 
-/// Where a list's signature is: the list's name and `.sig`.
-pub fn sig_file(list: &Path) -> PathBuf {
-    let mut name = list.as_os_str().to_os_string();
-    name.push(".sig");
-    name.into()
-}
-
 /// The list in a folder, unless another is named.
 pub fn list_file(dir: &Path, list: Option<&Path>) -> PathBuf {
     list.map_or_else(|| dir.join(FILE), Path::to_path_buf)
@@ -94,7 +87,7 @@ fn save(list: &Path, l: Withdrawals, key: &Path) -> Result<Changed> {
     // The key is read first, so a wrong one changes nothing.
     let (line, public) = pack::sign_bytes(&bytes, key)?;
     pack::write_file(list, &bytes)?;
-    let sig = sig_file(list);
+    let sig = pack::sig_file(list);
     pack::write_file(&sig, line.as_bytes())?;
     Ok(Changed { list: l, sig, public })
 }
@@ -132,6 +125,7 @@ pub fn restore(dir: &Path, list: &Path, module: Option<&str>, v: &str, key: &Pat
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pack::sig_file;
     use witty_hostkit::withdrawals::{read_withdrawals, withdrawn};
 
     fn key(d: &Path, name: &str) -> (PathBuf, String) {

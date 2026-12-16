@@ -5,6 +5,7 @@
 //! runs their [`process`]es. WittyHost is built on it, and WittyMediaServer is meant to be, so
 //! both start, limit and check a module in the same way.
 
+pub mod catalog;
 pub mod egress;
 pub mod outbox;
 pub mod package;
@@ -113,6 +114,18 @@ pub const CODES: &[Code] = &[
         title: "The list of withdrawn versions isn't sound",
         explain: "The list isn't what schemas/7/withdrawals.json says, is another module's, is a format this tool doesn't read, or an entry to add isn't right: a version that isn't one, or a reason that is empty, longer than 500 characters or on more lines than one.",
         fix: "Change the list only with witty withdraw and witty restore, which write it as it must be, and sign it again.",
+    },
+    Code {
+        code: "WM6014",
+        title: "The catalogue isn't sound",
+        explain: "The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, versions newest first), or lists something twice, so a server can't trust what it offers.",
+        fix: "Make it with witty catalog add, which keeps it sorted, and look for what is wrong with witty catalog check.",
+    },
+    Code {
+        code: "WM6015",
+        title: "The catalogue is newer than this reads",
+        explain: "The catalogue's format is newer than the one this server or tool reads, so it can't know what the fields mean. Nothing of it is used.",
+        fix: "Update the server or the SDK.",
     },
 ];
 

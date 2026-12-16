@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/catalog.json",
+  "title": "catalog.json: the modules a store offers (module API 7)",
+  "description": "The list a server reads from a store, at most 8 MB. Modules are sorted by id, and each module's versions newest first. It is signed by the store's own key: the file `catalog.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64. A reader ignores fields it doesn't know, and refuses a format newer than it reads. Each module's publisher is the key that signed its first package, and a package signed with another key is never listed for it.",
+  "type": "object",
+  "required": ["format", "modules"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri"
+    },
+    "format": {
+      "description": "The format of this file: the module API it is for.",
+      "const": 7
+    },
+    "modules": {
+      "description": "The modules, sorted by id.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/module"
+      }
+    }
+  },
+  "$defs": {
+    "module": {
+      "description": "One module, and every version of it that is listed.",
+      "type": "object",
+      "required": ["id", "name", "summary", "publisher", "repo", "categories", "versions"],
+      "properties": {
+        "id": {
+          "description": "The module's id.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,63}$"
+        },
+        "name": {
+          "description": "The name people see.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "summary": {
+          "description": "What it does, in a line.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "publisher": {
+          "description": "The public key that signs the module's packages, as `ed25519:` and base64.",
+          "$ref": "#/$defs/key"
+        },
+        "repo": {
+          "description": "owner/name on GitHub, where releases are published.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "categories": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "versions": {
+          "description": "Its versions, newest first.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/version"
+          }
+        },
+        "withdrawn": {
+          "description": "The address of the module's signed list of withdrawn versions, withdrawals.json.",
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "version": {
+      "description": "One version of a module.",
+      "type": "object",
+      "required": ["version", "api", "server", "status", "capabilities", "published", "packages"],
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "api": {
+          "description": "The module API minor it needs: \"7\" or \"7.N\".",
+          "type": "string",
+          "pattern": "^7(\\.(0|[1-9][0-9]*))?$"
+        },
+        "server": {
+          "description": "The server versions it runs on, as in witty.json.",
+          "type": "string",
+          "pattern": "^(\\^|~)?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?$|^>=?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?( <=?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?)?$"
+        },
+        "status": {
+          "enum": ["stable", "beta", "experimental", "incomplete"]
+        },
+        "statusNote": {
+          "description": "One line on what is missing or may break.",
+          "type": "string",
+          "maxLength": 500
+        },
+        "capabilities": {
+          "description": "The capabilities it asks for, so a store can show what it will want before anything is downloaded.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "published": {
+          "description": "When it was listed, as RFC 3339.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "changelog": {
+          "description": "What changed, as Markdown, at most 20000 characters.",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "packages": {
+          "description": "The package for each platform, sorted by platform.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/package"
+          }
+        }
+      }
+    },
+    "package": {
+      "description": "A package to download, and what it must be.",
+      "type": "object",
+      "required": ["platform", "url", "size", "sha256"],
+      "properties": {
+        "platform": {
+          "description": "<os>-<arch>, such as linux-x64, or any-any for a module without programs.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+-[a-z0-9_]+$"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^[a-z][a-z0-9+.-]*://"
+        },
+        "size": {
+          "description": "In bytes.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "description": "The digest of the whole file, in lowercase hexadecimal.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^ed25519:[A-Za-z0-9+/]{43}=$"
+    },
+    "semver": {
+      "description": "Semantic version; a pre-release names the channel (alpha or beta).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.[0-9]+)?)?$"
+    }
+  }
+}

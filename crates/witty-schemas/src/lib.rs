@@ -32,14 +32,18 @@ pub const VIEW_BRIDGE: &str = include_str!("../../../schemas/7/view-bridge.json"
 /// A module's signed list of withdrawn versions.
 pub const WITHDRAWALS: &str = include_str!("../../../schemas/7/withdrawals.json");
 
+/// What a store offers: the list a server reads.
+pub const CATALOG: &str = include_str!("../../../schemas/7/catalog.json");
+
 /// Every document, by its short name.
-pub const ALL: [(&str, &str); 6] = [
+pub const ALL: [(&str, &str); 7] = [
     ("manifest", MANIFEST),
     ("capabilities", CAPABILITIES),
     ("host-api", HOST_API),
     ("module-api", MODULE_API),
     ("view-bridge", VIEW_BRIDGE),
     ("withdrawals", WITHDRAWALS),
+    ("catalog", CATALOG),
 ];
 
 /// One way a document doesn't match a schema.
@@ -107,6 +111,12 @@ pub fn check_manifest(doc: &Value) -> Vec<Mismatch> {
 /// Checks a list of withdrawn versions.
 pub fn check_withdrawals(doc: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(WITHDRAWALS));
+    mismatches(&V, doc)
+}
+
+/// Checks a catalogue.
+pub fn check_catalog(doc: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<Validator> = LazyLock::new(|| ours(CATALOG));
     mismatches(&V, doc)
 }
 
@@ -293,6 +303,45 @@ mod tests {
             let l = check_withdrawals(&doc);
             assert!(l.iter().any(|m| m.pointer == at), "{doc}: want a problem at {at:?}, got {l:#?}");
         }
+    }
+
+    #[test]
+    fn catalogs() {
+        let package = json!({"platform":"linux-x64","url":"https://example.com/a.wmod","size":10,"sha256":"a".repeat(64)});
+        let version = json!({"version":"1.0.0","api":"7","server":">=0.10.0-alpha","status":"stable","capabilities":["network"],
+            "published":"2026-12-01T10:00:00Z","packages":[package]});
+        let module = json!({"id":"hello","name":"Hello","summary":"Says hi.","publisher":format!("ed25519:{}=", "A".repeat(43)),
+            "repo":"someone/hello","categories":["tools"],"versions":[version]});
+        let fine = json!({"format":7,"modules":[module]});
+        assert_eq!(check_catalog(&fine), []);
+        assert_eq!(check_catalog(&json!({"format":7,"modules":[]})), []);
+        // What a newer tool adds is no mistake.
+        let mut more = fine.clone();
+        more["extra"] = json!(1);
+        more["modules"][0]["more"] = json!(true);
+        more["modules"][0]["versions"][0]["packages"][0]["mirror"] = json!("x");
+        assert_eq!(check_catalog(&more), []);
+        for (path, value, at) in [
+            ("/format", json!(6), "/format"),
+            ("/modules/0/id", json!("Hello"), "/modules/0/id"),
+            ("/modules/0/publisher", json!("someone"), "/modules/0/publisher"),
+            ("/modules/0/versions", json!([]), "/modules/0/versions"),
+            ("/modules/0/versions/0/version", json!("1.0"), "/modules/0/versions/0/version"),
+            ("/modules/0/versions/0/published", json!("yesterday"), "/modules/0/versions/0/published"),
+            ("/modules/0/versions/0/changelog", json!("x".repeat(20001)), "/modules/0/versions/0/changelog"),
+            ("/modules/0/versions/0/packages/0/sha256", json!("abc"), "/modules/0/versions/0/packages/0/sha256"),
+            ("/modules/0/versions/0/packages/0/size", json!(0), "/modules/0/versions/0/packages/0/size"),
+            ("/modules/0/versions/0/packages/0/url", json!("downloads/a.wmod"), "/modules/0/versions/0/packages/0/url"),
+        ] {
+            let mut doc = fine.clone();
+            let (parent, key) = path.rsplit_once('/').unwrap();
+            doc.pointer_mut(parent).unwrap().as_object_mut().unwrap().insert(key.to_owned(), value);
+            let l = check_catalog(&doc);
+            assert!(l.iter().any(|m| m.pointer == at), "{path}: want a problem at {at:?}, got {l:#?}");
+        }
+        let mut changelog = fine;
+        changelog["modules"][0]["versions"][0]["changelog"] = json!("x".repeat(20000));
+        assert_eq!(check_catalog(&changelog), []);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
 use witty_diag::{Diagnostic, Report};
 use witty_engine::{
     build::{self, PLATFORMS, Platform},
-    bump,
+    bump, catalog,
     conformance::{self, Outcome},
     doctor, needs_bump, new, pack, project, withdraw,
 };
@@ -151,6 +151,11 @@ enum Command {
         #[command(flatten)]
         list: ListArgs,
     },
+    /// Make, sign and check the catalogue a store offers
+    Catalog {
+        #[command(subcommand)]
+        command: CatalogCommand,
+    },
     /// See whether this computer has what making modules needs
     Doctor,
     /// Say what an error code means, and what to do
@@ -183,6 +188,47 @@ impl Platforms {
             _ => self.platform.clone(),
         }
     }
+}
+
+#[derive(Subcommand)]
+enum CatalogCommand {
+    /// List packages in the catalogue, or replace the entries they have there
+    Add {
+        /// Packages made by witty pack, and signed with their publisher's key
+        #[arg(required = true)]
+        packages: Vec<PathBuf>,
+        /// The catalogue. It is made when it isn't there yet.
+        #[arg(long)]
+        catalog: PathBuf,
+        /// Where the packages are downloaded from, a web address or a folder.
+        /// https://github.com/<repo>/releases/download/v<version>, without it.
+        #[arg(long)]
+        base: Option<String>,
+        /// The changelog the entry's text comes from: the section of each package's version
+        #[arg(long)]
+        changelog: Option<PathBuf>,
+        /// The address of the module's signed list of withdrawn versions
+        #[arg(long)]
+        withdrawn: Option<String>,
+    },
+    /// Sign the catalogue with the store's key, in the catalogue's file and .sig
+    Sign {
+        /// The catalogue
+        #[arg(long)]
+        catalog: PathBuf,
+        /// The store's private key, as witty keygen made it
+        #[arg(long, env = "WITTY_KEY")]
+        key: PathBuf,
+    },
+    /// Check the catalogue's shape, order and signature, and report every problem
+    Check {
+        /// The catalogue
+        #[arg(long)]
+        catalog: PathBuf,
+        /// The store's public key, as ed25519:... It must have signed the catalogue.
+        #[arg(long = "pub")]
+        public: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -365,6 +411,43 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text = format!("Took {version} off {}, and signed it with {}", file.display(), c.public);
             Done::ok(json!({"list": file, "signature": c.sig, "public": c.public, "version": version, "withdrawn": c.list.withdrawn}), text)
         }
+        Command::Catalog { command } => match command {
+            CatalogCommand::Add { packages, catalog: file, base, changelog, withdrawn } => {
+                let all = catalog::add(&file, &packages, base.as_deref(), changelog.as_deref(), withdrawn.as_deref())?;
+                let text: Vec<String> = all
+                    .iter()
+                    .map(|a| {
+                        format!(
+                            "{} {} for {} {} in {}",
+                            a.id,
+                            a.version,
+                            a.platform,
+                            if a.replaced { "replaced" } else { "listed" },
+                            file.display()
+                        )
+                    })
+                    .collect();
+                let list: Vec<_> = all
+                    .iter()
+                    .map(|a| json!({"id": a.id, "version": a.version, "platform": a.platform, "url": a.url, "replaced": a.replaced, "newModule": a.new_module}))
+                    .collect();
+                let text = format!("{}\nSign it again with: witty catalog sign --catalog {} --key <file>", text.join("\n"), file.display());
+                Done::ok(json!({"catalog": file, "added": list}), text)
+            }
+            CatalogCommand::Sign { catalog: file, key } => {
+                let public = catalog::sign(&file, &key)?;
+                Done::ok(json!({"catalog": file, "public": public}), format!("Signed {} with {public}", file.display()))
+            }
+            CatalogCommand::Check { catalog: file, public } => {
+                let c = catalog::check(&file, public.as_deref());
+                if !c.problems.is_empty() {
+                    return Err(Done::found(c.problems, false));
+                }
+                let by = c.public.unwrap_or_default();
+                let text = format!("{}: {} modules, {} versions, signed with {by}", file.display(), c.modules, c.versions);
+                Done::ok(json!({"ok": true, "modules": c.modules, "versions": c.versions, "public": by}), text)
+            }
+        },
         Command::Doctor => {
             let all = doctor::doctor().await;
             let mark = |f: &doctor::Finding| {

@@ -13,6 +13,7 @@ use witty_gen::{Doc, Place};
 pub fn pages() -> Vec<(&'static str, String)> {
     vec![
         ("docs/reference/manifest.md", schema_page("witty.json", witty_schemas::MANIFEST)),
+        ("docs/reference/catalog.md", schema_page("catalog.json", witty_schemas::CATALOG)),
         ("docs/reference/withdrawals.md", schema_page("withdrawals.json", witty_schemas::WITHDRAWALS)),
         ("docs/reference/capabilities.md", capabilities()),
         ("docs/reference/host-api.md", api("What a module calls on its host", witty_schemas::HOST_API)),
