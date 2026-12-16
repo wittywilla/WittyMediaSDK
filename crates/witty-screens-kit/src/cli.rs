@@ -269,5 +269,5 @@ fn picture(dir: &Path, file: &str, page: &str, device: Device, state: Sample, sc
     }
     scene.pieces.retain(|p| p.when == witty_screens::scene::When::Always);
     let Window { width, .. } = window;
-    Ok(svg::svg(&scene, &View::default(), width, height, false))
+    Ok(svg::svg("page", &scene, &View::default(), width, height, false))
 }

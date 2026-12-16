@@ -2430,7 +2430,9 @@
         "component": "Shelf",
         "props": {
           "seeAll": "always",
-          "title": "Recently added in {each}"
+          "title": "Recently added in {each}",
+          "empty": "message",
+          "emptyText": "No music here yet. Add some to this library's folder and scan it."
         },
         "source": {
           "library": "$each",
@@ -2477,7 +2479,9 @@
           "cardStyle": "photo",
           "seeAll": "always",
           "showTitles": false,
-          "title": "{each}"
+          "title": "{each}",
+          "empty": "message",
+          "emptyText": "No photos here yet. Add some to this library's folder and scan it."
         },
         "source": {
           "library": "$each",
@@ -2516,7 +2520,9 @@
         "props": {
           "cardStyle": "book",
           "seeAll": "always",
-          "title": "New in {each}"
+          "title": "New in {each}",
+          "empty": "message",
+          "emptyText": "No books here yet. Add some to this library's folder and scan it."
         },
         "source": {
           "library": "$each",
@@ -2555,7 +2561,9 @@
         "props": {
           "cardStyle": "game",
           "seeAll": "always",
-          "title": "{each}"
+          "title": "{each}",
+          "empty": "message",
+          "emptyText": "No games here yet. Add some to this library's folder and scan it."
         },
         "source": {
           "library": "$each",

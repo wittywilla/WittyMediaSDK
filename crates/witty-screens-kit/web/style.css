@@ -34,7 +34,8 @@ main > section { background: var(--bg); display: flex; flex-direction: column; m
 .device figcaption { padding: 4px 0; color: var(--dim); }
 .screen { position: relative; overflow: hidden auto; border: 1px solid var(--line); border-radius: 10px; background: #0f1115; }
 .screen svg { display: block; position: absolute; left: 0; width: 100%; height: auto; }
-.docked { position: relative; } .docked svg { display: block; width: 100%; height: auto; }
+.glass { position: relative; width: max-content; }
+.docked { position: absolute; left: 0; bottom: 1px; overflow: hidden; border-radius: 0 0 10px 10px; pointer-events: none; } .docked svg { display: block; width: 100%; height: auto; }
 .device.busy { opacity: .75; }
 .why { padding: 16px; color: #e8eaf0; }
 svg .focused, svg .hovered, svg .pressed { display: none; }

@@ -201,10 +201,13 @@ impl Linter<'_> {
         let kids = Options { profile: "kids".into(), ..Options::default() };
         let admin = Options { admin: true, ..Options::default() };
         for on in FRAMES {
+            // A page only administrators use has something for them to select; that is enough.
+            let mut selectable = on.form != "tv" || p.tv == "desktopOnly";
             for (i, o) in [Options::default(), kids.clone(), admin.clone()].iter().enumerate() {
                 match draw(self.f, p, on, o, mock) {
                     Ok(d) => {
                         ids(&d.root, &mut shown);
+                        each(&d.root, &mut |n| selectable |= n.focus.is_some());
                         if i == 0 {
                             self.document(&d, on, at, on.id);
                             if own {
@@ -214,6 +217,9 @@ impl Linter<'_> {
                     }
                     Err(e) => self.add(Diagnostic::new(&codes::RENDER, format!("The page {:?} can't be drawn: {e}.", p.id)), at, on.id),
                 }
+            }
+            if !selectable {
+                self.add(Diagnostic::new(&codes::NO_FOCUS, format!("The page {:?} has nothing a remote can select.", p.id)), at, on.id);
             }
         }
         shown
@@ -299,7 +305,9 @@ impl Linter<'_> {
         }
         let id = &d.page.id;
         if orders.is_empty() {
-            self.add(Diagnostic::new(&codes::NO_FOCUS, format!("The page {id:?} has nothing a remote can select.")), page, on);
+            if matches!(self.f.content, Content::Document(_)) {
+                self.add(Diagnostic::new(&codes::NO_FOCUS, format!("The page {id:?} has nothing a remote can select.")), page, on);
+            }
             return;
         }
         if let Some(gap) = (1..=orders.len() as u32).find(|i| !orders.contains_key(i)) {

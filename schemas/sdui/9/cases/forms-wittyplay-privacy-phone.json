@@ -81,7 +81,7 @@
             {
               "id": "profile-1",
               "kind": "view",
-              "title": "Willow",
+              "title": "Robin",
               "icon": "user",
               "action": {"type": "command", "item": "7", "op": "wittyplay.kids.friends", "params": {"friends": [2]}},
               "trailing": "Approved",
@@ -1529,7 +1529,7 @@
                 "type": "ListItem",
                 "id": "kids:profile-1",
                 "props": {
-                  "title": "Willow",
+                  "title": "Robin",
                   "itemId": "profile-1",
                   "kind": "view",
                   "icon": "user",
@@ -1670,7 +1670,7 @@
           "buttons": ["*Save", "Cancel"],
           "action": "command wittyplay.online.set"
         },
-        {"id": "rows", "type": "List", "depth": 2, "role": "list", "label": "", "cards": 2},
+        {"id": "rows", "type": "List", "depth": 2, "role": "list", "label": "Games-privacy", "cards": 2},
         {
           "id": "rows:sharePlaying",
           "type": "ListItem",
@@ -1695,8 +1695,8 @@
           "type": "ListItem",
           "depth": 2,
           "role": "button",
-          "label": "Willow, Approved",
-          "text": {"title": "Willow", "trailing": "Approved"},
+          "label": "Robin, Approved",
+          "text": {"title": "Robin", "trailing": "Approved"},
           "lines": {"subtitle": 1, "title": 1},
           "action": "command wittyplay.kids.friends 7"
         },

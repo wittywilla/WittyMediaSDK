@@ -64,7 +64,7 @@
             {
               "id": "player-1",
               "kind": "person",
-              "title": "Willow",
+              "title": "Robin",
               "subtitle": "Host",
               "images": {"square": "/api/profiles/player-1/avatar"},
               "badges": ["P1"],
@@ -1521,7 +1521,7 @@
                 "props": {
                   "style": "person",
                   "shape": "circle",
-                  "title": "Willow",
+                  "title": "Robin",
                   "itemId": "player-1",
                   "kind": "person",
                   "subtitle": "Host",
@@ -1707,8 +1707,8 @@
           "type": "Card",
           "depth": 2,
           "role": "button",
-          "label": "Willow, Host, P1",
-          "text": {"badges": "P1", "subtitle": "Host", "title": "Willow"},
+          "label": "Robin, Host, P1",
+          "text": {"badges": "P1", "subtitle": "Host", "title": "Robin"},
           "lines": {"subtitle": 1, "title": 1},
           "image": "square 240",
           "shows": ["title", "subtitle", "badges"],

@@ -389,7 +389,7 @@ class Device {
     this.screen = el('div', { className: 'screen', tabIndex: 0, role: 'group', 'aria-label': `${f.label} preview. The arrow keys move as a remote does.` });
     this.docked = el('div', { className: 'docked' });
     this.note = el('figcaption', { textContent: f.label });
-    this.root = el('figure', { className: 'device' }, this.note, this.screen, this.docked);
+    this.root = el('figure', { className: 'device' }, this.note, el('div', { className: 'glass' }, this.screen, this.docked));
     this.width = { phone: 260, tablet: 360, tv: 620, desktop: 620 }[f.id];
     this.scale = this.width / f.width;
     this.screen.style.width = `${this.width}px`;
@@ -467,8 +467,9 @@ class Device {
     if (!follow) return;
     const { width, height } = this.frame;
     const top = this.screen.scrollTop / this.scale;
+    const foot = this.scene.dock && !this.scene.dock.sheet ? this.scene.dock.height : 0;
     if (s.rect.y < top + 60) this.screen.scrollTop = Math.max(0, s.rect.y - 120) * this.scale;
-    else if (s.rect.y + s.rect.h > top + height - 60) this.screen.scrollTop = (s.rect.y + s.rect.h - height + 120) * this.scale;
+    else if (s.rect.y + s.rect.h > top + height - foot - 60) this.screen.scrollTop = (s.rect.y + s.rect.h - height + foot + 120) * this.scale;
     if (s.row) {
       const was = this.rows[s.row] ?? 0;
       const start = $('rtl').checked ? width - s.rect.x - s.rect.w : s.rect.x;

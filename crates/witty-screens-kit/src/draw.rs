@@ -104,7 +104,8 @@ pub fn draw(f: &File, page: &Page, on: Frame, o: &Options, mock: Option<&Data>) 
         return Ok((**d).clone());
     }
     let modules = f.modules();
-    let vars = [("library", "1"), ("libraryKind", "movies"), ("libraryName", "Films"), ("item", "1"), ("show", "1"), ("query", "river")];
+    let vars = [("library", "1"), ("libraryKind", "movies"), ("libraryName", "Films"), ("item", "1"), ("show", "1"), ("query", "river"), ("title", TITLES[0])];
+    let every = catalogue().page_kinds.iter().flat_map(|k| &k.variables).map(|v| (v.trim_start_matches('$').to_owned(), "1".to_owned()));
     let sample = Sample { state: o.state, mock, modules: &modules, page };
     let ctx = RenderContext {
         platform: match on.form {
@@ -123,8 +124,10 @@ pub fn draw(f: &File, page: &Page, on: Frame, o: &Options, mock: Option<&Data>) 
         library_kinds: catalogue().lists.library_kinds.clone(),
         modules: modules.modules().iter().map(|m| m.module.clone()).collect(),
         scopes: modules.scopes(),
+        flags: [("librariesEmpty".to_owned(), o.state == State::Empty)].into(),
         now: Timestamp::from_second(EVENING).unwrap_or_default().to_zoned(TimeZone::UTC),
-        vars: vars.map(|(k, v)| (k.to_owned(), v.to_owned())).into(),
+        // Every $variable a page can have, so that nothing is left out for want of one.
+        vars: every.chain(vars.map(|(k, v)| (k.to_owned(), v.to_owned()))).collect(),
         resolver: Some(&sample),
         ui: Some(&modules),
         experience: experience(&o.look),
@@ -188,7 +191,12 @@ impl Sample<'_> {
                 (it.number, it.subtitle) = ((i + 2).to_string(), String::new());
                 it.now = Some(Programme { title: title(TITLES[(i + 3) % TITLES.len()]), start: EVENING as _, end: (EVENING + 3600) as _ });
             }
-            "person" => (it.title, it.subtitle) = (PEOPLE[i % PEOPLE.len()].into(), "Friend".into()),
+            "person" => {
+                (it.title, it.subtitle) = (PEOPLE[i % PEOPLE.len()].into(), "Friend".into());
+                if from == "credits" {
+                    it.group = catalogue().lists.credit_groups.get(i / 8).map_or("", |g| g.value.as_str()).into();
+                }
+            }
             "episode" => (it.season, it.episode) = (1, i as i64 + 1),
             "library" => it.title = LIBRARIES[i % LIBRARIES.len()].0.into(),
             _ => {}
@@ -223,6 +231,10 @@ impl Resolver for Sample<'_> {
     fn each(&self, over: &str, kinds: &[String], limit: usize) -> Result<Vec<Each>, SourceError> {
         if let Some(m) = self.mock.filter(|m| m.each.contains_key(over)) {
             return m.each(over, kinds, limit);
+        }
+        if over == "personParts" {
+            let parts = catalogue().lists.credit_groups.iter().take(2);
+            return Ok(parts.map(|g| Each { key: g.value.clone(), label: g.label.clone(), ..Each::default() }).collect());
         }
         if over != "libraries" {
             let each = |i: usize| Each { key: format!("{}", i + 1), label: TITLES[i].into(), ..Each::default() };

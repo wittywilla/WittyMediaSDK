@@ -12,9 +12,10 @@ use std::{
 };
 use witty_screens::scene::{Align, Colour, Family, Paint, Piece, RoughMeasure, Scene, Scroller, View, When};
 
-/// Draws a scene, `width` by `height` points of it, from the offset it is scrolled to.
-pub fn svg(s: &Scene<'_>, view: &View, width: f32, height: f32, right_to_left: bool) -> String {
-    let mut p = Painter { out: String::with_capacity(s.pieces.len() * 160), defs: String::new(), count: 0, rtl: right_to_left };
+/// Draws a scene, `width` by `height` points of it, from the offset it is scrolled to. Two
+/// pictures in one page need different names.
+pub fn svg(name: &str, s: &Scene<'_>, view: &View, width: f32, height: f32, right_to_left: bool) -> String {
+    let mut p = Painter { out: String::with_capacity(s.pieces.len() * 160), defs: String::new(), count: 0, rtl: right_to_left, name };
     let mut open: Option<usize> = None;
     for piece in &s.pieces {
         if piece.scroller != open {
@@ -37,7 +38,8 @@ pub fn svg(s: &Scene<'_>, view: &View, width: f32, height: f32, right_to_left: b
     )
 }
 
-struct Painter {
+struct Painter<'a> {
+    name: &'a str,
     out: String,
     defs: String,
     count: usize,
@@ -67,10 +69,10 @@ fn ink(name: &str, c: Colour) -> String {
     format!(" {name}=\"#{r:02x}{g:02x}{b:02x}\"{through}")
 }
 
-impl Painter {
+impl Painter<'_> {
     fn scroller(&mut self, r: &Scroller<'_>, view: &View) {
         self.count += 1;
-        let (id, b) = (self.count, r.rect);
+        let (id, b) = (format!("{}-{}", self.name, self.count), r.rect);
         // Its height is let out a little, for the focus ring of what is in it.
         let _ = write!(
             self.defs,
@@ -117,7 +119,7 @@ impl Painter {
             }
             Paint::Fade { from, to, down, corner } => {
                 self.count += 1;
-                let id = self.count;
+                let id = format!("{}-{}", self.name, self.count);
                 let (from, to) = if self.rtl && !down { (to, from) } else { (from, to) };
                 // What fades to nothing keeps its own colour on the way.
                 let clear = |c: &Colour, other: &Colour| if c.parts()[3] == 0 { Colour(other.0 & !255) } else { *c };
@@ -166,7 +168,7 @@ impl Painter {
             Paint::Picture { url, corner, fill, .. } => {
                 // No picture is fetched: each address has colours of its own.
                 self.count += 1;
-                let id = self.count;
+                let id = format!("{}-{}", self.name, self.count);
                 let mut h = DefaultHasher::new();
                 url.split(['?', '&']).next().hash(&mut h);
                 let hue = h.finish() % 360;

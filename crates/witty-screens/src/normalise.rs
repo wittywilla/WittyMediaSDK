@@ -310,7 +310,7 @@ impl Normaliser<'_> {
             "Shelf" | "Carousel" | "Grid" => self.collection(&mut e, n),
             "List" | "NumberedRow" => {
                 e.cards = held;
-                e.named("list", title);
+                e.named("list", p.text_or("title", self.page));
                 e.says("title", title);
                 e.says("empty", p.text("emptyText"));
                 e.has_more = p.contains_key("more");

@@ -241,10 +241,10 @@ async fn drawn(State(e): Shared, Json(a): Json<Ask>) -> Answer {
     let view = View { page: a.scroll.clamp(0.0, (stage.height - window.height).max(0.0)), rows: a.rows, ..View::default() };
     let s = stage.scene(&view, &mut RoughMeasure);
     let (top, bottom) = (s.covers[0], (s.covers[1] + window.height).min(stage.height.max(window.height)));
-    let picture = svg::svg(&s, &View { page: top, ..view.clone() }, window.width, bottom - top, a.right_to_left);
+    let picture = svg::svg(on.id, &s, &View { page: top, ..view.clone() }, window.width, bottom - top, a.right_to_left);
     let dock = stage.dock(&view, &mut RoughMeasure).map(|d| {
         json!({"sheet": d.sheet, "height": d.scene.height, "stops": spots(&d.scene, &view),
-            "svg": svg::svg(&d.scene, &View::default(), window.width, d.scene.height, a.right_to_left)})
+            "svg": svg::svg(&format!("{}-dock", on.id), &d.scene, &View::default(), window.width, d.scene.height, a.right_to_left)})
     });
     Ok(Json(json!({
         "svg": picture, "top": top, "bottom": bottom, "covers": s.covers, "height": stage.height.max(window.height),
