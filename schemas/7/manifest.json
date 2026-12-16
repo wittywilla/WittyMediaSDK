@@ -522,6 +522,17 @@
         "title": {
           "$ref": "#/$defs/label"
         },
+        "fallback": {
+          "description": "The SDUI page shown where web pages can't be, as on Apple TV, or false when the view is missing there.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/localId"
+            },
+            {
+              "const": false
+            }
+          ]
+        },
         "features": {
           "description": "Frame features asked for.",
           "type": "array",

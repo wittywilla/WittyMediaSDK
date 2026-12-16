@@ -155,8 +155,9 @@ impl Studio {
     /// Builds the module and starts it, in place of one that runs. When it can't be built, the
     /// one that runs goes on.
     pub async fn start(&self) -> Result<(), Vec<Diagnostic>> {
-        let _one = self.0.busy.lock().await;
+        let one = self.0.busy.lock().await;
         let dir = self.dir().unwrap_or_default();
+        self.tell(News::Changed); // it is building now
         let s = self.clone();
         let built = tokio::task::spawn_blocking(move || {
             let p = project::open(&dir)?;
@@ -166,7 +167,9 @@ impl Studio {
         let (p, programs) = match built.await.expect("building doesn't panic") {
             Ok(b) => b,
             Err(found) => {
+                drop(one);
                 self.tell(News::Problems(found.clone()));
+                self.tell(News::Changed);
                 return Err(found);
             }
         };
@@ -195,6 +198,7 @@ impl Studio {
             tokio::spawn(async move { drop(p.acquire().await) });
         }
         *self.0.host.lock().expect("never held over a panic") = Some(h);
+        drop(one);
         self.tell(News::Say("The module runs".into()));
         self.tell(News::Changed);
         Ok(())
@@ -209,8 +213,9 @@ impl Studio {
 
     /// Stops the module.
     pub async fn stop(&self) {
-        let _one = self.0.busy.lock().await;
+        let one = self.0.busy.lock().await;
         self.end().await;
+        drop(one);
         self.tell(News::Changed);
     }
 
@@ -248,6 +253,7 @@ impl Studio {
             "text": std::fs::read_to_string(dir.join(witty_manifest::FILE)).unwrap_or_default(),
             "problems": found,
             "running": h.is_some(),
+            "busy": self.0.busy.try_lock().is_err(),
             "processes": processes,
             "routes": ops,
             "people": witty_host::people(),

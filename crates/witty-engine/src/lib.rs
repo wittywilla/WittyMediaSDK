@@ -11,6 +11,7 @@ pub mod doctor;
 pub mod new;
 pub mod pack;
 pub mod project;
+mod weight;
 
 use witty_diag::Code;
 
@@ -30,6 +31,7 @@ codes! {
     WM6006 "The signature isn't good" "The package isn't signed, or not with the key given." "Sign it with witty sign. Check with the publisher that the key is theirs."
     WM6007 "The key can't be read" "The file isn't an Ed25519 private key as witty keygen makes it." "Make a key with: witty keygen"
     WM6008 "The file can't be read or written" "The computer refused to read or write a file the tool needs." "Check that the file is there, that you may change it, and that the disk isn't full."
+    WM6009 "A heavy dependency" "The module builds in something that takes much memory, disk or time to start. On a small computer that slows down everything else." "Use what the fix names, or ask the host for it: it makes HTTP requests, keeps data and shows pages for modules already."
     WM8001 "A conformance test failed" "The module doesn't do something every host counts on." "Read what the test found. Each is described in the SDK's documentation."
     WM8002 "Over the low-end profile" "The module uses more than a small computer can spare, so it would slow down everything else on one." "Start on demand, stream in place of reading whole files, bound caches, and use few threads."
 }

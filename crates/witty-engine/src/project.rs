@@ -26,7 +26,8 @@ pub struct Project {
 /// Runs every check that needs nothing built. The project is there unless the manifest itself is
 /// wrong.
 pub fn check(dir: &Path) -> (Option<Project>, Vec<Diagnostic>) {
-    let c = witty_manifest::check(dir, None);
+    let mut c = witty_manifest::check(dir, None);
+    c.found.extend(crate::weight::check(dir));
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.into());
     (c.manifest.map(|manifest| Project { dir, manifest, routes: c.routes }), c.found)
 }

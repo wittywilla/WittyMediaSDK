@@ -69,7 +69,8 @@
   "views": {
     "home": {
       "root": "web",
-      "title": "{{name}}"
+      "title": "{{name}}",
+      "fallback": false
     }
   }
 }

@@ -425,12 +425,14 @@ function packaging() {
 
 // ---- The page
 
+const status = () => (!state.folder ? '' : state.busy ? 'Building' : state.running ? 'Running' : 'Stopped')
+
 function draw() {
   const open = !!state.folder
   $('folder').textContent = state.folder ?? ''
   $('run').hidden = !open
   $('run').textContent = state.running ? 'Stop' : 'Start'
-  $('status').textContent = !open ? '' : state.running ? 'Running' : 'Stopped'
+  $('status').textContent = status()
   $('status').className = state.running ? 'good' : 'quiet'
   $('tabs').hidden = !open
   if (open) {
@@ -472,7 +474,10 @@ async function changed() {
   const s = await ask('GET', '/api/state')
   state = s
   if (!typing && tab !== 'test') draw()
-  else $('run').textContent = s.running ? 'Stop' : 'Start'
+  else {
+    $('run').textContent = s.running ? 'Stop' : 'Start'
+    $('status').textContent = status()
+  }
 }
 
 const news = new EventSource('/api/news')

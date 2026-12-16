@@ -38,6 +38,7 @@ codes! {
     WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
     WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
+    WM7002 "Nothing to show on some TVs" "The view is a web page, and Apple TV can't show one. People there would find an entry that opens nothing." "Name an SDUI page in fallback. If the view is of no use on a TV, set fallback to false, and the apps there leave it out."
 }
 
 /// Checks one SDUI document: the module's folder, and the document's path in it.
@@ -261,6 +262,10 @@ impl Checker<'_> {
                 .expect("it is one")
         });
         for (name, v) in &self.m.views {
+            if v.fallback.is_null() {
+                let d = Diagnostic::new(&WM7002, format!("the view {name:?} doesn't say what TVs without web pages show"));
+                self.found.push(d.at(FILE, pointer!["views", name]).warning());
+            }
             let at = pointer!["views", name, "root"];
             let page = format!("{}/index.html", v.root.trim_end_matches('/'));
             if self.path(&v.root, &at, true).is_none() {
@@ -451,7 +456,10 @@ mod tests {
         let why = "Because it needs to.";
         for (more, want) in [
             (json!({}), vec![]),
-            (json!({"views":{"a":{"root":"web"}},"extends":{"menus":[{"id":"a","label":"A","menu":"add","run":{"view":"a"}}]}}), vec![]),
+            (
+                json!({"views":{"a":{"root":"web","fallback":false}},"extends":{"menus":[{"id":"a","label":"A","menu":"add","run":{"view":"a"}}]}}),
+                vec![],
+            ),
             (
                 json!({"extends":{"menus":[{"id":"a","label":"A","menu":"add","run":{"call":"bye"}}]}}),
                 vec!["WM1007 /extends/menus/0/run/call"],
@@ -489,7 +497,7 @@ mod tests {
 
     #[test]
     fn reads_the_files_it_names() {
-        let d = module(json!({"views":{"a":{"root":"web"}}}));
+        let d = module(json!({"views":{"a":{"root":"web","fallback":"home"}}}));
         std::fs::write(d.path().join("web/index.html"), "<p>\n<script src='https://cdn.example.com/x.js'></script>").unwrap();
         std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user","#, "")).unwrap();
         let found = check(d.path(), None).found;

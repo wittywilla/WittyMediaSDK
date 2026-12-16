@@ -56,4 +56,5 @@ zip = { version = "4", default-features = false, features = ["deflate"] }
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
 clap = { version = "4", features = ["derive", "env"] }
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
