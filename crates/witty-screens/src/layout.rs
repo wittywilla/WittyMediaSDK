@@ -126,6 +126,7 @@ wire! {
         hero: Viewport,
         /// How much of the next card shows at the end of a row, as a fraction of it.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         peek: f64,
         /// Where the Dock goes.
         dock: DockMetrics,

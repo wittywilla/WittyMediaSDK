@@ -29,6 +29,10 @@ mod nav;
 mod normalise;
 mod props;
 mod render;
+#[cfg(feature = "scene")]
+pub mod scene;
+#[cfg(feature = "scene")]
+mod stage;
 mod topshelf;
 mod validate;
 
@@ -47,6 +51,8 @@ pub use props::{Props, PropsExt};
 pub use render::{
     Each, RenderContext, RenderError, Resolver, SectionItems, SourceError, SourceRequest, SourceResult, render, render_section,
 };
+#[cfg(feature = "scene")]
+pub use stage::{DockScene, Stage};
 pub use topshelf::*;
 pub use validate::*;
 pub use wire::to_readable;

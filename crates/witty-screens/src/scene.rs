@@ -1,0 +1,576 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What a scene is made of: positioned boxes, texts, pictures and icons, what takes focus, and
+//! what assistive technology is told. An app paints it and knows nothing of components.
+//!
+//! Everything borrows from the document, so a scene costs little more than its list of pieces.
+//! Places are in points from the top left of the page. What is inside a [`Scroller`] is placed as
+//! if it weren't scrolled: the app moves it by the scroller's offset, and needs a new scene only
+//! when an offset leaves what the scene `covers`. Focus, hover and pressing need none: their
+//! pieces are there already, each marked with [`When`] it shows.
+
+use crate::{Action, Focus, catalogue};
+use serde::{Deserialize, Serialize, Serializer};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+/// A colour, 0xRRGGBBAA.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Colour(pub u32);
+
+impl Colour {
+    /// Reads `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`.
+    pub fn parse(s: &str) -> Option<Self> {
+        if let Some(hex) = s.strip_prefix('#') {
+            let n = u32::from_str_radix(hex, 16).ok()?;
+            return match hex.len() {
+                3 => Some(Self::rgb((n >> 8 & 15) * 17, (n >> 4 & 15) * 17, (n & 15) * 17)),
+                6 => Some(Self(n << 8 | 255)),
+                8 => Some(Self(n)),
+                _ => None,
+            };
+        }
+        let inner = s.strip_prefix("rgba(").or_else(|| s.strip_prefix("rgb("))?.strip_suffix(')')?;
+        let mut parts = inner.split(',').map(|p| p.trim().parse::<f32>().ok());
+        let mut next = || parts.next().flatten();
+        let Self(rgb) = Self::rgb(next()? as u32, next()? as u32, next()? as u32);
+        let alpha = next().map_or(255, |a| (a.clamp(0.0, 1.0) * 255.0).round() as u32);
+        Some(Self(rgb & !255 | alpha))
+    }
+
+    fn rgb(r: u32, g: u32, b: u32) -> Self {
+        Self(r.min(255) << 24 | g.min(255) << 16 | b.min(255) << 8 | 255)
+    }
+
+    /// Red, green, blue and alpha.
+    pub fn parts(self) -> [u8; 4] {
+        self.0.to_be_bytes()
+    }
+
+    /// This colour laid over another.
+    #[must_use]
+    pub fn over(self, under: Self) -> Self {
+        let ([r, g, b, a], u) = (self.parts(), under.parts());
+        let mix = |x: u8, y: u8| (u32::from(x) * u32::from(a) + u32::from(y) * (255 - u32::from(a)) + 127) / 255;
+        Self::rgb(mix(r, u[0]), mix(g, u[1]), mix(b, u[2]))
+    }
+
+    /// The contrast of two opaque colours, 1 to 21 (WCAG 2.2).
+    pub fn contrast(self, other: Self) -> f64 {
+        let light = |c: Self| {
+            let linear = |v: u8| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            let [r, g, b, _] = c.parts();
+            0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) + 0.05
+        };
+        let (a, b) = (light(self), light(other));
+        a.max(b) / a.min(b)
+    }
+}
+
+impl std::fmt::Display for Colour {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "#{:08x}", self.0)
+    }
+}
+
+impl Serialize for Colour {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+/// A theme worked out: its colours, its corners and lines, and its weights.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Theme {
+    /// Colour token to colour.
+    pub colours: BTreeMap<String, Colour>,
+    /// Shape token to points.
+    pub shape: BTreeMap<String, f32>,
+    /// body, medium, strong and heading to a font weight.
+    pub weights: BTreeMap<String, u16>,
+}
+
+impl Theme {
+    /// Reads what a page is drawn with out of a theme's `theme.json`.
+    pub fn from_json(text: &str) -> Result<Self, serde_json::Error> {
+        #[derive(Deserialize)]
+        struct File {
+            colors: BTreeMap<String, String>,
+            #[serde(default)]
+            shape: BTreeMap<String, f32>,
+            #[serde(rename = "type", default)]
+            kind: Type,
+        }
+        #[derive(Default, Deserialize)]
+        struct Type {
+            #[serde(default)]
+            weights: BTreeMap<String, u16>,
+        }
+        let f: File = serde_json::from_str(text)?;
+        let colours = f.colors.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))).collect();
+        Ok(Self { colours, shape: f.shape, weights: f.kind.weights })
+    }
+
+    /// The house theme, for previews and tests.
+    pub fn sample() -> Self {
+        Self::from_json(include_str!("../../../schemas/sdui/9/sample-theme.json")).expect("the sample theme is a theme")
+    }
+
+    /// This theme with the colours a scope changes.
+    #[must_use]
+    pub fn with(&self, tokens: &BTreeMap<String, String>) -> Self {
+        let mut out = self.clone();
+        out.colours.extend(tokens.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))));
+        out
+    }
+
+    /// The colour of a token; nothing at all when the theme has none.
+    pub fn colour(&self, token: &str) -> Colour {
+        self.colours.get(token).copied().unwrap_or_default()
+    }
+
+    /// The colour a component uses for one of its roles.
+    pub fn role(&self, component: &str, role: &str) -> Colour {
+        let tokens = catalogue::component(component).and_then(|c| c.tokens.as_ref());
+        self.colour(tokens.and_then(|t| t["colors"][role].as_str()).unwrap_or(""))
+    }
+
+    pub(crate) fn has_role(&self, component: &str, role: &str) -> bool {
+        catalogue::component(component).and_then(|c| c.tokens.as_ref()).is_some_and(|t| t["colors"][role].is_string())
+    }
+
+    pub(crate) fn corner(&self, token: &str) -> f32 {
+        self.shape.get(token).copied().unwrap_or(0.0)
+    }
+}
+
+/// The window a page is laid out in, in points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Window {
+    /// Its width.
+    pub width: f32,
+    /// Its height.
+    pub height: f32,
+    /// What the app's own frame, a notch or a system bar covers: top, right, bottom, left.
+    pub insets: [f32; 4],
+    /// How much larger a person wants text: 1 is usual.
+    pub text_scale: f32,
+    /// The language is read from right to left.
+    pub right_to_left: bool,
+}
+
+impl Window {
+    /// A window of a size, nothing covered.
+    pub fn new(width: f32, height: f32) -> Self {
+        Self { width, height, insets: [0.0; 4], text_scale: 1.0, right_to_left: false }
+    }
+}
+
+/// How far the page and each of its rows are scrolled.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct View {
+    /// The page, down.
+    pub page: f32,
+    /// Rows along, by node ID. One that isn't here isn't scrolled.
+    pub rows: BTreeMap<String, f32>,
+    /// The slide each Hero shows, by node ID.
+    pub slides: BTreeMap<String, usize>,
+}
+
+/// A family of type.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Family {
+    /// What is read.
+    #[default]
+    Body,
+    /// Headings.
+    Display,
+}
+
+/// How a text is set.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextStyle {
+    /// Points.
+    pub size: f32,
+    /// Points from one line to the next.
+    pub line: f32,
+    /// 100 to 900.
+    pub weight: u16,
+    /// The family.
+    pub family: Family,
+}
+
+/// What a text takes up.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TextSize {
+    /// The widest line.
+    pub width: f32,
+    /// How many lines it has.
+    pub lines: u32,
+}
+
+/// Measures text with the app's own fonts and shaping.
+pub trait TextMeasure {
+    /// The size of `text` set in `style`, broken at `width` into at most `lines` lines.
+    fn measure(&mut self, text: &str, style: &TextStyle, width: f32, lines: u32) -> TextSize;
+}
+
+/// A measure without fonts: an average width for each kind of letter. Previews and tests use it;
+/// an app uses its fonts.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RoughMeasure;
+
+impl RoughMeasure {
+    fn letter(c: char) -> f32 {
+        match c {
+            'i' | 'l' | 'j' | '.' | ',' | '\'' | '|' | ':' | ';' | '!' => 0.27,
+            ' ' | 'f' | 't' | 'r' | '(' | ')' | 'I' | '-' | '/' => 0.35,
+            'm' | 'w' | 'M' | 'W' | '@' | '—' | '…' => 0.88,
+            'A'..='Z' => 0.67,
+            '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{ff00}'..='\u{ffef}' | '\u{1f000}'.. => 1.0,
+            _ => 0.56,
+        }
+    }
+}
+
+impl RoughMeasure {
+    /// How wide a text is on one line.
+    pub fn width(text: &str, style: &TextStyle) -> f32 {
+        let bold = 1.0 + f32::from(style.weight.saturating_sub(400)) / 5000.0;
+        text.chars().map(Self::letter).sum::<f32>() * style.size * bold
+    }
+
+    /// Breaks a text where words end, and answers each line with its width.
+    pub fn lines<'t>(text: &'t str, style: &TextStyle, width: f32, mut line: impl FnMut(&'t str, f32)) {
+        let (mut from, mut at, mut used) = (0, 0, 0.0f32);
+        for word in text.split_inclusive(char::is_whitespace) {
+            if at > from && used + Self::width(word.trim_end(), style) > width {
+                line(text[from..at].trim_end(), used.min(width));
+                (from, used) = (at, 0.0);
+            }
+            at += word.len();
+            used += Self::width(word, style);
+            if word.ends_with('\n') {
+                line(text[from..at].trim_end(), used.min(width));
+                (from, used) = (at, 0.0);
+            }
+        }
+        if at > from {
+            line(&text[from..at], used.min(width));
+        }
+    }
+}
+
+impl TextMeasure for RoughMeasure {
+    fn measure(&mut self, text: &str, style: &TextStyle, width: f32, lines: u32) -> TextSize {
+        let mut size = TextSize::default();
+        Self::lines(text, style, width, |_, w| {
+            size.width = size.width.max(w);
+            size.lines = (size.lines + 1).min(lines.max(1));
+        });
+        size
+    }
+}
+
+/// A place and a size, in points.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Rect {
+    /// From the left.
+    pub x: f32,
+    /// From the top.
+    pub y: f32,
+    /// Width.
+    pub w: f32,
+    /// Height.
+    pub h: f32,
+}
+
+impl Rect {
+    pub(crate) fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
+        Self { x, y, w, h }
+    }
+
+    /// This one, smaller on every side; larger when `by` is below 0.
+    #[must_use]
+    pub fn inset(self, by: f32) -> Self {
+        Self::new(self.x + by, self.y + by, (self.w - 2.0 * by).max(0.0), (self.h - 2.0 * by).max(0.0))
+    }
+
+    fn right(self) -> f32 {
+        self.x + self.w
+    }
+
+    fn bottom(self) -> f32 {
+        self.y + self.h
+    }
+}
+
+/// When a piece shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    /// Always.
+    #[default]
+    Always,
+    /// While its node, or its part of it, has focus.
+    Focused,
+    /// While a pointer is over its node.
+    Hovered,
+    /// While its node is pressed.
+    Pressed,
+}
+
+/// Where a text stands in its box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    /// At the side reading starts.
+    #[default]
+    Start,
+    /// In the middle.
+    Centre,
+    /// At the side reading ends.
+    End,
+}
+
+/// What is painted.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Paint<'d> {
+    /// A box.
+    Box {
+        /// Its fill.
+        fill: Colour,
+        /// Its line, inside its edge.
+        line: Colour,
+        /// How thick the line is; 0: none.
+        thick: f32,
+        /// Its corners.
+        corner: f32,
+    },
+    /// A fade from the top, or from the side reading starts, to the other.
+    Fade {
+        /// The first colour.
+        from: Colour,
+        /// The last.
+        to: Colour,
+        /// Down, not along.
+        down: bool,
+        /// Its corners.
+        corner: f32,
+    },
+    /// A text.
+    Text {
+        /// What it says.
+        text: Cow<'d, str>,
+        /// How it is set.
+        style: TextStyle,
+        /// Its colour.
+        colour: Colour,
+        /// The most lines; the last ends in an ellipsis when there is more.
+        lines: u32,
+        /// Where it stands.
+        align: Align,
+    },
+    /// A picture.
+    Picture {
+        /// Its address, with the width to ask for in it.
+        url: &'d str,
+        /// Cut to fill its box, or fitted inside it.
+        fill: bool,
+        /// Its corners.
+        corner: f32,
+        /// Shown until it is there.
+        before: Colour,
+    },
+    /// One of the catalogue's icons.
+    Icon {
+        /// Its name.
+        name: &'d str,
+        /// Its colour.
+        colour: Colour,
+    },
+    /// A QR code.
+    Code {
+        /// What it holds.
+        value: &'d str,
+        /// The value is a place on this server: put the server's address before it.
+        route: bool,
+    },
+    /// A view the app or a module draws itself.
+    View {
+        /// The view.
+        name: &'d str,
+        /// The library it is about.
+        library: &'d str,
+    },
+}
+
+/// One thing to paint.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Piece<'d> {
+    /// The node it belongs to.
+    pub node: &'d str,
+    /// The part of it, for one with several to select: a button of a header.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub part: &'d str,
+    /// Where it is.
+    pub rect: Rect,
+    /// The scroller it is in, by its place in [`Scene::scrollers`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scroller: Option<usize>,
+    /// When it shows.
+    pub when: When,
+    /// What it is.
+    pub paint: Paint<'d>,
+}
+
+/// A row that scrolls along.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Scroller<'d> {
+    /// The node.
+    pub node: &'d str,
+    /// What is seen of it.
+    pub rect: Rect,
+    /// How wide everything in it is.
+    pub content: f32,
+    /// The offsets this scene holds the items for.
+    pub covers: [f32; 2],
+}
+
+/// Something that can be selected.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Stop<'d> {
+    /// The node.
+    pub node: &'d str,
+    /// The part of it, for one with several: a button of a header.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub part: &'d str,
+    /// Where it is.
+    pub rect: Rect,
+    /// The scroller it is in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scroller: Option<usize>,
+    /// Its place in the page's focus order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<&'d Focus>,
+    /// What selecting it does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<Cow<'d, Action>>,
+}
+
+/// What assistive technology is told about a node.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Access<'d> {
+    /// The node.
+    pub node: &'d str,
+    /// The part of it: a button of a header.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub part: &'d str,
+    /// Where it is.
+    pub rect: Rect,
+    /// The scroller it is in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scroller: Option<usize>,
+    /// The entry it is inside, by its place in [`Scene::access`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<usize>,
+    /// What it is: button, heading 2, list.
+    pub role: String,
+    /// What is read out.
+    pub label: String,
+    /// Its place in a list and how long the list is, also when the rest isn't in the scene.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<[usize; 2]>,
+    /// How far something is, in percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<i64>,
+}
+
+/// What an app asks the server for when it nears the window.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Wanted<'d> {
+    /// The node whose items they are.
+    pub node: &'d str,
+    /// Where they are.
+    pub url: &'d str,
+}
+
+/// A page, ready to paint.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Scene<'d> {
+    /// How high the whole page is.
+    pub height: f32,
+    /// The page offsets this scene holds everything for.
+    pub covers: [f32; 2],
+    /// What to paint, in order.
+    pub pieces: Vec<Piece<'d>>,
+    /// The rows that scroll.
+    pub scrollers: Vec<Scroller<'d>>,
+    /// What can be selected.
+    pub stops: Vec<Stop<'d>>,
+    /// The accessibility tree, parents first.
+    pub access: Vec<Access<'d>>,
+    /// What to ask the server for now.
+    pub wanted: Vec<Wanted<'d>>,
+}
+
+/// A way to move focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Towards {
+    /// To the left.
+    Left,
+    /// To the right.
+    Right,
+    /// Up.
+    Up,
+    /// Down.
+    Down,
+}
+
+impl Scene<'_> {
+    /// Where a stop is seen, its row's offset taken off.
+    fn seen(&self, s: &Stop<'_>, view: &View) -> Rect {
+        let node = s.scroller.map_or("", |i| self.scrollers[i].node);
+        Rect { x: s.rect.x - view.rows.get(node).copied().unwrap_or(0.0), ..s.rect }
+    }
+
+    /// The stop that focus goes to from another, by its place in [`Scene::stops`]. Along a row it
+    /// is the next one. Up and down it is the nearest line of stops, and of those the one nearest
+    /// in front.
+    pub fn next(&self, from: usize, towards: Towards, view: &View) -> Option<usize> {
+        let start = self.stops.get(from)?;
+        let at = self.seen(start, view);
+        let gap = |a: f32, b: f32| if a < b { b - a } else { 0.0 };
+        let mut best: Option<(f32, f32, usize)> = None;
+        for (i, s) in self.stops.iter().enumerate().filter(|(i, _)| *i != from) {
+            let r = self.seen(s, view);
+            let beside = r.y < at.bottom() - 1.0 && r.bottom() > at.y + 1.0;
+            let (ahead, away) = match towards {
+                Towards::Left => (beside && r.right() <= at.x + 1.0, at.x - r.right()),
+                Towards::Right => (beside && r.x >= at.right() - 1.0, r.x - at.right()),
+                Towards::Up => (r.bottom() <= at.y + 1.0, at.y - r.bottom()),
+                Towards::Down => (r.y >= at.bottom() - 1.0, r.y - at.bottom()),
+            };
+            if !ahead {
+                continue;
+            }
+            let off = match towards {
+                Towards::Left | Towards::Right => (r.y - at.y).abs(),
+                _ => gap(r.right(), at.x) + gap(at.right(), r.x) + (r.x - at.x).abs() / 1000.0,
+            };
+            // Stops on one line are as far away as each other, give or take their own heights.
+            let line = if matches!(towards, Towards::Up | Towards::Down) { (away / 24.0).floor() } else { away };
+            if best.is_none_or(|(l, o, _)| (line, off) < (l, o)) {
+                best = Some((line, off, i));
+            }
+        }
+        best.map(|(.., i)| i)
+    }
+}

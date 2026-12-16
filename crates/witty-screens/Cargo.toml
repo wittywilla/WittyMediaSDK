@@ -10,7 +10,15 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["scene"]
+# Lays pages out: for what draws them. A server needs none of it.
+scene = []
+# The JSON Schemas of every type.
+schema = ["dep:schemars"]
+
 [dependencies]
+schemars = { workspace = true, optional = true }
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

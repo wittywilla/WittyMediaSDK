@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What is generated from the Rust types and the catalogue: the JSON Schemas, the TypeScript
+//! types of the web app, and the reference pages. Nothing here is written by hand twice.
+
+use schemars::{JsonSchema, generate::SchemaSettings};
+use serde_json::{Map, Value, json};
+use std::{collections::BTreeSet, fmt::Write, io, path::Path, sync::LazyLock};
+use witty_screens::{
+    Document, ModuleUi, Page, VERSION,
+    catalogue::{Catalogue, ComponentSpec, PropSpec, catalogue},
+    to_readable,
+};
+
+/// Where the schemas are published.
+pub const SCHEMAS: &str = "https://schemas.wittymediaserver.com/sdui/9/";
+
+/// Everything that is generated, as its path in the repository and its text.
+pub fn files() -> Vec<(String, String)> {
+    let at = format!("schemas/sdui/{VERSION}");
+    let mut out: Vec<(String, String)> = schemas().iter().map(|(name, s)| (format!("{at}/{name}.json"), to_readable(s))).collect();
+    out.push(("bindings/typescript/screens.ts".into(), typescript()));
+    out.extend(crate::reference::pages().into_iter().map(|(name, text)| (format!("docs/screens/reference/{name}"), text)));
+    out
+}
+
+/// The files that aren't as they are generated, or with `write`, brings them up to date.
+pub fn sync(root: &Path, write: bool) -> io::Result<Vec<String>> {
+    let mut stale = Vec::new();
+    for (path, text) in files() {
+        let at = root.join(&path);
+        // Windows may check text out with its own line ends.
+        if std::fs::read_to_string(&at).is_ok_and(|now| now.replace("\r\n", "\n") == text) {
+            continue;
+        }
+        if write {
+            std::fs::create_dir_all(at.parent().unwrap_or(root))?;
+            std::fs::write(&at, text)?;
+        }
+        stale.push(path);
+    }
+    Ok(stale)
+}
+
+/// The published schemas: document, page, module-ui and catalogue.
+pub fn schemas() -> &'static [(&'static str, Value)] {
+    static ALL: LazyLock<Vec<(&str, Value)>> = LazyLock::new(|| {
+        vec![
+            ("document", schema::<Document>("document", "A page as a server sends it to an app")),
+            ("page", schema::<Page>("page", "A page as people write it")),
+            ("module-ui", schema::<ModuleUi>("module-ui", "A module's sdui.json")),
+            ("catalogue", schema::<Catalogue>("catalogue", "Everything there is to make pages with")),
+        ]
+    });
+    &ALL
+}
+
+/// One of [`schemas`] by name.
+pub fn schema_of(name: &str) -> Option<&'static Value> {
+    schemas().iter().find(|(n, _)| *n == name).map(|(_, s)| s)
+}
+
+fn schema<T: JsonSchema>(name: &str, title: &str) -> Value {
+    let root = SchemaSettings::draft2020_12().into_generator().into_root_schema_for::<T>();
+    let mut v = serde_json::to_value(root).expect("a schema is JSON");
+    let top = v.as_object_mut().expect("a schema is an object");
+    top.insert("$id".into(), format!("{SCHEMAS}{name}.json").into());
+    top.insert("title".into(), title.into());
+    tidy(&mut v);
+    let version = if name == "document" { "/properties/version" } else { "/properties/sdui" };
+    if let Some(p) = v.pointer_mut(version) {
+        p["const"] = VERSION.into();
+    }
+    let defs = v.as_object_mut().and_then(|v| v.entry("$defs").or_insert_with(|| json!({})).as_object_mut());
+    refine(defs.expect("$defs is an object"));
+    sweep(&mut v);
+    v
+}
+
+/// Takes out what only says how Rust holds a number, and says "or left out" the one way.
+fn tidy(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            m.remove("format").filter(|f| f == "date-time").map(|f| m.insert("format".into(), f));
+            if m.get("default")
+                .is_some_and(|d| matches!(d, Value::Null) || d == "" || d == 0 || d == false || d == &json!([]) || d == &json!({}))
+            {
+                m.remove("default");
+            }
+            if let Some(Value::String(d)) = m.get_mut("description") {
+                // Links of the Rust documentation mean nothing here.
+                *d = d.replace("[`crate::VERSION`]", &VERSION.to_string()).replace("[`", "`").replace("`]", "`").replace('\n', " ");
+            }
+            m.values_mut().for_each(tidy);
+        }
+        Value::Array(l) => l.iter_mut().for_each(tidy),
+        _ => {}
+    }
+}
+
+/// Takes out definitions nothing refers to.
+fn sweep(v: &mut Value) {
+    loop {
+        let text = v.to_string();
+        let Some(defs) = v["$defs"].as_object_mut() else { return };
+        let before = defs.len();
+        defs.retain(|k, _| text.contains(&format!("\"#/$defs/{k}\"")));
+        if defs.len() == before {
+            return;
+        }
+    }
+}
+
+/// Closes what the Rust types leave open, with the catalogue: which components there are and what
+/// each takes, which sources, actions and commands.
+fn refine(defs: &mut Map<String, Value>) {
+    let c = catalogue();
+    let drawn: Vec<&ComponentSpec> = c.components.iter().filter(|c| c.module.is_empty()).collect();
+    if let Some(n) = defs.get_mut("Node") {
+        n["properties"]["type"]["enum"] = names(drawn.iter().map(|c| c.kind.as_str()));
+        n["allOf"] = drawn.iter().map(|c| when("type", &c.kind, "props", &format!("{}Props", c.kind))).collect();
+        for c in &drawn {
+            let all = object(c.props.iter().chain(&c.rendered), &c.description, false);
+            defs.insert(format!("{}Props", c.kind), all);
+        }
+    }
+    if let Some(s) = defs.get_mut("Section") {
+        // A module's own component has the module's name before it, and properties of its own.
+        s["properties"]["component"]["anyOf"] =
+            json!([{"enum": names(drawn.iter().filter(|c| c.authored).map(|c| c.kind.as_str()))}, {"pattern": "^[a-z][a-z0-9-]*[.:/]"}]);
+        s["allOf"] =
+            drawn.iter().filter(|c| c.authored).map(|c| when("component", &c.kind, "props", &format!("{}Settings", c.kind))).collect();
+        s["properties"]["source"] = json!({"$ref": "#/$defs/Source"});
+        for c in drawn.iter().filter(|c| c.authored) {
+            defs.insert(format!("{}Settings", c.kind), object(c.props.iter(), &c.description, false));
+        }
+        let kinds: Vec<Value> = c.sources.iter().filter(|s| s.module.is_empty()).map(|s| when_source(&s.kind)).collect();
+        for s in c.sources.iter().filter(|s| s.module.is_empty()) {
+            let mut o = object(s.params.iter(), &s.description, true);
+            o["properties"]["type"] = json!({"const": s.kind});
+            o["properties"]["map"] = json!({"description": "Which of an item's fields a card shows as its title and subtitle.", "type": "object",
+                "propertyNames": {"enum": c.lists.map_props}, "additionalProperties": {"enum": c.lists.map_fields}});
+            defs.insert(source_name(&s.kind), o);
+        }
+        defs.insert(
+            "Source".into(),
+            json!({"description": "Where a section's items come from: its type, and that type's parameters.", "type": "object",
+                "required": ["type"], "properties": {"type": {"type": "string"}}, "allOf": kinds}),
+        );
+    }
+    if let Some(a) = defs.get_mut("Action") {
+        a["properties"]["type"]["enum"] = names(c.actions.iter().map(|a| a.kind.as_str()));
+    }
+    if defs.contains_key("Node") {
+        for s in &c.shapes {
+            defs.insert(s.name.clone(), object(s.fields.iter(), &s.description, true));
+        }
+    }
+}
+
+fn names<'a>(l: impl Iterator<Item = &'a str>) -> Value {
+    l.map(Value::from).collect()
+}
+
+fn when(key: &str, is: &str, part: &str, def: &str) -> Value {
+    json!({"if": {"properties": {key: {"const": is}}, "required": [key]}, "then": {"properties": {part: {"$ref": format!("#/$defs/{def}")}}}})
+}
+
+fn when_source(kind: &str) -> Value {
+    json!({"if": {"properties": {"type": {"const": kind}}}, "then": {"$ref": format!("#/$defs/{}", source_name(kind))}})
+}
+
+fn source_name(kind: &str) -> String {
+    let mut words = String::new();
+    for w in kind.split(['.', '-']) {
+        words.push_str(&w[..1].to_uppercase());
+        words.push_str(&w[1..]);
+    }
+    words + "Source"
+}
+
+/// The schema of an object with these properties and no others.
+fn object<'a>(props: impl Iterator<Item = &'a PropSpec>, about: &str, must: bool) -> Value {
+    let (mut all, mut required) = (Map::new(), Vec::new());
+    for p in props {
+        if must && p.required {
+            required.push(Value::from(p.name.as_str()));
+        }
+        all.insert(p.name.clone(), property(p));
+    }
+    let mut o = json!({"description": about, "type": "object", "properties": all, "additionalProperties": false});
+    if !required.is_empty() {
+        o["required"] = required.into();
+    }
+    o
+}
+
+/// The schema of one property.
+fn property(p: &PropSpec) -> Value {
+    let shape = |p: &PropSpec| if p.shape.is_empty() { json!({"type": "object"}) } else { json!({"$ref": format!("#/$defs/{}", p.shape)}) };
+    let options = || p.options.iter().map(|o| Value::from(o.value.as_str())).collect::<Value>();
+    let mut s = match p.kind.as_str() {
+        "int" => json!({"type": "integer"}),
+        "number" | "time" => json!({"type": "number"}),
+        "bool" => json!({"type": "boolean"}),
+        // A view is one of the catalogue's, or a module's own: <module>.<view>.
+        "enum" if p.name == "view" => json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*\\."}]}),
+        "enum" if !p.options.is_empty() => json!({"type": "string", "enum": options()}),
+        "enumList" if !p.options.is_empty() => json!({"type": "array", "items": {"type": "string", "enum": options()}}),
+        "enumList" | "stringList" => json!({"type": "array", "items": {"type": "string"}}),
+        "object" => shape(p),
+        "list" => json!({"type": "array", "items": shape(p)}),
+        "action" => json!({"$ref": "#/$defs/Action"}),
+        "any" => json!({}),
+        // IDs are written as a number or as text.
+        "library" | "ref" => json!({"type": ["string", "integer"]}),
+        "icon" => json!({"type": "string", "enum": catalogue().lists.icons}),
+        _ => json!({"type": "string"}),
+    };
+    let help = if p.help.is_empty() { &p.label } else { &p.help };
+    s["description"] = help.as_str().into();
+    if let Some(d) = &p.default {
+        s["default"] = d.clone();
+    }
+    for (key, bound) in [("minimum", p.min), ("maximum", p.max)] {
+        if let Some(b) = bound {
+            s[key] = b.into();
+        }
+    }
+    if p.max_length > 0 {
+        s["maxLength"] = p.max_length.into();
+    }
+    s
+}
+
+/// The TypeScript types of the web app: one for each definition of the document's schema.
+pub fn typescript() -> String {
+    let doc = schema_of("document").expect("there is a document schema");
+    let mut out = format!(
+        "// SPDX-License-Identifier: AGPL-3.0-or-later\n// Generated by `witty screens gen` from the document's schema. Don't edit.\n\n\
+         /** The version of SDUI. A server and an app work together when it is the same on both. */\nexport const SDUI_VERSION = {VERSION};\n"
+    );
+    let components: Vec<&str> = catalogue().components.iter().filter(|c| c.module.is_empty()).map(|c| c.kind.as_str()).collect();
+    interface(&mut out, "Document", doc);
+    for (name, def) in doc["$defs"].as_object().into_iter().flatten() {
+        if name == "Node" {
+            node(&mut out, def, &components);
+        } else if def["type"] == "object" && def.get("properties").is_some() {
+            interface(&mut out, name, def);
+        } else {
+            let _ = write!(out, "\n{}export type {name} = {};\n", comment(def, ""), kind(def));
+        }
+    }
+    let _ = write!(out, "\n/** Each component's properties. */\nexport interface ComponentProps {{\n");
+    for c in &components {
+        let _ = writeln!(out, "  {c}: {c}Props;");
+    }
+    out.push_str("}\n\n/** The name of a component. */\nexport type ComponentType = keyof ComponentProps;\n");
+    out
+}
+
+/// A node is one of as many types as there are components, so `switch (node.type)` knows its props.
+fn node(out: &mut String, def: &Value, components: &[&str]) {
+    let mut base = def.clone();
+    if let Some(p) = base["properties"].as_object_mut() {
+        p.shift_remove("type");
+        p.shift_remove("props");
+    }
+    base["required"] = def["required"].as_array().into_iter().flatten().filter(|r| *r != "type" && *r != "props").cloned().collect();
+    interface(out, "NodeBase", &base);
+    let optional = if def["required"].as_array().is_some_and(|r| r.contains(&"props".into())) { "" } else { "?" };
+    let _ = write!(
+        out,
+        "\n/** A node of one component. */\nexport interface NodeOf<T extends ComponentType> extends NodeBase {{\n  type: T;\n  props{optional}: ComponentProps[T];\n}}\n\
+         \n/** A node of any component: `switch (node.type)` tells which properties it has. */\nexport type Node =\n"
+    );
+    for (i, c) in components.iter().enumerate() {
+        let _ = writeln!(out, "  | NodeOf<'{c}'>{}", if i + 1 == components.len() { ";" } else { "" });
+    }
+}
+
+fn interface(out: &mut String, name: &str, def: &Value) {
+    let required: BTreeSet<&str> = def["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let _ = write!(out, "\n{}export interface {name} {{\n", comment(def, ""));
+    for (key, p) in def["properties"].as_object().into_iter().flatten() {
+        let plain = key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let key_text = if plain { key.clone() } else { format!("'{key}'") };
+        let optional = if required.contains(key.as_str()) { "" } else { "?" };
+        let _ = writeln!(out, "{}  {key_text}{optional}: {};", comment(p, "  "), kind(p));
+    }
+    out.push_str("}\n");
+}
+
+fn comment(v: &Value, indent: &str) -> String {
+    let text = v["description"].as_str().unwrap_or("").replace('\n', " ").replace("*/", "* /");
+    if text.is_empty() { String::new() } else { format!("{indent}/** {text} */\n") }
+}
+
+fn kind(v: &Value) -> String {
+    if let Some(r) = v["$ref"].as_str() {
+        return r.rsplit('/').next().unwrap_or("unknown").to_owned();
+    }
+    if let Some(c) = v.get("const") {
+        return c.to_string().replace('"', "'");
+    }
+    if let Some(e) = v["enum"].as_array() {
+        return e.iter().map(|e| e.to_string().replace('"', "'")).collect::<Vec<_>>().join(" | ");
+    }
+    if let Some(any) = v["anyOf"].as_array().filter(|a| a.iter().any(|a| a.get("pattern").is_some())) {
+        // `string & {}` keeps an editor offering the names that are known.
+        return any
+            .iter()
+            .map(|a| if a.get("pattern").is_some() { "(string & {})".into() } else { kind(a) })
+            .collect::<Vec<_>>()
+            .join(" | ");
+    }
+    if let Some(any) = v["anyOf"].as_array().or(v["oneOf"].as_array()) {
+        // `null` is how Rust says a field may be left out.
+        return any.iter().filter(|a| a["type"] != "null").map(kind).collect::<Vec<_>>().join(" | ");
+    }
+    let one = |t: &str| match t {
+        "string" => "string".to_owned(),
+        "integer" | "number" => "number".to_owned(),
+        "boolean" => "boolean".to_owned(),
+        "array" => {
+            let item = kind(&v["items"]);
+            if item.contains(' ') { format!("({item})[]") } else { format!("{item}[]") }
+        }
+        "object" => match v.get("additionalProperties") {
+            Some(a @ Value::Object(_)) => format!("Record<string, {}>", kind(a)),
+            _ => "Record<string, unknown>".to_owned(),
+        },
+        _ => "unknown".to_owned(),
+    };
+    match &v["type"] {
+        Value::String(t) => one(t),
+        Value::Array(l) => {
+            let all: BTreeSet<String> = l.iter().filter_map(Value::as_str).filter(|t| *t != "null").map(one).collect();
+            all.into_iter().collect::<Vec<_>>().join(" | ")
+        }
+        _ => "unknown".to_owned(),
+    }
+}

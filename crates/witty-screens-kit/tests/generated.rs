@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The generated files are up to date, and the schemas say what the golden cases are.
+
+use serde_json::Value;
+use std::path::PathBuf;
+use witty_screens_kit::{CODES, generate, read};
+
+fn root() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+#[test]
+fn generated_files_are_up_to_date() {
+    let write = std::env::var("WITTY_GEN").is_ok_and(|v| v == "write");
+    let stale = generate::sync(&root(), write).unwrap();
+    assert!(write || stale.is_empty(), "run `witty screens gen` for {stale:?}");
+}
+
+#[test]
+fn the_codes_are_in_order_and_say_something() {
+    witty_diag::check_codes(CODES).unwrap();
+}
+
+#[test]
+fn every_golden_case_fits_the_schemas() {
+    let mut wrong = std::collections::BTreeMap::<String, usize>::new();
+    for path in std::fs::read_dir(root().join("schemas/sdui/9/cases")).unwrap().map(|e| e.unwrap().path()) {
+        let case: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let modules = case["input"]["moduleUI"].as_array().cloned().unwrap_or_default();
+        let parts = [case["input"]["page"].clone(), case["expected"]["document"].clone()].into_iter().chain(modules);
+        for part in parts.filter(|p| !p.is_null()) {
+            // Problems with a module's components are its own page's: the page is checked without it.
+            for d in read("x", &part.to_string()).1.into_iter().filter(|d| !matches!(d.code.as_str(), "SD1100" | "SD1101")) {
+                let at: String = d.pointer.chars().filter(|c| !c.is_ascii_digit()).collect();
+                let at = at.rsplit('/').take(3).collect::<Vec<_>>().join("<");
+                *wrong.entry(format!("{} {} [{at}]", d.code, d.message)).or_default() += 1;
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

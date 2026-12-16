@@ -333,6 +333,7 @@ wire! {
 
 /// The short lists and words the rest is made of.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[allow(missing_docs)] // each is named for what it lists
 pub struct Lists {
@@ -367,6 +368,7 @@ pub struct Lists {
 
 /// The whole catalogue.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Catalogue {
     /// The version of SDUI: [`crate::VERSION`].

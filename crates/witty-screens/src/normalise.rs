@@ -92,6 +92,7 @@ wire! {
         see_all_card: bool,
         /// How much of the next card shows at its end.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         peek: f64,
         /// The picture it asks for: its kind and width.
         image: String,
@@ -199,7 +200,7 @@ fn percent(p: &Props) -> Option<i64> {
     p.num("progress").map(|f| (f * 100.0 + 0.5) as i64)
 }
 
-fn objects<'p>(p: &'p Props, key: &str) -> impl Iterator<Item = &'p Props> {
+pub(crate) fn objects<'p>(p: &'p Props, key: &str) -> impl Iterator<Item = &'p Props> {
     p.array(key).iter().filter_map(Value::as_object)
 }
 
@@ -219,7 +220,7 @@ fn spoken(sec: i64) -> String {
     }
 }
 
-fn clock(sec: i64) -> String {
+pub(crate) fn clock(sec: i64) -> String {
     let (h, m, s) = (sec / 3600, sec % 3600 / 60, sec % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
@@ -248,9 +249,9 @@ fn card_label(p: &Props) -> String {
     join(&parts.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
-struct Normaliser<'d> {
-    l: &'d Layout,
-    page: &'d str,
+pub(crate) struct Normaliser<'d> {
+    pub(crate) l: &'d Layout,
+    pub(crate) page: &'d str,
 }
 
 impl Element {
@@ -290,7 +291,7 @@ impl Normaliser<'_> {
         self.l.text.get(role).copied().unwrap_or(0)
     }
 
-    fn element(&self, n: &Node, depth: usize, parent: Option<&Node>) -> Element {
+    pub(crate) fn element(&self, n: &Node, depth: usize, parent: Option<&Node>) -> Element {
         let p = &n.props;
         let mut e = Element {
             id: n.id.clone(),

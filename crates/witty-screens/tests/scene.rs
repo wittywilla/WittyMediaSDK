@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What must hold for the layout of every golden case, on every screen.
+
+use std::collections::BTreeSet;
+use witty_screens::canned::Case;
+use witty_screens::scene::{Paint, RoughMeasure, Scene, Theme, Towards, View, When, Window};
+use witty_screens::{Document, Node, Stage, render};
+
+fn documents() -> Vec<(String, Document, Window)> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9/cases");
+    let mut paths: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    paths.sort();
+    paths
+        .iter()
+        .filter_map(|p| {
+            let case: Case = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+            let modules = case.input.modules();
+            let doc = render(&case.input.page, &case.input.context(&modules)).ok()?;
+            let (w, h) = match case.input.request.form_factor.as_str() {
+                "phone" => (390.0, 844.0),
+                "tablet" => (820.0, 1180.0),
+                "tv" => (1920.0, 1080.0),
+                _ => (1440.0, 900.0),
+            };
+            Some((case.id, doc, Window::new(w, h)))
+        })
+        .collect()
+}
+
+/// Everything on a page, every row and the page scrolled to their ends, one window at a time.
+fn everywhere<'d>(stage: &Stage<'d>, window: &Window, mut see: impl FnMut(&Scene<'d>, &View)) {
+    let mut page = 0.0;
+    loop {
+        let mut view = View { page, ..View::default() };
+        loop {
+            let s = stage.scene(&view, &mut RoughMeasure);
+            see(&s, &view);
+            let mut more = false;
+            for r in &s.scrollers {
+                let at = view.rows.entry(r.node.into()).or_default();
+                if *at + r.rect.w < r.content {
+                    *at += r.rect.w;
+                    more = true;
+                }
+            }
+            if !more {
+                break;
+            }
+        }
+        page += window.height;
+        if page > stage.height {
+            return;
+        }
+    }
+}
+
+/// The nodes that take focus and are on screen: not in the slides of a Hero, a tab that isn't
+/// chosen, a widget (which shows as many as fit) or the dock.
+fn focusable<'d>(n: &'d Node, out: &mut BTreeSet<&'d str>) {
+    if n.focus.is_some() && !matches!(n.component.as_str(), "Hero" | "DetailHeader" | "FilterBar") {
+        out.insert(&n.id);
+    }
+    let hidden =
+        matches!(n.component.as_str(), "Hero" | "Widget" | "Dock") || n.component == "Tab" && n.props.get("selected") != Some(&true.into());
+    if !hidden {
+        n.children.iter().for_each(|c| focusable(c, out));
+    }
+}
+
+#[test]
+fn every_case_is_laid_out_whole() {
+    let theme = Theme::sample();
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &theme, &mut RoughMeasure);
+        assert!(stage.height.is_finite() && stage.height >= 0.0, "{id}");
+        let mut stops = BTreeSet::new();
+        everywhere(&stage, &window, |s, _| {
+            stops.extend(s.stops.iter().map(|s| s.node));
+            for p in &s.pieces {
+                let r = p.rect;
+                assert!([r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) && r.w >= 0.0 && r.h >= 0.0, "{id}: {p:?}");
+                if p.scroller.is_none() && p.when == When::Always {
+                    assert!(r.x >= -0.5 && r.x + r.w <= window.width + 0.5, "{id}: sticks out of the window: {p:?}");
+                }
+                assert!(
+                    r.y + r.h <= stage.height + 8.0 || stage.height < window.height,
+                    "{id}: under the page's end ({}): {p:?}",
+                    stage.height
+                );
+                if let Paint::Text { text, style, colour, .. } = &p.paint {
+                    assert!(!text.is_empty() && style.size > 0.0 && colour.parts()[3] > 0, "{id}: {p:?}");
+                }
+            }
+            for (i, a) in s.access.iter().enumerate() {
+                assert!(a.parent.is_none_or(|p| p < i), "{id}: a parent comes first");
+            }
+        });
+        let mut wanted = BTreeSet::new();
+        doc.root.children.iter().for_each(|n| focusable(n, &mut wanted));
+        let lost: Vec<_> = wanted.difference(&stops).collect();
+        assert!(lost.is_empty(), "{id}: nothing to select for {lost:?}");
+    }
+}
+
+#[test]
+fn sections_do_not_overlap() {
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        // What is selected never lies over something else that is.
+        let s = stage.scene(&View::default(), &mut RoughMeasure);
+        for (i, a) in s.stops.iter().enumerate() {
+            for b in &s.stops[i + 1..] {
+                if a.node == b.node || a.scroller != b.scroller {
+                    continue;
+                }
+                let (x, y) = (a.rect, b.rect);
+                let over = x.x + 0.5 < y.x + y.w && y.x + 0.5 < x.x + x.w && x.y + 0.5 < y.y + y.h && y.y + 0.5 < x.y + x.h;
+                assert!(!over, "{id}: {} and {} overlap: {x:?} {y:?}", a.node, b.node);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_stop_on_a_television_can_be_reached() {
+    for (id, doc, window) in documents().into_iter().filter(|d| d.2.width > 1900.0) {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let view = View::default();
+        let s = stage.scene(&view, &mut RoughMeasure);
+        let mut seen: BTreeSet<usize> = (!s.stops.is_empty()).then_some(0).into_iter().collect();
+        let mut todo: Vec<usize> = seen.iter().copied().collect();
+        while let Some(i) = todo.pop() {
+            for t in [Towards::Left, Towards::Right, Towards::Up, Towards::Down] {
+                if let Some(n) = s.next(i, t, &view).filter(|n| seen.insert(*n)) {
+                    todo.push(n);
+                }
+            }
+        }
+        let lost: Vec<_> = (0..s.stops.len()).filter(|i| !seen.contains(i)).map(|i| (s.stops[i].node, s.stops[i].part)).collect();
+        assert!(lost.is_empty(), "{id}: no way to {lost:?}");
+    }
+}
+
+#[test]
+fn read_from_the_right_it_is_mirrored() {
+    for (id, doc, window) in documents() {
+        let theme = Theme::sample();
+        let turned = Window { right_to_left: true, ..window.clone() };
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &turned, &theme, &mut RoughMeasure));
+        let (a, b) = (a.scene(&View::default(), &mut RoughMeasure), b.scene(&View::default(), &mut RoughMeasure));
+        assert_eq!(a.pieces.len(), b.pieces.len(), "{id}");
+        for (p, q) in a.pieces.iter().zip(&b.pieces) {
+            assert!((p.rect.x + p.rect.w + q.rect.x - window.width).abs() < 0.1, "{id}: {p:?} {q:?}");
+        }
+    }
+}
+
+#[test]
+fn larger_text_makes_room_for_itself() {
+    for (id, doc, window) in documents() {
+        let theme = Theme::sample();
+        let large = Window { text_scale: 2.0, ..window.clone() };
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &large, &theme, &mut RoughMeasure));
+        assert!(b.height + 0.5 >= a.height, "{id}: {} then {}", a.height, b.height);
+    }
+}

@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 /// What a patch does.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum PatchOp {
     /// Puts a node into its parent.

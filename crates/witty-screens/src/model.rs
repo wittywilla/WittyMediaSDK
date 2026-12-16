@@ -530,11 +530,13 @@ wire! {
         year: i64,
         /// The community's score out of 10.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         rating: f64,
         /// Its certificate.
         content_rating: String,
         /// Its length in seconds.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         runtime_sec: f64,
         /// Its genres.
         genres: Vec<String>,
@@ -542,6 +544,7 @@ wire! {
         studio: String,
         /// How far through it the profile is, 0 to 1.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         progress: f64,
         /// The profile finished it.
         watched: bool,
@@ -551,6 +554,7 @@ wire! {
         in_watch_later: bool,
         /// Where Play picks up, in seconds.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         resume_sec: f64,
         /// An episode's season.
         season: i64,
@@ -666,12 +670,15 @@ wire! {
         options: Vec<EnumOption>,
         /// A slider's least.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         min: f64,
         /// A slider's most.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         max: f64,
         /// A slider's step.
         #[serde(serialize_with = "crate::wire::whole")]
+        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
         step: f64,
         /// What follows a slider's number.
         unit: String,

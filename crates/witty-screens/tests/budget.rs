@@ -20,6 +20,8 @@ static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 struct Budgets {
     #[serde(rename = "$comment")]
     _comment: String,
+    #[serde(rename = "page")]
+    _page: serde_json::Value, // the linter's
     document_bytes: usize,
     render_allocated_bytes: usize,
     render_allocations: usize,

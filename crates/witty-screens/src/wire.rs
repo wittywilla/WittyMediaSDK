@@ -12,6 +12,7 @@ macro_rules! wire {
     ($(#[$meta:meta])* $name:ident { $($(#[$rm:meta])* $r:ident: $rt:ty),* $(,)? ; $($(#[$om:meta])* $o:ident: $ot:ty),* $(,)? }) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
         pub struct $name {
             $($(#[$rm])* pub $r: $rt,)*
