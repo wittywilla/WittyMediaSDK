@@ -36,7 +36,7 @@ use witty_diag::Severity;
 use witty_screens::{
     Stage, VERSION,
     catalogue::catalogue,
-    scene::{RoughMeasure, Scene, Theme, Towards, View, Window},
+    scene::{Scene, Theme, Towards, View, Window},
     to_readable,
 };
 
@@ -59,6 +59,8 @@ struct Editor {
     file: String,
     changes: watch::Receiver<u64>,
     _watcher: Option<notify::RecommendedWatcher>,
+    /// The apps' own letters, so lines break where they do in the apps.
+    text: std::sync::Mutex<witty_screens_text::Text>,
 }
 
 type Shared = State<Arc<Editor>>;
@@ -117,11 +119,12 @@ pub fn routes(dir: &Path, file: &str) -> Router {
         notify::Watcher::watch(&mut w, at.parent()?, notify::RecursiveMode::NonRecursive).ok()?;
         Some(w)
     });
-    let editor = Editor { dir: dir.to_owned(), file: file.to_owned(), changes, _watcher: watcher };
+    let editor = Editor { dir: dir.to_owned(), file: file.to_owned(), changes, _watcher: watcher, text: std::sync::Mutex::default() };
     Router::new()
         .route("/", get(|| async { page("text/html; charset=utf-8", include_str!("../web/index.html")) }))
         .route("/app.js", get(|| async { page("text/javascript; charset=utf-8", include_str!("../web/app.js")) }))
         .route("/style.css", get(|| async { page("text/css; charset=utf-8", include_str!("../web/style.css")) }))
+        .route("/fonts/{name}", get(font))
         .route("/api/open", get(open))
         .route("/api/lint", post(problems))
         .route("/api/draw", post(drawn))
@@ -131,8 +134,16 @@ pub fn routes(dir: &Path, file: &str) -> Router {
         .with_state(Arc::new(editor))
 }
 
+/// One of the apps' fonts, so the browser draws the letters the layout measured.
+async fn font(axum::extract::Path(name): axum::extract::Path<String>) -> Response {
+    match witty_screens_text::FONTS.iter().find(|(n, _)| *n == name) {
+        Some((_, bytes)) => ([(header::CONTENT_TYPE, "font/ttf"), (header::CACHE_CONTROL, "max-age=86400")], *bytes).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 fn page(kind: &'static str, text: &'static str) -> Response {
-    let csp = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+    let csp = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
     let h = [
         (header::CONTENT_TYPE, kind),
         (header::CONTENT_SECURITY_POLICY, csp),
@@ -237,12 +248,14 @@ async fn drawn(State(e): Shared, Json(a): Json<Ask>) -> Answer {
     let doc = draw(&f, &p, on, &a.options, m.as_ref())
         .map_err(|e| refuse(StatusCode::UNPROCESSABLE_ENTITY, format!("The page can't be drawn: {e}.")))?;
     let window = Window { text_scale: if a.large_text { 2.0 } else { 1.0 }, right_to_left: a.right_to_left, ..on.window() };
-    let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+    let mut text = e.text.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let measure = &mut *text;
+    let stage = Stage::new(&doc, &window, &Theme::sample(), measure);
     let view = View { page: a.scroll.clamp(0.0, (stage.height - window.height).max(0.0)), rows: a.rows, ..View::default() };
-    let s = stage.scene(&view, &mut RoughMeasure);
+    let s = stage.scene(&view, measure);
     let (top, bottom) = (s.covers[0], (s.covers[1] + window.height).min(stage.height.max(window.height)));
     let picture = svg::svg(on.id, &s, &View { page: top, ..view.clone() }, window.width, bottom - top, a.right_to_left);
-    let dock = stage.dock(&view, &mut RoughMeasure).map(|d| {
+    let dock = stage.dock(&view, measure).map(|d| {
         json!({"sheet": d.sheet, "height": d.scene.height, "stops": spots(&d.scene, &view),
             "svg": svg::svg(&format!("{}-dock", on.id), &d.scene, &View::default(), window.width, d.scene.height, a.right_to_left)})
     });

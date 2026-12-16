@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The catalogue's rules for what people write: pages, menus, a profile's own arrangement and a
-//! module's `sdui.json`. The JSON Schemas say what fits; this says what makes sense, and how to
+//! module's its screens file. The JSON Schemas say what fits; this says what makes sense, and how to
 //! put right what doesn't.
 
 use crate::catalogue::{
@@ -40,7 +40,7 @@ pub mod limits {
     pub const PERSONAL_BYTES: usize = 8 << 10;
     /// The largest document an app accepts.
     pub const DOCUMENT_BYTES: usize = 2 << 20;
-    /// A module's `sdui.json`.
+    /// A module's screens file.
     pub const MODULE_BYTES: usize = 1 << 20;
 }
 
@@ -208,7 +208,7 @@ pub fn validate_placements(placements: &RegionPlacements, path: &str) -> Vec<Iss
     v.issues
 }
 
-/// Checks a module's `sdui.json` on its own. It may use the catalogue and what is its own, never
+/// Checks a module's its screens file on its own. It may use the catalogue and what is its own, never
 /// another module's, so it works wherever it is installed. `module` is the ID its manifest gives,
 /// or "".
 pub fn validate_module(ui: &ModuleUi, module: &str) -> Vec<Issue> {

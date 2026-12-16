@@ -18,7 +18,7 @@ What to do: Look just before the place shown for a missing comma, quote or brack
 
 ## SD1003
 
-**Not an SDUI file.** The file is JSON, but not one of the three kinds: a module's sdui.json (it names a module), one page (it has sections), or a rendered document (it has a root).
+**Not an SDUI file.** The file is JSON, but not one of the three kinds: a module's screens file (it names a module), one page (it has sections), or a rendered document (it has a root).
 
 What to do: Start a module's file with "sdui": 9 and "module".
 

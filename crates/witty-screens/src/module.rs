@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! What a module brings to the app: pages, components, data sources, commands, menu entries and
-//! settings, in its `sdui.json`. The server puts them to use; no app needs to know any module.
+//! settings, in its its screens file. The server puts them to use; no app needs to know any module.
 
 use crate::catalogue::{Catalogue, CommandSpec, ComponentSpec, Preset, PropSpec, SourceSpec, catalogue, command, component, example_props};
 use crate::{Condition, EnumOption, NavItem, Page, Props, PropsExt, Section, limits};
@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
-/// The name of a module's SDUI file.
-pub const MODULE_FILE: &str = "sdui.json";
+/// The name of a module's screens file when its manifest's `ui.documents` names none.
+pub const MODULE_FILE: &str = "screens.json";
 
 wire! {
     /// A module's SDUI file.

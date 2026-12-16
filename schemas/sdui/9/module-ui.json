@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "A module's sdui.json",
+  "title": "A module's screens file",
   "description": "A module's SDUI file.",
   "type": "object",
   "properties": {

@@ -18,7 +18,7 @@ use witty_diag::{Diagnostic, Report, Severity};
 use witty_screens::{
     Stage,
     canned::Case,
-    scene::{RoughMeasure, Theme, View, Window},
+    scene::{Theme, View, Window},
     to_readable,
 };
 
@@ -47,36 +47,36 @@ pub enum Sample {
 pub enum Command {
     /// Say whether a server would take a module's screens
     Check {
-        /// The file: a module's sdui.json, a page or a document
-        #[arg(default_value = "sdui.json")]
-        file: PathBuf,
+        /// The file: a module's screens, a page or a document. The first of the module's `ui.documents` when left out
+        #[arg()]
+        file: Option<PathBuf>,
         /// Fail on warnings too
         #[arg(long)]
         strict: bool,
     },
     /// Draw every page on every device, and say what isn't good: accessibility, focus, weight
     Lint {
-        /// The file
-        #[arg(default_value = "sdui.json")]
-        file: PathBuf,
+        /// The file. The first of the module's `ui.documents` when left out
+        #[arg()]
+        file: Option<PathBuf>,
         /// Fail on warnings too
         #[arg(long)]
         strict: bool,
     },
     /// Edit pages in the browser, with live previews on a phone, tablet, television and desktop
     Edit {
-        /// The file
-        #[arg(default_value = "sdui.json")]
-        file: PathBuf,
+        /// The file. The first of the module's `ui.documents` when left out
+        #[arg()]
+        file: Option<PathBuf>,
         /// The port, or 0 for any free one
         #[arg(short, long, default_value_t = 0)]
         port: u16,
     },
     /// Write a picture (SVG) of a page, or with --json its scene
     Draw {
-        /// The file, or a conformance case
-        #[arg(default_value = "sdui.json")]
-        file: PathBuf,
+        /// The file, or a conformance case. The first of the module's `ui.documents` when left out
+        #[arg()]
+        file: Option<PathBuf>,
         /// Which page; the first when left out
         #[arg(long, default_value = "")]
         page: String,
@@ -127,7 +127,7 @@ pub async fn run(command: Command, dir: &Path, as_json: bool) -> ExitCode {
         }
         ExitCode::from(u8::from(!r.ok))
     };
-    let name = |file: &Path| file.to_string_lossy().replace('\\', "/");
+    let name = |file: &Option<PathBuf>| file.as_ref().map_or_else(|| screens_file(dir), |f| f.to_string_lossy().replace('\\', "/"));
     let mistake = |why: String| {
         eprintln!("{why}");
         ExitCode::from(2)
@@ -248,13 +248,15 @@ fn picture(dir: &Path, file: &str, page: &str, device: Device, state: Sample, sc
         (draw(&f, &p, on, &o, m.as_ref()).map_err(|e| failed(format!("It can't be drawn: {e}.")))?, on.window())
     };
     // The whole page is in the picture, so the window is as high as the page.
-    let height = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).height.max(window.height);
-    let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
-    let mut scene = stage.scene(&View::default(), &mut RoughMeasure);
+    // The apps' own letters, so lines break where they do in the apps.
+    let mut text = witty_screens_text::Text::default();
+    let stage = Stage::new(&doc, &window, &Theme::sample(), &mut text);
+    let height = stage.height.max(window.height);
+    let mut scene = stage.scene(&View::default(), &mut text);
     let mut at = window.height;
     while at < height {
         // Each further window adds what the ones before it didn't reach.
-        let more = stage.scene(&View { page: at, ..View::default() }, &mut RoughMeasure);
+        let more = stage.scene(&View { page: at, ..View::default() }, &mut text);
         let before = scene.scrollers.len();
         let seen: std::collections::HashSet<&str> = scene.pieces.iter().map(|p| p.node).collect();
         scene.pieces.extend(more.pieces.into_iter().filter(|p| !seen.contains(p.node)).map(|mut p| {
@@ -270,4 +272,10 @@ fn picture(dir: &Path, file: &str, page: &str, device: Device, state: Sample, sc
     scene.pieces.retain(|p| p.when == witty_screens::scene::When::Always);
     let Window { width, .. } = window;
     Ok(svg::svg("page", &scene, &View::default(), width, height, false))
+}
+
+/// The module's screens file: the first of `ui.documents` in its witty.json, else screens.json.
+pub fn screens_file(dir: &Path) -> String {
+    let manifest = std::fs::read_to_string(dir.join("witty.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+    manifest.as_ref().and_then(|m| m["ui"]["documents"][0].as_str()).unwrap_or(witty_screens::MODULE_FILE).to_owned()
 }

@@ -25,7 +25,7 @@ codes! {
         "Look just before the place shown for a missing comma, quote or bracket."
     KIND "SD1003"
         "Not an SDUI file"
-        "The file is JSON, but not one of the three kinds: a module's sdui.json (it names a module), one page (it has sections), or a rendered document (it has a root)."
+        "The file is JSON, but not one of the three kinds: a module's screens file (it names a module), one page (it has sections), or a rendered document (it has a root)."
         "Start a module's file with \"sdui\": 9 and \"module\"."
     VERSION "SD1004"
         "Another version of SDUI"

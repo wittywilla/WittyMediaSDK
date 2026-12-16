@@ -18,7 +18,7 @@ An SDUI file is JSON. This one stops being JSON at the place shown.
 
 ## SD1003: Not an SDUI file
 
-The file is JSON, but not one of the three kinds: a module's sdui.json (it names a module), one page (it has sections), or a rendered document (it has a root).
+The file is JSON, but not one of the three kinds: a module's screens file (it names a module), one page (it has sections), or a rendered document (it has a root).
 
 **Fix:** Start a module's file with "sdui": 9 and "module".
 

@@ -149,3 +149,11 @@ fn conformance_notices_a_renderer_that_drifts() {
     write(&case["expected"]["layout"]);
     assert_eq!(conform::compare(d.path(), &layouts).unwrap()[0].problems.len(), 1);
 }
+
+#[test]
+fn the_screens_file_is_the_one_the_module_names() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty_screens_kit::cli::screens_file(d.path()), "screens.json");
+    std::fs::write(d.path().join("witty.json"), r#"{"ui": {"documents": ["ui/pages.json"]}}"#).unwrap();
+    assert_eq!(witty_screens_kit::cli::screens_file(d.path()), "ui/pages.json");
+}

@@ -1,3 +1,6 @@
+@font-face { font-family: Inter; font-weight: 400; src: url("fonts/Inter-Regular.ttf") format("truetype"); }
+@font-face { font-family: Inter; font-weight: 700; src: url("fonts/Inter-Bold.ttf") format("truetype"); }
+
 :root { color-scheme: light dark; --bg: light-dark(#f4f5f8, #0f1115); --panel: light-dark(#fff, #171a21); --line: light-dark(#8a90a0, #4b5160);
   --soft: light-dark(#dfe2ea, #2a2f3a); --fg: light-dark(#16181d, #e8eaf0); --dim: light-dark(#545a68, #a9afbd); --accent: light-dark(#5a2cf0, #9a7bff);
   --on: light-dark(#fff, #0f1115); --bad: light-dark(#b3261e, #ff7a86); --warn: light-dark(#7a5200, #e0a030); }

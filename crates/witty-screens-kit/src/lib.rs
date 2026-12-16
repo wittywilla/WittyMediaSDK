@@ -7,8 +7,8 @@
 //! ```
 //! # let dir = tempfile::tempdir().unwrap();
 //! # let dir = dir.path();
-//! let problems = witty_screens_kit::check(dir, "sdui.json"); // would a server take it?
-//! let problems = witty_screens_kit::lint(dir, "sdui.json"); // is it good on every device?
+//! let problems = witty_screens_kit::check(dir, "screens.json"); // would a server take it?
+//! let problems = witty_screens_kit::lint(dir, "screens.json"); // is it good on every device?
 //! ```
 //!
 //! Pages are rendered and laid out by `witty-screens`, the library servers and apps use, so what

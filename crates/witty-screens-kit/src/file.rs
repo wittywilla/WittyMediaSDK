@@ -15,7 +15,7 @@ use witty_screens::{Document, ModuleSet, ModuleUi, Page, Severity, VERSION, cata
 /// What an SDUI file holds.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Content {
-    /// A module's `sdui.json`.
+    /// A module's screens file.
     Module(Box<ModuleUi>),
     /// One page, as people write it.
     Page(Box<Page>),

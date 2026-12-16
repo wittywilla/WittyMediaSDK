@@ -74,7 +74,9 @@ let stage = Stage::new(&document, &window, &theme, &mut measure);
 let scene = stage.scene(&view, &mut measure);
 ```
 
-1. Measure text with the font you draw with, by implementing `TextMeasure`.
+1. Measure text with `witty_screens_text::Text`, and draw with its fonts (`witty_screens_text::FONTS`,
+   Inter). Every app, the editor and `witty screens draw` use it, so lines break in the same place
+   everywhere.
 2. Paint `scene.pieces` in order. A piece says where it goes and, with `when`, whether it is painted
    always or only while its node has focus, is pointed at or is pressed. Moving focus needs no new scene.
    Draw an `Icon` piece from `catalogue/icons.json` (`catalogue::icon(name)`, or the file itself): every

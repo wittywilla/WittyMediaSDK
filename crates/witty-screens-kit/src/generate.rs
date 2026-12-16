@@ -50,7 +50,7 @@ pub fn schemas() -> &'static [(&'static str, Value)] {
         vec![
             ("document", schema::<Document>("document", "A page as a server sends it to an app")),
             ("page", schema::<Page>("page", "A page as people write it")),
-            ("module-ui", schema::<ModuleUi>("module-ui", "A module's sdui.json")),
+            ("module-ui", schema::<ModuleUi>("module-ui", "A module's screens file")),
             ("catalogue", schema::<Catalogue>("catalogue", "Everything there is to make pages with")),
         ]
     });
