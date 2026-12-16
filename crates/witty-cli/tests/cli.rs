@@ -71,3 +71,41 @@ fn a_key_is_never_written_over_or_shown() {
     assert_eq!(witty(d.path(), &["keygen", "a.key"]).0, 3);
     assert_eq!(std::fs::read_to_string(d.path().join("a.key")).unwrap(), private);
 }
+
+fn version_of(m: &Path) -> String {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(m.join("witty.json")).unwrap()).unwrap();
+    v["version"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn bump_raises_the_version_everywhere_and_never_lowers_it() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    let first = version_of(&m);
+    std::fs::write(m.join("CHANGELOG.md"), format!("# Changes\n\n## {first}\n\n- Started.\n")).unwrap();
+    let server = d.path().join("server");
+    std::fs::create_dir(&server).unwrap();
+    std::fs::write(server.join("witty.json"), format!("{{\"requires\":{{\"mod\":\">={first} <1.0.0\"}}}}")).unwrap();
+
+    let (code, v) = json(&m, &["bump", "--note", "Fixed a thing.", "--consumer", "../server"]);
+    assert_eq!(code, 0, "{v}");
+    let second = version_of(&m);
+    assert_eq!((v["from"].as_str(), v["to"].as_str()), (Some(first.as_str()), Some(second.as_str())));
+    assert_ne!(first, second);
+    let log = std::fs::read_to_string(m.join("CHANGELOG.md")).unwrap();
+    assert!(log.contains(&format!("## {second}\n\n- Fixed a thing.\n\n## {first}")), "{log}");
+    assert!(std::fs::read_to_string(server.join("witty.json")).unwrap().contains(&format!(">={second} <1.0.0")));
+    assert_eq!(witty(&m, &["check", "--strict"]).0, 0);
+
+    // A named version must be newer. Anything else is a mistake in the command.
+    let (code, v) = json(&m, &["bump", &first]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6017")), "{v}");
+    assert_eq!(version_of(&m), second);
+    assert_eq!(witty(&m, &["bump", "huge"]).0, 2);
+    assert_eq!(witty(&m, &["bump", "--changelog", "CHANGELOG.md"]).0, 2);
+    assert_eq!(witty(&m, &["bump", "minor"]).0, 0);
+    assert_ne!(version_of(&m), second);
+    assert_eq!(witty(&m, &["bump", "9.9.9"]).0, 0);
+    assert_eq!(version_of(&m), "9.9.9");
+}

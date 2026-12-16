@@ -12,6 +12,7 @@ use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
 use witty_diag::{Diagnostic, Report};
 use witty_engine::{
     build::{self, PLATFORMS, Platform},
+    bump,
     conformance::{self, Outcome},
     doctor, new, pack, project,
 };
@@ -58,6 +59,21 @@ enum Command {
         /// Fail on warnings too
         #[arg(long)]
         strict: bool,
+    },
+    /// Raise the version in witty.json and every file that says it
+    Bump {
+        /// patch, minor, major, or a version such as 0.5.0 that is newer than this one
+        #[arg(default_value = "patch")]
+        to: String,
+        /// Add an entry with this text to the changelog, under the new version
+        #[arg(long)]
+        note: Option<String>,
+        /// The changelog. CHANGELOG.md in the module's folder, without it.
+        #[arg(long, requires = "note")]
+        changelog: Option<PathBuf>,
+        /// The folder of a module or server that requires this one: its range starts at the new version. Repeat for more.
+        #[arg(long)]
+        consumer: Vec<PathBuf>,
     },
     /// Run the module on this computer, and again after every change
     Dev {
@@ -215,6 +231,19 @@ async fn run(c: Cli) -> Result<Done, Done> {
             Done::ok(json!({"folder": folder, "files": files}), text)
         }
         Command::Check { strict } => Done::found(project::check(&dir).1, strict),
+        Command::Bump { to, note, changelog, consumer } => {
+            let by = bump::Bump::parse(&to).map_err(usage)?;
+            let b = bump::bump(&dir, &by, note.as_deref(), changelog.as_deref(), &consumer)?;
+            let mut text = vec![format!("{} to {}", b.from, b.to)];
+            text.extend(b.files.iter().map(|f| format!("  changed {}", f.display())));
+            text.extend(b.changelog.iter().map(|f| format!("  added an entry to {}", f.display())));
+            text.extend(b.consumers.iter().map(|(f, r)| format!("  {} now asks for {r}", f.display())));
+            let consumers: Vec<_> = b.consumers.iter().map(|(f, r)| json!({"folder": f, "range": r})).collect();
+            Done::ok(
+                json!({"from": b.from, "to": b.to, "files": b.files, "changelog": b.changelog, "consumers": consumers}),
+                text.join("\n"),
+            )
+        }
         Command::Dev { port, open } => dev(Some(dir), port, open && !c.ci, c.json).await?,
         Command::Studio { port } => dev(dir.join("witty.json").is_file().then_some(dir), port, !c.ci, c.json).await?,
         Command::Test { junit } => test(&dir, junit).await?,

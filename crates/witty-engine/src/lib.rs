@@ -6,6 +6,7 @@
 #![allow(clippy::result_large_err, reason = "a diagnostic is made once, when something is already wrong")]
 
 pub mod build;
+pub mod bump;
 pub mod conformance;
 pub mod doctor;
 pub mod new;
@@ -31,6 +32,7 @@ codes! {
     WM6007 "The key can't be read" "The file isn't an Ed25519 private key as witty keygen makes it." "Make a key with: witty keygen"
     WM6008 "The file can't be read or written" "The computer refused to read or write a file the tool needs." "Check that the file is there, that you may change it, and that the disk isn't full."
     WM6009 "A heavy dependency" "The module builds in something that takes much memory, disk or time to start. On a small computer that slows down everything else." "Use what the fix names, or ask the host for it: it makes HTTP requests, keeps data and shows pages for modules already."
+    WM6017 "The version can't be changed" "The version couldn't be raised: it isn't one, it isn't newer than the current one (a published version never comes back), it is past the upper bound a consumer allows, or a file that must say it can't be changed." "Give a version that is newer, such as patch, minor, major or 0.5.0. A consumer whose range ends below it is changed by hand."
     WM8001 "A conformance test failed" "The module doesn't do something every host counts on." "Read what the test found. Each is described in the SDK's documentation."
     WM8002 "Over the low-end profile" "The module uses more than a small computer can spare, so it would slow down everything else on one." "Start on demand, stream in place of reading whole files, bound caches, and use few threads."
 }

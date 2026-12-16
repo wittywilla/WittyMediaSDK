@@ -292,6 +292,12 @@ What to do: Get the package for this platform, or update the server.
 
 What to do: Install a newer version. While making a module, raise its version, or use witty dev.
 
+## WM6017
+
+**The version can't be changed.** The version couldn't be raised: it isn't one, it isn't newer than the current one (a published version never comes back), it is past the upper bound a consumer allows, or a file that must say it can't be changed.
+
+What to do: Give a version that is newer, such as patch, minor, major or 0.5.0. A consumer whose range ends below it is changed by hand.
+
 ## WM7001
 
 **View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.
