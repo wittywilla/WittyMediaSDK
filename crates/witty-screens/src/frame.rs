@@ -2231,3 +2231,84 @@ impl<'d> Frame<'d> {
         b.inside = Some(root);
     }
 }
+
+wire! {
+    /// A frame as another renderer must lay it out, without points that depend on its fonts: the
+    /// page's insets, where the fixed parts are, and every entry in order with what it is.
+    NormalisedFrame {
+        /// The page's insets in it: top, right, bottom, left.
+        insets: [i64; 4],
+        ;
+        /// The parts the frame draws and where they are: x, y, width, height.
+        parts: Vec<NormalisedPart>,
+        /// Everything that can be selected, in the order focus meets it within each group.
+        entries: Vec<NormalisedEntry>,
+    }
+}
+
+wire! {
+    /// One part of the frame.
+    NormalisedPart {
+        /// statusBar, brand, nav, search, legend or systemDock.
+        id: String,
+        /// Where it is: x, y, width, height.
+        rect: [i64; 4],
+        ;
+    }
+}
+
+wire! {
+    /// One thing in the frame that can be selected.
+    NormalisedEntry {
+        /// The node: a menu entry's ID.
+        node: String,
+        /// Where it is: nav, nav.more, nav.group, nav.drawer, search, profile, systemDock.
+        group: String,
+        /// Its place in its group, from 1.
+        order: usize,
+        ;
+        /// The part of the node, when it has several.
+        part: String,
+        /// What it is to assistive technology: link, button, menuitem.
+        role: String,
+        /// What is read out.
+        label: String,
+        /// It is the current one.
+        selected: bool,
+        /// It opens a list or a drawer, which is open.
+        expanded: Option<bool>,
+    }
+}
+
+impl Frame<'_> {
+    /// The frame laid out as another renderer must match it (`witty screens test --layouts`).
+    pub fn normalise(&self, scene: &Scene<'_>, doc: Option<&Document>) -> NormalisedFrame {
+        let whole = |r: Rect| [r.x, r.y, r.w, r.h].map(|v| v.round() as i64);
+        let mut counted: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        let entries = scene
+            .stops
+            .iter()
+            .map(|s| {
+                let group = s.focus.map_or("", |f| f.group.as_str());
+                let order = counted.entry(group).or_default();
+                *order += 1;
+                let said = scene.access.iter().find(|a| a.node == s.node && a.part == s.part);
+                NormalisedEntry {
+                    node: s.node.into(),
+                    group: group.strip_prefix("frame.").unwrap_or(group).into(),
+                    order: *order,
+                    part: s.part.into(),
+                    role: said.map(|a| a.role.clone()).unwrap_or_default(),
+                    label: said.map(|a| a.label.clone()).unwrap_or_default(),
+                    selected: said.is_some_and(|a| a.selected),
+                    expanded: said.and_then(|a| a.expanded),
+                }
+            })
+            .collect();
+        NormalisedFrame {
+            insets: self.page(doc).insets.map(|v| v.round() as i64),
+            parts: self.parts(doc).into_iter().map(|(id, r)| NormalisedPart { id: id.into(), rect: whole(r) }).collect(),
+            entries,
+        }
+    }
+}

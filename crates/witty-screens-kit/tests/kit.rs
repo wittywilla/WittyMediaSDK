@@ -177,3 +177,23 @@ fn a_module_view_needs_sections_for_apps_without_web_views() {
     let (_, found) = witty_screens_kit::read("screens.json", &module(json!([])), Vec::new());
     assert!(!found.is_empty(), "a view the module's manifest doesn't declare is refused");
 }
+
+#[test]
+fn a_renderer_lays_its_frame_out_as_the_golden_frames_say() {
+    let golden = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9"));
+    let known: Value = serde_json::from_str(&std::fs::read_to_string(golden.join("frames.json")).unwrap()).unwrap();
+    let d = tempfile::tempdir().unwrap();
+    for (id, frame) in known.as_object().unwrap() {
+        std::fs::write(d.path().join(format!("{id}.frame.json")), frame["layout"].to_string()).unwrap();
+    }
+    let frames = |dir: &Path| -> Vec<usize> {
+        conform::compare(&golden, dir).unwrap().into_iter().filter(|o| o.id.starts_with("frame ")).map(|o| o.problems.len()).collect()
+    };
+    let all = frames(d.path());
+    assert_eq!(all.len(), known.as_object().unwrap().len());
+    assert!(all.iter().all(|n| *n == 0), "the same layouts pass");
+    let mut drifted = known["lumen-phone-more"]["layout"].clone();
+    drifted["entries"][5]["group"] = json!("nav");
+    std::fs::write(d.path().join("lumen-phone-more.frame.json"), drifted.to_string()).unwrap();
+    assert_eq!(frames(d.path()).iter().sum::<usize>(), 1, "an entry in the bar that belongs under More is found");
+}

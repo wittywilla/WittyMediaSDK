@@ -311,6 +311,7 @@ pub fn typescript() -> String {
         ("SectionItems", schema::<witty_screens::SectionItems>("section-items", "A page of one section's items")),
         ("Menu", schema::<witty_screens::Menu>("menu", "The main menu as an app is sent it")),
         ("Personal", schema::<witty_screens::Personal>("personal", "What one profile changed about one page or the menu")),
+        ("NormalisedFrame", schema::<witty_screens::NormalisedFrame>("frame-layout", "A frame as another renderer must lay it out")),
     ] {
         definition(&mut out, name, &v);
         for (name, def) in v["$defs"].as_object().into_iter().flatten() {

@@ -124,6 +124,19 @@ pub struct FrameDigest {
     pub stops: usize,
     /// Of every piece, stop and label of the frame, and the page's window.
     pub digest: String,
+    /// The frame as another renderer must lay it out, measured with the apps' own letters.
+    #[serde(default)]
+    pub layout: witty_screens::NormalisedFrame,
+}
+
+/// A frame laid out with the letters every app draws, so what fits in a bar is what fits in theirs.
+fn frame_layout(case: &witty_screens::canned::FrameCase, dir: &Path) -> io::Result<witty_screens::NormalisedFrame> {
+    let doc = case.document(dir)?;
+    let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+    let mut text = crate::Measure::default();
+    let frame = witty_screens::Frame::new(&menu, &shell, &window, &theme, &case.server, &mut text);
+    let scene = frame.scene(&case.state, doc.as_ref(), &mut text);
+    Ok(frame.normalise(&scene, doc.as_ref()))
 }
 
 /// Runs the golden frames in `<dir>/frames`, against `frames.json`.
@@ -150,6 +163,7 @@ fn frames(dir: &Path, bless: bool) -> io::Result<Vec<Outcome>> {
             pieces: scene.pieces.len(),
             stops: scene.stops.len(),
             digest: format!("{:016x}", hash.0),
+            layout: frame_layout(&case, dir)?,
         };
         let mut problems = Vec::new();
         if !bless && known.get(&case.id) != Some(&now) {
@@ -157,6 +171,9 @@ fn frames(dir: &Path, bless: bool) -> io::Result<Vec<Outcome>> {
                 None => format!("The frame {:?} isn't in frames.json yet.", case.id),
                 Some(was) if was.insets != now.insets => {
                     format!("The page inside the frame {:?} was inset by {:?}, and is by {:?}.", case.id, was.insets, now.insets)
+                }
+                Some(was) if was.layout != now.layout => {
+                    format!("The layout of the frame {:?} changed: what other apps must match.", case.id)
                 }
                 Some(was) if (was.pieces, was.stops) != (now.pieces, now.stops) => format!(
                     "The frame {:?} had {} pieces and {} stops, and has {} and {}.",
@@ -200,7 +217,26 @@ pub fn compare(dir: &Path, layouts: &Path) -> io::Result<Vec<Outcome>> {
         };
         Some(Outcome { id: case.id, title: case.title, problems, cost: Cost::default() })
     };
-    Ok(cases(dir)?.into_iter().filter_map(one).collect())
+    let mut out: Vec<Outcome> = cases(dir)?.into_iter().filter_map(one).collect();
+    // Golden frames, where the folder has them.
+    let known: BTreeMap<String, FrameDigest> = match std::fs::read_to_string(dir.join("frames.json")) {
+        Ok(text) => serde_json::from_str(&text)?,
+        Err(_) => BTreeMap::new(),
+    };
+    for case in crate::frames::frame_cases(dir)?.into_iter().filter(|c| known.contains_key(&c.id)) {
+        let Some(want) = known.get(&case.id).map(|k| value(&k.layout)) else { continue };
+        let name = format!("{}.frame.json", case.id);
+        let wrong = |code: &Code, why: String, at: &str| vec![Diagnostic::new(code, why).at(&name, at)];
+        let problems = match std::fs::read_to_string(layouts.join(&name)).map(|t| serde_json::from_str::<Value>(&t)) {
+            Err(_) => wrong(&codes::READ, format!("The renderer wrote no frame layout for {:?}.", case.id), ""),
+            Ok(Err(e)) => wrong(&codes::JSON, format!("This isn't JSON: {e}."), ""),
+            Ok(Ok(have)) => differs(&want, &have, "").map_or_else(Vec::new, |(at, want, have)| {
+                wrong(&codes::CONFORM, format!("{} should be {}, and is {}.", case.title, short(&want), short(&have)), &at)
+            }),
+        };
+        out.push(Outcome { id: format!("frame {}", case.id), title: case.title, problems, cost: Cost::default() });
+    }
+    Ok(out)
 }
 
 fn value<T: Serialize>(v: &T) -> Value {

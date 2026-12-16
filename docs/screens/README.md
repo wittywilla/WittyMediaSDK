@@ -111,7 +111,12 @@ let scene = stage.scene(&view, &mut measure);
 
 A browser lays pages out with CSS, so it can't use `Stage`. It proves that it draws the same thing
 another way: it writes the layout it made of every golden case, in the form `expected.layout` has, and
-`witty screens test --layouts <folder>` compares them.
+`witty screens test --layouts <folder>` compares them. It does the same for its frame: for every golden
+frame it writes `<id>.frame.json`, in the form of that frame's `layout` in `frames.json`
+(`NormalisedFrame`): the page's insets, where the fixed parts are, and every entry with its focus group,
+its place in it, its role, label and state. Which entries fit in a bar and which go under More depends
+on how wide their words are, so those layouts are measured with Inter, the letters the browser draws
+with too.
 
 ## The frame
 
