@@ -170,6 +170,19 @@ pub fn validate_personal(p: &Personal) -> Vec<Issue> {
     for (id, _) in p.default_tab.iter().filter(|(id, tab)| !safe(id) || !safe(tab)) {
         v.err(format!("/defaultTab/{id}"), "", "a default tab is a tab's ID, for a Tabs section's ID");
     }
+    if p.top.len() > limits::NAV_ITEMS {
+        v.err("/top", "", format!("the top menu has at most {} libraries", limits::NAV_ITEMS));
+    }
+    for (i, id) in p.top.iter().enumerate().filter(|(_, id)| !safe(id)) {
+        v.err(format!("/top/{i}"), "", format!("{id:?} is not a library's ID"));
+    }
+    if !matches!(p.overflow.as_str(), "" | "more" | "scroll") {
+        v.err(
+            "/overflow",
+            "Choose more or scroll.",
+            format!("{:?} is not a choice for overflow; the choices are more, scroll", p.overflow),
+        );
+    }
     for (id, _) in p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards")) {
         v.err(format!("/view/{id}"), "", "a view is grid, list or cards, for a section's ID");
     }

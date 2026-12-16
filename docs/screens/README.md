@@ -105,6 +105,9 @@ A profile's choices are sent with the request, so every app draws them the same.
 
 - Spacing for every page: `density` in the request (compact, comfortable or spacious). A page uses its own
   personal density first, then the profile's, then its own.
+- Libraries on a television's top menu: `top` (library IDs, in order), kept with the menu's personal changes.
+- Menu groups and overflow: `grouped` puts entries under headings (a kind of library, Pages, Settings);
+  `overflow` is `more` or `scroll`.
 
 ## Change SDUI itself
 

@@ -18,6 +18,9 @@ wire! {
         form_factor: String,
         /// The entries, in order.
         items: Vec<MenuEntry>,
+        /// What happens to entries past what fits: more (under a More entry) or scroll (a scrolling
+        /// list).
+        overflow: String,
         ;
         /// What the profile may change about the menu, and every entry it could have.
         personal: Option<PersonalInfo>,
@@ -69,6 +72,9 @@ wire! {
         params: BTreeMap<String, String>,
         /// The screen of the app's own.
         screen: String,
+        /// The heading it sits under, when the profile chose grouped entries. Entries of a group
+        /// follow each other.
+        group: String,
         /// The second column a library opens beside a rail.
         drawer: Option<MenuDrawer>,
     }
@@ -258,17 +264,34 @@ pub fn render_navigation<'p>(
             ..MenuEntry::default()
         });
     }
-    let personal = ctx.can_personalise.then(|| arrange(&mut items, ctx.personal.as_ref()));
-    let bar = bar_holds(ff);
-    items.iter_mut().filter(|e| e.placement == "primary").skip(bar).for_each(|e| e.placement = "more".into());
-    let mut menu = Menu { version: VERSION, form_factor: ff.into(), items, personal, ..Menu::default() };
+    let own = ctx.personal.as_ref().filter(|_| ctx.can_personalise);
+    // A television's own libraries come after the menu's: those the profile can see, once each.
+    if ff == "tv" {
+        for l in own.into_iter().flat_map(|p| &p.top).filter_map(|id| libraries.iter().find(|l| l.id.to_string() == *id)) {
+            let id = format!("lib-{}", l.id);
+            if !items.iter().any(|e| e.id == id || e.params.get("library").is_some_and(|x| *x == l.id.to_string())) {
+                items.push(library(id, &NavItem::default(), l, "primary".into()));
+            }
+        }
+    }
+    let personal = ctx.can_personalise.then(|| arrange(&mut items, own, ff));
+    let overflow = own.map_or("", |p| p.overflow.as_str());
+    let overflow = if overflow == "scroll" { "scroll" } else { "more" };
+    if overflow == "more" {
+        let bar = bar_holds(ff);
+        items.iter_mut().filter(|e| e.placement == "primary").skip(bar).for_each(|e| e.placement = "more".into());
+    }
+    if own.is_some_and(|p| p.grouped) {
+        group(&mut items, libraries);
+    }
+    let mut menu = Menu { version: VERSION, form_factor: ff.into(), items, overflow: overflow.into(), personal, ..Menu::default() };
     menu.etag = menu_etag(&menu);
     menu
 }
 
 /// Puts the entries in the profile's order and takes out those it hid. Answers the list to
 /// arrange, hidden ones marked.
-fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>) -> PersonalInfo {
+fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str) -> PersonalInfo {
     let nothing = Personal::default();
     let own = own.unwrap_or(&nothing);
     items.sort_by_key(|e| own.order.iter().position(|id| *id == e.id).unwrap_or(usize::MAX));
@@ -278,11 +301,54 @@ fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>) -> PersonalInfo {
     items.retain(|e| !hidden(e));
     PersonalInfo {
         editable: true,
-        allow: vec!["reorder".into(), "hide".into()],
+        allow: ["reorder", "hide", "group", "overflow"]
+            .into_iter()
+            .chain((form_factor == "tv").then_some("top"))
+            .map(String::from)
+            .collect(),
         sections,
         url: "/api/v1/sdui/navigation/personal".into(),
         ..PersonalInfo::default()
     }
+}
+
+/// The heading a kind of library sits under.
+fn kind_heading(kind: &str) -> &'static str {
+    match kind {
+        "movies" => "Movies",
+        "shows" => "Shows",
+        "anime" => "Anime",
+        "music" => "Music",
+        "audiobooks" => "Audiobooks",
+        "podcasts" => "Podcasts",
+        "books" => "Books",
+        "photos" => "Photos",
+        "games" => "Games",
+        "discs" => "Discs",
+        _ => "Libraries",
+    }
+}
+
+/// Puts entries under headings: each kind of library, then pages, then the app's own screens such as
+/// Settings. The catalogue's menu has no headings of its own. Groups keep the order their first entry
+/// had, and entries keep theirs within a group.
+fn group(items: &mut [MenuEntry], libraries: &[MenuLibrary]) {
+    for e in items.iter_mut() {
+        let library = e.params.get("library").and_then(|id| libraries.iter().find(|l| l.id.to_string() == *id));
+        let heading = match (library, e.kind.as_str()) {
+            (Some(l), _) => kind_heading(&l.kind),
+            (None, "native") => "Settings",
+            _ => "Pages",
+        };
+        e.group = heading.into();
+    }
+    let mut seen: Vec<String> = Vec::new();
+    for e in items.iter() {
+        if !seen.contains(&e.group) {
+            seen.push(e.group.clone());
+        }
+    }
+    items.sort_by_key(|e| seen.iter().position(|g| *g == e.group));
 }
 
 /// The menu's entity tag. Work it out again after setting `shell` or `experiences`.
