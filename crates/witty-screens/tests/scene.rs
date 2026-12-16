@@ -225,6 +225,7 @@ fn the_page_scrolls_to_show_what_has_focus() {
         let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
         let s = stage.scene(&View::default(), &mut RoughMeasure);
         let Some(first) = s.stops.iter().map(|s| s.rect.y).reduce(f32::min) else { continue };
+        assert_eq!(s.first_line, first, "{id}");
         for (i, stop) in s.stops.iter().enumerate() {
             let page = s.reveal(i, &View::default(), &window);
             if stop.rect.y <= first + 1.0 {
@@ -234,4 +235,31 @@ fn the_page_scrolls_to_show_what_has_focus() {
             }
         }
     }
+}
+
+/// A scene drawn far down a long page holds no stops above itself; walking up to the first row it
+/// holds still scrolls to show that row, not to the page's top.
+#[test]
+fn a_scene_far_down_the_page_still_knows_where_the_page_starts() {
+    let mut tried = 0;
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        if stage.height < window.height * 4.0 {
+            continue;
+        }
+        let view = View { page: stage.height - window.height, ..View::default() };
+        let s = stage.scene(&view, &mut RoughMeasure);
+        let Some((i, stop)) =
+            s.stops.iter().enumerate().filter(|(_, s)| s.rect.y > s.rect.h).min_by(|a, b| a.1.rect.y.total_cmp(&b.1.rect.y))
+        else {
+            continue;
+        };
+        if stop.rect.y <= s.first_line + 1.0 {
+            continue;
+        }
+        tried += 1;
+        let page = s.reveal(i, &view, &window);
+        assert!(page > 0.0 && stop.rect.y >= page && stop.rect.y < page + window.height, "{id}: {} at {page}", stop.node);
+    }
+    assert!(tried > 0, "no case is long enough to test this");
 }

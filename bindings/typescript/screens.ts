@@ -608,6 +608,8 @@ export interface CarouselProps {
   card?: CardBox;
   /** Items in all */
   total?: number;
+  /** Next page */
+  more?: More;
 }
 
 /** A horizontal bar of categories with a vertical list under the chosen one, as a game console has. Only the selected category's content is sent; choosing another asks for the page again with tab=<id>. */
@@ -662,6 +664,10 @@ export interface NumberedRowProps {
   emptyHint?: string;
   /** Button when empty */
   emptyAction?: LabelledAction;
+  /** Items in all */
+  total?: number;
+  /** Next page */
+  more?: More;
 }
 
 /** The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles"). */
@@ -994,6 +1000,8 @@ export interface ListProps {
   emptyText?: string;
   /** Rows in all */
   total?: number;
+  /** Next page */
+  more?: More;
 }
 
 /** One row of a List. */
@@ -1036,6 +1044,8 @@ export interface ListItemProps {
   kind?: string;
   /** How far through, 0 to 1 */
   progress?: number;
+  /** Its place in a numbered row, counted on across pages. */
+  number?: string;
 }
 
 /** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
@@ -1378,6 +1388,147 @@ export interface MusicLook {
   viz?: boolean;
   /** Karaoke is on. */
   karaoke?: boolean;
+}
+
+/** One change. `path` is `#id`, `#parent/children/n`, or `/field` for a field of the document. */
+export interface Patch {
+  /** What it does. */
+  op: PatchOp;
+  /** What it does it to. */
+  path: string;
+  /** The node that moves: `#id`. */
+  from?: string;
+  /** The node to add or to replace with. */
+  node?: Node;
+  /** The field's new value; left out, the field goes. */
+  value?: unknown;
+}
+
+/** What a patch does. */
+export type PatchOp = 'add' | 'remove' | 'replace' | 'move';
+
+/** A page of one section's items: what its props.more.url answers, and a season's url. */
+export interface SectionItems {
+  /** The version of SDUI. */
+  version: number;
+  /** The node the items belong to. */
+  section: string;
+  /** The items, to add after the ones the app has. */
+  items?: Node[];
+  /** "empty": there turned out to be nothing, and the app takes the section off the page. */
+  state?: string;
+  /** The section's own properties as they are now. */
+  props?: Record<string, unknown>;
+  /** The items go in place of the ones the app has. */
+  replace?: boolean;
+  /** Where the page after this one is. */
+  next?: string;
+}
+
+/** The main menu as an app is sent it. */
+export interface Menu {
+  /** The version of SDUI. */
+  version: number;
+  /** The device the placements were chosen for. */
+  formFactor: string;
+  /** The entries, in order. */
+  items: MenuEntry[];
+  /** What happens to entries past what fits: more (under a More entry) or scroll (a scrolling list). */
+  overflow: string;
+  /** What the profile may change about the menu, and every entry it could have. */
+  personal?: PersonalInfo;
+  /** How the app draws its frame. */
+  shell?: Shell;
+  /** The looks the profile may choose from. */
+  experiences?: ExperienceChoice;
+  /** The same for two menus that are the same. */
+  etag?: string;
+}
+
+/** One entry of the menu. */
+export interface MenuEntry {
+  /** Its name. */
+  id: string;
+  /** What it says. */
+  label: string;
+  /** Its icon. */
+  icon: string;
+  /** page (ask for `page` with `params`) or native (the app draws `screen`). */
+  kind: string;
+  /** Its place in the app. */
+  route: string;
+  /** primary (in the bar), more (behind More) or end (at the bar's far end). */
+  placement: string;
+  /** The page it opens. */
+  page?: string;
+  /** What the page is opened with. */
+  params?: Record<string, string>;
+  /** The screen of the app's own. */
+  screen?: string;
+  /** The heading it sits under, when the profile chose grouped entries. Entries of a group follow each other. */
+  group?: string;
+  /** The second column a library opens beside a rail. */
+  drawer?: MenuDrawer;
+}
+
+/** A library's second column: its name and the views of it. */
+export interface MenuDrawer {
+  /** The library's name. */
+  title: string;
+  /** Its icon. */
+  icon: string;
+  /** Its views. */
+  views: MenuView[];
+  /** How many titles it holds; 0: not known. */
+  count?: number;
+}
+
+/** One view of a library. */
+export interface MenuView {
+  /** Its name. */
+  id: string;
+  /** What it says. */
+  label: string;
+  /** Its icon. */
+  icon: string;
+  /** Its place in the app. */
+  route: string;
+  /** What the library's page is opened with. */
+  params?: Record<string, string>;
+}
+
+/** The looks a profile may choose from on a device. */
+export interface ExperienceChoice {
+  /** The one in force. */
+  current: string;
+  /** The choices. */
+  options: EnumOption[];
+  /** Where the choice is written. */
+  url: string;
+  /** The profile's own choice; "" when it follows the server. */
+  chosen?: string;
+  /** An administrator requires the one in force. */
+  required?: RequiredPart;
+}
+
+/** One choice of a property, a filter or a control. */
+export interface EnumOption {
+  /** What is kept. */
+  value: string;
+  /** What is shown. */
+  label: string;
+}
+
+/** One required value as an app is told it. */
+export interface RequiredPart {
+  /** The look or the theme. */
+  value: string;
+  /** Of whom: profile, kids or everyone. */
+  scope: string;
+  /** Who required it. */
+  by?: string;
+  /** When, RFC 3339. */
+  at?: string;
 }
 
 /** Each component's properties. */

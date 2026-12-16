@@ -276,10 +276,20 @@ pub fn typescript() -> String {
             let _ = write!(out, "\n{}export type {name} = {};\n", comment(def, ""), kind(def));
         }
     }
-    let settings = schema_of("settings").expect("there is a settings schema");
-    interface(&mut out, "Settings", settings);
-    for (name, def) in settings["$defs"].as_object().into_iter().flatten() {
-        interface(&mut out, name, def);
+    let mut done: BTreeSet<String> = doc["$defs"].as_object().into_iter().flatten().map(|(name, _)| name.clone()).collect();
+    // What else a server sends an app: settings, patches to a page, a section's next items, the menu.
+    for (name, v) in [
+        ("Settings", schema_of("settings").expect("there is a settings schema").clone()),
+        ("Patch", schema::<witty_screens::Patch>("patch", "One change to a page an app has")),
+        ("SectionItems", schema::<witty_screens::SectionItems>("section-items", "A page of one section's items")),
+        ("Menu", schema::<witty_screens::Menu>("menu", "The main menu as an app is sent it")),
+    ] {
+        definition(&mut out, name, &v);
+        for (name, def) in v["$defs"].as_object().into_iter().flatten() {
+            if done.insert(name.clone()) {
+                definition(&mut out, name, def);
+            }
+        }
     }
     let _ = write!(out, "\n/** Each component's properties. */\nexport interface ComponentProps {{\n");
     for c in &components {
@@ -306,6 +316,14 @@ fn node(out: &mut String, def: &Value, components: &[&str]) {
     );
     for (i, c) in components.iter().enumerate() {
         let _ = writeln!(out, "  | NodeOf<'{c}'>{}", if i + 1 == components.len() { ";" } else { "" });
+    }
+}
+
+fn definition(out: &mut String, name: &str, def: &Value) {
+    if def["type"] == "object" && def.get("properties").is_some() {
+        interface(out, name, def);
+    } else {
+        let _ = write!(out, "\n{}export type {name} = {};\n", comment(def, ""), kind(def));
     }
 }
 

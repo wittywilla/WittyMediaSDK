@@ -1573,6 +1573,12 @@
         "type": "object",
         "label": "Button when empty",
         "shape": "LabelledAction"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
       }
     ],
     "renders": {
@@ -2014,6 +2020,17 @@
         "type": "object",
         "label": "Button when empty",
         "shape": "LabelledAction"
+      },
+      {
+        "name": "total",
+        "type": "int",
+        "label": "Items in all"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
       }
     ],
     "renders": {
@@ -5175,6 +5192,12 @@
         "name": "total",
         "type": "int",
         "label": "Rows in all"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
       }
     ],
     "renders": {
@@ -5559,6 +5582,12 @@
         "name": "progress",
         "type": "number",
         "label": "How far through, 0 to 1"
+      },
+      {
+        "name": "number",
+        "type": "string",
+        "label": "Place",
+        "help": "Its place in a numbered row, counted on across pages."
       }
     ],
     "a11y": "Role: button when it opens something, else text. Label: \"<title>, <subtitle>, <trailing>\".",

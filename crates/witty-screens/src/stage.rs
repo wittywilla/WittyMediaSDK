@@ -33,6 +33,8 @@ pub struct Stage<'d> {
     blocks: Vec<(f32, f32)>,
     /// The whole page's height.
     pub height: f32,
+    /// Where the page's first line of stops is, whatever part of the page a scene covers.
+    first_line: f32,
 }
 
 /// The bar at the foot of the screen, or the sheet it is on a phone. It doesn't scroll with the
@@ -50,7 +52,7 @@ impl<'d> Stage<'d> {
     pub fn new(doc: &'d Document, window: &Window, theme: &Theme, measure: &mut dyn TextMeasure) -> Self {
         let layout = doc.layout.as_ref().map_or_else(|| Cow::Owned(profile_for("web", "")), Cow::Borrowed);
         let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.with(&t.tokens)));
-        let mut s = Self { doc, layout, window: window.clone(), theme, blocks: Vec::new(), height: 0.0 };
+        let mut s = Self { doc, layout, window: window.clone(), theme, blocks: Vec::new(), height: 0.0, first_line: 0.0 };
         let view = View::default();
         let mut pen = s.pen(&view, measure, None);
         let (x, w) = pen.content();
@@ -63,7 +65,27 @@ impl<'d> Stage<'d> {
         }
         let foot = pen.insets()[2] + if pen.dock_bar() { pen.l.dock.height as f32 } else { 0.0 };
         (s.blocks, s.height) = (blocks, y + foot);
+        s.first_line = s.first_line(measure);
         s
+    }
+
+    /// The top of the first stops, found by drawing sections from the top until one has some:
+    /// usually the first or second.
+    fn first_line(&self, measure: &mut dyn TextMeasure) -> f32 {
+        for (n, (y, h)) in self.doc.root.children.iter().zip(&self.blocks) {
+            if *h <= 0.0 {
+                continue;
+            }
+            let view = View { page: *y, ..View::default() };
+            let mut out = Scene::default();
+            let mut pen = self.pen(&view, measure, Some(&mut out));
+            let (x, w) = pen.content();
+            pen.node(n, Some(&self.doc.root), Rect::new(x, *y, w, 0.0));
+            if let Some(top) = out.stops.iter().map(|s| s.rect.y).reduce(f32::min) {
+                return top;
+            }
+        }
+        0.0
     }
 
     fn pen<'a>(&'a self, view: &'a View, measure: &'a mut dyn TextMeasure, out: Option<&'a mut Scene<'d>>) -> Pen<'a, 'd> {
@@ -86,7 +108,7 @@ impl<'d> Stage<'d> {
     pub fn scene(&self, view: &View, measure: &mut dyn TextMeasure) -> Scene<'d> {
         let spare = self.window.height / 2.0;
         let covers = [(view.page - spare).max(0.0), view.page + spare];
-        let mut out = Scene { height: self.height, covers, ..Scene::default() };
+        let mut out = Scene { height: self.height, covers, first_line: self.first_line, ..Scene::default() };
         let mut pen = self.pen(view, measure, Some(&mut out));
         let (x, w) = pen.content();
         pen.page(Rect::new(0.0, 0.0, self.window.width, self.height), x, w);

@@ -948,7 +948,8 @@
         },
         "emptyAction": {"$ref": "#/$defs/LabelledAction", "description": "Button when empty"},
         "card": {"$ref": "#/$defs/CardBox", "description": "Card box"},
-        "total": {"type": "integer", "description": "Items in all"}
+        "total": {"type": "integer", "description": "Items in all"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"}
       },
       "additionalProperties": false
     },
@@ -1034,7 +1035,9 @@
           "description": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
           "maxLength": 300
         },
-        "emptyAction": {"$ref": "#/$defs/LabelledAction", "description": "Button when empty"}
+        "emptyAction": {"$ref": "#/$defs/LabelledAction", "description": "Button when empty"},
+        "total": {"type": "integer", "description": "Items in all"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"}
       },
       "additionalProperties": false
     },
@@ -1745,7 +1748,8 @@
           "default": "hide"
         },
         "emptyText": {"type": "string", "description": "Shown in place of the items when there are none.", "maxLength": 200},
-        "total": {"type": "integer", "description": "Rows in all"}
+        "total": {"type": "integer", "description": "Rows in all"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"}
       },
       "additionalProperties": false
     },
@@ -1889,7 +1893,8 @@
         "image": {"$ref": "#/$defs/Picture", "description": "Picture"},
         "itemId": {"type": "string", "description": "The title"},
         "kind": {"type": "string", "description": "Its kind"},
-        "progress": {"type": "number", "description": "How far through, 0 to 1"}
+        "progress": {"type": "number", "description": "How far through, 0 to 1"},
+        "number": {"type": "string", "description": "Its place in a numbered row, counted on across pages."}
       },
       "additionalProperties": false
     },

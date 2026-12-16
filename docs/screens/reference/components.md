@@ -321,6 +321,7 @@ Added by the server:
 | `card` | object of CardBox | Card box |
 | `total` | int | Items in all |
 | `emptyAction` | object of LabelledAction | Button when empty |
+| `more` | object of More | Next page |
 
 **Accessibility.** Role: list, labelled by the title. The focused card is announced with its position, "<title>, <n> of <total>".
 
@@ -454,6 +455,8 @@ Added by the server:
 | Name | Type | What it does |
 |---|---|---|
 | `emptyAction` | object of LabelledAction | Button when empty |
+| `total` | int | Items in all |
+| `more` | object of More | Next page |
 
 **Accessibility.** Role: list, labelled by the title. Each row: "<number>, <title>, <subtitle>".
 
@@ -1072,6 +1075,7 @@ Added by the server:
 | Name | Type | What it does |
 |---|---|---|
 | `total` | int | Rows in all |
+| `more` | object of More | Next page |
 
 **Accessibility.** Role: list labelled by the title.
 
@@ -1120,6 +1124,7 @@ Added by the server:
 | `itemId` | string | The title |
 | `kind` | string | Its kind |
 | `progress` | number | How far through, 0 to 1 |
+| `number` | string | Its place in a numbered row, counted on across pages. |
 
 **Accessibility.** Role: button when it opens something, else text. Label: "<title>, <subtitle>, <trailing>".
 

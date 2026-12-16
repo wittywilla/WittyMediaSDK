@@ -528,6 +528,8 @@ pub struct Scene<'d> {
     pub height: f32,
     /// The page offsets this scene holds everything for.
     pub covers: [f32; 2],
+    /// The top of the page's first line of stops, which may be above what this scene covers.
+    pub first_line: f32,
     /// What to paint, in order.
     pub pieces: Vec<Piece<'d>>,
     /// The rows that scroll.
@@ -606,8 +608,7 @@ impl Scene<'_> {
     /// keeps it, and a tenth of the window around it, inside what the window's insets leave.
     pub fn reveal(&self, stop: usize, view: &View, window: &Window) -> f32 {
         let Some(s) = self.stops.get(stop) else { return view.page };
-        let first = self.stops.iter().map(|s| s.rect.y).fold(f32::MAX, f32::min);
-        if s.rect.y <= first + 1.0 {
+        if s.rect.y <= self.first_line + 1.0 {
             return 0.0;
         }
         let room = window.height * 0.1;
