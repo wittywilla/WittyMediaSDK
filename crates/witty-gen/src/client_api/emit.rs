@@ -249,15 +249,16 @@ pub(super) fn client(api: &Api) -> Result<String, String> {
                 }
             }
         }
-        let mut address = format!("path(&[{pieces}])");
+        let mut address = format!("path(&[{pieces}])?");
         if !op.query.is_empty() {
             address = format!("with_query({address}, query)?");
         }
         let name = snake(&op.id);
         if op.raw && op.body.is_none() {
             // A stream or a file isn't read into memory here: the app opens the address itself.
-            let (answer, address) =
-                if op.query.is_empty() { ("String", address) } else { ("Result<String, Error>", address.trim_end_matches('?').to_owned()) };
+            // An id can't be `.` or `..`, so even the address can be refused.
+            let address = address.strip_suffix('?').unwrap_or(&address).to_owned();
+            let answer = "Result<String, Error>";
             out.push_str("///\n/// This only makes the address, for the app to open with its own reader.\n");
             let _ = writeln!(out, "pub fn {name}_path({args}) -> {answer} {{\n{address}\n}}\n");
             continue;

@@ -201,7 +201,7 @@ fn typescript_queries_are_optional_only_when_nothing_in_them_is_required() {
         "{ts}"
     );
     assert!(ts.contains("export const listB = (http: Http, bId: string, query: ListBQuery, options?: Options)"), "{ts}");
-    assert!(ts.contains("`/b/${encodeURIComponent(bId)}${search(query)}`"), "{ts}");
+    assert!(ts.contains("`/b/${segment(bId)}${search(query)}`"), "{ts}");
     assert_eq!(ts.matches("const search = ").count(), 1, "{ts}");
     // Nothing asks, so the helper isn't there.
     let paths = json!({ "/c": ts_op("listC", "get", json!({}), answers("200", Some("Plain"))) });
@@ -225,7 +225,7 @@ fn typescript_names_are_made_safe() {
     let ts = typescript(&ts_contract(paths)).unwrap();
     assert!(
         ts.contains(
-            "export const delete_ = (http: Http, itemId: string, itemId_: string, body_: string, http_: string, default_: string, body: Plain, options?: Options): Promise<void> => http.none('DELETE', `/d/${encodeURIComponent(itemId)}/${encodeURIComponent(itemId_)}/${encodeURIComponent(body_)}/${encodeURIComponent(http_)}/${encodeURIComponent(default_)}`, body, options)"
+            "export const delete_ = (http: Http, itemId: string, itemId_: string, body_: string, http_: string, default_: string, body: Plain, options?: Options): Promise<void> => http.none('DELETE', `/d/${segment(itemId)}/${segment(itemId_)}/${segment(body_)}/${segment(http_)}/${segment(default_)}`, body, options)"
         ),
         "{ts}"
     );
@@ -265,7 +265,7 @@ fn typescript_raw_operations_return_the_response() {
         "/cookie/{cId}": ts_op("putCookie", "put", json!({ "x-witty-raw": true, "requestBody": body, "parameters": [path_param("cId")] }), answers("204", None)),
     });
     let ts = typescript(&ts_contract(paths)).unwrap();
-    assert!(ts.contains("export const getPicPath = (picId: string): string => `/pic/${encodeURIComponent(picId)}`"), "{ts}");
+    assert!(ts.contains("export const getPicPath = (picId: string): string => `/pic/${segment(picId)}`"), "{ts}");
     assert!(ts.contains("Promise<Response> => http.raw('GET', getPicPath(picId), undefined, options)"), "{ts}");
     assert!(ts.contains(" * Not built yet.\n */\nexport const getPicPath"), "{ts}");
     assert!(
@@ -275,7 +275,7 @@ fn typescript_raw_operations_return_the_response() {
         "{ts}"
     );
     assert!(!ts.contains("setCookiePath") && !ts.contains("putCookiePath"), "{ts}");
-    assert!(ts.contains("(http: Http, cId: string, body: Plain, options?: Options): Promise<Response> => http.raw('PUT', `/cookie/${encodeURIComponent(cId)}`, body, options)"), "{ts}");
+    assert!(ts.contains("(http: Http, cId: string, body: Plain, options?: Options): Promise<Response> => http.raw('PUT', `/cookie/${segment(cId)}`, body, options)"), "{ts}");
 }
 
 #[test]
@@ -291,7 +291,7 @@ fn a_raw_answer_may_be_204_and_other_answers_may_not_be_both() {
     assert!(server.contains("fn set_cookie(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send"), "{server}");
     assert!(server.contains("Ok(rt::raw(reply))"), "{server}");
     let calls = client_api::calls(&doc).unwrap();
-    assert!(calls.contains("pub fn set_cookie_path(&self) -> String"), "{calls}");
+    assert!(calls.contains("pub fn set_cookie_path(&self) -> Result<String, Error>"), "{calls}");
     assert!(calls.contains("pub async fn put_cookie(&self, c_id: &str, body: &Plain) -> Result<bytes::Bytes, Error>"), "{calls}");
     assert!(client_api::types(&doc).is_ok());
     // Without the flag, 204 still has no content and content still isn't 204.
@@ -300,4 +300,33 @@ fn a_raw_answer_may_be_204_and_other_answers_may_not_be_both() {
         let error = typescript(&ts_contract(paths)).unwrap_err();
         assert!(error.contains("204 has no content"), "{error}");
     }
+}
+
+#[test]
+fn typescript_types_have_one_name_each() {
+    // A schema named like an operation's query would be merged with it into one wrong type.
+    let paths =
+        json!({ "/a": ts_op("listA", "get", json!({ "parameters": [query_param("limit", false)] }), answers("200", Some("Plain"))) });
+    let mut contract = ts_contract(paths);
+    contract["components"]["schemas"]["ListAQuery"] = json!({ "type": "object", "properties": { "a": { "type": "boolean" } } });
+    let error = typescript(&contract).unwrap_err();
+    assert!(error.contains("ListAQuery") && error.contains("two types"), "{error}");
+    // A schema can't take a name the file uses itself: it would change every raw answer, or every JSON field.
+    for own in ["Response", "Record", "Promise", "Http", "Options"] {
+        let mut contract = ts_contract(json!({}));
+        contract["components"]["schemas"][own] = json!({ "type": "object", "properties": { "a": { "type": "boolean" } } });
+        let error = typescript(&contract).unwrap_err();
+        assert!(error.contains(own) && error.contains("uses this name itself"), "{error}");
+    }
+}
+
+#[test]
+fn typescript_ids_stay_in_their_place() {
+    let paths = json!({ "/items/{itemId}/progress": ts_op("getProgress", "get", json!({ "parameters": [path_param("itemId")] }), answers("200", Some("Plain"))) });
+    let ts = typescript(&ts_contract(paths)).unwrap();
+    assert!(ts.contains("if (value === '' || value === '.' || value === '..') throw"), "{ts}");
+    assert!(ts.contains("`/items/${segment(itemId)}/progress`"), "{ts}");
+    assert!(!ts.contains("encodeURIComponent(itemId)"), "{ts}");
+    // Without path parameters, the helper isn't there.
+    assert!(!typescript(&ts_contract(json!({}))).unwrap().contains("segment"));
 }

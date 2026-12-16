@@ -11,59 +11,10 @@ use super::model::{Api, Field, Operation, Schema, Type};
 use crate::Limits;
 
 /// Words a function or an argument can't be called, and names this file uses itself.
-const KEPT: &[&str] = &[
-    "arguments",
-    "await",
-    "break",
-    "case",
-    "catch",
-    "class",
-    "const",
-    "continue",
-    "debugger",
-    "default",
-    "delete",
-    "do",
-    "else",
-    "enum",
-    "eval",
-    "export",
-    "extends",
-    "false",
-    "finally",
-    "for",
-    "function",
-    "if",
-    "implements",
-    "import",
-    "in",
-    "instanceof",
-    "interface",
-    "let",
-    "new",
-    "null",
-    "package",
-    "private",
-    "protected",
-    "public",
-    "return",
-    "static",
-    "super",
-    "switch",
-    "this",
-    "throw",
-    "true",
-    "try",
-    "typeof",
-    "undefined",
-    "var",
-    "void",
-    "while",
-    "with",
-    "yield",
-    "search",
-    "http",
-];
+const KEPT: &str = "arguments await break case catch class const continue debugger default delete do else enum eval \
+                    export extends false finally for function if implements import in instanceof interface let new \
+                    null package private protected public return static super switch this throw true try typeof \
+                    undefined var void while with yield search segment http";
 
 /// Makes a query into `?a=1&b=2`, or nothing. Only in the file when something asks.
 const SEARCH: &str = "const search = (query: object | undefined): string => {
@@ -77,8 +28,40 @@ const SEARCH: &str = "const search = (query: object | undefined): string => {
 
 ";
 
+/// Type names the file uses itself, so a schema can't take one: it would change what every use of it means.
+const OWN_TYPES: &[&str] = &["Http", "Options", "Promise", "Record", "Response"];
+
+/// Makes a path parameter one piece of the path. `.` and `..` would leave their place in it, and nothing names nothing.
+const SEGMENT: &str = "const segment = (value: string): string => {
+  if (value === '' || value === '.' || value === '..') throw new Error(`Not an id: '${value}'`)
+  return encodeURIComponent(value)
+}
+
+";
+
+/// Every type the file declares, once, and none of its own.
+fn check_names(api: &Api) -> Result<(), String> {
+    let mut seen: Vec<String> = Vec::new();
+    let schemas = api.schemas.iter().map(|s| match s {
+        Schema::Object(o) => o.name.clone(),
+        Schema::Enum(e) => e.name.clone(),
+    });
+    let queries = api.operations.iter().filter(|op| !op.query.is_empty()).map(query_name);
+    for name in schemas.chain(queries) {
+        if OWN_TYPES.contains(&name.as_str()) {
+            return Err(format!("{name}: the TypeScript client uses this name itself, so a schema can't have it"));
+        }
+        if seen.contains(&name) {
+            return Err(format!("{name}: two types would have this name in TypeScript (a schema, or an operation's query)"));
+        }
+        seen.push(name);
+    }
+    Ok(())
+}
+
 /// The file for a checked contract.
 pub(super) fn emit(api: &Api) -> Result<String, String> {
+    check_names(api)?;
     let mut out = String::from(HEADER);
     out.push_str("import type { Http, Options } from './http'\n\n");
     let _ = writeln!(out, "export const CONTRACT_VERSION = {}\n", quoted(&api.version));
@@ -100,6 +83,9 @@ pub(super) fn emit(api: &Api) -> Result<String, String> {
     }
     if api.operations.iter().any(|op| !op.query.is_empty()) {
         out.push_str(SEARCH);
+    }
+    if api.operations.iter().any(|op| !op.path_params.is_empty()) {
+        out.push_str(SEGMENT);
     }
     let mut taken: Vec<String> = Vec::new();
     for op in &api.operations {
@@ -183,7 +169,7 @@ fn operation(out: &mut String, op: &Operation, taken: &mut Vec<String>) -> Resul
     let mut params: Vec<(&str, String)> = Vec::new();
     for wire in &op.path_params {
         let mut arg = camel(wire);
-        while KEPT.contains(&arg.as_str()) || used.contains(&arg) {
+        while KEPT.split_whitespace().any(|w| w == arg) || used.contains(&arg) {
             arg.push('_');
         }
         used.push(arg.clone());
@@ -264,7 +250,7 @@ fn address(path: &str, params: &[(&str, String)], query: bool) -> String {
         let close = after.find('}').unwrap_or(after.len() - 1);
         let wire = &after[1..close];
         let arg = params.iter().find(|(w, _)| *w == wire).map_or(wire, |(_, arg)| arg.as_str());
-        let _ = write!(out, "${{encodeURIComponent({arg})}}");
+        let _ = write!(out, "${{segment({arg})}}");
         rest = &after[close + 1..];
     }
     out.push_str(&template_text(rest));
@@ -366,7 +352,7 @@ fn camel(name: &str) -> String {
 /// The function for an operation: its id, and a word TypeScript keeps for itself gets a `_` after it.
 fn function_name(id: &str) -> String {
     let mut name = camel(id);
-    if KEPT.contains(&name.as_str()) {
+    if KEPT.split_whitespace().any(|w| w == name) {
         name.push('_');
     }
     name
