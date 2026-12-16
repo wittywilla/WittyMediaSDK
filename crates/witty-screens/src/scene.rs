@@ -317,11 +317,11 @@ impl Rect {
         Self::new(self.x + by, self.y + by, (self.w - 2.0 * by).max(0.0), (self.h - 2.0 * by).max(0.0))
     }
 
-    fn right(self) -> f32 {
+    pub(crate) fn right(self) -> f32 {
         self.x + self.w
     }
 
-    fn bottom(self) -> f32 {
+    pub(crate) fn bottom(self) -> f32 {
         self.y + self.h
     }
 }
@@ -461,6 +461,10 @@ pub struct Scroller<'d> {
     /// them right, not left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_right: bool,
+    /// It scrolls down, not along: a side menu longer than the window. Its offset is in
+    /// [`View::rows`] all the same, and `content` is its height.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub down: bool,
 }
 
 /// Something that can be selected.
@@ -510,6 +514,12 @@ pub struct Access<'d> {
     /// How far something is, in percent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<i64>,
+    /// It is the current one: the menu entry of the page that is open.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected: bool,
+    /// It opens a list or a drawer, and whether that is open now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expanded: Option<bool>,
 }
 
 /// What an app asks the server for when it nears the window.
@@ -560,6 +570,9 @@ impl Scene<'_> {
     fn seen(&self, s: &Stop<'_>, view: &View) -> Rect {
         let Some(row) = s.scroller.map(|i| &self.scrollers[i]) else { return s.rect };
         let along = view.rows.get(row.node).copied().unwrap_or(0.0);
+        if row.down {
+            return Rect { y: s.rect.y - along, ..s.rect };
+        }
         Rect { x: if row.from_right { s.rect.x + along } else { s.rect.x - along }, ..s.rect }
     }
 
@@ -568,10 +581,38 @@ impl Scene<'_> {
     /// in front; but coming into a focus group again, it is the one focus was last on there.
     pub fn next(&self, from: usize, towards: Towards, view: &View) -> Option<usize> {
         let start = self.stops.get(from)?;
-        let at = self.seen(start, view);
+        let best = self.nearest(self.seen(start, view), Some(from), towards, view)?;
+        let into = group_of(&self.stops[best]);
+        if !into.is_empty() && into != group_of(start) {
+            let last = view.remembered.get(into).and_then(|node| self.stops.iter().position(|s| s.node == node && group_of(s) == into));
+            return Some(last.unwrap_or(best));
+        }
+        Some(best)
+    }
+
+    /// The stop focus goes to when it comes into this scene from a place outside it, `from` in
+    /// the scene's own points: the nearest one that way, else the nearest at all; or, when the
+    /// focus group it comes into remembers a stop, that one.
+    pub fn towards(&self, from: Rect, towards: Towards, view: &View) -> Option<usize> {
+        let best = self.nearest(from, None, towards, view).or_else(|| {
+            let middle = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
+            let (fx, fy) = middle(from);
+            let far = |i: &usize| {
+                let (x, y) = middle(self.seen(&self.stops[*i], view));
+                (x - fx).hypot(y - fy)
+            };
+            (0..self.stops.len()).min_by(|a, b| far(a).total_cmp(&far(b)))
+        })?;
+        let into = group_of(&self.stops[best]);
+        let last = view.remembered.get(into).and_then(|node| self.stops.iter().position(|s| s.node == node && group_of(s) == into));
+        Some(last.unwrap_or(best))
+    }
+
+    /// The nearest stop that way from a place, leaving one out.
+    fn nearest(&self, at: Rect, skip: Option<usize>, towards: Towards, view: &View) -> Option<usize> {
         let gap = |a: f32, b: f32| if a < b { b - a } else { 0.0 };
         let mut best: Option<(f32, f32, usize)> = None;
-        for (i, s) in self.stops.iter().enumerate().filter(|(i, _)| *i != from) {
+        for (i, s) in self.stops.iter().enumerate().filter(|(i, _)| Some(*i) != skip) {
             let r = self.seen(s, view);
             let beside = r.y < at.bottom() - 1.0 && r.bottom() > at.y + 1.0;
             let (ahead, away) = match towards {
@@ -594,13 +635,7 @@ impl Scene<'_> {
                 best = Some((line, off, i));
             }
         }
-        let best = best.map(|(.., i)| i)?;
-        let into = group_of(&self.stops[best]);
-        if !into.is_empty() && into != group_of(start) {
-            let last = view.remembered.get(into).and_then(|node| self.stops.iter().position(|s| s.node == node && group_of(s) == into));
-            return Some(last.unwrap_or(best));
-        }
-        Some(best)
+        best.map(|(.., i)| i)
     }
 
     /// Where to scroll the page to so a stop is seen: to the very top for one on the first line of

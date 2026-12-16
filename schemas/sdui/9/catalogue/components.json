@@ -6086,5 +6086,55 @@
         "focusGap": "focusOffset"
       }
     }
+  },
+  {
+    "type": "Frame",
+    "label": "Frame",
+    "description": "The app's frame around every page: the menu in its look's style, the server's name, search, You, the clock, the key legend, the status bar and the system dock. Only the app draws it, from the menu and the look (witty_screens::Frame); no page holds one.",
+    "icon": "grid",
+    "category": "structure",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "group",
+    "renders": {
+      "desktop": "The look's menu: a side menu, a rail that opens and has a library's drawer, or a bar along the top in the look's finish (tabs, a floating glass bar, a cable bar, a bevelled bar, coloured keys or a centred cross bar). Entries past what fits go under More, or the bar scrolls.",
+      "phone": "A bar of tabs floating at the foot, over the page, with More and You at its end; the server's name in a row at the top.",
+      "tablet": "As the desktop's, at the tablet's sizes.",
+      "tv": "A row of pills along the top, or a column of icons down the side that opens to show their names while it has focus; the key legend in the safe area at the foot. Back on a page goes to the menu first."
+    },
+    "a11y": "Role: navigation, labelled \"Main navigation\". Each entry is a link, the current one selected; More, a group and a library with a drawer are buttons that say whether they are open.",
+    "tokens": {
+      "colors": {
+        "background": "bg2",
+        "surface": "bg3",
+        "text": "fg2",
+        "secondaryText": "fg2",
+        "hintText": "fg3",
+        "icon": "fg2",
+        "selected": "accentSoft",
+        "selectedText": "fg",
+        "accent": "accent",
+        "onAccent": "accentFg",
+        "border": "border",
+        "outline": "borderStrong",
+        "fieldOutline": "controlLine",
+        "focus": "focus",
+        "hover": "hover",
+        "pressed": "pressed",
+        "scrim": "overlay",
+        "onImage": "onImage",
+        "name": "fg",
+        "brand": "brandAccent",
+        "danger": "danger",
+        "success": "ok",
+        "warning": "warn"
+      },
+      "type": {
+        "label": "body",
+        "name": "title",
+        "heading": "caption"
+      }
+    }
   }
 ]

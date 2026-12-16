@@ -1224,3 +1224,16 @@ Added by the server:
 }
 ```
 
+## Frame
+
+The app's frame around every page: the menu in its look's style, the server's name, search, You, the clock, the key legend, the status bar and the system dock. Only the app draws it, from the menu and the look (witty_screens::Frame); no page holds one.
+
+*Made by the server.*
+
+**Accessibility.** Role: navigation, labelled "Main navigation". Each entry is a link, the current one selected; More, a group and a library with a drawer are buttons that say whether they are open.
+
+- **desktop:** The look's menu: a side menu, a rail that opens and has a library's drawer, or a bar along the top in the look's finish (tabs, a floating glass bar, a cable bar, a bevelled bar, coloured keys or a centred cross bar). Entries past what fits go under More, or the bar scrolls.
+- **phone:** A bar of tabs floating at the foot, over the page, with More and You at its end; the server's name in a row at the top.
+- **tablet:** As the desktop's, at the tablet's sizes.
+- **tv:** A row of pills along the top, or a column of icons down the side that opens to show their names while it has focus; the key legend in the safe area at the foot. Back on a page goes to the menu first.
+

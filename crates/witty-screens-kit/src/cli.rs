@@ -90,6 +90,15 @@ pub enum Command {
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
+    /// Write a picture (SVG) of a golden frame: a look's frame with a page inside, or with --json its scene
+    Frame {
+        /// The frame case, such as schemas/sdui/9/frames/classic-desktop.json
+        #[arg()]
+        file: PathBuf,
+        /// Where to write it; standard output when left out
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
     /// Run the conformance cases, and say what the dearest page costs
     Test {
         /// The folder with the cases
@@ -158,6 +167,41 @@ pub async fn run(command: Command, dir: &Path, as_json: bool) -> ExitCode {
                 Some((Err(e), o)) => mistake(format!("{} can't be written: {e}", o.display())),
             },
         },
+        Command::Frame { file, out } => {
+            let at = dir.join(&file);
+            let case = std::fs::read_to_string(&at)
+                .map_err(|e| e.to_string())
+                .and_then(|t| serde_json::from_str::<witty_screens::canned::FrameCase>(&t).map_err(|e| e.to_string()));
+            let case = match case {
+                Ok(c) => c,
+                Err(e) => return mistake(format!("{} isn't a frame case: {e}", file.display())),
+            };
+            // The frames are in <folder>/frames, and the pages they show in <folder>/cases.
+            let root = at.parent().and_then(Path::parent).unwrap_or(dir);
+            let text = if as_json {
+                let mut m = witty_screens::scene::RoughMeasure;
+                case.document(root).map(|doc| {
+                    let (menu, shell, window) = (case.menu(), case.shell(), case.window());
+                    let f = witty_screens::Frame::new(&menu, &shell, &window, &Theme::sample(), &case.server, &mut m);
+                    to_readable(&serde_json::to_value(f.scene(&case.state, doc.as_ref(), &mut m)).unwrap_or(Value::Null))
+                })
+            } else {
+                crate::frames::picture(root, &case)
+            };
+            match text {
+                Err(e) => mistake(format!("It can't be drawn: {e}")),
+                Ok(text) => match out {
+                    None => {
+                        println!("{text}");
+                        ExitCode::SUCCESS
+                    }
+                    Some(o) => match std::fs::write(dir.join(&o), &text) {
+                        Ok(()) => ExitCode::SUCCESS,
+                        Err(e) => mistake(format!("{} can't be written: {e}", o.display())),
+                    },
+                },
+            }
+        }
         Command::Test { cases, layouts, bless } => {
             let dir = dir.join(cases);
             let ran = match &layouts {

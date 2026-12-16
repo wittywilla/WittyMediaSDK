@@ -20,6 +20,7 @@ pub mod conform;
 pub mod draw;
 pub mod editor;
 mod file;
+pub mod frames;
 pub mod generate;
 mod lint;
 mod reference;

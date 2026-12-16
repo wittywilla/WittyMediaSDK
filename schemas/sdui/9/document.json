@@ -76,7 +76,8 @@
             "ListItem",
             "Form",
             "QR",
-            "NativeView"
+            "NativeView",
+            "Frame"
           ]
         },
         "id": {"description": "Unique in the document, and the same each time the page is rendered.", "type": "string"},
@@ -170,7 +171,8 @@
         {
           "if": {"properties": {"type": {"const": "NativeView"}}, "required": ["type"]},
           "then": {"properties": {"props": {"$ref": "#/$defs/NativeViewProps"}}}
-        }
+        },
+        {"if": {"properties": {"type": {"const": "Frame"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/FrameProps"}}}}
       ]
     },
     "Action": {
@@ -1996,6 +1998,12 @@
         }
       },
       "additionalProperties": true
+    },
+    "FrameProps": {
+      "description": "The app's frame around every page: the menu in its look's style, the server's name, search, You, the clock, the key legend, the status bar and the system dock. Only the app draws it, from the menu and the look (witty_screens::Frame); no page holds one.",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
     },
     "CardBox": {
       "description": "The box every card of a row, grid or carousel is drawn in, in points for the device the page was fitted to.",

@@ -13,6 +13,7 @@ use witty_screens::catalogue::catalogue;
 const SOURCES: &[&str] = &[
     include_str!("../../witty-screens/src/cards.rs"),
     include_str!("../../witty-screens/src/experience.rs"),
+    include_str!("../../witty-screens/src/frame.rs"),
     include_str!("../../witty-screens/src/nav.rs"),
     include_str!("../../witty-screens/src/normalise.rs"),
     include_str!("../../witty-screens/src/render.rs"),

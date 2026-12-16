@@ -24,6 +24,8 @@ struct Budgets {
     _comment: String,
     #[serde(rename = "page")]
     _page: serde_json::Value, // the linter's
+    #[serde(rename = "frame")]
+    _frame: serde_json::Value, // tests/frame_budget.rs's
     document_bytes: usize,
     render_allocated_bytes: usize,
     render_allocations: usize,

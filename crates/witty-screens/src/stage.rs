@@ -207,10 +207,12 @@ impl<'d> Pen<'_, 'd> {
         if self.compact() { self.space("s") + self.space("xs") } else { self.space("m") }
     }
 
+    /// The insets as the page is laid out, before it is turned: top, end, bottom, start.
     fn insets(&self) -> [f32; 4] {
         let s = &self.l.safe_area;
         let own = [s.top, s.right, s.bottom, s.left].map(|v| v as f32);
-        std::array::from_fn(|i| own[i].max(self.window.insets[i]))
+        let [t, r, b, l] = std::array::from_fn(|i| own[i].max(self.window.insets[i]));
+        if self.window.right_to_left { [t, l, b, r] } else { [t, r, b, l] }
     }
 
     /// The left edge and the width of the page's sections.
@@ -354,7 +356,19 @@ impl<'d> Pen<'_, 'd> {
     ) -> Option<usize> {
         let (rect, node, scroller, parent) = (self.turned(rect), self.node.id.as_str(), self.scroller, self.inside);
         let out = self.out.as_mut()?;
-        out.access.push(Access { node, part, rect, scroller, parent, role: role.into(), label: label.into(), place, progress });
+        out.access.push(Access {
+            node,
+            part,
+            rect,
+            scroller,
+            parent,
+            role: role.into(),
+            label: label.into(),
+            place,
+            progress,
+            selected: false,
+            expanded: None,
+        });
         Some(out.access.len() - 1)
     }
 
@@ -843,7 +857,7 @@ impl<'d> Pen<'_, 'd> {
         let before = self.scroller;
         let (rect, from_right) = (self.turned(rect), self.window.right_to_left);
         if let Some(out) = &mut self.out {
-            out.scrollers.push(Scroller { node: &n.id, rect, content, covers, from_right });
+            out.scrollers.push(Scroller { node: &n.id, rect, content, covers, from_right, down: false });
             self.scroller = Some(out.scrollers.len() - 1);
         }
         draw(self);
@@ -1070,7 +1084,9 @@ impl<'d> Pen<'_, 'd> {
         let full = Rect { x: 0.0, w: self.window.width, ..r };
         let size = n.props.object("size").map_or((16, 9), |s| (s.int("width", 16).max(1), s.int("height", 9)));
         let most = self.window.height * if self.compact() { 0.7 } else { 0.8 };
-        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).round();
+        // At the top of the page it runs up under a bar of the app's frame, and is that much taller.
+        let under = if r.y <= 0.0 { (self.window.insets[0] - self.l.safe_area.top as f32).max(0.0) } else { 0.0 };
+        let h = (full.w * size.1 as f32 / size.0 as f32).min(most).round() + under;
         let count = n.children.len();
         if !self.drawing() || count == 0 {
             return h;

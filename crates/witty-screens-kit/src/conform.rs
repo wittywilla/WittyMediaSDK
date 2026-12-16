@@ -109,6 +109,78 @@ pub fn run(dir: &Path, bless: bool) -> io::Result<Vec<Outcome>> {
         scenes = made;
         std::fs::write(at, to_readable(&value(&scenes)))?;
     }
+    out.extend(frames(dir, bless)?);
+    Ok(out)
+}
+
+/// What a golden frame is, in short.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FrameDigest {
+    /// The page's insets in it: top, right, bottom, left.
+    pub insets: [i64; 4],
+    /// How many things the frame paints.
+    pub pieces: usize,
+    /// How many can be selected in it.
+    pub stops: usize,
+    /// Of every piece, stop and label of the frame, and the page's window.
+    pub digest: String,
+}
+
+/// Runs the golden frames in `<dir>/frames`, against `frames.json`.
+fn frames(dir: &Path, bless: bool) -> io::Result<Vec<Outcome>> {
+    let at = dir.join("frames.json");
+    let known: BTreeMap<String, FrameDigest> = match std::fs::read_to_string(&at) {
+        Ok(text) => serde_json::from_str(&text)?,
+        Err(_) => BTreeMap::new(),
+    };
+    let (mut out, mut made) = (Vec::new(), BTreeMap::new());
+    for case in crate::frames::frame_cases(dir)? {
+        let doc = case.document(dir)?;
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let start = Instant::now();
+        let frame = witty_screens::Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let scene = frame.scene(&case.state, doc.as_ref(), &mut RoughMeasure);
+        let micros = start.elapsed().as_micros();
+        let page = frame.page(doc.as_ref());
+        let mut hash = Fnv(0xcbf2_9ce4_8422_2325);
+        digest(&value(&scene), &mut hash);
+        digest(&value(&page.insets), &mut hash);
+        let now = FrameDigest {
+            insets: page.insets.map(|v| v.round() as i64),
+            pieces: scene.pieces.len(),
+            stops: scene.stops.len(),
+            digest: format!("{:016x}", hash.0),
+        };
+        let mut problems = Vec::new();
+        if !bless && known.get(&case.id) != Some(&now) {
+            let why = match known.get(&case.id) {
+                None => format!("The frame {:?} isn't in frames.json yet.", case.id),
+                Some(was) if was.insets != now.insets => {
+                    format!("The page inside the frame {:?} was inset by {:?}, and is by {:?}.", case.id, was.insets, now.insets)
+                }
+                Some(was) if (was.pieces, was.stops) != (now.pieces, now.stops) => format!(
+                    "The frame {:?} had {} pieces and {} stops, and has {} and {}.",
+                    case.id, was.pieces, was.stops, now.pieces, now.stops
+                ),
+                Some(_) => format!("Something in the frame {:?} is in another place, or looks different.", case.id),
+            };
+            let fix = format!(
+                "Look at it with `witty screens frame schemas/sdui/9/frames/{}.json`. If it is meant, run the test with --bless.",
+                case.id
+            );
+            problems.push(Diagnostic::new(&codes::CONFORM, why).at("frames.json", format!("/{}", case.id)).fix(fix));
+        }
+        made.insert(case.id.clone(), now);
+        out.push(Outcome {
+            id: format!("frame {}", case.id),
+            title: case.title,
+            problems,
+            cost: Cost { scene: micros, ..Cost::default() },
+        });
+    }
+    if bless && !made.is_empty() {
+        std::fs::write(at, to_readable(&value(&made)))?;
+    }
     Ok(out)
 }
 

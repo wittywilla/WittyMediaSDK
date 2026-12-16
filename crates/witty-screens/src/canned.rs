@@ -301,3 +301,130 @@ impl Input {
         render_section(&self.page, section, cursor, season, &self.context(&modules))
     }
 }
+
+/// One golden frame: a look's frame on one device, for one menu and one state, with a golden
+/// case's page inside it.
+#[cfg(feature = "scene")]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FrameCase {
+    /// Its name, and its file's.
+    pub id: String,
+    /// What it is about.
+    pub title: String,
+    /// The look.
+    pub look: String,
+    /// The device.
+    pub form_factor: String,
+    /// The window, in points.
+    pub width: f32,
+    /// Its height.
+    pub height: f32,
+    /// What a notch or a system bar covers: top, right, bottom, left.
+    #[serde(default)]
+    pub insets: [f32; 4],
+    /// How much larger text is; 0 is 1.
+    #[serde(default)]
+    pub text_scale: f32,
+    /// The language is read from the right.
+    #[serde(default)]
+    pub right_to_left: bool,
+    /// The server's name.
+    pub server: crate::ServerName,
+    /// The libraries the profile can open.
+    #[serde(default)]
+    pub libraries: Vec<CannedLibrary>,
+    /// The server's features.
+    #[serde(default)]
+    pub features: Vec<String>,
+    /// The profile's own arrangement of the menu.
+    #[serde(default)]
+    pub personal: Option<Personal>,
+    /// The administrator's and the profile's changes to where the regions are.
+    #[serde(default)]
+    pub placements: crate::RegionPlacements,
+    /// What the frame shows now.
+    #[serde(default)]
+    pub state: crate::FrameState,
+    /// The golden case whose page is inside it; none: an empty page.
+    #[serde(default)]
+    pub page: String,
+    /// What the page puts into the frame, over the page's own.
+    #[serde(default)]
+    pub regions: Option<crate::PageRegions>,
+}
+
+/// A library of a frame case.
+#[cfg(feature = "scene")]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CannedLibrary {
+    /// Its ID.
+    pub id: i64,
+    /// Its name.
+    pub name: String,
+    /// Its kind.
+    pub kind: String,
+    /// How many titles it holds.
+    #[serde(default)]
+    pub count: i64,
+}
+
+#[cfg(feature = "scene")]
+impl FrameCase {
+    /// The menu a server sends for it.
+    pub fn menu(&self) -> crate::Menu {
+        let libraries: Vec<crate::MenuLibrary> = self
+            .libraries
+            .iter()
+            .map(|l| crate::MenuLibrary { id: l.id, name: l.name.clone(), kind: l.kind.clone(), count: l.count })
+            .collect();
+        let ctx = RenderContext {
+            profile: profile_for(&self.form_factor, ""),
+            features: self.features.clone(),
+            library_kinds: self.libraries.iter().map(|l| l.kind.clone()).collect(),
+            personal: self.personal.clone(),
+            can_personalise: self.personal.is_some(),
+            experience: experience(&self.look),
+            ..RenderContext::default()
+        };
+        let mut menu =
+            crate::render_navigation(&crate::catalogue::catalogue().stock_navigation, &crate::catalogue::stock_page, &libraries, &ctx);
+        menu.shell = Some(self.shell());
+        menu
+    }
+
+    /// How its look draws the frame on its device.
+    pub fn shell(&self) -> crate::Shell {
+        let look = experience(&self.look).cloned().unwrap_or_default();
+        let mut shell = crate::shell_for(&look, &self.form_factor);
+        shell.placements = crate::merge_placements(&[&shell.placements, &self.placements]);
+        shell
+    }
+
+    /// The document of the page inside it, made from the golden case in `<dir>/cases` it names,
+    /// with the regions it puts into the frame. `None`: an empty screen.
+    pub fn document(&self, dir: &std::path::Path) -> std::io::Result<Option<Document>> {
+        if self.page.is_empty() {
+            return Ok(self.regions.clone().map(|regions| Document { regions: Some(regions), ..Document::default() }));
+        }
+        let text = std::fs::read_to_string(dir.join("cases").join(format!("{}.json", self.page)))?;
+        let inner: Case = serde_json::from_str(&text).map_err(std::io::Error::other)?;
+        let mut doc = inner.input.run().map_err(|e| std::io::Error::other(e.to_string()))?.document;
+        if let (Some(d), Some(r)) = (&mut doc, &self.regions) {
+            d.regions = Some(r.clone());
+        }
+        Ok(doc)
+    }
+
+    /// Its window.
+    pub fn window(&self) -> crate::scene::Window {
+        crate::scene::Window {
+            width: self.width,
+            height: self.height,
+            insets: self.insets,
+            text_scale: if self.text_scale > 0.0 { self.text_scale } else { 1.0 },
+            right_to_left: self.right_to_left,
+        }
+    }
+}

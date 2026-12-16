@@ -1,0 +1,72 @@
+{
+  "id": "classic-tablet-rtl",
+  "title": "A sidebar read from the right: it is at the right, and the page beside it",
+  "look": "classic",
+  "formFactor": "tablet",
+  "width": 820,
+  "height": 1180,
+  "insets": [
+    24,
+    0,
+    20,
+    0
+  ],
+  "rightToLeft": true,
+  "server": {
+    "name": "Riverside Home",
+    "parts": [
+      {
+        "text": "River"
+      },
+      {
+        "text": "side",
+        "accent": true
+      },
+      {
+        "text": " Home"
+      }
+    ]
+  },
+  "libraries": [
+    {
+      "id": 1,
+      "name": "Films",
+      "kind": "movies",
+      "count": 240
+    },
+    {
+      "id": 2,
+      "name": "Shows",
+      "kind": "shows",
+      "count": 85
+    },
+    {
+      "id": 3,
+      "name": "Music",
+      "kind": "music",
+      "count": 1200
+    },
+    {
+      "id": 4,
+      "name": "Photos",
+      "kind": "photos",
+      "count": 3400
+    },
+    {
+      "id": 5,
+      "name": "Books",
+      "kind": "books",
+      "count": 60
+    },
+    {
+      "id": 6,
+      "name": "Games",
+      "kind": "games",
+      "count": 30
+    }
+  ],
+  "state": {
+    "current": "lib-1"
+  },
+  "page": "home-tablet"
+}
