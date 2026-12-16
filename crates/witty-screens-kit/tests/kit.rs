@@ -84,7 +84,7 @@ async fn the_editor_draws_and_saves_and_never_writes_over_anothers_change() {
             &r,
             "POST",
             "/api/draw",
-            json!({"text": first, "page": "demo", "frame": frame, "options": {}, "scroll": 0, "rows": {}, "largeText": true, "rightToLeft": true}),
+            json!({"text": first, "page": "demo", "frame": frame, "options": {}, "scroll": 0, "rows": {}, "largeText": true, "rightToLeft": true, "boldText": true, "highContrast": true, "reduceMotion": true}),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{drawn}");

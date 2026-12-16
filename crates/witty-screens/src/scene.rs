@@ -161,12 +161,27 @@ pub struct Window {
     pub text_scale: f32,
     /// The language is read from right to left.
     pub right_to_left: bool,
+    /// The person asked for less motion: the page jumps to what it reveals, and nothing slides.
+    pub reduce_motion: bool,
+    /// The person asked for more contrast: secondary text as strong as the rest, a thicker focus ring.
+    pub high_contrast: bool,
+    /// The person asked for bold text: every weight one step heavier, measured as drawn.
+    pub bold_text: bool,
 }
 
 impl Window {
     /// A window of a size, nothing covered.
     pub fn new(width: f32, height: f32) -> Self {
-        Self { width, height, insets: [0.0; 4], text_scale: 1.0, right_to_left: false }
+        Self {
+            width,
+            height,
+            insets: [0.0; 4],
+            text_scale: 1.0,
+            right_to_left: false,
+            reduce_motion: false,
+            high_contrast: false,
+            bold_text: false,
+        }
     }
 }
 
@@ -540,6 +555,10 @@ pub struct Scene<'d> {
     pub covers: [f32; 2],
     /// The top of the page's first line of stops, which may be above what this scene covers.
     pub first_line: f32,
+    /// Scrolling to what [`Scene::reveal`] answers is a jump, not a glide: the person asked for less
+    /// motion.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub still: bool,
     /// What to paint, in order.
     pub pieces: Vec<Piece<'d>>,
     /// The rows that scroll.

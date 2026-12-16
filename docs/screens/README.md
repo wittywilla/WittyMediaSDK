@@ -96,10 +96,15 @@ let scene = stage.scene(&view, &mut measure);
 5. Move focus with `scene.next`, and tell the view where it went with `view.focused`, so a row goes back
    to its last card when focus comes into it again. Scroll the page to `scene.reveal`: the very top
    for the first line of stops, so a hero's title isn't cut off. A row with `from_right` set (a
-   language read from the right) moves its items right as it scrolls on.
+   language read from the right) moves its items right as it scrolls on. When `scene.still` is set,
+   jump there instead of gliding: the person asked for less motion.
    Cards that load later (`render_section`) come with their section's focus group and order 0: put
    them after the cards the group has already.
-6. Give `scene.access` to the platform's accessibility API.
+6. Give `scene.access` to the platform's accessibility API. Row titles are `heading 2` and an item's
+   title `heading 1`; what holds cards is a `list`, and each card a `listitem` with its `place`, which
+   counts the whole list, also the part not yet in the scene. Read the person's system settings into the
+   `Window` you lay out in: `text_scale`, `bold_text`, `high_contrast` and `reduce_motion`. The layout
+   measures and draws with them, so no app changes weights, colours or rings in its own painting.
 7. Draw a module's own view in the rectangle of its `View` piece. Never run its code in your process.
 
 `Stage::dock` is the bar at the bottom, or the sheet that takes its place.

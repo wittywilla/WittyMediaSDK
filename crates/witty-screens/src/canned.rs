@@ -425,6 +425,7 @@ impl FrameCase {
             insets: self.insets,
             text_scale: if self.text_scale > 0.0 { self.text_scale } else { 1.0 },
             right_to_left: self.right_to_left,
+            ..crate::scene::Window::new(self.width, self.height)
         }
     }
 }

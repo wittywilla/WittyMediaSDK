@@ -263,3 +263,48 @@ fn a_scene_far_down_the_page_still_knows_where_the_page_starts() {
     }
     assert!(tried > 0, "no case is long enough to test this");
 }
+
+fn one(id: &str) -> (Document, Window) {
+    documents().into_iter().find(|(i, ..)| i == id).map(|(_, d, w)| (d, w)).expect("the case is there")
+}
+
+/// A reader can go heading by heading, and says which card of how many it is on.
+#[test]
+fn rows_have_headings_and_cards_are_items_of_a_list() {
+    let (doc, window) = one("home-desktop");
+    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    assert!(s.access.iter().filter(|a| a.role == "heading 2").count() >= 2, "row titles are headings");
+    let items: Vec<_> = s.access.iter().filter(|a| a.role == "listitem").collect();
+    assert!(!items.is_empty());
+    for a in items {
+        let parent = a.parent.map(|p| s.access[p].role.as_str());
+        assert_eq!(parent, Some("list"), "{} is in a list", a.label);
+        assert!(a.place.is_some_and(|[at, of]| at >= 1 && at <= of), "{} says where it is", a.label);
+    }
+    let (doc, window) = one("detail-film-phone");
+    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    assert_eq!(s.access.iter().filter(|a| a.role == "heading 1").count(), 1, "the title is the one first-level heading");
+}
+
+/// Bold text is heavier and laid out as heavier; more contrast thickens the ring; less motion stills
+/// scrolling.
+#[test]
+fn what_a_person_asks_of_their_system_reaches_the_layout() {
+    let (doc, window) = one("home-desktop");
+    let scene = |w: &Window| Stage::new(&doc, w, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    let weights =
+        |s: &Scene| s.pieces.iter().filter_map(|p| if let Paint::Text { style, .. } = &p.paint { Some(style.weight) } else { None }).max();
+    let rings = |s: &Scene| {
+        s.pieces
+            .iter()
+            .filter(|p| p.when == When::Focused)
+            .filter_map(|p| if let Paint::Box { thick, .. } = p.paint { Some(thick) } else { None })
+            .fold(0.0, f32::max)
+    };
+    let plain = scene(&window);
+    let bold = scene(&Window { bold_text: true, ..window.clone() });
+    assert!(weights(&bold) > weights(&plain));
+    let strong = scene(&Window { high_contrast: true, ..window.clone() });
+    assert!(rings(&strong) > rings(&plain));
+    assert!(!plain.still && scene(&Window { reduce_motion: true, ..window.clone() }).still);
+}

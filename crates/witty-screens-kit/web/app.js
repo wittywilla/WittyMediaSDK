@@ -412,6 +412,7 @@ class Device {
         text, page: $('page').value, frame: this.frame.id, scroll: this.screen.scrollTop / this.scale, rows: this.rows,
         options: { state: $('state').value, profile: who === 'admin' ? 'adult' : who, admin: who === 'admin', look: $('look').value },
         largeText: $('large').checked, rightToLeft: $('rtl').checked,
+        boldText: $('bold').checked, highContrast: $('contrast').checked, reduceMotion: $('still').checked,
       });
       if (mine !== this.asked) return;
       this.scene = a;
@@ -567,7 +568,7 @@ $('text').addEventListener('input', () => setText($('text').value, 'json'));
 $('undo').addEventListener('click', () => step(past, future));
 $('redo').addEventListener('click', () => step(future, past));
 $('save').addEventListener('click', save);
-for (const id of ['state', 'who', 'look', 'large', 'rtl']) $(id).addEventListener('change', () => devices.forEach((d) => d.draw()));
+for (const id of ['state', 'who', 'look', 'large', 'rtl', 'bold', 'contrast', 'still']) $(id).addEventListener('change', () => devices.forEach((d) => d.draw()));
 $('page').addEventListener('change', () => {
   chosen = '';
   outline();

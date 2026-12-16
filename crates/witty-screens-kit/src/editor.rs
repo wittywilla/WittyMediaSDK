@@ -210,6 +210,9 @@ struct Ask {
     rows: BTreeMap<String, f32>,
     large_text: bool,
     right_to_left: bool,
+    bold_text: bool,
+    high_contrast: bool,
+    reduce_motion: bool,
 }
 
 #[derive(Serialize)]
@@ -249,7 +252,14 @@ async fn drawn(State(e): Shared, Json(a): Json<Ask>) -> Answer {
     let p = f.page(&a.page).ok_or_else(|| refuse(StatusCode::NOT_FOUND, "The file has no such page."))?;
     let doc = draw(&f, &p, on, &a.options, m.as_ref())
         .map_err(|e| refuse(StatusCode::UNPROCESSABLE_ENTITY, format!("The page can't be drawn: {e}.")))?;
-    let window = Window { text_scale: if a.large_text { 2.0 } else { 1.0 }, right_to_left: a.right_to_left, ..on.window() };
+    let window = Window {
+        text_scale: if a.large_text { 2.0 } else { 1.0 },
+        right_to_left: a.right_to_left,
+        bold_text: a.bold_text,
+        high_contrast: a.high_contrast,
+        reduce_motion: a.reduce_motion,
+        ..on.window()
+    };
     let mut text = e.text.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let measure = &mut *text;
     let stage = Stage::new(&doc, &window, &Theme::sample(), measure);

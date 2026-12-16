@@ -108,7 +108,8 @@ impl<'d> Stage<'d> {
     pub fn scene(&self, view: &View, measure: &mut dyn TextMeasure) -> Scene<'d> {
         let spare = self.window.height / 2.0;
         let covers = [(view.page - spare).max(0.0), view.page + spare];
-        let mut out = Scene { height: self.height, covers, first_line: self.first_line, ..Scene::default() };
+        let mut out =
+            Scene { height: self.height, covers, first_line: self.first_line, still: self.window.reduce_motion, ..Scene::default() };
         let mut pen = self.pen(view, measure, Some(&mut out));
         let (x, w) = pen.content();
         pen.page(Rect::new(0.0, 0.0, self.window.width, self.height), x, w);
@@ -244,6 +245,11 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn role(&self, role: &str) -> Colour {
+        // More contrast: what is usually quieter is as strong as the text.
+        let role = match role {
+            "secondaryText" | "hintText" if self.window.high_contrast => "text",
+            _ => role,
+        };
         debug_assert!(self.theme.has_role(&self.node.component, role), "the catalogue gives {} no colour for {role}", self.node.component);
         self.theme.role(&self.node.component, role)
     }
@@ -255,7 +261,14 @@ impl<'d> Pen<'_, 'd> {
         TextStyle {
             size,
             line: (size * if heading { 1.2 } else { 1.35 }).round(),
-            weight: self.theme.weights.get(weight).copied().unwrap_or(400),
+            weight: self
+                .theme
+                .weights
+                .get(weight)
+                .copied()
+                .unwrap_or(400)
+                .saturating_add(if self.window.bold_text { 200 } else { 0 })
+                .min(900),
             family: if heading { Family::Display } else { Family::Body },
         }
     }
@@ -325,6 +338,7 @@ impl<'d> Pen<'_, 'd> {
             return;
         }
         let (thick, off) = (self.theme.corner("focusWidth"), self.theme.corner("focusOffset"));
+        let thick = if self.window.high_contrast { (thick * 1.5).max(thick + 1.0) } else { thick };
         let ring = Paint::Box { fill: Colour::default(), line: self.role("focus"), thick, corner: corner + thick + off };
         let before = std::mem::replace(&mut self.part, part);
         self.put(rect.inset(-thick - off), When::Focused, ring);
@@ -525,8 +539,15 @@ impl<'d> Pen<'_, 'd> {
         let mut entry = None;
         if self.drawing() {
             let e = Normaliser { l: self.l, page: &self.doc.page.title }.element(n, 0, parent);
-            if e.role != "none" {
-                entry = self.say("", &e.role, &e.label, r, place, e.progress);
+            // What holds cards is a list of them, named by its title.
+            let role =
+                if matches!(n.component.as_str(), "Shelf" | "Grid" | "Carousel" | "NumberedRow" | "SeasonList" | "List" | "TrackList") {
+                    "list"
+                } else {
+                    e.role.as_str()
+                };
+            if role != "none" {
+                entry = self.say("", role, &e.label, r, place, e.progress);
                 self.inside = entry.or(self.inside);
             }
         }
@@ -629,6 +650,7 @@ impl<'d> Pen<'_, 'd> {
             w -= wide + self.space("m");
         }
         let mut h = self.text(title, "heading", "text", Rect { w, ..r }, 1, Align::Start);
+        self.say("", "heading 2", title, Rect { w, h, ..r }, None, None);
         h += self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect { y: r.y + h, w, ..r }, 1, Align::Start);
         h + self.space("s") + self.space("xs")
     }
@@ -843,7 +865,8 @@ impl<'d> Pen<'_, 'd> {
         let before = (self.node, self.inside);
         self.node = c;
         let e = Normaliser { l: self.l, page: "" }.element(c, 0, Some(parent));
-        self.say("", &e.role, &e.label, r, Some(place), e.progress);
+        // One of a list, so a reader says which of how many; what it does is its stop's.
+        self.say("", "listitem", &e.label, r, Some(place), e.progress);
         if c.component == "Card" {
             self.card(c, r, titles);
         } else {
@@ -1197,7 +1220,9 @@ impl<'d> Pen<'_, 'd> {
             self.picture(i, "logo", Rect::new(words.x, y, (words.w * 0.6).min(480.0), h), 0.0, false);
             y += h + gap;
         } else {
-            y += self.text(text_of(p, "title"), "pageTitle", "text", Rect { y, ..words }, 2, Align::Start);
+            let h = self.text(text_of(p, "title"), "pageTitle", "text", Rect { y, ..words }, 2, Align::Start);
+            self.say("", "heading 1", p.text("title"), Rect { y, h, ..words }, None, None);
+            y += h;
         }
         let prose = Rect { w: words.w.min(self.style("body").size * 38.0), ..words };
         y += self.text(text_of(p, "tagline"), "body", "secondaryText", Rect { y, ..words }, 1, Align::Start);
@@ -1382,7 +1407,8 @@ impl<'d> Pen<'_, 'd> {
         let before = (self.node, self.inside);
         self.node = c;
         let e = Normaliser { l: self.l, page: "" }.element(c, 0, Some(parent));
-        self.say("", &e.role, &e.label, r, Some(place), e.progress);
+        // One of a list, so a reader says which of how many; what it does is its stop's.
+        self.say("", "listitem", &e.label, r, Some(place), e.progress);
         self.row(c, r, true, parent.props.flag("playlistPictures", true));
         (self.node, self.inside) = before;
     }
