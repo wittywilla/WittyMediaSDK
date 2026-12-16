@@ -217,7 +217,7 @@ impl Run<'_> {
         for (name, p) in self.h.processes() {
             if let Some(u) = p.usage() {
                 let used = self.used.entry(name.clone()).or_default();
-                used.peak_memory = used.peak_memory.max(u.memory);
+                used.peak_memory = used.peak_memory.max(u.peak);
             }
         }
     }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Reads the module system's OpenAPI 3.1 documents and generates the SDKs from them: Rust (types,
-//! a client, and the trait and router the other side answers with) and TypeScript.
+//! Reads the module system's OpenAPI 3.1 documents and generates the Rust SDK from them: types, a
+//! client, and the trait and router the other side answers with.
 //!
 //! It reads the part of OpenAPI those documents use and refuses anything else by name, so nothing
 //! in a document is silently left out of an SDK. Modules' own documents (their routes, and the
@@ -16,13 +16,11 @@
 pub mod client_api;
 mod doc;
 mod rust;
-mod typescript;
 
 pub use doc::{Doc, Event, Kind, Limits, NamedSchema, Op, Param, Place, Prop, Schema};
 pub use rust::rust;
-pub use typescript::typescript;
 
-/// Every file of the SDKs that comes from the schemas: its path in this repository, and its text.
+/// Every file of the SDK that comes from the schemas: its path in this repository, and its text.
 /// `cargo test -p witty-gen` checks that the committed files are these, and writes them when
 /// `WITTY_GEN=write` is set.
 pub fn sdk() -> Result<Vec<(String, String)>, String> {
@@ -34,7 +32,6 @@ pub fn sdk() -> Result<Vec<(String, String)>, String> {
         let source = format!("schemas/7/{name}.json");
         let d = Doc::load(text).map_err(|e| format!("{source}: {e}"))?;
         out.push((format!("crates/witty-api/src/{module}.rs"), rust(&d, api, client, &source)?));
-        out.push((format!("sdk/ts/src/gen/{name}.ts"), typescript(&d, client, &source)));
     }
     Ok(out)
 }

@@ -1,0 +1,293 @@
+<!-- Made by witty-engine from the schemas. Don't edit it: WITTY_GEN=write cargo test -p witty-engine -->
+
+# Error codes
+
+Every tool of WittySDK reports these. `witty explain <code>` prints the same.
+
+## WM1001
+
+**No manifest.** Every module has a witty.json at its root. It tells a host everything it needs to know before any of the module's code runs.
+
+What to do: Run the command in the module's folder, or make a module with: witty new
+
+## WM1002
+
+**Unreadable JSON.** The file isn't valid JSON, so nothing in it could be checked.
+
+What to do: Fix the syntax at the line shown. JSON has no comments and no trailing commas.
+
+## WM1003
+
+**Doesn't match the schema.** The manifest has a field that isn't in its schema, or a value the schema doesn't allow. A host refuses such a module.
+
+What to do: Compare the field with the schema: witty schema manifest. An editor that reads $schema shows the allowed values as you type.
+
+## WM1004
+
+**Missing file.** The manifest names a file or folder that isn't in the module, or that leads out of it.
+
+What to do: Add the file, or correct the path. Paths are relative to witty.json and use forward slashes.
+
+## WM1005
+
+**Unknown process.** A job, scan hook, feature or migration names a process that isn't in processes.
+
+What to do: Name one of the module's processes, or add it.
+
+## WM1006
+
+**Unknown view.** An entry opens a view that isn't in views.
+
+What to do: Name one of the module's views, or add it.
+
+## WM1007
+
+**Unknown operation.** An entry calls an operation that isn't in the module's routes document, so picking it would always fail.
+
+What to do: Use an operationId from the routes document, or add the operation.
+
+## WM1008
+
+**Duplicate id.** Two entries of the same extension point have the same id. Hosts and apps tell entries apart by it.
+
+What to do: Give each entry an id of its own.
+
+## WM1009
+
+**Nothing runs it.** The manifest declares something only a process can answer, and the module has no process for it.
+
+What to do: Add a process named main, or remove what needs one.
+
+## WM1010
+
+**A job that never runs.** The job has no schedule, doesn't run at start and can't be started by hand.
+
+What to do: Give it every, at, atStart or byHand.
+
+## WM2001
+
+**Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
+
+What to do: Use the SDK's host client, which carries and renews the token.
+
+## WM2002
+
+**Capability not asked for.** The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it.
+
+What to do: Add the capability to permissions, with the reason an administrator will read.
+
+## WM2003
+
+**Capability not granted.** The call needs a capability this process doesn't have: the manifest doesn't ask for it, the process leaves it out, or an administrator refused it.
+
+What to do: Ask for it in witty.json, or check GET /v1/grants and do without.
+
+## WM2004
+
+**Process asks for more than the module.** A process lists a capability that isn't in the module's permissions, so no administrator was asked for it.
+
+What to do: Add it to the module's permissions, or take it off the process.
+
+## WM2005
+
+**Capability asked for twice.** The same capability is in permissions more than once, so it isn't clear which reason and limits count.
+
+What to do: Keep one entry for each capability.
+
+## WM2006
+
+**Nobody is signed in.** The route is for people with an account, and the request came from nobody.
+
+What to do: Sign in. A route that must work without an account, such as a file a player fetches, uses a ticket.
+
+## WM2007
+
+**Not for this account.** The route's x-witty-auth asks for more than this person has.
+
+What to do: Use an administrator's account, or change who the route is for.
+
+## WM3000
+
+**It failed without saying why.** The other side answered with an error that isn't a problem document.
+
+What to do: Answer errors with the SDK's Problem, which has a code and says what to do.
+
+## WM3001
+
+**Nothing answers this.** The operation, job, source, event or feature call has no handler.
+
+What to do: Add a handler to the Module in main.rs, with the same name as in witty.json.
+
+## WM3002
+
+**The request doesn't match the contract.** A parameter or the body isn't what the API document says.
+
+What to do: Compare the call with the document: witty schema host-api
+
+## WM3003
+
+**The body is too large.** JSON bodies are at most 8 MB, so one call can't fill the memory.
+
+What to do: Page a long list, and send files as streams.
+
+## WM3004
+
+**Something went wrong inside.** The handler panicked, or its answer couldn't be written.
+
+What to do: Read the module's log.
+
+## WM3005
+
+**No answer.** The other side isn't running, or took too long.
+
+What to do: Read the log for a crash. Do long work in a job.
+
+## WM3006
+
+**The answer doesn't match the contract.** The answer isn't what the API document says, so it couldn't be read.
+
+What to do: Return the type the document names.
+
+## WM3007
+
+**No such operation.** The address or method isn't in the API document.
+
+What to do: Check the path and method, or add the operation to the document.
+
+## WM3010
+
+**Bad API document.** A routes document or a feature's contract isn't an OpenAPI 3.1 document the tools can read, so no client can be made from it.
+
+What to do: Correct what the message names. The routes of a module made with witty new show the form.
+
+## WM3011
+
+**Route without access rules.** Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in.
+
+What to do: Add "x-witty-auth": "user", "admin" or "ticket" to the operation.
+
+## WM3012
+
+**Unknown event.** The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted.
+
+What to do: Use an event from the Host API's webhooks (witty schema host-api), or &lt;module>.&lt;event> for another module's.
+
+## WM5001
+
+**The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.
+
+What to do: Read the module's log, where what it printed is kept. Raise startTimeout if it needs longer.
+
+## WM5002
+
+**The process stopped by itself.** The program ended while the host wanted it running. The host starts it again after a pause that grows each time.
+
+What to do: Read the module's log for what it printed last.
+
+## WM5003
+
+**Turned off after crashing.** The process crashed five times in ten minutes, so the host stopped starting it.
+
+What to do: Fix the crash, then turn the module on again.
+
+## WM5004
+
+**The module is off.** Someone turned the module off, or it is being stopped, so nothing in it runs.
+
+What to do: Turn the module on.
+
+## WM5005
+
+**Over its memory budget.** The process, with everything it started, held more memory than witty.json says it needs. The host ended it, so the rest of the computer keeps working.
+
+What to do: Stream large files in place of reading them whole, and bound every cache. witty test shows what the module uses. Raise limits.memory only for what it truly needs.
+
+## WM5006
+
+**Over its CPU budget.** The process used more than its share of a core for a minute. The host lets it go on, with only what nothing else wants.
+
+What to do: Do long work in a job, and less of it at once. Raise limits.cpu only for what it truly needs.
+
+## WM5010
+
+**WittyHost couldn't start.** The host that runs the module on this computer couldn't open its folder or its sockets.
+
+What to do: Read the message for what it couldn't open. witty doctor checks this computer.
+
+## WM6001
+
+**The build failed.** A process of the module couldn't be built, so there is nothing to run.
+
+What to do: Read the compiler's message above.
+
+## WM6002
+
+**No way to build it.** The module has a process, and neither a build entry for it nor a Cargo.toml to build it from.
+
+What to do: Add the process to build in witty.json, with kind rust or command.
+
+## WM6003
+
+**Can't build for that platform here.** This computer has no toolchain for the platform asked for.
+
+What to do: Install the target with rustup, and a linker for it, or build there: the witty GitHub Action builds each platform on its own machine.
+
+## WM6004
+
+**The folder isn't empty.** A new module is only made in a new or empty folder, so nothing of yours is overwritten.
+
+What to do: Choose another folder.
+
+## WM6005
+
+**The package isn't sound.** A file in the package doesn't match its digest, or isn't listed, so the package was changed after it was made.
+
+What to do: Make the package again with witty pack, or get it again from its publisher.
+
+## WM6006
+
+**The signature isn't good.** The package isn't signed, or not with the key given.
+
+What to do: Sign it with witty sign. Check with the publisher that the key is theirs.
+
+## WM6007
+
+**The key can't be read.** The file isn't an Ed25519 private key as witty keygen makes it.
+
+What to do: Make a key with: witty keygen
+
+## WM6008
+
+**The file can't be read or written.** The computer refused to read or write a file the tool needs.
+
+What to do: Check that the file is there, that you may change it, and that the disk isn't full.
+
+## WM6009
+
+**A heavy dependency.** The module builds in something that takes much memory, disk or time to start. On a small computer that slows down everything else.
+
+What to do: Use what the fix names, or ask the host for it: it makes HTTP requests, keeps data and shows pages for modules already.
+
+## WM7001
+
+**View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.
+
+What to do: Put the file in the view's folder and refer to it with a relative path.
+
+## WM7002
+
+**Nothing to show on some TVs.** The view is a web page, and Apple TV can't show one. People there would find an entry that opens nothing.
+
+What to do: Name an SDUI page in fallback. If the view is of no use on a TV, set fallback to false, and the apps there leave it out.
+
+## WM8001
+
+**A conformance test failed.** The module doesn't do something every host counts on.
+
+What to do: Read what the test found. Each is described in the SDK's documentation.
+
+## WM8002
+
+**Over the low-end profile.** The module uses more than a small computer can spare, so it would slow down everything else on one.
+
+What to do: Start on demand, stream in place of reading whole files, bound caches, and use few threads.

@@ -31,6 +31,9 @@ witty-manifest.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 win32job = "2"
 

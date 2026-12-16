@@ -1,0 +1,310 @@
+<!-- Made by witty-engine from the schemas. Don't edit it: WITTY_GEN=write cargo test -p witty-engine -->
+
+# What a module calls on its host
+
+WittyMediaServer Host API 7.0.0. The full types are in the Rust crate `witty-api`.
+
+## hello
+
+`GET /v1/hello`
+
+Who the host is, and what this process may do.
+
+Answers 200: `HostInfo`.
+
+## renewToken
+
+`POST /v1/token`
+
+A fresh process token. Call before the current one expires.
+
+Answers 200: `Token`.
+
+## grants
+
+`GET /v1/grants`
+
+The capabilities an admin granted, and which optional ones were refused.
+
+Answers 200: `Grants`.
+
+## listLibraries
+
+`GET /v1/libraries`
+
+The libraries the token may see.
+
+Needs the capability `library.read`.
+
+Answers 200: `Libraries`.
+
+## rescanLibrary
+
+`POST /v1/libraries/{id}/scan`
+
+Start a scan of a library.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 202: `ScanStarted`.
+
+## listItems
+
+`GET /v1/items`
+
+Items, a page at a time.
+
+Needs the capability `library.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `library` | query | no |  |
+| `kind` | query | no |  |
+| `q` | query | no | Words to search for. |
+| `limit` | query | no |  |
+| `cursor` | query | no |  |
+
+Answers 200: `ItemPage`.
+
+## getItem
+
+`GET /v1/items/{id}`
+
+One item.
+
+Needs the capability `library.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: `Item`.
+
+## updateItem
+
+`PATCH /v1/items/{id}`
+
+Change an item.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `ItemPatch`. Answers 200: `Item`.
+
+## readItemFile
+
+`GET /v1/items/{id}/files/{index}`
+
+Read one of an item's files. Supports Range.
+
+Needs the capability `media.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `index` | path | yes |  |
+
+Answers 200: a stream of bytes.
+
+## getImage
+
+`GET /v1/images/{path}`
+
+An image the host keeps, such as a poster.
+
+Needs the capability `library.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `path` | path | yes |  |
+
+Answers 200: a stream of bytes.
+
+## transcode
+
+`POST /v1/transcode`
+
+Make a playable stream from an item or a file of the module's.
+
+Needs the capability `transcode`.
+
+Takes `TranscodeRequest`. Answers 201: `TranscodeStream`.
+
+## getSettings
+
+`GET /v1/settings`
+
+The module's settings.
+
+Answers 200: `Settings`.
+
+## getSecret
+
+`GET /v1/secrets/{name}`
+
+A secret an admin entered.
+
+Needs the capability `secrets`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `name` | path | yes |  |
+
+Answers 200: `Secret`.
+
+## listStore
+
+`GET /v1/store`
+
+Store entries by key prefix.
+
+Needs the capability `store`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `prefix` | query | no |  |
+| `cursor` | query | no |  |
+
+Answers 200: `StoreList`.
+
+## getStore
+
+`GET /v1/store/{key}`
+
+One store entry.
+
+Needs the capability `store`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes |  |
+
+Answers 200: `StoreValue`.
+
+## putStore
+
+`PUT /v1/store/{key}`
+
+Write a store entry; with If-Match, only if unchanged.
+
+Needs the capability `store`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes |  |
+| `If-Match` | header | no | The version expected. |
+
+Takes `StorePut`. Answers 200: `StoreValue`.
+
+## deleteStore
+
+`DELETE /v1/store/{key}`
+
+Remove a store entry.
+
+Needs the capability `store`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes |  |
+
+Answers 204: nothing.
+
+## notify
+
+`POST /v1/notify`
+
+Send a notification.
+
+Needs the capability `notify`.
+
+Takes `Notification`. Answers 202: nothing.
+
+## jobProgress
+
+`POST /v1/jobs/progress`
+
+Report how far a job run has got.
+
+Needs the capability `jobs`.
+
+Takes `Progress`. Answers 204: nothing.
+
+## listUsers
+
+`GET /v1/users`
+
+Accounts, without contact details.
+
+Needs the capability `users.read`.
+
+Answers 200: `Users`.
+
+## getFeature
+
+`GET /v1/features/{name}`
+
+Who provides a shared feature, at which version.
+
+Needs the capability `features.use`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `name` | path | yes |  |
+
+Answers 200: `Feature`.
+
+## callFeature
+
+`POST /v1/features/{name}/{call}`
+
+Call a shared feature. Body and answer are the feature contract's.
+
+Needs the capability `features.use`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `name` | path | yes |  |
+| `call` | path | yes |  |
+
+Takes `FeatureCall`. Answers 200: `FeatureAnswer`.
+
+## emitEvent
+
+`POST /v1/events`
+
+Publish one of the module's declared events.
+
+Needs the capability `events.emit`.
+
+Takes `EmitEvent`. Answers 202: nothing.
+
+## listTools
+
+`GET /v1/tools`
+
+The host's tools this process may start (programs).
+
+Needs the capability `programs`.
+
+Answers 200: `Tools`.
+
+## Events
+
+| Event | Data | |
+| --- | --- | --- |
+| `library.scan.finished` | `ScanFinished` | A library scan finished. |
+| `library.item.added` | `ItemChange` | An item was added. |
+| `library.item.changed` | `ItemChange` | An item changed. |
+| `library.item.removed` | `ItemChange` | An item was removed. |
+| `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
+| `playback.started` | `PlaybackChange` | Someone started playing an item. |
+| `playback.stopped` | `PlaybackChange` | Someone stopped playing an item. |
+| `settings.changed` | `SettingsChanged` | An admin changed the module's settings. |
