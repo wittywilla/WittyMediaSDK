@@ -3,28 +3,25 @@
 
 //! Packages: making, signing and checking them.
 
-use crate::{WM6005, WM6006, WM6007, WM6008, build, build::Platform, project::Project};
+use crate::{WM6007, WM6008, build, build::Platform, project::Project};
 use base64::prelude::{BASE64_STANDARD, Engine};
 use ed25519_dalek::{
-    Signature, Signer, SigningKey, VerifyingKey,
+    Signer, SigningKey,
     pkcs8::{DecodePrivateKey, EncodePrivateKey, spki::der::pem::LineEnding},
 };
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{Cursor, Read, Write},
+    fs::File,
+    io::{BufReader, Cursor, Write},
     path::{Path, PathBuf},
 };
 use witty_diag::Diagnostic;
+use witty_hostkit::package::Package;
 use witty_manifest::{FILE, Manifest};
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-/// The list of every file's digest, in a package.
-pub const DIGESTS: &str = "META-INF/DIGESTS";
-/// The publisher's signature of that list.
-pub const SIGNATURE: &str = "META-INF/SIGNATURE";
-/// The most a package may be, opened up, so a small file can't fill a disk.
-const LARGEST: u64 = 4 << 30;
+pub use witty_hostkit::package::{DIGESTS, SIGNATURE, verify};
 
 type Files = BTreeMap<String, Vec<u8>>;
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
@@ -78,41 +75,23 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+fn options(name: &str) -> SimpleFileOptions {
+    let mode = if name.starts_with("bin/") { 0o755 } else { 0o644 };
+    let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).last_modified_time(DateTime::default());
+    o.unix_permissions(mode)
+}
+
 fn write(out: &Path, files: &Files) -> Result<()> {
     let bad = |e: zip::result::ZipError| vec![Diagnostic::new(&WM6008, format!("{}: {e}", out.display()))];
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in files {
-        let mode = if name.starts_with("bin/") { 0o755 } else { 0o644 };
-        let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).last_modified_time(DateTime::default());
-        z.start_file(name, o.unix_permissions(mode)).map_err(bad)?;
+        z.start_file(name, options(name)).map_err(bad)?;
         z.write_all(bytes).map_err(io(out))?;
     }
     let bytes = z.finish().map_err(bad)?.into_inner();
     let new = out.with_extension("new");
     std::fs::create_dir_all(out.parent().unwrap_or(Path::new("."))).map_err(io(out))?;
     std::fs::write(&new, bytes).and_then(|()| std::fs::rename(&new, out)).map_err(io(out))
-}
-
-fn read(file: &Path) -> Result<Files> {
-    let bad = |e: String| vec![Diagnostic::new(&WM6005, format!("{}: {e}", file.display()))];
-    let bytes = std::fs::read(file).map_err(io(file))?;
-    let mut z = ZipArchive::new(Cursor::new(bytes)).map_err(|e| bad(e.to_string()))?;
-    let (mut files, mut left) = (Files::new(), LARGEST);
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| bad(e.to_string()))?;
-        let name = f.name().to_owned();
-        let safe = name.split('/').all(|s| !s.is_empty() && s != "." && s != "..") && !name.contains(['\\', ':', '\0']);
-        if !safe || !f.is_file() || f.is_symlink() {
-            return Err(bad(format!("{name:?} isn't a file that belongs in a package")));
-        }
-        let mut b = Vec::new();
-        (&mut f).take(left + 1).read_to_end(&mut b).map_err(|e| bad(e.to_string()))?;
-        left = left.checked_sub(b.len() as u64).ok_or_else(|| bad("it is too large, opened up".into()))?;
-        if files.insert(name.clone(), b).is_some() {
-            return Err(bad(format!("{name} is there twice")));
-        }
-    }
-    Ok(files)
 }
 
 /// Makes a new key, as the text of its private file, and its public half.
@@ -131,57 +110,44 @@ fn public(k: &SigningKey) -> String {
 pub fn sign(package: &Path, key: &Path) -> Result<String> {
     let text = std::fs::read_to_string(key).map_err(io(key))?;
     let k = SigningKey::from_pkcs8_pem(&text).map_err(|e| vec![Diagnostic::new(&WM6007, format!("{}: {e}", key.display()))])?;
-    let mut files = read(package)?;
-    sound(package, &files)?;
-    let s = k.sign(&files[DIGESTS]);
-    files.insert(SIGNATURE.into(), format!("{} {}\n", public(&k), BASE64_STANDARD.encode(s.to_bytes())).into_bytes());
-    write(package, &files)?;
-    Ok(public(&k))
-}
-
-/// Checks that a package holds exactly what its list says.
-fn sound(package: &Path, files: &Files) -> Result<()> {
-    let bad = |e: String| vec![Diagnostic::new(&WM6005, format!("{}: {e}", package.display()))];
-    let list = files.get(DIGESTS).ok_or_else(|| bad(format!("it has no {DIGESTS}")))?;
-    let list = std::str::from_utf8(list).map_err(|e| bad(e.to_string()))?;
-    let listed: BTreeMap<&str, &str> = list.lines().filter_map(|l| l.split_once("  ")).map(|(d, n)| (n, d)).collect();
-    for (name, b) in files.iter().filter(|(n, _)| ![DIGESTS, SIGNATURE].contains(&n.as_str())) {
-        if listed.get(name.as_str()) != Some(&hex(&Sha256::digest(b)).as_str()) {
-            return Err(bad(format!("{name} isn't as it was packed")));
+    let mut p = Package::open(package)?;
+    p.files(None)?;
+    let signature = format!("{} {}\n", public(&k), BASE64_STANDARD.encode(k.sign(p.list()).to_bytes()));
+    drop(p);
+    // The files are copied as they are packed, so signing a large package takes little memory.
+    let bad = |e: zip::result::ZipError| vec![Diagnostic::new(&WM6008, format!("{}: {e}", package.display()))];
+    let mut from = ZipArchive::new(BufReader::new(File::open(package).map_err(io(package))?)).map_err(bad)?;
+    let new = package.with_extension("new");
+    let mut z = ZipWriter::new(File::create(&new).map_err(io(&new))?);
+    for i in 0..from.len() {
+        let f = from.by_index_raw(i).map_err(bad)?;
+        if f.name() != SIGNATURE {
+            z.raw_copy_file(f).map_err(bad)?;
         }
     }
-    match listed.keys().find(|n| !files.contains_key(**n)) {
-        Some(n) => Err(bad(format!("{n} is missing"))),
-        None => Ok(()),
-    }
-}
-
-/// Checks a package: what it holds, its signature, and its manifest. With a key, it must be
-/// signed with that one. Gives the manifest, and the key it is signed with.
-pub fn verify(package: &Path, key: Option<&str>) -> Result<(Manifest, String)> {
-    let files = read(package)?;
-    sound(package, &files)?;
-    let bad = |e: &str| vec![Diagnostic::new(&WM6006, format!("{}: {e}", package.display()))];
-    let line = files.get(SIGNATURE).ok_or_else(|| bad("it isn't signed"))?;
-    let (by, s) =
-        std::str::from_utf8(line).ok().and_then(|l| l.trim().split_once(' ')).ok_or_else(|| bad("the signature can't be read"))?;
-    let decode = |s: &str| BASE64_STANDARD.decode(s).unwrap_or_default();
-    let public = by.strip_prefix("ed25519:").and_then(|k| decode(k).try_into().ok()).and_then(|k| VerifyingKey::from_bytes(&k).ok());
-    let s = Signature::from_slice(&decode(s)).map_err(|_| bad("the signature can't be read"))?;
-    public
-        .ok_or_else(|| bad("the key can't be read"))?
-        .verify_strict(&files[DIGESTS], &s)
-        .map_err(|_| bad("the signature doesn't match"))?;
-    if key.is_some_and(|k| k != by) {
-        return Err(bad(&format!("it is signed with another key, {by}")));
-    }
-    let text = files.get(FILE).map(|b| String::from_utf8_lossy(b)).ok_or_else(|| bad("it has no witty.json"))?;
-    Ok((witty_manifest::parse(&text)?, by.into()))
+    z.start_file(SIGNATURE, options(SIGNATURE)).map_err(bad)?;
+    z.write_all(signature.as_bytes()).map_err(io(&new))?;
+    z.finish().map_err(bad)?;
+    drop(from);
+    std::fs::rename(&new, package).map_err(io(package))?;
+    Ok(public(&k))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use witty_hostkit::package::{Host, install};
+
+    fn read(p: &Path) -> Files {
+        let mut z = ZipArchive::new(BufReader::new(File::open(p).unwrap())).unwrap();
+        let one = |i| {
+            let mut f = z.by_index(i).unwrap();
+            let mut b = vec![];
+            std::io::Read::read_to_end(&mut f, &mut b).unwrap();
+            (f.name().to_owned(), b)
+        };
+        (0..).take(ZipArchive::new(File::open(p).unwrap()).unwrap().len()).map(one).collect()
+    }
 
     fn package(dir: &Path) -> PathBuf {
         std::fs::write(dir.join("witty.json"), r#"{"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","icon":"i.svg"}"#).unwrap();
@@ -190,7 +156,7 @@ mod tests {
         pack(&crate::project::open(dir).unwrap(), Platform::here(), &mut |_| {}).unwrap()
     }
 
-    fn code(r: Result<(Manifest, String)>) -> String {
+    fn code<T: std::fmt::Debug>(r: Result<T>) -> String {
         r.unwrap_err()[0].code.clone()
     }
 
@@ -201,7 +167,7 @@ mod tests {
         assert!(p.ends_with("dist/hello-1.0.0-alpha-any.wmod"));
         let first = std::fs::read(&p).unwrap();
         assert_eq!(first, std::fs::read(package(d.path())).unwrap());
-        assert_eq!(read(&p).unwrap().keys().collect::<Vec<_>>(), [DIGESTS, "i.svg", "witty.json"]);
+        assert_eq!(read(&p).keys().collect::<Vec<_>>(), [DIGESTS, "i.svg", "witty.json"]);
     }
 
     #[test]
@@ -216,7 +182,7 @@ mod tests {
         assert_eq!(verify(&p, Some(&public)).unwrap().0.id, "hello");
         assert_eq!(code(verify(&p, Some(&keygen().1))), "WM6006");
 
-        let good = read(&p).unwrap();
+        let good = read(&p);
         let mut changed = good.clone();
         changed.insert("i.svg".into(), b"<svg>!</svg>".to_vec());
         write(&p, &changed).unwrap();
@@ -238,5 +204,60 @@ mod tests {
         outside.insert("../x".into(), vec![]);
         write(&p, &outside).unwrap();
         assert_eq!(code(verify(&p, None)), "WM6005");
+    }
+
+    #[test]
+    fn a_module_only_goes_forward_and_stays_with_its_publisher() {
+        let d = tempfile::tempdir().unwrap();
+        let key = |n: &str| {
+            let k = d.path().join(n);
+            std::fs::write(&k, keygen().0).unwrap();
+            k
+        };
+        let (ours, theirs) = (key("a.pem"), key("b.pem"));
+        let make = |version: &str, more: &str, k: &Path| {
+            let dir = tempfile::tempdir_in(d.path()).unwrap().keep();
+            let p = package(&dir);
+            let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
+            let text = text.replace("1.0.0-alpha", version).replace(r#""icon""#, &format!(r#"{more}"icon""#));
+            std::fs::write(dir.join(FILE), text).unwrap();
+            std::fs::remove_file(p).unwrap();
+            let p = pack(&crate::project::open(&dir).unwrap(), Platform::here(), &mut |_| {}).unwrap();
+            sign(&p, k).unwrap();
+            p
+        };
+        let modules = d.path().join("modules");
+        let host = Host { version: "0.10.3-alpha", api: "7.2", platform: "linux-x64" };
+        let put = |p: &Path| install(p, None, &host, &modules);
+        let first = make("1.0.0-alpha", "", &ours);
+        let i = put(&first).unwrap();
+        assert_eq!(i.dir, modules.join("hello/1.0.0-alpha"));
+        assert!(i.dir.join("i.svg").is_file());
+        put(&first).unwrap(); // the very same again is fine
+        assert_eq!(code(put(&make("1.0.0-alpha", r#""summary":"Other","#, &ours))), "WM6011");
+        assert_eq!(code(put(&make("0.9.0", "", &ours))), "WM6011");
+        assert_eq!(code(put(&make("1.0.0-beta", "", &theirs))), "WM6006");
+        put(&make("1.0.0-beta", "", &ours)).unwrap();
+
+        let old = Host { version: "0.9.5-alpha", ..host };
+        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules)), "WM6010");
+        let old = Host { api: "8.0", ..host };
+        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules)), "WM6010");
+        let runs = r#""processes":{"main":{"limits":{"memory":"8MB","cpu":0.1}}},"build":{"main":{"kind":"command","command":["sh","-c","echo > $WITTY_OUT"]}},"#;
+        if cfg!(unix) {
+            let p = make("1.1.0", runs, &ours);
+            assert_eq!(code(install(&p, None, &Host { platform: "other-x64", ..host }, &modules)), "WM6010");
+            let i = install(&p, None, &Host { platform: &Platform::here().to_string(), ..host }, &modules).unwrap();
+            assert!(i.dir.join(format!("bin/{}/main", Platform::here())).is_file());
+        }
+
+        // A package that fails half way leaves nothing.
+        let p = make("2.0.0", "", &ours);
+        let mut files = read(&p);
+        files.insert("i.svg".into(), b"changed".to_vec());
+        write(&p, &files).unwrap();
+        assert_eq!(code(put(&p)), "WM6005");
+        let left: Vec<_> = std::fs::read_dir(modules.join("hello")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert!(left.iter().all(|n| n.to_str().unwrap().starts_with("1.")), "{left:?}");
     }
 }

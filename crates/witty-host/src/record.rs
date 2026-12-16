@@ -28,6 +28,8 @@ pub enum Kind {
     Emitted,
     /// A job ran.
     Job,
+    /// The module asked for a connection to the network.
+    Network,
     /// The module sent a notification.
     Notification,
 }

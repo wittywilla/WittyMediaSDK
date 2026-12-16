@@ -2539,15 +2539,18 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "base64",
+ "ed25519-dalek",
  "getrandom 0.3.4",
  "hmac",
  "http-body",
  "jiff",
  "libproc",
  "rustix",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
+ "subtle",
  "sysinfo",
  "tempfile",
  "tokio",
@@ -2557,6 +2560,7 @@ dependencies = [
  "witty-diag",
  "witty-gen",
  "witty-manifest",
+ "zip",
 ]
 
 [[package]]
@@ -2564,6 +2568,7 @@ name = "witty-manifest"
 version = "0.10.0-alpha"
 dependencies = [
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",

@@ -28,8 +28,6 @@ codes! {
     WM6002 "No way to build it" "The module has a process, and neither a build entry for it nor a Cargo.toml to build it from." "Add the process to build in witty.json, with kind rust or command."
     WM6003 "Can't build for that platform here" "This computer has no toolchain for the platform asked for." "Install the target with rustup, and a linker for it, or build there: the witty GitHub Action builds each platform on its own machine."
     WM6004 "The folder isn't empty" "A new module is only made in a new or empty folder, so nothing of yours is overwritten." "Choose another folder."
-    WM6005 "The package isn't sound" "A file in the package doesn't match its digest, or isn't listed, so the package was changed after it was made." "Make the package again with witty pack, or get it again from its publisher."
-    WM6006 "The signature isn't good" "The package isn't signed, or not with the key given." "Sign it with witty sign. Check with the publisher that the key is theirs."
     WM6007 "The key can't be read" "The file isn't an Ed25519 private key as witty keygen makes it." "Make a key with: witty keygen"
     WM6008 "The file can't be read or written" "The computer refused to read or write a file the tool needs." "Check that the file is there, that you may change it, and that the disk isn't full."
     WM6009 "A heavy dependency" "The module builds in something that takes much memory, disk or time to start. On a small computer that slows down everything else." "Use what the fix names, or ask the host for it: it makes HTTP requests, keeps data and shows pages for modules already."

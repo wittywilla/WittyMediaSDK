@@ -42,6 +42,7 @@ async fn child() {
             "notify" => json!(h.notify(&Notification { title: "Hi".into(), ..Default::default() }).await?),
             "emit" => json!(h.emit_event(&EmitEvent { r#type: "done".into(), data: json!({"n": 1}) }).await?),
             "emit-wrong" => json!(h.emit_event(&EmitEvent { r#type: "done".into(), data: json!({"n": "x"}) }).await?),
+            "way-out" => json!(std::env::var("HTTPS_PROXY").ok()),
             _ => json!(h.get_secret("key").await?),
         }))
     }
@@ -155,13 +156,8 @@ async fn jobs_and_events() {
     assert_eq!(h.run_job("other", Default::default()).await.unwrap_err().status, 404);
 
     h.delete_person(2);
-    for _ in 0..100 {
-        if h.stored().contains(&"deleted".to_owned()) {
-            return h.stop().await;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("the event never arrived: {:?}", h.record().since(0));
+    wait(&h, "deleted").await;
+    h.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -173,5 +169,53 @@ async fn what_is_kept_is_there_next_time() {
     h.stop().await;
     let (_d, h) = start(json!({}), |o| o.keep = Some(k));
     assert_eq!(ask(&h, 1, "get").await.1["value"], json!([1]));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_event_waits_for_a_module_that_sleeps_and_outlives_the_host() {
+    let keep = tempfile::tempdir().unwrap();
+    let k = keep.path().to_owned();
+    let (_d, h) = start(json!({}), |o| o.keep = Some(k.clone()));
+    h.delete_person(2);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(h.record().since(0).iter().all(|e| e.kind != Kind::State), "the event doesn't ask to start the module");
+    h.stop().await;
+
+    let (_d, h) = start(json!({}), |o| o.keep = Some(k.clone()));
+    ask(&h, 1, "hello").await;
+    wait(&h, "deleted").await;
+    h.stop().await;
+
+    // One that says so does start it.
+    let (_d, h) = start(json!({"events":{"subscribe":[{"type":"user.deleted","wake":true}]}}), |_| {});
+    h.delete_person(2);
+    wait(&h, "deleted").await;
+    h.stop().await;
+}
+
+async fn wait(h: &WittyHost, key: &str) {
+    for _ in 0..200 {
+        if h.stored().contains(&key.to_owned()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("it never came: {:?}", h.record().since(0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_module_with_the_network_gets_a_way_out() {
+    let (_d, h) = start(json!({}), |_| {});
+    assert_eq!(ask(&h, 1, "way-out").await.1, json!(null));
+    h.stop().await;
+    let network = json!([{"capability":"network","why":"The test needs it.","hosts":["api.example.com"],"optional":true}]);
+    let (_d, h) = start(json!({ "permissions": network, "events": {}, "extends": {} }), |_| {});
+    let url = ask(&h, 1, "way-out").await.1.as_str().unwrap().to_owned();
+    let at = url.rsplit('@').next().unwrap().to_owned();
+    assert!(tokio::net::TcpStream::connect(&at).await.is_ok());
+    h.stop().await;
+    let (_d, h) = start(json!({ "permissions": network, "events": {}, "extends": {} }), |o| o.refuse = vec!["network".into()]);
+    assert_eq!(ask(&h, 1, "way-out").await.1, json!(null), "and not when it is refused");
     h.stop().await;
 }
