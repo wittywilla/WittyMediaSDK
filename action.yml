@@ -1,0 +1,63 @@
+name: Witty module
+description: Checks, tests and packages a WittyMediaServer module with WittySDK.
+branding:
+  icon: package
+  color: purple
+inputs:
+  dir:
+    description: The module's folder
+    default: .
+  strict:
+    description: Fail on warnings too
+    default: "true"
+  pack:
+    description: Make the package for the runner's platform, in dist/
+    default: "true"
+  key:
+    description: The private key to sign the package with, as witty keygen made it. Give it from a secret.
+    default: ""
+outputs:
+  packages:
+    description: The packages made, as a JSON list of paths
+    value: ${{ steps.pack.outputs.packages }}
+runs:
+  using: composite
+  steps:
+    # There is no released program to download yet, so it is built from this same commit.
+    - name: Install witty
+      shell: bash
+      env:
+        SDK: ${{ github.action_path }}
+      run: |
+        cargo install --quiet --locked --path "$SDK/crates/witty-cli" --root "$RUNNER_TEMP/witty"
+        echo "$RUNNER_TEMP/witty/bin" >> "$GITHUB_PATH"
+        if [ "$RUNNER_OS" = Linux ]; then rustup target add "$(uname -m)-unknown-linux-musl"; fi
+    - name: Check
+      shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+        STRICT: ${{ inputs.strict }}
+      run: |
+        if [ "$STRICT" = true ]; then witty -C "$DIR" check --strict; else witty -C "$DIR" check; fi
+    - name: Test
+      shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+      run: witty -C "$DIR" test --junit "$RUNNER_TEMP/witty-tests.xml"
+    - name: Package
+      id: pack
+      if: inputs.pack == 'true'
+      shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+        KEY: ${{ inputs.key }}
+      run: |
+        args=()
+        if [ -n "$KEY" ]; then
+          file="$RUNNER_TEMP/witty.key"
+          trap 'rm -f "$file"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$file")
+          args=(--key "$file")
+        fi
+        made=$(witty --json -C "$DIR" pack ${args[@]+"${args[@]}"})
+        echo "packages=$(printf '%s' "$made" | tr -d '\r\n' | sed -E 's/.*"packages": *(\[[^]]*\]).*/\1/')" >> "$GITHUB_OUTPUT"

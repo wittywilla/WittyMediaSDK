@@ -1,0 +1,335 @@
+<!-- Made by witty-engine from the schemas. Don't edit it: WITTY_GEN=write cargo test -p witty-engine -->
+
+# witty.json
+
+The one manifest of a module package. Everything a host needs to know before it runs any of the module's code.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `$schema` | string | no |  |
+| `id` | string | yes | The module's stable id. Never changes once published. |
+| `name` | string | yes | The name people see. |
+| `version` | [semver](#semver) | yes |  |
+| `publisher` | string | yes | The publisher's id in the catalogue, whose key signs the package. |
+| `license` | string | yes | An SPDX license expression. |
+| `repo` | string | no | owner/name on GitHub, where releases are published. |
+| `homepage` | string | no |  |
+| `status` | `"stable"`, `"beta"`, `"experimental"`, `"incomplete"` | yes |  |
+| `statusNote` | string | no | One line on what is missing or may break. Required for experimental and incomplete. |
+| `api` | string | yes | The module API minor it needs: "7" or "7.N". A host offering an older minor refuses it, and says why. |
+| `server` | string | yes | The WittyMediaServer versions it runs on, as a range within the 0.10 series. |
+| `summary` | string | no |  |
+| `description` | [path](#path) | no | Markdown file in the package, shown on the module's page. |
+| `icon` | [path](#path) | no | An SVG or PNG in the package. |
+| `categories` | list of `"video"`, `"music"`, `"photos"`, `"books"`, `"games"`, `"tv"`, `"discs"`, `"tools"`, `"integrations"`, `"appearance"`, `"system"` | no |  |
+| `requires` | names to [range](#range) | no | Other modules this one is built on, by id and version range. Prefer shared features (uses). |
+| `permissions` | list of [permission](#permission) | no |  |
+| `processes` | names to [process](#process) | no | The programs the module runs, each its own OS process speaking the Module API on a local socket. Empty for a UI-only module. |
+| `routes` | [path](#path) | no | The module's own HTTP API (OpenAPI 3.1) that apps call at /api/modules/&lt;id>/... |
+| `ui` | object | no |  |
+| `views` | names to [view](#view) | no | Custom views: static web apps run in an isolated frame. |
+| `extends` | [extends](#extends) | no |  |
+| `declares` | [declares](#declares) | no |  |
+| `provides` | list of [provide](#provide) | no |  |
+| `uses` | list of [use](#use) | no |  |
+| `events` | [events](#events) | no |  |
+| `data` | [data](#data) | no |  |
+| `settings` | [path](#path) | no | Settings and secrets an admin sets, as a JSON Schema in the package. The host draws the form and stores the values. |
+| `locales` | [path](#path) | no | Folder of &lt;lang>.json string tables. |
+| `build` | [build](#build) | no |  |
+
+In `ui`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `documents` | list of [glob](#glob) | no | SDUI documents (glob patterns), checked against https://schemas.wittymediaserver.com/sdui/9/module-ui.json. |
+
+## semver
+
+Semantic version; a pre-release names the channel (alpha or beta).
+
+A value of the type: string, matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)(\.[0-9]+)?)?$`.
+
+## range
+
+A version range: ">=1.2.0 <2.0.0", "^1.2.0", "~1.2.0" or an exact version.
+
+A value of the type: string, matching `^(\^|~)?[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$|^>=?[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?( <=?[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?)?$`.
+
+## path
+
+A file or folder in the package, relative, with forward slashes, never leaving the package.
+
+A value of the type: string, matching `^[A-Za-z0-9_-][A-Za-z0-9._/-]{0,199}$`.
+
+## glob
+
+A value of the type: string, matching `^[A-Za-z0-9_*-][A-Za-z0-9._/*-]{0,199}$`.
+
+## duration
+
+A value of the type: string, matching `^[0-9]+(ms|s|m|h)$`.
+
+## size
+
+A value of the type: string, matching `^[0-9]+(B|KB|MB|GB)$`.
+
+## localId
+
+A value of the type: string, matching `^[a-z][a-z0-9-]{0,63}$`.
+
+## operationId
+
+An operationId in the module's own routes document.
+
+A value of the type: string, matching `^[a-zA-Z][a-zA-Z0-9_.]{0,63}$`.
+
+## icon
+
+A name from the host's icon set, drawn the same in every app.
+
+A value of the type: string, matching `^[a-z][a-z0-9-]{0,39}$`.
+
+## label
+
+A value of the type: string.
+
+## permission
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `capability` | [name](#name) | yes |  |
+| `why` | string | yes | Why the module needs it, in plain words, shown at consent. |
+| `optional` | boolean | no | The module works without it; the admin may refuse it and still install. |
+| `hosts` | list of string | no | For network: every host name reached. *.example.com allows its subdomains. |
+| `any` | `true` | no | For network: any host. Shown in red at consent. |
+| `programs` | list of string | no | For programs: the programs it starts, from the host's tools ("tool:ffmpeg") or in the package (a path). |
+| `devices` | list of string | no | For devices: device classes. |
+| `features` | list of [featureName](#featurename) | no | For features.provide and features.use: the feature names. |
+
+## process
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `run` | `"always"`, `"on-demand"` | no | always: started with the host. on-demand: started by the first call, stopped when idle. |
+| `entry` | [path](#path) | no | The program, relative to the package's bin/&lt;os>-&lt;arch>/ (without .exe). Defaults to the process's name. |
+| `idleStop` | [duration](#duration) | no |  |
+| `startTimeout` | [duration](#duration) | no |  |
+| `permissions` | list of [name](#name) | no | Capabilities this process gets, a subset of the module's. Defaults to all of them. A parser of untrusted files should list none. |
+| `limits` | object | yes | What the process may use. A host measures it and holds it to this, with everything it starts. |
+
+In `limits`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `memory` | [size](#size) | yes | The most memory it may hold. A process that goes over is ended. |
+| `cpu` | number | yes | The share of one core it may use for a minute or longer, 0.05 to 64. A process that goes over only gets what nothing else wants. |
+| `processes` | integer | no |  |
+| `files` | integer | no |  |
+| `disk` | [size](#size) | no | Quota of the module's data folder. |
+
+## view
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `root` | [path](#path) | yes | Folder holding index.html. |
+| `title` | [label](#label) | no |  |
+| `fallback` | [localId](#localid) or `false` | no | The SDUI page shown where web pages can't be, as on Apple TV, or false when the view is missing there. |
+| `features` | list of `"fullscreen"`, `"pointer-lock"`, `"gamepad"`, `"autoplay"`, `"clipboard-write"` | no | Frame features asked for. |
+
+## run
+
+What happens when a person picks an entry: a call to one of the module's operations, an SDUI page, or a view.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `call` | [operationId](#operationid) | no |  |
+| `page` | [localId](#localid) | no |  |
+| `view` | [localId](#localid) | no |  |
+
+## contribution
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+| `icon` | [icon](#icon) | no |  |
+| `admin` | boolean | no | Only administrators see it. |
+| `run` | [run](#run) | yes |  |
+
+## extends
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `menus` | list of anything | no |  |
+| `actions` | list of anything | no |  |
+| `playerControls` | list of anything | no |  |
+| `jobs` | list of object | no |  |
+| `scan` | object | no |  |
+| `players` | list of object | no |  |
+| `readers` | list of object | no |  |
+| `setup` | list of object | no |  |
+
+In `menus`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `menu` | `"account"`, `"add"`, `"admin"` | yes |  |
+
+In `actions`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `on` | `"item"`, `"library"` | yes |  |
+| `mediaKinds` | list of string | no |  |
+| `libraryKinds` | list of string | no |  |
+| `confirm` | string | no | A question asked before it runs. |
+
+In `playerControls`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `place` | `"bar"`, `"menu"` | yes |  |
+| `mediaKinds` | list of string | no |  |
+
+In `jobs`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+| `process` | string | yes | The process that runs it. |
+| `every` | [duration](#duration) | no |  |
+| `at` | string | no | A time of day, HH:MM, in the server's zone. |
+| `atStart` | boolean | no |  |
+| `timeout` | [duration](#duration) | no |  |
+| `byHand` | boolean | no | An admin may run it from Tasks. |
+
+In `scan`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `libraryKinds` | list of string | yes |  |
+| `process` | string | yes |  |
+| `describe` | boolean | no |  |
+
+In `players`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `mediaKinds` | list of string | yes |  |
+| `view` | [localId](#localid) | yes |  |
+
+In `readers`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `formats` | list of string | yes |  |
+| `view` | [localId](#localid) | yes |  |
+
+In `setup`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+| `run` | [run](#run) | yes |  |
+
+## declares
+
+Facts the host reads without running anything: they replace the server's static lists.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `libraryKinds` | list of object | no |  |
+| `mediaKinds` | list of object | no |  |
+| `parental` | list of object | no | Switches a profile's limits get, each hiding this module's parts when off. |
+| `logTopics` | list of [localId](#localid) | no |  |
+| `notifyKinds` | list of object | no |  |
+| `flags` | list of [localId](#localid) | no | Capability flags apps read (GET /api/capabilities), named &lt;module>.&lt;flag>. |
+
+In `libraryKinds`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `label` | [label](#label) | yes |  |
+| `icon` | [icon](#icon) | no |  |
+
+In `mediaKinds`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `label` | [label](#label) | yes |  |
+
+In `parental`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+
+In `notifyKinds`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+
+## featureName
+
+A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,3}$`.
+
+## provide
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `name` | [featureName](#featurename) | yes |  |
+| `version` | [semver](#semver) | yes |  |
+| `contract` | [path](#path) | yes | The feature's OpenAPI 3.1 document in the package. |
+| `process` | string | no |  |
+| `label` | [label](#label) | no |  |
+
+## use
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `name` | [featureName](#featurename) | yes |  |
+| `range` | [range](#range) | yes |  |
+| `optional` | boolean | no |  |
+
+## eventType
+
+A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,4}$`.
+
+## events
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `subscribe` | list of [eventType](#eventtype) or object | no |  |
+| `emit` | list of object | no |  |
+
+In `emit`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `type` | [localId](#localid) | yes |  |
+| `schema` | [path](#path) | yes |  |
+
+## data
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `format` | integer | no | The shape of the data this version keeps. Raised on every migration. |
+| `migrations` | string | no | Process that runs migrations. Required when format > 1. |
+| `backup` | `"settings"`, `"library"`, `"saves"`, `"none"` | no |  |
+| `export` | boolean | no |  |
+| `uninstall` | `"ask"`, `"keep"`, `"remove"` | no |  |
+| `personal` | boolean | no | It keeps data about people, so it must handle user.deleted. |
+
+## build
+
+How witty build makes each process. The SDK knows Rust; command runs anything else.
+
+A value of the type: object.
