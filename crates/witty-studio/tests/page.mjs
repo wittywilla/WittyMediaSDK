@@ -182,20 +182,21 @@ try {
     assert.equal(await run('JSON.stringify(witty.params)', pick), '{"library":"12"}', 'the view is given what the page placed')
     // It closes with folders.
     await run("witty.close({ folders: ['/media/films', 'C:\\\\Films'] }).then(() => 'closed')", pick)
-    assert.match(await run("document.getElementById('closed-result').textContent"), /\/media\/films/)
-    assert.match(await text(), /pickcheck closed/)
+    // The page shows the result a moment later, so wait for it rather than read at once.
+    await until('the page shows what it closed with', async () => /\/media\/films/.test(await run("document.getElementById('closed-result').textContent")))
+    await until('the page says it closed', async () => /pickcheck closed/.test(await text()))
     assert.doesNotMatch(await text(), /A host refuses/, 'a good result is taken')
     // Not the shape a view that gives folders closes with, and too much: a host refuses both, and so does Studio.
     for (const bad of ["{ folders: '/media' }", "{ paths: ['/media'] }", "{ folders: [''] }", "{ folders: ['/a'], more: 1 }", `{ folders: ['/${'x'.repeat(5000)}'] }`]) {
       const said = await run(`witty.close(${bad}).then(() => 'taken', (e) => e.message)`, pick)
       assert.notEqual(said, 'taken', bad.slice(0, 40))
-      assert.match(await text(), /A host refuses this result/)
+      await until('the page says a host refuses it', async () => /A host refuses this result/.test(await text()))
     }
     const huge = await run("witty.close({ folders: [], note: 'x'.repeat(70000) }).then(() => 'taken', (e) => e.message)", pick)
     assert.match(huge, /64 KB/, 'a result over 64 KB is refused by the bridge itself')
     // A file a view made is saved by Studio, since the frame can't download; a bad one is refused.
     assert.deepEqual(await run("witty.save('stats-cpu.csv', 'text/csv; charset=utf-8', 'a,b\\n1,2\\n')", pick), { saved: true })
-    assert.match(await run("document.getElementById('saved').textContent"), /pickcheck saved stats-cpu\.csv \(8 bytes, text\/csv; charset=utf-8\)/)
+    await until('the page says it saved', async () => /pickcheck saved stats-cpu\.csv \(8 bytes, text\/csv; charset=utf-8\)/.test(await run("document.getElementById('saved').textContent")))
     for (const [name, type] of [['../x.csv', 'text/csv'], ['a/b.csv', 'text/csv'], ['', 'text/csv'], ['a.csv', 'text/html<script>']]) {
       const said = await run(`witty.save(${JSON.stringify(name)}, ${JSON.stringify(type)}, 'x').then(() => 'taken', (e) => e.message)`, pick)
       assert.match(said, /A host refuses this file/, `${name} ${type}`)
