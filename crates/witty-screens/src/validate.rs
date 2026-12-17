@@ -258,6 +258,25 @@ pub fn check_setting(r: &SettingRow, val: &Value) -> Result<(), String> {
             }
             Ok(())
         }
+        "colour" => {
+            let s = val.as_str().ok_or_else(|| format!("{key} is a colour"))?;
+            let hex = s.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()));
+            hex.map(|_| ()).ok_or_else(|| format!("{key} is a colour such as #3a7bd5"))
+        }
+        "folder" => {
+            let s = val.as_str().ok_or_else(|| format!("{key} is a folder"))?;
+            let drive = |s: &str| {
+                let b = s.as_bytes();
+                b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+            };
+            if s.chars().count() > 4096 || s.contains(['\0', '\n', '\r']) {
+                Err(format!("{key} is one folder's path"))
+            } else if s.is_empty() || s.starts_with('/') || drive(s) {
+                Ok(())
+            } else {
+                Err(format!("{key} is a whole path, such as /srv/recordings"))
+            }
+        }
         "string" | "secret" => {
             let s = val.as_str().ok_or_else(|| format!("{key} is text"))?;
             let most = if r.max_length == 0 { 1000 } else { r.max_length };
@@ -1305,7 +1324,19 @@ impl Validator<'_> {
             self.own_id(format!("{p}/id"), m, &x.id, "a preset");
             names.add(self, format!("{p}/id"), "preset", &x.id);
             self.described(&p, &x.label, &x.description);
-            self.section_part("custom", &x.section, &format!("{p}/section"));
+            match (&x.section, &x.page) {
+                (Some(section), None) => self.section_part("custom", section, &format!("{p}/section")),
+                (None, Some(page)) => {
+                    if page_kind(&page.kind).is_none() {
+                        let fix = or(suggest(&page.kind, &page_kinds()), format!("Name one of {}.", page_kinds().join(", ")));
+                        self.err(format!("{p}/page/kind"), fix, format!("{:?} is not a kind of page", page.kind));
+                    } else {
+                        let issues = Validator::new(&page.kind, self.modules, true).page(page);
+                        self.take(issues, &format!("{p}/page"));
+                    }
+                }
+                _ => self.err(&p, "Give it a section or a page.", "a preset makes one section or one whole page"),
+            }
         }
         self.module_routes(ui);
         if let Some(c) = &ui.corner {
@@ -1680,7 +1711,7 @@ impl Validator<'_> {
 
     fn setting(&mut self, r: &SettingRow, p: &str, keys: &mut HashMap<String, String>, admin_page: bool) {
         static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][A-Za-z0-9_.-]{0,63}$").expect("it is a pattern"));
-        let kinds = ["bool", "enum", "int", "string", "secret", "info"].map(str::to_owned);
+        let kinds = ["bool", "enum", "int", "string", "secret", "colour", "folder", "info"].map(str::to_owned);
         if !kinds.contains(&r.kind) {
             let message = format!("{:?} is not a kind of setting; the kinds are {}", r.kind, kinds.join(", "));
             return self.err(format!("{p}/kind"), suggest(&r.kind, &kinds), message);
@@ -1712,8 +1743,23 @@ impl Validator<'_> {
                 let fix = "Move it to a page that isn't for administrators only.";
                 self.err(format!("{p}/scope"), fix, "a profile's own setting is on a page every profile sees");
             }
-            "profile" => {}
-            s => self.err(format!("{p}/scope"), "Use server or profile.", format!("{s:?} is not where a setting is kept")),
+            "profile" | "device" if r.kind == "folder" => {
+                let fix = "Keep a folder for the server.";
+                self.err(format!("{p}/scope"), fix, "a folder is on the server, so it is the server's setting")
+            }
+            "device" if r.kind == "secret" => {
+                self.err(format!("{p}/scope"), "Keep secrets for the server.", "a secret is the server's, not a device's")
+            }
+            "device" if admin_page => {
+                let fix = "Move it to a page that isn't for administrators only.";
+                self.err(format!("{p}/scope"), fix, "a device's own setting is on a page every profile sees");
+            }
+            "profile" | "device" => {}
+            s => self.err(format!("{p}/scope"), "Use server, profile or device.", format!("{s:?} is not where a setting is kept")),
+        }
+        if r.kind == "folder" && !admin_page {
+            let fix = "Put it on a page for administrators only (admin: true).";
+            self.err(format!("{p}/kind"), fix, "only administrators choose the server's folders");
         }
         match (r.kind == "enum", r.options.is_empty()) {
             (true, true) => self.err(format!("{p}/options"), "List the choices.", "a choice needs options"),

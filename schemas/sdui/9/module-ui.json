@@ -408,16 +408,20 @@
       "required": ["page", "section"]
     },
     "ModulePreset": {
-      "description": "A section a module offers in the page editor.",
+      "description": "A section, or a whole page, a module offers in the page editor. It has one of the two.",
       "type": "object",
       "properties": {
         "id": {"description": "Its name.", "type": "string"},
         "label": {"description": "What the editor calls it.", "type": "string"},
-        "section": {"description": "The section.", "$ref": "#/$defs/Section"},
-        "description": {"description": "What it makes.", "type": "string"}
+        "description": {"description": "What it makes.", "type": "string"},
+        "section": {"description": "The section it adds to a page.", "anyOf": [{"$ref": "#/$defs/Section"}, {"type": "null"}]},
+        "page": {
+          "description": "The page it makes, such as a Home of the module's own: its kind says which pages it suits, and choosing it replaces that page's sections.",
+          "anyOf": [{"$ref": "#/$defs/Page"}, {"type": "null"}]
+        }
       },
       "additionalProperties": false,
-      "required": ["id", "label", "section"]
+      "required": ["id", "label"]
     },
     "ModuleComponent": {
       "description": "A module's component: a section with `{{name}}` where its own properties go.",
@@ -576,11 +580,17 @@
       "description": "One setting.",
       "type": "object",
       "properties": {
-        "kind": {"description": "bool, enum, int, string, secret or info.", "type": "string"},
+        "kind": {
+          "description": "bool, enum, int, string, secret, colour (`#rrggbb`), folder (a folder on the server, which the app picks with the server's folder browser) or info.",
+          "type": "string"
+        },
         "label": {"description": "What it is called.", "type": "string"},
         "key": {"description": "The name its value is kept under.", "type": "string"},
         "help": {"description": "What it does.", "type": "string"},
-        "scope": {"description": "server (one value, administrators') or profile (each profile's own).", "type": "string"},
+        "scope": {
+          "description": "server (one value, administrators'), profile (each profile's own) or device (kept by the app on the device it is set on, such as how a guide looks on this television).",
+          "type": "string"
+        },
         "default": {"description": "Its value until someone sets it."},
         "options": {"description": "An enum's choices.", "type": "array", "items": {"$ref": "#/$defs/EnumOption"}},
         "min": {"description": "The smallest number.", "type": ["integer", "null"]},

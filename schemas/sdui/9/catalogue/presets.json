@@ -2,7 +2,7 @@
   {
     "id": "home-default",
     "label": "The built-in Home",
-    "description": "Home as it ships: spotlight, libraries, jump back in, on TV now, recommendations, next up, pinned views, a row per library and a shuffle.",
+    "description": "Home as it ships: spotlight, libraries, jump back in, recommendations, next up, pinned views, a row per library and a shuffle.",
     "icon": "home",
     "kind": "page",
     "pageKinds": [

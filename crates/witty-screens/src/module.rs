@@ -91,17 +91,20 @@ wire! {
 }
 
 wire! {
-    /// A section a module offers in the page editor.
+    /// A section, or a whole page, a module offers in the page editor. It has one of the two.
     ModulePreset {
         /// Its name.
         id: String,
         /// What the editor calls it.
         label: String,
-        /// The section.
-        section: Section,
         ;
         /// What it makes.
         description: String,
+        /// The section it adds to a page.
+        section: Option<Section>,
+        /// The page it makes, such as a Home of the module's own: its kind says which pages it
+        /// suits, and choosing it replaces that page's sections.
+        page: Option<Page>,
     }
 }
 
@@ -164,7 +167,8 @@ wire! {
 wire! {
     /// One setting.
     SettingRow {
-        /// bool, enum, int, string, secret or info.
+        /// bool, enum, int, string, secret, colour (`#rrggbb`), folder (a folder on the server, which
+        /// the app picks with the server's folder browser) or info.
         kind: String,
         /// What it is called.
         label: String,
@@ -173,7 +177,8 @@ wire! {
         key: String,
         /// What it does.
         help: String,
-        /// server (one value, administrators') or profile (each profile's own).
+        /// server (one value, administrators'), profile (each profile's own) or device (kept by the
+        /// app on the device it is set on, such as how a guide looks on this television).
         scope: String,
         /// Its value until someone sets it.
         default: Option<Value>,
@@ -374,10 +379,11 @@ impl ModuleSet {
             label: p.label.clone(),
             description: p.description.clone(),
             icon: "plug".into(),
-            kind: "section".into(),
-            section: Some(p.section.clone()),
+            kind: if p.page.is_some() { "page" } else { "section" }.into(),
+            page_kinds: p.page.iter().map(|page| page.kind.clone()).collect(),
+            page: p.page.clone(),
+            section: p.section.clone(),
             module: u.module.clone(),
-            ..Preset::default()
         };
         self.uis.iter().flat_map(|u| u.presets.iter().map(move |p| one(u, p))).collect()
     }
