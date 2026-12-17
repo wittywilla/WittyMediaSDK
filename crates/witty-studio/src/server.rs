@@ -702,7 +702,7 @@ mod tests {
         let o = witty_host::Options::new(&dir, c.manifest.unwrap(), c.routes, BTreeMap::new());
         *studio.0.host.lock().unwrap() = Some(witty_host::WittyHost::start(o).unwrap());
         let s = |s: &str| s.to_owned();
-        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio }))
+        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio, editors: Mutex::default() }))
     }
 
     /// A call from the page itself, with its cookie, and a body.
