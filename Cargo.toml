@@ -27,7 +27,6 @@ witty-hostkit = { path = "crates/witty-hostkit", version = "0.10.0-alpha" }
 witty-engine = { path = "crates/witty-engine", version = "0.10.0-alpha" }
 witty-studio = { path = "crates/witty-studio", version = "0.10.0-alpha" }
 witty-host = { path = "crates/witty-host", version = "0.10.0-alpha" }
-witty-visualizer-core = { path = "crates/witty-visualizer-core", version = "0.10.0-alpha" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
