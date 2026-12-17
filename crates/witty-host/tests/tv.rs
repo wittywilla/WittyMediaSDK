@@ -17,7 +17,7 @@ use witty::{
     Cx, Module, Problem,
     host::{
         AllowedRequest, AuditEntry, GetItemParams, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams, PlayChange,
-        PlayStart, ReadItemFileParams, StorePut, TicketRequest, TranscodeRequest,
+        PlayStart, ReadItemFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
@@ -125,6 +125,12 @@ fn everything() -> Vec<Value> {
     all
 }
 
+fn with_files() -> Vec<Value> {
+    let mut all = everything();
+    all.extend([permission("files.write"), permission("files.read")]);
+    all
+}
+
 fn caps(list: &[&str]) -> Vec<String> {
     list.iter().map(|c| (*c).to_owned()).collect()
 }
@@ -150,31 +156,58 @@ async fn items_carry_details_and_what_a_person_watched() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     let plain = c.get_item("item-2", &GetItemParams::default()).await.unwrap();
-    assert!(plain.detail.is_none() && plain.watched.is_none(), "details and history are only given when asked for");
+    assert!(plain.detail.is_none() && plain.watched.is_empty(), "details and history are only given when asked for");
     let all = c.list_items(&ListItemsParams { detail: Some(true), ..Default::default() }).await.unwrap();
     assert!(all.items.iter().all(|i| i.detail.is_some()));
-    let film = c.get_item("item-2", &GetItemParams { detail: Some(true), watched_by: Some(2) }).await.unwrap();
+    let film = c.get_item("item-2", &GetItemParams { detail: Some(true), watched_by: Some("2".into()) }).await.unwrap();
     let d = film.detail.unwrap();
-    assert_eq!(
-        (d.min_age, d.certificate.as_deref(), d.season, d.episode, d.show.as_deref()),
-        (Some(12), Some("PG-13"), Some(1), Some(2), Some("item-show"))
-    );
+    assert_eq!((d.min_age, d.certificate.as_deref(), d.show.is_none()), (Some(12), Some("PG-13"), true));
+    assert_eq!(d.collections[0].id, "collection-0");
+    assert_eq!(d.providers["sample-db"], "2");
+    assert_eq!((d.brand.as_deref(), d.studio.as_deref()), (Some("Sample Brand"), Some("Sample Studio")));
     assert!(d.genres.len() == 1 && d.runtime.is_some() && d.markers.is_some_and(|m| m.intro.is_some() && m.credits.is_some()));
-    assert_eq!((film.watched.as_ref().map(|w| w.done), film.watched.and_then(|w| w.position)), (Some(false), Some(1200.0)));
-    let done = c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some(2) }).await.unwrap();
-    assert_eq!(done.watched.map(|w| w.done), Some(true));
+    assert_eq!((film.watched[0].person, film.watched[0].done, film.watched[0].position), (2, false, Some(1200.0)));
+    let done = c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await.unwrap();
+    assert_eq!(done.watched.iter().map(|w| w.done).collect::<Vec<_>>(), [true]);
     let disc = c.get_item("item-7", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
-    assert_eq!(disc.detail.and_then(|d| d.disc).map(|d| (d.main_title, d.chapters)), Some((Some(1), Some(12))));
-    let listed =
-        c.list_items(&ListItemsParams { ids: Some("item-1,item-2".into()), watched_by: Some(2), ..Default::default() }).await.unwrap();
-    assert_eq!(listed.items.iter().map(|i| i.watched.as_ref().unwrap().done).collect::<Vec<_>>(), [true, false]);
+    let d = disc.detail.unwrap();
+    assert_eq!(d.source, Some(witty::host::ItemDetailSource::DiscFolder));
+    let disc = d.disc.unwrap();
+    assert_eq!((disc.main_title, disc.chapters, disc.encrypted, disc.titles.len()), (Some(1), Some(12), false, 2));
+    assert_eq!(disc.titles[0].index, 1);
+    let ep = c.get_item("item-12", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
+    assert!(ep.updated_at.is_some());
+    let d = ep.detail.unwrap();
+    let show = d.show.unwrap();
+    assert_eq!((d.season, d.episode, d.episode_end), (Some(1), Some(3), Some(4)));
+    assert_eq!(
+        (show.title.as_str(), show.rating.as_deref(), show.collections[0].name.as_str(), show.providers["sample-db"].as_str()),
+        ("Sample show", Some("TV-14"), "Sample collection 1", "show-1")
+    );
+    // Many people at once, in the order asked, each once.
+    let two = c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("3,2,3".into()) }).await.unwrap();
+    assert_eq!(two.watched.iter().map(|w| (w.person, w.done)).collect::<Vec<_>>(), [(3, false), (2, true)]);
+    let many = (1..=51).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
+    assert_eq!(refused(c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some(many) }).await).0, 400);
+    assert_eq!(refused(c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("2,99".into()) }).await).0, 404);
+    let listed = c
+        .list_items(&ListItemsParams { ids: Some("item-1,item-2".into()), watched_by: Some("2".into()), ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!(listed.items.iter().map(|i| i.watched[0].done).collect::<Vec<_>>(), [true, false]);
 
     // What a person watched is for modules that ask for history.read, and for known people.
     let without = h.client_with(None, &caps(&["library.read"]));
-    assert_eq!(refused(without.get_item("item-1", &GetItemParams { detail: None, watched_by: Some(2) }).await), (403, "WM2003".into()));
-    assert_eq!(refused(without.list_items(&ListItemsParams { watched_by: Some(2), ..Default::default() }).await), (403, "WM2003".into()));
+    assert_eq!(
+        refused(without.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await),
+        (403, "WM2003".into())
+    );
+    assert_eq!(
+        refused(without.list_items(&ListItemsParams { watched_by: Some("2".into()), ..Default::default() }).await),
+        (403, "WM2003".into())
+    );
     assert!(without.get_item("item-1", &GetItemParams { detail: Some(true), watched_by: None }).await.is_ok(), "details need no more");
-    assert_eq!(refused(c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some(99) }).await).0, 404);
+    assert_eq!(refused(c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("99".into()) }).await).0, 404);
     assert_eq!(refused(h.client_with(None, &[]).get_item("item-1", &GetItemParams::default()).await), (403, "WM2003".into()));
 
     // The commercials kind is a library kind like any other.
@@ -225,6 +258,66 @@ async fn a_disc_item_lists_its_files_by_path() {
     range.insert(header::RANGE, "bytes=0-9".parse().unwrap());
     let part = c.read_item_file("item-7", 0, &ReadItemFileParams { path: Some("BDMV/index.bdmv".into()) }, range).await.unwrap();
     assert_eq!(part.status(), 206);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn people_are_limited_and_have_the_modules_parental_limits() {
+    let more = json!({"declares": {"parental": [{"id": "dvr", "label": "Recording"}, {"id": "guide", "label": "Guide"}]}});
+    let (_d, h) = start(&everything(), more, |_| {});
+    let by = |n: &str| h.people().into_iter().find(|p| p.name.starts_with(n)).unwrap();
+    let (alex, sam, robin) = (by("Alex"), by("Sam"), by("Robin"));
+    assert_eq!((alex.limited, sam.limited, robin.limited), (false, true, true));
+    assert_eq!(
+        (alex.limits, sam.limits, robin.limits),
+        (vec![], vec!["test.dvr".to_owned()], vec!["test.dvr".to_owned(), "test.guide".to_owned()])
+    );
+    assert_eq!(h.asked(Some(&people()[2]), "main", Duration::from_secs(1)).context.person.unwrap().limits.len(), 2);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_are_written_by_the_module_or_an_admin() {
+    let (_d, h) = start(&with_files(), json!({"settings": "settings.json"}), |_| {});
+    let values = |v: Value| SettingsPut { values: serde_json::from_value(v).unwrap() };
+    // The module's own process.
+    let c = h.client(None);
+    c.put_settings(&values(json!({"photos": "/pics"}))).await.unwrap();
+    assert_eq!(c.get_settings().await.unwrap().values["photos"], "/pics");
+    // For an admin; not for anyone else.
+    h.client(Some(&people()[0])).put_settings(&values(json!({"photos": "/more"}))).await.unwrap();
+    assert_eq!(refused(h.client(Some(&people()[1])).put_settings(&values(json!({"photos": "/x"}))).await), (403, "WM2007".into()));
+    assert_eq!(c.get_settings().await.unwrap().values["photos"], "/more");
+    // What doesn't fit the schema, and what isn't there, changes nothing.
+    assert_eq!(refused(c.put_settings(&values(json!({"photos": 3}))).await).0, 400);
+    assert_eq!(refused(c.put_settings(&values(json!({"photos": "/ok", "dvrFolder": 4}))).await).0, 400);
+    assert_eq!(c.get_settings().await.unwrap().values["photos"], "/more");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_write_folder_is_not_a_system_server_or_library_folder() {
+    let (d, h) = start(&with_files(), json!({"settings": "settings.json"}), |_| {});
+    let c = h.client(None);
+    let put = |folder: String| {
+        let c = c.clone();
+        async move { c.put_settings(&SettingsPut { values: [("dvrFolder".to_owned(), json!(folder))].into() }).await }
+    };
+    let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let mut bad: Vec<String> =
+        ["/", "/etc", "/usr/local", "C:\\Windows", "C:\\Program Files\\x", "/media/films", "/media/films/dvr"].map(Into::into).into();
+    bad.extend([path(h.data()), path(h.data().parent().unwrap()), path(d.path()), path(&d.path().join("sub"))]);
+    for bad in bad {
+        assert_eq!(refused(put(bad.clone()).await), (400, "WM4020".into()), "{bad}");
+    }
+    for fine in ["", "/recordings/tv", "D:\\Recordings"] {
+        put(fine.to_owned()).await.unwrap();
+    }
+    // A folder that is only read isn't checked.
+    c.put_settings(&SettingsPut { values: [("photos".to_owned(), json!("/etc"))].into() }).await.unwrap();
+    assert_eq!(c.get_settings().await.unwrap().values["dvrFolder"], "D:\\Recordings");
+    // The administrator's own call is checked the same way.
+    assert_eq!(h.set_settings([("dvrFolder".to_owned(), json!("/usr"))].into()).unwrap_err().code, "WM4020");
     h.stop().await;
 }
 
@@ -986,7 +1079,7 @@ async fn a_stream_is_recorded_to_a_file_until_it_ends() {
     let mut perms = everything();
     perms.push(permission("files.write"));
     perms.push(permission("files.read"));
-    let (d, h) = start(&perms, json!({"settings": "settings.json"}), |_| {});
+    let (_d, h) = start(&perms, json!({"settings": "settings.json"}), |_| {});
     h.process("").unwrap().acquire().await.unwrap();
     let c = h.client(None);
     let rec = |to: &str| tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "output": {"format": "mpegts", "to": to}}));
@@ -994,7 +1087,9 @@ async fn a_stream_is_recorded_to_a_file_until_it_ends() {
     let one = c.transcode(&rec("data:recordings/1.ts")).await.unwrap();
     assert_eq!(one.url, "data:recordings/1.ts");
     assert!(h.data().join("recordings/1.ts").is_file());
-    let picked = d.path().join("dvr");
+    // Not inside the module's or the host's own folders.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let picked = elsewhere.path().join("dvr");
     h.set_settings(BTreeMap::from([("dvrFolder".to_owned(), json!(picked.to_string_lossy()))])).unwrap();
     let two = c.transcode(&rec("folder:dvrFolder/news/2.ts")).await.unwrap();
     assert_eq!(two.url, "folder:dvrFolder/news/2.ts");

@@ -79,7 +79,7 @@ Needs the capability `library.read`.
 | `limit` | query | no |  |
 | `cursor` | query | no |  |
 | `detail` | query | no | true adds the typed detail object to each item. |
-| `watchedBy` | query | no | A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `watchedBy` | query | no | People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `ItemPage`.
 
@@ -95,7 +95,7 @@ Needs the capability `library.read`.
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
 | `detail` | query | no | true adds the typed detail object to each item. |
-| `watchedBy` | query | no | A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `watchedBy` | query | no | People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `Item`.
 
@@ -174,6 +174,14 @@ Takes `TranscodeRequest`. Answers 201: `TranscodeStream`.
 The module's settings.
 
 Answers 200: `Settings`.
+
+## putSettings
+
+`PUT /v1/settings`
+
+Change the server's settings for the module.
+
+Takes `SettingsPut`. Answers 204: nothing.
 
 ## putMySettings
 

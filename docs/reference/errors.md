@@ -310,6 +310,12 @@ What to do: Remove annotations, or keep less in them.
 
 What to do: List the format in extends.readers[].formats, or open the item with a reader that claims it.
 
+## WM4020
+
+**That folder can't be written to.** A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\Windows or C:\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.
+
+What to do: Pick a folder of its own, away from the system, the server and the libraries.
+
 ## WM5001
 
 **The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.

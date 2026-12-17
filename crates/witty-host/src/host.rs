@@ -35,6 +35,9 @@ pub struct State {
     pub people: Vec<Person>,
     #[serde(skip)]
     items: Vec<Item>,
+    /// The server's own folders: where it keeps what the module has, and the module's package.
+    #[serde(skip)]
+    pub own: Vec<PathBuf>,
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
@@ -70,6 +73,18 @@ pub struct State {
     pub recordings: std::collections::BTreeSet<String>,
 }
 
+/// The made-up people as a module sees them: with the module's own parental features that are
+/// off for each, as the qualified ids `<module id>.<id>`.
+fn module_people(m: &witty_manifest::Manifest) -> Vec<Person> {
+    let declared: Vec<String> = m.declares.parental.iter().map(|n| format!("{}.{}", m.id, n.id)).collect();
+    let mut all: Vec<Person> = people().into();
+    for p in &mut all {
+        p.limits = declared.iter().enumerate().filter(|(i, _)| made::parental_off(p.id, *i)).map(|(_, id)| id.clone()).collect();
+        p.limited |= !p.limits.is_empty();
+    }
+    all
+}
+
 /// The bytes of the one made-up file every item has.
 fn sample() -> Vec<u8> {
     (0..=255).cycle().take(64 << 10).collect()
@@ -93,7 +108,7 @@ impl State {
             Some(Ok(b)) => serde_json::from_slice(&b).map_err(|e| failed("host.json", e))?,
             _ => Self::default(),
         };
-        (s.file, s.people, s.items, s.libraries) = (file, people().into(), made::items(), made::libraries());
+        (s.file, s.people, s.items, s.libraries) = (file, module_people(&o.manifest), made::items(), made::libraries());
         for f in &o.item_files {
             s.give(f);
         }
@@ -212,12 +227,12 @@ impl State {
     }
 
     /// An item as asked for: with its detail, and what a person has watched of it.
-    pub fn shown(&self, item: &Item, detail: bool, watched_by: Option<i64>) -> Item {
+    pub fn shown(&self, item: &Item, detail: bool, watched_by: &[i64]) -> Item {
         let mut i = item.clone();
         if detail {
             i.detail = Some(made::detail(item));
         }
-        i.watched = watched_by.map(|p| made::watched(p, &item.id));
+        i.watched = watched_by.iter().map(|p| made::watched(*p, &item.id)).collect();
         i
     }
 
@@ -241,9 +256,28 @@ impl State {
             if let Some(m) = wrong.first() {
                 return Err(Problem::mismatch(format!("{}: {}", m.pointer, m.message)));
             }
+            self.check_write_folders(s, &changed)?;
+        } else if let Some(k) = changed.keys().next() {
+            return Err(Problem::mismatch(format!("the module has no settings schema ({k})")));
         }
         self.settings = all;
         self.save()
+    }
+
+    /// Refuses a folder the module writes to (format folder, x-witty-access write) that is a system
+    /// folder, the server's own or a library's. Empty means the data folder, which is fine.
+    fn check_write_folders(&self, schema: &Value, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
+        let libraries: Vec<&str> = made::LIBRARY_FOLDERS.iter().map(|(_, f)| *f).collect();
+        for (k, v) in changed {
+            let p = &schema["properties"][k];
+            let write = p["format"] == "folder" && p["x-witty-access"] == "write";
+            let Some(path) = v.as_str().filter(|f| write && !f.trim().is_empty()) else { continue };
+            if let Some(why) = crate::folders::refuse(path, &self.own, &libraries) {
+                return Err(Problem::new(400, "WM4020", "That folder can't be written to", format!("{k}: {path:?} is {why}"))
+                    .fix("Pick a folder of its own, away from the system, the server and the libraries."));
+            }
+        }
+        Ok(())
     }
 
     /// Changes what a person has set for themselves. A null takes a value away, so the default
@@ -293,14 +327,32 @@ fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
 
-/// The person whose history is asked for, when it is: it needs history.read, and a known person.
-fn watched_by(s: &State, c: &Claims, who: Option<i64>) -> Result<Option<i64>, Problem> {
-    let Some(p) = who else { return Ok(None) };
+/// The people whose history is asked for, a list of ids with commas between: at most 50, each a
+/// known person, and the call needs history.read.
+fn watched_by(s: &State, c: &Claims, who: Option<&str>) -> Result<Vec<i64>, Problem> {
+    let ids: Vec<&str> = who.into_iter().flat_map(|w| w.split(',')).map(str::trim).filter(|i| !i.is_empty()).collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
     if !c.capabilities.iter().any(|x| x == "history.read") {
         return Err(Problem::new(403, "WM2003", "The module may not do this", "watchedBy needs the capability history.read")
             .fix("Ask for history.read in witty.json's permissions."));
     }
-    s.people.iter().any(|x| x.id == p).then_some(Some(p)).ok_or_else(|| missing("person", &p.to_string()))
+    if ids.len() > 50 {
+        return Err(Problem::mismatch("watchedBy has more than 50 people"));
+    }
+    let mut out = Vec::with_capacity(ids.len());
+    for i in ids {
+        let p: i64 =
+            i.parse().map_err(|_| Problem::mismatch(format!("watchedBy is people's ids with commas between, and {i:?} isn't one")))?;
+        if !s.people.iter().any(|x| x.id == p) {
+            return Err(missing("person", i));
+        }
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    Ok(out)
 }
 
 /// The person a call is made for: the one it acts for, or when it acts for nobody, any known person.
@@ -378,8 +430,8 @@ impl HostApi for Api {
                 && i.title.to_lowercase().contains(&text)
         };
         let state = h.state();
-        let watched_by = watched_by(&state, &c, q.watched_by)?;
-        let shown = |i: &Item| state.shown(i, q.detail == Some(true), watched_by);
+        let watched_by = watched_by(&state, &c, q.watched_by.as_deref())?;
+        let shown = |i: &Item| state.shown(i, q.detail == Some(true), &watched_by);
         let all: Vec<Item> = match q.ids.as_deref() {
             None => state.all_items().filter(fits).map(shown).collect(),
             Some(ids) => {
@@ -399,8 +451,8 @@ impl HostApi for Api {
     async fn get_item(&self, c: Claims, id: String, q: GetItemParams) -> Result<Item, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let s = h.state();
-        let watched_by = watched_by(&s, &c, q.watched_by)?;
-        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), watched_by)).ok_or_else(|| missing("item", &id))
+        let watched_by = watched_by(&s, &c, q.watched_by.as_deref())?;
+        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), &watched_by)).ok_or_else(|| missing("item", &id))
     }
 
     async fn update_item(&self, _: Claims, id: String, b: ItemPatch) -> Result<Item, Problem> {
@@ -644,6 +696,13 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let person = c.person.map(|p| h.state().person_values(p.id)).unwrap_or_default();
         Ok(Settings { values: h.settings(), person })
+    }
+
+    async fn put_settings(&self, c: Claims, b: SettingsPut) -> Result<(), Problem> {
+        if c.person.as_ref().is_some_and(|p| !p.admin) {
+            return Err(Problem::new(403, "WM2007", "This account may not do that", "putSettings"));
+        }
+        self.0.get().ok_or_else(gone)?.set_settings(b.values)
     }
 
     async fn put_my_settings(&self, c: Claims, b: PersonSettings) -> Result<(), Problem> {
