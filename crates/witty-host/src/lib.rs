@@ -403,11 +403,15 @@ impl WittyHost {
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket=")).map(str::to_owned);
         let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
-        routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
+        let op = routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
-        let p = self.process("")?;
-        let name = self.0.o.manifest.main().unwrap_or("main");
+        // The process that answers it: the main one, or the one x-witty-process names, started on the call.
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        let p = self.process(name)?;
         routes::forward(p.acquire().await?, &self.asked(person.as_ref(), name, Duration::from_secs(30)), r).await
     }
 
