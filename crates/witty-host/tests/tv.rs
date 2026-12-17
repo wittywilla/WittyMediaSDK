@@ -365,10 +365,10 @@ async fn a_disc_is_played_from_ranges_of_its_files() {
     let ok = c.transcode(&ask(media(json!([[0, 0, 1000], [1, 100, 200], [0, -1, 4096], [0, 65000, 536]])), json!({}))).await.unwrap();
     assert!(ok.session.is_some());
     assert!(c.transcode(&ask(media(json!([[0, 0, 65536]])), json!({"still": true}))).await.unwrap().session.is_none());
-    // At most 4096 ranges, each inside the item's files.
-    let many: Vec<Value> = (0..4096).map(|i| json!([0, i, 1])).collect();
+    // At most 65536 ranges (a multi-angle title interleaves units about a second long), each inside the item's files.
+    let many: Vec<Value> = (0..65_536).map(|i| json!([0, i % 1000, 1])).collect();
     assert!(c.transcode(&ask(media(json!(many)), json!({}))).await.is_ok());
-    let too_many: Vec<Value> = (0..4097).map(|i| json!([0, i, 1])).collect();
+    let too_many: Vec<Value> = (0..65_537).map(|i| json!([0, i % 1000, 1])).collect();
     assert_eq!(refused(c.transcode(&ask(media(json!(too_many)), json!({}))).await).0, 400);
     for bad in [
         json!([[0, 65000, 537]]),
@@ -433,6 +433,8 @@ async fn audio_is_made_to_a_stream_or_a_file_of_the_data_folder() {
         ("hls with a file profile", tr(json!({"item": "item-4", "profile": "audio-file", "output": {"format": "hls"}}))),
         ("a live file", out(json!({"format": "aac", "to": "data:a.aac"}), json!({"live": {"window": 60}}))),
         ("a still with an output", out(json!({"format": "aac"}), json!({"still": true}))),
+        ("a picture that isn't a still", tr(json!({"item": "item-1", "output": {"format": "jpeg", "to": "data:a.jpg"}}))),
+        ("a picture with a rate", tr(json!({"item": "item-1", "still": true, "output": {"format": "png", "sampleRate": 44100}}))),
         ("a destination", out(json!({"format": "aac", "to": "somewhere"}), json!({}))),
     ] {
         assert_eq!(refused(c.transcode(&bad).await).0, 400, "{what}");
@@ -440,6 +442,15 @@ async fn audio_is_made_to_a_stream_or_a_file_of_the_data_folder() {
     for escape in ["data:../a.aac", "data:/a.aac", "data:a/../../b.aac", "data:", "data:C:\\a.aac"] {
         assert_eq!(refused(c.transcode(&out(json!({"format": "aac", "to": escape}), json!({}))).await), (400, "WM4010".into()), "{escape}");
     }
+    // One picture of a frame, written for the module to serve itself (a chapter's picture).
+    let pic = c
+        .transcode(&tr(json!({"item": "item-1", "still": true, "start": 12.5, "maxHeight": 180, "output": {"format": "jpeg", "to": "data:thumbs/1-3.jpg"}})))
+        .await
+        .unwrap();
+    assert_eq!((pic.session, pic.url.as_str()), (None, "data:thumbs/1-3.jpg"));
+    assert!(h.data().join("thumbs/1-3.jpg").is_file());
+    let at_host = c.transcode(&tr(json!({"item": "item-1", "still": true, "output": {"format": "png"}}))).await.unwrap();
+    assert!(at_host.session.is_none() && at_host.url.starts_with("/api/stills/"));
     // Writing to the data folder takes the data capability.
     let no_data = h.client_with(None, &caps(&["transcode", "library.read"]));
     assert_eq!(refused(no_data.transcode(&out(json!({"format": "aac", "to": "data:a.aac"}), json!({}))).await), (403, "WM2003".into()));

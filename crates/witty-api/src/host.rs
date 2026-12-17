@@ -1405,7 +1405,7 @@ pub struct DiscMedia {
     /// The files the extents name, as ItemFile.path.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
-    /// The stream as byte ranges: \[file index into files, offset, length]. An offset of -1 is a range the disc doesn't record, which reads as length zero bytes. At most 4096.
+    /// The stream as byte ranges: \[file index into files, offset, length]. An offset of -1 is a range the disc doesn't record, which reads as length zero bytes. At most 65536 (a multi-angle title interleaves units about a second long).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extents: Vec<Vec<i64>>,
     /// The stretches of the stream, in order, with their clocks.
@@ -1639,7 +1639,7 @@ pub struct RouteSource {
 /// What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeOutput {
-    /// format
+    /// jpeg and png are one picture, only with still.
     pub format: TranscodeOutputFormat,
     /// Hertz, 8000 to 192000.
     #[serde(rename = "sampleRate", default, skip_serializing_if = "Option::is_none")]
@@ -1737,6 +1737,12 @@ pub enum TranscodeOutputFormat {
     /// `wav`
     #[serde(rename = "wav")]
     Wav,
+    /// `jpeg`
+    #[serde(rename = "jpeg")]
+    Jpeg,
+    /// `png`
+    #[serde(rename = "png")]
+    Png,
 }
 
 /// What a call of `listItems` may say beyond its path.

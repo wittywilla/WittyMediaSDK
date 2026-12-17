@@ -547,7 +547,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "The host does the media work: it reads the inputs, applies its HLS gate and MPEG-TS guard and its encryption guard, and serves the playlist and the segments. A stream's address must be http or https and one the module may reach: a host its network permission lists (or any), and localhost or an address on this network only with network.listen.lan or network any. live gives a rolling buffer. media plays ranges of a disc's files, within the item's files, at most 4096. witty-host fakes the media: a playlist of a few tiny fixed segments, enough to try the shape, the limits and ending."
+        "description": "The host does the media work: it reads the inputs, applies its HLS gate and MPEG-TS guard and its encryption guard, and serves the playlist and the segments. A stream's address must be http or https and one the module may reach: a host its network permission lists (or any), and localhost or an address on this network only with network.listen.lan or network any. live gives a rolling buffer. media plays ranges of a disc's files, within the item's files, at most 65536 extents. still gives one picture: at the host's own address, or written to the data folder with output jpeg or png and to data:<path>. witty-host fakes the media: a playlist of a few tiny fixed segments, enough to try the shape, the limits and ending."
       }
     },
     "/v1/settings": {
@@ -4696,7 +4696,7 @@
               "minItems": 3,
               "maxItems": 3
             },
-            "description": "The stream as byte ranges: [file index into files, offset, length]. An offset of -1 is a range the disc doesn't record, which reads as length zero bytes. At most 4096."
+            "description": "The stream as byte ranges: [file index into files, offset, length]. An offset of -1 is a range the disc doesn't record, which reads as length zero bytes. At most 65536 (a multi-angle title interleaves units about a second long)."
           },
           "segments": {
             "type": "array",
@@ -5161,8 +5161,11 @@
               "aac",
               "flac",
               "opus",
-              "wav"
-            ]
+              "wav",
+              "jpeg",
+              "png"
+            ],
+            "description": "jpeg and png are one picture, only with still."
           },
           "sampleRate": {
             "type": "integer",

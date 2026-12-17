@@ -23,7 +23,7 @@ pub const IDLE: Duration = Duration::from_secs(60);
 pub const MOST_PLAYOUT: usize = 2000;
 
 /// The most byte ranges of a disc stream.
-pub const MOST_RANGES: usize = 4096;
+pub const MOST_RANGES: usize = 65_536;
 
 /// The longest window of a live stream, in seconds.
 pub const MOST_WINDOW: f64 = 21_600.0;
@@ -270,13 +270,20 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         return Err(mismatch("live.window is 1 to 21600 seconds (6 hours)"));
     }
     let still = b.still == Some(true);
-    if still && (b.live.is_some() || b.output.is_some() || !b.playout.is_empty() || b.stream.is_some()) {
-        return Err(mismatch("still is one picture of an item or a disc: not with live, output, playout or stream"));
+    use witty_api::host::TranscodeOutputFormat as F;
+    let picture = b.output.as_ref().is_some_and(|o| matches!(o.format, F::Jpeg | F::Png));
+    if still && (b.live.is_some() || (b.output.is_some() && !picture) || !b.playout.is_empty() || b.stream.is_some()) {
+        return Err(mismatch("still is one picture of an item or a disc: not with live, playout, stream or a sound or video output"));
+    }
+    if picture && !still {
+        return Err(mismatch("jpeg and png are one picture: ask with still"));
     }
     let mut to_data = None;
     if let Some(o) = &b.output {
-        use witty_api::host::TranscodeOutputFormat as F;
         let hls = o.format == F::Hls;
+        if picture && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
+            return Err(mismatch("sampleRate, bits and channels are for the audio formats"));
+        }
         if hls && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
             return Err(mismatch("sampleRate, bits and channels are for the audio formats, not hls"));
         }
@@ -294,7 +301,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         } else {
             [Profile::Auto, Profile::AudioFile, Profile::AudioFile]
         };
-        if !wants.contains(&b.profile) {
+        if !picture && !wants.contains(&b.profile) {
             return Err(mismatch(if hls {
                 "output hls goes with the profile auto, video-hls or audio-hls"
             } else {
@@ -328,7 +335,8 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         return Err(mismatch("live needs a playlist, not an audio file"));
     }
     Ok(match (still, to_data) {
-        (true, _) => Made::Still,
+        (true, Some(p)) => Made::Data(p),
+        (true, None) => Made::Still,
         (_, Some(p)) => Made::Data(p),
         _ => Made::Session { live: b.live.is_some() },
     })
