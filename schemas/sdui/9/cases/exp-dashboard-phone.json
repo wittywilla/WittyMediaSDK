@@ -43,14 +43,6 @@
         },
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -302,82 +294,6 @@
               "progress": 0.65,
               "images": {"poster": "/api/items/8001/poster"},
               "route": "/item/8001"
-            }
-          ]
-        },
-        {
-          "match": {"favourites": true, "type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            }
-          ]
-        },
-        {
-          "match": {"type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-3",
-              "kind": "channel",
-              "title": "Channel C",
-              "number": "3",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/3/logo"},
-              "route": "/tv/watch/lib-3",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-4",
-              "kind": "channel",
-              "title": "Channel D",
-              "number": "4",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/4/logo"},
-              "route": "/tv/watch/lib-4",
-              "scope": "wittytv"
             }
           ]
         },
@@ -2105,89 +2021,6 @@
                   }
                 ]
               },
-              {
-                "type": "Widget",
-                "id": "widget-livenow",
-                "props": {"kind": "liveNow", "x": 2, "y": 0, "w": 2, "h": 1, "title": "On TV now", "cardStyle": "channel"},
-                "children": [
-                  {
-                    "type": "Card",
-                    "id": "widget-livenow:lib-1",
-                    "props": {
-                      "style": "channel",
-                      "shape": "landscape",
-                      "title": "Channel A",
-                      "itemId": "lib-1",
-                      "kind": "channel",
-                      "number": "1",
-                      "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                      "progress": 0.5,
-                      "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                      "image": {"url": "/api/channels/1/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                    },
-                    "action": {"type": "navigate", "to": "/tv/watch/lib-1"},
-                    "focus": {"order": 4, "group": "widget-livenow"},
-                    "scope": "wittytv"
-                  },
-                  {
-                    "type": "Card",
-                    "id": "widget-livenow:lib-2",
-                    "props": {
-                      "style": "channel",
-                      "shape": "landscape",
-                      "title": "Channel B",
-                      "itemId": "lib-2",
-                      "kind": "channel",
-                      "number": "2",
-                      "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                      "progress": 0.5,
-                      "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                      "image": {"url": "/api/channels/2/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                    },
-                    "action": {"type": "navigate", "to": "/tv/watch/lib-2"},
-                    "focus": {"order": 5, "group": "widget-livenow"},
-                    "scope": "wittytv"
-                  },
-                  {
-                    "type": "Card",
-                    "id": "widget-livenow:lib-3",
-                    "props": {
-                      "style": "channel",
-                      "shape": "landscape",
-                      "title": "Channel C",
-                      "itemId": "lib-3",
-                      "kind": "channel",
-                      "number": "3",
-                      "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                      "progress": 0.5,
-                      "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                      "image": {"url": "/api/channels/3/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                    },
-                    "action": {"type": "navigate", "to": "/tv/watch/lib-3"},
-                    "focus": {"order": 6, "group": "widget-livenow"},
-                    "scope": "wittytv"
-                  },
-                  {
-                    "type": "Card",
-                    "id": "widget-livenow:lib-4",
-                    "props": {
-                      "style": "channel",
-                      "shape": "landscape",
-                      "title": "Channel D",
-                      "itemId": "lib-4",
-                      "kind": "channel",
-                      "number": "4",
-                      "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                      "progress": 0.5,
-                      "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                      "image": {"url": "/api/channels/4/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                    },
-                    "action": {"type": "navigate", "to": "/tv/watch/lib-4"},
-                    "focus": {"order": 7, "group": "widget-livenow"},
-                    "scope": "wittytv"
-                  }
-                ]
-              },
               {"type": "Widget", "id": "widget-clock", "props": {"kind": "clock", "x": 3, "y": 1, "w": 1, "h": 1, "title": "Clock"}}
             ]
           }
@@ -2266,7 +2099,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-bd45e6305eef7159091540b35978e335\"",
+        "etag": "W/\"sha256-9b541184a09e1f16da035970b572df97\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -2310,7 +2143,7 @@
           "image": "backdrop 1920",
           "action": "play 107"
         },
-        {"id": "widgets", "type": "WidgetGrid", "depth": 1, "role": "group", "label": "Home", "cards": 3, "columns": 4},
+        {"id": "widgets", "type": "WidgetGrid", "depth": 1, "role": "group", "label": "Home", "cards": 2, "columns": 4},
         {
           "id": "widget-continue",
           "type": "Widget",
@@ -2349,73 +2182,6 @@
           "action": "navigate /item/1204"
         },
         {
-          "id": "widget-livenow",
-          "type": "Widget",
-          "depth": 2,
-          "role": "region",
-          "label": "On TV now",
-          "text": {"kind": "liveNow", "title": "On TV now"},
-          "cards": 4,
-          "cardHeight": 1,
-          "columns": 2
-        },
-        {
-          "id": "widget-livenow:lib-1",
-          "type": "Card",
-          "depth": 3,
-          "role": "button",
-          "label": "Channel 1, Channel A, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "1", "title": "Channel A"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-1",
-          "scope": "wittytv"
-        },
-        {
-          "id": "widget-livenow:lib-2",
-          "type": "Card",
-          "depth": 3,
-          "role": "button",
-          "label": "Channel 2, Channel B, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "2", "title": "Channel B"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-2",
-          "scope": "wittytv"
-        },
-        {
-          "id": "widget-livenow:lib-3",
-          "type": "Card",
-          "depth": 3,
-          "role": "button",
-          "label": "Channel 3, Channel C, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "3", "title": "Channel C"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-3",
-          "scope": "wittytv"
-        },
-        {
-          "id": "widget-livenow:lib-4",
-          "type": "Card",
-          "depth": 3,
-          "role": "button",
-          "label": "Channel 4, Channel D, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "4", "title": "Channel D"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-4",
-          "scope": "wittytv"
-        },
-        {
           "id": "widget-clock",
           "type": "Widget",
           "depth": 2,
@@ -2428,20 +2194,9 @@
         }
       ],
       "focus": {
-        "order": [
-          "shuffle",
-          "widget-continue:103",
-          "widget-continue:1204",
-          "widget-livenow:lib-1",
-          "widget-livenow:lib-2",
-          "widget-livenow:lib-3",
-          "widget-livenow:lib-4"
-        ],
+        "order": ["shuffle", "widget-continue:103", "widget-continue:1204"],
         "default": "shuffle",
-        "groups": {
-          "widget-continue": ["widget-continue:103", "widget-continue:1204"],
-          "widget-livenow": ["widget-livenow:lib-1", "widget-livenow:lib-2", "widget-livenow:lib-3", "widget-livenow:lib-4"]
-        }
+        "groups": {"widget-continue": ["widget-continue:103", "widget-continue:1204"]}
       }
     }
   }

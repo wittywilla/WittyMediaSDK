@@ -47,14 +47,6 @@
         },
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -306,82 +298,6 @@
               "progress": 0.65,
               "images": {"poster": "/api/items/8001/poster"},
               "route": "/item/8001"
-            }
-          ]
-        },
-        {
-          "match": {"favourites": true, "type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            }
-          ]
-        },
-        {
-          "match": {"type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-3",
-              "kind": "channel",
-              "title": "Channel C",
-              "number": "3",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/3/logo"},
-              "route": "/tv/watch/lib-3",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-4",
-              "kind": "channel",
-              "title": "Channel D",
-              "number": "4",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/4/logo"},
-              "route": "/tv/watch/lib-4",
-              "scope": "wittytv"
             }
           ]
         },
@@ -2048,96 +1964,6 @@
         "children": [
           {
             "type": "Shelf",
-            "id": "onnow",
-            "props": {
-              "title": "On TV now",
-              "cardStyle": "channel",
-              "cardSize": "m",
-              "card": {"width": 320, "shape": "landscape", "height": 180, "aspect": "16/9"},
-              "total": 4
-            },
-            "children": [
-              {
-                "type": "Card",
-                "id": "onnow:lib-1",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel A",
-                  "itemId": "lib-1",
-                  "kind": "channel",
-                  "number": "1",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/1/logo?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-1"},
-                "focus": {"order": 1, "group": "onnow", "default": true},
-                "scope": "wittytv"
-              },
-              {
-                "type": "Card",
-                "id": "onnow:lib-2",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel B",
-                  "itemId": "lib-2",
-                  "kind": "channel",
-                  "number": "2",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/2/logo?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-2"},
-                "focus": {"order": 2, "group": "onnow"},
-                "scope": "wittytv"
-              },
-              {
-                "type": "Card",
-                "id": "onnow:lib-3",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel C",
-                  "itemId": "lib-3",
-                  "kind": "channel",
-                  "number": "3",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/3/logo?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-3"},
-                "focus": {"order": 3, "group": "onnow"},
-                "scope": "wittytv"
-              },
-              {
-                "type": "Card",
-                "id": "onnow:lib-4",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel D",
-                  "itemId": "lib-4",
-                  "kind": "channel",
-                  "number": "4",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/4/logo?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-4"},
-                "focus": {"order": 4, "group": "onnow"},
-                "scope": "wittytv"
-              }
-            ],
-            "scope": "wittytv"
-          },
-          {
-            "type": "Shelf",
             "id": "nextup",
             "props": {
               "title": "Next up",
@@ -2161,7 +1987,7 @@
                   "playId": "1205"
                 },
                 "action": {"type": "navigate", "to": "/item/1205"},
-                "focus": {"order": 5, "group": "nextup"}
+                "focus": {"order": 1, "group": "nextup", "default": true}
               },
               {
                 "type": "Card",
@@ -2177,7 +2003,7 @@
                   "playId": "2102"
                 },
                 "action": {"type": "navigate", "to": "/item/2102"},
-                "focus": {"order": 6, "group": "nextup"}
+                "focus": {"order": 2, "group": "nextup"}
               }
             ]
           },
@@ -2208,7 +2034,7 @@
                   "playId": "103"
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 7, "group": "jump"}
+                "focus": {"order": 3, "group": "jump"}
               },
               {
                 "type": "Card",
@@ -2226,7 +2052,7 @@
                   "playId": "1204"
                 },
                 "action": {"type": "navigate", "to": "/item/1204"},
-                "focus": {"order": 8, "group": "jump"}
+                "focus": {"order": 4, "group": "jump"}
               },
               {
                 "type": "Card",
@@ -2242,7 +2068,7 @@
                   "image": {"url": "/api/items/8001/poster?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/8001"},
-                "focus": {"order": 9, "group": "jump"}
+                "focus": {"order": 5, "group": "jump"}
               }
             ]
           },
@@ -2272,7 +2098,7 @@
                   "image": {"url": "/api/shows/1/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/1"},
-                "focus": {"order": 10, "group": "recent-2"}
+                "focus": {"order": 6, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2288,7 +2114,7 @@
                   "image": {"url": "/api/shows/2/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/2"},
-                "focus": {"order": 11, "group": "recent-2"}
+                "focus": {"order": 7, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2304,7 +2130,7 @@
                   "image": {"url": "/api/shows/3/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/3"},
-                "focus": {"order": 12, "group": "recent-2"}
+                "focus": {"order": 8, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2320,7 +2146,7 @@
                   "image": {"url": "/api/shows/4/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/4"},
-                "focus": {"order": 13, "group": "recent-2"}
+                "focus": {"order": 9, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2336,7 +2162,7 @@
                   "image": {"url": "/api/shows/5/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/5"},
-                "focus": {"order": 14, "group": "recent-2"}
+                "focus": {"order": 10, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2352,7 +2178,7 @@
                   "image": {"url": "/api/shows/6/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/6"},
-                "focus": {"order": 15, "group": "recent-2"}
+                "focus": {"order": 11, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2368,7 +2194,7 @@
                   "image": {"url": "/api/shows/7/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/7"},
-                "focus": {"order": 16, "group": "recent-2"}
+                "focus": {"order": 12, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2384,7 +2210,7 @@
                   "image": {"url": "/api/shows/8/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/8"},
-                "focus": {"order": 17, "group": "recent-2"}
+                "focus": {"order": 13, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2400,7 +2226,7 @@
                   "image": {"url": "/api/shows/9/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/9"},
-                "focus": {"order": 18, "group": "recent-2"}
+                "focus": {"order": 14, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2416,7 +2242,7 @@
                   "image": {"url": "/api/shows/10/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/10"},
-                "focus": {"order": 19, "group": "recent-2"}
+                "focus": {"order": 15, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2432,7 +2258,7 @@
                   "image": {"url": "/api/shows/11/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/11"},
-                "focus": {"order": 20, "group": "recent-2"}
+                "focus": {"order": 16, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2448,7 +2274,7 @@
                   "image": {"url": "/api/shows/12/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/12"},
-                "focus": {"order": 21, "group": "recent-2"}
+                "focus": {"order": 17, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2464,7 +2290,7 @@
                   "image": {"url": "/api/shows/13/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/13"},
-                "focus": {"order": 22, "group": "recent-2"}
+                "focus": {"order": 18, "group": "recent-2"}
               },
               {
                 "type": "Card",
@@ -2480,7 +2306,7 @@
                   "image": {"url": "/api/shows/14/art/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/14"},
-                "focus": {"order": 23, "group": "recent-2"}
+                "focus": {"order": 19, "group": "recent-2"}
               }
             ]
           },
@@ -2610,7 +2436,7 @@
                 "action": {"type": "navigate", "to": "/item/105"}
               }
             ],
-            "focus": {"order": 24}
+            "focus": {"order": 20}
           },
           {
             "type": "Shelf",
@@ -2628,28 +2454,28 @@
                 "id": "libraries:lib1",
                 "props": {"style": "tile", "shape": "landscape", "title": "Films", "itemId": "lib1", "kind": "library", "count": 120, "icon": "movie"},
                 "action": {"type": "navigate", "to": "/library/1"},
-                "focus": {"order": 25, "group": "libraries"}
+                "focus": {"order": 21, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib2",
                 "props": {"style": "tile", "shape": "landscape", "title": "Shows", "itemId": "lib2", "kind": "library", "count": 14, "icon": "show"},
                 "action": {"type": "navigate", "to": "/library/2"},
-                "focus": {"order": 26, "group": "libraries"}
+                "focus": {"order": 22, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib3",
                 "props": {"style": "tile", "shape": "landscape", "title": "Music", "itemId": "lib3", "kind": "library", "count": 9, "icon": "music"},
                 "action": {"type": "navigate", "to": "/library/3"},
-                "focus": {"order": 27, "group": "libraries"}
+                "focus": {"order": 23, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib4",
                 "props": {"style": "tile", "shape": "landscape", "title": "Photos", "itemId": "lib4", "kind": "library", "count": 5, "icon": "photo"},
                 "action": {"type": "navigate", "to": "/library/4"},
-                "focus": {"order": 28, "group": "libraries"}
+                "focus": {"order": 24, "group": "libraries"}
               }
             ]
           },
@@ -2678,7 +2504,7 @@
                   "playId": "101"
                 },
                 "action": {"type": "navigate", "to": "/item/101"},
-                "focus": {"order": 29, "group": "view-7"}
+                "focus": {"order": 25, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2694,7 +2520,7 @@
                   "playId": "102"
                 },
                 "action": {"type": "navigate", "to": "/item/102"},
-                "focus": {"order": 30, "group": "view-7"}
+                "focus": {"order": 26, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2710,7 +2536,7 @@
                   "playId": "103"
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 31, "group": "view-7"}
+                "focus": {"order": 27, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2726,7 +2552,7 @@
                   "playId": "104"
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 32, "group": "view-7"}
+                "focus": {"order": 28, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2742,7 +2568,7 @@
                   "playId": "105"
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 33, "group": "view-7"}
+                "focus": {"order": 29, "group": "view-7"}
               }
             ]
           },
@@ -2772,7 +2598,7 @@
                   "playId": "101"
                 },
                 "action": {"type": "navigate", "to": "/item/101"},
-                "focus": {"order": 34, "group": "recent-1"}
+                "focus": {"order": 30, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2788,7 +2614,7 @@
                   "playId": "102"
                 },
                 "action": {"type": "navigate", "to": "/item/102"},
-                "focus": {"order": 35, "group": "recent-1"}
+                "focus": {"order": 31, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2804,7 +2630,7 @@
                   "playId": "103"
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 36, "group": "recent-1"}
+                "focus": {"order": 32, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2820,7 +2646,7 @@
                   "playId": "104"
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 37, "group": "recent-1"}
+                "focus": {"order": 33, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2836,7 +2662,7 @@
                   "playId": "105"
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 38, "group": "recent-1"}
+                "focus": {"order": 34, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2852,7 +2678,7 @@
                   "playId": "106"
                 },
                 "action": {"type": "navigate", "to": "/item/106"},
-                "focus": {"order": 39, "group": "recent-1"}
+                "focus": {"order": 35, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2868,7 +2694,7 @@
                   "playId": "107"
                 },
                 "action": {"type": "navigate", "to": "/item/107"},
-                "focus": {"order": 40, "group": "recent-1"}
+                "focus": {"order": 36, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2884,7 +2710,7 @@
                   "playId": "108"
                 },
                 "action": {"type": "navigate", "to": "/item/108"},
-                "focus": {"order": 41, "group": "recent-1"}
+                "focus": {"order": 37, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2900,7 +2726,7 @@
                   "playId": "109"
                 },
                 "action": {"type": "navigate", "to": "/item/109"},
-                "focus": {"order": 42, "group": "recent-1"}
+                "focus": {"order": 38, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2916,7 +2742,7 @@
                   "playId": "110"
                 },
                 "action": {"type": "navigate", "to": "/item/110"},
-                "focus": {"order": 43, "group": "recent-1"}
+                "focus": {"order": 39, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2932,7 +2758,7 @@
                   "playId": "111"
                 },
                 "action": {"type": "navigate", "to": "/item/111"},
-                "focus": {"order": 44, "group": "recent-1"}
+                "focus": {"order": 40, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2948,7 +2774,7 @@
                   "playId": "112"
                 },
                 "action": {"type": "navigate", "to": "/item/112"},
-                "focus": {"order": 45, "group": "recent-1"}
+                "focus": {"order": 41, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2964,7 +2790,7 @@
                   "playId": "113"
                 },
                 "action": {"type": "navigate", "to": "/item/113"},
-                "focus": {"order": 46, "group": "recent-1"}
+                "focus": {"order": 42, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2980,7 +2806,7 @@
                   "playId": "114"
                 },
                 "action": {"type": "navigate", "to": "/item/114"},
-                "focus": {"order": 47, "group": "recent-1"}
+                "focus": {"order": 43, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -2996,7 +2822,7 @@
                   "playId": "115"
                 },
                 "action": {"type": "navigate", "to": "/item/115"},
-                "focus": {"order": 48, "group": "recent-1"}
+                "focus": {"order": 44, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -3012,7 +2838,7 @@
                   "playId": "116"
                 },
                 "action": {"type": "navigate", "to": "/item/116"},
-                "focus": {"order": 49, "group": "recent-1"}
+                "focus": {"order": 45, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -3028,7 +2854,7 @@
                   "playId": "117"
                 },
                 "action": {"type": "navigate", "to": "/item/117"},
-                "focus": {"order": 50, "group": "recent-1"}
+                "focus": {"order": 46, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -3044,7 +2870,7 @@
                   "playId": "118"
                 },
                 "action": {"type": "navigate", "to": "/item/118"},
-                "focus": {"order": 51, "group": "recent-1"}
+                "focus": {"order": 47, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -3060,7 +2886,7 @@
                   "playId": "119"
                 },
                 "action": {"type": "navigate", "to": "/item/119"},
-                "focus": {"order": 52, "group": "recent-1"}
+                "focus": {"order": 48, "group": "recent-1"}
               },
               {
                 "type": "Card",
@@ -3076,7 +2902,7 @@
                   "playId": "120"
                 },
                 "action": {"type": "navigate", "to": "/item/120"},
-                "focus": {"order": 53, "group": "recent-1"}
+                "focus": {"order": 49, "group": "recent-1"}
               }
             ]
           },
@@ -3088,9 +2914,146 @@
               "cardStyle": "album",
               "cardSize": "m",
               "card": {"width": 200, "shape": "square", "height": 200, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-3/items?cursor=0"}
+              "total": 9,
+              "seeAll": {"route": "/library/3", "label": "See all"}
             },
-            "state": "deferred"
+            "children": [
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-1",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 1",
+                  "itemId": "album-3-1",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5001/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+1"},
+                "focus": {"order": 50, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-2",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 2",
+                  "itemId": "album-3-2",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5002/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+2"},
+                "focus": {"order": 51, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-3",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 3",
+                  "itemId": "album-3-3",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5003/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+3"},
+                "focus": {"order": 52, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-4",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 4",
+                  "itemId": "album-3-4",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5004/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+4"},
+                "focus": {"order": 53, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-5",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 5",
+                  "itemId": "album-3-5",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5005/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+5"},
+                "focus": {"order": 54, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-6",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 6",
+                  "itemId": "album-3-6",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5006/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+6"},
+                "focus": {"order": 55, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-7",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 7",
+                  "itemId": "album-3-7",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5007/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+7"},
+                "focus": {"order": 56, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-8",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 8",
+                  "itemId": "album-3-8",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5008/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+8"},
+                "focus": {"order": 57, "group": "recent-3"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-3:album-3-9",
+                "props": {
+                  "style": "album",
+                  "shape": "square",
+                  "title": "Album 9",
+                  "itemId": "album-3-9",
+                  "kind": "album",
+                  "subtitle": "The Examples",
+                  "image": {"url": "/api/items/5009/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
+                },
+                "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+9"},
+                "focus": {"order": 58, "group": "recent-3"}
+              }
+            ]
           }
         ]
       },
@@ -3146,7 +3109,6 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [
-          {"id": "onnow", "title": "On TV now", "pinned": true},
           {"id": "nextup", "title": "Next up"},
           {"id": "jump", "title": "Jump back in"},
           {"id": "recent-2", "title": "Recently added in Shows"},
@@ -3163,7 +3125,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-15821282e9a9e6881ed6e39e8ec0047e\"",
+        "etag": "W/\"sha256-da722686033c1512f597a7919943ea37\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -3172,77 +3134,6 @@
       "page": {"title": "Home", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Home"},
-        {
-          "id": "onnow",
-          "type": "Shelf",
-          "depth": 1,
-          "role": "list",
-          "label": "On TV now",
-          "text": {"title": "On TV now"},
-          "lines": {"title": 1},
-          "textSize": 16,
-          "cards": 4,
-          "cardStyle": "channel",
-          "cardWidth": 320,
-          "cardHeight": 180,
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-1",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 1, Channel A, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "1", "title": "Channel A"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 640",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-1",
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-2",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 2, Channel B, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "2", "title": "Channel B"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 640",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-2",
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-3",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 3, Channel C, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "3", "title": "Channel C"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 640",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-3",
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-4",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 4, Channel D, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "4", "title": "Channel D"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 640",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-4",
-          "scope": "wittytv"
-        },
         {
           "id": "nextup",
           "type": "Shelf",
@@ -4000,23 +3891,126 @@
           "depth": 1,
           "role": "list",
           "label": "Recently added in Music",
-          "state": "deferred",
           "text": {"title": "Recently added in Music"},
           "lines": {"title": 1},
           "textSize": 16,
-          "cards": 0,
-          "placeholders": 7,
+          "cards": 9,
           "cardStyle": "album",
           "cardWidth": 200,
-          "cardHeight": 200
+          "cardHeight": 200,
+          "seeAll": "/library/3"
+        },
+        {
+          "id": "recent-3:album-3-1",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 1, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+1"
+        },
+        {
+          "id": "recent-3:album-3-2",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 2, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 2"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+2"
+        },
+        {
+          "id": "recent-3:album-3-3",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 3, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+3"
+        },
+        {
+          "id": "recent-3:album-3-4",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 4, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 4"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+4"
+        },
+        {
+          "id": "recent-3:album-3-5",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 5, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 5"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+5"
+        },
+        {
+          "id": "recent-3:album-3-6",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 6, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 6"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+6"
+        },
+        {
+          "id": "recent-3:album-3-7",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 7, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 7"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+7"
+        },
+        {
+          "id": "recent-3:album-3-8",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 8, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 8"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+8"
+        },
+        {
+          "id": "recent-3:album-3-9",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Album 9, The Examples",
+          "text": {"subtitle": "The Examples", "title": "Album 9"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /album/3?artist=The+Examples&album=Album+9"
         }
       ],
       "focus": {
         "order": [
-          "onnow:lib-1",
-          "onnow:lib-2",
-          "onnow:lib-3",
-          "onnow:lib-4",
           "nextup:1205",
           "nextup:2102",
           "jump:103",
@@ -4065,14 +4059,22 @@
           "recent-1:117",
           "recent-1:118",
           "recent-1:119",
-          "recent-1:120"
+          "recent-1:120",
+          "recent-3:album-3-1",
+          "recent-3:album-3-2",
+          "recent-3:album-3-3",
+          "recent-3:album-3-4",
+          "recent-3:album-3-5",
+          "recent-3:album-3-6",
+          "recent-3:album-3-7",
+          "recent-3:album-3-8",
+          "recent-3:album-3-9"
         ],
-        "default": "onnow:lib-1",
+        "default": "nextup:1205",
         "groups": {
           "jump": ["jump:103", "jump:1204", "jump:8001"],
           "libraries": ["libraries:lib1", "libraries:lib2", "libraries:lib3", "libraries:lib4"],
           "nextup": ["nextup:1205", "nextup:2102"],
-          "onnow": ["onnow:lib-1", "onnow:lib-2", "onnow:lib-3", "onnow:lib-4"],
           "recent-1": [
             "recent-1:101",
             "recent-1:102",
@@ -4110,6 +4112,17 @@
             "recent-2:show-12",
             "recent-2:show-13",
             "recent-2:show-14"
+          ],
+          "recent-3": [
+            "recent-3:album-3-1",
+            "recent-3:album-3-2",
+            "recent-3:album-3-3",
+            "recent-3:album-3-4",
+            "recent-3:album-3-5",
+            "recent-3:album-3-6",
+            "recent-3:album-3-7",
+            "recent-3:album-3-8",
+            "recent-3:album-3-9"
           ],
           "view-7": ["view-7:101", "view-7:102", "view-7:103", "view-7:104", "view-7:105"]
         }

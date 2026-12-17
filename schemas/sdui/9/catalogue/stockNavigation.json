@@ -15,15 +15,6 @@
       }
     },
     {
-      "id": "livetv",
-      "type": "page",
-      "page": "livetv",
-      "when": {
-        "feature": "live-tv",
-        "can": "liveTv"
-      }
-    },
-    {
       "id": "all-libraries",
       "type": "page",
       "page": "libraries",

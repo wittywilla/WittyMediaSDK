@@ -43,14 +43,6 @@
         },
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -302,82 +294,6 @@
               "progress": 0.65,
               "images": {"poster": "/api/items/8001/poster"},
               "route": "/item/8001"
-            }
-          ]
-        },
-        {
-          "match": {"favourites": true, "type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            }
-          ]
-        },
-        {
-          "match": {"type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-3",
-              "kind": "channel",
-              "title": "Channel C",
-              "number": "3",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/3/logo"},
-              "route": "/tv/watch/lib-3",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-4",
-              "kind": "channel",
-              "title": "Channel D",
-              "number": "4",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/4/logo"},
-              "route": "/tv/watch/lib-4",
-              "scope": "wittytv"
             }
           ]
         },
@@ -2083,7 +1999,7 @@
                           "image": {"url": "/api/items/101/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                         },
                         "action": {"type": "navigate", "to": "/item/101"},
-                        "focus": {"order": 9, "group": "hero"}
+                        "focus": {"order": 8, "group": "hero"}
                       },
                       {
                         "type": "ListItem",
@@ -2096,7 +2012,7 @@
                           "image": {"url": "/api/items/102/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                         },
                         "action": {"type": "navigate", "to": "/item/102"},
-                        "focus": {"order": 10, "group": "hero"}
+                        "focus": {"order": 9, "group": "hero"}
                       },
                       {
                         "type": "ListItem",
@@ -2109,7 +2025,7 @@
                           "image": {"url": "/api/items/103/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                         },
                         "action": {"type": "navigate", "to": "/item/103"},
-                        "focus": {"order": 11, "group": "hero"}
+                        "focus": {"order": 10, "group": "hero"}
                       },
                       {
                         "type": "ListItem",
@@ -2122,7 +2038,7 @@
                           "image": {"url": "/api/items/104/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                         },
                         "action": {"type": "navigate", "to": "/item/104"},
-                        "focus": {"order": 12, "group": "hero"}
+                        "focus": {"order": 11, "group": "hero"}
                       },
                       {
                         "type": "ListItem",
@@ -2135,7 +2051,7 @@
                           "image": {"url": "/api/items/105/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                         },
                         "action": {"type": "navigate", "to": "/item/105"},
-                        "focus": {"order": 13, "group": "hero"}
+                        "focus": {"order": 12, "group": "hero"}
                       },
                       {
                         "type": "ListItem",
@@ -2148,7 +2064,7 @@
                           "image": {"url": "/api/items/106/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                         },
                         "action": {"type": "navigate", "to": "/item/106"},
-                        "focus": {"order": 14, "group": "hero"}
+                        "focus": {"order": 13, "group": "hero"}
                       }
                     ]
                   }
@@ -2165,38 +2081,31 @@
               },
               {
                 "type": "Tab",
-                "id": "onnow-tab",
-                "props": {"label": "On TV now", "icon": "live"},
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "onnow-tab"}},
-                "focus": {"order": 4, "group": "crossbar"}
-              },
-              {
-                "type": "Tab",
                 "id": "foryou-tab",
                 "props": {"label": "Recommended for you", "icon": "sparkles"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "foryou-tab"}},
-                "focus": {"order": 5, "group": "crossbar"}
+                "focus": {"order": 4, "group": "crossbar"}
               },
               {
                 "type": "Tab",
                 "id": "nextup-tab",
                 "props": {"label": "Next up", "icon": "history"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "nextup-tab"}},
-                "focus": {"order": 6, "group": "crossbar"}
+                "focus": {"order": 5, "group": "crossbar"}
               },
               {
                 "type": "Tab",
                 "id": "view-tab",
                 "props": {"label": "Saved views", "icon": "filter"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "view-tab"}},
-                "focus": {"order": 7, "group": "crossbar"}
+                "focus": {"order": 6, "group": "crossbar"}
               },
               {
                 "type": "Tab",
                 "id": "recent-tab",
                 "props": {"label": "Recently added", "icon": "plus"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "recent-tab"}},
-                "focus": {"order": 8, "group": "crossbar"}
+                "focus": {"order": 7, "group": "crossbar"}
               }
             ]
           },
@@ -2282,7 +2191,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-c6cb5c279f9408004a7acf1b6ab479d4\"",
+        "etag": "W/\"sha256-008fe6aafd59f9b4827d6f0e4e151bce\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -2326,7 +2235,7 @@
           "image": "backdrop 1280",
           "action": "play 107"
         },
-        {"id": "crossbar", "type": "CrossBar", "depth": 1, "role": "tablist", "label": "Home", "cards": 7},
+        {"id": "crossbar", "type": "CrossBar", "depth": 1, "role": "tablist", "label": "Home", "cards": 6},
         {
           "id": "hero-tab",
           "type": "Tab",
@@ -2415,16 +2324,6 @@
           "action": "command selectTab jump-tab"
         },
         {
-          "id": "onnow-tab",
-          "type": "Tab",
-          "depth": 2,
-          "role": "tab",
-          "label": "On TV now",
-          "text": {"title": "On TV now"},
-          "lines": {"title": 1},
-          "action": "command selectTab onnow-tab"
-        },
-        {
           "id": "foryou-tab",
           "type": "Tab",
           "depth": 2,
@@ -2472,7 +2371,6 @@
           "shuffle",
           "hero-tab",
           "jump-tab",
-          "onnow-tab",
           "foryou-tab",
           "nextup-tab",
           "view-tab",
@@ -2486,7 +2384,7 @@
         ],
         "default": "shuffle",
         "groups": {
-          "crossbar": ["hero-tab", "jump-tab", "onnow-tab", "foryou-tab", "nextup-tab", "view-tab", "recent-tab"],
+          "crossbar": ["hero-tab", "jump-tab", "foryou-tab", "nextup-tab", "view-tab", "recent-tab"],
           "hero": ["hero:101", "hero:102", "hero:103", "hero:104", "hero:105", "hero:106"]
         }
       }

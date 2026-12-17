@@ -43,14 +43,6 @@
         },
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -302,82 +294,6 @@
               "progress": 0.65,
               "images": {"poster": "/api/items/8001/poster"},
               "route": "/item/8001"
-            }
-          ]
-        },
-        {
-          "match": {"favourites": true, "type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            }
-          ]
-        },
-        {
-          "match": {"type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-3",
-              "kind": "channel",
-              "title": "Channel C",
-              "number": "3",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/3/logo"},
-              "route": "/tv/watch/lib-3",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-4",
-              "kind": "channel",
-              "title": "Channel D",
-              "number": "4",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/4/logo"},
-              "route": "/tv/watch/lib-4",
-              "scope": "wittytv"
             }
           ]
         },
@@ -2237,96 +2153,6 @@
           },
           {
             "type": "Shelf",
-            "id": "onnow",
-            "props": {
-              "title": "On TV now",
-              "cardStyle": "channel",
-              "cardSize": "m",
-              "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
-              "total": 4
-            },
-            "children": [
-              {
-                "type": "Card",
-                "id": "onnow:lib-1",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel A",
-                  "itemId": "lib-1",
-                  "kind": "channel",
-                  "number": "1",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/1/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-1"},
-                "focus": {"order": 5, "group": "onnow"},
-                "scope": "wittytv"
-              },
-              {
-                "type": "Card",
-                "id": "onnow:lib-2",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel B",
-                  "itemId": "lib-2",
-                  "kind": "channel",
-                  "number": "2",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/2/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-2"},
-                "focus": {"order": 6, "group": "onnow"},
-                "scope": "wittytv"
-              },
-              {
-                "type": "Card",
-                "id": "onnow:lib-3",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel C",
-                  "itemId": "lib-3",
-                  "kind": "channel",
-                  "number": "3",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/3/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-3"},
-                "focus": {"order": 7, "group": "onnow"},
-                "scope": "wittytv"
-              },
-              {
-                "type": "Card",
-                "id": "onnow:lib-4",
-                "props": {
-                  "style": "channel",
-                  "shape": "landscape",
-                  "title": "Channel D",
-                  "itemId": "lib-4",
-                  "kind": "channel",
-                  "number": "4",
-                  "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-                  "progress": 0.5,
-                  "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-                  "image": {"url": "/api/channels/4/logo?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "logo"}
-                },
-                "action": {"type": "navigate", "to": "/tv/watch/lib-4"},
-                "focus": {"order": 8, "group": "onnow"},
-                "scope": "wittytv"
-              }
-            ],
-            "scope": "wittytv"
-          },
-          {
-            "type": "Shelf",
             "id": "foryou",
             "props": {
               "title": "Recommended for you",
@@ -2350,7 +2176,7 @@
                   "playId": "103"
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 9, "group": "foryou"}
+                "focus": {"order": 5, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2366,7 +2192,7 @@
                   "playId": "104"
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 10, "group": "foryou"}
+                "focus": {"order": 6, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2382,7 +2208,7 @@
                   "playId": "105"
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 11, "group": "foryou"}
+                "focus": {"order": 7, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2398,7 +2224,7 @@
                   "playId": "106"
                 },
                 "action": {"type": "navigate", "to": "/item/106"},
-                "focus": {"order": 12, "group": "foryou"}
+                "focus": {"order": 8, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2414,7 +2240,7 @@
                   "playId": "107"
                 },
                 "action": {"type": "navigate", "to": "/item/107"},
-                "focus": {"order": 13, "group": "foryou"}
+                "focus": {"order": 9, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2430,7 +2256,7 @@
                   "playId": "108"
                 },
                 "action": {"type": "navigate", "to": "/item/108"},
-                "focus": {"order": 14, "group": "foryou"}
+                "focus": {"order": 10, "group": "foryou"}
               }
             ]
           },
@@ -2459,7 +2285,7 @@
                   "playId": "1205"
                 },
                 "action": {"type": "navigate", "to": "/item/1205"},
-                "focus": {"order": 15, "group": "nextup"}
+                "focus": {"order": 11, "group": "nextup"}
               },
               {
                 "type": "Card",
@@ -2475,7 +2301,7 @@
                   "playId": "2102"
                 },
                 "action": {"type": "navigate", "to": "/item/2102"},
-                "focus": {"order": 16, "group": "nextup"}
+                "focus": {"order": 12, "group": "nextup"}
               }
             ]
           },
@@ -2504,7 +2330,7 @@
                   "playId": "101"
                 },
                 "action": {"type": "navigate", "to": "/item/101"},
-                "focus": {"order": 17, "group": "view-7"}
+                "focus": {"order": 13, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2520,7 +2346,7 @@
                   "playId": "102"
                 },
                 "action": {"type": "navigate", "to": "/item/102"},
-                "focus": {"order": 18, "group": "view-7"}
+                "focus": {"order": 14, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2536,7 +2362,7 @@
                   "playId": "103"
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 19, "group": "view-7"}
+                "focus": {"order": 15, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2552,7 +2378,7 @@
                   "playId": "104"
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 20, "group": "view-7"}
+                "focus": {"order": 16, "group": "view-7"}
               },
               {
                 "type": "Card",
@@ -2568,7 +2394,7 @@
                   "playId": "105"
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 21, "group": "view-7"}
+                "focus": {"order": 17, "group": "view-7"}
               }
             ]
           },
@@ -2580,9 +2406,332 @@
               "cardStyle": "poster",
               "cardSize": "m",
               "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-1/items?cursor=0"}
+              "total": 120,
+              "seeAll": {"route": "/library/1", "label": "See all"},
+              "seeAllCard": true
             },
-            "state": "deferred"
+            "children": [
+              {
+                "type": "Card",
+                "id": "recent-1:101",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 1",
+                  "itemId": "101",
+                  "kind": "movie",
+                  "subtitle": "1991",
+                  "image": {"url": "/api/items/101/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "101"
+                },
+                "action": {"type": "navigate", "to": "/item/101"},
+                "focus": {"order": 18, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:102",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 2",
+                  "itemId": "102",
+                  "kind": "movie",
+                  "subtitle": "1992",
+                  "image": {"url": "/api/items/102/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "102"
+                },
+                "action": {"type": "navigate", "to": "/item/102"},
+                "focus": {"order": 19, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:103",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 3",
+                  "itemId": "103",
+                  "kind": "movie",
+                  "subtitle": "1993",
+                  "image": {"url": "/api/items/103/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "103"
+                },
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 20, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:104",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 4",
+                  "itemId": "104",
+                  "kind": "movie",
+                  "subtitle": "1994",
+                  "image": {"url": "/api/items/104/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "104"
+                },
+                "action": {"type": "navigate", "to": "/item/104"},
+                "focus": {"order": 21, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:105",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 5",
+                  "itemId": "105",
+                  "kind": "movie",
+                  "subtitle": "1995",
+                  "image": {"url": "/api/items/105/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "105"
+                },
+                "action": {"type": "navigate", "to": "/item/105"},
+                "focus": {"order": 22, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:106",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 6",
+                  "itemId": "106",
+                  "kind": "movie",
+                  "subtitle": "1996",
+                  "image": {"url": "/api/items/106/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "106"
+                },
+                "action": {"type": "navigate", "to": "/item/106"},
+                "focus": {"order": 23, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:107",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 7",
+                  "itemId": "107",
+                  "kind": "movie",
+                  "subtitle": "1997",
+                  "image": {"url": "/api/items/107/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "107"
+                },
+                "action": {"type": "navigate", "to": "/item/107"},
+                "focus": {"order": 24, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:108",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 8",
+                  "itemId": "108",
+                  "kind": "movie",
+                  "subtitle": "1998",
+                  "image": {"url": "/api/items/108/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "108"
+                },
+                "action": {"type": "navigate", "to": "/item/108"},
+                "focus": {"order": 25, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:109",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 9",
+                  "itemId": "109",
+                  "kind": "movie",
+                  "subtitle": "1999",
+                  "image": {"url": "/api/items/109/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "109"
+                },
+                "action": {"type": "navigate", "to": "/item/109"},
+                "focus": {"order": 26, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:110",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 10",
+                  "itemId": "110",
+                  "kind": "movie",
+                  "subtitle": "2000",
+                  "image": {"url": "/api/items/110/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "110"
+                },
+                "action": {"type": "navigate", "to": "/item/110"},
+                "focus": {"order": 27, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:111",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 11",
+                  "itemId": "111",
+                  "kind": "movie",
+                  "subtitle": "2001",
+                  "image": {"url": "/api/items/111/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "111"
+                },
+                "action": {"type": "navigate", "to": "/item/111"},
+                "focus": {"order": 28, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:112",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 12",
+                  "itemId": "112",
+                  "kind": "movie",
+                  "subtitle": "2002",
+                  "image": {"url": "/api/items/112/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "112"
+                },
+                "action": {"type": "navigate", "to": "/item/112"},
+                "focus": {"order": 29, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:113",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 13",
+                  "itemId": "113",
+                  "kind": "movie",
+                  "subtitle": "2003",
+                  "image": {"url": "/api/items/113/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "113"
+                },
+                "action": {"type": "navigate", "to": "/item/113"},
+                "focus": {"order": 30, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:114",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 14",
+                  "itemId": "114",
+                  "kind": "movie",
+                  "subtitle": "2004",
+                  "image": {"url": "/api/items/114/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "114"
+                },
+                "action": {"type": "navigate", "to": "/item/114"},
+                "focus": {"order": 31, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:115",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 15",
+                  "itemId": "115",
+                  "kind": "movie",
+                  "subtitle": "2005",
+                  "image": {"url": "/api/items/115/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "115"
+                },
+                "action": {"type": "navigate", "to": "/item/115"},
+                "focus": {"order": 32, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:116",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 16",
+                  "itemId": "116",
+                  "kind": "movie",
+                  "subtitle": "2006",
+                  "image": {"url": "/api/items/116/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "116"
+                },
+                "action": {"type": "navigate", "to": "/item/116"},
+                "focus": {"order": 33, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:117",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 17",
+                  "itemId": "117",
+                  "kind": "movie",
+                  "subtitle": "2007",
+                  "image": {"url": "/api/items/117/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "117"
+                },
+                "action": {"type": "navigate", "to": "/item/117"},
+                "focus": {"order": 34, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:118",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 18",
+                  "itemId": "118",
+                  "kind": "movie",
+                  "subtitle": "2008",
+                  "image": {"url": "/api/items/118/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "118"
+                },
+                "action": {"type": "navigate", "to": "/item/118"},
+                "focus": {"order": 35, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:119",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 19",
+                  "itemId": "119",
+                  "kind": "movie",
+                  "subtitle": "2009",
+                  "image": {"url": "/api/items/119/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "119"
+                },
+                "action": {"type": "navigate", "to": "/item/119"},
+                "focus": {"order": 36, "group": "recent-1"}
+              },
+              {
+                "type": "Card",
+                "id": "recent-1:120",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 20",
+                  "itemId": "120",
+                  "kind": "movie",
+                  "subtitle": "2010",
+                  "image": {"url": "/api/items/120/poster?w=640", "width": 640, "height": 960, "aspect": "2/3", "kind": "poster"},
+                  "playId": "120"
+                },
+                "action": {"type": "navigate", "to": "/item/120"},
+                "focus": {"order": 37, "group": "recent-1"}
+              }
+            ]
           },
           {
             "type": "Shelf",
@@ -2633,7 +2782,7 @@
               "buttonLabel": "Play something"
             },
             "action": {"type": "play", "item": "107", "params": {"resume": true}},
-            "focus": {"order": 22}
+            "focus": {"order": 38}
           },
           {
             "type": "Dock",
@@ -2707,7 +2856,6 @@
         "sections": [
           {"id": "hero", "title": "Featured"},
           {"id": "jump", "title": "Jump back in"},
-          {"id": "onnow", "title": "On TV now"},
           {"id": "foryou", "title": "Recommended for you"},
           {"id": "nextup", "title": "Next up"},
           {"id": "view-7", "title": "Unwatched in 4K"},
@@ -2721,7 +2869,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-8b943fdee3c568162f2584a2fd850094\"",
+        "etag": "W/\"sha256-3ee9165e625327552aa95641e97be41e\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -2869,78 +3017,6 @@
           "shows": ["title", "subtitle", "progress"],
           "progress": 65,
           "action": "navigate /item/8001"
-        },
-        {
-          "id": "onnow",
-          "type": "Shelf",
-          "depth": 1,
-          "role": "list",
-          "label": "On TV now",
-          "text": {"title": "On TV now"},
-          "lines": {"title": 1},
-          "textSize": 38,
-          "cards": 4,
-          "cardStyle": "channel",
-          "cardWidth": 420,
-          "cardHeight": 236,
-          "peek": 0.18,
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-1",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 1, Channel A, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "1", "title": "Channel A"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-1",
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-2",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 2, Channel B, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "2", "title": "Channel B"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-2",
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-3",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 3, Channel C, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "3", "title": "Channel C"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-3",
-          "scope": "wittytv"
-        },
-        {
-          "id": "onnow:lib-4",
-          "type": "Card",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel 4, Channel D, now The Early Programme, next The Late Programme",
-          "text": {"next": "The Late Programme", "now": "The Early Programme", "number": "4", "title": "Channel D"},
-          "lines": {"next": 1, "now": 1, "title": 1},
-          "image": "logo 960",
-          "shows": ["number", "title", "now", "next", "progress"],
-          "progress": 50,
-          "action": "navigate /tv/watch/lib-4",
-          "scope": "wittytv"
         },
         {
           "id": "foryou",
@@ -3149,16 +3225,256 @@
           "depth": 1,
           "role": "list",
           "label": "Recently added in Films",
-          "state": "deferred",
           "text": {"title": "Recently added in Films"},
           "lines": {"title": 1},
           "textSize": 38,
-          "cards": 0,
-          "placeholders": 7,
+          "cards": 20,
           "cardStyle": "poster",
           "cardWidth": 250,
           "cardHeight": 375,
+          "seeAll": "/library/1",
+          "seeAllCard": true,
           "peek": 0.18
+        },
+        {
+          "id": "recent-1:101",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 1, 1991",
+          "text": {"subtitle": "1991", "title": "Film 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/101"
+        },
+        {
+          "id": "recent-1:102",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 2, 1992",
+          "text": {"subtitle": "1992", "title": "Film 2"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/102"
+        },
+        {
+          "id": "recent-1:103",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "recent-1:104",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 4, 1994",
+          "text": {"subtitle": "1994", "title": "Film 4"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/104"
+        },
+        {
+          "id": "recent-1:105",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 5, 1995",
+          "text": {"subtitle": "1995", "title": "Film 5"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/105"
+        },
+        {
+          "id": "recent-1:106",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 6, 1996",
+          "text": {"subtitle": "1996", "title": "Film 6"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/106"
+        },
+        {
+          "id": "recent-1:107",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 7, 1997",
+          "text": {"subtitle": "1997", "title": "Film 7"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/107"
+        },
+        {
+          "id": "recent-1:108",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 8, 1998",
+          "text": {"subtitle": "1998", "title": "Film 8"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/108"
+        },
+        {
+          "id": "recent-1:109",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 9, 1999",
+          "text": {"subtitle": "1999", "title": "Film 9"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/109"
+        },
+        {
+          "id": "recent-1:110",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 10, 2000",
+          "text": {"subtitle": "2000", "title": "Film 10"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/110"
+        },
+        {
+          "id": "recent-1:111",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 11, 2001",
+          "text": {"subtitle": "2001", "title": "Film 11"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/111"
+        },
+        {
+          "id": "recent-1:112",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 12, 2002",
+          "text": {"subtitle": "2002", "title": "Film 12"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/112"
+        },
+        {
+          "id": "recent-1:113",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 13, 2003",
+          "text": {"subtitle": "2003", "title": "Film 13"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/113"
+        },
+        {
+          "id": "recent-1:114",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 14, 2004",
+          "text": {"subtitle": "2004", "title": "Film 14"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/114"
+        },
+        {
+          "id": "recent-1:115",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 15, 2005",
+          "text": {"subtitle": "2005", "title": "Film 15"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/115"
+        },
+        {
+          "id": "recent-1:116",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 16, 2006",
+          "text": {"subtitle": "2006", "title": "Film 16"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/116"
+        },
+        {
+          "id": "recent-1:117",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 17, 2007",
+          "text": {"subtitle": "2007", "title": "Film 17"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/117"
+        },
+        {
+          "id": "recent-1:118",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 18, 2008",
+          "text": {"subtitle": "2008", "title": "Film 18"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/118"
+        },
+        {
+          "id": "recent-1:119",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 19, 2009",
+          "text": {"subtitle": "2009", "title": "Film 19"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/119"
+        },
+        {
+          "id": "recent-1:120",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 20, 2010",
+          "text": {"subtitle": "2010", "title": "Film 20"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/120"
         },
         {
           "id": "recent-2",
@@ -3231,10 +3547,6 @@
           "jump:103",
           "jump:1204",
           "jump:8001",
-          "onnow:lib-1",
-          "onnow:lib-2",
-          "onnow:lib-3",
-          "onnow:lib-4",
           "foryou:103",
           "foryou:104",
           "foryou:105",
@@ -3248,6 +3560,26 @@
           "view-7:103",
           "view-7:104",
           "view-7:105",
+          "recent-1:101",
+          "recent-1:102",
+          "recent-1:103",
+          "recent-1:104",
+          "recent-1:105",
+          "recent-1:106",
+          "recent-1:107",
+          "recent-1:108",
+          "recent-1:109",
+          "recent-1:110",
+          "recent-1:111",
+          "recent-1:112",
+          "recent-1:113",
+          "recent-1:114",
+          "recent-1:115",
+          "recent-1:116",
+          "recent-1:117",
+          "recent-1:118",
+          "recent-1:119",
+          "recent-1:120",
           "shuffle"
         ],
         "default": "hero",
@@ -3255,7 +3587,28 @@
           "foryou": ["foryou:103", "foryou:104", "foryou:105", "foryou:106", "foryou:107", "foryou:108"],
           "jump": ["jump:103", "jump:1204", "jump:8001"],
           "nextup": ["nextup:1205", "nextup:2102"],
-          "onnow": ["onnow:lib-1", "onnow:lib-2", "onnow:lib-3", "onnow:lib-4"],
+          "recent-1": [
+            "recent-1:101",
+            "recent-1:102",
+            "recent-1:103",
+            "recent-1:104",
+            "recent-1:105",
+            "recent-1:106",
+            "recent-1:107",
+            "recent-1:108",
+            "recent-1:109",
+            "recent-1:110",
+            "recent-1:111",
+            "recent-1:112",
+            "recent-1:113",
+            "recent-1:114",
+            "recent-1:115",
+            "recent-1:116",
+            "recent-1:117",
+            "recent-1:118",
+            "recent-1:119",
+            "recent-1:120"
+          ],
           "view-7": ["view-7:101", "view-7:102", "view-7:103", "view-7:104", "view-7:105"]
         }
       }

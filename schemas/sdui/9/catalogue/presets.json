@@ -85,21 +85,6 @@
           }
         },
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {
-            "title": "On TV now"
-          },
-          "source": {
-            "type": "liveNow"
-          },
-          "when": {
-            "feature": "live-tv",
-            "can": "liveTv"
-          },
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {
@@ -255,21 +240,6 @@
             "limit": 20,
             "type": "recentlyReleased"
           }
-        },
-        {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {
-            "title": "On TV now"
-          },
-          "source": {
-            "type": "liveNow"
-          },
-          "when": {
-            "feature": "live-tv",
-            "can": "liveTv"
-          },
-          "scope": "wittytv"
         },
         {
           "id": "later",
@@ -444,21 +414,6 @@
             "media": "all",
             "type": "continueWatching"
           }
-        },
-        {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {
-            "title": "On TV now"
-          },
-          "source": {
-            "type": "liveNow"
-          },
-          "when": {
-            "feature": "live-tv",
-            "can": "liveTv"
-          },
-          "scope": "wittytv"
         },
         {
           "id": "foryou",
@@ -727,120 +682,6 @@
               "anime",
               "videos"
             ]
-          }
-        }
-      ]
-    }
-  },
-  {
-    "id": "home-tv",
-    "label": "TV-first Home",
-    "description": "Live TV on top: favourite channels, what's on now, the guide and recordings; the libraries below.",
-    "icon": "live",
-    "kind": "page",
-    "pageKinds": [
-      "home"
-    ],
-    "page": {
-      "id": "home",
-      "kind": "home",
-      "title": "Home",
-      "icon": "home",
-      "scope": "wittytv",
-      "sections": [
-        {
-          "id": "favourites",
-          "component": "Shelf",
-          "props": {
-            "cardSize": "l",
-            "seeAll": "always",
-            "title": "Your channels"
-          },
-          "source": {
-            "favourites": true,
-            "type": "liveNow"
-          },
-          "when": {
-            "can": "liveTv"
-          }
-        },
-        {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {
-            "title": "On now"
-          },
-          "source": {
-            "type": "liveNow"
-          },
-          "when": {
-            "can": "liveTv"
-          }
-        },
-        {
-          "id": "guide",
-          "component": "Banner",
-          "props": {
-            "buttonLabel": "Open the guide",
-            "icon": "guide",
-            "native": "guide",
-            "style": "compact",
-            "text": "Everything on now and for the next two weeks.",
-            "title": "TV guide"
-          },
-          "when": {
-            "can": "liveTv"
-          }
-        },
-        {
-          "id": "recordings",
-          "component": "Shelf",
-          "props": {
-            "title": "Recordings"
-          },
-          "source": {
-            "type": "recordings"
-          },
-          "when": {
-            "can": "recordings"
-          }
-        },
-        {
-          "id": "jump",
-          "component": "Shelf",
-          "props": {
-            "title": "Continue watching"
-          },
-          "source": {
-            "media": "all",
-            "type": "continueWatching"
-          }
-        },
-        {
-          "id": "nextup",
-          "component": "Shelf",
-          "props": {
-            "cardStyle": "progress",
-            "title": "Next up"
-          },
-          "source": {
-            "type": "nextUp"
-          }
-        },
-        {
-          "id": "recent",
-          "component": "Shelf",
-          "props": {
-            "seeAll": "always",
-            "title": "Recently added in {each}"
-          },
-          "source": {
-            "library": "$each",
-            "limit": 20,
-            "type": "recentlyAdded"
-          },
-          "repeat": {
-            "over": "libraries"
           }
         }
       ]
@@ -1123,46 +964,6 @@
         "limit": 1,
         "reshuffle": "hourly",
         "type": "random"
-      }
-    }
-  },
-  {
-    "id": "on-tv-now",
-    "label": "On TV now",
-    "description": "Channels with what is on now and next.",
-    "icon": "live",
-    "kind": "section",
-    "section": {
-      "id": "onnow",
-      "component": "Shelf",
-      "props": {
-        "title": "On TV now"
-      },
-      "source": {
-        "type": "liveNow"
-      },
-      "when": {
-        "can": "liveTv"
-      },
-      "scope": "wittytv"
-    }
-  },
-  {
-    "id": "guide-entry",
-    "label": "A way into the TV guide",
-    "description": "A banner that opens the app's TV guide.",
-    "icon": "guide",
-    "kind": "section",
-    "section": {
-      "id": "guide",
-      "component": "Banner",
-      "props": {
-        "buttonLabel": "Open the guide",
-        "icon": "guide",
-        "native": "guide",
-        "style": "compact",
-        "text": "Everything on now and for the next two weeks.",
-        "title": "TV guide"
       }
     }
   },

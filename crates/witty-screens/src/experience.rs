@@ -249,18 +249,15 @@ fn widgets() -> Section {
         props: object(json!({"kind": kind, "x": x, "y": y, "w": w, "h": 1})),
         ..Section::default()
     };
-    let can = |can: &str, feature: &str| Some(Condition { can: can.into(), feature: feature.into(), ..Condition::default() });
     Section {
         id: "widgets".into(),
         component: "WidgetGrid".into(),
         props: object(json!({"columns": 4})),
         children: vec![
             widget("continue", "continue", [0, 0, 2], None),
-            widget("livenow", "liveNow", [2, 0, 2], can("liveTv", "live-tv")),
             widget("stats", "stats", [0, 1, 2], None),
             widget("status", "serverStatus", [2, 1, 1], Some(Condition { admin: Some(true), ..Condition::default() })),
             widget("clock", "clock", [3, 1, 1], None),
-            widget("recordings", "recordings", [0, 2, 2], can("recordings", "")),
         ],
         ..Section::default()
     }
@@ -281,8 +278,6 @@ fn tab_icon(s: &Section) -> &'static str {
         "continueWatching" => "play",
         "nextUp" => "history",
         "recommended" => "sparkles",
-        "liveNow" => "live",
-        "recordings" => "record",
         "savedView" | "browse" => "filter",
         "recentlyAdded" => "plus",
         "recentlyReleased" => "calendar",

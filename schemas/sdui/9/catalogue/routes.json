@@ -71,10 +71,6 @@
     }
   },
   {
-    "pattern": "/tv",
-    "page": "livetv"
-  },
-  {
     "pattern": "/music",
     "page": "music"
   },
@@ -210,18 +206,6 @@
   {
     "pattern": "/settings/{section}",
     "native": "settings"
-  },
-  {
-    "pattern": "/tv/guide",
-    "native": "guide"
-  },
-  {
-    "pattern": "/tv/recordings",
-    "native": "guide"
-  },
-  {
-    "pattern": "/tv/watch/{key}",
-    "native": "livePlayer"
   },
   {
     "pattern": "/watch/{item}",

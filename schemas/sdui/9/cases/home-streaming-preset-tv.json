@@ -20,14 +20,6 @@
           "source": {"limit": 10, "type": "topRated"}
         },
         {"id": "new", "component": "Shelf", "props": {"title": "New releases"}, "source": {"limit": 20, "type": "recentlyReleased"}},
-        {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
         {"id": "later", "component": "Shelf", "props": {"title": "Watch later"}, "source": {"type": "watchLater"}},
         {
           "id": "recent",
@@ -258,82 +250,6 @@
               "progress": 0.65,
               "images": {"poster": "/api/items/8001/poster"},
               "route": "/item/8001"
-            }
-          ]
-        },
-        {
-          "match": {"favourites": true, "type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            }
-          ]
-        },
-        {
-          "match": {"type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-3",
-              "kind": "channel",
-              "title": "Channel C",
-              "number": "3",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/3/logo"},
-              "route": "/tv/watch/lib-3",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-4",
-              "kind": "channel",
-              "title": "Channel D",
-              "number": "4",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/4/logo"},
-              "route": "/tv/watch/lib-4",
-              "scope": "wittytv"
             }
           ]
         },
@@ -2372,19 +2288,6 @@
           },
           {
             "type": "Shelf",
-            "id": "onnow",
-            "props": {
-              "title": "On TV now",
-              "cardStyle": "channel",
-              "cardSize": "m",
-              "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/onnow/items?cursor=0"}
-            },
-            "state": "deferred",
-            "scope": "wittytv"
-          },
-          {
-            "type": "Shelf",
             "id": "later",
             "props": {
               "title": "Watch later",
@@ -2522,7 +2425,6 @@
           {"id": "foryou", "title": "Recommended for you"},
           {"id": "top", "title": "Top 10 on this server"},
           {"id": "new", "title": "New releases"},
-          {"id": "onnow", "title": "On TV now"},
           {"id": "later", "title": "Watch later"},
           {"id": "recent-1", "title": "Recently added in Films"},
           {"id": "recent-2", "title": "Recently added in Shows"},
@@ -2534,7 +2436,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-7f58a2a332b15e9a7fa6476d2f0b9780\"",
+        "etag": "W/\"sha256-aa3fe3bb74bab2be824cad4ec6a391bb\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -2842,24 +2744,6 @@
           "cardWidth": 250,
           "cardHeight": 375,
           "peek": 0.18
-        },
-        {
-          "id": "onnow",
-          "type": "Shelf",
-          "depth": 1,
-          "role": "list",
-          "label": "On TV now",
-          "state": "deferred",
-          "text": {"title": "On TV now"},
-          "lines": {"title": 1},
-          "textSize": 38,
-          "cards": 0,
-          "placeholders": 4,
-          "cardStyle": "channel",
-          "cardWidth": 420,
-          "cardHeight": 236,
-          "peek": 0.18,
-          "scope": "wittytv"
         },
         {
           "id": "later",

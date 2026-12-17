@@ -14,18 +14,6 @@
       "title": "Banners",
       "sections": [
         {
-          "id": "guide",
-          "component": "Banner",
-          "props": {
-            "buttonLabel": "Open the guide",
-            "icon": "guide",
-            "native": "guide",
-            "style": "compact",
-            "text": "Everything on now.",
-            "title": "TV guide"
-          }
-        },
-        {
           "id": "pick",
           "component": "Banner",
           "props": {"buttonLabel": "Details", "text": "{overview}", "title": "Tonight: {title}"},
@@ -83,13 +71,6 @@
         "children": [
           {
             "type": "Banner",
-            "id": "guide",
-            "props": {"icon": "guide", "style": "compact", "title": "TV guide", "text": "Everything on now.", "buttonLabel": "Open the guide"},
-            "action": {"type": "native", "to": "guide"},
-            "focus": {"order": 1, "default": true}
-          },
-          {
-            "type": "Banner",
             "id": "pick",
             "props": {
               "style": "promo",
@@ -100,7 +81,7 @@
               "buttonLabel": "Details"
             },
             "action": {"type": "navigate", "to": "/item/101"},
-            "focus": {"order": 2}
+            "focus": {"order": 1, "default": true}
           }
         ]
       },
@@ -155,12 +136,12 @@
       "personal": {
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
-        "sections": [{"id": "guide", "title": "TV guide"}, {"id": "pick", "title": "Tonight:"}, {"id": "none", "title": "Never shown", "empty": true}],
+        "sections": [{"id": "pick", "title": "Tonight:"}, {"id": "none", "title": "Never shown", "empty": true}],
         "url": "/api/v1/sdui/pages/banners/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-c404c8c1c5cad4c9c33294d51f451f86\"",
+        "etag": "W/\"sha256-89d880e7f6ad0f36d4049a94a06fbe30\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -169,16 +150,6 @@
       "page": {"title": "Banners", "formFactor": "tablet", "breakpoint": "expanded", "density": "comfortable", "contentWidth": 992, "sectionGap": 24},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Banners"},
-        {
-          "id": "guide",
-          "type": "Banner",
-          "depth": 1,
-          "role": "button",
-          "label": "TV guide, Everything on now., Open the guide",
-          "text": {"button": "Open the guide", "text": "Everything on now.", "title": "TV guide"},
-          "lines": {"text": 2, "title": 2},
-          "action": "native guide"
-        },
         {
           "id": "pick",
           "type": "Banner",
@@ -195,7 +166,7 @@
           "action": "navigate /item/101"
         }
       ],
-      "focus": {"order": ["guide", "pick"], "default": "guide"}
+      "focus": {"order": ["pick"], "default": "pick"}
     }
   }
 }

@@ -1,10 +1,6 @@
 {
   "nativeViews": [
     {
-      "value": "guide",
-      "label": "TV guide grid"
-    },
-    {
       "value": "coverFlow",
       "label": "Album cover flow"
     }

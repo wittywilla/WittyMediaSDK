@@ -34,7 +34,7 @@ Its screens file declares none. A page names one in a `NativeView` as `<module>.
 2. Put `moduleViews` in the request's `capabilities` only for an app that can host a module's view in a
    sandboxed web view. The `NativeView` is then sent with its `view`, its resolved `library` and its other
    properties, and without its children. For any other app, or a view the module set doesn't have, the
-   children stand in, as for a built-in view the app lacks. Built-in views (`guide`, `coverFlow`) are
+   children stand in, as for a built-in view the app lacks. Built-in views (`coverFlow`) are
    still told with `nativeViews`.
 3. A `NativeView` that names a module view must have children: they are what an app without web views,
    such as Apple TV, draws. `witty screens lint` reports one without (SD3007).

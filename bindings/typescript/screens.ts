@@ -625,7 +625,7 @@ export interface CrossBarProps {
   style?: string;
 }
 
-/** A grid of widgets, each in its own cell: continue watching, what is on TV now, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile. */
+/** A grid of widgets, each in its own cell: continue watching, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile. */
 export interface WidgetGridProps {
   /** How many columns the grid has on a wide screen; narrower windows use fewer. */
   columns?: number;
@@ -634,7 +634,7 @@ export interface WidgetGridProps {
 /** One cell of a widget grid. Its kind says what it shows; kinds that list titles take their items from their kind's source, or from the section's own. */
 export interface WidgetProps {
   /** What the widget shows. */
-  kind?: 'continue' | 'liveNow' | 'stats' | 'serverStatus' | 'clock' | 'recordings';
+  kind?: 'continue' | 'stats' | 'serverStatus' | 'clock';
   /** The widget's heading; left empty it is the kind's own. */
   title?: string;
   /** The cell's column, from 0. */
@@ -823,7 +823,7 @@ export interface TrackProps {
   credit?: string;
 }
 
-/** One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into the TV guide), or drawn from the first item of a source (a random pick). */
+/** One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick). */
 export interface BannerProps {
   /** With a source, {title} is the item's title. */
   title?: string;
@@ -842,7 +842,7 @@ export interface BannerProps {
   /** A place in the app, such as /library/3 or /page/family-night. */
   to?: string;
   /** A screen the app draws itself. */
-  native?: 'settings' | 'guide' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
+  native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
   /** The title it shows */
   itemId?: string;
 }
@@ -876,7 +876,7 @@ export interface NoticeProps {
   /** A place in the app, such as /library/3 or /page/family-night. */
   to?: string;
   /** A screen the app draws itself. */
-  native?: 'settings' | 'guide' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
+  native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. */
@@ -944,7 +944,7 @@ export interface ButtonProps {
   /** A place in the app, such as /library/3 or /page/family-night. */
   to?: string;
   /** A screen the app draws itself. */
-  native?: 'settings' | 'guide' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
+  native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. */
@@ -1020,7 +1020,7 @@ export interface ListItemProps {
   /** A place in the app, such as /library/3 or /page/family-night. */
   to?: string;
   /** A screen the app draws itself. */
-  native?: 'settings' | 'guide' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
+  native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. */
@@ -1077,7 +1077,7 @@ export interface QRProps {
   isRoute?: boolean;
 }
 
-/** A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. */
+/** A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. */
 export interface NativeViewProps {
   /** The view: one of the catalogue's nativeViews, or a module's */
   view?: string;

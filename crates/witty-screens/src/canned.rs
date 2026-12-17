@@ -77,7 +77,7 @@ wire! {
         locale: String,
         /// The profile's spacing for every page: compact, comfortable or spacious.
         density: String,
-        /// The views the app has built in: guide, coverFlow.
+        /// The views the app has built in: coverFlow.
         native_views: Vec<String>,
         /// What the app can do.
         capabilities: Vec<String>,

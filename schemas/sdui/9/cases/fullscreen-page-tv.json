@@ -13,7 +13,7 @@
       "title": "Game night",
       "sections": [
         {"id": "intro", "component": "Text", "props": {"format": "markdown", "text": "## Pick a player\nPress **OK** to start."}},
-        {"id": "start", "component": "Button", "props": {"icon": "play", "label": "Start", "native": "guide"}}
+        {"id": "start", "component": "Button", "props": {"icon": "play", "label": "Start", "native": "settings"}}
       ],
       "regions": {"statusBar": [{"id": "note", "kind": "text", "text": "Game night"}]},
       "frame": "fullscreen"
@@ -47,7 +47,7 @@
             "type": "Button",
             "id": "start",
             "props": {"label": "Start", "icon": "play"},
-            "action": {"type": "native", "to": "guide"},
+            "action": {"type": "native", "to": "settings"},
             "focus": {"order": 1, "default": true}
           },
           {
@@ -115,7 +115,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-2da2328225ae3b9af3d677339507a6d2\"",
+        "etag": "W/\"sha256-f9c1bbe610ec5cc450c21e0041a4eb17\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -141,7 +141,7 @@
           "label": "Start",
           "text": {"title": "Start"},
           "lines": {"title": 1},
-          "action": "native guide"
+          "action": "native settings"
         },
         {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}

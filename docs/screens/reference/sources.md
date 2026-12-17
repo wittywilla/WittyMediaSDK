@@ -261,27 +261,6 @@ Gives: genre.
 | `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
-## liveNow
-
-The channels the profile may watch, with what is on now and next.
-
-Gives: channel.
-
-| Name | Type | What it does |
-|---|---|---|
-| `favourites` | bool | Favourite channels only Default: `false`. |
-| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
-
-## recordings
-
-The profile's finished Live TV recordings, newest first. Each card carries channel and programme, for opening its More info, when the profile may still watch that channel.
-
-Gives: recording.
-
-| Name | Type | What it does |
-|---|---|---|
-| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
-
 ## books
 
 A books library's books, as its bookshelf has them: narrowed to a series, an author or a format, in an order. A series is in its own order unless another is chosen. With a row repeated over the library's series or authors, $each is each one; ~none is the books with none.

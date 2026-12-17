@@ -76,21 +76,6 @@
         }
       },
       {
-        "id": "onnow",
-        "component": "Shelf",
-        "props": {
-          "title": "On TV now"
-        },
-        "source": {
-          "type": "liveNow"
-        },
-        "when": {
-          "feature": "live-tv",
-          "can": "liveTv"
-        },
-        "scope": "wittytv"
-      },
-      {
         "id": "foryou",
         "component": "Shelf",
         "props": {
@@ -2267,61 +2252,6 @@
                 }
               }
             ]
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "id": "livetv",
-    "kind": "livetv",
-    "title": "Live TV",
-    "icon": "live",
-    "scope": "wittytv",
-    "sections": [
-      {
-        "id": "guide",
-        "component": "NativeView",
-        "props": {
-          "view": "guide"
-        },
-        "children": [
-          {
-            "id": "favourites",
-            "component": "Shelf",
-            "props": {
-              "seeAll": "never",
-              "title": "Favourite channels"
-            },
-            "source": {
-              "favourites": true,
-              "type": "liveNow"
-            }
-          },
-          {
-            "id": "recordings",
-            "component": "Shelf",
-            "props": {
-              "title": "Recordings"
-            },
-            "source": {
-              "type": "recordings"
-            },
-            "when": {
-              "can": "recordings"
-            }
-          },
-          {
-            "id": "channels",
-            "component": "Grid",
-            "props": {
-              "empty": "message",
-              "emptyText": "No channels yet. An administrator can add them in Settings, Live TV.",
-              "title": "All channels"
-            },
-            "source": {
-              "type": "liveNow"
-            }
           }
         ]
       }

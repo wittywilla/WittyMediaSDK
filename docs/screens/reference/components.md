@@ -380,7 +380,7 @@ Added by the server:
 
 ## WidgetGrid
 
-A grid of widgets, each in its own cell: continue watching, what is on TV now, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.
+A grid of widgets, each in its own cell: continue watching, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.
 
 | Name | Type | What it does |
 |---|---|---|
@@ -408,7 +408,7 @@ Takes a data source.
 
 | Name | Type | What it does |
 |---|---|---|
-| `kind` | `continue`, `liveNow`, `stats`, `serverStatus`, `clock`, `recordings` | What the widget shows. Default: `"continue"`. |
+| `kind` | `continue`, `stats`, `serverStatus`, `clock` | What the widget shows. Default: `"continue"`. |
 | `title` | text | The widget's heading; left empty it is the kind's own. |
 | `x` | int | The cell's column, from 0. |
 | `y` | int | The cell's row, from 0. |
@@ -423,13 +423,13 @@ Added by the server:
 
 **Accessibility.** Role: region, labelled by the title.
 
-- **all:** A panel at elevation 1 with its title in the heading size. continue, liveNow and recordings hold a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data.
+- **all:** A panel at elevation 1 with its title in the heading size. continue holds a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data.
 
 ```json
 {
   "id": "now",
   "component": "Widget",
-  "props": {"kind": "liveNow", "w": 2, "h": 1}
+  "props": {"kind": "continue", "w": 2, "h": 1}
 }
 ```
 
@@ -470,10 +470,10 @@ Added by the server:
 
 ```json
 {
-  "id": "channels",
+  "id": "top",
   "component": "NumberedRow",
-  "props": {"title": "Channels"},
-  "source": {"type": "liveNow"}
+  "props": {"title": "Top rated"},
+  "source": {"type": "topRated"}
 }
 ```
 
@@ -761,7 +761,7 @@ One row of a TrackList. Made by the server.
 
 ## Banner
 
-One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into the TV guide), or drawn from the first item of a source (a random pick).
+One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).
 
 Takes a data source.
 
@@ -775,7 +775,7 @@ Takes a data source.
 | `buttonLabel` | text | The button's label. |
 | `action` | `open`, `play` | With a source: open the item's page, or play it. Default: `"open"`. |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `guide`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 
 Added by the server:
 
@@ -838,7 +838,7 @@ A message that stands out: something to know, a warning, or a nudge with one but
 | `icon` | icon | One of the built-in icons. |
 | `buttonLabel` | text | Button |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `guide`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
 | `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
 | `item` | ref | The item the command acts on, such as $item. |
@@ -933,7 +933,7 @@ Sections one after another, down or across. The plain container for a custom pag
   "id": "links",
   "component": "Stack",
   "props": {"direction": "row", "gap": "s"},
-  "children": [{"id": "guide", "component": "Button", "props": {"label": "TV guide", "icon": "guide", "native": "guide"}}]
+  "children": [{"id": "settings", "component": "Button", "props": {"label": "Settings", "icon": "settings", "native": "settings"}}]
 }
 ```
 
@@ -975,7 +975,7 @@ A button that opens a place in the app, one of the app's own screens, or a web p
 | `icon` | icon | One of the built-in icons. |
 | `variant` | `primary`, `secondary`, `ghost` | Look Default: `"secondary"`. |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `guide`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
 | `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
 | `item` | ref | The item the command acts on, such as $item. |
@@ -1105,7 +1105,7 @@ One row of a List.
 | `icon` | icon | One of the built-in icons. |
 | `trailing` | text | Text at the end |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `guide`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
 | `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
 | `item` | ref | The item the command acts on, such as $item. |
@@ -1197,11 +1197,11 @@ Added by the server:
 
 ## NativeView
 
-A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.
+A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.
 
 | Name | Type | What it does |
 |---|---|---|
-| `view` (required) | `guide`, `coverFlow` | View |
+| `view` (required) | `coverFlow` | View |
 | `library` | library | The library the view shows, where it shows one. |
 | `ownHeading` | bool | The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice. Default: `false`. |
 

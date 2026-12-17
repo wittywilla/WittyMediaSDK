@@ -1724,7 +1724,7 @@
   {
     "type": "WidgetGrid",
     "label": "Widgets",
-    "description": "A grid of widgets, each in its own cell: continue watching, what is on TV now, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
+    "description": "A grid of widgets, each in its own cell: continue watching, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
     "icon": "grid",
     "category": "layout",
     "authored": true,
@@ -1803,10 +1803,6 @@
             "label": "Continue watching"
           },
           {
-            "value": "liveNow",
-            "label": "On TV now"
-          },
-          {
             "value": "stats",
             "label": "Statistics"
           },
@@ -1817,10 +1813,6 @@
           {
             "value": "clock",
             "label": "Clock"
-          },
-          {
-            "value": "recordings",
-            "label": "Recordings"
           }
         ]
       },
@@ -1874,14 +1866,14 @@
       }
     ],
     "renders": {
-      "all": "A panel at elevation 1 with its title in the heading size. continue, liveNow and recordings hold a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data."
+      "all": "A panel at elevation 1 with its title in the heading size. continue holds a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data."
     },
     "a11y": "Role: region, labelled by the title.",
     "example": {
       "id": "now",
       "component": "Widget",
       "props": {
-        "kind": "liveNow",
+        "kind": "continue",
         "w": 2,
         "h": 1
       }
@@ -2046,13 +2038,13 @@
     },
     "a11y": "Role: list, labelled by the title. Each row: \"<number>, <title>, <subtitle>\".",
     "example": {
-      "id": "channels",
+      "id": "top",
       "component": "NumberedRow",
       "props": {
-        "title": "Channels"
+        "title": "Top rated"
       },
       "source": {
-        "type": "liveNow"
+        "type": "topRated"
       }
     },
     "tokens": {
@@ -3338,7 +3330,7 @@
   {
     "type": "Banner",
     "label": "Banner",
-    "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into the TV guide), or drawn from the first item of a source (a random pick).",
+    "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).",
     "icon": "star",
     "category": "media",
     "authored": true,
@@ -3427,10 +3419,6 @@
           {
             "value": "settings",
             "label": "Settings"
-          },
-          {
-            "value": "guide",
-            "label": "TV guide"
           },
           {
             "value": "profiles",
@@ -3737,10 +3725,6 @@
           {
             "value": "settings",
             "label": "Settings"
-          },
-          {
-            "value": "guide",
-            "label": "TV guide"
           },
           {
             "value": "profiles",
@@ -4439,12 +4423,12 @@
       },
       "children": [
         {
-          "id": "guide",
+          "id": "settings",
           "component": "Button",
           "props": {
-            "label": "TV guide",
-            "icon": "guide",
-            "native": "guide"
+            "label": "Settings",
+            "icon": "settings",
+            "native": "settings"
           }
         }
       ]
@@ -4638,10 +4622,6 @@
           {
             "value": "settings",
             "label": "Settings"
-          },
-          {
-            "value": "guide",
-            "label": "TV guide"
           },
           {
             "value": "profiles",
@@ -5293,10 +5273,6 @@
           {
             "value": "settings",
             "label": "Settings"
-          },
-          {
-            "value": "guide",
-            "label": "TV guide"
           },
           {
             "value": "profiles",
@@ -6001,7 +5977,7 @@
   {
     "type": "NativeView",
     "label": "The app's own view",
-    "description": "A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
+    "description": "A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
     "icon": "plug",
     "category": "structure",
     "authored": true,
@@ -6015,10 +5991,6 @@
         "label": "View",
         "required": true,
         "options": [
-          {
-            "value": "guide",
-            "label": "TV guide grid"
-          },
           {
             "value": "coverFlow",
             "label": "Album cover flow"

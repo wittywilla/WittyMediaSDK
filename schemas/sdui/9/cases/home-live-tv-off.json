@@ -43,14 +43,6 @@
         },
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -99,7 +91,8 @@
       "locale": "en-GB",
       "cannot": ["liveTv"],
       "libraryKinds": ["movies", "shows", "music", "photos"],
-      "features": ["live-tv", "recommendations", "music"]
+      "features": ["live-tv", "recommendations", "music"],
+      "modules": ["madeuptv"]
     },
     "data": {
       "sources": [
@@ -306,7 +299,7 @@
           ]
         },
         {
-          "match": {"favourites": true, "type": "liveNow"},
+          "match": {"favourites": true, "type": "madeuptv.liveNow"},
           "items": [
             {
               "id": "lib-1",
@@ -316,8 +309,8 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
+              "route": "/page/madeuptv",
+              "scope": "madeuptv"
             },
             {
               "id": "lib-2",
@@ -327,13 +320,13 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
+              "route": "/page/madeuptv",
+              "scope": "madeuptv"
             }
           ]
         },
         {
-          "match": {"type": "liveNow"},
+          "match": {"type": "madeuptv.liveNow"},
           "items": [
             {
               "id": "lib-1",
@@ -343,8 +336,8 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
+              "route": "/page/madeuptv",
+              "scope": "madeuptv"
             },
             {
               "id": "lib-2",
@@ -354,8 +347,8 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
+              "route": "/page/madeuptv",
+              "scope": "madeuptv"
             },
             {
               "id": "lib-3",
@@ -365,8 +358,8 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/3/logo"},
-              "route": "/tv/watch/lib-3",
-              "scope": "wittytv"
+              "route": "/page/madeuptv",
+              "scope": "madeuptv"
             },
             {
               "id": "lib-4",
@@ -376,8 +369,8 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/4/logo"},
-              "route": "/tv/watch/lib-4",
-              "scope": "wittytv"
+              "route": "/page/madeuptv",
+              "scope": "madeuptv"
             }
           ]
         },
@@ -2031,7 +2024,48 @@
         ],
         "pinnedViews": [{"key": "7", "label": "Unwatched in 4K"}]
       }
-    }
+    },
+    "moduleUI": [
+      {
+        "sdui": 9,
+        "module": "madeuptv",
+        "inserts": [
+          {
+            "page": "home",
+            "section": {
+              "id": "madeuptv-onnow",
+              "component": "Shelf",
+              "props": {"title": "On TV now"},
+              "source": {"type": "madeuptv.liveNow"},
+              "when": {"feature": "live-tv", "can": "liveTv"}
+            },
+            "after": "jump"
+          }
+        ],
+        "sources": [
+          {
+            "type": "madeuptv.liveNow",
+            "label": "On TV now",
+            "yields": ["channel"],
+            "cardStyle": "channel",
+            "description": "The channels the profile may watch, with what is on now and next.",
+            "icon": "live",
+            "params": [
+              {"name": "favourites", "type": "bool", "label": "Favourite channels only", "default": false},
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "Most items",
+                "help": "How many items it gives in all. 0 has no limit of its own.",
+                "min": 0,
+                "max": 500
+              }
+            ],
+            "title": "On TV now"
+          }
+        ]
+      }
+    ]
   },
   "expected": {
     "document": {

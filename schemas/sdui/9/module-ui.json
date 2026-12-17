@@ -1004,7 +1004,7 @@
       "additionalProperties": false
     },
     "WidgetGridSettings": {
-      "description": "A grid of widgets, each in its own cell: continue watching, what is on TV now, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
+      "description": "A grid of widgets, each in its own cell: continue watching, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
       "type": "object",
       "properties": {
         "columns": {
@@ -1023,7 +1023,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["continue", "liveNow", "stats", "serverStatus", "clock", "recordings"],
+          "enum": ["continue", "stats", "serverStatus", "clock"],
           "description": "What the widget shows.",
           "default": "continue"
         },
@@ -1268,7 +1268,7 @@
       "additionalProperties": false
     },
     "BannerSettings": {
-      "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into the TV guide), or drawn from the first item of a source (a random pick).",
+      "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).",
       "type": "object",
       "properties": {
         "title": {"type": "string", "description": "With a source, {title} is the item's title.", "maxLength": 120},
@@ -1338,7 +1338,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         }
       },
@@ -1430,7 +1430,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
@@ -1666,7 +1666,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
@@ -1856,7 +1856,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
@@ -2009,10 +2009,10 @@
       "additionalProperties": false
     },
     "NativeViewSettings": {
-      "description": "A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
+      "description": "A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
       "type": "object",
       "properties": {
-        "view": {"type": "string", "anyOf": [{"enum": ["guide", "coverFlow"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}], "description": "View"},
+        "view": {"type": "string", "anyOf": [{"enum": ["coverFlow"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}], "description": "View"},
         "library": {"type": ["string", "integer"], "description": "The library the view shows, where it shows one."},
         "ownHeading": {
           "type": "boolean",
@@ -2915,79 +2915,6 @@
       },
       "additionalProperties": false,
       "required": ["library"]
-    },
-    "LiveNowSource": {
-      "description": "The channels the profile may watch, with what is on now and next.",
-      "type": "object",
-      "properties": {
-        "favourites": {"type": "boolean", "description": "Favourite channels only", "default": false},
-        "limit": {
-          "type": "integer",
-          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
-          "minimum": 0,
-          "maximum": 500
-        },
-        "type": {"const": "liveNow"},
-        "map": {
-          "description": "Which of an item's fields a card shows as its title and subtitle.",
-          "type": "object",
-          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
-          "additionalProperties": {
-            "enum": [
-              "title",
-              "subtitle",
-              "overview",
-              "tagline",
-              "year",
-              "studio",
-              "contentRating",
-              "artist",
-              "showTitle",
-              "count",
-              "number",
-              "runtime",
-              "genres"
-            ]
-          }
-        }
-      },
-      "additionalProperties": false
-    },
-    "RecordingsSource": {
-      "description": "The profile's finished Live TV recordings, newest first. Each card carries channel and programme, for opening its More info, when the profile may still watch that channel.",
-      "type": "object",
-      "properties": {
-        "limit": {
-          "type": "integer",
-          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
-          "minimum": 0,
-          "maximum": 500
-        },
-        "type": {"const": "recordings"},
-        "map": {
-          "description": "Which of an item's fields a card shows as its title and subtitle.",
-          "type": "object",
-          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
-          "additionalProperties": {
-            "enum": [
-              "title",
-              "subtitle",
-              "overview",
-              "tagline",
-              "year",
-              "studio",
-              "contentRating",
-              "artist",
-              "showTitle",
-              "count",
-              "number",
-              "runtime",
-              "genres"
-            ]
-          }
-        }
-      },
-      "additionalProperties": false
     },
     "BooksSource": {
       "description": "A books library's books, as its bookshelf has them: narrowed to a series, an author or a format, in an order. A series is in its own order unless another is chosen. With a row repeated over the library's series or authors, $each is each one; ~none is the books with none.",
@@ -4206,8 +4133,6 @@
         {"if": {"properties": {"type": {"const": "featured"}}}, "then": {"$ref": "#/$defs/FeaturedSource"}},
         {"if": {"properties": {"type": {"const": "libraries"}}}, "then": {"$ref": "#/$defs/LibrariesSource"}},
         {"if": {"properties": {"type": {"const": "genres"}}}, "then": {"$ref": "#/$defs/GenresSource"}},
-        {"if": {"properties": {"type": {"const": "liveNow"}}}, "then": {"$ref": "#/$defs/LiveNowSource"}},
-        {"if": {"properties": {"type": {"const": "recordings"}}}, "then": {"$ref": "#/$defs/RecordingsSource"}},
         {"if": {"properties": {"type": {"const": "books"}}}, "then": {"$ref": "#/$defs/BooksSource"}},
         {"if": {"properties": {"type": {"const": "formats"}}}, "then": {"$ref": "#/$defs/FormatsSource"}},
         {"if": {"properties": {"type": {"const": "albums"}}}, "then": {"$ref": "#/$defs/AlbumsSource"}},

@@ -48,14 +48,6 @@
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {"id": "wittyboardgames-tonight", "component": "wittyboardgames.GameNight", "when": {"weekday": ["fri", "sat"]}, "scope": "wittyboardgames"},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -718,7 +710,6 @@
           {"id": "libraries", "title": "Your libraries", "empty": true},
           {"id": "jump", "title": "Jump back in"},
           {"id": "wittyboardgames-tonight", "title": "Game night for 4"},
-          {"id": "onnow", "title": "On TV now", "empty": true},
           {"id": "foryou", "title": "Recommended for you", "empty": true},
           {"id": "nextup", "title": "Next up", "empty": true},
           {"id": "shuffle", "title": "Can't decide?", "empty": true}
@@ -727,7 +718,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-13T19:30:00Z",
-        "etag": "W/\"sha256-e8a008539d87797059faa76c4acd7283\"",
+        "etag": "W/\"sha256-cf7ddb4f8626e76a09d24da141c008bd\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

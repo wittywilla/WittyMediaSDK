@@ -967,7 +967,7 @@
       "additionalProperties": false
     },
     "WidgetGridProps": {
-      "description": "A grid of widgets, each in its own cell: continue watching, what is on TV now, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
+      "description": "A grid of widgets, each in its own cell: continue watching, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
       "type": "object",
       "properties": {
         "columns": {
@@ -986,7 +986,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["continue", "liveNow", "stats", "serverStatus", "clock", "recordings"],
+          "enum": ["continue", "stats", "serverStatus", "clock"],
           "description": "What the widget shows.",
           "default": "continue"
         },
@@ -1230,7 +1230,7 @@
       "additionalProperties": false
     },
     "BannerProps": {
-      "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into the TV guide), or drawn from the first item of a source (a random pick).",
+      "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).",
       "type": "object",
       "properties": {
         "title": {"type": "string", "description": "With a source, {title} is the item's title.", "maxLength": 120},
@@ -1300,7 +1300,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         },
         "itemId": {"type": "string", "description": "The title it shows"}
@@ -1393,7 +1393,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
@@ -1630,7 +1630,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
@@ -1824,7 +1824,7 @@
         "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
         "native": {
           "type": "string",
-          "enum": ["settings", "guide", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
           "description": "A screen the app draws itself."
         },
         "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
@@ -1986,7 +1986,7 @@
       "additionalProperties": false
     },
     "NativeViewProps": {
-      "description": "A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
+      "description": "A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
       "type": "object",
       "properties": {
         "view": {"type": "string", "description": "The view: one of the catalogue's nativeViews, or a module's"},

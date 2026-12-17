@@ -43,14 +43,6 @@
         },
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -303,82 +295,6 @@
               "progress": 0.65,
               "images": {"poster": "/api/items/8001/poster"},
               "route": "/item/8001"
-            }
-          ]
-        },
-        {
-          "match": {"favourites": true, "type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            }
-          ]
-        },
-        {
-          "match": {"type": "liveNow"},
-          "items": [
-            {
-              "id": "lib-1",
-              "kind": "channel",
-              "title": "Channel A",
-              "number": "1",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-2",
-              "kind": "channel",
-              "title": "Channel B",
-              "number": "2",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-3",
-              "kind": "channel",
-              "title": "Channel C",
-              "number": "3",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/3/logo"},
-              "route": "/tv/watch/lib-3",
-              "scope": "wittytv"
-            },
-            {
-              "id": "lib-4",
-              "kind": "channel",
-              "title": "Channel D",
-              "number": "4",
-              "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
-              "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
-              "images": {"logo": "/api/channels/4/logo"},
-              "route": "/tv/watch/lib-4",
-              "scope": "wittytv"
             }
           ]
         },
@@ -2214,42 +2130,6 @@
           },
           {
             "type": "List",
-            "id": "onnow",
-            "props": {"title": "On TV now", "headingStyle": "band", "total": 4, "dense": true},
-            "children": [
-              {
-                "type": "ListItem",
-                "id": "onnow:lib-1",
-                "props": {"title": "Channel A", "itemId": "lib-1", "kind": "channel"},
-                "action": {"type": "navigate", "to": "/tv/watch/lib-1"},
-                "focus": {"order": 14, "group": "onnow"}
-              },
-              {
-                "type": "ListItem",
-                "id": "onnow:lib-2",
-                "props": {"title": "Channel B", "itemId": "lib-2", "kind": "channel"},
-                "action": {"type": "navigate", "to": "/tv/watch/lib-2"},
-                "focus": {"order": 15, "group": "onnow"}
-              },
-              {
-                "type": "ListItem",
-                "id": "onnow:lib-3",
-                "props": {"title": "Channel C", "itemId": "lib-3", "kind": "channel"},
-                "action": {"type": "navigate", "to": "/tv/watch/lib-3"},
-                "focus": {"order": 16, "group": "onnow"}
-              },
-              {
-                "type": "ListItem",
-                "id": "onnow:lib-4",
-                "props": {"title": "Channel D", "itemId": "lib-4", "kind": "channel"},
-                "action": {"type": "navigate", "to": "/tv/watch/lib-4"},
-                "focus": {"order": 17, "group": "onnow"}
-              }
-            ],
-            "scope": "wittytv"
-          },
-          {
-            "type": "List",
             "id": "foryou",
             "props": {"title": "Recommended for you", "headingStyle": "band", "total": 6, "dense": true},
             "children": [
@@ -2264,7 +2144,7 @@
                   "image": {"url": "/api/items/103/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 18, "group": "foryou"}
+                "focus": {"order": 14, "group": "foryou"}
               },
               {
                 "type": "ListItem",
@@ -2277,7 +2157,7 @@
                   "image": {"url": "/api/items/104/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 19, "group": "foryou"}
+                "focus": {"order": 15, "group": "foryou"}
               },
               {
                 "type": "ListItem",
@@ -2290,7 +2170,7 @@
                   "image": {"url": "/api/items/105/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 20, "group": "foryou"}
+                "focus": {"order": 16, "group": "foryou"}
               },
               {
                 "type": "ListItem",
@@ -2303,7 +2183,7 @@
                   "image": {"url": "/api/items/106/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/106"},
-                "focus": {"order": 21, "group": "foryou"}
+                "focus": {"order": 17, "group": "foryou"}
               },
               {
                 "type": "ListItem",
@@ -2316,7 +2196,7 @@
                   "image": {"url": "/api/items/107/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/107"},
-                "focus": {"order": 22, "group": "foryou"}
+                "focus": {"order": 18, "group": "foryou"}
               },
               {
                 "type": "ListItem",
@@ -2329,7 +2209,7 @@
                   "image": {"url": "/api/items/108/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/108"},
-                "focus": {"order": 23, "group": "foryou"}
+                "focus": {"order": 19, "group": "foryou"}
               }
             ]
           },
@@ -2349,7 +2229,7 @@
                   "image": {"url": "/api/items/1205/backdrop?w=240", "width": 240, "height": 135, "aspect": "16/9", "kind": "backdrop"}
                 },
                 "action": {"type": "navigate", "to": "/item/1205"},
-                "focus": {"order": 24, "group": "nextup"}
+                "focus": {"order": 20, "group": "nextup"}
               },
               {
                 "type": "ListItem",
@@ -2362,7 +2242,7 @@
                   "image": {"url": "/api/items/2102/backdrop?w=240", "width": 240, "height": 135, "aspect": "16/9", "kind": "backdrop"}
                 },
                 "action": {"type": "navigate", "to": "/item/2102"},
-                "focus": {"order": 25, "group": "nextup"}
+                "focus": {"order": 21, "group": "nextup"}
               }
             ]
           },
@@ -2382,7 +2262,7 @@
                   "image": {"url": "/api/items/101/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/101"},
-                "focus": {"order": 26, "group": "view-7"}
+                "focus": {"order": 22, "group": "view-7"}
               },
               {
                 "type": "ListItem",
@@ -2395,7 +2275,7 @@
                   "image": {"url": "/api/items/102/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/102"},
-                "focus": {"order": 27, "group": "view-7"}
+                "focus": {"order": 23, "group": "view-7"}
               },
               {
                 "type": "ListItem",
@@ -2408,7 +2288,7 @@
                   "image": {"url": "/api/items/103/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 28, "group": "view-7"}
+                "focus": {"order": 24, "group": "view-7"}
               },
               {
                 "type": "ListItem",
@@ -2421,7 +2301,7 @@
                   "image": {"url": "/api/items/104/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 29, "group": "view-7"}
+                "focus": {"order": 25, "group": "view-7"}
               },
               {
                 "type": "ListItem",
@@ -2434,7 +2314,7 @@
                   "image": {"url": "/api/items/105/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 30, "group": "view-7"}
+                "focus": {"order": 26, "group": "view-7"}
               }
             ]
           },
@@ -2454,7 +2334,7 @@
                   "image": {"url": "/api/items/101/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/101"},
-                "focus": {"order": 31, "group": "recent-1"}
+                "focus": {"order": 27, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2467,7 +2347,7 @@
                   "image": {"url": "/api/items/102/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/102"},
-                "focus": {"order": 32, "group": "recent-1"}
+                "focus": {"order": 28, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2480,7 +2360,7 @@
                   "image": {"url": "/api/items/103/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 33, "group": "recent-1"}
+                "focus": {"order": 29, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2493,7 +2373,7 @@
                   "image": {"url": "/api/items/104/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 34, "group": "recent-1"}
+                "focus": {"order": 30, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2506,7 +2386,7 @@
                   "image": {"url": "/api/items/105/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 35, "group": "recent-1"}
+                "focus": {"order": 31, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2519,7 +2399,7 @@
                   "image": {"url": "/api/items/106/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/106"},
-                "focus": {"order": 36, "group": "recent-1"}
+                "focus": {"order": 32, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2532,7 +2412,7 @@
                   "image": {"url": "/api/items/107/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/107"},
-                "focus": {"order": 37, "group": "recent-1"}
+                "focus": {"order": 33, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2545,7 +2425,7 @@
                   "image": {"url": "/api/items/108/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/108"},
-                "focus": {"order": 38, "group": "recent-1"}
+                "focus": {"order": 34, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2558,7 +2438,7 @@
                   "image": {"url": "/api/items/109/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/109"},
-                "focus": {"order": 39, "group": "recent-1"}
+                "focus": {"order": 35, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2571,7 +2451,7 @@
                   "image": {"url": "/api/items/110/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/110"},
-                "focus": {"order": 40, "group": "recent-1"}
+                "focus": {"order": 36, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2584,7 +2464,7 @@
                   "image": {"url": "/api/items/111/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/111"},
-                "focus": {"order": 41, "group": "recent-1"}
+                "focus": {"order": 37, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2597,7 +2477,7 @@
                   "image": {"url": "/api/items/112/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/112"},
-                "focus": {"order": 42, "group": "recent-1"}
+                "focus": {"order": 38, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2610,7 +2490,7 @@
                   "image": {"url": "/api/items/113/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/113"},
-                "focus": {"order": 43, "group": "recent-1"}
+                "focus": {"order": 39, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2623,7 +2503,7 @@
                   "image": {"url": "/api/items/114/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/114"},
-                "focus": {"order": 44, "group": "recent-1"}
+                "focus": {"order": 40, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2636,7 +2516,7 @@
                   "image": {"url": "/api/items/115/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/115"},
-                "focus": {"order": 45, "group": "recent-1"}
+                "focus": {"order": 41, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2649,7 +2529,7 @@
                   "image": {"url": "/api/items/116/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/116"},
-                "focus": {"order": 46, "group": "recent-1"}
+                "focus": {"order": 42, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2662,7 +2542,7 @@
                   "image": {"url": "/api/items/117/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/117"},
-                "focus": {"order": 47, "group": "recent-1"}
+                "focus": {"order": 43, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2675,7 +2555,7 @@
                   "image": {"url": "/api/items/118/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/118"},
-                "focus": {"order": 48, "group": "recent-1"}
+                "focus": {"order": 44, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2688,7 +2568,7 @@
                   "image": {"url": "/api/items/119/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/119"},
-                "focus": {"order": 49, "group": "recent-1"}
+                "focus": {"order": 45, "group": "recent-1"}
               },
               {
                 "type": "ListItem",
@@ -2701,7 +2581,7 @@
                   "image": {"url": "/api/items/120/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/120"},
-                "focus": {"order": 50, "group": "recent-1"}
+                "focus": {"order": 46, "group": "recent-1"}
               }
             ]
           },
@@ -2722,7 +2602,7 @@
                   "image": {"url": "/api/shows/1/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/1"},
-                "focus": {"order": 51, "group": "recent-2"}
+                "focus": {"order": 47, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2736,7 +2616,7 @@
                   "image": {"url": "/api/shows/2/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/2"},
-                "focus": {"order": 52, "group": "recent-2"}
+                "focus": {"order": 48, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2750,7 +2630,7 @@
                   "image": {"url": "/api/shows/3/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/3"},
-                "focus": {"order": 53, "group": "recent-2"}
+                "focus": {"order": 49, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2764,7 +2644,7 @@
                   "image": {"url": "/api/shows/4/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/4"},
-                "focus": {"order": 54, "group": "recent-2"}
+                "focus": {"order": 50, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2778,7 +2658,7 @@
                   "image": {"url": "/api/shows/5/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/5"},
-                "focus": {"order": 55, "group": "recent-2"}
+                "focus": {"order": 51, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2792,7 +2672,7 @@
                   "image": {"url": "/api/shows/6/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/6"},
-                "focus": {"order": 56, "group": "recent-2"}
+                "focus": {"order": 52, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2806,7 +2686,7 @@
                   "image": {"url": "/api/shows/7/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/7"},
-                "focus": {"order": 57, "group": "recent-2"}
+                "focus": {"order": 53, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2820,7 +2700,7 @@
                   "image": {"url": "/api/shows/8/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/8"},
-                "focus": {"order": 58, "group": "recent-2"}
+                "focus": {"order": 54, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2834,7 +2714,7 @@
                   "image": {"url": "/api/shows/9/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/9"},
-                "focus": {"order": 59, "group": "recent-2"}
+                "focus": {"order": 55, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2848,7 +2728,7 @@
                   "image": {"url": "/api/shows/10/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/10"},
-                "focus": {"order": 60, "group": "recent-2"}
+                "focus": {"order": 56, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2862,7 +2742,7 @@
                   "image": {"url": "/api/shows/11/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/11"},
-                "focus": {"order": 61, "group": "recent-2"}
+                "focus": {"order": 57, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2876,7 +2756,7 @@
                   "image": {"url": "/api/shows/12/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/12"},
-                "focus": {"order": 62, "group": "recent-2"}
+                "focus": {"order": 58, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2890,7 +2770,7 @@
                   "image": {"url": "/api/shows/13/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/13"},
-                "focus": {"order": 63, "group": "recent-2"}
+                "focus": {"order": 59, "group": "recent-2"}
               },
               {
                 "type": "ListItem",
@@ -2904,7 +2784,7 @@
                   "image": {"url": "/api/shows/14/art/poster?w=120", "width": 120, "height": 180, "aspect": "2/3", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/show/14"},
-                "focus": {"order": 64, "group": "recent-2"}
+                "focus": {"order": 60, "group": "recent-2"}
               }
             ]
           },
@@ -2925,7 +2805,7 @@
                   "image": {"url": "/api/items/5001/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+1"},
-                "focus": {"order": 65, "group": "recent-3"}
+                "focus": {"order": 61, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -2939,7 +2819,7 @@
                   "image": {"url": "/api/items/5002/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+2"},
-                "focus": {"order": 66, "group": "recent-3"}
+                "focus": {"order": 62, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -2953,7 +2833,7 @@
                   "image": {"url": "/api/items/5003/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+3"},
-                "focus": {"order": 67, "group": "recent-3"}
+                "focus": {"order": 63, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -2967,7 +2847,7 @@
                   "image": {"url": "/api/items/5004/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+4"},
-                "focus": {"order": 68, "group": "recent-3"}
+                "focus": {"order": 64, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -2981,7 +2861,7 @@
                   "image": {"url": "/api/items/5005/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+5"},
-                "focus": {"order": 69, "group": "recent-3"}
+                "focus": {"order": 65, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -2995,7 +2875,7 @@
                   "image": {"url": "/api/items/5006/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+6"},
-                "focus": {"order": 70, "group": "recent-3"}
+                "focus": {"order": 66, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -3009,7 +2889,7 @@
                   "image": {"url": "/api/items/5007/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+7"},
-                "focus": {"order": 71, "group": "recent-3"}
+                "focus": {"order": 67, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -3023,7 +2903,7 @@
                   "image": {"url": "/api/items/5008/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+8"},
-                "focus": {"order": 72, "group": "recent-3"}
+                "focus": {"order": 68, "group": "recent-3"}
               },
               {
                 "type": "ListItem",
@@ -3037,7 +2917,7 @@
                   "image": {"url": "/api/items/5009/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+9"},
-                "focus": {"order": 73, "group": "recent-3"}
+                "focus": {"order": 69, "group": "recent-3"}
               }
             ]
           },
@@ -3056,7 +2936,7 @@
                   "image": {"url": "/api/items/7000/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/item/7000"},
-                "focus": {"order": 74, "group": "recent-4"}
+                "focus": {"order": 70, "group": "recent-4"}
               },
               {
                 "type": "ListItem",
@@ -3068,7 +2948,7 @@
                   "image": {"url": "/api/items/7001/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/item/7001"},
-                "focus": {"order": 75, "group": "recent-4"}
+                "focus": {"order": 71, "group": "recent-4"}
               },
               {
                 "type": "ListItem",
@@ -3080,7 +2960,7 @@
                   "image": {"url": "/api/items/7002/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/item/7002"},
-                "focus": {"order": 76, "group": "recent-4"}
+                "focus": {"order": 72, "group": "recent-4"}
               },
               {
                 "type": "ListItem",
@@ -3092,7 +2972,7 @@
                   "image": {"url": "/api/items/7003/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/item/7003"},
-                "focus": {"order": 77, "group": "recent-4"}
+                "focus": {"order": 73, "group": "recent-4"}
               },
               {
                 "type": "ListItem",
@@ -3104,7 +2984,7 @@
                   "image": {"url": "/api/items/7004/poster?w=120", "width": 120, "height": 120, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/item/7004"},
-                "focus": {"order": 78, "group": "recent-4"}
+                "focus": {"order": 74, "group": "recent-4"}
               }
             ]
           },
@@ -3121,7 +3001,7 @@
               "buttonLabel": "Play something"
             },
             "action": {"type": "play", "item": "107", "params": {"resume": true}},
-            "focus": {"order": 79}
+            "focus": {"order": 75}
           }
         ]
       },
@@ -3198,7 +3078,6 @@
           {"id": "hero", "title": "Featured"},
           {"id": "libraries", "title": "Your libraries"},
           {"id": "jump", "title": "Jump back in"},
-          {"id": "onnow", "title": "On TV now"},
           {"id": "foryou", "title": "Recommended for you"},
           {"id": "nextup", "title": "Next up"},
           {"id": "view-7", "title": "Unwatched in 4K"},
@@ -3212,7 +3091,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-a8d997bc0596ce1a03cba0c6b477b205\"",
+        "etag": "W/\"sha256-1667726ef2ae0f2e6451a7e9d263fa47\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -3386,47 +3265,6 @@
           "lines": {"subtitle": 1, "title": 1},
           "image": "poster 120",
           "action": "navigate /item/8001"
-        },
-        {"id": "onnow", "type": "List", "depth": 1, "role": "list", "label": "On TV now", "text": {"title": "On TV now"}, "cards": 4, "scope": "wittytv"},
-        {
-          "id": "onnow:lib-1",
-          "type": "ListItem",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel A",
-          "text": {"title": "Channel A"},
-          "lines": {"title": 1},
-          "action": "navigate /tv/watch/lib-1"
-        },
-        {
-          "id": "onnow:lib-2",
-          "type": "ListItem",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel B",
-          "text": {"title": "Channel B"},
-          "lines": {"title": 1},
-          "action": "navigate /tv/watch/lib-2"
-        },
-        {
-          "id": "onnow:lib-3",
-          "type": "ListItem",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel C",
-          "text": {"title": "Channel C"},
-          "lines": {"title": 1},
-          "action": "navigate /tv/watch/lib-3"
-        },
-        {
-          "id": "onnow:lib-4",
-          "type": "ListItem",
-          "depth": 2,
-          "role": "button",
-          "label": "Channel D",
-          "text": {"title": "Channel D"},
-          "lines": {"title": 1},
-          "action": "navigate /tv/watch/lib-4"
         },
         {"id": "foryou", "type": "List", "depth": 1, "role": "list", "label": "Recommended for you", "text": {"title": "Recommended for you"}, "cards": 6},
         {
@@ -4165,10 +4003,6 @@
           "jump:103",
           "jump:1204",
           "jump:8001",
-          "onnow:lib-1",
-          "onnow:lib-2",
-          "onnow:lib-3",
-          "onnow:lib-4",
           "foryou:103",
           "foryou:104",
           "foryou:105",
@@ -4239,7 +4073,6 @@
           "jump": ["jump:103", "jump:1204", "jump:8001"],
           "libraries": ["libraries:lib1", "libraries:lib2", "libraries:lib3", "libraries:lib4"],
           "nextup": ["nextup:1205", "nextup:2102"],
-          "onnow": ["onnow:lib-1", "onnow:lib-2", "onnow:lib-3", "onnow:lib-4"],
           "recent-1": [
             "recent-1:101",
             "recent-1:102",

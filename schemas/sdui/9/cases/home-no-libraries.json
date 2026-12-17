@@ -43,14 +43,6 @@
         },
         {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
         {
-          "id": "onnow",
-          "component": "Shelf",
-          "props": {"title": "On TV now"},
-          "source": {"type": "liveNow"},
-          "when": {"feature": "live-tv", "can": "liveTv"},
-          "scope": "wittytv"
-        },
-        {
           "id": "foryou",
           "component": "Shelf",
           "props": {"subtitle": "{reason}", "title": "Recommended for you"},
@@ -182,7 +174,6 @@
           {"id": "hero", "title": "Featured", "empty": true},
           {"id": "libraries", "title": "Your libraries", "empty": true},
           {"id": "jump", "title": "Jump back in", "empty": true},
-          {"id": "onnow", "title": "On TV now", "empty": true},
           {"id": "foryou", "title": "Recommended for you", "empty": true},
           {"id": "nextup", "title": "Next up", "empty": true},
           {"id": "shuffle", "title": "Can't decide?", "empty": true}
@@ -191,7 +182,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-dc0f5dda4e003d4ec857a967a91b3f5b\"",
+        "etag": "W/\"sha256-db91fbdf3f98e3446ba01f08ae32e335\"",
         "source": "builtin",
         "ttlSeconds": 60
       }

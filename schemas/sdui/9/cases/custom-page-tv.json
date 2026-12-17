@@ -19,7 +19,6 @@
           "component": "Stack",
           "props": {"direction": "row", "gap": "s"},
           "children": [
-            {"id": "guide", "component": "Button", "props": {"icon": "guide", "label": "TV guide", "native": "guide"}},
             {
               "id": "site",
               "component": "Button",
@@ -179,17 +178,10 @@
             "children": [
               {
                 "type": "Button",
-                "id": "guide",
-                "props": {"label": "TV guide", "icon": "guide"},
-                "action": {"type": "native", "to": "guide"},
-                "focus": {"order": 1, "group": "links", "default": true}
-              },
-              {
-                "type": "Button",
                 "id": "settings",
                 "props": {"label": "Settings", "icon": "settings"},
                 "action": {"type": "native", "to": "settings"},
-                "focus": {"order": 2, "group": "links"}
+                "focus": {"order": 1, "group": "links", "default": true}
               }
             ]
           },
@@ -224,7 +216,7 @@
                       "playId": "101"
                     },
                     "action": {"type": "navigate", "to": "/item/101"},
-                    "focus": {"order": 3, "group": "picks"}
+                    "focus": {"order": 2, "group": "picks"}
                   },
                   {
                     "type": "Card",
@@ -240,7 +232,7 @@
                       "playId": "102"
                     },
                     "action": {"type": "navigate", "to": "/item/102"},
-                    "focus": {"order": 4, "group": "picks"}
+                    "focus": {"order": 3, "group": "picks"}
                   },
                   {
                     "type": "Card",
@@ -256,7 +248,7 @@
                       "playId": "103"
                     },
                     "action": {"type": "navigate", "to": "/item/103"},
-                    "focus": {"order": 5, "group": "picks"}
+                    "focus": {"order": 4, "group": "picks"}
                   },
                   {
                     "type": "Card",
@@ -272,7 +264,7 @@
                       "playId": "104"
                     },
                     "action": {"type": "navigate", "to": "/item/104"},
-                    "focus": {"order": 6, "group": "picks"}
+                    "focus": {"order": 5, "group": "picks"}
                   }
                 ]
               },
@@ -305,7 +297,7 @@
                 "id": "all-films",
                 "props": {"title": "All films", "subtitle": "Everything in the Films library", "icon": "movie"},
                 "action": {"type": "navigate", "to": "/library/1"},
-                "focus": {"order": 7, "group": "more"}
+                "focus": {"order": 6, "group": "more"}
               },
               {"type": "ListItem", "id": "rules", "props": {"title": "House rules", "trailing": "3"}}
             ]
@@ -383,7 +375,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-6c9c38f07b195b1eaff02b52beb52628\"",
+        "etag": "W/\"sha256-29edf795c145102d10b4ff6cd34b3983\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -410,16 +402,6 @@
           "textSize": 29
         },
         {"id": "links", "type": "Stack", "depth": 1, "role": "none", "label": ""},
-        {
-          "id": "guide",
-          "type": "Button",
-          "depth": 2,
-          "role": "button",
-          "label": "TV guide",
-          "text": {"title": "TV guide"},
-          "lines": {"title": 1},
-          "action": "native guide"
-        },
         {
           "id": "settings",
           "type": "Button",
@@ -530,9 +512,9 @@
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}
       ],
       "focus": {
-        "order": ["guide", "settings", "picks:101", "picks:102", "picks:103", "picks:104", "all-films"],
-        "default": "guide",
-        "groups": {"links": ["guide", "settings"], "more": ["all-films"], "picks": ["picks:101", "picks:102", "picks:103", "picks:104"]}
+        "order": ["settings", "picks:101", "picks:102", "picks:103", "picks:104", "all-films"],
+        "default": "settings",
+        "groups": {"links": ["settings"], "more": ["all-films"], "picks": ["picks:101", "picks:102", "picks:103", "picks:104"]}
       }
     }
   }

@@ -116,7 +116,7 @@ pub struct RenderContext<'a> {
     pub locale: String,
     /// What the app can do: hdr, touch, reducedMotion, moduleViews (it can draw a module's web view).
     pub capabilities: Vec<String>,
-    /// The built-in views the app has: guide, coverFlow.
+    /// The built-in views the app has: coverFlow.
     pub native_views: Vec<String>,
     /// adult, kids or guest.
     pub profile_kind: String,
@@ -1829,8 +1829,6 @@ impl<'a> Renderer<'a> {
         let kind = p.text_or("kind", "continue");
         let (title, source, style) = match kind {
             "continue" => ("Continue watching", json!({"type": "continueWatching", "media": "watch"}), "progress"),
-            "liveNow" => ("On TV now", json!({"type": "liveNow"}), "channel"),
-            "recordings" => ("Recordings", json!({"type": "recordings"}), "landscape"),
             "stats" => ("Most watched", json!({"type": "statistics", "stat": "titles", "period": "month"}), "poster"),
             "serverStatus" => ("Server", json!({"type": "serverStatus"}), "tile"),
             "clock" => ("Clock", Value::Null, ""),
