@@ -60,7 +60,7 @@ fn named(dir: &Path, m: &Manifest) -> BTreeSet<String> {
             out.insert(f.into());
         }
     }
-    let one = [&m.description, &m.icon, &m.routes, &m.settings].into_iter();
+    let one = [&m.description, &m.icon, &m.routes, &m.settings, &m.native].into_iter();
     out.extend(
         one.chain(m.provides.iter().map(|p| &p.contract)).chain(m.events.emit.iter().map(|e| &e.schema)).filter(|f| !f.is_empty()).cloned(),
     );

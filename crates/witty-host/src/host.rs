@@ -307,8 +307,31 @@ impl HostApi for Api {
             programs: p.programs.clone(),
             devices: p.devices.clone(),
             features: p.features.clone(),
+            ports: p
+                .ports
+                .iter()
+                .map(|r| PortRange {
+                    protocol: if r.protocol == "tcp" { PortRangeProtocol::Tcp } else { PortRangeProtocol::Udp },
+                    from: i64::from(r.from),
+                    to: i64::from(r.to),
+                })
+                .collect(),
         };
         Ok(Grants { grants: h.manifest().permissions.iter().map(one).collect() })
+    }
+
+    async fn verify_native(&self, _: Claims, b: NativeFile) -> Result<NativePath, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let n = h.0.native.as_ref().ok_or_else(|| Problem::not_answered("verifyNative: the module has no native list"))?;
+        let b = tokio::task::block_in_place(|| n.verify(&b.file))?;
+        h.record().add(Kind::HostCall, "", json!({"operation": "verifyNative", "native": b}));
+        Ok(NativePath { path: b })
+    }
+
+    async fn remove_native(&self, _: Claims, name: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let n = h.0.native.as_ref().ok_or_else(|| Problem::not_answered("removeNative: the module has no native list"))?;
+        n.remove(&name)
     }
 
     async fn list_libraries(&self, _: Claims) -> Result<Libraries, Problem> {

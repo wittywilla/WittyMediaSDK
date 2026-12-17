@@ -118,6 +118,20 @@
             "pattern": "^https://"
           }
         },
+        "ports": {
+          "description": "The ports the module may bind on the home network (permissions[].ports in witty.json), sorted and without repeats, so a store can show them with the capabilities before anything is downloaded. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["protocol", "from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "protocol": { "enum": ["udp", "tcp"] },
+              "from": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+              "to": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+            }
+          }
+        },
         "published": {
           "description": "When it was listed, as RFC 3339.",
           "type": "string",

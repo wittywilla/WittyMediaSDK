@@ -106,6 +106,18 @@ What to do: Set display to "dialog" on the view, or take gives out.
 
 What to do: Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out.
 
+## WM1018
+
+**Ports that can't be bound.** A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that.
+
+What to do: Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it.
+
+## WM1019
+
+**A native list that isn't sound.** native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable.
+
+What to do: List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -147,6 +159,12 @@ What to do: Sign in. A route that must work without an account, such as a file a
 **Not for this account.** The route's x-witty-auth asks for more than this person has.
 
 What to do: Use an administrator's account, or change who the route is for.
+
+## WM2008
+
+**Ports without the home network.** A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any.
+
+What to do: Put the ports on a network.listen.lan permission, or ask for network with any.
 
 ## WM2009
 
@@ -285,6 +303,24 @@ What to do: Don't offer that kind to this person.
 **The person is signed out.** startSession is refused because the person is signed out, so nobody is playing for them.
 
 What to do: Start the session when the person is signed in again.
+
+## WM4015
+
+**Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.
+
+What to do: Add the file to native.json before the package is signed, for each os and arch it is for.
+
+## WM4016
+
+**The file isn't what native.json says.** The file's size or SHA-256 differs from its entry in native.json, so it isn't the file the publisher signed for. Nothing was deleted, and the file stays in the data folder, unrunnable.
+
+What to do: Download the file again from where the publisher put it, and check that native.json has its current hash.
+
+## WM4017
+
+**Not a file of the data folder.** verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.
+
+What to do: Download into the data folder (WITTY_DATA), and pass the path from there.
 
 ## WM5001
 

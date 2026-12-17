@@ -38,9 +38,12 @@ codes! {
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
     WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
+    WM1018 "Ports that can't be bound" "A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that." "Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it."
+    WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
+    WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
     WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
@@ -128,6 +131,8 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     };
     let mut c = Checker { dir, text: &text, m: &m, found: vec![] };
     c.permissions();
+    c.ports();
+    c.native();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
     c.views();
@@ -218,6 +223,70 @@ impl Checker<'_> {
                     &pointer!["processes", name, "permissions", i],
                     format!("the process {name} asks for {c}, which the module doesn't"),
                 );
+            }
+        }
+    }
+
+    /// The ports a module may bind: their shape, and what they need.
+    fn ports(&mut self) {
+        const MOST_RANGES: usize = 4;
+        const MOST_PORTS: u64 = 1024;
+        let mut taken: Vec<(String, u32, u32)> = vec![];
+        let mut total = 0u64;
+        for (i, p) in self.m.permissions.iter().enumerate() {
+            if !p.ports.is_empty() && p.capability == "network" && !p.any {
+                self.bad(
+                    &WM2008,
+                    &pointer!["permissions", i, "ports"],
+                    "network reaches only its hosts; ports need network.listen.lan or any",
+                );
+            }
+            for (j, r) in p.ports.iter().enumerate() {
+                let at = pointer!["permissions", i, "ports", j];
+                if r.from > r.to {
+                    self.bad(&WM1018, &at, format!("{}..{} runs backwards", r.from, r.to));
+                    continue;
+                }
+                if let Some((_, a, b)) = taken.iter().find(|(proto, a, b)| *proto == r.protocol && r.from <= *b && *a <= r.to) {
+                    self.bad(&WM1018, &at, format!("{} {}..{} overlaps {a}..{b}", r.protocol, r.from, r.to));
+                }
+                taken.push((r.protocol.clone(), r.from, r.to));
+                total += u64::from(r.to - r.from) + 1;
+                if taken.len() > MOST_RANGES {
+                    self.bad(&WM1018, &at, format!("more than {MOST_RANGES} ranges"));
+                } else if total > MOST_PORTS {
+                    self.bad(&WM1018, &at, format!("more than {MOST_PORTS} ports in all"));
+                }
+            }
+        }
+    }
+
+    /// The module's list of native files, and the capability that goes with it.
+    fn native(&mut self) {
+        let file = self.m.native.clone();
+        if file.is_empty() {
+            if let Some(i) = self.m.permissions.iter().position(|p| p.capability == "native.run") {
+                self.bad(&WM1019, &pointer!["permissions", i], "native.run needs the list of native files: name it in native");
+            }
+            return;
+        }
+        self.needs("native.run", "/native", "a list of native files");
+        if self.path(&file, "/native", false).is_none() {
+            return;
+        }
+        let Some(list) = self.json(&file) else { return };
+        let wrong = witty_schemas::check_native(&list);
+        for m in &wrong {
+            self.bad_in(&WM1003, &file, &m.pointer, m.message.clone());
+        }
+        if !wrong.is_empty() {
+            return;
+        }
+        let mut seen = HashSet::new();
+        for (i, e) in list.as_array().into_iter().flatten().enumerate() {
+            let key = ["name", "os", "arch"].map(|k| e[k].as_str().unwrap_or_default().to_owned());
+            if !seen.insert(key.clone()) {
+                self.bad_in(&WM1019, &file, &pointer![i], format!("{} for {} {} is listed twice", key[0], key[1], key[2]));
             }
         }
     }
@@ -659,6 +728,81 @@ mod tests {
         );
         std::fs::write(d.path().join("api.json"), post).unwrap();
         assert_eq!(codes(d.path()), ["WM1017 /paths/~1hello/post/x-witty-socket"]);
+    }
+
+    #[test]
+    fn ports_are_a_few_ranges_on_the_home_network() {
+        let why = "Listens for the game's stream.";
+        let lan = |ports: Value| json!({"permissions":[{"capability":"network.listen.lan","why":why,"ports":ports}]});
+        let r = |proto: &str, from: u32, to: u32| json!({"protocol":proto,"from":from,"to":to,"why":why});
+        for (more, want) in [
+            (lan(json!([r("udp", 47998, 48000), r("tcp", 47984, 47984), r("udp", 1024, 65535 - 64511 + 1024 - 1 - 1000)])), vec![]),
+            (lan(json!([r("udp", 5000, 4000)])), vec!["WM1018 /permissions/0/ports/0"]),
+            (lan(json!([r("udp", 5000, 5010), r("udp", 5010, 5020)])), vec!["WM1018 /permissions/0/ports/1"]),
+            (lan(json!([r("udp", 5000, 5010), r("tcp", 5000, 5010)])), vec![]),
+            (lan(json!([r("udp", 5000, 6023)])), vec![]),
+            (lan(json!([r("udp", 5000, 6024)])), vec!["WM1018 /permissions/0/ports/0"]),
+            (
+                lan(json!([r("udp", 5000, 5000), r("udp", 5002, 5002), r("udp", 5004, 5004), r("udp", 5006, 5006), r("udp", 5008, 5008)])),
+                vec!["WM1003 /permissions/0/ports"],
+            ),
+            (lan(json!([r("udp", 80, 90)])), vec!["WM1003 /permissions/0/ports/0/from", "WM1003 /permissions/0/ports/0/to"]),
+            (lan(json!([r("udp", 5000, 70000)])), vec!["WM1003 /permissions/0/ports/0/to"]),
+            (lan(json!([r("sctp", 5000, 5001)])), vec!["WM1003 /permissions/0/ports/0/protocol"]),
+            (json!({"permissions":[{"capability":"network","why":why,"any":true,"ports":[r("udp", 5000, 5001)]}]}), vec![]),
+            (
+                json!({"permissions":[{"capability":"network","why":why,"hosts":["api.example.com"],"ports":[r("udp", 5000, 5001)]}]}),
+                vec!["WM2008 /permissions/0/ports"],
+            ),
+            (json!({"permissions":[{"capability":"notify","why":why,"ports":[r("udp", 5000, 5001)]}]}), vec!["WM1003 /permissions/0"]),
+            (
+                json!({"permissions":[
+                    {"capability":"network.listen.lan","why":why,"ports":[r("udp", 5000, 5600)]},
+                    {"capability":"network","why":why,"any":true,"ports":[r("tcp", 6000, 6600)]}]}),
+                vec!["WM1018 /permissions/1/ports/0"],
+            ),
+        ] {
+            let d = module(more.clone());
+            assert_eq!(codes(d.path()), want, "{more}");
+        }
+    }
+
+    #[test]
+    fn native_code_is_a_signed_list_and_a_capability() {
+        let why = "Runs the emulator cores it downloads.";
+        let more = json!({"native":"native.json","permissions":[{"capability":"native.run","why":why}]});
+        let hash = "a".repeat(64);
+        let e = |name: &str, os: &str| json!({"name":name,"sha256":hash,"os":os,"arch":"aarch64","kind":"library","size":10});
+        let d = module(more.clone());
+        let put = |l: Value| std::fs::write(d.path().join("native.json"), l.to_string()).unwrap();
+        put(json!([e("core.dylib", "macos"), e("core.so", "linux"), e("core.dylib", "windows")]));
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        put(json!([]));
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        put(json!([e("core.so", "linux"), e("core.so", "linux")]));
+        assert_eq!(codes(d.path()), ["WM1019 /1"]);
+        for (bad, want) in [
+            (json!([{"name":"a/b","sha256":hash,"os":"linux","arch":"aarch64","kind":"library","size":1}]), "WM1003 /0/name"),
+            (json!([{"name":"a","sha256":"ABC","os":"linux","arch":"aarch64","kind":"library","size":1}]), "WM1003 /0/sha256"),
+            (json!([{"name":"a","sha256":hash,"os":"plan9","arch":"aarch64","kind":"library","size":1}]), "WM1003 /0/os"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"mips","kind":"library","size":1}]), "WM1003 /0/arch"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"aarch64","kind":"script","size":1}]), "WM1003 /0/kind"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"aarch64","kind":"library","size":-1}]), "WM1003 /0/size"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"aarch64","kind":"library"}]), "WM1003 /0"),
+            (json!({"a": 1}), "WM1003 "),
+        ] {
+            put(bad.clone());
+            assert_eq!(codes(d.path()), [want], "{bad}");
+        }
+        let many: Vec<Value> = (0..4097).map(|i| e(&format!("f{i}"), "linux")).collect();
+        put(json!(many));
+        assert_eq!(codes(d.path()), ["WM1003 "], "at most 4096");
+        std::fs::remove_file(d.path().join("native.json")).unwrap();
+        assert_eq!(codes(d.path()), ["WM1004 /native"], "the file has to be there");
+        // The list needs the capability, and the capability a list.
+        assert_eq!(codes(module(json!({"native":"native.json"})).path()), ["WM2002 /native", "WM1004 /native"]);
+        let d = module(json!({"permissions":[{"capability":"native.run","why":why}]}));
+        assert_eq!(codes(d.path()), ["WM1019 /permissions/0"]);
     }
 
     #[test]

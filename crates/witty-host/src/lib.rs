@@ -9,6 +9,7 @@ mod browse;
 mod held;
 mod host;
 mod made;
+mod native;
 mod picture;
 mod record;
 mod stats;
@@ -122,6 +123,24 @@ pub const CODES: &[Code] = &[
         explain: "startSession is refused because the person is signed out, so nobody is playing for them.",
         fix: "Start the session when the person is signed in again.",
     },
+    Code {
+        code: "WM4015",
+        title: "Not in the module's native list",
+        explain: "The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.",
+        fix: "Add the file to native.json before the package is signed, for each os and arch it is for.",
+    },
+    Code {
+        code: "WM4016",
+        title: "The file isn't what native.json says",
+        explain: "The file's size or SHA-256 differs from its entry in native.json, so it isn't the file the publisher signed for. Nothing was deleted, and the file stays in the data folder, unrunnable.",
+        fix: "Download the file again from where the publisher put it, and check that native.json has its current hash.",
+    },
+    Code {
+        code: "WM4017",
+        title: "Not a file of the data folder",
+        explain: "verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.",
+        fix: "Download into the data folder (WITTY_DATA), and pass the path from there.",
+    },
 ];
 
 /// What to run.
@@ -171,6 +190,7 @@ struct Inner {
     record: Record,
     state: Mutex<host::State>,
     sockets: Sockets,
+    native: Option<native::Native>,
     data: PathBuf,
     /// What waits for each process that subscribes to an event.
     events: BTreeMap<String, Outbox>,
@@ -226,6 +246,14 @@ impl WittyHost {
             Egress::start(allowed, move |a| record.add(Kind::Network, "", json!({"host": a.host, "port": a.port, "refused": a.refused})))
         });
         let egress = egress.transpose().map_err(|e| failed("the way out to the network", e))?;
+        let native = match o.manifest.permission("native.run").filter(|_| !o.manifest.native.is_empty()) {
+            Some(_) => {
+                let text = std::fs::read_to_string(o.dir.join(&o.manifest.native)).map_err(|e| failed(&o.manifest.native, e))?;
+                let list = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.native, e))?;
+                Some(native::Native::new(run.path().join("native"), data.clone(), list))
+            }
+            None => None,
+        };
         for (name, p) in &o.manifest.processes {
             let mut policy = Policy::of(p);
             (o.adjust)(&mut policy);
@@ -234,6 +262,9 @@ impl WittyHost {
                 env.push((witty::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
             }
             let capabilities = granted(&o, name);
+            if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
+                env.push((witty::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
+            }
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
                 env.extend(e.env());
             }
@@ -272,6 +303,7 @@ impl WittyHost {
             record,
             state: Mutex::new(state),
             sockets: Sockets::new(sockets_limits),
+            native,
             data,
             events,
             at: at.clone(),
@@ -341,6 +373,11 @@ impl WittyHost {
     /// What has happened.
     pub fn record(&self) -> &Record {
         &self.0.record
+    }
+
+    /// The folder of the module's verified native files (`WITTY_NATIVE`), when it has native.run.
+    pub fn native_dir(&self) -> Option<&Path> {
+        self.0.native.as_ref().map(native::Native::dir)
     }
 
     /// The module's data folder.

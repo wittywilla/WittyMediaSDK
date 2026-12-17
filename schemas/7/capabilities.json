@@ -28,7 +28,8 @@
         "stats.read",
         "history.read",
         "sessions",
-        "audit"
+        "audit",
+        "native.run"
       ]
     }
   },
@@ -169,6 +170,12 @@
       "name": "audit",
       "risk": "low",
       "summary": "Write rows in the server's audit trail, which an administrator reads, and read back its own.",
+      "since": "7.0"
+    },
+    {
+      "name": "native.run",
+      "risk": "high",
+      "summary": "Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable.",
       "since": "7.0"
     }
   ]

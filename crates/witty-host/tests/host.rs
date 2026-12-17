@@ -8,12 +8,13 @@ use axum::{
     http::Request,
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, time::Duration};
 use witty::{
     Cx, Message, Module, Problem,
     host::{
-        EmitEvent, GetStatsHistoryParams, GetStatsNowParams, ItemPatch, ListFolderParams, ListItemsParams, Notification, PersonSettings,
-        PutStoreParams, StorePut,
+        EmitEvent, GetStatsHistoryParams, GetStatsNowParams, ItemPatch, ListFolderParams, ListItemsParams, NativeFile, Notification,
+        PersonSettings, PutStoreParams, StorePut,
     },
     web::{Json, Path, Router, get, post},
 };
@@ -35,6 +36,10 @@ async fn child() {
                 .unwrap()
         };
         Ok(Json(match what.as_str() {
+            "grants" => json!(h.grants().await?),
+            "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
+            w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
+            w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
             w if w.starts_with("ids=") => {
                 json!(h.list_items(&ListItemsParams { ids: Some(w[4..].into()), ..Default::default() }).await?)
             }
@@ -127,6 +132,11 @@ fn mine(values: Value) -> PersonSettings {
 }
 
 fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
+    start_with(more, &[], change)
+}
+
+/// Starts it with more files in its folder. A `native.json` makes the module ask for native.run.
+fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
     let dir = tempfile::tempdir().unwrap();
     let op =
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
@@ -143,6 +153,7 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
     let all =
         ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse", "stats.read"];
+    let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
@@ -151,6 +162,13 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    if native {
+        m["native"] = json!("native.json");
+        m["permissions"].as_array_mut().unwrap().push(ask("native.run"));
+    }
+    for (name, text) in files {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
     std::fs::create_dir_all(dir.path().join("web")).unwrap();
     std::fs::write(dir.path().join("web/index.html"), "<p>hi").unwrap();
     for (name, text) in [
@@ -858,5 +876,162 @@ async fn a_socket_that_goes_quiet_is_closed() {
     let (n, why) = code(next(&mut c).await);
     assert_eq!(n, 1001);
     assert!(why.starts_with("WM5009"), "{why}");
+    h.stop().await;
+}
+
+// ---- ports and native code
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_ports_a_module_asked_for_are_granted() {
+    let why = "Listens for the stream.";
+    let ports = json!([{"protocol":"udp","from":47998,"to":48000,"why":why},{"protocol":"tcp","from":47984,"to":47984,"why":why}]);
+    let lan = json!([{"capability":"network.listen.lan","why":why,"ports":ports}]);
+    let (_d, h) = start(json!({"permissions": lan, "events": {}, "extends": {}}), |_| {});
+    let g = ask(&h, 1, "grants").await.1;
+    assert_eq!(
+        g["grants"][0],
+        json!({"capability":"network.listen.lan","granted":true,"ports":[
+            {"protocol":"udp","from":47998,"to":48000},{"protocol":"tcp","from":47984,"to":47984}]})
+    );
+    h.stop().await;
+    let (_d, h) = start(json!({}), |_| {});
+    assert!(
+        ask(&h, 1, "grants").await.1["grants"].as_array().unwrap().iter().all(|g| g.get("ports").is_none()),
+        "left out when there are none"
+    );
+    h.stop().await;
+}
+
+fn sha(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn os_arch() -> (&'static str, &'static str) {
+    (std::env::consts::OS, std::env::consts::ARCH)
+}
+
+fn entry(name: &str, bytes: &[u8], os: &str, arch: &str, kind: &str) -> Value {
+    json!({"name":name,"sha256":sha(bytes),"os":os,"arch":arch,"kind":kind,"size":bytes.len()})
+}
+
+fn native(list: Value) -> (tempfile::TempDir, WittyHost) {
+    start_with(json!({}), &[("native.json", list.to_string())], |_| {})
+}
+
+fn download(h: &WittyHost, rel: &str, bytes: &[u8]) -> std::path::PathBuf {
+    let f = h.data().join(rel);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(&f, bytes).unwrap();
+    f
+}
+
+fn verify(rel: &str) -> String {
+    format!("native-verify-{}", hex(rel))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_downloaded_file_that_matches_the_list_becomes_runnable() {
+    let (os, arch) = os_arch();
+    let bytes = b"a program that does things";
+    let (_d, h) = native(json!([entry("core", bytes, os, arch, "program"), entry("lib.so", b"x", os, arch, "library")]));
+    let dir = h.native_dir().unwrap().to_owned();
+    assert_eq!(ask(&h, 1, "native-dir").await.1, json!(dir.to_string_lossy()), "the module is told where, in WITTY_NATIVE");
+    let from = download(&h, "dl/core", bytes);
+    let (status, v) = ask(&h, 1, &verify("dl/core")).await;
+    assert_eq!((status, v["path"].as_str()), (200, Some(&*dir.join("core").to_string_lossy())), "{v}");
+    assert_eq!(std::fs::read(dir.join("core")).unwrap(), bytes);
+    assert!(!from.exists(), "it moved");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no half-made file is left");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(dir.join("core")).unwrap().permissions().mode() & 0o777, 0o755);
+        download(&h, "lib.so", b"x");
+        ask(&h, 1, &verify("lib.so")).await;
+        assert_eq!(std::fs::metadata(dir.join("lib.so")).unwrap().permissions().mode() & 0o777, 0o644);
+    }
+    // And it can be taken away; one that isn't there is already gone.
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("core"))).await.0, 200);
+    assert!(!dir.join("core").exists());
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("core"))).await.0, 200);
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("../x"))).await.0, 400);
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("a/b"))).await.0, 400);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_isnt_what_the_list_says_is_refused_and_nothing_is_deleted() {
+    let (os, arch) = os_arch();
+    let other_os = if os == "linux" { "macos" } else { "linux" };
+    let other_arch = if arch == "aarch64" { "x86_64" } else { "aarch64" };
+    let bytes = b"real bytes";
+    let (_d, h) = native(json!([
+        entry("good", bytes, os, arch, "library"),
+        entry("hash", b"other bytes", os, arch, "library"),
+        {"name":"size","sha256":sha(bytes),"os":os,"arch":arch,"kind":"library","size":bytes.len() + 1},
+        entry("elsewhere", bytes, other_os, arch, "library"),
+        entry("slower", bytes, os, other_arch, "library"),
+    ]));
+    let dir = h.native_dir().unwrap().to_owned();
+    let code = |v: &Value| v["code"].as_str().unwrap_or_default().to_owned();
+    for (name, want) in [("hash", "WM4016"), ("size", "WM4016"), ("elsewhere", "WM4015"), ("slower", "WM4015"), ("unlisted", "WM4015")] {
+        let f = download(&h, &format!("dl/{name}"), bytes);
+        let (status, v) = ask(&h, 1, &verify(&format!("dl/{name}"))).await;
+        assert_eq!((status, code(&v)), (403, want.to_owned()), "{name}: {v}");
+        assert!(f.exists(), "{name}: the file stays");
+        assert_eq!(std::fs::read(&f).unwrap(), bytes);
+    }
+    assert_eq!(std::fs::read_dir(&dir).map_or(0, Iterator::count), 0, "nothing became runnable, and nothing half-made is left");
+    // The same bytes under the name that is listed are fine.
+    download(&h, "dl/good", bytes);
+    assert_eq!(ask(&h, 1, &verify("dl/good")).await.0, 200);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_plain_file_of_the_data_folder_can_be_verified() {
+    let (os, arch) = os_arch();
+    let bytes = b"bytes";
+    let (_d, h) = native(json!([entry("core", bytes, os, arch, "library"), entry("passwd", bytes, os, arch, "library")]));
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("core"), bytes).unwrap();
+    std::fs::write(h.data().parent().unwrap().join("core"), bytes).unwrap();
+    download(&h, "dir/inner/x", b"y");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.path().join("core"), h.data().join("link")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), h.data().join("folder")).unwrap();
+    }
+    let mut bad = vec![
+        "../core".to_owned(),
+        "dir/../../core".into(),
+        "/etc/passwd".into(),
+        outside.path().join("core").to_string_lossy().into_owned(),
+        String::new(),
+        "dir".into(),
+        "missing".into(),
+        "dir\\..\\core".into(),
+        "C:core".into(),
+        "./core".into(),
+        "dir//core".into(),
+    ];
+    #[cfg(unix)]
+    bad.extend(["link".to_owned(), "folder/core".into()]);
+    for rel in bad {
+        let (status, v) = ask(&h, 1, &verify(&rel)).await;
+        assert_eq!((status, v["code"].as_str()), (400, Some("WM4017")), "{rel:?}: {v}");
+    }
+    assert!(outside.path().join("core").exists(), "nothing outside was touched");
+    assert_eq!(std::fs::read_dir(h.native_dir().unwrap()).map_or(0, Iterator::count), 0);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_without_native_run_has_no_native_calls() {
+    let (_d, h) = start(json!({}), |_| {});
+    assert!(h.native_dir().is_none());
+    assert_eq!(ask(&h, 1, "native-dir").await.1, json!(null));
+    let (status, v) = ask(&h, 1, &verify("x")).await;
+    assert_eq!((status, v["code"].as_str()), (403, Some("WM2003")), "{v}");
     h.stop().await;
 }

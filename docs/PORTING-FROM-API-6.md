@@ -25,7 +25,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `webEntry`, `webStyle`, `style` | `views.<name>.root` | a static web app in an isolated frame, holding no token |
 | `dataFormat`, `dataFrom` | `data.format`, `data.migrations` | |
 | `permissions: ["data"]` | `{"capability": "data", "why": "…"}` | every capability needs a reason |
-| `permissions: ["network"]` | `network` with `hosts`, or `any` | list every host. Discovery and UDP on the home network need `network.listen.lan` |
+| `permissions: ["network"]` | `network` with `hosts`, or `any` | list every host. Discovery and UDP on the home network need `network.listen.lan`, with the `ports` it binds ([docs/SANDBOX.md](SANDBOX.md)). Native code a module downloads needs `native.run` and a signed `native.json` |
 | `permissions: ["programs"]` | `programs` with the list, such as `"tool:ffmpeg"` | |
 | `permissions: ["devices"]` | `devices` with the classes: `tuner`, `gpu`, `optical`, `usb:<vid>:<pid>` | |
 | `requires` | `requires`, or better `uses` a shared feature | |

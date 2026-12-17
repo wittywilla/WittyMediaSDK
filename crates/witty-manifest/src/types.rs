@@ -52,6 +52,7 @@ object! {
         events: Events,
         data: Option<Data>,
         settings: String,
+        native: String,
         locales: String,
         build: BTreeMap<String, Build>,
     }
@@ -65,7 +66,10 @@ object! {
         programs: Vec<String>,
         devices: Vec<String>,
         features: Vec<String>,
+        ports: Vec<Port>,
     }
+    /// A range of ports on the home network.
+    Port { protocol: String, from: u32, to: u32, why: String, }
     /// One program the module runs.
     Process {
         run: String,
