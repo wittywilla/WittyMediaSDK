@@ -146,6 +146,9 @@ pub fn check_feature(doc: &Value) -> Vec<Mismatch> {
             for m in mismatches(&req, &e["request"]) {
                 found.push(bad(format!("/calls/{i}/examples/{j}/request{}", m.pointer), &m.keyword, m.message));
             }
+            if e.get("problem").is_some() {
+                continue;
+            }
             for m in mismatches(&res, &e["response"]) {
                 found.push(bad(format!("/calls/{i}/examples/{j}/response{}", m.pointer), &m.keyword, m.message));
             }
@@ -886,6 +889,12 @@ mod tests {
             f(&mut d);
             check_feature(&d)
         };
+        // An event's type is kebab-case, as a module emits it; an example may expect a problem.
+        assert_eq!(with(&|d| d["events"] = json!([{"type": "channels-changed", "data": true}])), []);
+        assert_eq!(
+            with(&|d| d["calls"][0]["examples"] = json!([{"request": {"text": "x"}, "problem": {"status": 404, "code": "WM4001"}}])),
+            []
+        );
         for (what, at) in [
             (with(&|d| drop(d.as_object_mut().unwrap().remove("calls"))), ""),
             (with(&|d| d["name"] = json!("Echo")), "/name"),
@@ -897,6 +906,12 @@ mod tests {
             (with(&|d| d["calls"][0]["examples"][0]["response"] = json!({"text": "hi"})), "/calls/0/examples/0/response"),
             (with(&|d| d["calls"] = json!([good["calls"][0], good["calls"][0]])), "/calls/1/name"),
             (with(&|d| d["extra"] = json!(1)), "/extra"),
+            (with(&|d| d["events"] = json!([{"type": "channelsChanged", "data": true}])), "/events/0/type"),
+            (with(&|d| d["calls"][0]["examples"][0]["problem"] = json!({"status": 404})), "/calls/0/examples/0"),
+            (
+                with(&|d| d["calls"][0]["examples"] = json!([{"request": {"text": "x"}, "problem": {"status": 200}}])),
+                "/calls/0/examples/0/problem/status",
+            ),
         ] {
             assert!(what.iter().any(|m| m.pointer == at), "want a problem at {at:?}, got {what:#?}");
         }

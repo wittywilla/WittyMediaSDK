@@ -37,8 +37,14 @@
       "type": ["object", "boolean"]
     },
     "name": {
+      "description": "A call's name: camelCase.",
       "type": "string",
       "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+    },
+    "eventType": {
+      "description": "An event's type: lowercase words joined by hyphens, as a module emits it.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
     "call": {
       "type": "object",
@@ -50,7 +56,7 @@
         "request": { "$ref": "#/$defs/schema" },
         "response": { "$ref": "#/$defs/schema" },
         "examples": {
-          "description": "At least one request with the answer the module gives to it. witty test calls the module with each, and checks the answer against the response schema.",
+          "description": "At least one request with the answer the module gives to it. witty test calls the module with each, and checks the answer against the response schema. An example with problem expects that problem instead, such as a 404 for a channel witty test's harness doesn't have.",
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
@@ -58,7 +64,21 @@
             "type": "object",
             "required": ["request"],
             "additionalProperties": false,
-            "properties": { "request": {}, "response": {} }
+            "not": { "required": ["response", "problem"] },
+            "properties": {
+              "request": {},
+              "response": {},
+              "problem": {
+                "description": "The problem the module answers with.",
+                "type": "object",
+                "required": ["status"],
+                "additionalProperties": false,
+                "properties": {
+                  "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+                  "code": { "type": "string", "pattern": "^WM[0-9]{4}$" }
+                }
+              }
+            }
           }
         }
       }
@@ -68,7 +88,7 @@
       "required": ["type", "data"],
       "additionalProperties": false,
       "properties": {
-        "type": { "$ref": "#/$defs/name" },
+        "type": { "$ref": "#/$defs/eventType" },
         "summary": { "type": "string", "maxLength": 200 },
         "data": { "$ref": "#/$defs/schema" }
       }
