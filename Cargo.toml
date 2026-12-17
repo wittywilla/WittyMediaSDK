@@ -38,10 +38,10 @@ regex = "1"
 schemars = { version = "1.2", features = ["preserve_order", "jiff02"] }
 thiserror = "2"
 sha2 = "0.10"
-tokio = { version = "1", features = ["full"] }
-axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", default-features = false }
+axum = { version = "0.8", default-features = false }
 hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio", "server", "service"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 http-body-util = "0.1"
 percent-encoding = "2"
 jiff = { version = "0.2", features = ["serde"] }

@@ -19,7 +19,7 @@ text = ["witty-screens-kit/text"]
 [dependencies]
 clap.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread","macros","signal","sync"] }
 witty-diag.workspace = true
 witty-engine.workspace = true
 witty-host.workspace = true
