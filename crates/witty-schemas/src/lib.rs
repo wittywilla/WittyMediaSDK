@@ -8,9 +8,11 @@
 //! never changes in a way that breaks what used it: within API 7 a schema only gains optional
 //! parts.
 
-use jsonschema::{Registry, ValidationError, Validator, error::ValidationErrorKind as Kind};
+mod validator;
+
 use serde_json::Value;
 use std::sync::LazyLock;
+pub use validator::Validator;
 
 /// The module API these documents are: its major version and newest minor.
 pub const API: &str = "7.0";
@@ -217,51 +219,11 @@ pub fn check_gives_folders(result: &Value) -> Vec<Mismatch> {
     out
 }
 
-fn too_big(pointer: &str, what: &str, max: usize) -> Mismatch {
-    Mismatch {
-        pointer: pointer.into(),
-        keyword: "x-witty-max-bytes".into(),
-        message: format!("{what} is more than {} KB of JSON", max / 1024),
-    }
-}
-
-/// Checks a message of the view bridge: its shape, and the sizes a schema can't say (the result
-/// of `close` is at most [`MAX_CLOSE_RESULT`] bytes).
+/// Checks a message of the view bridge: its shape, and the sizes a schema says with
+/// `x-witty-max-bytes` (the result of `close` is at most [`MAX_CLOSE_RESULT`] bytes).
 pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(VIEW_BRIDGE));
-    let mut found = mismatches(&V, message);
-    if message["method"] == "close"
-        && let Some(r) = message["params"].get("result")
-        && r.to_string().len() > MAX_CLOSE_RESULT
-    {
-        found.push(too_big("/params/result", "the result", MAX_CLOSE_RESULT));
-    }
-    if message["method"] == "save"
-        && let Some(s) = message["params"]["text"].as_str()
-        && s.len() > MAX_SAVE_TEXT
-    {
-        found.push(Mismatch {
-            pointer: "/params/text".into(),
-            keyword: "x-witty-max-bytes".into(),
-            message: format!("the text is more than {} MB", MAX_SAVE_TEXT >> 20),
-        });
-    }
-    let reader_data = |at: &str, v: Option<&Value>| {
-        v.and_then(Value::as_str).filter(|d| d.len() > MAX_ANNOTATION_DATA).map(|_| too_big(at, "the ink", MAX_ANNOTATION_DATA))
-    };
-    match message["method"].as_str() {
-        Some("reader.annotations.add") => {
-            found.extend(reader_data("/params/annotation/data", message["params"]["annotation"].get("data")));
-        }
-        Some("reader.annotations.update") => {
-            found.extend(reader_data("/params/patch/data", message["params"]["patch"].get("data")));
-        }
-        Some("reader.settings.save") if message["params"]["values"].to_string().len() > MAX_READER_SETTINGS => {
-            found.push(too_big("/params/values", "the settings", MAX_READER_SETTINGS));
-        }
-        _ => {}
-    }
-    found
+    mismatches(&V, message)
 }
 
 /// Checks what `hello` carries as `params` when a reader view is opened for an item: the item,
@@ -291,11 +253,7 @@ pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
         }
         _ => return vec![Mismatch { pointer: String::new(), keyword: "method".into(), message: format!("{method} isn't a reader call") }],
     };
-    let mut found = ref_to(name, result);
-    if method == "reader.settings.get" && result["values"].to_string().len() > MAX_READER_SETTINGS {
-        found.push(too_big("/values", "the settings", MAX_READER_SETTINGS));
-    }
-    found
+    ref_to(name, result)
 }
 
 /// Every call of the view bridge that is only for a reader view.
@@ -334,7 +292,8 @@ fn ref_to(def: &str, doc: &Value) -> Vec<Mismatch> {
     mismatches(&v, doc)
 }
 
-/// Checks the answer to `hello`: its shape, and that `params` is at most [`MAX_VIEW_PARAMS`] bytes.
+/// Checks the answer to `hello`: its shape, and that `params` is at most [`MAX_VIEW_PARAMS`] bytes
+/// written out.
 pub fn check_hello_result(result: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| {
         let mut doc = parse(VIEW_BRIDGE);
@@ -343,11 +302,7 @@ pub fn check_hello_result(result: &Value) -> Vec<Mismatch> {
         o.insert("$ref".into(), Value::String("#/$defs/helloResult".into()));
         ours(&doc.to_string())
     });
-    let mut found = mismatches(&V, result);
-    if result.get("params").is_some_and(|p| p.to_string().len() > MAX_VIEW_PARAMS) {
-        found.push(too_big("/params", "params", MAX_VIEW_PARAMS));
-    }
-    found
+    mismatches(&V, result)
 }
 
 fn parse(doc: &str) -> Value {
@@ -356,16 +311,13 @@ fn parse(doc: &str) -> Value {
 
 /// Compiles one of the documents above, which the tests do for each.
 fn ours(doc: &str) -> Validator {
-    let registry = Registry::new()
-        .add(format!("{BASE}capabilities.json"), parse(CAPABILITIES))
-        .and_then(|r| r.prepare())
-        .expect("the capability catalogue is a schema");
-    jsonschema::options().with_registry(&registry).should_validate_formats(true).build(&parse(doc)).expect("a schema of the SDK compiles")
+    Validator::new(&parse(doc), &[&parse(CAPABILITIES)]).expect("a schema of the SDK compiles")
 }
 
-/// Compiles a JSON Schema of a module's own, which can't refer to other documents.
+/// Compiles a JSON Schema of a module's own, which can't refer to other documents. A keyword the
+/// checker doesn't know, such as `dependentRequired`, is an error that names it.
 pub fn compile(schema: &Value) -> Result<Validator, String> {
-    jsonschema::options().should_validate_formats(true).build(schema).map_err(|e| e.to_string())
+    Validator::new(schema, &[])
 }
 
 /// The keyword of a settings property that says whose it is. Without it the server's.
@@ -405,10 +357,7 @@ pub fn split_settings(schema: &Value) -> (Value, Value) {
 
 /// Checks a document, with every problem in plain words, in the document's order of pointers.
 pub fn mismatches(v: &Validator, doc: &Value) -> Vec<Mismatch> {
-    let mut out = Vec::new();
-    for e in v.iter_errors(doc) {
-        explain(&e, "", &mut out);
-    }
+    let mut out = v.errors(doc);
     // When one part of an object is wrong, the schema hasn't accepted its other properties either.
     // Saying so for each would only hide the real problem.
     let real: Vec<String> = out.iter().filter(|m| m.keyword != "unevaluatedProperties").map(|m| format!("{}/", m.pointer)).collect();
@@ -421,45 +370,8 @@ pub fn mismatches(v: &Validator, doc: &Value) -> Vec<Mismatch> {
     out
 }
 
-fn explain(e: &ValidationError<'_>, base: &str, out: &mut Vec<Mismatch>) {
-    let at = format!("{base}{}", e.instance_path());
-    let keyword = e.kind().keyword().to_owned();
-    let mut push = |pointer: String, message: String| out.push(Mismatch { pointer, keyword: keyword.clone(), message });
-    match e.kind() {
-        Kind::AdditionalProperties { unexpected } | Kind::UnevaluatedProperties { unexpected } => {
-            for p in unexpected {
-                push(format!("{at}/{}", p.replace('~', "~0").replace('/', "~1")), format!("the property {p:?} isn't allowed here"));
-            }
-        }
-        Kind::Required { property } => push(at, format!("the property {property} is missing")),
-        Kind::Enum { options } => {
-            let all: Vec<String> = options.as_array().into_iter().flatten().map(|o| o.to_string()).collect();
-            push(at, format!("{} isn't one of {}", short(e.instance()), all.join(", ")));
-        }
-        Kind::Pattern { pattern } => push(at, format!("{} doesn't match {pattern}", short(e.instance()))),
-        Kind::FalseSchema => push(at, "nothing is allowed here".into()),
-        Kind::Not { .. } => push(at, "it has a shape that isn't allowed here".into()),
-        Kind::PropertyNames { error } => push(at, format!("a name isn't allowed: {error}")),
-        Kind::AnyOf { context } | Kind::OneOfNotValid { context } => {
-            // The branch that came nearest says more than "none of them", when one clearly did.
-            let same = |e: &ValidationError<'_>| matches!(e.kind(), Kind::Type { .. }) && e.instance_path().as_str() == "";
-            let mut near: Vec<_> = context.iter().filter(|b| !b.iter().any(same)).collect();
-            near.sort_by_key(|b| b.len());
-            match near.as_slice() {
-                [one] => one.iter().for_each(|e| explain(e, base, out)),
-                [first, second, ..] if first.len() < second.len() => first.iter().for_each(|e| explain(e, base, out)),
-                _ => push(at, "it doesn't match any of the shapes allowed here".into()),
-            }
-        }
-        Kind::OneOfMultipleValid { .. } => push(at, "it matches more than one of the shapes allowed here".into()),
-        _ => push(at, e.to_string()),
-    }
-}
-
-fn short(v: &Value) -> String {
-    let s = v.to_string();
-    if s.chars().count() > 80 { s.chars().take(77).chain("...".chars()).collect() } else { s }
-}
+#[cfg(test)]
+mod differential;
 
 #[cfg(test)]
 mod tests {
@@ -616,7 +528,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"motion"}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","text":"a,b\n1,2\n"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","text":"x".repeat(MAX_SAVE_TEXT)}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","text":"x".repeat(MAX_SAVE_TEXT - 2)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":{"folders":["/media/films"]}}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":null}}),
@@ -644,7 +556,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a/b.csv","type":"text/csv","text":""}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/html<script>","text":""}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"","path":"/etc"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"x".repeat(MAX_SAVE_TEXT + 1)}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"x".repeat(MAX_SAVE_TEXT - 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"x".repeat(MAX_CLOSE_RESULT - 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"y".repeat(70000)}}),
         ] {
@@ -673,7 +585,7 @@ mod tests {
             ("reader.annotations.list", Value::Null),
             ("reader.annotations.add", json!({"annotation":{"kind":"bookmark"}})),
             ("reader.annotations.add", json!({"annotation":ann})),
-            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA)}})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA - 2)}})),
             ("reader.annotations.update", json!({"id":3,"patch":{}})),
             ("reader.annotations.update", json!({"id":3,"patch":{"note":"changed","color":"red"}})),
             ("reader.annotations.remove", json!({"id":3})),
@@ -963,5 +875,31 @@ mod tests {
         assert_ne!(mismatches(&v, &json!({"a": "x"})), [], "a server property isn't allowed");
         assert_ne!(mismatches(&v, &json!({"b": "x"})), []);
         assert_eq!(split_settings(&json!({})).0, json!({}));
+    }
+
+    #[test]
+    fn a_keyword_outside_the_subset_is_refused_by_name() {
+        for (schema, word) in [
+            (json!({"dependentRequired":{"a":["b"]}}), "dependentRequired"),
+            (json!({"properties":{"a":{"minContains":2}}}), "minContains"),
+            (json!({"$ref":"#/$defs/x","$defs":{"x":{"$dynamicRef":"#a"}}}), "$dynamicRef"),
+            (json!({"typo":1}), "typo"),
+        ] {
+            let e = compile(&schema).unwrap_err();
+            assert!(e.contains(word), "{e}");
+        }
+        assert!(compile(&json!({"description":"x","x-other":1,"$comment":"y"})).is_ok());
+        assert!(compile(&json!({"$ref":"https://example.com/other.json"})).is_err());
+    }
+
+    #[test]
+    fn a_value_may_be_limited_in_bytes_and_evaluated_properties_are_counted() {
+        let v = compile(&json!({"type":"string","x-witty-max-bytes":6})).unwrap();
+        assert_eq!(mismatches(&v, &json!("abcd")), []);
+        let m = mismatches(&v, &json!("abcde"));
+        assert_eq!((m[0].keyword.as_str(), m[0].message.as_str()), ("x-witty-max-bytes", "it is more than 6 bytes of JSON"));
+        let v = compile(&json!({"properties":{"a":true},"allOf":[{"properties":{"b":true}}],"unevaluatedProperties":false})).unwrap();
+        assert_eq!(mismatches(&v, &json!({"a":1,"b":2})), []);
+        assert_eq!(mismatches(&v, &json!({"a":1,"c":2}))[0].pointer, "/c");
     }
 }
