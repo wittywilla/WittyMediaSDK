@@ -4,11 +4,11 @@
 //! Reading an SDUI file and checking it: against its schema, then the catalogue's rules.
 
 use crate::{codes, generate::schema_of};
-use jsonschema::Validator;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{path::Path, sync::LazyLock};
 use witty_diag::{Code, Diagnostic, position};
+use witty_schemas::Validator;
 use witty_schemas::{compile, mismatches};
 use witty_screens::{Document, ModuleSet, ModuleUi, Page, Severity, VERSION, catalogue::stock_page, validate_module, validate_page};
 

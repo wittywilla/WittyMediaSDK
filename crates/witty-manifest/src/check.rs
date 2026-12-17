@@ -684,6 +684,16 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_schema_with_a_keyword_the_checker_lacks_is_refused_by_name() {
+        let d = module(json!({"settings":"settings.json"}));
+        let schema = json!({"type":"object","properties":{"a":{"type":"string"}},"dependentRequired":{"a":["b"]}});
+        std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+        let found = check(d.path(), None).found;
+        assert_eq!(found[0].code, "WM1002");
+        assert!(found[0].message.contains("dependentRequired"), "{}", found[0].message);
+    }
+
+    #[test]
     fn a_view_lists_only_https_origins_to_load_pictures_from() {
         let views = |images: Value| json!({"views":{"a":{"root":"web","fallback":"home","images":images}}});
         for (images, want) in [

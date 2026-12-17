@@ -818,8 +818,8 @@ async fn annotations_have_limits_and_belong_to_one_person_and_book() {
 
     // Ink is at most 256 KB.
     let ink = |n: usize| json!({"kind": "ink", "data": "x".repeat(n)});
-    assert!(add(1, "item-10", ink(256 * 1024)).is_ok());
-    assert_eq!(add(1, "item-10", ink(256 * 1024 + 1)).unwrap_err().status, 400);
+    assert!(add(1, "item-10", ink(256 * 1024 - 2)).is_ok(), "the ink and its quotes are 256 KB");
+    assert_eq!(add(1, "item-10", ink(256 * 1024 - 1)).unwrap_err().status, 400);
     let id = call(&h, 1, "read", Some("item-10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
     let patch = json!({"id": id, "patch": {"data": "x".repeat(256 * 1024 + 1)}});
     assert_eq!(call(&h, 1, "read", Some("item-10"), "reader.annotations.update", patch).unwrap_err().status, 400);

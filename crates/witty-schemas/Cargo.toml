@@ -11,5 +11,8 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-jsonschema.workspace = true
+regex.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true

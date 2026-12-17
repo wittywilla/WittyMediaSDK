@@ -16,15 +16,14 @@ default = ["text"]
 text = ["dep:witty-screens-text"]
 
 [dependencies]
-axum.workspace = true
+axum = { workspace = true, features = ["http1","tokio","json","query"] }
 clap.workspace = true
-jsonschema.workspace = true
 notify.workspace = true
 regex.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal","io-util"] }
 tokio-stream.workspace = true
 jiff.workspace = true
 witty-diag.workspace = true
@@ -35,6 +34,7 @@ witty-screens = { workspace = true, features = ["schema"] }
 witty-screens-text = { workspace = true, optional = true }
 
 [dev-dependencies]
+jsonschema.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
