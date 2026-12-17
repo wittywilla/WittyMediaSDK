@@ -127,6 +127,20 @@ Needs the capability `library.write`.
 
 Answers 204: nothing.
 
+## setPlayRoute
+
+`PUT /v1/items/{id}/play-route`
+
+Set the route an item plays with: the module's own player, at /play/&lt;kind>/&lt;module id>/…
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `PlayRoute`. Answers 204: nothing.
+
 ## readItemFile
 
 `GET /v1/items/{id}/files/{index}`

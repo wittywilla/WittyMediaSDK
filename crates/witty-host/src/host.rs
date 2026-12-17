@@ -239,7 +239,12 @@ impl State {
         let mine = self.identified.contains(id) || self.held.iter().any(|h| h.items.iter().any(|i| i.item.id == id));
         if !mine {
             return Err(if self.item(id).is_some() {
-                Problem::new(403, "WM4009", "The module doesn't hold it", format!("the item {id:?} isn't in a library this module holds, nor one its scan identified"))
+                Problem::new(
+                    403,
+                    "WM4009",
+                    "The module doesn't hold it",
+                    format!("the item {id:?} isn't in a library this module holds, nor one its scan identified"),
+                )
             } else {
                 missing("item", id)
             });
@@ -950,7 +955,12 @@ pub fn play_route_fits(module: &str, route: &str) -> Result<(), String> {
     if route.chars().count() > 512 {
         return Err("route is longer than 512 characters".into());
     }
-    if route.contains("..") || route.contains('#') || route.contains('\\') || route.contains("//") || route.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if route.contains("..")
+        || route.contains('#')
+        || route.contains('\\')
+        || route.contains("//")
+        || route.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
         return Err("route can't have .., #, \\, //, spaces or control characters".into());
     }
     let path = route.split('?').next().unwrap_or_default();
