@@ -1303,8 +1303,7 @@ impl<'a> Renderer<'a> {
         n.action = match it {
             Item { action: Some(a), .. } => Some(a.clone()),
             Item { route, .. } if !route.is_empty() => Some(Action::navigate(route)),
-            Item { play_id, .. } if !play_id.is_empty() => Some(Action::play(play_id)),
-            _ => None,
+            _ => it.play_action(false),
         };
         n
     }
@@ -1356,9 +1355,9 @@ impl<'a> Renderer<'a> {
             let mut buttons = Vec::new();
             for a in &want {
                 match a.as_str() {
-                    "play" if !it.play_id.is_empty() && can("play") => {
+                    "play" if it.playable() && can("play") => {
                         let (label, icon) = play_label(it);
-                        buttons.push(button("play", label, icon, Action::play(&it.play_id).with("resume", true)));
+                        buttons.extend(it.play_action(true).map(|a| button("play", label, icon, a)));
                     }
                     "details" if !it.route.is_empty() => buttons.push(button("details", "More info", "info", Action::navigate(&it.route))),
                     "watchLater" if can("watchLater") => buttons.push(watch_later(it)),
@@ -1475,8 +1474,8 @@ impl<'a> Renderer<'a> {
         if in_progress(it.progress) {
             n.props.insert("progress".into(), round3(it.progress));
         }
-        if !it.play_id.is_empty() {
-            n.action = Some(Action::play(&it.play_id));
+        if let Some(a) = it.play_action(false) {
+            n.action = Some(a);
         }
         n
     }
@@ -1501,12 +1500,8 @@ impl<'a> Renderer<'a> {
             }
             n.props.insert("itemId".into(), it.id.clone().into());
             if n.action.is_none() {
-                let play = p.text("action") == "play" && !it.play_id.is_empty() && it.can.iter().any(|c| c == "play");
-                n.action = if play {
-                    Some(Action::play(&it.play_id).with("resume", true))
-                } else {
-                    (!it.route.is_empty()).then(|| Action::navigate(&it.route))
-                };
+                let play = p.text("action") == "play" && it.playable() && it.can.iter().any(|c| c == "play");
+                n.action = if play { it.play_action(true) } else { (!it.route.is_empty()).then(|| Action::navigate(&it.route)) };
             }
         }
         let title = self.fill(&title, at.each.as_ref(), Some(&s.source));

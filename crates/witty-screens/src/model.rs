@@ -467,6 +467,27 @@ wire! {
     }
 }
 
+impl Item {
+    /// Whether it can be played.
+    pub fn playable(&self) -> bool {
+        !self.play_id.is_empty() || !self.play_route.is_empty()
+    }
+
+    /// What playing it does: going to its `play_route`, or the app's player, from where it was left
+    /// when `resume`.
+    pub fn play_action(&self, resume: bool) -> Option<Action> {
+        if !self.play_route.is_empty() {
+            Some(Action::navigate(&self.play_route))
+        } else if self.play_id.is_empty() {
+            None
+        } else if resume {
+            Some(Action::play(&self.play_id).with("resume", true))
+        } else {
+            Some(Action::play(&self.play_id))
+        }
+    }
+}
+
 impl Action {
     /// Opens a place in the app.
     pub fn navigate(to: impl Into<String>) -> Self {
@@ -610,6 +631,10 @@ wire! {
         route: String,
         /// What to play, when it can be played from a card.
         play_id: String,
+        /// Where playing it goes instead, when the app's own player doesn't play it: a module's
+        /// player, such as `/play/disc/wittydvd/7?t=1200`. The server writes the whole address, so
+        /// no app knows what kind of thing it is.
+        play_route: String,
         /// Short labels: 4K, HDR, NEW.
         badges: Vec<String>,
         /// Its icon, for one without pictures.

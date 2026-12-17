@@ -45,6 +45,22 @@ wire! {
         settings: Vec<SettingsPage>,
         /// The card style it gives a kind of library (games: case), over the usual one.
         card_styles: BTreeMap<String, String>,
+        /// Places in the app that open its pages: `/tv/watch/{key}`.
+        routes: Vec<crate::RouteSpec>,
+        /// The view of its own that keeps playing in a corner when its page is left.
+        corner: Option<ModuleCorner>,
+    }
+}
+
+wire! {
+    /// A module's view that keeps playing in a corner of the screen when the page it was on is left:
+    /// a channel, a call. The frame places it; the app draws the view there.
+    ModuleCorner {
+        /// The view: `<module>.<name>`, one its manifest declares.
+        view: String,
+        /// What it is called, for the buttons that go back to it and close it.
+        label: String,
+        ;
     }
 }
 
@@ -206,6 +222,7 @@ pub struct ModuleSet {
     commands: HashMap<String, CommandSpec>,
     views: Vec<EnumOption>,
     pages: Vec<(String, Page)>,
+    routes: Vec<crate::RouteSpec>,
 }
 
 impl ModuleUi {
@@ -228,6 +245,17 @@ impl ModuleUi {
 }
 
 impl ModuleSet {
+    /// The page a place in the app opens, and what it is given: the catalogue's routes first, then
+    /// the modules'. `path` may carry a query: `/tv/watch/7?from=1700000000`.
+    pub fn route(&self, path: &str) -> Option<crate::Found> {
+        crate::route::find(catalogue().routes.iter().chain(&self.routes), path)
+    }
+
+    /// The modules' routes in use.
+    pub fn routes(&self) -> &[crate::RouteSpec] {
+        &self.routes
+    }
+
     /// Puts modules to use.
     pub fn new(mut uis: Vec<ModuleUi>) -> Self {
         uis.sort_by(|a, b| a.module.cmp(&b.module));
@@ -249,6 +277,12 @@ impl ModuleSet {
                 if s.page(&p.id).is_none() {
                     let scope = if p.scope.is_empty() { m.clone() } else { p.scope.clone() };
                     s.pages.push((m.clone(), Page { scope, ..p.clone() }));
+                }
+            }
+            // A route opens one of its own pages, and takes no path another route has.
+            for r in ui.routes.iter().filter(|r| owns_id(m, &r.page)) {
+                if !catalogue().routes.iter().chain(&s.routes).any(|o| o.clashes(r)) {
+                    s.routes.push(r.clone());
                 }
             }
         }

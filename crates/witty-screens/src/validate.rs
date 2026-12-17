@@ -1286,6 +1286,7 @@ impl Validator<'_> {
             ("settings", ui.settings.len(), 16),
             ("inserts", ui.inserts.len(), 32),
             ("presets", ui.presets.len(), 64),
+            ("routes", ui.routes.len(), 32),
         ];
         for (field, n, most) in counts.into_iter().filter(|(_, n, most)| n > most) {
             self.err(
@@ -1305,6 +1306,20 @@ impl Validator<'_> {
             names.add(self, format!("{p}/id"), "preset", &x.id);
             self.described(&p, &x.label, &x.description);
             self.section_part("custom", &x.section, &format!("{p}/section"));
+        }
+        self.module_routes(ui);
+        if let Some(c) = &ui.corner {
+            if !self.modules.has_view(&c.view) || module_of(&c.view) != m {
+                self.err(
+                    "/corner/view",
+                    format!("Name a view {m} declares in its witty.json: {m}.<name>."),
+                    format!("{:?} is not a view of this module's", c.view),
+                );
+            }
+            if c.label.trim().is_empty() {
+                self.err("/corner/label", "Say what plays there, such as \"Live TV\".", "the corner has no label");
+            }
+            self.at_most("/corner/label", "the label", &c.label, 40);
         }
         self.nav_items(&ui.navigation, "/navigation", &|id| stock_page(id).is_some() || ui.pages.iter().any(|p| p.id == id));
         for (i, it) in ui.navigation.iter().enumerate() {
@@ -1424,6 +1439,53 @@ impl Validator<'_> {
                 if matches!(pa.name.as_str(), "" | "item") || pa.name.contains(['{', '}', ' ']) {
                     self.err(format!("{pp}/name"), "Give it a plain name.", format!("{:?} can't name a parameter", pa.name));
                 }
+            }
+        }
+    }
+
+    /// A module's routes: each opens one of its pages, takes what its path gives, and takes no path
+    /// the catalogue or another of its routes has.
+    fn module_routes(&mut self, ui: &ModuleUi) {
+        let m = &ui.module;
+        for (i, r) in ui.routes.iter().enumerate() {
+            let p = format!("/routes/{i}");
+            if !valid_route(&r.pattern.replace(['{', '}'], "")) || r.pattern.contains('?') {
+                self.err(
+                    format!("{p}/pattern"),
+                    "Write a path such as /tv/watch/{key}, without a query.",
+                    format!("{:?} is not a path", r.pattern),
+                );
+            }
+            if !crate::module::owns_id(m, &r.page) || !ui.pages.iter().any(|x| x.id == r.page) {
+                self.err(
+                    format!("{p}/page"),
+                    format!("Open one of {m}'s own pages."),
+                    format!("{:?} is not a page of this module's", r.page),
+                );
+            }
+            for (name, from) in &r.params {
+                let part = from.strip_prefix('{').and_then(|f| f.strip_suffix('}'));
+                if part.is_some_and(|part| !r.holes().any(|h| h == part)) {
+                    self.err(
+                        format!("{p}/params/{name}"),
+                        "Name a part of the pattern in braces, or ?name for the query.",
+                        format!("the path has no {from}"),
+                    );
+                }
+            }
+            if let Some(o) = catalogue().routes.iter().find(|o| o.clashes(r)) {
+                self.err(
+                    format!("{p}/pattern"),
+                    "Choose a path no app page has.",
+                    format!("{} would take paths {} has", r.pattern, o.pattern),
+                );
+            }
+            if let Some(o) = ui.routes[..i].iter().find(|o| o.clashes(r)) {
+                self.err(
+                    format!("{p}/pattern"),
+                    "Make each route's path its own.",
+                    format!("{} would take paths {} has", r.pattern, o.pattern),
+                );
             }
         }
     }

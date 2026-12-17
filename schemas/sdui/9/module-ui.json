@@ -36,6 +36,15 @@
       "description": "The card style it gives a kind of library (games: case), over the usual one.",
       "type": "object",
       "additionalProperties": {"type": "string"}
+    },
+    "routes": {
+      "description": "Places in the app that open its pages: `/tv/watch/{key}`.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/RouteSpec"}
+    },
+    "corner": {
+      "description": "The view of its own that keeps playing in a corner when its page is left.",
+      "anyOf": [{"$ref": "#/$defs/ModuleCorner"}, {"type": "null"}]
     }
   },
   "additionalProperties": false,
@@ -582,6 +591,32 @@
       },
       "additionalProperties": false,
       "required": ["kind", "label"]
+    },
+    "RouteSpec": {
+      "description": "A place in the app and the page it opens.",
+      "type": "object",
+      "properties": {
+        "pattern": {"description": "The path, with `{name}` for a part that varies: `/tv/watch/{key}`.", "type": "string"},
+        "page": {"description": "The ID of the page it opens.", "type": "string"},
+        "native": {"description": "Or the app's own screen it opens: settings, the player.", "type": "string"},
+        "params": {
+          "description": "What the page is given, by name: `{name}` takes that part of the path, `?name` that part of the query (left out when the query has none), anything else is given as it is.",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        }
+      },
+      "additionalProperties": false,
+      "required": ["pattern"]
+    },
+    "ModuleCorner": {
+      "description": "A module's view that keeps playing in a corner of the screen when the page it was on is left: a channel, a call. The frame places it; the app draws the view there.",
+      "type": "object",
+      "properties": {
+        "view": {"description": "The view: `<module>.<name>`, one its manifest declares.", "type": "string"},
+        "label": {"description": "What it is called, for the buttons that go back to it and close it.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["view", "label"]
     },
     "HeroSettings": {
       "description": "A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons.",

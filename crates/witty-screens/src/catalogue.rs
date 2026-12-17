@@ -411,7 +411,7 @@ pub struct Catalogue {
     /// The kinds of page.
     pub page_kinds: Vec<PageKindSpec>,
     /// The app's routes and what each opens.
-    pub routes: Value,
+    pub routes: Vec<crate::RouteSpec>,
     /// The commands.
     pub commands: Vec<CommandSpec>,
     /// The screens every app draws itself.

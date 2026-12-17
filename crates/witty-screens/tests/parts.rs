@@ -428,3 +428,58 @@ fn what_shows_progress_has_the_colours_for_it() {
         }
     }
 }
+
+fn tv_module(routes: serde_json::Value) -> ModuleUi {
+    serde_json::from_value(serde_json::json!({
+        "sdui": witty_screens::VERSION, "module": "madeuptv",
+        "pages": [{"id": "madeuptv-watch", "kind": "custom", "title": "Watch",
+            "sections": [{"id": "player", "component": "NativeView", "props": {"view": "madeuptv.player", "key": "$key", "from": "$from"},
+                "children": [{"id": "note", "component": "Banner", "props": {"title": "Watch on another device"}}]}]}],
+        "routes": routes,
+        "corner": {"view": "madeuptv.player", "label": "Live TV"}
+    }))
+    .expect("a module file")
+}
+
+/// A module's page has a place in the app, and what the path says reaches its view.
+#[test]
+fn a_module_route_opens_its_page_with_what_the_path_says() {
+    let ui = tv_module(serde_json::json!([{"pattern": "/madeup-tv/watch/{key}", "page": "madeuptv-watch",
+        "params": {"key": "{key}", "from": "?from", "to": "?to"}}]));
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())]);
+    assert!(!witty_screens::has_errors(&issues), "{issues:?}");
+    let set = ModuleSet::new(vec![ui]);
+    let found = set.route("/madeup-tv/watch/7%2F2?from=1700000000&x=1").expect("its route");
+    assert_eq!(found.page, "madeuptv-watch");
+    assert_eq!(found.params, BTreeMap::from([("key".to_string(), "7/2".to_string()), ("from".to_string(), "1700000000".to_string())]));
+    assert_eq!(set.route("/").map(|f| f.page), Some("home".into()), "the catalogue's routes still come first");
+    assert!(set.route("/madeup-tv/watch").is_none());
+}
+
+/// A route that would take a path the app already has, or that opens another's page, or a corner
+/// that isn't the module's view, is refused.
+#[test]
+fn a_module_route_takes_no_one_elses_path() {
+    let bad = tv_module(serde_json::json!([
+        {"pattern": "/search", "page": "madeuptv-watch"},
+        {"pattern": "/madeup-tv/{a}", "page": "home"},
+        {"pattern": "/madeup-tv/watch/{key}", "page": "madeuptv-watch", "params": {"key": "{id}"}}
+    ]));
+    let issues = witty_screens::validate_module(&bad, "madeuptv", &[]);
+    let at: Vec<_> = issues.iter().map(|i| i.path.as_str()).collect();
+    for want in ["/routes/0/pattern", "/routes/1/page", "/routes/2/params/key", "/corner/view"] {
+        assert!(at.contains(&want), "{want} in {at:?}");
+    }
+    assert!(ModuleSet::new(vec![bad]).route("/search").is_some_and(|f| f.page == "search"), "the app's own page keeps its path");
+}
+
+/// Something a module plays goes where the server says, and the app needn't know what it is.
+#[test]
+fn playing_goes_where_the_server_says() {
+    let disc = Item { play_id: "7".into(), play_route: "/play/disc/madeupdisc/7?t=1200".into(), ..Item::default() };
+    let a = disc.play_action(true).expect("it plays");
+    assert_eq!((a.kind.as_str(), a.to.as_str()), ("navigate", "/play/disc/madeupdisc/7?t=1200"));
+    let film = Item { play_id: "8".into(), ..Item::default() };
+    assert_eq!(film.play_action(false).map(|a| a.kind), Some("play".to_string()));
+    assert!(Item::default().play_action(true).is_none() && !Item::default().playable());
+}

@@ -10,7 +10,7 @@
     "sources": {"description": "The data sources.", "type": "array", "items": {"$ref": "#/$defs/SourceSpec"}},
     "conditions": {"description": "What conditions can ask.", "type": "array", "items": {"$ref": "#/$defs/ConditionSpec"}},
     "pageKinds": {"description": "The kinds of page.", "type": "array", "items": {"$ref": "#/$defs/PageKindSpec"}},
-    "routes": {"description": "The app's routes and what each opens."},
+    "routes": {"description": "The app's routes and what each opens.", "type": "array", "items": {"$ref": "#/$defs/RouteSpec"}},
     "commands": {"description": "The commands.", "type": "array", "items": {"$ref": "#/$defs/CommandSpec"}},
     "nativeScreens": {"description": "The screens every app draws itself.", "type": "array", "items": {"$ref": "#/$defs/NativeScreenSpec"}},
     "actions": {"description": "The kinds of action.", "type": "array", "items": {"$ref": "#/$defs/ActionSpec"}},
@@ -252,6 +252,22 @@
       },
       "additionalProperties": false,
       "required": ["kind", "label", "description", "route"]
+    },
+    "RouteSpec": {
+      "description": "A place in the app and the page it opens.",
+      "type": "object",
+      "properties": {
+        "pattern": {"description": "The path, with `{name}` for a part that varies: `/tv/watch/{key}`.", "type": "string"},
+        "page": {"description": "The ID of the page it opens.", "type": "string"},
+        "native": {"description": "Or the app's own screen it opens: settings, the player.", "type": "string"},
+        "params": {
+          "description": "What the page is given, by name: `{name}` takes that part of the path, `?name` that part of the query (left out when the query has none), anything else is given as it is.",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        }
+      },
+      "additionalProperties": false,
+      "required": ["pattern"]
     },
     "CommandSpec": {
       "description": "One command and the request that carries it out.",

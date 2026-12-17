@@ -31,6 +31,7 @@ mod nav;
 mod normalise;
 mod props;
 mod render;
+mod route;
 #[cfg(feature = "scene")]
 pub mod scene;
 mod settings;
@@ -45,7 +46,6 @@ pub use condition::evaluate;
 pub use diff::{DiffError, Patch, PatchOp, apply, diff, etag};
 pub use experience::{Experience, Placement, Region, RegionPlacements, Shell, merge_placements, shell_for};
 pub use focus::focusable;
-#[cfg(feature = "scene")]
 pub use frame::{Frame, FrameState, NameColour, NamePart, NormalisedEntry, NormalisedFrame, NormalisedPart, ServerName};
 pub use layout::*;
 pub use look::*;
@@ -57,6 +57,8 @@ pub use props::{Props, PropsExt};
 pub use render::{
     Each, RenderContext, RenderError, Resolver, SectionItems, SourceError, SourceRequest, SourceResult, render, render_section,
 };
+#[cfg(feature = "scene")]
+pub use route::{Found, RouteSpec};
 pub use settings::*;
 #[cfg(feature = "scene")]
 pub use stage::{DockScene, Stage};
