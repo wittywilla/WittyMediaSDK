@@ -560,7 +560,7 @@ mod tests {
             (json!((0..4097).map(|i| e(json!({"name": format!("f{i}")}))).collect::<Vec<_>>()), ""),
         ] {
             let got: Vec<String> = check_native(&bad).into_iter().map(|m| m.pointer).collect();
-            assert_eq!(got, [at], "{}", short(&bad));
+            assert_eq!(got, [at], "{}", crate::validator::short(&bad));
         }
         // Ports are on a network permission, and on no other.
         let port = |from: u64, to: u64| json!({"protocol":"udp","from":from,"to":to,"why":"The stream needs them."});

@@ -455,7 +455,7 @@ fn push_key(at: &mut String, key: &str) {
     }
 }
 
-fn short(v: &Value) -> String {
+pub(crate) fn short(v: &Value) -> String {
     let s = v.to_string();
     if s.chars().count() > 80 { s.chars().take(77).chain("...".chars()).collect() } else { s }
 }
