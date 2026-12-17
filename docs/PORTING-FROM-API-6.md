@@ -29,7 +29,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `permissions: ["programs"]` | `programs` with the list, such as `"tool:ffmpeg"` | |
 | `permissions: ["devices"]` | `devices` with the classes: `tuner`, `gpu`, `optical`, `usb:<vid>:<pid>` | |
 | `requires` | `requires`, or better `uses` a shared feature | |
-| `capabilities.logTopics` (`name\|label\|description`) | `declares.logTopics` | |
+| `capabilities.logTopics` (`name\|label\|description`) | `declares.logTopics`: `[{ id, label, description? }]` | the strings are gone: each topic is an object |
 | `capabilities.doctor` | `extends.checks` and `runCheck` | |
 | `capabilities.rawExtensions` | `extends.scan.extensions` | |
 | `capabilities.dockerSettings` and other settings lists | `settings` (a JSON Schema) | the host draws the form |

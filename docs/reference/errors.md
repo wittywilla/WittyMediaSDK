@@ -130,6 +130,30 @@ What to do: Name a GET operation with x-witty-auth user or ticket, or take strea
 
 What to do: Give a whole number of bytes from 1 to 4294967296.
 
+## WM1022
+
+**A setup step after nothing.** A setup step says after, the id of the step it comes after, and there is no such step in extends.setup (or it is the step itself).
+
+What to do: Give the id of another entry of extends.setup, or take after out.
+
+## WM1023
+
+**A setting on a page that isn't there.** A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it.
+
+What to do: Use the id of a page listed in settingsPages, or add the page.
+
+## WM1024
+
+**An address setting that can't be one.** A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability.
+
+What to do: Make it {"type": "string", "format": "uri", "x-witty-egress": true}, for the server, and ask for network.
+
+## WM1025
+
+**A settings group that isn't a title.** A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters.
+
+What to do: Write the group's title, such as "Playback".
+
 ## WM1030
 
 **A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.

@@ -42,6 +42,10 @@ codes! {
     WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
     WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket, or take stream out of the player."
     WM1021 "A request body that is too big to take" "x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB." "Give a whole number of bytes from 1 to 4294967296."
+    WM1022 "A setup step after nothing" "A setup step says after, the id of the step it comes after, and there is no such step in extends.setup (or it is the step itself)." "Give the id of another entry of extends.setup, or take after out."
+    WM1023 "A setting on a page that isn't there" "A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it." "Use the id of a page listed in settingsPages, or add the page."
+    WM1024 "An address setting that can't be one" "A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability." "Make it {\"type\": \"string\", \"format\": \"uri\", \"x-witty-egress\": true}, for the server, and ask for network."
+    WM1025 "A settings group that isn't a title" "A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters." "Write the group's title, such as \"Playback\"."
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
@@ -496,6 +500,32 @@ impl Checker<'_> {
                 }
             }
         }
+        for (i, x) in e.setup.iter().enumerate() {
+            if !x.after.is_empty() && (x.after == x.id || !e.setup.iter().any(|o| o.id == x.after)) {
+                self.bad(&WM1022, &pointer!["extends", "setup", i, "after"], format!("there is no other setup step {:?}", x.after));
+            }
+        }
+        if let Some(v) = &e.visualizer {
+            for (k, name) in [("effects", &v.effects), ("library", &v.library), ("transitions", &v.transitions), ("palettes", &v.palettes)]
+            {
+                if !name.is_empty() {
+                    let folder = self.dir.join(name).is_dir();
+                    self.path(name, &pointer!["extends", "visualizer", k], folder);
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        for (i, t) in self.m.declares.log_topics.iter().enumerate() {
+            if !seen.insert(&t.id) {
+                self.bad(&WM1008, &pointer!["declares", "logTopics", i, "id"], format!("{:?} is already a log topic", t.id));
+            }
+        }
+        let mut seen = HashSet::new();
+        for (i, g) in self.m.settings_pages.iter().enumerate() {
+            if !seen.insert(&g.id) {
+                self.bad(&WM1008, &pointer!["settingsPages", i, "id"], format!("{:?} is already a settings page", g.id));
+            }
+        }
         let mut seen = HashSet::new();
         for (i, c) in e.checks.iter().enumerate() {
             if !seen.insert(&c.id) {
@@ -584,6 +614,27 @@ impl Checker<'_> {
         let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         for (k, p) in schema["properties"].as_object().into_iter().flatten() {
             let at = pointer!["properties", k];
+            if let Some(page) =
+                p.get("x-witty-page").filter(|v| !v.as_str().is_some_and(|id| self.m.settings_pages.iter().any(|g| g.id == id)))
+            {
+                self.bad_in(&WM1023, &file, &format!("{at}/x-witty-page"), format!("{k}: {page} isn't a page in settingsPages"));
+            }
+            if p.get("x-witty-group").is_some_and(|g| !g.as_str().is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= 60)) {
+                self.bad_in(&WM1025, &file, &format!("{at}/x-witty-group"), format!("{k}: a group is a title of 1 to 60 characters"));
+            }
+            if let Some(egress) = p.get("x-witty-egress") {
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                if *egress != true || p["type"] != "string" || p["format"] != "uri" || person {
+                    self.bad_in(
+                        &WM1024,
+                        &file,
+                        &format!("{at}/x-witty-egress"),
+                        format!("{k}: an address the module may reach is a server setting, a string of format uri"),
+                    );
+                } else {
+                    self.needs("network", "/settings", &format!("reaching the address in the setting {k}"));
+                }
+            }
             if p["format"] == "folder" {
                 let access = p.get("x-witty-access").map_or(Some("read"), Value::as_str);
                 let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
@@ -765,6 +816,139 @@ mod tests {
         );
         std::fs::write(d.path().join("api.json"), post).unwrap();
         assert_eq!(codes(d.path()), ["WM1017 /paths/~1hello/post/x-witty-socket"]);
+    }
+
+    fn setup(entries: Value) -> Value {
+        json!({"extends":{"setup":entries}})
+    }
+
+    #[test]
+    fn setup_steps_come_after_one_another_and_can_be_shown_again() {
+        let step = |id: &str, more: Value| {
+            let mut s = json!({"id":id,"label":"A step","run":{"page":"home"}});
+            s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            s
+        };
+        for (entries, want) in [
+            (json!([step("a", json!({})), step("b", json!({"after":"a","version":2,"later":"In Settings, under Connections."}))]), vec![]),
+            (json!([step("b", json!({"after":"a"})), step("a", json!({}))]), vec![]),
+            (json!([step("a", json!({"after":"a"}))]), vec!["WM1022 /extends/setup/0/after"]),
+            (json!([step("a", json!({"after":"nothing"}))]), vec!["WM1022 /extends/setup/0/after"]),
+            (json!([step("a", json!({"version":0}))]), vec!["WM1003 /extends/setup/0/version"]),
+            (json!([step("a", json!({"version":1.5}))]), vec!["WM1003 /extends/setup/0/version"]),
+            (json!([step("a", json!({"later":"x".repeat(80)}))]), vec![]),
+            (json!([step("a", json!({"later":"x".repeat(81)}))]), vec!["WM1003 /extends/setup/0/later"]),
+            (json!([step("a", json!({"later":""}))]), vec!["WM1003 /extends/setup/0/later"]),
+        ] {
+            assert_eq!(codes(module(setup(entries.clone())).path()), want, "{entries}");
+        }
+    }
+
+    #[test]
+    fn log_topics_have_a_label() {
+        let topics = |t: Value| json!({"declares":{"logTopics":t}});
+        for (t, want) in [
+            (json!([{"id":"scan","label":"Scanning"},{"id":"cache","label":"Cache","description":"Hits and misses."}]), vec![]),
+            (json!([{"id":"scan","label":"Scanning"},{"id":"scan","label":"Again"}]), vec!["WM1008 /declares/logTopics/1/id"]),
+            (json!(["scan"]), vec!["WM1003 /declares/logTopics/0"]),
+            (json!([{"id":"scan"}]), vec!["WM1003 /declares/logTopics/0"]),
+            (json!([{"id":"Scan","label":"Scanning"}]), vec!["WM1003 /declares/logTopics/0/id"]),
+            (json!([{"id":"scan","label":"S","icon":"x"}]), vec!["WM1003 /declares/logTopics/0/icon"]),
+            (json!((0..9).map(|i| json!({"id":format!("t{i}"),"label":"T"})).collect::<Vec<_>>()), vec!["WM1003 /declares/logTopics"]),
+        ] {
+            assert_eq!(codes(module(topics(t.clone())).path()), want, "{t}");
+        }
+    }
+
+    #[test]
+    fn a_scan_may_name_up_to_256_extensions() {
+        let scan = |n: usize| {
+            let e: Vec<String> = (0..n).map(|i| format!(".e{i}")).collect();
+            json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","identify":true,"extensions":e}}})
+        };
+        assert_eq!(codes(module(scan(256)).path()), Vec::<String>::new());
+        assert_eq!(codes(module(scan(257)).path()), ["WM1003 /extends/scan/extensions"]);
+    }
+
+    #[test]
+    fn settings_are_drawn_on_pages_in_groups_and_may_name_an_address() {
+        let pages = json!([{"id":"general","title":"General"},{"id":"advanced","title":"Advanced","after":"network","keywords":["cache","speed"],
+            "notes":[{"label":"Careful","text":"These change how it runs."}]}]);
+        let d = module(json!({"settings":"settings.json","settingsPages":pages}));
+        for (props, want) in [
+            (json!({"a":{"x-witty-page":"advanced","x-witty-group":"Playback"},"b":{}}), vec![]),
+            (json!({"a":{"x-witty-page":"nope"}}), vec!["WM1023 /properties/a/x-witty-page"]),
+            (json!({"a":{"x-witty-page":4}}), vec!["WM1023 /properties/a/x-witty-page"]),
+            (json!({"a":{"x-witty-group":""}}), vec!["WM1025 /properties/a/x-witty-group"]),
+            (json!({"a":{"x-witty-group":"x".repeat(61)}}), vec!["WM1025 /properties/a/x-witty-group"]),
+            (json!({"a":{"x-witty-group":3}}), vec!["WM1025 /properties/a/x-witty-group"]),
+            (json!({"a":{"type":"string","format":"uri","x-witty-egress":true}}), vec!["WM2002 /settings"]),
+            (
+                json!({"a":{"type":"string","format":"uri","x-witty-egress":true,"x-witty-scope":"person"}}),
+                vec!["WM1024 /properties/a/x-witty-egress"],
+            ),
+            (json!({"a":{"type":"string","x-witty-egress":true}}), vec!["WM1024 /properties/a/x-witty-egress"]),
+            (json!({"a":{"type":"integer","format":"uri","x-witty-egress":true}}), vec!["WM1024 /properties/a/x-witty-egress"]),
+            (json!({"a":{"type":"string","format":"uri","x-witty-egress":"yes"}}), vec!["WM1024 /properties/a/x-witty-egress"]),
+        ] {
+            let schema = json!({"type":"object","properties":props});
+            std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+            assert_eq!(codes(d.path()), want, "{schema}");
+        }
+        // With the network capability, an address is fine for the server.
+        let net = json!({"settings":"settings.json","permissions":[{"capability":"network","why":"Reaches the server it was told.","hosts":["example.com"]}]});
+        let d = module(net);
+        let schema = json!({"type":"object","properties":{"a":{"type":"string","format":"uri","x-witty-egress":true}}});
+        std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        // No pages at all: any x-witty-page is unknown.
+        let d = module(json!({"settings":"settings.json"}));
+        std::fs::write(d.path().join("settings.json"), json!({"type":"object","properties":{"a":{"x-witty-page":"general"}}}).to_string())
+            .unwrap();
+        assert_eq!(codes(d.path()), ["WM1023 /properties/a/x-witty-page"]);
+    }
+
+    #[test]
+    fn settings_pages_are_few_and_each_has_an_id() {
+        let page = |id: &str| json!({"id":id,"title":"A page"});
+        for (pages, want) in [
+            (json!([page("a"), page("b"), page("c"), page("d")]), vec![]),
+            (json!([page("a"), page("b"), page("c"), page("d"), page("e")]), vec!["WM1003 /settingsPages"]),
+            (json!([page("a"), page("a")]), vec!["WM1008 /settingsPages/1/id"]),
+            (json!([{"id":"a"}]), vec!["WM1003 /settingsPages/0"]),
+            (json!([{"id":"A","title":"T"}]), vec!["WM1003 /settingsPages/0/id"]),
+            (json!([{"id":"a","title":"T","keywords":(0..16).map(|i| format!("w{i}")).collect::<Vec<_>>()}]), vec![]),
+            (
+                json!([{"id":"a","title":"T","keywords":(0..17).map(|i| format!("w{i}")).collect::<Vec<_>>()}]),
+                vec!["WM1003 /settingsPages/0/keywords"],
+            ),
+            (json!([{"id":"a","title":"T","notes":(0..4).map(|_| json!({"label":"L","text":"T"})).collect::<Vec<_>>()}]), vec![]),
+            (
+                json!([{"id":"a","title":"T","notes":(0..5).map(|_| json!({"label":"L","text":"T"})).collect::<Vec<_>>()}]),
+                vec!["WM1003 /settingsPages/0/notes"],
+            ),
+            (json!([{"id":"a","title":"T","notes":[{"label":"L"}]}]), vec!["WM1003 /settingsPages/0/notes/0"]),
+        ] {
+            assert_eq!(codes(module(json!({"settingsPages":pages})).path()), want, "{pages}");
+        }
+    }
+
+    #[test]
+    fn the_visualizer_files_are_in_the_package() {
+        let d = module(json!({"extends":{"visualizer":{"effects":"viz/effects.json","library":"viz","palettes":"viz/palettes.json"}}}));
+        assert_eq!(
+            codes(d.path()),
+            ["WM1004 /extends/visualizer/effects", "WM1004 /extends/visualizer/library", "WM1004 /extends/visualizer/palettes"]
+        );
+        std::fs::create_dir_all(d.path().join("viz")).unwrap();
+        std::fs::write(d.path().join("viz/effects.json"), "{}").unwrap();
+        std::fs::write(d.path().join("viz/palettes.json"), "{}").unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        let escape = module(json!({"extends":{"visualizer":{"effects":"../x.json"}}}));
+        assert!(codes(escape.path()).iter().all(|c| c == "WM1003 /extends/visualizer/effects"));
+        assert!(!codes(escape.path()).is_empty());
+        let none = module(json!({"extends":{"visualizer":{}}}));
+        assert_eq!(codes(none.path()), ["WM1003 /extends/visualizer"], "it brings something");
     }
 
     #[test]

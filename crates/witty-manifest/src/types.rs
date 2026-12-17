@@ -52,6 +52,7 @@ object! {
         events: Events,
         data: Option<Data>,
         settings: String,
+        settings_pages: Vec<SettingsPage>,
         native: String,
         locales: String,
         build: BTreeMap<String, Build>,
@@ -95,6 +96,9 @@ object! {
         icon: String,
         admin: bool,
         run: Run,
+        after: String,
+        version: u32,
+        later: String,
         menu: String,
         on: String,
         place: String,
@@ -123,15 +127,24 @@ object! {
         players: Vec<Opens>,
         readers: Vec<Opens>,
         setup: Vec<Contribution>,
+        visualizer: Option<Visualizer>,
     }
     /// Something with an id and a label.
     Named { id: String, label: String, icon: String, }
+    /// A log topic, with the label a log filter shows.
+    LogTopic { id: String, label: String, description: String, }
+    /// A page of the module's settings, drawn by the server.
+    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, }
+    /// A note on a settings page.
+    Note { label: String, text: String, }
+    /// Files for the apps' visualizer.
+    Visualizer { effects: String, library: String, transitions: String, palettes: String, }
     /// Facts a host reads without running anything.
     Declares {
         library_kinds: Vec<Named>,
         media_kinds: Vec<Named>,
         parental: Vec<Named>,
-        log_topics: Vec<String>,
+        log_topics: Vec<LogTopic>,
         notify_kinds: Vec<Named>,
         flags: Vec<String>,
     }

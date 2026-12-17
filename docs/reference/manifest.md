@@ -35,6 +35,7 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `events` | [events](#events) | no |  |
 | `data` | [data](#data) | no |  |
 | `settings` | [path](#path) | no | Settings and secrets an admin sets, as a JSON Schema in the package. The host draws the form and stores the values. |
+| `settingsPages` | list of object | no | Pages the server draws the module's settings on, in order, at most 4. A settings property says which with x-witty-page; one without goes on the first page. The server draws them; the module only says what is on each. |
 | `native` | [path](#path) | no | The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run. |
 | `locales` | [path](#path) | no | Folder of &lt;lang>.json string tables. |
 | `build` | [build](#build) | no |  |
@@ -44,6 +45,23 @@ In `ui`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `documents` | list of [glob](#glob) | no | SDUI documents (glob patterns), checked against https://schemas.wittymediaserver.com/sdui/9/module-ui.json. |
+
+In `settingsPages`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `title` | [label](#label) | yes |  |
+| `after` | string | no | The id of one of the server's own settings pages or sections this page comes after. |
+| `keywords` | list of string | no | Words the server's settings search finds the page by: at most 16, each a short word. |
+| `notes` | list of object | no | Notes drawn at the top of the page, at most 4. |
+
+In `notes`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `label` | [label](#label) | yes |  |
+| `text` | string | yes |  |
 
 ## semver
 
@@ -184,6 +202,7 @@ What happens when a person picks an entry: a call to one of the module's operati
 | `players` | list of object | no |  |
 | `readers` | list of object | no |  |
 | `setup` | list of object | no |  |
+| `visualizer` | object | no | Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings. |
 
 In `menus`:
 
@@ -268,6 +287,18 @@ In `setup`:
 | `id` | [localId](#localid) | yes |  |
 | `label` | [label](#label) | yes |  |
 | `run` | [run](#run) | yes |  |
+| `after` | [localId](#localid) | no | The id of another setup step this one comes after. A step with no after goes where it is listed. An unknown id, or the step's own, is refused by witty check. |
+| `version` | integer | no | A whole number from 1. When the module raises it, every administrator is shown the step again, even one who finished it. |
+| `later` | string | no | What an administrator is told when they skip the step for now, at most 80 characters (for example where to find it again). |
+
+In `visualizer`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `effects` | [path](#path) | no |  |
+| `library` | [path](#path) | no |  |
+| `transitions` | [path](#path) | no |  |
+| `palettes` | [path](#path) | no |  |
 
 ## declares
 
@@ -278,7 +309,7 @@ Facts the host reads without running anything: they replace the server's static 
 | `libraryKinds` | list of object | no |  |
 | `mediaKinds` | list of object | no |  |
 | `parental` | list of object | no | Switches a profile's limits get, each hiding this module's parts when off. |
-| `logTopics` | list of [localId](#localid) | no |  |
+| `logTopics` | list of object | no | The log topics the module writes, each with the label an administrator's log filter shows. |
 | `notifyKinds` | list of object | no |  |
 | `flags` | list of [localId](#localid) | no | Capability flags apps read (GET /api/capabilities), named &lt;module>.&lt;flag>. |
 
@@ -303,6 +334,14 @@ In `parental`:
 | --- | --- | --- | --- |
 | `id` | [localId](#localid) | yes |  |
 | `label` | [label](#label) | yes |  |
+
+In `logTopics`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+| `description` | string | no |  |
 
 In `notifyKinds`:
 
