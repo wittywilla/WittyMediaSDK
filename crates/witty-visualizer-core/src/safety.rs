@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Flashing can harm people with photosensitive epilepsy, so the picture goes through a
+//! limiter that no effect can get around. WCAG 2.3.1 calls a change a flash only if it's a
+//! pair of opposing swings of at least 10% of the maximum relative luminance (or the
+//! equivalent in saturated red), and allows up to three a second.
+//!
+//! The guard keeps, for each tile of the screen, a memory of how dark that tile has lately
+//! been. It may show at most the memory plus a small dead band, and the memory rises slowly.
+//! Falling is free. So a swing inside any third of a second is at most
+//! `dead_band + rise / 3`, and with the values below that is under 0.1: a change fast enough
+//! to count as more than three flashes a second can't be large enough to count as a flash.
+//!
+//! The graphics card runs the same rule per tile ("guard-frag"); this is the same sums for
+//! hosts without one, and for tests. A change to the rule goes to every copy.
+
+/// How far a picture may jump, and how fast its memory rises.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GuardLimits {
+    /// What the picture may show above its memory.
+    pub dead_band: f64,
+    /// How fast the memory rises, per second.
+    pub rise: f64,
+}
+
+/// The standard limits.
+pub const GUARD: GuardLimits = GuardLimits { dead_band: 0.04, rise: 0.15 };
+/// The stricter limits of calm mode.
+pub const GUARD_CALM: GuardLimits = GuardLimits { dead_band: 0.02, rise: 0.05 };
+
+impl GuardLimits {
+    /// The limits for calm mode or not.
+    pub fn for_calm(calm: bool) -> Self {
+        if calm { GUARD_CALM } else { GUARD }
+    }
+}
+
+/// Relative luminance of a colour in screen values (0 to 1), with saturated red counted the
+/// way the guideline counts it: a change of 20/320 in R - G - B is a flash, so it's scaled
+/// to compare with the 0.1 for luminance.
+pub fn flash_metric(r: f64, g: f64, b: f64) -> f64 {
+    let lr = r.max(0.0).powf(2.2);
+    let lg = g.max(0.0).powf(2.2);
+    let lb = b.max(0.0).powf(2.2);
+    let lum = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+    let sum = lr + lg + lb;
+    let red = if sum > 0.0 && lr / sum >= 0.8 { (lr - lg - lb) * 1.6 } else { 0.0 };
+    lum.max(red)
+}
+
+/// One tile's limiter.
+#[derive(Debug, Clone)]
+pub struct FlashGuard {
+    memory: f64,
+    /// What may show above the memory.
+    pub dead_band: f64,
+    /// How fast the memory rises, per second.
+    pub rise: f64,
+}
+
+impl Default for FlashGuard {
+    fn default() -> Self {
+        Self::new(GUARD)
+    }
+}
+
+impl FlashGuard {
+    /// A guard with these limits.
+    pub fn new(limits: GuardLimits) -> Self {
+        Self { memory: 0.0, dead_band: limits.dead_band, rise: limits.rise }
+    }
+
+    /// Takes this frame's brightness and the seconds since the last, gives what to multiply
+    /// its light by (1 when nothing needs holding back).
+    pub fn step(&mut self, metric: f64, dt: f64) -> f64 {
+        self.memory = metric.min(self.memory + self.rise * dt);
+        let allowed = self.memory + self.dead_band;
+        if metric > allowed { allowed / metric } else { 1.0 }
+    }
+}
+
+/// WCAG's definition, for checking a recording of the screen: how many flashes (pairs of
+/// opposing swings of at least 0.1, where the darker side is under 0.8) there are in the
+/// worst second. Takes one brightness value per frame, with the frame times in seconds.
+pub fn worst_flashes_per_second(values: &[f64], times: &[f64]) -> u32 {
+    let Some(&first) = values.first() else { return 0 };
+    let mut swings: Vec<f64> = vec![]; // when each swing finished
+    let (mut low, mut high, mut dir) = (first, first, 0i32);
+    let big = |a: f64, b: f64| (a - b).abs() >= 0.1 && a.min(b) < 0.8;
+    for i in 1..values.len().min(times.len()) {
+        let v = values[i];
+        if dir >= 0 && v > high {
+            high = v;
+        }
+        if dir <= 0 && v < low {
+            low = v;
+        }
+        if dir >= 0 && big(high, v) && v < high {
+            swings.push(times[i]);
+            dir = -1;
+            low = v;
+        } else if dir <= 0 && big(low, v) && v > low {
+            swings.push(times[i]);
+            dir = 1;
+            high = v;
+        }
+    }
+    let mut worst = 0;
+    for i in 0..swings.len() {
+        let mut n = 0u32;
+        let mut j = i;
+        while j < swings.len() && swings[j] - swings[i] < 1.0 {
+            n += 1;
+            j += 1;
+        }
+        worst = worst.max(n / 2);
+    }
+    worst
+}
