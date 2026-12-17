@@ -292,6 +292,14 @@ impl Checker<'_> {
         let d = self.document(file, "/routes")?;
         self.process("", "/routes");
         for op in &d.ops {
+            // A route another process answers, such as one that needs much more memory now and then.
+            if let Some(name) = op.ext.get("x-witty-process") {
+                let at = format!("{}/x-witty-process", pointer!["paths", op.path, op.method.to_lowercase()]);
+                match name.as_str() {
+                    Some(n) if self.m.processes.contains_key(n) => {}
+                    _ => self.bad_in(&WM1005, file, &at, format!("{} names the process {name}, which the manifest doesn't have", op.id)),
+                }
+            }
             if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
                 self.bad_in(
                     &WM3011,
@@ -721,6 +729,23 @@ mod tests {
             std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user""#, &format!(r#""x-witty-auth":"{auth}""#)))
                 .unwrap();
             assert_eq!(codes(d.path()), want, "{auth:?}");
+        }
+    }
+
+    #[test]
+    fn a_route_may_be_answered_by_another_process_the_manifest_has() {
+        for (process, want) in [
+            (r#""main""#, vec![]),
+            (r#""java""#, vec!["WM1005 /paths/~1hello/get/x-witty-process"]),
+            ("3", vec!["WM1005 /paths/~1hello/get/x-witty-process"]),
+        ] {
+            let d = module(json!({}));
+            std::fs::write(
+                d.path().join("api.json"),
+                ROUTES.replace(r#""x-witty-auth":"user""#, &format!(r#""x-witty-auth":"user","x-witty-process":{process}"#)),
+            )
+            .unwrap();
+            assert_eq!(codes(d.path()), want, "{process}");
         }
     }
 

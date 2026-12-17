@@ -35,7 +35,8 @@ async fn child() {
         let who = cx.person().map_or("nobody".to_owned(), |p| p.name.clone());
         let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("bytes="));
         let Some((from, to)) = range.and_then(|r| r.split_once('-')) else {
-            return ([("x-who", who)], all.to_vec()).into_response();
+            let process = std::env::var(witty::env::PROCESS).unwrap_or_default();
+            return ([("x-who", who), ("x-process", process)], all.to_vec()).into_response();
         };
         let (from, to): (usize, usize) = (from.parse().unwrap_or(0), to.parse().unwrap_or(9));
         (StatusCode::PARTIAL_CONTENT, [("content-range", format!("bytes {from}-{to}/10")), ("x-who", who)], all[from..=to].to_vec())
@@ -68,7 +69,8 @@ fn start(permissions: &[Value], more: Value, change: impl FnOnce(&mut Options)) 
     let routes = format!(
         r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hls/{{name}}":{{"get":{}}},"/other":{{"get":{}}}}}}}"#,
         op("hls", "ticket", name),
-        op("other", "ticket", "")
+        // With a java process, /other is answered by it.
+        op("other", "ticket", if more["processes"].get("java").is_some() { r#""x-witty-process":"java","# } else { "" })
     );
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json",
@@ -91,7 +93,8 @@ fn start(permissions: &[Value], more: Value, change: impl FnOnce(&mut Options)) 
     let c = witty_manifest::check(dir.path(), None);
     assert!(c.found.is_empty(), "{}", c.found.iter().map(ToString::to_string).collect::<String>());
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let commands = BTreeMap::from([("main".to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into())]);
+    let child: Vec<String> = [&exe, "--exact", "child", "--nocapture"].map(Into::into).into();
+    let commands = BTreeMap::from([("main".to_owned(), child.clone()), ("java".to_owned(), child)]);
     let mut o = Options::new(dir.path(), c.manifest.unwrap(), c.routes, commands);
     change(&mut o);
     (dir, WittyHost::start(o).unwrap())
@@ -984,5 +987,19 @@ async fn a_stream_is_recorded_to_a_file_until_it_ends() {
     assert_eq!(refused(c.transcode(&rec("folder:dvrFolder/../a.ts")).await), (400, "WM4010".into()));
     let no_write = h.client_with(None, &caps(&["transcode", "data", "network"]));
     assert_eq!(refused(no_write.transcode(&rec("folder:dvrFolder/a.ts")).await), (403, "WM2003".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_another_process_answers_starts_it_on_the_call() {
+    let processes = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "java": {"run": "on-demand", "limits": {"memory": "800MB", "cpu": 0.9}, "permissions": []}}});
+    let (_d, h) = start(&everything(), processes, |_| {});
+    let t = h.client(None).create_ticket(&TicketRequest { path: "/".into(), ttl: 60, person: None }).await.unwrap();
+    let by = |a: &axum::response::Response| a.headers()["x-process"].to_str().unwrap().to_owned();
+    let other = h.request(None, req(&format!("/other?{}", t.query), None)).await.unwrap();
+    assert_eq!(by(&other), "java", "x-witty-process names who answers");
+    let hls = h.request(None, req(&format!("/hls/a?{}", t.query), None)).await.unwrap();
+    assert_eq!(by(&hls), "main", "the others stay with main");
     h.stop().await;
 }
