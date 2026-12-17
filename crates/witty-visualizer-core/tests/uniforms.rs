@@ -5,7 +5,7 @@ use witty_visualizer_core::palettes::PaletteOut;
 use witty_visualizer_core::uniforms::*;
 
 fn floats(b: &[u8; UNIFORM_BYTES]) -> Vec<f32> {
-    b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect()
+    b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect()
 }
 
 #[test]
