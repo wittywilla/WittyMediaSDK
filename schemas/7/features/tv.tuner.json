@@ -25,6 +25,8 @@
               "required": [
                 "id",
                 "tunerId",
+                "tunerName",
+                "driver",
                 "sourceId",
                 "number",
                 "name",
@@ -38,6 +40,16 @@
                 },
                 "tunerId": {
                   "type": "integer"
+                },
+                "tunerName": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "description": "The tuner's (source's) name as the owner set it, e.g. 'Antenna'. Same as status.sources[].name."
+                },
+                "driver": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{1,32}$",
+                  "description": "The tuner's driver kind, e.g. dvb, satip, network, xtream, v4l2, command, demo. Open set: show unknown kinds as-is."
                 },
                 "sourceId": {
                   "type": "string",
@@ -99,6 +111,12 @@
                 "epgId": {
                   "type": "string"
                 },
+                "guideShift": {
+                  "type": "integer",
+                  "minimum": -1440,
+                  "maximum": 1440,
+                  "description": "Minutes the playlist says to move this channel's guide by. Omitted when 0."
+                },
                 "catchupDays": {
                   "type": "integer",
                   "minimum": 0,
@@ -127,6 +145,8 @@
               {
                 "id": 1,
                 "tunerId": 1,
+                "tunerName": "Antenna",
+                "driver": "dvb",
                 "sourceId": "1",
                 "number": "5.1",
                 "name": "Channel One",
