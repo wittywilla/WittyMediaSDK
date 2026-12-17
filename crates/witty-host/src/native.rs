@@ -41,7 +41,7 @@ fn refuse(code: &str, title: &str, why: impl Into<String>) -> Problem {
 }
 
 fn outside(why: impl Into<String>) -> Problem {
-    Problem::new(400, "WM4017", "Not a file of the data folder", why)
+    Problem::new(400, "WM4032", "Not a file of the data folder", why)
         .fix("Give the file's path inside the data folder, with forward slashes and no ..")
 }
 
@@ -84,11 +84,11 @@ impl Native {
             } else {
                 format!("{name} isn't in native.json")
             };
-            refuse("WM4015", "Not in the module's native list", why)
+            refuse("WM4030", "Not in the module's native list", why)
                 .fix("Only files that native.json of the signed package lists, for this os and arch, can be made runnable.")
         })?;
         let wrong = |why: String| {
-            refuse("WM4016", "The file isn't what native.json says", why).fix("Download the file again from where its publisher put it.")
+            refuse("WM4031", "The file isn't what native.json says", why).fix("Download the file again from where its publisher put it.")
         };
         let size = std::fs::metadata(&from).map_err(|e| outside(e.to_string()))?.len();
         if size != entry.size {

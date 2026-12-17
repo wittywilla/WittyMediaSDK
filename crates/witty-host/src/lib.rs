@@ -124,19 +124,19 @@ pub const CODES: &[Code] = &[
         fix: "Start the session when the person is signed in again.",
     },
     Code {
-        code: "WM4015",
+        code: "WM4030",
         title: "Not in the module's native list",
         explain: "The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.",
         fix: "Add the file to native.json before the package is signed, for each os and arch it is for.",
     },
     Code {
-        code: "WM4016",
+        code: "WM4031",
         title: "The file isn't what native.json says",
         explain: "The file's size or SHA-256 differs from its entry in native.json, so it isn't the file the publisher signed for. Nothing was deleted, and the file stays in the data folder, unrunnable.",
         fix: "Download the file again from where the publisher put it, and check that native.json has its current hash.",
     },
     Code {
-        code: "WM4017",
+        code: "WM4032",
         title: "Not a file of the data folder",
         explain: "verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.",
         fix: "Download into the data folder (WITTY_DATA), and pass the path from there.",

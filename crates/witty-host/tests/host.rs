@@ -1022,7 +1022,7 @@ async fn a_file_that_isnt_what_the_list_says_is_refused_and_nothing_is_deleted()
     ]));
     let dir = h.native_dir().unwrap().to_owned();
     let code = |v: &Value| v["code"].as_str().unwrap_or_default().to_owned();
-    for (name, want) in [("hash", "WM4016"), ("size", "WM4016"), ("elsewhere", "WM4015"), ("slower", "WM4015"), ("unlisted", "WM4015")] {
+    for (name, want) in [("hash", "WM4031"), ("size", "WM4031"), ("elsewhere", "WM4030"), ("slower", "WM4030"), ("unlisted", "WM4030")] {
         let f = download(&h, &format!("dl/{name}"), bytes);
         let (status, v) = ask(&h, 1, &verify(&format!("dl/{name}"))).await;
         assert_eq!((status, code(&v)), (403, want.to_owned()), "{name}: {v}");
@@ -1067,7 +1067,7 @@ async fn only_a_plain_file_of_the_data_folder_can_be_verified() {
     bad.extend(["link".to_owned(), "folder/core".into()]);
     for rel in bad {
         let (status, v) = ask(&h, 1, &verify(&rel)).await;
-        assert_eq!((status, v["code"].as_str()), (400, Some("WM4017")), "{rel:?}: {v}");
+        assert_eq!((status, v["code"].as_str()), (400, Some("WM4032")), "{rel:?}: {v}");
     }
     assert!(outside.path().join("core").exists(), "nothing outside was touched");
     assert_eq!(std::fs::read_dir(h.native_dir().unwrap()).map_or(0, Iterator::count), 0);
