@@ -3099,6 +3099,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-visualizer-core"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3136,14 +3144,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
-]
-
-[[package]]
-name = "witty-visualizer-core"
-version = "0.10.0-alpha"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]
