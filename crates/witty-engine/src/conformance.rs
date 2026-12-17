@@ -506,6 +506,15 @@ impl Run<'_> {
                     let within = Duration::from_secs(30);
                     match tokio::time::timeout(within, c.answer_feature(&f.name, name, &e["request"])).await {
                         Err(_) => bad.push(format!("{}.{name} example {n} wasn't answered after {within:?}", f.name)),
+                        Ok(Err(p)) if e.get("problem").is_some() => {
+                            let (status, code) = (e["problem"]["status"].as_u64(), e["problem"]["code"].as_str());
+                            if status != Some(u64::from(p.status)) || code.is_some_and(|c| c != p.code) {
+                                bad.push(format!("{}.{name} example {n}: expected the problem {}, got {p}", f.name, e["problem"]));
+                            }
+                        }
+                        Ok(Ok(_)) if e.get("problem").is_some() => {
+                            bad.push(format!("{}.{name} example {n}: expected the problem {}, got an answer", f.name, e["problem"]));
+                        }
                         Ok(Err(p)) => bad.push(format!("{}.{name} example {n}: {p}", f.name)),
                         Ok(Ok(a)) => {
                             if let Some(m) = witty_schemas::mismatches(&answer_schema, &a).first() {
