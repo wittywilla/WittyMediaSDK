@@ -20,6 +20,9 @@ static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Budget {
+    /// Held by crates/witty-screens-wasm/build.sh, not here.
+    #[allow(dead_code)]
+    wasm_gzip_bytes: u64,
     layout_micros: u128,
     layout_allocated_bytes: usize,
     scene_micros: u128,

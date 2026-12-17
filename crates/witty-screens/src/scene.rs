@@ -322,7 +322,8 @@ pub struct Rect {
 }
 
 impl Rect {
-    pub(crate) fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
+    /// A place and a size: x, y, width, height.
+    pub fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
     }
 

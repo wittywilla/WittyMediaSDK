@@ -167,6 +167,26 @@ inside; `witty screens test` holds them to [frames.json](../../schemas/sdui/9/fr
 `witty screens frame <file>` draws one. What the frame may cost is `frame` in
 [budgets.json](../../schemas/sdui/9/budgets.json).
 
+### The frame in a browser
+
+A browser can't run `Frame` as Rust, so `crates/witty-screens-wasm` builds it as WebAssembly:
+`crates/witty-screens-wasm/build.sh <folder>` writes an ES module, `witty_screens.js`, with its `.wasm`.
+CI holds it to `frame.wasmGzipBytes` in `budgets.json`: about 400 KB with gzip, downloaded once and kept.
+
+```js
+import init, { Frame } from './witty_screens.js';
+await init();
+const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+// The frame only asks how wide one line is: measure it with Inter, as it is drawn.
+const measure = (text, size, weight) => { ctx.font = `${weight} ${size}px Inter`; return ctx.measureText(text).width; };
+const frame = new Frame(menu, shell, window, theme, server, measure); // each as JSON text
+const scene = JSON.parse(frame.scene(state, doc)); // paint its pieces, wire its stops and access
+```
+
+Load Inter (Regular and Bold) as web fonts before the first frame. Measured that way, every golden
+frame comes out the same as the Rust apps' own. A package built with `--golden` adds `Frame.golden` and
+`goldenDocument`, to write `<id>.frame.json` for `--layouts`; a page never loads that one.
+
 ## A profile's choices
 
 A profile's choices are sent with the request, so every app draws them the same.

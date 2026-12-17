@@ -1,0 +1,28 @@
+[package]
+name = "witty-screens-wasm"
+description = "WittyScreens' frame for a browser: the shared layout of the app's menu and regions, as WebAssembly."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[features]
+# Frames from the golden frame files, for `witty screens test --layouts`; a page never needs it.
+golden = []
+
+[dependencies]
+witty-screens = { workspace = true, default-features = true }
+wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# In a browser, the time is the page's: without it, reading the clock stops the program.
+jiff = { version = "0.2", default-features = false, features = ["js"] }

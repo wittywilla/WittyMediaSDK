@@ -58,3 +58,8 @@ jobs:
           rustup target add wasm32-unknown-unknown aarch64-linux-android
           cargo check --locked -p witty-screens --target wasm32-unknown-unknown
           cargo check --locked -p witty-screens --target aarch64-linux-android
+      - name: The browser's frame builds, and weighs no more than budgets.json allows
+        run: |
+          cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"
+          crates/witty-screens-wasm/build.sh
+          crates/witty-screens-wasm/build.sh target/witty-screens-wasm-golden --golden

@@ -64,3 +64,12 @@ notify = { version = "8", default-features = false, features = ["macos_fsevent"]
 semver = "1"
 toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
+
+# The browser's frame (witty-screens-wasm): as small as it can be, since every weak PC downloads it.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
