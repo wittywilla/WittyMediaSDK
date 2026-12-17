@@ -167,14 +167,20 @@ pub fn bearer(token: &str) -> Result<HeaderMap, Problem> {
 
 /// The HTTP client of one local socket. Clones share its connections.
 #[derive(Clone)]
-pub struct Http(Client<Connector, Body>);
+pub struct Http(Client<Connector, Body>, Arc<str>);
 
 impl Http {
     /// A client of the socket at an address. Nothing connects until the first call.
     pub fn new(address: &str) -> Self {
         let mut b = Client::builder(TokioExecutor::new());
         b.pool_idle_timeout(Duration::from_secs(30)).pool_timer(hyper_util::rt::TokioTimer::new());
-        Self(b.build(Connector(address.into())))
+        Self(b.build(Connector(address.into())), address.into())
+    }
+
+    /// A connection of its own to the socket, for what takes the connection over, such as a
+    /// WebSocket's upgrade.
+    pub async fn connect(&self) -> std::io::Result<socket::Stream> {
+        socket::connect(&self.1).await
     }
 
     /// Sends any request. Its URI needs a host, which is ignored.

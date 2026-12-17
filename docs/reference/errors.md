@@ -100,6 +100,12 @@ What to do: Write each as https://host or https://host:port, such as https://til
 
 What to do: Set display to "dialog" on the view, or take gives out.
 
+## WM1017
+
+**A socket route that can't be one.** A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true.
+
+What to do: Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -141,6 +147,12 @@ What to do: Sign in. A route that must work without an account, such as a file a
 **Not for this account.** The route's x-witty-auth asks for more than this person has.
 
 What to do: Use an administrator's account, or change who the route is for.
+
+## WM2009
+
+**This address doesn't open that socket.** A view connected to a socket with an address that has run out (it works for a minute), was changed, was made for another route, module or person, or isn't one the host made.
+
+What to do: Ask the bridge for a new address with socket(), and connect at once.
 
 ## WM3000
 
@@ -273,6 +285,24 @@ What to do: Stream large files in place of reading them whole, and bound every c
 **Over its CPU budget.** The process used more than its share of a core for a minute. The host lets it go on, with only what nothing else wants.
 
 What to do: Do long work in a job, and less of it at once. Raise limits.cpu only for what it truly needs.
+
+## WM5007
+
+**Too many open sockets.** The module already has as many WebSockets open as a host allows (64), so another can't be opened.
+
+What to do: Close the sockets a view no longer uses, and open one socket for many things in place of one for each.
+
+## WM5008
+
+**A socket message is too large.** A message over a socket was more than 1 MB. The host closed the socket (code 1009) and says this code in the reason.
+
+What to do: Send large things in pieces, or by an address the view fetches, not in one message.
+
+## WM5009
+
+**A socket went quiet.** Nothing came over the socket for 30 seconds, not even an answer to the host's pings, so the host closed it (code 1001).
+
+What to do: A view in a browser answers pings by itself. Check that the connection to the person is still there, and open the socket again.
 
 ## WM5010
 

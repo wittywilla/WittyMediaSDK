@@ -11,6 +11,8 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
 ed25519-dalek.workspace = true
 semver.workspace = true
 subtle.workspace = true

@@ -390,6 +390,7 @@ function bridge(f, name) {
     navigate: (p) => toast(`It opens ${JSON.stringify(p)}`),
     play: (p) => toast(`It plays ${p.item}`),
     image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
+    socket: (p) => ask('POST', '/api/socket', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     save: (p) => {
       // The same limits as witty-schemas' saveParams, which a host checks too.
       const size = new TextEncoder().encode(p.text).length

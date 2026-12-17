@@ -37,6 +37,7 @@ codes! {
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
+    WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -270,6 +271,22 @@ impl Checker<'_> {
         let d = self.document(file, "/routes")?;
         self.process("", "/routes");
         for op in &d.ops {
+            if let Some(v) = op.ext.get("x-witty-socket") {
+                let auth = op.ext.get("x-witty-auth").and_then(Value::as_str).unwrap_or_default();
+                let why = if *v != true {
+                    Some("x-witty-socket has to be true")
+                } else if op.method != "GET" {
+                    Some("a socket is opened with GET")
+                } else if !["user", "ticket"].contains(&auth) {
+                    Some("a socket is for a person or a ticket: x-witty-auth user or ticket")
+                } else {
+                    None
+                };
+                if let Some(why) = why {
+                    let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-socket"];
+                    self.bad_in(&WM1017, file, &at, format!("{}: {why}", op.id));
+                }
+            }
             if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
                 self.bad_in(
                     &WM3011,
@@ -600,6 +617,27 @@ mod tests {
             let d = module(more.clone());
             assert_eq!(codes(d.path()), want, "{more}");
         }
+    }
+
+    #[test]
+    fn a_socket_route_is_get_for_a_person_or_a_ticket() {
+        let d = module(json!({}));
+        for (extra, want) in [
+            (r#""x-witty-socket":true,"x-witty-auth":"user","#, vec![]),
+            (r#""x-witty-socket":true,"x-witty-auth":"ticket","#, vec![]),
+            (r#""x-witty-socket":true,"x-witty-auth":"admin","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+            (r#""x-witty-socket":false,"x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+            (r#""x-witty-socket":"yes","x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+        ] {
+            std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user","#, extra)).unwrap();
+            assert_eq!(codes(d.path()), want, "{extra}");
+        }
+        let post = ROUTES.replace(
+            r#""get":{"operationId":"hello","x-witty-auth":"user","#,
+            r#""post":{"operationId":"hello","x-witty-socket":true,"x-witty-auth":"user","#,
+        );
+        std::fs::write(d.path().join("api.json"), post).unwrap();
+        assert_eq!(codes(d.path()), ["WM1017 /paths/~1hello/post/x-witty-socket"]);
     }
 
     #[test]

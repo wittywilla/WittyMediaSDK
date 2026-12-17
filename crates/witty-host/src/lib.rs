@@ -13,6 +13,7 @@ mod stats;
 
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
+pub use witty_hostkit::socket::{Limits as SocketLimits, Wanted as SocketWanted};
 
 use axum::{
     body::Body,
@@ -38,6 +39,7 @@ use witty_hostkit::{
     outbox::{Outbox, Sent},
     process::{Asked, Config, Policy, Process, State},
     routes::{self, Routes},
+    socket::{self as sockets, Sockets, Wanted},
     token::{self, Claims, Signer},
 };
 use witty_manifest::Manifest;
@@ -100,12 +102,14 @@ pub struct Options {
     pub refuse: Vec<String>,
     /// How processes are treated, in place of what the manifest and the defaults say.
     pub adjust: fn(&mut Policy),
+    /// What its sockets are held to. The defaults are a real host's; tests shorten them.
+    pub sockets: SocketLimits,
 }
 
 impl Options {
     /// Runs the module in a folder as its manifest says, and forgets everything afterwards.
     pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_gen::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
-        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {} }
+        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {}, sockets: SocketLimits::default() }
     }
 }
 
@@ -126,6 +130,7 @@ struct Inner {
     signer: Arc<Signer>,
     record: Record,
     state: Mutex<host::State>,
+    sockets: Sockets,
     data: PathBuf,
     /// What waits for each process that subscribes to an event.
     events: BTreeMap<String, Outbox>,
@@ -216,6 +221,7 @@ impl WittyHost {
             processes.insert(name.clone(), Process::new(c));
         }
         let routes = o.routes.clone().map(Routes::new);
+        let sockets_limits = o.sockets.clone();
         let h = Self(Arc::new(Inner {
             o,
             processes,
@@ -223,6 +229,7 @@ impl WittyHost {
             signer: signer.clone(),
             record,
             state: Mutex::new(state),
+            sockets: Sockets::new(sockets_limits),
             data,
             events,
             _egress: egress,
@@ -357,6 +364,67 @@ impl WittyHost {
             capabilities: vec![format!("ticket:{operation}")],
         };
         self.0.signer.mint(claims, token::DELEGATED).0
+    }
+
+    /// The address a view opens a socket at, for the bridge's `socket`: a signed address on
+    /// `base` (such as `http://127.0.0.1:1234`, which becomes `ws://`) for this person, view and
+    /// route, good for a minute to connect. The route has to say `x-witty-socket`.
+    pub fn socket_url(&self, base: &str, person: &Person, w: &Wanted) -> Result<String, Problem> {
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        if !self.0.o.manifest.views.contains_key(&w.view) {
+            return Err(Problem::mismatch(format!("there is no view {:?}", w.view)));
+        }
+        let ticket = self.0.sockets.ticket(&self.0.signer, &self.0.o.manifest.id, routes, person, w)?;
+        let rest = base.trim_end_matches('/');
+        let rest = rest
+            .strip_prefix("https://")
+            .map(|r| format!("wss://{r}"))
+            .or_else(|| rest.strip_prefix("http://").map(|r| format!("ws://{r}")));
+        let rest = rest.ok_or_else(|| Problem::mismatch("the base address is http or https"))?;
+        Ok(format!("{rest}/api/socket/{}?ticket={ticket}", witty_api::rt::escape(&w.operation)))
+    }
+
+    /// Opens the module's side of a socket for a ticket from [`socket_url`](Self::socket_url).
+    /// `from` is the person the connection is known to be from, when the host knows: a ticket
+    /// made for another is refused. Join it to the view's with [`sockets::Opened::relay`].
+    pub async fn open_socket(&self, ticket: &str, operation: &str, from: Option<i64>) -> Result<sockets::Opened, Problem> {
+        let id = &self.0.o.manifest.id;
+        let (person, w) = self.0.sockets.read(&self.0.signer, id, ticket, operation, from)?;
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = routes.named(operation).filter(|o| sockets::is_socket(o)).ok_or_else(|| Problem::not_answered(operation))?;
+        let slot = self.0.sockets.slot()?;
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let lease = self.process("")?.acquire().await?;
+        let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
+        asked.context.deadline = None; // it lasts as long as the person keeps it open
+        let d = json!({"method": "GET", "path": sockets::Sockets::address(op, &w)?, "socket": true, "for": person.name});
+        let opened = sockets::open(lease, slot, &asked, op, &w, self.0.sockets.limits()).await;
+        let mut d = d;
+        d["problem"] = json!(opened.as_ref().err().map(ToString::to_string));
+        self.0.record.add(Kind::RouteCall, "", d);
+        opened
+    }
+
+    /// Answers a browser's request to open a socket, as a host's route for it does: a signed
+    /// address's ticket, the route it was made for, and the person it is known to be from (when it
+    /// is). The caller serves it at `/api/socket/{operation}`.
+    pub async fn accept_socket(
+        &self,
+        ws: axum::extract::ws::WebSocketUpgrade,
+        operation: &str,
+        ticket: &str,
+        from: Option<i64>,
+    ) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        match self.open_socket(ticket, operation, from).await {
+            Ok(opened) => sockets::hold(ws, self.0.sockets.limits()).on_upgrade(|view| opened.relay(view)),
+            Err(p) => p.into_response(),
+        }
+    }
+
+    /// How many sockets the module has open.
+    pub fn open_sockets(&self) -> usize {
+        self.0.sockets.count()
     }
 
     /// Runs one of the module's jobs, and waits for it.

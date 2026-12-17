@@ -113,6 +113,20 @@ export async function connect({ timeout = 10000 } = {}) {
       if (new TextEncoder().encode(String(text)).length > 8 * 1024 * 1024) return Promise.reject(new WittyError({ message: 'The file is more than 8 MB' }))
       return ask('save', { name, type, text: String(text) })
     },
+    /**
+     * Opens a WebSocket to one of the module's own routes that says `x-witty-socket`, as the
+     * person looking, and returns the browser's `WebSocket`. The host passes the messages both
+     * ways to the module's process. A message is at most 1 MB, a host closes a socket that is
+     * quiet for 30 seconds (the browser answers pings by itself), and a module has at most 64
+     * open. Set `ws.binaryType = 'arraybuffer'` to read bytes without a Blob.
+     * @param {string} operation the route's operationId
+     * @param {{ path?: Record<string, string | number>, query?: Record<string, string | number | boolean> }} [opts]
+     * @returns {Promise<WebSocket>}
+     */
+    socket: async (operation, { path, query } = {}) => {
+      const { url } = await ask('socket', { operationId: operation, ...(path && { path }), ...(query && { query }) })
+      return new WebSocket(url)
+    },
     /** Hears theme.changed, visibility, back or message. Returns a function that stops it. */
     on(name, f) {
       if (!listeners.has(name)) listeners.set(name, new Set())

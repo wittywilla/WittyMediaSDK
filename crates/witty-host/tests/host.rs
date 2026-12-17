@@ -10,7 +10,7 @@ use axum::{
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
 use witty::{
-    Cx, Module, Problem,
+    Cx, Message, Module, Problem,
     host::{
         EmitEvent, GetStatsHistoryParams, GetStatsNowParams, ItemPatch, ListFolderParams, ListItemsParams, Notification, PersonSettings,
         PutStoreParams, StorePut,
@@ -91,6 +91,24 @@ async fn child() {
     }
     let m = Module::new()
         .routes(Router::new().route("/ask/{what}", get(ask)).route("/admin", post(|| async {})).route("/file", get(|| async { "bytes" })))
+        .socket("echo", |_, mut s| async move {
+            while let Some(m) = s.recv().await {
+                match m {
+                    Message::Text(t) => s.send(format!("echo {t}")).await?,
+                    Message::Binary(mut b) => {
+                        b.reverse();
+                        s.send(b).await?
+                    }
+                }
+            }
+            Ok(())
+        })
+        .socket("room", |cx, s| async move {
+            let who = cx.person().map_or("nobody".to_owned(), |p| p.name.clone());
+            s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
+            Ok(())
+        })
+        .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
         .check("up", |_| async {
             Ok(witty::module::CheckResult { ok: false, detail: Some("nothing answered".into()), fix: Some("Start it.".into()) })
@@ -114,22 +132,27 @@ fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, 
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
-        op("file", "ticket", "")
+        op("file", "ticket", ""),
+        op("echo", "user", r#""x-witty-socket":true,"#),
+        op("room", "user", r#""x-witty-socket":true,"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#),
+        op("flood", "ticket", r#""x-witty-socket":true,"#)
     );
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
     let all =
         ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse", "stats.read"];
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
-        "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json",
+        "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "permissions": all.map(ask),
         "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    std::fs::create_dir_all(dir.path().join("web")).unwrap();
+    std::fs::write(dir.path().join("web/index.html"), "<p>hi").unwrap();
     for (name, text) in [
         ("witty.json", m.to_string()),
         ("api.json", routes),
@@ -604,5 +627,236 @@ async fn statistics_are_for_the_person_asking() {
     assert_eq!((r.0, r.1["code"].as_str()), (403, Some("WM4007")));
     assert_eq!(ask(&h, sam, "stats-report").await.0, 403);
     assert_eq!(ask(&h, admin, "stats-now=server").await.0, 200, "administrators always may");
+    h.stop().await;
+}
+
+// ---- sockets
+
+use futures_util::{SinkExt, StreamExt};
+use tokio_tungstenite::tungstenite::Message as Ws;
+use witty_host::{SocketLimits, SocketWanted};
+
+type Client = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+/// What a host's own web server does for a socket: the address is `/api/socket/{operation}`.
+async fn web(h: &WittyHost) -> String {
+    use axum::{
+        extract::{Query, ws::WebSocketUpgrade},
+        response::Response,
+    };
+    let h = h.clone();
+    let app = Router::new().route(
+        "/api/socket/{op}",
+        get(move |Path(op): Path<String>, Query(q): Query<BTreeMap<String, String>>, ws: WebSocketUpgrade| {
+            let h = h.clone();
+            async move {
+                let from = q.get("as").and_then(|a| a.parse().ok());
+                let r: Response = h.accept_socket(ws, &op, q.get("ticket").map_or("", String::as_str), from).await;
+                r
+            }
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = l.local_addr().unwrap().to_string();
+    tokio::spawn(async move { axum::serve(l, app).await });
+    at
+}
+
+fn wanted(op: &str, path: &[(&str, &str)], query: &[(&str, &str)]) -> SocketWanted {
+    let map = |l: &[(&str, &str)]| l.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    SocketWanted { view: "home".into(), operation: op.into(), path: map(path), query: map(query) }
+}
+
+/// Connects to an address the host made, as a view's browser would.
+async fn connect(url: &str) -> Result<Client, tokio_tungstenite::tungstenite::Error> {
+    let at = url.strip_prefix("ws://").unwrap().split('/').next().unwrap();
+    let stream = tokio::net::TcpStream::connect(at).await.unwrap();
+    tokio_tungstenite::client_async(url, stream).await.map(|(c, _)| c)
+}
+
+async fn next(c: &mut Client) -> Option<Ws> {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match c.next().await? {
+                Ok(Ws::Ping(_) | Ws::Pong(_)) => {}
+                Ok(m) => return Some(m),
+                Err(_) => return None,
+            }
+        }
+    })
+    .await
+    .expect("it answers in time")
+}
+
+fn code(m: Option<Ws>) -> (u16, String) {
+    match m {
+        Some(Ws::Close(Some(f))) => (f.code.into(), f.reason.to_string()),
+        other => panic!("not a close: {other:?}"),
+    }
+}
+
+fn address(h: &WittyHost, at: &str, who: usize, w: &SocketWanted) -> String {
+    h.socket_url(&format!("http://{at}"), &people()[who], w).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_carries_text_and_bytes_both_ways_for_the_person() {
+    let (_d, h) = start(json!({}), |_| {});
+    let at = web(&h).await;
+    let url = address(&h, &at, 1, &wanted("echo", &[], &[]));
+    assert!(url.starts_with(&format!("ws://{at}/api/socket/echo?ticket=wtk_")), "{url}");
+    let mut c = connect(&url).await.unwrap();
+    c.send(Ws::text("hi")).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text("echo hi")));
+    c.send(Ws::binary(vec![1, 2, 3])).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::binary(vec![3, 2, 1])));
+    c.send(Ws::text("a".repeat((1 << 20) - 5))).await.unwrap();
+    assert!(matches!(next(&mut c).await, Some(Ws::Text(t)) if t.len() == 1 << 20), "a message of exactly 1 MB goes");
+    assert_eq!(h.open_sockets(), 1);
+    drop(c);
+    let mut left = 100;
+    while h.open_sockets() > 0 && left > 0 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        left -= 1;
+    }
+    assert_eq!(h.open_sockets(), 0, "closing gives the place back");
+
+    // The module hears who, and what stood in the path and the query.
+    let url = address(&h, &at, 2, &wanted("room", &[("id", "a b")], &[("x", "1&2")]));
+    let mut c = connect(&url).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text("Robin id=Some(\"a b\") x=Some(\"1&2\")")));
+    assert_eq!(code(next(&mut c).await).0, 1000, "the handler ended, so the socket closes");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_address_is_for_one_route_one_person_and_a_minute() {
+    let (_d, h) = start(json!({}), |_| {});
+    let at = web(&h).await;
+    let sam = people()[1].clone();
+    let ticket = |u: &str| u.split("ticket=").nth(1).unwrap().to_owned();
+    let url = address(&h, &at, 1, &wanted("echo", &[], &[]));
+    let t = ticket(&url);
+    let refused = |r: Result<Client, _>| match r {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => r.status().as_u16(),
+        other => panic!("opened: {:?}", other.map(|_| ())),
+    };
+    // Another route's.
+    assert_eq!(refused(connect(&format!("ws://{at}/api/socket/room?ticket={t}")).await), 403);
+    // A changed one.
+    assert_eq!(refused(connect(&format!("{url}x")).await), 403);
+    assert_eq!(refused(connect(&format!("ws://{at}/api/socket/echo?ticket=")).await), 403);
+    // Another person's, when the host knows who connects.
+    assert_eq!(refused(connect(&format!("{url}&as=3")).await), 403);
+    connect(&format!("{url}&as={}", sam.id)).await.unwrap();
+    // One that has run out.
+    let lasting = SocketLimits { connect: Duration::ZERO, ..SocketLimits::default() };
+    let (_d2, short) = start(json!({}), |o| o.sockets = lasting);
+    let at2 = web(&short).await;
+    let old = address(&short, &at2, 1, &wanted("echo", &[], &[]));
+    assert_eq!(refused(connect(&old).await), 403);
+    short.stop().await;
+    // Another module's host can't read it either.
+    let (_d3, other) = start(json!({}), |_| {});
+    let at3 = web(&other).await;
+    assert_eq!(refused(connect(&format!("ws://{at3}/api/socket/echo?ticket={t}")).await), 403);
+    other.stop().await;
+
+    // Nothing is made for what isn't a socket, a view that isn't there, a missing path name, or a route for others.
+    let bad = |w: SocketWanted| h.socket_url("http://h", &sam, &w).unwrap_err().status;
+    assert_eq!(bad(wanted("ask", &[("what", "x")], &[])), 400, "not a socket");
+    assert_eq!(bad(wanted("nope", &[], &[])), 404);
+    assert_eq!(bad(wanted("room", &[], &[])), 400, "its path name is missing");
+    assert_eq!(bad(wanted("room", &[("id", "1"), ("more", "2")], &[])), 400);
+    assert_eq!(bad(SocketWanted { view: "nope".into(), ..wanted("echo", &[], &[]) }), 400);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_holds_messages_to_the_limit_both_ways() {
+    let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { message: 1000, ..SocketLimits::default() });
+    let at = web(&h).await;
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    c.send(Ws::text("a".repeat(900))).await.unwrap();
+    assert!(matches!(next(&mut c).await, Some(Ws::Text(_))), "under the limit");
+    c.send(Ws::binary(vec![0; 1001])).await.unwrap();
+    let (n, why) = code(next(&mut c).await);
+    assert_eq!(n, 1009);
+    assert!(why.starts_with("WM5008"), "{why}");
+    // The module's own over the limit, as it comes from the module.
+    let mut c = connect(&address(&h, &at, 0, &wanted("flood", &[], &[]))).await.unwrap();
+    assert_eq!(code(next(&mut c).await).0, 1009);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_may_have_only_so_many_sockets_open() {
+    let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { open: 2, ..SocketLimits::default() });
+    let at = web(&h).await;
+    let url = |_: usize| address(&h, &at, 1, &wanted("echo", &[], &[]));
+    let (a, mut b) = (connect(&url(0)).await.unwrap(), connect(&url(1)).await.unwrap());
+    b.send(Ws::text("x")).await.unwrap();
+    next(&mut b).await;
+    match connect(&url(2)).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => assert_eq!(r.status().as_u16(), 429),
+        other => panic!("opened a third: {:?}", other.map(|_| ())),
+    }
+    drop(a);
+    let mut again = None;
+    for _ in 0..100 {
+        match connect(&url(3)).await {
+            Ok(c) => {
+                again = Some(c);
+                break;
+            }
+            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
+    }
+    assert!(again.is_some(), "a closed one gives its place to the next");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sockets_close_when_the_module_stops_and_hold_off_an_idle_stop() {
+    let (_d, h) = start(json!({}), |o| o.adjust = |p| p.idle = Some(Duration::from_millis(300)));
+    let at = web(&h).await;
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    c.send(Ws::text("a")).await.unwrap();
+    next(&mut c).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let p = &h.processes()["main"];
+    assert_eq!(p.state(), witty_hostkit::process::State::Running, "an open socket is busy, so it isn't stopped for being idle");
+    c.send(Ws::text("still here")).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text("echo still here")));
+    // A crash closes it.
+    p.crash();
+    let (n, why) = code(next(&mut c).await);
+    assert_eq!(n, 1011);
+    assert!(why.starts_with("WM5002"), "{why}");
+    // And closed, the process is idle like any other, and stops.
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    c.send(Ws::text("a")).await.unwrap();
+    next(&mut c).await;
+    drop(c);
+    for _ in 0..100 {
+        if h.processes()["main"].state() == witty_hostkit::process::State::Stopped {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(h.processes()["main"].state(), witty_hostkit::process::State::Stopped);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_that_goes_quiet_is_closed() {
+    let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { idle: Duration::from_millis(600), ..SocketLimits::default() });
+    let at = web(&h).await;
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    // A client that doesn't read answers no ping.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let (n, why) = code(next(&mut c).await);
+    assert_eq!(n, 1001);
+    assert!(why.starts_with("WM5009"), "{why}");
     h.stop().await;
 }

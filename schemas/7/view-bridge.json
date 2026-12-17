@@ -17,7 +17,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "image", "close", "save"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "image", "close", "save", "socket"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -29,7 +29,8 @@
         { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } },
         { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } },
         { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } },
-        { "if": { "properties": { "method": { "const": "save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/saveParams" } } } }
+        { "if": { "properties": { "method": { "const": "save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/saveParams" } } } },
+        { "if": { "properties": { "method": { "const": "socket" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/socketParams" } } } }
       ]
     },
     "success": {
@@ -150,6 +151,24 @@
       "type": "object",
       "required": ["url"],
       "properties": { "url": { "type": "string", "format": "uri", "pattern": "^https?://" } },
+      "additionalProperties": false
+    },
+    "socketParams": {
+      "description": "Asks for a WebSocket to one of the module's own routes, a GET route that says x-witty-socket in the routes document. The host answers with socketResult, for the person looking.",
+      "type": "object",
+      "required": ["operationId"],
+      "properties": {
+        "operationId": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$" },
+        "path": { "type": "object", "additionalProperties": { "type": ["string", "integer"] } },
+        "query": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } }
+      },
+      "additionalProperties": false
+    },
+    "socketResult": {
+      "description": "A short-lived signed address, good for 60 seconds to connect (the open connection then lasts), for this person, view and route. The view opens it with new WebSocket(url): the host passes the messages both ways to the module's process. The view's connect-src allows exactly this address's prefix.",
+      "type": "object",
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "format": "uri", "pattern": "^wss?://" } },
       "additionalProperties": false
     },
     "theme": {

@@ -18,6 +18,7 @@ const witty = await connect()
 | `witty.close(result)` | Closes the view. A view that gives something closes with its result, below. |
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
 | `witty.save(name, type, text)` | Saves a file the view made, below. |
+| `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
 
 ## Saving a file the view made
 
@@ -30,6 +31,26 @@ A view's frame is sandboxed without downloads, so `<a download>` does nothing in
 - The view can't read the file again, and the host never opens it.
 
 WittyStudio downloads the file itself and says what it saved under the view.
+
+## WebSockets to the module
+
+A view can't open connections itself, so a live page (a chat, a player's progress, a game's input) asks the bridge for one. The module says which routes may be sockets, in its routes document:
+
+```json
+"/rooms/{id}/live": { "get": { "operationId": "live", "x-witty-auth": "user", "x-witty-socket": true, "parameters": [ ... ], "responses": { "101": {} } } }
+```
+
+- `x-witty-socket: true` is only for a `GET` route with `x-witty-auth` `user` or `ticket`. `witty check` says WM1017 for anything else.
+- In the module, `Module::new().socket("live", |cx, mut socket| async move { ... })` answers it. `socket.recv().await` gives `Message::Text` or `Message::Binary` and `None` when the view has gone; `socket.send(...)` and `socket.sender()` (which can go to other tasks) send. `socket.path("id")` and `socket.query("name")` give what the view asked for. The socket closes when the handler returns, with an error when the handler fails.
+- In the view, `const ws = await witty.socket('live', { path: { id: 4 }, query: { since: 'x' } })` returns a browser `WebSocket`, already connecting. Set `ws.binaryType = 'arraybuffer'` for bytes.
+
+How it works, and what is held to:
+
+- The bridge answers `{ url }`, a `ws://` or `wss://` address on the host, signed for that person, view and route. It works for **60 seconds to connect**, and the open connection lasts on. The view's `connect-src` allows exactly that address's prefix and nothing else.
+- The host passes the frames both ways to the module's process: an HTTP/1.1 upgrade over the module's local socket (a Unix socket, a named pipe on Windows), made by `witty-hostkit`, which WittyHost and the media server share.
+- A message is at most **1 MB** (the host closes the socket with code 1009 and WM5008). A module has at most **64 sockets open** (WM5007). The host pings, and closes a socket with nothing heard for **30 seconds** (code 1001, WM5009). A connection with a wrong, changed, expired or another person's address is refused (WM2009).
+- A module whose process stops or crashes closes its sockets (code 1011). A socket that is open counts as busy: the process isn't stopped for being idle.
+- `witty dev` and WittyStudio do the same, for the made-up person chosen above the view.
 
 ## Pictures of the server
 

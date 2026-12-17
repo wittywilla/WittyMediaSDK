@@ -37,9 +37,11 @@
 
 mod context;
 mod server;
+mod sockets;
 
 pub use context::{Cx, HostToken};
 pub use server::{Module, boxed};
+pub use sockets::{MAX_MESSAGE, Message, Opened, Sender, Socket};
 pub use witty_api::{
     Problem, Timestamp,
     host::{self, HostClient, events},
@@ -68,6 +70,9 @@ pub mod env {
     pub const PROCESS: &str = "WITTY_PROCESS";
     /// The module's data folder, with the `data` capability.
     pub const DATA: &str = "WITTY_DATA";
+    /// The module's native folder, with the `native.run` capability: the only folder whose files
+    /// may be run or loaded.
+    pub const NATIVE: &str = "WITTY_NATIVE";
 }
 
 /// The headers of a host's calls.
@@ -76,6 +81,9 @@ pub mod headers {
     pub const CONTEXT: &str = "witty-context";
     /// The token for host calls made while answering.
     pub const TOKEN: &str = "witty-token";
+    /// On the opening of a socket: which route, and what stands in its path and query, as
+    /// base64url JSON ([`Opened`](crate::Opened)).
+    pub const SOCKET: &str = "witty-socket";
 }
 
 /// The line of JSON a host writes to a process's standard input when it starts it. The input then

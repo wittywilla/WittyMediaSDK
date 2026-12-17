@@ -11,6 +11,7 @@ pub mod outbox;
 pub mod package;
 pub mod process;
 pub mod routes;
+pub mod socket;
 pub mod token;
 pub mod usage;
 pub mod withdrawals;
@@ -42,6 +43,12 @@ pub const CODES: &[Code] = &[
         title: "Not for this account",
         explain: "The route's x-witty-auth asks for more than this person has.",
         fix: "Use an administrator's account, or change who the route is for.",
+    },
+    Code {
+        code: "WM2009",
+        title: "This address doesn't open that socket",
+        explain: "A view connected to a socket with an address that has run out (it works for a minute), was changed, was made for another route, module or person, or isn't one the host made.",
+        fix: "Ask the bridge for a new address with socket(), and connect at once.",
     },
     Code {
         code: "WM5001",
@@ -78,6 +85,24 @@ pub const CODES: &[Code] = &[
         title: "Over its CPU budget",
         explain: "The process used more than its share of a core for a minute. The host lets it go on, with only what nothing else wants.",
         fix: "Do long work in a job, and less of it at once. Raise limits.cpu only for what it truly needs.",
+    },
+    Code {
+        code: "WM5007",
+        title: "Too many open sockets",
+        explain: "The module already has as many WebSockets open as a host allows (64), so another can't be opened.",
+        fix: "Close the sockets a view no longer uses, and open one socket for many things in place of one for each.",
+    },
+    Code {
+        code: "WM5008",
+        title: "A socket message is too large",
+        explain: "A message over a socket was more than 1 MB. The host closed the socket (code 1009) and says this code in the reason.",
+        fix: "Send large things in pieces, or by an address the view fetches, not in one message.",
+    },
+    Code {
+        code: "WM5009",
+        title: "A socket went quiet",
+        explain: "Nothing came over the socket for 30 seconds, not even an answer to the host's pings, so the host closed it (code 1001).",
+        fix: "A view in a browser answers pings by itself. Check that the connection to the person is still there, and open the socket again.",
     },
     Code {
         code: "WM6005",
