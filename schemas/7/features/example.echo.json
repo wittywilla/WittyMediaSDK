@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+  "name": "example.echo",
+  "title": "Echo",
+  "version": "1.0.0",
+  "calls": [
+    {
+      "name": "echo",
+      "summary": "Answers with the text it was given, and how long it is.",
+      "request": {
+        "type": "object",
+        "required": ["text"],
+        "additionalProperties": false,
+        "properties": { "text": { "type": "string", "maxLength": 1000 } }
+      },
+      "response": {
+        "type": "object",
+        "required": ["text", "length"],
+        "additionalProperties": false,
+        "properties": { "text": { "type": "string" }, "length": { "type": "integer", "minimum": 0 } }
+      },
+      "examples": [
+        { "request": { "text": "hi" }, "response": { "text": "hi", "length": 2 } }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "type": "echoed",
+      "summary": "Sent each time a call was answered.",
+      "data": { "type": "object", "required": ["length"], "additionalProperties": false, "properties": { "length": { "type": "integer" } } }
+    }
+  ]
+}

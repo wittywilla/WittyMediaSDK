@@ -26,3 +26,6 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `files.read` | high | Read folders an administrator picks at install. | 7.0 |
 | `files.browse` | high | List the server's drives and folders, for an administrator to pick one. Never reads what is in a file. | 7.0 |
 | `stats.read` | medium | Read the server's statistics (its load, streams, libraries and history) as the person looking: only what the owner lets that person see. | 7.0 |
+| `history.read` | medium | See what a person has watched, played or read: whether they finished an item and where they got to. | 7.0 |
+| `sessions` | low | Tell the server that a person starts and stops playing, so their screen time and now playing count it. | 7.0 |
+| `audit` | low | Write rows in the server's audit trail, which an administrator reads, and read back its own. | 7.0 |

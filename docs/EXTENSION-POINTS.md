@@ -209,6 +209,52 @@ In Go, answer jobs with `service.Config.Jobs`, a map from job id to function.
 
 See `docs/MODULES-API5.md` in WittyMediaServer.
 
+### Who may call a route: `x-witty-auth`
+
+In a module API 7 routes document every operation says `x-witty-auth`, and it is one of three
+words, nothing else:
+
+| Value | Who |
+|---|---|
+| `user` | anyone signed in |
+| `admin` | administrators |
+| `ticket` | whoever holds a ticket the module got from `createTicket` |
+
+There is no `public` and no `adult`. A route only an adult may use is a `user` route whose handler
+looks at `Person.profile` (and `limits`) in `Cx::person()` and answers 403 itself; the server's
+profile rules for items and screen time are asked with `itemsAllowed` and `startSession`.
+`witty check` refuses a route without one of the three (WM3011).
+
+### Tickets, for players that can't sign in
+
+A player fetching an HLS playlist and its segments carries no sign-in. The module marks the
+routes that serve them `"x-witty-auth": "ticket"`, and when it hands out an address it asks the host
+for a ticket first:
+
+```
+POST /v1/tickets   {"path": "/hls/news", "ttl": 3600}      (no capability needed)
+→ 201              {"ticket": "wtk_…", "query": "ticket=wtk_…"}
+```
+
+The module puts `?ticket=…` (or `&`, after another query) on the playlist address and on every
+segment address in the playlist. The host checks the ticket on `ticket` routes: made by this host
+for this module, the request path is `path` or below it (`/hls/news` and `/hls/news/seg-1.ts`, not
+`/hls/newsroom` and not anything with `..`), and `ttl` (1 second to 6 hours) hasn't run out. The ticket
+is for a path prefix, not for one route, so one ticket serves a playlist and all its segments.
+`person`, when given, is who the route then acts for (its `Cx::person()` and its host calls); it can
+only be the person the call itself acts for, and a call that acts for nobody (a job, an event) may
+name any person of the server.
+
+### Streaming and Range
+
+A module's route may stream its answer, honour `Range` and answer `206 Partial Content` with
+`Content-Range`, and the host passes the request headers (`Range`, `If-Range`) and the answer
+(status, `Content-Range`, `Accept-Ranges`, `Content-Type`, the stream itself) on unchanged. The
+host never buffers a whole answer, so a route can serve a large file or a playlist that grows. The
+host adds only `X-Content-Type-Options: nosniff` and removes what is between it and the caller
+(cookies, `Authorization` and `Witty-*` headers). A body that is JSON is limited to 8 MB in both
+directions; a stream isn't.
+
 ## Shared features
 
 A module can offer a feature through the host for other modules to use: a channel guide, a
@@ -254,6 +300,34 @@ directly.
   `host.ErrNoFeature`.
 - **Everyone can see it.** Administrators see every feature in use and who offers it at
   `GET /api/v1/modules/features`, and the store shows each module's `provides` and `uses`.
+
+### The contract of a shared feature
+
+`provides[].contract` names a file in the package in the form of
+[`schemas/7/feature.json`](../schemas/7/feature.json) (`witty schema feature` prints it): the
+feature's `name` and `version` (the same as `provides` says), its `calls` and its `events`.
+
+```json
+{
+  "name": "example.echo", "version": "1.0.0",
+  "calls": [ { "name": "echo", "request": { "type": "object", … }, "response": { "type": "object", … },
+               "examples": [ { "request": { "text": "hi" }, "response": { "text": "hi", "length": 2 } } ] } ],
+  "events": [ { "type": "echoed", "data": { … } } ]
+}
+```
+
+A request and an answer are JSON Schemas, and every call has at least one example. The contract is
+a file of its own so that the module that provides a feature and the modules that use it can both
+copy it; a small one for tests is [`schemas/7/features/example.echo.json`](../schemas/7/features/example.echo.json).
+
+- **`witty check`** reads the contract: its form, that each schema is a schema, that call names are
+  unique, that every example fits its schemas, and that its name and version are the `provides`'
+  (WM3010).
+- **`witty test`** (`features.answer`) calls the module with every example's request and checks the
+  answer against the call's response schema, so a module that provides a feature must answer every
+  call.
+- **WittyHost** checks `callFeature` against it: a call the contract doesn't have is 404, a request
+  that doesn't fit is 400, and an answer that doesn't fit is 502 (WM3006).
 
 ## How every app draws them
 

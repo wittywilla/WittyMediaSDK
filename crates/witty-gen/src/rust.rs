@@ -196,6 +196,9 @@ fn calls(out: &mut String, d: &Doc, client: &str) {
         if let Some(b) = &op.body {
             write!(args, ", body: &{b}").expect("a String");
         }
+        if op.raw_body {
+            args += ", content_type: &str, data: Vec<u8>";
+        }
         if op.stream {
             args += ", headers: HeaderMap";
         }
@@ -209,7 +212,7 @@ fn calls(out: &mut String, d: &Doc, client: &str) {
         put!(
             out,
             "        let {}rt_call = self.0.call(&{}, &[{}]){};",
-            if op.others().next().is_some() { "mut " } else { "" },
+            if op.others().next().is_some() || op.raw_body { "mut " } else { "" },
             konst(op),
             path.join(", "),
             if op.stream { ".headers(headers)" } else { "" }
@@ -226,6 +229,9 @@ fn calls(out: &mut String, d: &Doc, client: &str) {
                     p.name
                 );
             }
+        }
+        if op.raw_body {
+            put!(out, "        rt_call = rt_call.raw(content_type, data);");
         }
         let body = if op.body.is_some() { "Some(body)" } else { "None::<&()>" };
         let send = match (op.stream, &op.answer) {
@@ -245,7 +251,7 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
     for op in &d.ops {
         docs_of(out, op);
         let mut args = vec![("ctx".to_owned(), "Self::Ctx".to_owned())];
-        if op.stream {
+        if op.stream || op.raw_body {
             args.push(("headers".into(), "HeaderMap".into()));
         }
         args.extend(op.in_path().map(|p| (arg(&p.name), scalar(&p.kind).to_owned())));
@@ -254,6 +260,9 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
         }
         if let Some(b) = &op.body {
             args.push(("body".into(), b.clone()));
+        }
+        if op.raw_body {
+            args.push(("data".into(), "Vec<u8>".into()));
         }
         let answer = if op.stream { "Response" } else { op.answer.as_deref().unwrap_or("()") };
         let typed: Vec<String> = args.iter().map(|(n, t)| format!("{n}: {t}")).collect();
@@ -278,6 +287,9 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
         if op.stream {
             given.push("rt_call.headers()".into());
         }
+        if op.raw_body {
+            given.push("headers".into());
+        }
         let name = |p: &Param| ident(&p.name);
         for (i, p) in op.in_path().enumerate() {
             put!(read, "            let {} = rt_call.path({i}, {:?})?;", arg(&p.name), p.name);
@@ -296,6 +308,10 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
         if op.body.is_some() {
             put!(read, "            let body = rt_call.body().await?;");
             given.push("body".into());
+        }
+        if op.raw_body {
+            put!(read, "            let (headers, data) = rt_call.raw({}).await?;", op.max_body.unwrap_or_default());
+            given.push("data".into());
         }
         let run = format!("api.{}({}).await", ident(&op.id), given.join(", "));
         let uses_call = !read.is_empty() || op.stream;

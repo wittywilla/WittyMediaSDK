@@ -174,6 +174,10 @@ pub struct Op {
     pub answer: Option<String>,
     /// The answer is bytes.
     pub stream: bool,
+    /// The body is bytes (`application/octet-stream`), not JSON.
+    pub raw_body: bool,
+    /// The most bytes a raw body may be (`x-witty-max-body`).
+    pub max_body: Option<u64>,
     /// The status of a good answer.
     pub status: u16,
     /// Its `x-` fields, such as a module route's `x-witty-auth`.
@@ -367,7 +371,16 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         let r = named(content["application/json"]["schema"]["$ref"].as_str().unwrap_or_default());
         names.get(r).map(|n| (*n).to_owned()).ok_or(format!("{at}: its schema must be a $ref to one of components/schemas"))
     };
-    let body = o.get("requestBody").map(|b| json(&b["content"], "requestBody")).transpose()?;
+    let raw_body = o["requestBody"]["content"].as_object().is_some_and(|c| c.len() == 1 && c.contains_key("application/octet-stream"));
+    let body = match o.get("requestBody") {
+        Some(_) if raw_body => None,
+        Some(b) => Some(json(&b["content"], "requestBody")?),
+        None => None,
+    };
+    let max_body = o["x-witty-max-body"].as_u64();
+    if raw_body && max_body.is_none() {
+        return Err("a raw body needs x-witty-max-body".into());
+    }
     let (mut status, mut answer, mut stream) = (0, None, false);
     for (code, a) in o["responses"].as_object().ok_or("needs responses")? {
         if !code.starts_with('2') {
@@ -400,6 +413,8 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         body,
         answer,
         stream,
+        raw_body,
+        max_body,
         status,
         ext,
         keys: keys(o),
@@ -493,6 +508,21 @@ mod tests {
             let e = Doc::load(&given).unwrap_err();
             assert!(e.contains(want), "{given}\ngave {e:?}, want {want:?}");
         }
+    }
+
+    #[test]
+    fn a_body_of_bytes_has_a_limit() {
+        let put = |extra: &str| {
+            doc(&format!(
+                r#""operationId":"a",{ID},"requestBody":{{"content":{{"application/octet-stream":{{"schema":{{"type":"string"}}}}}}}},{extra}"responses":{{"204":{{}}}}"#
+            ))
+        };
+        let d = Doc::load(&put(r#""x-witty-max-body":2097152,"#)).unwrap();
+        assert!(d.ops[0].raw_body && d.ops[0].body.is_none() && d.ops[0].max_body == Some(2 << 20));
+        assert!(Doc::load(&put("")).unwrap_err().contains("x-witty-max-body"));
+        let mixed = put(r#""x-witty-max-body":5,"#)
+            .replace(r#"{"application/octet-stream""#, r#"{"application/json":{},"application/octet-stream""#);
+        assert!(Doc::load(&mixed).is_err(), "bytes and JSON together aren't supported");
     }
 
     #[test]

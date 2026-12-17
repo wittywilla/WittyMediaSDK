@@ -25,7 +25,10 @@
         "devices",
         "files.read",
         "files.browse",
-        "stats.read"
+        "stats.read",
+        "history.read",
+        "sessions",
+        "audit"
       ]
     }
   },
@@ -148,6 +151,24 @@
       "name": "stats.read",
       "risk": "medium",
       "summary": "Read the server's statistics (its load, streams, libraries and history) as the person looking: only what the owner lets that person see.",
+      "since": "7.0"
+    },
+    {
+      "name": "history.read",
+      "risk": "medium",
+      "summary": "See what a person has watched, played or read: whether they finished an item and where they got to.",
+      "since": "7.0"
+    },
+    {
+      "name": "sessions",
+      "risk": "low",
+      "summary": "Tell the server that a person starts and stops playing, so their screen time and now playing count it.",
+      "since": "7.0"
+    },
+    {
+      "name": "audit",
+      "risk": "low",
+      "summary": "Write rows in the server's audit trail, which an administrator reads, and read back its own.",
       "since": "7.0"
     }
   ]

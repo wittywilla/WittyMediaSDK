@@ -83,3 +83,9 @@ A view that is opened to choose something is a dialog: the app opens it over wha
 Which module answers WittyMediaServer's **Browse folders** button is the one whose view has `gives: "folders"`. A server with none keeps the box where a path is typed; how it chooses among several is the server's to decide.
 
 WittyStudio shows what a dialog closed with, under the view, and says when a host would refuse it (too big, or not the shape its `gives` needs).
+
+## A held library's page
+
+A library a module holds (`createLibrary`, capability `library.write`) has its kind's page made by
+the module, not by the server: the module takes the kind page over with a screens takeover, and the
+page's view uses the bridge's `image` for the pictures it set with `putItemImage`.

@@ -29,6 +29,12 @@ pub const MODULE_API: &str = include_str!("../../../schemas/7/module-api.json");
 /// The messages between a custom view and the app around it, as JSON Schema 2020-12.
 pub const VIEW_BRIDGE: &str = include_str!("../../../schemas/7/view-bridge.json");
 
+/// A shared feature's contract: its calls with their JSON shapes, and its events.
+pub const FEATURE: &str = include_str!("../../../schemas/7/feature.json");
+
+/// A tiny contract the SDK's own tests use, and a module can copy the form of.
+pub const EXAMPLE_FEATURE: &str = include_str!("../../../schemas/7/features/example.echo.json");
+
 /// A module's signed list of withdrawn versions.
 pub const WITHDRAWALS: &str = include_str!("../../../schemas/7/withdrawals.json");
 
@@ -36,7 +42,7 @@ pub const WITHDRAWALS: &str = include_str!("../../../schemas/7/withdrawals.json"
 pub const CATALOG: &str = include_str!("../../../schemas/7/catalog.json");
 
 /// Every document, by its short name.
-pub const ALL: [(&str, &str); 7] = [
+pub const ALL: [(&str, &str); 8] = [
     ("manifest", MANIFEST),
     ("capabilities", CAPABILITIES),
     ("host-api", HOST_API),
@@ -44,6 +50,7 @@ pub const ALL: [(&str, &str); 7] = [
     ("view-bridge", VIEW_BRIDGE),
     ("withdrawals", WITHDRAWALS),
     ("catalog", CATALOG),
+    ("feature", FEATURE),
 ];
 
 /// One way a document doesn't match a schema.
@@ -112,6 +119,54 @@ pub fn check_manifest(doc: &Value) -> Vec<Mismatch> {
 pub fn check_withdrawals(doc: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(WITHDRAWALS));
     mismatches(&V, doc)
+}
+
+/// Checks a shared feature's contract: its form, that each call's request and answer schemas are
+/// schemas, that call and event names are each used once, and that every example fits.
+pub fn check_feature(doc: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<Validator> = LazyLock::new(|| ours(FEATURE));
+    let mut found = mismatches(&V, doc);
+    if !found.is_empty() {
+        return found;
+    }
+    let bad = |pointer: String, keyword: &str, message: String| Mismatch { pointer, keyword: keyword.into(), message };
+    let mut seen = std::collections::HashSet::new();
+    for (i, c) in doc["calls"].as_array().into_iter().flatten().enumerate() {
+        if !seen.insert(c["name"].as_str().unwrap_or_default()) {
+            found.push(bad(format!("/calls/{i}/name"), "uniqueItems", format!("{} is a call already", c["name"])));
+        }
+        let (req, res) = (compile(&c["request"]), compile(&c["response"]));
+        for (what, v) in [("request", &req), ("response", &res)] {
+            if let Err(e) = v {
+                found.push(bad(format!("/calls/{i}/{what}"), "$schema", format!("isn't a JSON Schema: {e}")));
+            }
+        }
+        let (Ok(req), Ok(res)) = (req, res) else { continue };
+        for (j, e) in c["examples"].as_array().into_iter().flatten().enumerate() {
+            for m in mismatches(&req, &e["request"]) {
+                found.push(bad(format!("/calls/{i}/examples/{j}/request{}", m.pointer), &m.keyword, m.message));
+            }
+            for m in mismatches(&res, &e["response"]) {
+                found.push(bad(format!("/calls/{i}/examples/{j}/response{}", m.pointer), &m.keyword, m.message));
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for (i, e) in doc["events"].as_array().into_iter().flatten().enumerate() {
+        if !seen.insert(e["type"].as_str().unwrap_or_default()) {
+            found.push(bad(format!("/events/{i}/type"), "uniqueItems", format!("{} is an event already", e["type"])));
+        }
+        if let Err(m) = compile(&e["data"]) {
+            found.push(bad(format!("/events/{i}/data"), "$schema", format!("isn't a JSON Schema: {m}")));
+        }
+    }
+    found
+}
+
+/// A call of a feature's contract: its request schema and its answer schema.
+pub fn feature_call<'a>(contract: &'a Value, call: &str) -> Option<(&'a Value, &'a Value)> {
+    let c = contract["calls"].as_array()?.iter().find(|c| c["name"] == call)?;
+    Some((&c["request"], &c["response"]))
 }
 
 /// Checks a catalogue.
@@ -532,6 +587,32 @@ mod tests {
     }
 
     #[test]
+    fn a_feature_contract_is_checked() {
+        let good = parse(EXAMPLE_FEATURE);
+        assert_eq!(check_feature(&good), []);
+        assert!(feature_call(&good, "echo").is_some() && feature_call(&good, "nope").is_none());
+        let with = |f: &dyn Fn(&mut Value)| {
+            let mut d = good.clone();
+            f(&mut d);
+            check_feature(&d)
+        };
+        for (what, at) in [
+            (with(&|d| drop(d.as_object_mut().unwrap().remove("calls"))), ""),
+            (with(&|d| d["name"] = json!("Echo")), "/name"),
+            (with(&|d| d["version"] = json!("1")), "/version"),
+            (with(&|d| d["calls"][0]["examples"] = json!([])), "/calls/0/examples"),
+            (with(&|d| d["calls"][0]["name"] = json!("Echo it")), "/calls/0/name"),
+            (with(&|d| d["calls"][0]["request"] = json!({"type": "nonsense"})), "/calls/0/request"),
+            (with(&|d| d["calls"][0]["examples"][0]["request"] = json!({"text": 1})), "/calls/0/examples/0/request/text"),
+            (with(&|d| d["calls"][0]["examples"][0]["response"] = json!({"text": "hi"})), "/calls/0/examples/0/response"),
+            (with(&|d| d["calls"] = json!([good["calls"][0], good["calls"][0]])), "/calls/1/name"),
+            (with(&|d| d["extra"] = json!(1)), "/extra"),
+        ] {
+            assert!(what.iter().any(|m| m.pointer == at), "want a problem at {at:?}, got {what:#?}");
+        }
+    }
+
+    #[test]
     fn every_call_names_a_known_capability() {
         let caps = capabilities();
         let names: Vec<&str> = caps.iter().map(|c| c.name.as_str()).collect();
@@ -552,6 +633,18 @@ mod tests {
             }
         };
         needs(&["listPlaces", "listFolder"], "files.browse");
+        needs(&["getItem", "listItems"], "library.read");
+        needs(
+            &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemImage", "deleteItemImage"],
+            "library.write",
+        );
+        needs(&["itemsAllowed"], "library.read");
+        needs(&["endTranscode"], "transcode");
+        needs(&["startSession", "changeSession", "endSession"], "sessions");
+        needs(&["addAudit", "listAudit"], "audit");
+        let ticket = ops.iter().find(|o| o["operationId"] == "createTicket").expect("createTicket is a call");
+        assert!(ticket.get("x-witty-capability").is_none(), "tickets need no capability");
+        assert!(names.contains(&"history.read"), "history.read is a capability");
         needs(&["getStatsCatalog", "getStatsNow", "getStatsHistory", "getStatsDrives", "getStatsReport"], "stats.read");
         for (path, ops) in parse(HOST_API)["paths"].as_object().unwrap() {
             for (method, op) in ops.as_object().unwrap() {

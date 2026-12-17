@@ -40,7 +40,7 @@ codes! {
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
-    WM3010 "Bad API document" "A routes document or a feature's contract isn't an OpenAPI 3.1 document the tools can read, so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
+    WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
     WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
     WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
@@ -262,6 +262,27 @@ impl Checker<'_> {
         }
     }
 
+    /// A provided feature's contract: the file is a contract in the form of schemas/7/feature.json,
+    /// for this feature and this version.
+    fn contract(&mut self, p: &crate::Provide, at: &str) {
+        let Some(path) = self.path(&p.contract, &format!("{at}/contract"), false) else { return };
+        let read = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
+        let doc = match read {
+            Ok(d) => d,
+            Err(e) => return self.bad_in(&WM3010, &p.contract, "", e),
+        };
+        for m in witty_schemas::check_feature(&doc) {
+            self.bad_in(&WM3010, &p.contract, &m.pointer, m.message);
+        }
+        for (what, said, has) in [("name", &p.name, &doc["name"]), ("version", &p.version, &doc["version"])] {
+            if has.as_str().is_some_and(|h| h != said) {
+                self.bad_in(&WM3010, &p.contract, &format!("/{what}"), format!("provides says {said} but the contract is for {has}"));
+            }
+        }
+    }
+
     fn routes(&mut self) -> Option<Doc> {
         if self.m.routes.is_empty() {
             return None;
@@ -394,7 +415,7 @@ impl Checker<'_> {
     fn features(&mut self) {
         for (i, p) in self.m.provides.iter().enumerate() {
             let at = pointer!["provides", i];
-            self.document(&p.contract, &format!("{at}/contract"));
+            self.contract(p, &at);
             self.process(&p.process, &at);
             self.needs("features.provide", &at, "offering a shared feature");
         }
@@ -655,6 +676,59 @@ mod tests {
             let d = module(views(images.clone()));
             assert_eq!(codes(d.path()), want, "{images}");
         }
+    }
+
+    #[test]
+    fn a_route_says_user_admin_or_ticket_and_nothing_else() {
+        for (auth, want) in [
+            ("user", vec![]),
+            ("admin", vec![]),
+            ("ticket", vec![]),
+            ("public", vec!["WM3011 /paths/~1hello/get"]),
+            ("adult", vec!["WM3011 /paths/~1hello/get"]),
+            ("", vec!["WM3011 /paths/~1hello/get"]),
+            ("User", vec!["WM3011 /paths/~1hello/get"]),
+        ] {
+            let d = module(json!({}));
+            std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user""#, &format!(r#""x-witty-auth":"{auth}""#)))
+                .unwrap();
+            assert_eq!(codes(d.path()), want, "{auth:?}");
+        }
+    }
+
+    #[test]
+    fn a_provided_feature_has_a_contract_that_fits() {
+        let provides = json!({"provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
+            "permissions":[{"capability":"features.provide","why":"Offers the echo."}]});
+        let with = |contract: &str| {
+            let d = module(provides.clone());
+            std::fs::write(d.path().join("echo.json"), contract).unwrap();
+            d
+        };
+        assert_eq!(codes(with(witty_schemas::EXAMPLE_FEATURE).path()), Vec::<String>::new());
+        let good: Value = serde_json::from_str(witty_schemas::EXAMPLE_FEATURE).unwrap();
+        let changed = |f: &dyn Fn(&mut Value)| {
+            let mut v = good.clone();
+            f(&mut v);
+            v.to_string()
+        };
+        for (what, text, want) in [
+            ("another name", changed(&|v| v["name"] = json!("example.other")), "WM3010 /name"),
+            ("another version", changed(&|v| v["version"] = json!("2.0.0")), "WM3010 /version"),
+            ("no examples", changed(&|v| v["calls"][0]["examples"] = json!([])), "WM3010 /calls/0/examples"),
+            (
+                "an example that doesn't fit",
+                changed(&|v| v["calls"][0]["examples"][0]["response"] = json!({"text": 1})),
+                "WM3010 /calls/0/examples/0/response/text",
+            ),
+            ("a document of routes", r#"{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{}}"#.to_owned(), "WM3010 "),
+            ("not JSON", "{".to_owned(), "WM3010 "),
+        ] {
+            let found = codes(with(&text).path());
+            assert!(found.iter().any(|f| f.starts_with(want)), "{what}: {found:?}");
+        }
+        let d = module(provides.clone());
+        assert_eq!(codes(d.path()), ["WM1004 /provides/0/contract"], "a contract that isn't there");
     }
 
     #[test]
