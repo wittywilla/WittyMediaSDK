@@ -252,10 +252,15 @@ fn not_a_folder(path: &str) -> Problem {
 /// A bare drive letter is the drive's root on Windows: `D:` is that drive's current folder to the system.
 fn whole(path: &str) -> String {
     let p = path.trim();
-    if cfg!(windows) && p.len() == 2 && p.as_bytes()[1] == b':' && p.as_bytes()[0].is_ascii_alphabetic() {
+    if !cfg!(windows) {
+        return p.to_owned();
+    }
+    // Windows takes either slash, except in its long `\\?\` form, which takes only a backslash.
+    let p = p.replace('/', "\\");
+    if p.len() == 2 && p.as_bytes()[1] == b':' && p.as_bytes()[0].is_ascii_alphabetic() {
         return format!("{p}\\");
     }
-    p.to_owned()
+    p
 }
 
 /// A page of a folder, as this computer is.
