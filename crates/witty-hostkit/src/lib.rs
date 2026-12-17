@@ -105,6 +105,12 @@ pub const CODES: &[Code] = &[
         fix: "A view in a browser answers pings by itself. Check that the connection to the person is still there, and open the socket again.",
     },
     Code {
+        code: "WM5011",
+        title: "A request body is more than the route takes",
+        explain: "A route says how much it takes in a request body: x-witty-max-body, in bytes, at most 4 GB, and 1 MB when it says none. The request said it is longer, or it sent more than that, so the host stopped it before the module read it all.",
+        fix: "Send less, or in pieces. A module that needs bigger bodies raises x-witty-max-body on the route.",
+    },
+    Code {
         code: "WM6005",
         title: "The package isn't sound",
         explain: "A file in the package doesn't match its digest, isn't listed, or has a name that can't be used, so the package was changed or badly made.",

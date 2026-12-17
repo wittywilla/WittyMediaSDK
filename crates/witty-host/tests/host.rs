@@ -94,8 +94,50 @@ async fn child() {
             _ => json!(h.get_secret("key").await?),
         }))
     }
+    /// A clip of 1000 bytes that answers a Range as a file does.
+    async fn clip(h: axum::http::HeaderMap) -> axum::response::Response {
+        use axum::http::{StatusCode, header};
+        let all: Vec<u8> = (0..1000_u32).map(|i| (i % 251) as u8).collect();
+        let base = |s: StatusCode| {
+            axum::response::Response::builder().status(s).header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_TYPE, "video/mp4")
+        };
+        let Some(r) = h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")) else {
+            return base(StatusCode::OK).body(Body::from(all)).unwrap();
+        };
+        let (a, b) = r.split_once('-').unwrap_or_default();
+        let (from, to) = match (a.parse::<usize>(), b.parse::<usize>()) {
+            (Ok(a), Ok(b)) => (a, b.min(999)),
+            (Ok(a), Err(_)) => (a, 999),
+            (Err(_), Ok(n)) => (1000usize.saturating_sub(n), 999),
+            _ => (1, 0),
+        };
+        if from > to || from >= 1000 {
+            return base(StatusCode::RANGE_NOT_SATISFIABLE).header(header::CONTENT_RANGE, "bytes */1000").body(Body::empty()).unwrap();
+        }
+        base(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {from}-{to}/1000"))
+            .body(Body::from(all[from..=to].to_vec()))
+            .unwrap()
+    }
+    /// Counts the bytes of a request body and the pieces they came in, as they arrive.
+    async fn upload(body: Body) -> Result<Json<Value>, Problem> {
+        use futures_util::StreamExt;
+        let (mut bytes, mut pieces, mut stream) = (0, 0, body.into_data_stream());
+        while let Some(piece) = stream.next().await {
+            bytes += piece.map_err(|e| Problem::mismatch(e.to_string()))?.len();
+            pieces += 1;
+        }
+        Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
+    }
     let m = Module::new()
-        .routes(Router::new().route("/ask/{what}", get(ask)).route("/admin", post(|| async {})).route("/file", get(|| async { "bytes" })))
+        .routes(
+            Router::new()
+                .route("/upload", post(upload))
+                .route("/clip", get(clip))
+                .route("/ask/{what}", get(ask))
+                .route("/admin", post(|| async {}))
+                .route("/file", get(|| async { "bytes" })),
+        )
         .socket("echo", |_, mut s| async move {
             while let Some(m) = s.recv().await {
                 match m {
@@ -142,13 +184,19 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
         op("file", "ticket", ""),
         op("echo", "user", r#""x-witty-socket":true,"#),
         op("room", "user", r#""x-witty-socket":true,"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#),
-        op("flood", "ticket", r#""x-witty-socket":true,"#)
+        op("flood", "ticket", r#""x-witty-socket":true,"#),
+        op("clip", "user", ""),
+        op(
+            "upload",
+            "user",
+            r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
+        )
     );
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
     let all =
@@ -1033,5 +1081,119 @@ async fn a_module_without_native_run_has_no_native_calls() {
     assert_eq!(ask(&h, 1, "native-dir").await.1, json!(null));
     let (status, v) = ask(&h, 1, &verify("x")).await;
     assert_eq!((status, v["code"].as_str()), (403, Some("WM2003")), "{v}");
+    h.stop().await;
+}
+
+// ---- media
+
+async fn media(
+    h: &WittyHost,
+    ticket: &str,
+    op: &str,
+    from: Option<i64>,
+    range: Option<&str>,
+) -> Result<(u16, axum::http::HeaderMap, Vec<u8>), Problem> {
+    let mut m = axum::http::HeaderMap::new();
+    if let Some(r) = range {
+        m.insert("range", r.parse().unwrap());
+    }
+    let a = h.serve_media(ticket, op, from, &m).await?;
+    let (status, headers) = (a.status().as_u16(), a.headers().clone());
+    Ok((status, headers, to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec()))
+}
+
+fn ticket_of(url: &str) -> String {
+    url.split("ticket=").nth(1).unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_view_plays_a_route_with_ranges_from_a_signed_address() {
+    let (_d, h) = start(json!({}), |_| {});
+    let sam = people().get(1).unwrap().clone();
+    let url = h.media_url("http://127.0.0.1:9", &sam, &wanted("clip", &[], &[])).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:9/api/media/clip?ticket="), "{url}");
+    let t = ticket_of(&url);
+    let want: Vec<u8> = (0..1000_u32).map(|i| (i % 251) as u8).collect();
+
+    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), None).await.unwrap();
+    assert_eq!((status, body.len(), head["accept-ranges"].to_str().unwrap()), (200, 1000, "bytes"));
+    assert_eq!(head["content-type"], "video/mp4");
+    // A range goes through to the module, and its 206 and Content-Range come back.
+    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), Some("bytes=100-199")).await.unwrap();
+    assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 100-199/1000", &want[100..200]));
+    let (status, head, body) = media(&h, &t, "clip", None, Some("bytes=990-")).await.unwrap();
+    assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 990-999/1000", &want[990..]));
+    let (status, _, body) = media(&h, &t, "clip", None, Some("bytes=-5")).await.unwrap();
+    assert_eq!((status, &body[..]), (206, &want[995..]));
+    let (status, head, _) = media(&h, &t, "clip", None, Some("bytes=5000-6000")).await.unwrap();
+    assert_eq!((status, head["content-range"].to_str().unwrap()), (416, "bytes */1000"));
+    assert_eq!(h.record().since(0).iter().filter(|e| e.kind == Kind::RouteCall).count(), 5, "each shows in the record");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_media_address_is_for_one_route_one_person_and_ten_minutes() {
+    let (_d, h) = start(json!({}), |_| {});
+    let (admin, sam) = (people().first().unwrap().clone(), people().get(1).unwrap().clone());
+    let t = ticket_of(&h.media_url("http://x", &sam, &wanted("clip", &[], &[])).unwrap());
+    let code = |r: Result<_, Problem>| r.map(|_: (u16, _, Vec<u8>)| ()).unwrap_err().code;
+    // Another route, another person, a socket's address, and nonsense are all turned away.
+    assert_eq!(code(media(&h, &t, "ask", None, None).await), "WM2009");
+    assert_eq!(code(media(&h, &t, "clip", Some(admin.id), None).await), "WM2009");
+    assert!(media(&h, "nonsense", "clip", None, None).await.is_err());
+    let socket = ticket_of(&h.socket_url("http://x", &sam, &wanted("echo", &[], &[])).unwrap());
+    assert_eq!(code(media(&h, &socket, "echo", None, None).await), "WM2009");
+    // A route that isn't GET, a socket route, one nobody has, and a view that isn't there can't be asked for.
+    for op in ["admin", "echo", "nope"] {
+        assert!(h.media_url("http://x", &admin, &wanted(op, &[], &[])).is_err(), "{op}");
+    }
+    let mut w = wanted("clip", &[], &[]);
+    w.view = "gone".into();
+    assert!(h.media_url("http://x", &sam, &w).is_err());
+    // A media address doesn't open a socket.
+    assert!(h.open_socket(&t, "clip", None).await.is_err());
+    h.stop().await;
+}
+
+// ---- binary request bodies
+
+async fn upload(h: &WittyHost, who: usize, length: Option<usize>, pieces: &[usize]) -> Result<(u16, Value), Problem> {
+    use futures_util::StreamExt;
+    let chunks: Vec<Result<Vec<u8>, std::io::Error>> = pieces.iter().map(|n| Ok(vec![9_u8; *n])).collect();
+    let slow = futures_util::stream::iter(chunks).then(|c| async {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        c
+    });
+    let mut r = Request::post("/upload").header("cookie", "secret=1").header("content-type", "application/octet-stream");
+    if let Some(n) = length {
+        r = r.header("content-length", n);
+    }
+    let a = h.request(people().get(who), r.body(Body::from_stream(slow)).unwrap()).await?;
+    let status = a.status().as_u16();
+    let b = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+    Ok((status, serde_json::from_slice(&b).unwrap_or(Value::Null)))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_binary_body_is_streamed_to_the_module_up_to_the_routes_limit() {
+    let (_d, h) = start(json!({}), |_| {});
+    // It goes through in the pieces it came in, without being held whole first.
+    let (status, v) = upload(&h, 1, None, &[300, 300, 400]).await.unwrap();
+    assert_eq!((status, v["bytes"].as_u64(), v["pieces"].as_u64().unwrap() >= 2), (200, Some(1000), true), "{v}");
+    let (_, v) = upload(&h, 1, Some(0), &[]).await.unwrap();
+    assert_eq!(v["bytes"], 0);
+    // One that says it is too long is stopped before the module sees any.
+    let (status, v) = upload(&h, 1, Some(1001), &[1001]).await.unwrap_or_else(|p| (p.status, json!({"code": p.code})));
+    assert_eq!((status, v["code"].as_str()), (413, Some("WM5011")), "{v}");
+    // One that says nothing, or lies, and goes on past it is cut off while it streams.
+    for (said, pieces) in [(None, vec![600, 600]), (Some(10), vec![600, 600])] {
+        let a = upload(&h, 1, said, &pieces).await;
+        assert!(a.as_ref().map_or(true, |(status, v)| *status >= 400 || v["bytes"].as_u64().unwrap_or(0) <= 1000), "{a:?}");
+        assert!(a.as_ref().map_or(true, |(_, v)| v["bytes"] != json!(1200)), "the module never gets more than the route takes: {a:?}");
+    }
+    // A route that says nothing takes 1 MB; the limit is the route's, in the document the host reads.
+    let routes = h.routes().unwrap();
+    assert_eq!(witty_hostkit::routes::max_body(routes.named("upload").unwrap()), 1000);
+    assert_eq!(witty_hostkit::routes::max_body(routes.named("ask").unwrap()), 1 << 20);
     h.stop().await;
 }

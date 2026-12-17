@@ -249,6 +249,17 @@ function tryIt() {
     m?.extends?.checks?.length
       ? m.extends.checks.map((c) => el('div', { className: 'card row' }, el('span', {}, c.label), el('button', { type: 'button', onclick: doing(async () => { const r = await ask('POST', '/api/run-check', { id: c.id }); toast(`${c.label}: ${r.ok ? 'fine' : 'not fine'}${r.detail ? `. ${r.detail}` : ''}${r.fix ? ` ${r.fix}` : ''}`) }) }, 'Run')))
       : el('p', { className: 'quiet' }, 'The module has no checks.'),
+    el('h2', {}, 'Players'),
+    m?.extends?.players?.length
+      ? m.extends.players.map((x) => {
+          const r = state.routes.find((o) => o.id === x.stream)
+          return el('div', { className: 'card' },
+            el('div', {}, `Plays ${x.mediaKinds.join(', ')} in the view ${x.view}.`),
+            el('div', { className: 'quiet' }, x.stream
+              ? (r ? `The app's own player keeps playing from ${r.method} ${r.path} (item, and Range) when the view closes.` : `Its stream route ${x.stream} isn't in the module's routes.`)
+              : 'It has no stream route, so playback stops when the view closes.'))
+        })
+      : el('p', { className: 'quiet' }, 'The module adds no players.'),
     el('h2', {}, 'Events'),
     events(m),
     el('h2', {}, 'Settings'),
@@ -379,6 +390,15 @@ function bridge(f, name) {
       return hello
     },
     call: async (p) => {
+      // Bytes go as the request's own body, which the server streams to the module.
+      if (p.body instanceof ArrayBuffer || p.body instanceof Blob) {
+        const q = new URLSearchParams({ person, operation: p.operation, path: JSON.stringify(p.path ?? {}), query: JSON.stringify(p.query ?? {}) })
+        const r = await fetch(`/api/call/raw?${q}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: p.body })
+        const a = await r.json()
+        if (!r.ok) throw Object.assign(new Failed(a.title ?? `${r.status}`), { problem: a })
+        if (a.status < 400) return a.body
+        throw Object.assign(new Failed(a.body?.title ?? `The call answered ${a.status}`), { problem: a.body })
+      }
       const a = await ask('POST', '/api/call', { person, operation: p.operation, path: p.path ?? null, query: p.query ?? {}, body: p.body ?? null })
       if (a.status < 400) return a.body
       const e = new Failed(a.body?.title ?? `The call answered ${a.status}`)
@@ -390,6 +410,7 @@ function bridge(f, name) {
     navigate: (p) => toast(`It opens ${JSON.stringify(p)}`),
     play: (p) => toast(`It plays ${p.item}`),
     image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
+    media: (p) => ask('POST', '/api/media', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     socket: (p) => ask('POST', '/api/socket', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     save: (p) => {
       // The same limits as witty-schemas' saveParams, which a host checks too.

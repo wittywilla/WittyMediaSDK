@@ -40,6 +40,8 @@ codes! {
     WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
     WM1018 "Ports that can't be bound" "A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that." "Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it."
     WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
+    WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket, or take stream out of the player."
+    WM1021 "A request body that is too big to take" "x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB." "Give a whole number of bytes from 1 to 4294967296."
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
@@ -137,7 +139,13 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
     c.views();
-    c.extends(&ops);
+    let gets = routes
+        .iter()
+        .flat_map(|d| &d.ops)
+        .filter(|o| o.method == "GET" && o.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "ticket"].contains(&a)))
+        .map(|o| o.id.clone())
+        .collect();
+    c.extends(&ops, &gets);
     c.features();
     c.events();
     c.rest(ui);
@@ -378,6 +386,10 @@ impl Checker<'_> {
                     self.bad_in(&WM1017, file, &at, format!("{}: {why}", op.id));
                 }
             }
+            if op.max_body.is_some_and(|n| n == 0 || n > 4 << 30) || op.ext.get("x-witty-max-body").is_some_and(|v| v.as_u64().is_none()) {
+                let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-max-body"];
+                self.bad_in(&WM1021, file, &at, format!("{}: from 1 to 4294967296 bytes", op.id));
+            }
             if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
                 self.bad_in(
                     &WM3011,
@@ -446,7 +458,7 @@ impl Checker<'_> {
         }
     }
 
-    fn extends(&mut self, ops: &HashSet<String>) {
+    fn extends(&mut self, ops: &HashSet<String>, gets: &HashSet<String>) {
         let e = &self.m.extends;
         let lists: [(&str, &[Contribution]); 4] =
             [("menus", &e.menus), ("actions", &e.actions), ("playerControls", &e.player_controls), ("setup", &e.setup)];
@@ -495,6 +507,15 @@ impl Checker<'_> {
         for (point, list) in lists {
             for (i, x) in list.iter().enumerate() {
                 self.view(&x.view, &pointer!["extends", point, i, "view"]);
+                if x.stream.is_empty() {
+                    continue;
+                }
+                let at = pointer!["extends", point, i, "stream"];
+                if !ops.contains(&x.stream) {
+                    self.bad(&WM1007, &at, format!("no route has the operationId {:?}", x.stream));
+                } else if !gets.contains(&x.stream) {
+                    self.bad(&WM1020, &at, format!("{} isn't a GET route for a person or a ticket", x.stream));
+                }
             }
         }
     }
@@ -744,6 +765,55 @@ mod tests {
         );
         std::fs::write(d.path().join("api.json"), post).unwrap();
         assert_eq!(codes(d.path()), ["WM1017 /paths/~1hello/post/x-witty-socket"]);
+    }
+
+    #[test]
+    fn a_player_streams_from_a_get_route_for_a_person_or_a_ticket() {
+        let with = |stream: &str| json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"players":[{"mediaKinds":["video"],"view":"home","stream":stream}]}});
+        let d = module(with("hello"));
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        assert_eq!(codes(module(with("nothing")).path()), ["WM1007 /extends/players/0/stream"]);
+        assert_eq!(codes(module(with("../x")).path()), ["WM1003 /extends/players/0/stream"]);
+        let nope = json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"players":[{"mediaKinds":["video"],"view":"home"}]}});
+        assert_eq!(codes(module(nope).path()), Vec::<String>::new(), "a player needn't stream");
+        for (route, want) in [
+            (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"ticket","#), vec![]),
+            (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"admin","#), vec!["WM1020 /extends/players/0/stream"]),
+            (
+                ROUTES.replace(r#""get":{"operationId":"hello""#, r#""post":{"operationId":"hello""#),
+                vec!["WM1020 /extends/players/0/stream"],
+            ),
+        ] {
+            std::fs::write(d.path().join("api.json"), route).unwrap();
+            assert_eq!(codes(d.path()), want);
+        }
+    }
+
+    #[test]
+    fn a_route_takes_from_one_byte_to_four_gigabytes() {
+        let d = module(json!({}));
+        for (max, want) in [
+            ("1", vec![]),
+            ("4294967296", vec![]),
+            ("0", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+            ("4294967297", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+            ("\"big\"", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+            ("-5", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+        ] {
+            let route = ROUTES.replace(r#""x-witty-auth":"user","#, &format!(r#""x-witty-auth":"user","x-witty-max-body":{max},"#));
+            std::fs::write(d.path().join("api.json"), route).unwrap();
+            assert_eq!(codes(d.path()), want, "{max}");
+        }
+        // Bytes in a body need a limit, and nothing but bytes or JSON is a body.
+        let raw = |extra: &str, kind: &str| {
+            ROUTES.replace(r#""get":{"operationId":"hello","x-witty-auth":"user","#, &format!(r#""put":{{"operationId":"hello","x-witty-auth":"user",{extra}"requestBody":{{"content":{{"{kind}":{{"schema":{{"type":"string"}}}}}}}},"#))
+        };
+        std::fs::write(d.path().join("api.json"), raw(r#""x-witty-max-body":5000000,"#, "application/octet-stream")).unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        std::fs::write(d.path().join("api.json"), raw("", "application/octet-stream")).unwrap();
+        assert_eq!(codes(d.path()).len(), 1, "no limit");
+        std::fs::write(d.path().join("api.json"), raw(r#""x-witty-max-body":5,"#, "text/plain")).unwrap();
+        assert_eq!(codes(d.path()).len(), 1, "only bytes or JSON");
     }
 
     #[test]

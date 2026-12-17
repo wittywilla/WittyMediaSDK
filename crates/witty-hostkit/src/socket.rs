@@ -36,6 +36,10 @@ use witty_gen::Op;
 /// How long the address a view is given works for connecting. An open connection lasts on.
 pub const CONNECT: Duration = Duration::from_secs(60);
 
+/// How long the address a view is given for media works: a film is played for longer than a
+/// socket takes to connect, and the player asks again for each range.
+pub const MEDIA: Duration = Duration::from_secs(600);
+
 /// What a host holds sockets to.
 #[derive(Debug, Clone)]
 pub struct Limits {
@@ -88,7 +92,7 @@ impl Drop for Slot {
 
 fn refused(why: &str) -> Problem {
     Problem::new(403, "WM2009", "This address doesn't open that socket", why)
-        .fix("Ask the bridge for a new one with socket(), and connect within a minute.")
+        .fix("Ask the bridge for a new one with socket() or media(), and use it soon: a socket address works for a minute to connect, a media address for ten.")
 }
 
 /// Whether a route is one a view may open a socket to.
@@ -156,14 +160,39 @@ impl Sockets {
         if !is_socket(op) {
             return Err(Problem::mismatch(format!("{} isn't a socket: its route doesn't say x-witty-socket, or isn't GET", op.id)));
         }
+        self.mint("socket", self.limits.connect, signer, module, routes, person, w)
+    }
+
+    /// The same for the bridge's `media`: a signed address for a GET route of the module that
+    /// streams audio or video, good for [`MEDIA`]. A socket route isn't one.
+    pub fn media_ticket(&self, signer: &Signer, module: &str, routes: &Routes, person: &Person, w: &Wanted) -> Result<String, Problem> {
+        let op = routes.named(&w.operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)))?;
+        if op.method != "GET" || is_socket(op) {
+            return Err(Problem::mismatch(format!("{} can't be played: media needs a GET route that isn't a socket", op.id)));
+        }
+        self.mint("media", MEDIA, signer, module, routes, person, w)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mint(
+        &self,
+        kind: &str,
+        lasts: Duration,
+        signer: &Signer,
+        module: &str,
+        routes: &Routes,
+        person: &Person,
+        w: &Wanted,
+    ) -> Result<String, Problem> {
+        let op = routes.named(&w.operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)))?;
         if routes::auth(op) == Auth::Admin && !person.admin {
             return Err(Problem::new(403, "WM2007", "This account may not do that", op.id.clone()));
         }
         Self::address(op, w)?; // refuses what can't be a call of it
         let what = serde_json::json!({"view": w.view, "path": w.path, "query": w.query});
-        let capabilities = vec![format!("socket:{}", w.operation), what.to_string()];
+        let capabilities = vec![format!("{kind}:{}", w.operation), what.to_string()];
         let claims = Claims { module: module.into(), process: String::new(), person: Some(person.clone()), capabilities };
-        Ok(signer.mint(claims, self.limits.connect).0)
+        Ok(signer.mint(claims, lasts).0)
     }
 
     /// Reads a ticket that came to open `operation`. `from` is the person the connection is known
@@ -176,12 +205,36 @@ impl Sockets {
         operation: &str,
         from: Option<i64>,
     ) -> Result<(Person, Wanted), Problem> {
+        self.open("socket", signer, module, ticket, operation, from)
+    }
+
+    /// The same for an address from [`media_ticket`](Self::media_ticket).
+    pub fn read_media(
+        &self,
+        signer: &Signer,
+        module: &str,
+        ticket: &str,
+        operation: &str,
+        from: Option<i64>,
+    ) -> Result<(Person, Wanted), Problem> {
+        self.open("media", signer, module, ticket, operation, from)
+    }
+
+    fn open(
+        &self,
+        want: &str,
+        signer: &Signer,
+        module: &str,
+        ticket: &str,
+        operation: &str,
+        from: Option<i64>,
+    ) -> Result<(Person, Wanted), Problem> {
         let c = signer.verify(ticket).map_err(|p| refused(&p.detail))?;
         if c.module != module {
             return Err(refused("it was made for another module"));
         }
-        let [kind, what] = c.capabilities.as_slice() else { return Err(refused("it isn't for a socket")) };
-        let made = kind.strip_prefix("socket:").ok_or_else(|| refused("it isn't for a socket"))?;
+        let [kind, what] = c.capabilities.as_slice() else { return Err(refused("it isn't for this")) };
+        let made = kind.strip_prefix(&format!("{want}:")).ok_or_else(|| refused(&format!("it isn't for {want}")))?;
         if made != operation {
             return Err(refused("it was made for another route"));
         }

@@ -936,6 +936,10 @@
               },
               "view": {
                 "$ref": "#/$defs/localId"
+              },
+              "stream": {
+                "description": "The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket.",
+                "$ref": "#/$defs/operationId"
               }
             }
           }

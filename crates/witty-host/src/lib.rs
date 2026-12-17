@@ -447,7 +447,8 @@ impl WittyHost {
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket=")).map(str::to_owned);
         let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
-        routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
+        let op = routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
+        let r = routes::limit(op, r)?;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
         let p = self.process("")?;
@@ -627,6 +628,54 @@ impl WittyHost {
             Ok(opened) => sockets::hold(ws, self.0.sockets.limits()).on_upgrade(|view| opened.relay(view)),
             Err(p) => p.into_response(),
         }
+    }
+
+    /// The address a view plays media from, for the bridge's `media`: a signed address on `base`
+    /// for this person, view and GET route, good for ten minutes. The route streams audio or video
+    /// and answers a `Range` as a file does. The caller serves it at `/api/media/{operationId}`
+    /// with [`serve_media`](Self::serve_media).
+    pub fn media_url(&self, base: &str, person: &Person, w: &Wanted) -> Result<String, Problem> {
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        if !self.0.o.manifest.views.contains_key(&w.view) {
+            return Err(Problem::mismatch(format!("there is no view {:?}", w.view)));
+        }
+        let ticket = self.0.sockets.media_ticket(&self.0.signer, &self.0.o.manifest.id, routes, person, w)?;
+        Ok(format!("{}/api/media/{}?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(&w.operation)))
+    }
+
+    /// Answers a request for an address from [`media_url`](Self::media_url): the module's route,
+    /// streamed as it comes, with the request's `Range`, `If-Range` and `If-None-Match` passed on
+    /// and the answer's `206`, `Content-Range` and `Accept-Ranges` passed back. Only GET and HEAD.
+    pub async fn serve_media(
+        &self,
+        ticket: &str,
+        operation: &str,
+        from: Option<i64>,
+        r: &axum::http::HeaderMap,
+    ) -> Result<Response<Body>, Problem> {
+        let id = &self.0.o.manifest.id;
+        let (person, w) = self.0.sockets.read_media(&self.0.signer, id, ticket, operation, from)?;
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = routes.named(operation).ok_or_else(|| Problem::not_answered(operation))?;
+        let target = sockets::Sockets::address(op, &w)?;
+        let mut req = Request::get(&target);
+        for k in ["range", "if-range", "if-none-match", "if-modified-since", "accept"] {
+            if let Some(v) = r.get(k) {
+                req = req.header(k, v);
+            }
+        }
+        let req = req.body(Body::empty()).map_err(|_| Problem::mismatch("the request can't be made"))?;
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let lease = self.process("")?.acquire().await?;
+        let start = Instant::now();
+        let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
+        asked.context.deadline = None; // a film lasts as long as it is watched
+        let answer = routes::forward(lease, &asked, req).await;
+        let status = answer.as_ref().map_or_else(|p| p.status, |a| a.status().as_u16());
+        let d = json!({"method": "GET", "path": target, "media": true, "for": person.name, "status": status,
+            "ms": start.elapsed().as_millis() as u64, "problem": answer.as_ref().err().map(ToString::to_string)});
+        self.0.record.add(Kind::RouteCall, "", d);
+        answer
     }
 
     /// How many sockets the module has open.

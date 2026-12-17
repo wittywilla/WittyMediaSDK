@@ -2501,6 +2501,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac",
  "http-body",
+ "http-body-util",
  "jiff",
  "libproc",
  "rustix",

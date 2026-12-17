@@ -105,6 +105,31 @@ fn clean(h: &mut HeaderMap) {
     }
 }
 
+/// How much of a request body a route takes when it says nothing: 1 MB.
+pub const DEFAULT_BODY: u64 = 1 << 20;
+
+/// The most any route may take: 4 GB.
+pub const MOST_BODY: u64 = 4 << 30;
+
+/// The most a route's request body may be, in bytes: its `x-witty-max-body`, or [`DEFAULT_BODY`].
+pub fn max_body(op: &Op) -> u64 {
+    op.max_body.unwrap_or(DEFAULT_BODY).min(MOST_BODY)
+}
+
+/// Holds a request's body to what the route takes. One that says it is longer is refused at
+/// once; one that goes on past it is cut off, so the module's read fails. The body is not read
+/// here: it goes on as a stream.
+pub fn limit(op: &Op, r: Request<Body>) -> Result<Request<Body>, Problem> {
+    let max = max_body(op);
+    let said = r.headers().get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+    if said.is_some_and(|n| n > max) {
+        return Err(Problem::new(413, "WM5011", "The body is more than the route takes", format!("{} takes at most {max} bytes", op.id))
+            .fix("Send less, or in pieces."));
+    }
+    let (parts, body) = r.into_parts();
+    Ok(Request::from_parts(parts, Body::new(http_body_util::Limited::new(body, usize::try_from(max).unwrap_or(usize::MAX)))))
+}
+
 /// Passes a request on to the module's route at the same path, and its answer back as it comes.
 /// The process stays up until the answer has been read.
 pub async fn forward(lease: Lease, asked: &Asked, mut r: Request<Body>) -> Result<Response<Body>, Problem> {

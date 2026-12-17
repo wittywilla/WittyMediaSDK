@@ -19,6 +19,7 @@ const witty = await connect()
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
 | `witty.save(name, type, text)` | Saves a file the view made, below. |
 | `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
+| `witty.media(operation, { path, query })` | The address of audio or video one of the module's routes streams, below. |
 
 ## Saving a file the view made
 
@@ -51,6 +52,35 @@ How it works, and what is held to:
 - A message is at most **1 MB** (the host closes the socket with code 1009 and WM5008). A module has at most **64 sockets open** (WM5007). The host pings, and closes a socket with nothing heard for **30 seconds** (code 1001, WM5009). A connection with a wrong, changed, expired or another person's address is refused (WM2009).
 - A module whose process stops or crashes closes its sockets (code 1011). A socket that is open counts as busy: the process isn't stopped for being idle.
 - `witty dev` and WittyStudio do the same, for the made-up person chosen above the view.
+
+## Audio and video from the module
+
+A view may play what the module streams (a film it reads from a folder, a stream it makes). `await witty.media('clip', { path: { id: 4 }, query: { t: 30 } })` answers a string, an address for `<audio>` or `<video>`:
+
+```js
+video.src = await witty.media('clip', { path: { id: 4 } })
+```
+
+- The operation is a **GET** route of the module's own, not a socket, that streams the bytes and **answers a `Range`** as a file does (`206`, `Content-Range`, `Accept-Ranges: bytes`), so the player can seek. `x-witty-auth` is `user` or `ticket`; a route for administrators is refused to anyone else.
+- The address is signed for that person, view and route and **works for about 10 minutes**: ask again when it has run out (a media element that fails to load is the time). The host passes the request, with its `Range`, `If-Range` and `If-None-Match`, to the module's process and the answer back **as it comes**, so nothing is held whole. The process isn't stopped while a stream is open.
+- The view's `media-src` (and `img-src`, so the address works for an image too) allow exactly that address's prefix, and `blob:`. Nothing else outside the view.
+- A mismatched, changed, expired or another person's address is refused (WM2009). `witty dev` does the same for the made-up person chosen above the view.
+
+A player whose playback should go on when the view closes names the route in `extends.players`: see [EXTENSION-POINTS.md](EXTENSION-POINTS.md).
+
+## Bytes in a request
+
+A route whose request body is bytes says so, with a limit:
+
+```json
+"/clips/{id}": { "put": { "operationId": "putClip", "x-witty-auth": "user", "x-witty-max-body": 52428800,
+  "requestBody": { "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } }, "responses": { "204": {} } } }
+```
+
+- `x-witty-max-body` is a number of bytes from 1 to 4294967296 (4 GB); `witty check` says WM1021 for any other. A raw body needs it. A route with a JSON body that says none takes 1 MB. A body is JSON or `application/octet-stream`; nothing else is a body.
+- The host holds the request to it: one that says (`Content-Length`) it is longer is refused at once (413, WM5011); one that goes on past it is cut off while it streams, so the module's read fails.
+- The host **streams** it to the module, never whole. In the module the handler takes `witty::web::Body` and reads `body.into_data_stream()` piece by piece, as with `axum`.
+- In the view, `witty.call('putClip', { path: { id: 4 }, body: arrayBuffer })` takes an `ArrayBuffer` (transferred, so the view no longer has it) or a `Blob` as `body`.
 
 ## Pictures of the server
 

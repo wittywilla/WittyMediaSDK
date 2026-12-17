@@ -225,6 +225,18 @@ looks at `Person.profile` (and `limits`) in `Cx::person()` and answers 403 itsel
 profile rules for items and screen time are asked with `itemsAllowed` and `startSession`.
 `witty check` refuses a route without one of the three (WM3011).
 
+### Players that go on after their view closes
+
+An `extends.players` entry opens a view for media kinds. Add `stream: "<operationId>"` and the app's own player plays the media itself, so playback **goes on when the view closes**:
+
+```json
+"extends": { "players": [ { "mediaKinds": ["video"], "view": "player", "stream": "streamItem" } ] }
+```
+
+- The operation is a GET route of the module with `x-witty-auth` `user` or `ticket` that takes the `item` (a query parameter, or in its path) and answers a `Range` as a file does. `witty check` says WM1007 for a route that isn't there and WM1020 for one that isn't such a GET route.
+- While the view is open it is the player's screen (it may show controls, lyrics or a queue). `witty.play(item)` in a view **hands the item over** to the app's player, which plays from that route. A player with no `stream` is only its view, and playback stops when the view closes.
+- WittyHost and WittyStudio show which route each player would use (Studio's Players section).
+
 ### Tickets, for players that can't sign in
 
 A player fetching an HLS playlist and its segments carries no sign-in. The module marks the

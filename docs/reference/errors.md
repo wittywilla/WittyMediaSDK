@@ -118,6 +118,18 @@ What to do: Give each range from at most to, keep them apart, and ask for no mor
 
 What to do: List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run.
 
+## WM1020
+
+**A player's stream that can't be played.** A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range.
+
+What to do: Name a GET operation with x-witty-auth user or ticket, or take stream out of the player.
+
+## WM1021
+
+**A request body that is too big to take.** x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB.
+
+What to do: Give a whole number of bytes from 1 to 4294967296.
+
 ## WM1030
 
 **A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
@@ -387,6 +399,12 @@ What to do: A view in a browser answers pings by itself. Check that the connecti
 **WittyHost couldn't start.** The host that runs the module on this computer couldn't open its folder or its sockets.
 
 What to do: Read the message for what it couldn't open. witty doctor checks this computer.
+
+## WM5011
+
+**A request body is more than the route takes.** A route says how much it takes in a request body: x-witty-max-body, in bytes, at most 4 GB, and 1 MB when it says none. The request said it is longer, or it sent more than that, so the host stopped it before the module read it all.
+
+What to do: Send less, or in pieces. A module that needs bigger bodies raises x-witty-max-body on the route.
 
 ## WM6001
 
