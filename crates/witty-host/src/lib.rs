@@ -175,12 +175,48 @@ pub struct Options {
     /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
     /// started with clones of the same one share them, as two reader modules on one server do.
     pub readers: Readers,
+    /// Items whose files have real bytes, made by [`item_files`](Self::item_files).
+    pub item_files: Vec<ItemFiles>,
+}
+
+/// An item whose files have the bytes a test gives them.
+#[derive(Debug, Clone)]
+pub struct ItemFiles {
+    /// The item's id.
+    pub id: String,
+    /// Its library, made when the host has none by that id.
+    pub library: String,
+    /// Its kind.
+    pub kind: String,
+    /// Its title.
+    pub title: String,
+    /// Each file's path inside the item, and what is in it, in index order.
+    pub files: Vec<(String, Vec<u8>)>,
 }
 
 impl Options {
     /// Runs the module in a folder as its manifest says, and forgets everything afterwards.
     pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_gen::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
-        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {}, readers: Readers::default() }
+        Self {
+            dir: dir.into(),
+            manifest,
+            routes,
+            commands,
+            keep: None,
+            refuse: vec![],
+            adjust: |_| {},
+            readers: Readers::default(),
+            item_files: vec![],
+        }
+    }
+
+    /// Adds an item whose files hold these bytes, or gives the files of the item that has the id
+    /// (a made-up one, say) these. `readItemFile` then serves them, with ranges, by index or by path.
+    #[must_use]
+    pub fn item_files(mut self, id: &str, library: &str, kind: &str, title: &str, files: Vec<(String, Vec<u8>)>) -> Self {
+        self.item_files.retain(|f| f.id != id);
+        self.item_files.push(ItemFiles { id: id.into(), library: library.into(), kind: kind.into(), title: title.into(), files });
+        self
     }
 }
 

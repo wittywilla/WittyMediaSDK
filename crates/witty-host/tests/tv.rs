@@ -228,6 +228,57 @@ async fn a_disc_item_lists_its_files_by_path() {
     h.stop().await;
 }
 
+/// A copy-protected disc folder, with the bytes a test gave it.
+#[tokio::test(flavor = "multi_thread")]
+async fn item_files_serve_the_bytes_a_test_gives() {
+    let files: Vec<(String, Vec<u8>)> = [
+        ("BDMV/index.bdmv", b"INDX0200".to_vec()),
+        ("BDMV/PLAYLIST/00001.mpls", b"MPLS0200 playlist".to_vec()),
+        ("BDMV/STREAM/00001.m2ts", (0..=255u8).cycle().take(3000).collect()),
+        ("AACS/Unit_Key_RO.inf", b"keys".to_vec()),
+    ]
+    .map(|(p, b)| (p.to_owned(), b))
+    .into();
+    let (_d, h) = start(&everything(), json!({}), |o| {
+        *o = o.clone().item_files("disc-protected", "discs", "disc", "Sample protected disc", files.clone()).item_files(
+            "item-1",
+            "films",
+            "movie",
+            "Ignored",
+            vec![("one.bin".into(), b"abc".to_vec())],
+        );
+    });
+    let c = h.client(None);
+    let item = c.get_item("disc-protected", &GetItemParams::default()).await.unwrap();
+    assert_eq!((item.title.as_str(), item.kind.as_str(), item.files.len()), ("Sample protected disc", "disc", 4));
+    assert_eq!(
+        (item.files[3].path.as_str(), item.files[3].name.as_str(), item.files[3].size),
+        ("AACS/Unit_Key_RO.inf", "Unit_Key_RO.inf", 4)
+    );
+    assert!(c.list_libraries().await.unwrap().libraries.iter().any(|l| l.id == "discs"));
+    let body = |r: witty::web::Response| async move { to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec() };
+    // By index, and by path, which wins.
+    let r = c.read_item_file("disc-protected", 3, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
+    assert_eq!(body(r).await, b"keys");
+    let q = ReadItemFileParams { path: Some("BDMV/PLAYLIST/00001.mpls".into()) };
+    let r = c.read_item_file("disc-protected", 3, &q, HeaderMap::new()).await.unwrap();
+    assert_eq!(body(r).await, b"MPLS0200 playlist");
+    let mut range = HeaderMap::new();
+    range.insert(header::RANGE, "bytes=250-259".parse().unwrap());
+    let q = ReadItemFileParams { path: Some("BDMV/STREAM/00001.m2ts".into()) };
+    let r = c.read_item_file("disc-protected", 0, &q, range).await.unwrap();
+    assert_eq!(r.status(), 206);
+    assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 250-259/3000");
+    assert_eq!(body(r).await, (250..260).map(|n| n as u8).collect::<Vec<_>>());
+    // A file that isn't there is 404, and an item that is replaced keeps its title and gets the files.
+    assert_eq!(refused(c.read_item_file("disc-protected", 9, &ReadItemFileParams::default(), HeaderMap::new()).await).0, 404);
+    let one = c.get_item("item-1", &GetItemParams::default()).await.unwrap();
+    assert_eq!((one.title.as_str(), one.files.len()), ("Sample film one", 1));
+    let r = c.read_item_file("item-1", 0, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
+    assert_eq!(body(r).await, b"abc");
+    h.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn transcode_checks_what_it_is_given() {
     let (_d, h) = start(&everything(), json!({}), |_| {});

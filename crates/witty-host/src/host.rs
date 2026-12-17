@@ -35,6 +35,9 @@ pub struct State {
     pub people: Vec<Person>,
     #[serde(skip)]
     items: Vec<Item>,
+    /// The bytes of files a test gave, by item id and the file's path.
+    #[serde(skip)]
+    given: BTreeMap<(String, String), Vec<u8>>,
     #[serde(skip)]
     libraries: Vec<Library>,
     /// The libraries the module holds, with their items.
@@ -91,6 +94,9 @@ impl State {
             _ => Self::default(),
         };
         (s.file, s.people, s.items, s.libraries) = (file, people().into(), made::items(), made::libraries());
+        for f in &o.item_files {
+            s.give(f);
+        }
         if !o.manifest.settings.is_empty() {
             let text = std::fs::read_to_string(o.dir.join(&o.manifest.settings)).map_err(|e| failed(&o.manifest.settings, e))?;
             let schema: Value = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.settings, e))?;
@@ -103,6 +109,40 @@ impl State {
             s.schema = Some(schema);
         }
         Ok(s)
+    }
+
+    /// Adds an item with the files a test gave, or gives an item that is there those files.
+    fn give(&mut self, f: &crate::ItemFiles) {
+        let files = f.files.iter().enumerate().map(|(i, (path, bytes))| ItemFile {
+            index: i as i64,
+            name: path.rsplit('/').next().unwrap_or(path).to_owned(),
+            path: path.clone(),
+            size: bytes.len() as i64,
+            mime: Some("application/octet-stream".into()),
+        });
+        let files: Vec<ItemFile> = files.collect();
+        self.given.retain(|(id, _), _| *id != f.id);
+        self.given.extend(f.files.iter().map(|(p, b)| ((f.id.clone(), p.clone()), b.clone())));
+        if let Some(i) = self.items.iter_mut().find(|i| i.id == f.id) {
+            i.files = files;
+            return;
+        }
+        if !self.libraries.iter().any(|l| l.id == f.library) {
+            self.libraries.push(Library { id: f.library.clone(), name: f.library.clone(), kind: f.kind.clone() });
+        }
+        self.items.push(Item {
+            id: f.id.clone(),
+            library: f.library.clone(),
+            kind: f.kind.clone(),
+            title: f.title.clone(),
+            files,
+            ..Default::default()
+        });
+    }
+
+    /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
+    pub fn file_bytes(&self, item: &str, path: &str) -> Vec<u8> {
+        self.given.get(&(item.to_owned(), path.to_owned())).cloned().unwrap_or_else(sample)
     }
 
     /// Writes what is kept, in one step, so a crash leaves the old file or the new one.
@@ -439,15 +479,17 @@ impl HostApi for Api {
         q: ReadItemFileParams,
     ) -> Result<Response, Problem> {
         let item = self.get_item(c, id, GetItemParams::default()).await?;
-        match q.path {
+        let path = match q.path {
             // A path wins over the index, and must stay inside the item.
             Some(p) => {
                 transcode::relative(&p, "path")?;
                 item.files.iter().find(|f| f.path == p).ok_or_else(|| missing("file", &p))?;
+                p
             }
-            None => drop(item.files.iter().find(|f| f.index == index).ok_or_else(|| missing("file", &index.to_string()))?),
-        }
-        Ok(ranged(&headers, sample()))
+            None => item.files.iter().find(|f| f.index == index).ok_or_else(|| missing("file", &index.to_string()))?.path.clone(),
+        };
+        let bytes = self.0.get().ok_or_else(gone)?.state().file_bytes(&item.id, &path);
+        Ok(ranged(&headers, bytes))
     }
 
     async fn get_image(&self, _: Claims, _: HeaderMap, path: String) -> Result<Response, Problem> {
@@ -795,6 +837,9 @@ fn ranged(h: &HeaderMap, all: Vec<u8>) -> Response {
     };
     let (from, to) = r.split_once('-').unwrap_or((r, ""));
     let len = all.len();
+    if len == 0 {
+        return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, "bytes */0")]).into_response();
+    }
     let (from, to) = match (from.parse::<usize>(), to.parse::<usize>()) {
         (Ok(f), Ok(t)) => (f, t.min(len - 1)),
         (Ok(f), Err(_)) => (f, len - 1),
