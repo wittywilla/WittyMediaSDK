@@ -349,9 +349,21 @@ fn signing_a_made_package_adds_the_signature_and_nothing_else() {
 
 /// Every file of a package with a digest of what is in it.
 fn names(package: &Path) -> Vec<String> {
-    let out = Command::new("unzip").arg("-lq").arg(package).output();
-    let out = String::from_utf8(out.unwrap().stdout).unwrap();
-    let mut all: Vec<String> = out.lines().filter_map(|l| l.split_whitespace().nth(3).map(str::to_owned)).collect();
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(package).unwrap()).unwrap();
+    let mut all: Vec<String> = (0..zip.len())
+        .map(|i| {
+            let mut f = zip.by_index(i).unwrap();
+            let mut bytes = Vec::new();
+            f.read_to_end(&mut bytes).unwrap();
+            // The name and what it holds, so a changed file counts as another one.
+            format!(
+                "{} {:x}",
+                f.name(),
+                bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
+            )
+        })
+        .collect();
     all.sort();
     all
 }
