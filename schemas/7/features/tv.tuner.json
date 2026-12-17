@@ -181,7 +181,14 @@
             "type": "integer"
           },
           "backups": {
-            "type": "boolean"
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Channels merged into this one, tried in order when it won't open."
           }
         }
       },
@@ -220,7 +227,9 @@
         {
           "request": {
             "channel": 1,
-            "backups": true
+            "backups": [
+              7
+            ]
           },
           "response": {
             "slot": "s1",
