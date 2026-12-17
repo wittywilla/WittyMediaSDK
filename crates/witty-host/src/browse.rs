@@ -8,10 +8,19 @@ use std::path::{Path, PathBuf};
 use witty_api::{Problem, host::*};
 
 /// A network path: two slashes or backslashes at the start (spaces before them don't matter, as the
-/// folder is read without them), which `\\?\UNC\` and `\\.\UNC\` start with too.
+/// folder is read without them), which `\\?\UNC\` and `\\.\UNC\` start with too. The one exception
+/// is Windows' own long form of a drive's path, `\\?\C:\…` or `\\.\C:\…`, which is this computer's:
+/// Windows gives temporary and canonical paths that way.
 pub fn is_network(path: &str) -> bool {
-    let mut c = path.trim().chars();
-    matches!((c.next(), c.next()), (Some('/' | '\\'), Some('/' | '\\')))
+    let p: String = path.trim().chars().map(|c| if c == '/' { '\\' } else { c }).collect();
+    if !p.starts_with("\\\\") {
+        return false;
+    }
+    let rest = p.strip_prefix("\\\\?\\").or_else(|| p.strip_prefix("\\\\.\\"));
+    !rest.is_some_and(|r| {
+        let b = r.as_bytes();
+        b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b.len() == 2 || b[2] == b'\\')
+    })
 }
 
 /// Names nobody keeps media in, on any system: dot-files, `$` folders and what Windows keeps for itself.
@@ -367,7 +376,10 @@ mod tests {
             assert!(is_network(p), "{p:?} wasn't seen as another machine's");
             assert_eq!(folder_in(&q(p), &quiet()).unwrap_err().code, "WM4005", "{p:?}");
         }
-        for p in [r"C:\Music", "/srv/media", "D:", "/", "", "/a//b"] {
+        for p in [r"\\?\GLOBALROOT\Device\Mup\nas", r"\\?\Volume{0}\", r"\\?\C", r"\\?\C:x"] {
+            assert!(is_network(p), "{p:?} wasn't refused");
+        }
+        for p in [r"C:\Music", "/srv/media", "D:", "/", "", "/a//b", r"\\?\C:\Users\a", r"\\.\D:\", "//?/E:/m", r"\\?\C:"] {
             assert!(!is_network(p), "{p:?} was taken for another machine's");
         }
     }
