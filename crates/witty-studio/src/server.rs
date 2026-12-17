@@ -802,10 +802,10 @@ mod tests {
 
         // Not in a view that is no reader, not without an item, not for what isn't a book, and no other call.
         for (view, item, want) in [
-            ("plain", Some("item-9"), "WM4009"),
-            ("home", Some("item-9"), "WM4009"),
-            ("read", None, "WM4009"),
-            ("read", Some("item-6"), "WM4013"),
+            ("plain", Some("item-9"), "WM4015"),
+            ("home", Some("item-9"), "WM4015"),
+            ("read", None, "WM4015"),
+            ("read", Some("item-6"), "WM4019"),
         ] {
             let ask_for = json!({"person": 2, "view": view, "item": item, "method": "reader.info", "params": {}});
             let (status, v) = page_call(&d, "POST", "/api/reader", ask_for).await;

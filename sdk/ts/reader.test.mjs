@@ -84,7 +84,7 @@ test('a reader host has the shape of the old one, made from a comic', async () =
     if (method === 'reader.info') return { pages: 5 }
     if (method === 'reader.page') return { url: `http://h/api/reader/item-7/page/${p.n}?ticket=t${++pages}` }
     if (method === 'reader.settings.get') return { values: { theme: 'sepia' } }
-    if (method === 'reader.define') throw problem('WM4011')
+    if (method === 'reader.define') throw problem('WM4017')
     return {}
   })
   let t = 1_000
@@ -177,7 +177,7 @@ test('a view that was not opened for a book has no reader host', async () => {
   await assert.rejects(readerHost(none.witty), /not opened for a book/)
   none.close()
   // A refusal of the host reaches the caller as a WittyError with its code.
-  const refused = await bridge({ item: 'x', format: 'cbz', start: 0, key: 'k', book }, () => { throw problem('WM4009', 403) })
-  await assert.rejects(readerHost(refused.witty), (e) => e instanceof WittyError && e.problem.code === 'WM4009')
+  const refused = await bridge({ item: 'x', format: 'cbz', start: 0, key: 'k', book }, () => { throw problem('WM4015', 403) })
+  await assert.rejects(readerHost(refused.witty), (e) => e instanceof WittyError && e.problem.code === 'WM4015')
   refused.close()
 })

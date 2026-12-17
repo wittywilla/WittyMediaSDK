@@ -251,8 +251,8 @@ try {
     await choose('View', 'readcheck')
     // Not opened for a book: the calls are refused.
     const plain = await inView(/No book/)
-    assert.equal(await run("witty.reader.info().then(() => 'answered', (e) => e.problem?.code)", plain), 'WM4009', 'a reader view that no book was opened for has no reader calls')
-    assert.equal(await run("witty.reader.settings.get().then(() => 'answered', (e) => e.problem?.code)", plain), 'WM4009')
+    assert.equal(await run("witty.reader.info().then(() => 'answered', (e) => e.problem?.code)", plain), 'WM4015', 'a reader view that no book was opened for has no reader calls')
+    assert.equal(await run("witty.reader.settings.get().then(() => 'answered', (e) => e.problem?.code)", plain), 'WM4015')
     const bookOptions = await run("[...document.querySelectorAll('#book option')].map((o) => o.textContent)")
     assert.deepEqual(bookOptions, ['No book (a plain view)', 'Sample comic (cbz)', 'Sample paper (pdf)', 'Sample novel (epub)'])
 

@@ -297,7 +297,7 @@ impl Default for Readers {
 }
 
 impl Readers {
-    /// Nothing is kept yet. Without a dictionary, `reader.define` is answered with WM4011.
+    /// Nothing is kept yet. Without a dictionary, `reader.define` is answered with WM4017.
     pub fn new(dictionary: bool) -> Self {
         Self(Arc::new(Mutex::new(Shared {
             annotations: BTreeMap::new(),
@@ -361,11 +361,11 @@ impl Asset {
     }
 }
 
-const CODE_NOT_READER: &str = "WM4009";
-const CODE_KIND: &str = "WM4010";
-const CODE_NO_DICTIONARY: &str = "WM4011";
-const CODE_LIMIT: &str = "WM4012";
-const CODE_NOT_CLAIMED: &str = "WM4013";
+const CODE_NOT_READER: &str = "WM4015";
+const CODE_KIND: &str = "WM4016";
+const CODE_NO_DICTIONARY: &str = "WM4017";
+const CODE_LIMIT: &str = "WM4018";
+const CODE_NOT_CLAIMED: &str = "WM4019";
 
 fn gone(what: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what}"))

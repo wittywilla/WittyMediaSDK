@@ -154,12 +154,12 @@ export async function readerHost(witty, { fetch: get = globalThis.fetch, now = D
     }
   }
 
-  // A dictionary is there when the host says so: the call is answered with WM4011 if it isn't.
+  // A dictionary is there when the host says so: the call is answered with WM4017 if it isn't.
   try {
     await r.define('a')
     host.define = async (word) => (await r.define(word)).definitions
   } catch (e) {
-    if (e?.problem?.code !== 'WM4011') host.define = async (word) => (await r.define(word)).definitions
+    if (e?.problem?.code !== 'WM4017') host.define = async (word) => (await r.define(word)).definitions
   }
   return host
 }

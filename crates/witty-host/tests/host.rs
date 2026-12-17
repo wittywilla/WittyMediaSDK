@@ -705,7 +705,7 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
         ("item-7", "reader.chapter", json!({"path": "a"})),
         ("item-8", "reader.search", json!({"q": "a"})),
     ] {
-        assert_eq!(call(&h, 1, "read", Some(item), method, params).unwrap_err().code, "WM4010", "{item} {method}");
+        assert_eq!(call(&h, 1, "read", Some(item), method, params).unwrap_err().code, "WM4016", "{item} {method}");
     }
 
     // The rest: progress, annotations, settings, the dictionary, a report.
@@ -768,19 +768,19 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
     for m in witty_schemas::READER_METHODS {
         // A view that no extends.readers names, however it was opened.
         let e = call(&h, 1, "plain", Some("item-7"), m, params(m)).unwrap_err();
-        assert_eq!((e.status, e.code.as_str()), (403, "WM4009"), "{m} in a view that isn't a reader");
+        assert_eq!((e.status, e.code.as_str()), (403, "WM4015"), "{m} in a view that isn't a reader");
         let e = call(&h, 1, "nope", Some("item-7"), m, params(m)).unwrap_err();
-        assert_eq!(e.code, "WM4009", "{m} in a view the module doesn't have");
+        assert_eq!(e.code, "WM4015", "{m} in a view the module doesn't have");
         // A reader view that wasn't opened for an item.
         let e = call(&h, 1, "read", None, m, params(m)).unwrap_err();
-        assert_eq!(e.code, "WM4009", "{m} with no item");
+        assert_eq!(e.code, "WM4015", "{m} with no item");
         // An item the view doesn't read, an item that isn't a book and one that isn't there.
-        assert_eq!(call(&h, 1, "read", Some("item-9"), m, params(m)).unwrap_err().code, "WM4013", "{m} for an EPUB the view doesn't claim");
-        assert_eq!(call(&h, 1, "read", Some("item-6"), m, params(m)).unwrap_err().code, "WM4013", "{m} for an item that isn't a book");
+        assert_eq!(call(&h, 1, "read", Some("item-9"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an EPUB the view doesn't claim");
+        assert_eq!(call(&h, 1, "read", Some("item-6"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an item that isn't a book");
         assert_eq!(call(&h, 1, "read", Some("nope"), m, params(m)).unwrap_err().code, "WM4001", "{m} for no item");
     }
-    assert_eq!(h.reader_open(&sam, "plain", "item-7").unwrap_err().code, "WM4009");
-    assert_eq!(h.reader_open(&sam, "read", "item-9").unwrap_err().code, "WM4013");
+    assert_eq!(h.reader_open(&sam, "plain", "item-7").unwrap_err().code, "WM4015");
+    assert_eq!(h.reader_open(&sam, "read", "item-9").unwrap_err().code, "WM4019");
     assert!(call(&h, 1, "read", Some("item-7"), "reader.thing", json!({})).is_err());
 
     // Not even with a good method and bad parameters.
@@ -827,7 +827,7 @@ async fn annotations_have_limits_and_belong_to_one_person_and_book() {
     }
     assert_eq!(list(1, "item-8"), 10_000);
     let over = add(1, "item-8", json!({"kind": "bookmark"})).unwrap_err();
-    assert_eq!((over.status, over.code.as_str()), (413, "WM4012"));
+    assert_eq!((over.status, over.code.as_str()), (413, "WM4018"));
     assert_eq!(list(1, "item-8"), 10_000);
     assert!(add(1, "item-9", json!({"kind": "bookmark"})).is_ok(), "another book");
     assert!(add(2, "item-8", json!({"kind": "bookmark"})).is_ok(), "another person");
@@ -899,7 +899,7 @@ async fn the_dictionary_is_missing_when_a_host_has_none() {
     let define = |h: &WittyHost| call(h, 1, "read", Some("item-9"), "reader.define", json!({"word": "fog"}));
     assert_eq!(define(&with).unwrap()["definitions"][0]["word"], "fog");
     let e = define(&without).unwrap_err();
-    assert_eq!((e.status, e.code.as_str()), (404, "WM4011"));
+    assert_eq!((e.status, e.code.as_str()), (404, "WM4017"));
     // Nothing else is missing with it.
     assert!(call(&without, 1, "read", Some("item-9"), "reader.search", json!({"q": "fog"})).is_ok());
     with.stop().await;

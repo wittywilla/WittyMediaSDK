@@ -135,7 +135,7 @@ export async function connect({ timeout = 10000 } = {}) {
      * The calls of a reader view, one the host opened for a book (named in `extends.readers`; see
      * `witty.params`: `{ item, format, reading?, start, key, book }`). They are about that book
      * only, and a view that isn't a reader, or a book its entry doesn't claim, is answered with an
-     * error (code WM4009 or WM4013). Addresses are short-lived and for one page, chapter or file:
+     * error (code WM4015 or WM4019). Addresses are short-lived and for one page, chapter or file:
      * ask again when one has run out.
      */
     reader: {
@@ -172,7 +172,7 @@ export async function connect({ timeout = 10000 } = {}) {
         list: () => ask('reader.annotations.list'),
         /**
          * Adds one. The host makes its `id` and `created`. At most 10,000 per book and person, and
-         * `data` (ink) at most 256 KB; over that is WM4012.
+         * `data` (ink) at most 256 KB; over that is WM4018.
          * @param {Partial<Omit<Ann, 'id' | 'created'>> & { kind: Ann['kind'] }} annotation
          * @returns {Promise<{ annotation: Ann }>}
          */
@@ -196,7 +196,7 @@ export async function connect({ timeout = 10000 } = {}) {
        */
       progress: (position, total) => ask('reader.progress', { position, total }),
       /**
-       * A word's definitions. A host with no dictionary answers with an error (code WM4011): leave
+       * A word's definitions. A host with no dictionary answers with an error (code WM4017): leave
        * the define button out then.
        * @param {string} word
        * @returns {Promise<{ definitions: Definition[] }>}

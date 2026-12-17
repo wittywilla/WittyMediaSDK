@@ -113,7 +113,7 @@ Nothing in `params` is an address or a secret: pictures, the file and chapters a
 
 ### The calls
 
-They are only for a reader view, and only about its own item. In any other view, or when the host opened it for no book, they are answered with `WM4009`; an item that isn't a book, or whose format the view's entry doesn't list, with `WM4013`. A book can't do everything: a page of an EPUB or a chapter of a comic is `WM4010`.
+They are only for a reader view, and only about its own item. In any other view, or when the host opened it for no book, they are answered with `WM4015`; an item that isn't a book, or whose format the view's entry doesn't list, with `WM4019`. A book can't do everything: a page of an EPUB or a chapter of a comic is `WM4016`.
 
 | Call | Answers |
 | --- | --- |
@@ -126,11 +126,11 @@ They are only for a reader view, and only about its own item. In any other view,
 | `witty.reader.annotations.add(annotation)` | `{ annotation }`: a bookmark, highlight or ink stroke (WittyInk's `Ann`); the host makes its `id` and `created`. |
 | `witty.reader.annotations.update(id, patch)`, `.remove(id)` | `{}`. An id that isn't this person's, in this book, is a 404. |
 | `witty.reader.progress(position, total)` | `{}`: where the person is. The host keeps every call, so the view debounces. |
-| `witty.reader.define(word)` | `{ definitions }`, in the free dictionary format (`Definition`). A host with no dictionary answers `WM4011`, so leave the button out; a word it doesn't know gets `[]`. |
+| `witty.reader.define(word)` | `{ definitions }`, in the free dictionary format (`Definition`). A host with no dictionary answers `WM4017`, so leave the button out; a word it doesn't know gets `[]`. |
 | `witty.reader.settings.get()`, `.save(values)` | `{ values }`, `{}`: the reader settings of this person, **shared by every reader module** (not one set per module), at most 16 KB written out. `save` replaces what was kept. |
 | `witty.reader.report(level, message, detail)` | `{}`: a line for the host's log. `level` is `error`, `warn` or `info`; `message` is at most 200 characters and fixed text, such as "a chapter could not be loaded": **never book text, never an address** (it has a ticket in it). `detail` is `{ stack?, page? }`. |
 
-Limits: at most 10,000 annotations per person and book, and an annotation's `data` (ink) at most 256 KB written out. A call that would go over is `WM4012` (too many) or refused by the bridge (too big), and changes nothing.
+Limits: at most 10,000 annotations per person and book, and an annotation's `data` (ink) at most 256 KB written out. A call that would go over is `WM4018` (too many) or refused by the bridge (too big), and changes nothing.
 
 ### The view's content rules
 
