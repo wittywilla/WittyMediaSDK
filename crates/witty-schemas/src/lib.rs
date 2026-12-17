@@ -194,6 +194,21 @@ pub const MAX_SAVE_TEXT: usize = 8 * 1024 * 1024;
 /// The most JSON, written out, that the `params` of the `hello` result may be.
 pub const MAX_VIEW_PARAMS: usize = 16 * 1024;
 
+/// The most ink (an annotation's `data`), in bytes, that a reader may keep in one annotation.
+pub const MAX_ANNOTATION_DATA: usize = 256 * 1024;
+
+/// How many annotations a person may have in one book.
+pub const MAX_ANNOTATIONS: usize = 10_000;
+
+/// The most JSON, written out, of the reader settings a person keeps.
+pub const MAX_READER_SETTINGS: usize = 16 * 1024;
+
+/// The longest message of `reader.report`, in characters.
+pub const MAX_REPORT_MESSAGE: usize = 200;
+
+/// The most hits `reader.search` answers.
+pub const MAX_SEARCH_HITS: usize = 200;
+
 /// What a view that gives `"folders"` closes with: `{"folders": ["/a whole path", ...]}`.
 pub fn check_gives_folders(result: &Value) -> Vec<Mismatch> {
     let bad = |pointer: &str, message: &str| Mismatch { pointer: pointer.into(), keyword: "gives".into(), message: message.into() };
@@ -241,7 +256,92 @@ pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
             message: format!("the text is more than {} MB", MAX_SAVE_TEXT >> 20),
         });
     }
+    let reader_data = |at: &str, v: Option<&Value>| {
+        v.and_then(Value::as_str).filter(|d| d.len() > MAX_ANNOTATION_DATA).map(|_| too_big(at, "the ink", MAX_ANNOTATION_DATA))
+    };
+    match message["method"].as_str() {
+        Some("reader.annotations.add") => {
+            found.extend(reader_data("/params/annotation/data", message["params"]["annotation"].get("data")));
+        }
+        Some("reader.annotations.update") => {
+            found.extend(reader_data("/params/patch/data", message["params"]["patch"].get("data")));
+        }
+        Some("reader.settings.save") if message["params"]["values"].to_string().len() > MAX_READER_SETTINGS => {
+            found.push(too_big("/params/values", "the settings", MAX_READER_SETTINGS));
+        }
+        _ => {}
+    }
     found
+}
+
+/// Checks what `hello` carries as `params` when a reader view is opened for an item: the item,
+/// its format, the saved place and the book's facts.
+pub fn check_reader_params(params: &Value) -> Vec<Mismatch> {
+    ref_to("readerParams", params)
+}
+
+/// Checks the answer to a reader call (`reader.info`, `reader.file` and the rest of
+/// [`READER_METHODS`] that answer something). The ones that answer `{}` have nothing to check.
+pub fn check_reader_result(method: &str, result: &Value) -> Vec<Mismatch> {
+    let name = match method {
+        "reader.info" => "readerInfoResult",
+        "reader.page" | "reader.chapter" => "imageResult",
+        "reader.file" => "readerFileResult",
+        "reader.search" => "readerSearchResult",
+        "reader.annotations.list" => "readerAnnotationsResult",
+        "reader.annotations.add" => "readerAnnotationResult",
+        "reader.define" => "readerDefineResult",
+        "reader.settings.get" => "readerSettingsResult",
+        "reader.annotations.update" | "reader.annotations.remove" | "reader.progress" | "reader.settings.save" | "reader.report" => {
+            return if result.as_object().is_some_and(serde_json::Map::is_empty) {
+                vec![]
+            } else {
+                vec![Mismatch { pointer: String::new(), keyword: "type".into(), message: format!("{method} answers {{}}") }]
+            };
+        }
+        _ => return vec![Mismatch { pointer: String::new(), keyword: "method".into(), message: format!("{method} isn't a reader call") }],
+    };
+    let mut found = ref_to(name, result);
+    if method == "reader.settings.get" && result["values"].to_string().len() > MAX_READER_SETTINGS {
+        found.push(too_big("/values", "the settings", MAX_READER_SETTINGS));
+    }
+    found
+}
+
+/// Every call of the view bridge that is only for a reader view.
+pub const READER_METHODS: [&str; 14] = [
+    "reader.info",
+    "reader.page",
+    "reader.file",
+    "reader.chapter",
+    "reader.search",
+    "reader.annotations.list",
+    "reader.annotations.add",
+    "reader.annotations.update",
+    "reader.annotations.remove",
+    "reader.progress",
+    "reader.define",
+    "reader.settings.get",
+    "reader.settings.save",
+    "reader.report",
+];
+
+/// Checks a document against one of the bridge's definitions.
+fn ref_to(def: &str, doc: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Validator>>>> = LazyLock::new(Default::default);
+    let v = V
+        .lock()
+        .expect("never held over a panic")
+        .entry(def.to_owned())
+        .or_insert_with(|| {
+            let mut schema = parse(VIEW_BRIDGE);
+            let o = schema.as_object_mut().expect("it is an object");
+            o.remove("oneOf");
+            o.insert("$ref".into(), Value::String(format!("#/$defs/{def}")));
+            std::sync::Arc::new(ours(&schema.to_string()))
+        })
+        .clone();
+    mismatches(&v, doc)
 }
 
 /// Checks the answer to `hello`: its shape, and that `params` is at most [`MAX_VIEW_PARAMS`] bytes.
@@ -624,6 +724,196 @@ mod tests {
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"y".repeat(70000)}}),
         ] {
             assert_ne!(check_bridge(&m), [], "{m}");
+        }
+    }
+
+    #[test]
+    fn a_reader_view_has_calls_for_its_book() {
+        let say = |method: &str, params: Value| {
+            let mut m = json!({"jsonrpc":"2.0","id":7,"method":method});
+            if !params.is_null() {
+                m["params"] = params;
+            }
+            m
+        };
+        let ann = json!({"kind":"highlight","chapter":2,"pos":0.4,"quote":"a made-up line","prefix":"before ","suffix":" after","color":"#ffd54f","note":"mine"});
+        for (method, params) in [
+            ("reader.info", Value::Null),
+            ("reader.info", json!({})),
+            ("reader.page", json!({"n":0})),
+            ("reader.page", json!({"n":100000})),
+            ("reader.file", Value::Null),
+            ("reader.chapter", json!({"path":"OEBPS/one.xhtml"})),
+            ("reader.search", json!({"q":"lantern"})),
+            ("reader.annotations.list", Value::Null),
+            ("reader.annotations.add", json!({"annotation":{"kind":"bookmark"}})),
+            ("reader.annotations.add", json!({"annotation":ann})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA)}})),
+            ("reader.annotations.update", json!({"id":3,"patch":{}})),
+            ("reader.annotations.update", json!({"id":3,"patch":{"note":"changed","color":"red"}})),
+            ("reader.annotations.remove", json!({"id":3})),
+            ("reader.progress", json!({"position":2.5,"total":12})),
+            ("reader.define", json!({"word":"lantern"})),
+            ("reader.settings.get", Value::Null),
+            ("reader.settings.save", json!({"values":{}})),
+            ("reader.settings.save", json!({"values":{"font":"serif","size":18,"theme":{"bg":"#fff"}}})),
+            ("reader.report", json!({"level":"warn","message":"a chapter could not be loaded"})),
+            (
+                "reader.report",
+                json!({"level":"error","message":"x".repeat(MAX_REPORT_MESSAGE),"detail":{"stack":"Failed to fetch","page":"3"}}),
+            ),
+        ] {
+            let m = say(method, params);
+            assert_eq!(check_bridge(&m), [], "{m}");
+        }
+        for (method, params) in [
+            ("reader.thing", Value::Null),
+            ("reader.info", json!({"item":"item-2"})),
+            ("reader.file", json!({"item":"item-2"})),
+            ("reader.annotations.list", json!({"item":"item-2"})),
+            ("reader.settings.get", json!({"module":"other"})),
+            ("reader.page", Value::Null),
+            ("reader.page", json!({})),
+            ("reader.page", json!({"n":-1})),
+            ("reader.page", json!({"n":1.5})),
+            ("reader.page", json!({"n":"3"})),
+            ("reader.page", json!({"n":0,"item":"item-2"})),
+            ("reader.chapter", json!({"path":""})),
+            ("reader.chapter", json!({"path":"x".repeat(1001)})),
+            ("reader.chapter", json!({"path":"a.xhtml","url":"https://example.com"})),
+            ("reader.search", json!({})),
+            ("reader.search", json!({"q":""})),
+            ("reader.search", json!({"q":"x".repeat(201)})),
+            ("reader.annotations.add", json!({})),
+            ("reader.annotations.add", json!({"annotation":{}})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"note"}})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"ink","data":"x".repeat(MAX_ANNOTATION_DATA + 1)}})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","id":4}})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","created":4}})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","note":"x".repeat(20001)}})),
+            ("reader.annotations.add", json!({"annotation":{"kind":"highlight","chapter":-1}})),
+            ("reader.annotations.update", json!({"id":3})),
+            ("reader.annotations.update", json!({"patch":{}})),
+            ("reader.annotations.update", json!({"id":0,"patch":{}})),
+            ("reader.annotations.update", json!({"id":3,"patch":{"id":4}})),
+            ("reader.annotations.update", json!({"id":3,"patch":{"kind":"ink"}})),
+            ("reader.annotations.update", json!({"id":3,"patch":{"data":"x".repeat(MAX_ANNOTATION_DATA + 1)}})),
+            ("reader.annotations.remove", json!({})),
+            ("reader.annotations.remove", json!({"id":"3"})),
+            ("reader.progress", json!({"position":2})),
+            ("reader.progress", json!({"position":-1,"total":3})),
+            ("reader.progress", json!({"position":"2","total":3})),
+            ("reader.define", json!({"word":""})),
+            ("reader.define", json!({"word":"x".repeat(101)})),
+            ("reader.settings.save", json!({})),
+            ("reader.settings.save", json!({"values":[1]})),
+            ("reader.settings.save", json!({"values":{"x":"y".repeat(MAX_READER_SETTINGS)}})),
+            ("reader.report", json!({"level":"error"})),
+            ("reader.report", json!({"level":"fatal","message":"no"})),
+            ("reader.report", json!({"level":"error","message":""})),
+            ("reader.report", json!({"level":"error","message":"x".repeat(MAX_REPORT_MESSAGE + 1)})),
+            ("reader.report", json!({"level":"error","message":"a","detail":{"text":"a book's words"}})),
+            ("reader.report", json!({"level":"error","message":"a","detail":{"stack":"x".repeat(2001)}})),
+        ] {
+            let m = say(method, params);
+            assert_ne!(check_bridge(&m), [], "{m:.200}");
+        }
+        let methods: Vec<String> = parse(VIEW_BRIDGE)["$defs"]["request"]["properties"]["method"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m.as_str().filter(|m| m.starts_with("reader.")).map(str::to_owned))
+            .collect();
+        assert_eq!(methods, READER_METHODS, "the schema and READER_METHODS name the same calls");
+    }
+
+    #[test]
+    fn a_reader_view_is_opened_with_its_book() {
+        let fine = json!({"item":"item-11","format":"epub","start":2.25,"key":"item-11","book":{"title":"A made-up novel","author":"Nobody","year":null}});
+        assert_eq!(check_reader_params(&fine), []);
+        let mut comic = fine.clone();
+        comic["format"] = json!("cbz");
+        comic["reading"] = json!("rtl");
+        comic["book"] = json!({"title":"x","more":"a host may add facts"});
+        assert_eq!(check_reader_params(&comic), []);
+        let mut other = fine.clone();
+        other["format"] = json!("djvu");
+        assert_eq!(check_reader_params(&other), [], "a format a reader claims");
+        for (at, value) in [
+            ("/item", json!("")),
+            ("/format", json!("EPUB")),
+            ("/format", json!("")),
+            ("/reading", json!("up")),
+            ("/start", json!(-1)),
+            ("/start", json!("0")),
+            ("/key", json!("")),
+            ("/book", json!({})),
+            ("/book", json!({"title":1})),
+            ("/book/year", json!("1999")),
+        ] {
+            let mut bad = fine.clone();
+            let (parent, key) = at.rsplit_once('/').unwrap();
+            bad.pointer_mut(if parent.is_empty() { "" } else { parent })
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .insert(key.to_owned(), value.clone());
+            assert_ne!(check_reader_params(&bad), [], "{at} {value}");
+        }
+        for gone in ["item", "format", "start", "key", "book"] {
+            let mut bad = fine.clone();
+            bad.as_object_mut().unwrap().remove(gone);
+            assert_ne!(check_reader_params(&bad), [], "without {gone}");
+        }
+        // It fits in what hello may carry.
+        assert!(fine.to_string().len() < MAX_VIEW_PARAMS);
+    }
+
+    #[test]
+    fn what_a_reader_call_answers_has_a_shape() {
+        let url = json!({"url":"http://127.0.0.1:8080/api/reader/item-9/page/0?ticket=t"});
+        let ann = json!({"id":1,"kind":"highlight","chapter":0,"pos":0.5,"quote":"q","prefix":"p","suffix":"s","color":"c","note":"n","created":1});
+        for (method, answer) in [
+            ("reader.info", json!({"pages":5})),
+            ("reader.info", json!({"spine":["a.xhtml"],"toc":[{"title":"One","href":"a.xhtml"}],"words":[10]})),
+            ("reader.page", url.clone()),
+            ("reader.chapter", url.clone()),
+            ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/item-10/file?ticket=t","size":412})),
+            ("reader.search", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
+            ("reader.annotations.list", json!({"annotations":[ann.clone()]})),
+            ("reader.annotations.add", json!({"annotation":ann})),
+            ("reader.annotations.update", json!({})),
+            ("reader.annotations.remove", json!({})),
+            ("reader.progress", json!({})),
+            ("reader.define", json!({"definitions":[]})),
+            (
+                "reader.define",
+                json!({"definitions":[{"word":"w","phonetic":"/w/","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"d","example":"e"}]}]}]}),
+            ),
+            ("reader.settings.get", json!({"values":{}})),
+            ("reader.settings.save", json!({})),
+            ("reader.report", json!({})),
+        ] {
+            assert_eq!(check_reader_result(method, &answer), [], "{method} {answer}");
+        }
+        for (method, answer) in [
+            ("reader.page", json!({})),
+            ("reader.page", json!({"url":"javascript:alert(1)"})),
+            ("reader.file", json!({"url":"http://h/x"})),
+            ("reader.file", json!({"url":"http://h/x","size":-1})),
+            (
+                "reader.search",
+                json!({"hits":(0..201).map(|_| json!({"chapter":0,"snippet":"","quote":"","prefix":""})).collect::<Vec<_>>()}),
+            ),
+            ("reader.annotations.list", json!({"annotations":[{"id":1}]})),
+            ("reader.annotations.add", json!({"annotation":{"id":1,"kind":"x"}})),
+            ("reader.annotations.update", json!({"ok":true})),
+            ("reader.define", json!({"definitions":[{"meanings":[{"partOfSpeech":"noun"}]}]})),
+            ("reader.settings.get", json!({"values":[]})),
+            ("reader.settings.get", json!({"values":{"x":"y".repeat(MAX_READER_SETTINGS)}})),
+            ("reader.thing", json!({})),
+        ] {
+            assert_ne!(check_reader_result(method, &answer), [], "{method} {answer:.100}");
         }
     }
 

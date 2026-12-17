@@ -308,6 +308,9 @@ const MAX_PARAMS = 16 * 1024
 const MAX_RESULT = 64 * 1024
 const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length
 const given = {}
+// The book each reader view is opened for in Studio (view name to item id), when it is opened as a reader.
+const reading = {}
+const READER_CALLS = ['info', 'page', 'file', 'chapter', 'search', 'annotations.list', 'annotations.add', 'annotations.update', 'annotations.remove', 'progress', 'define', 'settings.get', 'settings.save', 'report'].map((m) => `reader.${m}`)
 let closed = null
 // The last file a view asked to save, which Studio downloads itself: a view's frame can't.
 const MAX_SAVE = 8 * 1024 * 1024
@@ -347,6 +350,9 @@ function views() {
   f.addEventListener('load', () => bridge(f, name))
   openFrame = f
   const v = state.manifest.views[name]
+  // A view that extends.readers names can be opened for a book, as the app opens a reader.
+  const reads = (state.manifest.extends?.readers ?? []).filter((r) => r.view === name)
+  const books = (state.books ?? []).filter((b) => reads.some((r) => (r.formats ?? []).some((x) => x.toLowerCase() === b.format)))
   const text = el('textarea', { id: 'params', rows: 3, spellcheck: false, 'aria-label': 'What the view is given when it opens, as JSON', value: given[name] ?? '' })
   text.addEventListener('input', () => (given[name] = text.value))
   return [
@@ -360,7 +366,15 @@ function views() {
     v.display === 'dialog' || v.gives
       ? el('p', { className: 'quiet' }, `It opens as a dialog${v.gives ? ` and gives ${v.gives}` : ''}.`)
       : null,
-    el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
+    reads.length
+      ? el('label', {}, 'Open as a reader for',
+          el('select', { id: 'book', onchange: (e) => { if (e.target.value) reading[name] = e.target.value; else delete reading[name]; draw() } },
+            el('option', { value: '', selected: !reading[name] }, 'No book (a plain view)'),
+            books.map((b) => el('option', { value: b.item, selected: b.item === reading[name] }, `${b.title} (${b.format})`))))
+      : null,
+    reading[name]
+      ? el('p', { className: 'quiet' }, `It is opened for ${reading[name]}, so its params are what a host gives a reader: the item, format, saved place, key and book. Its reader.* calls are about that book only.`)
+      : el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
     el('div', { className: 'stage' }, f),
     el('section', { id: 'closed' }),
     el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${saved.size} bytes, ${saved.type})` : ''),
@@ -372,9 +386,17 @@ function bridge(f, name) {
   const { port1: port, port2 } = new MessageChannel()
   const look = { mode, tokens: {} }
   const does = {
-    hello: () => {
+    hello: async () => {
       const p = state.people.find((p) => p.id === person)
       const hello = { api: '7.0', module: state.manifest.id, view: name, person: { name: p?.name ?? '', admin: !!p?.admin }, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      if (reading[name]) {
+        try {
+          hello.params = await ask('POST', '/api/reader/open', { person, view: name, item: reading[name] })
+        } catch (e) {
+          toast(`The host can't open it as a reader: ${e.message}`)
+        }
+        return hello
+      }
       const text = (given[name] ?? '').trim()
       if (!text) return hello
       let params
@@ -446,6 +468,8 @@ function bridge(f, name) {
       toast('It closes itself, with a result')
     },
   }
+  // The reader calls go to the host, with the book the page opened the view for: a view can't name another.
+  for (const method of READER_CALLS) does[method] = (p) => ask('POST', '/api/reader', { person, view: name, item: reading[name] ?? null, method, params: p })
   port.onmessage = async ({ data: q }) => {
     if (q?.jsonrpc !== '2.0' || !Number.isInteger(q.id) || !Object.hasOwn(does, q.method)) return
     try {

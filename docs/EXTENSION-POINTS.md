@@ -209,6 +209,14 @@ In Go, answer jobs with `service.Config.Jobs`, a map from job id to function.
 
 See `docs/MODULES-API5.md` in WittyMediaServer.
 
+### Which process answers a route: `x-witty-process`
+
+A route is answered by the main process unless its operation says `"x-witty-process": "<name>"`, a
+process in the manifest. The host starts that process on the first call (with `run: on-demand`) and
+stops it when idle, each with its own limits and permissions. Use it for work that needs much more
+memory or another program now and then, so the main process stays small: a disc's Java menus in a
+process of 800 MB while the main one holds 96 MB. A name the manifest doesn't have is WM1005.
+
 ### Who may call a route: `x-witty-auth`
 
 In a module API 7 routes document every operation says `x-witty-auth`, and it is one of three

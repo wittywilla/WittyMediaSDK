@@ -348,17 +348,47 @@ What to do: Start the session when the person is signed in again.
 
 ## WM4015
 
+**Not a reader view.** A view called one of the bridge's reader.* calls, and it isn't a reader view for a book: its manifest doesn't name it in extends.readers, or the host opened it without an item. The reader calls are only for a view the host opened for a book, and only about that book.
+
+What to do: Name the view in extends.readers with the formats it reads, and open it through the app's own Open for a book.
+
+## WM4016
+
+**Not for this kind of book.** A reader view asked for something its book's format doesn't have: a page picture of an EPUB, a chapter of a comic, or the file of a book the host serves as pages.
+
+What to do: Ask reader.info what the book has, or look at the format in the view's hello params.
+
+## WM4017
+
+**The host has no dictionary.** A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.
+
+What to do: Leave the define button out of the reader when the call is answered with this code.
+
+## WM4018
+
+**A reader's limit.** A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.
+
+What to do: Remove annotations, or keep less in them.
+
+## WM4019
+
+**Not a book this reader reads.** A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.
+
+What to do: List the format in extends.readers[].formats, or open the item with a reader that claims it.
+
+## WM4030
+
 **Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.
 
 What to do: Add the file to native.json before the package is signed, for each os and arch it is for.
 
-## WM4016
+## WM4031
 
 **The file isn't what native.json says.** The file's size or SHA-256 differs from its entry in native.json, so it isn't the file the publisher signed for. Nothing was deleted, and the file stays in the data folder, unrunnable.
 
 What to do: Download the file again from where the publisher put it, and check that native.json has its current hash.
 
-## WM4017
+## WM4032
 
 **Not a file of the data folder.** verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.
 

@@ -29,8 +29,8 @@ fn file(i: i64, name: &str, path: &str) -> ItemFile {
     ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime: Some("application/octet-stream".into()) }
 }
 
-/// The items: three films, a song, a picture, a book, a disc that is a folder (item-7) and a
-/// commercial (item-8).
+/// The items: three films, a song, a picture, a book, a disc that is a folder (item-7), a
+/// commercial (item-8), and the readers' comic, paper and novel (item-9 to item-11).
 pub fn items() -> Vec<Item> {
     let one = |n: usize, library: &str, kind: &str, title: &str| {
         let name = format!("sample-{n}.bin");
@@ -60,6 +60,15 @@ pub fn items() -> Vec<Item> {
         disc,
         one(8, "breaks", "commercial", "Sample break"),
     ]
+    .into_iter()
+    // The readers' books: a comic, a paper and a novel (item-9 to item-11).
+    .chain(crate::BOOKS.iter().map(|b| {
+        let n = b.item.trim_start_matches("item-").parse().unwrap_or_default();
+        let mut i = one(n, "shelf", "book", b.title);
+        i.files = vec![file(0, b.file, b.file)];
+        i
+    }))
+    .collect()
 }
 
 /// The age ceiling of a person's profile, when it has one: Sam is under 13, Robin under 16.
@@ -91,8 +100,19 @@ pub fn detail(item: &Item) -> ItemDetail {
     d.sort_title = Some(item.title.trim_start_matches("A ").to_lowercase());
     d.genres = vec![["Drama", "Comedy", "Documentary"][(n % 3) as usize].into()];
     d.collections = vec![format!("collection-{}", n % 2)];
-    d.min_age = Some([0, 0, 12, 16, 0, 0, 0, 0, 0][n as usize]);
-    d.certificate = Some(["", "G", "PG-13", "R", "G", "G", "G", "G", "G"][n as usize].to_owned()).filter(|c| !c.is_empty());
+    d.min_age = Some(match n {
+        2 => 12,
+        3 => 16,
+        _ => 0,
+    });
+    d.certificate = Some(
+        match n {
+            2 => "PG-13",
+            3 => "R",
+            _ => "G",
+        }
+        .to_owned(),
+    );
     d.score = Some(5.0 + n as f64 / 2.0);
     match item.kind.as_str() {
         "movie" => {

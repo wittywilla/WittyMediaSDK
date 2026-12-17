@@ -11,10 +11,12 @@ mod host;
 mod made;
 mod native;
 mod picture;
+mod reader;
 mod record;
 mod stats;
 mod transcode;
 
+pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
 pub use transcode::{IDLE as SESSION_IDLE, relative, sibling_files};
@@ -124,6 +126,36 @@ pub const CODES: &[Code] = &[
         fix: "Start the session when the person is signed in again.",
     },
     Code {
+        code: "WM4015",
+        title: "Not a reader view",
+        explain: "A view called one of the bridge's reader.* calls, and it isn't a reader view for a book: its manifest doesn't name it in extends.readers, or the host opened it without an item. The reader calls are only for a view the host opened for a book, and only about that book.",
+        fix: "Name the view in extends.readers with the formats it reads, and open it through the app's own Open for a book.",
+    },
+    Code {
+        code: "WM4016",
+        title: "Not for this kind of book",
+        explain: "A reader view asked for something its book's format doesn't have: a page picture of an EPUB, a chapter of a comic, or the file of a book the host serves as pages.",
+        fix: "Ask reader.info what the book has, or look at the format in the view's hello params.",
+    },
+    Code {
+        code: "WM4017",
+        title: "The host has no dictionary",
+        explain: "A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.",
+        fix: "Leave the define button out of the reader when the call is answered with this code.",
+    },
+    Code {
+        code: "WM4018",
+        title: "A reader's limit",
+        explain: "A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.",
+        fix: "Remove annotations, or keep less in them.",
+    },
+    Code {
+        code: "WM4019",
+        title: "Not a book this reader reads",
+        explain: "A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.",
+        fix: "List the format in extends.readers[].formats, or open the item with a reader that claims it.",
+    },
+    Code {
         code: "WM4030",
         title: "Not in the module's native list",
         explain: "The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.",
@@ -163,12 +195,25 @@ pub struct Options {
     pub adjust: fn(&mut Policy),
     /// What its sockets are held to. The defaults are a real host's; tests shorten them.
     pub sockets: SocketLimits,
+    /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
+    /// started with clones of the same one share them, as two reader modules on one server do.
+    pub readers: Readers,
 }
 
 impl Options {
     /// Runs the module in a folder as its manifest says, and forgets everything afterwards.
     pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_gen::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
-        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {}, sockets: SocketLimits::default() }
+        Self {
+            dir: dir.into(),
+            manifest,
+            routes,
+            commands,
+            keep: None,
+            refuse: vec![],
+            adjust: |_| {},
+            sockets: SocketLimits::default(),
+            readers: Readers::default(),
+        }
     }
 }
 
@@ -451,8 +496,12 @@ impl WittyHost {
         let r = routes::limit(op, r)?;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
-        let p = self.process("")?;
-        let name = self.0.o.manifest.main().unwrap_or("main");
+        // The process that answers it: the main one, or the one x-witty-process names, started on the call.
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        let p = self.process(name)?;
         routes::forward(p.acquire().await?, &self.asked(person.as_ref(), name, Duration::from_secs(30)), r).await
     }
 
