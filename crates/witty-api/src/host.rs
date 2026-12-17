@@ -126,6 +126,9 @@ pub struct Item {
     /// When the item last changed.
     #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<Timestamp>,
+    /// The route the item plays with, when a module set one (setPlayRoute). The server adds t=\<resume seconds>.
+    #[serde(rename = "playRoute", default, skip_serializing_if = "Option::is_none")]
+    pub play_route: Option<String>,
 }
 
 /// ItemFile
@@ -166,6 +169,13 @@ pub struct ItemPatch {
     /// fields
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+}
+
+/// The route an item plays with.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayRoute {
+    /// /play/\<kind>/\<module id>/…, or empty to clear it.
+    pub route: String,
 }
 
 /// ScanStarted
@@ -1973,6 +1983,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &GET_ITEM,
     &UPDATE_ITEM,
     &DELETE_ITEM,
+    &SET_PLAY_ROUTE,
     &READ_ITEM_FILE,
     &GET_IMAGE,
     &TRANSCODE,
@@ -2108,6 +2119,16 @@ pub const DELETE_ITEM: Operation = Operation {
     id: "deleteItem",
     method: "DELETE",
     path: "/v1/items/{id}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/items/{id}/play-route
+pub const SET_PLAY_ROUTE: Operation = Operation {
+    id: "setPlayRoute",
+    method: "PUT",
+    path: "/v1/items/{id}/play-route",
     capability: "library.write",
     since: "7.0",
     status: 204,
@@ -2642,6 +2663,14 @@ impl HostClient {
         rt_call.empty(None::<&()>).await
     }
 
+    /// Set the route an item plays with: the module's own player, at /play/\<kind>/\<module id>/…
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn set_play_route(&self, id: &str, body: &PlayRoute) -> Result<(), Problem> {
+        let rt_call = self.0.call(&SET_PLAY_ROUTE, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Read one of an item's files, by its index or its relative path. Supports Range.
     ///
     /// Needs the capability `media.read`.
@@ -3055,6 +3084,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("deleteItem")) }
     }
 
+    /// Set the route an item plays with: the module's own player, at /play/\<kind>/\<module id>/…
+    ///
+    /// Needs the capability `library.write`.
+    fn set_play_route(&self, ctx: Self::Ctx, id: String, body: PlayRoute) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("setPlayRoute")) }
+    }
+
     /// Read one of an item's files, by its index or its relative path. Supports Range.
     ///
     /// Needs the capability `media.read`.
@@ -3411,6 +3448,12 @@ where
             let id = rt_call.path(0, "id")?;
             api.delete_item(ctx, id).await?;
             rt::empty(&DELETE_ITEM)
+        }))
+        .route(SET_PLAY_ROUTE.path, rt::on(&SET_PLAY_ROUTE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            let body = rt_call.body().await?;
+            api.set_play_route(ctx, id, body).await?;
+            rt::empty(&SET_PLAY_ROUTE)
         }))
         .route(READ_ITEM_FILE.path, rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;

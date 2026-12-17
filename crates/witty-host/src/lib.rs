@@ -184,6 +184,8 @@ pub struct Options {
     pub readers: Readers,
     /// Items whose files have real bytes, made by [`item_files`](Self::item_files).
     pub item_files: Vec<ItemFiles>,
+    /// Items the module's scan hook identified, made by [`identified`](Self::identified).
+    pub identified: Vec<String>,
 }
 
 /// An item whose files have the bytes a test gives them.
@@ -214,7 +216,17 @@ impl Options {
             adjust: |_| {},
             readers: Readers::default(),
             item_files: vec![],
+            identified: vec![],
         }
+    }
+
+    /// Counts these items as ones the module's scan hook identified, as a server does after the
+    /// module answered `identify` for them. A module may then set their play route
+    /// (setPlayRoute), as for items of the libraries it holds.
+    #[must_use]
+    pub fn identified(mut self, ids: &[&str]) -> Self {
+        self.identified.extend(ids.iter().map(|i| (*i).to_owned()));
+        self
     }
 
     /// Adds an item whose files hold these bytes, or gives the files of the item that has the id

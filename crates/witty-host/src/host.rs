@@ -71,6 +71,11 @@ pub struct State {
     /// Recordings going on, by session.
     #[serde(skip)]
     pub recordings: std::collections::BTreeSet<String>,
+    /// The items the module's scan hook identified.
+    #[serde(skip)]
+    pub identified: std::collections::BTreeSet<String>,
+    /// The routes items play with, by item, as the module set them (setPlayRoute).
+    pub play_routes: BTreeMap<String, String>,
 }
 
 /// The made-up people as a module sees them: with the module's own parental features that are
@@ -112,6 +117,7 @@ impl State {
         for f in &o.item_files {
             s.give(f);
         }
+        s.identified = o.identified.iter().cloned().collect();
         if !o.manifest.settings.is_empty() {
             let text = std::fs::read_to_string(o.dir.join(&o.manifest.settings)).map_err(|e| failed(&o.manifest.settings, e))?;
             let schema: Value = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.settings, e))?;
@@ -226,9 +232,31 @@ impl State {
         self.items.iter_mut().chain(held).find(|i| i.id == id)
     }
 
+    /// Sets or clears the route an item plays with, for a module: only on an item of a library it
+    /// holds or one its scan hook identified, and only a route of its own player,
+    /// `/play/<kind>/<module>/…`.
+    pub fn set_play_route(&mut self, module: &str, id: &str, route: &str) -> Result<(), Problem> {
+        let mine = self.identified.contains(id) || self.held.iter().any(|h| h.items.iter().any(|i| i.item.id == id));
+        if !mine {
+            return Err(if self.item(id).is_some() {
+                Problem::new(403, "WM4009", "The module doesn't hold it", format!("the item {id:?} isn't in a library this module holds, nor one its scan identified"))
+            } else {
+                missing("item", id)
+            });
+        }
+        if route.is_empty() {
+            self.play_routes.remove(id);
+        } else {
+            play_route_fits(module, route).map_err(Problem::mismatch)?;
+            self.play_routes.insert(id.into(), route.into());
+        }
+        self.save()
+    }
+
     /// An item as asked for: with its detail, and what a person has watched of it.
     pub fn shown(&self, item: &Item, detail: bool, watched_by: &[i64]) -> Item {
         let mut i = item.clone();
+        i.play_route = self.play_routes.get(&item.id).cloned();
         if detail {
             i.detail = Some(made::detail(item));
         }
@@ -469,6 +497,10 @@ impl HostApi for Api {
         };
         h.send(events::LIBRARY_ITEM_CHANGED, json!({"item": item.id, "library": item.library, "kind": item.kind}));
         Ok(item)
+    }
+
+    async fn set_play_route(&self, c: Claims, id: String, b: PlayRoute) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().set_play_route(&c.module, &id, &b.route)
     }
 
     async fn delete_item(&self, _: Claims, id: String) -> Result<(), Problem> {
@@ -910,4 +942,28 @@ fn ranged(h: &HeaderMap, all: Vec<u8>) -> Response {
     }
     let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{len}"));
     (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from..=to].to_vec()).into_response()
+}
+
+/// Whether a route is one a module's own player answers: `/play/<kind>/<module>/…`, at most 512
+/// characters, with no scheme or host, no `..`, `#`, `\`, spaces or control characters.
+pub fn play_route_fits(module: &str, route: &str) -> Result<(), String> {
+    if route.chars().count() > 512 {
+        return Err("route is longer than 512 characters".into());
+    }
+    if route.contains("..") || route.contains('#') || route.contains('\\') || route.contains("//") || route.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("route can't have .., #, \\, //, spaces or control characters".into());
+    }
+    let path = route.split('?').next().unwrap_or_default();
+    let mut parts = path.strip_prefix("/play/").ok_or("route starts /play/<kind>/<module id>/")?.splitn(3, '/');
+    let kind = parts.next().unwrap_or_default();
+    if kind.is_empty() || !kind.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+        return Err("route's kind is lowercase letters, digits and -".into());
+    }
+    if parts.next() != Some(module) {
+        return Err(format!("route is for this module's own player: /play/{kind}/{module}/…"));
+    }
+    if parts.next().is_none_or(str::is_empty) {
+        return Err(format!("route names what to play after /play/{kind}/{module}/"));
+    }
+    Ok(())
 }

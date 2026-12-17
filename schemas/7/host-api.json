@@ -419,6 +419,46 @@
         }
       }
     },
+    "/v1/items/{id}/play-route": {
+      "put": {
+        "operationId": "setPlayRoute",
+        "summary": "Set the route an item plays with: the module's own player, at /play/<kind>/<module id>/…",
+        "description": "For items of a library this module holds and items its scan hook identified; others are refused with 403 and WM4009. The route starts /play/<kind>/<this module's id>/, is at most 512 characters, and has no scheme, host, .. or #. An empty route clears it. The server adds t=<resume seconds> itself when it shows the item.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayRoute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/items/{id}/files/{index}": {
       "get": {
         "operationId": "readItemFile",
@@ -2432,6 +2472,10 @@
             "type": "string",
             "format": "date-time",
             "description": "When the item last changed."
+          },
+          "playRoute": {
+            "type": "string",
+            "description": "The route the item plays with, when a module set one (setPlayRoute). The server adds t=<resume seconds>."
           }
         },
         "additionalProperties": false,
@@ -2511,6 +2555,21 @@
         "additionalProperties": false,
         "description": "Only the fields given change. Fields named for another module are refused.",
         "x-witty-patch": true
+      },
+      "PlayRoute": {
+        "type": "object",
+        "description": "The route an item plays with.",
+        "properties": {
+          "route": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "/play/<kind>/<module id>/…, or empty to clear it."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "route"
+        ]
       },
       "ScanStarted": {
         "type": "object",

@@ -1149,3 +1149,47 @@ async fn a_route_another_process_answers_starts_it_on_the_call() {
     assert_eq!(by(&hls), "main", "the others stay with main");
     h.stop().await;
 }
+
+/// A module points an item at its own player: on items it holds or identified, with its own route.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_play_route_is_the_modules_own_on_its_own_items() {
+    use witty::host::PlayRoute;
+    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().identified(&["item-7"]));
+    let c = h.client(None);
+    let route = |r: &str| PlayRoute { route: r.into() };
+    let shown = async |id: &str| c.get_item(id, &GetItemParams::default()).await.unwrap().play_route;
+    // An identified item, from one of the server's libraries.
+    c.set_play_route("item-7", &route("/play/disc/test/7?mode=title")).await.unwrap();
+    assert_eq!(shown("item-7").await.as_deref(), Some("/play/disc/test/7?mode=title"));
+    let listed = c.list_items(&ListItemsParams::default()).await.unwrap().items;
+    assert_eq!(listed.iter().find(|i| i.id == "item-7").unwrap().play_route.as_deref(), Some("/play/disc/test/7?mode=title"));
+    c.set_play_route("item-7", &route("")).await.unwrap();
+    assert_eq!(shown("item-7").await, None, "an empty route clears it");
+    // A held item.
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
+    let held = c.list_items(&ListItemsParams { library: Some(lib.id.clone()), ..Default::default() }).await.unwrap().items[0].id.clone();
+    c.set_play_route(&held, &route("/play/channel/test/one")).await.unwrap();
+    assert_eq!(shown(&held).await.as_deref(), Some("/play/channel/test/one"));
+    // Anything else.
+    assert_eq!(refused(c.set_play_route("item-1", &route("/play/disc/test/1")).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.set_play_route("nope", &route("/play/disc/test/1")).await).0, 404);
+    for bad in [
+        "/play/disc/other/7",
+        "/play/disc/test",
+        "/play/disc/test/",
+        "/play/Disc/test/7",
+        "/page/test/7",
+        "https://example.com/play/disc/test/7",
+        "//example.com/play/disc/test/7",
+        "/play/disc/test/../7",
+        "/play/disc/test/7#x",
+        "/play/disc/test/7 x",
+        "/play/disc/test/a\\b",
+        &format!("/play/disc/test/{}", "a".repeat(500)),
+    ] {
+        assert_eq!(refused(c.set_play_route("item-7", &route(bad)).await), (400, "WM3002".into()), "{bad}");
+    }
+    assert_eq!(shown("item-7").await, None, "a refused route changes nothing");
+    h.stop().await;
+}
