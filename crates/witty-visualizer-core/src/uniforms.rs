@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! What the shaders read: one std140 uniform block of nine `vec4` (144 bytes), and one texture.
+//! What the shaders read: one std140 uniform block of thirteen `vec4` (208 bytes), and one texture.
 //!
 //! ```glsl
 //! layout(std140) uniform Frame {
@@ -13,13 +13,14 @@
 //!     vec4 iPalB;
 //!     vec4 iPalC;
 //!     vec4 iPalD;
-//!     vec4 iParams;  // seconds since the last four beats, newest first (60 when none)
+//!     vec4 iBeats;   // seconds since the last four beats, newest first (60 when none)
+//!     vec4 iParams[4]; // sixteen floats of per-effect settings (zeros for now)
 //! };
 //! uniform sampler2D iAudio; // 512 x 68, see crate::analysis
 //! ```
 //!
-//! Effect settings (the sixteen floats of parameters) are not in the block yet; `iParams` holds
-//! the beat ages, which `ripple` and `embers` need.
+//! `iBeats` holds the beat ages, which `ripple` and `embers` need. `iParams` is the effect's own
+//! settings, which no effect reads yet.
 //!
 //! The bytes are written one `f32` at a time with `to_le_bytes`: std140 is little endian on
 //! every system that runs this, and nothing here needs `unsafe` or `repr(C)`.
@@ -27,8 +28,8 @@
 use crate::analysis::AudioFrame;
 use crate::palettes::PaletteOut;
 
-/// Size of the block in bytes: nine `vec4`.
-pub const UNIFORM_BYTES: usize = 144;
+/// Size of the block in bytes: thirteen `vec4`.
+pub const UNIFORM_BYTES: usize = 208;
 /// Where each `vec4` starts, in bytes.
 pub mod offset {
     /// `iTimes`
@@ -47,8 +48,10 @@ pub mod offset {
     pub const PAL_C: usize = 96;
     /// `iPalD`
     pub const PAL_D: usize = 112;
-    /// `iParams`
-    pub const PARAMS: usize = 128;
+    /// `iBeats`
+    pub const BEATS: usize = 128;
+    /// `iParams[4]`: sixteen floats
+    pub const PARAMS: usize = 144;
 }
 
 /// One frame's shader inputs.
@@ -86,6 +89,8 @@ pub struct Uniforms {
     pub palette: [[f32; 3]; 4],
     /// Seconds since the last four beats, newest first.
     pub beat_ages: [f32; 4],
+    /// The effect's own settings: sixteen floats, zeros for now.
+    pub params: [f32; 16],
 }
 
 impl Uniforms {
@@ -122,6 +127,10 @@ impl Uniforms {
             [self.palette[2][0], self.palette[2][1], self.palette[2][2], 0.0],
             [self.palette[3][0], self.palette[3][1], self.palette[3][2], 0.0],
             self.beat_ages,
+            [self.params[0], self.params[1], self.params[2], self.params[3]],
+            [self.params[4], self.params[5], self.params[6], self.params[7]],
+            [self.params[8], self.params[9], self.params[10], self.params[11]],
+            [self.params[12], self.params[13], self.params[14], self.params[15]],
         ];
         let mut out = [0u8; UNIFORM_BYTES];
         for (i, f) in v.iter().flatten().enumerate() {

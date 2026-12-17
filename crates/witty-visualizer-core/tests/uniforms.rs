@@ -1,4 +1,4 @@
-//! The std140 block: nine vec4, 144 bytes, in the order the shaders declare.
+//! The std140 block: thirteen vec4, 208 bytes, in the order the shaders declare.
 #![allow(missing_docs)]
 use witty_visualizer_core::analysis::{AUDIO_ROWS, AudioFrame, SPECTRUM_BINS};
 use witty_visualizer_core::palettes::PaletteOut;
@@ -9,8 +9,8 @@ fn floats(b: &[u8; UNIFORM_BYTES]) -> Vec<f32> {
 }
 
 #[test]
-fn the_block_is_nine_vec4_in_order() {
-    assert_eq!(UNIFORM_BYTES, 144);
+fn the_block_is_thirteen_vec4_in_order() {
+    assert_eq!(UNIFORM_BYTES, 208);
     let mut u = Uniforms {
         time: 1.5,
         flow: 2.5,
@@ -29,7 +29,7 @@ fn the_block_is_nine_vec4_in_order() {
     u.set_audio(&a);
     u.set_palette(&PaletteOut { a: [0.1, 0.2, 0.3], b: [0.4, 0.5, 0.6], c: [1.0, 1.0, 1.0], d: [0.0, 0.33, 0.67] });
     let b = u.to_std140_bytes();
-    assert_eq!(b.len(), 144);
+    assert_eq!(b.len(), 208);
     let f = floats(&b);
     assert_eq!(&f[0..4], &[1.5, 2.5, 0.016, 7.0], "iTimes");
     assert_eq!(&f[4..8], &[0.1f32, 0.2, 0.3, 0.4], "iBands");
@@ -39,18 +39,29 @@ fn the_block_is_nine_vec4_in_order() {
     assert_eq!(&f[20..24], &[0.4f32, 0.5, 0.6, 0.0], "iPalB");
     assert_eq!(&f[24..28], &[1.0, 1.0, 1.0, 0.0], "iPalC");
     assert_eq!(&f[28..32], &[0.0, 0.33, 0.67, 0.0], "iPalD");
-    assert_eq!(&f[32..36], &[0.5, 1.5, 2.5, 60.0], "iParams: the beat ages, newest first");
+    assert_eq!(&f[32..36], &[0.5, 1.5, 2.5, 60.0], "iBeats: the beat ages, newest first");
+    assert!(f[36..52].iter().all(|x| *x == 0.0), "iParams are zeros");
+    assert_eq!(offset::TIMES, 0);
+    assert_eq!(offset::BANDS, 16);
+    assert_eq!(offset::STYLE, 32);
+    assert_eq!(offset::VIEW, 48);
+    assert_eq!(offset::PAL_A, 64);
+    assert_eq!(offset::PAL_B, 80);
+    assert_eq!(offset::PAL_C, 96);
+    assert_eq!(offset::BEATS, 128);
+    assert_eq!(offset::PARAMS, 144);
 }
 
 #[test]
-fn the_beat_ages_are_the_last_vec4_at_bytes_128_to_144() {
-    assert_eq!(offset::PARAMS, 128);
+fn the_beat_ages_are_the_ninth_vec4_at_bytes_128_to_144() {
+    assert_eq!(offset::BEATS, 128);
     assert_eq!(offset::PAL_D, 112);
-    let u = Uniforms { beat_ages: [0.25, 0.5, 1.0, 60.0], ..Uniforms::default() };
+    let mut u = Uniforms { beat_ages: [0.25, 0.5, 1.0, 60.0], ..Uniforms::default() };
+    u.params[15] = 3.0;
     let b = u.to_std140_bytes();
     assert_eq!(&b[128..132], &0.25f32.to_le_bytes());
     assert_eq!(&b[140..144], &60.0f32.to_le_bytes());
-    assert!(b[..128].iter().all(|x| *x == 0) || u.aspect() == 1.0);
+    assert_eq!(&b[204..208], &3.0f32.to_le_bytes(), "the last float of iParams");
     // A fresh frame's ages are 60 when there has been no beat.
     let mut v = Uniforms::default();
     v.set_audio(&AudioFrame::new());
