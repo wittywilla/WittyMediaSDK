@@ -4,6 +4,210 @@
 
 Every tool of WittySDK reports these. `witty explain <code>` prints the same.
 
+## SD1001
+
+**File can't be read.** The SDUI file named isn't there, or can't be opened.
+
+What to do: Check the path, and that the file is in the module's folder.
+
+## SD1002
+
+**Not JSON.** An SDUI file is JSON. This one stops being JSON at the place shown.
+
+What to do: Look just before the place shown for a missing comma, quote or bracket.
+
+## SD1003
+
+**Not an SDUI file.** The file is JSON, but not one of the three kinds: a module's screens file (it names a module), one page (it has sections), or a rendered document (it has a root).
+
+What to do: Start a module's file with "sdui": 9 and "module".
+
+## SD1004
+
+**Another version of SDUI.** The file is written for another version of SDUI. There is one version, and a server takes only its own.
+
+What to do: Change "sdui" to the version named, and fix what the check then finds.
+
+## SD1010
+
+**Unknown property.** The schema is closed: a property it doesn't list does nothing in any app, and is nearly always a spelling mistake.
+
+What to do: Correct the name, or take it out. `witty screens docs` lists each component's properties.
+
+## SD1011
+
+**Wrong type of value.** The value isn't of the type every app reads there, such as a number written as text.
+
+What to do: Write the value as the type named.
+
+## SD1012
+
+**Value not allowed.** The property takes one of a fixed list of values, or a number in a range, and this isn't one.
+
+What to do: Use one of the values listed in the catalogue.
+
+## SD1013
+
+**Something required is missing.** Apps can't draw this without the property named.
+
+What to do: Add the property.
+
+## SD1019
+
+**Doesn't fit the schema.** The file breaks a rule of the published JSON Schema.
+
+What to do: Compare it with the schema at the place shown.
+
+## SD1100
+
+**Refused by the catalogue.** The file fits the schema but not the catalogue's rules: a name that doesn't exist, a source on the wrong kind of page, an ID used twice. A server refuses it at install.
+
+What to do: Follow the fix given with the problem.
+
+## SD1101
+
+**Probably not what was meant.** The server takes the file, but this part of it does nothing, or not what it looks like.
+
+What to do: Follow the fix given with the problem.
+
+## SD1200
+
+**Page can't be drawn.** The page was drawn with sample data, as a server draws it, and that failed.
+
+What to do: Fix the problems reported before this one, then check again.
+
+## SD2001
+
+**Nothing to read out.** A person using VoiceOver, TalkBack or a screen reader lands on this and hears nothing, because it has no title or label.
+
+What to do: Give it a title or label.
+
+## SD2002
+
+**Picture without a description.** A picture that says something needs words for people who can't see it. A picture that is only decoration has an empty alt, written out, so the choice is clear.
+
+What to do: Set alt to what the picture shows, or to "" if it is decoration.
+
+## SD2003
+
+**Row without a name.** Rows, grids and tabs are announced by their title. Without one a person hears "list" and has to open it to find out what it is.
+
+What to do: Give the section a title.
+
+## SD2004
+
+**Colours too close to read.** Text needs a contrast of at least 4.5 to 1 with what is behind it (WCAG 2.2, level AA). These two colours of the module's theme are closer than that.
+
+What to do: Make one lighter or the other darker.
+
+## SD2005
+
+**Two buttons with one name.** Two buttons of one section have the same words and do different things, so by ear they can't be told apart.
+
+What to do: Name each for what it does.
+
+## SD2006
+
+**Title is cut short.** The title is longer than a device shows, so it ends in an ellipsis there. Translations are often a third longer still.
+
+What to do: Shorten the title, and put the rest in a subtitle or a Text section.
+
+## SD3001
+
+**Nothing to select on a television.** A television is driven by a remote, which can only go where something takes focus. This page has nothing that does, so it can't even be scrolled.
+
+What to do: Give it a button, a row with items or a list whose rows take focus (focusable).
+
+## SD3002
+
+**Broken focus order.** Focus order counts from 1 with no gap and no number twice. With either, a remote skips something or gets stuck.
+
+What to do: Number the nodes that take focus in reading order. A server does this itself: a document with this problem was made by hand.
+
+## SD3003
+
+**No single starting place.** Exactly one node is where focus starts. With none or several, each app starts somewhere else.
+
+What to do: Mark one node default.
+
+## SD3004
+
+**Web link on a television.** Televisions have no browser, so a button that opens a web address does nothing there.
+
+What to do: Show a QR section on televisions instead, or limit the section to other devices with when.
+
+## SD3005
+
+**View with nothing in its place.** A module's own view is drawn only by apps that have it. Everywhere else the NativeView shows the sections inside it, and this one has none, so people see an empty space.
+
+What to do: Put sections inside the NativeView for the apps that don't have the view.
+
+## SD3006
+
+**A remote can't get there.** From where focus starts, no press of left, right, up or down leads to this. A person with a remote can't select it.
+
+What to do: Move the section, or make its neighbours selectable.
+
+## SD3007
+
+**Module view with nothing in its place.** A module's web view is drawn only by apps that can host web views, such as a browser or a phone. A television app without a web view shows the sections inside the NativeView instead, and this one has none, so people there see an empty space.
+
+What to do: Put sections inside the NativeView for the apps that can't draw web views.
+
+## SD4001
+
+**Never shown.** The section was on no device when the page was drawn with sample data for a grown-up, a child and an administrator.
+
+What to do: Check its condition and where its component is available.
+
+## SD4002
+
+**Blank when there is nothing yet.** When every data source is empty, as on the day a module is installed, the page shows nothing at all.
+
+What to do: Give a section emptyText, or add a Notice or Text that explains how to start.
+
+## SD4003
+
+**Page is too large.** The drawn page is larger than apps accept, or close to it, so it is slow to open on a phone.
+
+What to do: Use fewer sections, or lower the limits of their sources.
+
+## SD4004
+
+**Sections left out.** The page has more sections than a device is sent, so the last ones are missing there.
+
+What to do: Split the page, or use Tabs.
+
+## SD4005
+
+**Too many pictures at once.** A slow computer or an old television has to fetch, decode and hold every picture near the window. This page asks for more than such a device keeps in memory.
+
+What to do: Use smaller cards, fewer rows near the top, or a style without pictures.
+
+## SD4006
+
+**Heavy page.** The page has more parts than a slow computer reads and draws without a pause.
+
+What to do: Lower the limits of its sources: a long row asks for the rest when someone scrolls there.
+
+## SD4007
+
+**Everything is fetched at once.** Many sections ask for their data before the page shows anything, so on a slow computer it opens late.
+
+What to do: Put what people look at first at the top. Sections past the first few are fetched when they come near.
+
+## SD4008
+
+**Refreshes too often.** The page asks the server again every few seconds. That keeps a small computer, and the server, from ever being idle.
+
+What to do: Ask less often: 30 seconds or more, or not at all.
+
+## SD5001
+
+**Renderer draws it differently.** What this build makes of the case isn't what the case says, so screens would look different from the ones that were agreed.
+
+What to do: Compare the two at the place shown. When the change is meant, write the cases again with --bless and look at the difference.
+
 ## WM1001
 
 **No manifest.** Every module has a witty.json at its root. It tells a host everything it needs to know before any of the module's code runs.

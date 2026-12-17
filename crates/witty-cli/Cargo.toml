@@ -10,6 +10,12 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["text"]
+# Measures text with the apps' own letters in the screens editor and `witty screens draw`. A module's
+# CI that only checks and packs can leave it out: `--no-default-features`.
+text = ["witty-screens-kit/text"]
+
 [dependencies]
 clap.workspace = true
 serde_json.workspace = true
@@ -19,6 +25,7 @@ witty-engine.workspace = true
 witty-host.workspace = true
 witty-hostkit.workspace = true
 witty-schemas.workspace = true
+witty-screens-kit.workspace = true
 witty-studio.workspace = true
 
 [dev-dependencies]

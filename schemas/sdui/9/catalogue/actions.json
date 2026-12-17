@@ -1,0 +1,134 @@
+[
+  {
+    "type": "navigate",
+    "label": "Open a place",
+    "description": "Opens a route of the app; as layer, over the current screen.",
+    "fields": [
+      {
+        "name": "to",
+        "type": "route",
+        "label": "Route",
+        "required": true
+      },
+      {
+        "name": "as",
+        "type": "enum",
+        "label": "Shown as",
+        "options": [
+          {
+            "value": "layer",
+            "label": "layer"
+          }
+        ]
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "play",
+    "label": "Play",
+    "description": "Plays a title; params.resume, params.shuffle.",
+    "fields": [
+      {
+        "name": "item",
+        "type": "string",
+        "label": "The title",
+        "required": true
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Extra values, per type"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "native",
+    "label": "Open a native screen",
+    "description": "Opens a screen every app draws itself (catalogue nativeScreens).",
+    "fields": [
+      {
+        "name": "to",
+        "type": "string",
+        "label": "Native screen",
+        "required": true
+      },
+      {
+        "name": "item",
+        "type": "string",
+        "label": "What it is about"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Extra values, per type"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "external",
+    "label": "Open a web address",
+    "description": "Opens an http(s) address outside the app.",
+    "fields": [
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Address",
+        "required": true
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "back",
+    "label": "Back",
+    "description": "Goes back, as the platform's own back does.",
+    "fields": []
+  },
+  {
+    "type": "command",
+    "label": "Run a command",
+    "description": "Runs a command of the catalogue (commands) with the item and params.",
+    "fields": [
+      {
+        "name": "op",
+        "type": "string",
+        "label": "Command",
+        "required": true
+      },
+      {
+        "name": "item",
+        "type": "string",
+        "label": "The title it acts on"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Extra values, per type"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  }
+]

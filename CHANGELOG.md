@@ -3,6 +3,18 @@
 What changed in WittyModule, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## 0.10.0-alpha (not released)
+
+- **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.
+  - **SDUI 9.** One version number for the schemas, the catalogue and every document. Unknown fields are refused.
+  - **One layout engine.** `Stage` places everything on a page, so every app that uses it draws the same thing.
+  - **`witty screens`** checks, lints, edits, draws, tests and documents screens. `witty check` checks a module's screens too.
+  - **An editor** with a live phone, tablet, television and desktop, also in WittyStudio.
+  - **A `screens` template** for a module with no program.
+  - A module's command names an operation with `call`, in place of a method and a path.
+  - A module's `theme` can be left out, and has no `scope`: it is always the module's ID.
+- **Fixed:** an update that moved something to another part of the page could lose it.
+
 ## 0.6.1-alpha
 
 - **Module API 7: extension points and shared features**, for WittyMediaServer 0.9.5-alpha and newer ([docs/EXTENSION-POINTS.md](docs/EXTENSION-POINTS.md)). `API` and `MinAPI` are 7, and `FirstServer` is `0.9.5-alpha`: `check` refuses an API 6 manifest and a `minServer` before 0.9.5-alpha. Specification 7.0.

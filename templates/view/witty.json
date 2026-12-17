@@ -38,6 +38,11 @@
   },
   "routes": "api.json",
   "settings": "settings.json",
+  "ui": {
+    "documents": [
+      "screens.json"
+    ]
+  },
   "extends": {
     "menus": [
       {
@@ -70,7 +75,7 @@
     "home": {
       "root": "web",
       "title": "{{name}}",
-      "fallback": false
+      "fallback": "{{id}}"
     }
   }
 }

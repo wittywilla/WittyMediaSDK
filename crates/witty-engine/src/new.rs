@@ -26,12 +26,17 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         name: "service",
         about: "a Rust process with routes, a job, an event and stored data",
-        files: files!("service": "witty.json" "api.json" "Cargo.toml.txt" "src/main.rs" "README.md" "gitignore" "icon.svg" "settings.json"),
+        files: files!("service": "witty.json" "api.json" "Cargo.toml.txt" "src/main.rs" "README.md" "screens.json" "gitignore" "icon.svg" "settings.json"),
     },
     Template {
         name: "view",
         about: "the service, and a page of its own in HTML and JavaScript",
         files: files!("view": "witty.json" "web/index.html" "web/app.js" "web/style.css"),
+    },
+    Template {
+        name: "screens",
+        about: "pages made of the server's own parts, with no program to run",
+        files: files!("screens": "witty.json" "screens.json" "README.md" "icon.svg"),
     },
 ];
 
@@ -70,7 +75,7 @@ pub fn id_of(dir: &Path) -> Option<String> {
 pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
     let io = |e: std::io::Error, p: &Path| Diagnostic::new(&WM6008, format!("{}: {e}", p.display()));
     let t = TEMPLATES.iter().find(|t| t.name == n.template);
-    let t = t.ok_or_else(|| Diagnostic::new(&WM6008, format!("there is no template {:?}: use service or view", n.template)))?;
+    let t = t.ok_or_else(|| Diagnostic::new(&WM6008, format!("there is no template {:?}: use service, view or screens", n.template)))?;
     let id = id_of(&n.dir).ok_or_else(|| {
         Diagnostic::new(&WM6008, format!("no module id can be made from {}", n.dir.display()))
             .fix("Give the folder a name with at least two letters.")
@@ -92,10 +97,10 @@ pub fn new(n: &New) -> Result<Vec<String>, Diagnostic> {
     // In JSON and TOML strings, so a quote in a name can't end one.
     let quoted = serde_json::to_string(&name).expect("a string is JSON");
     let quoted = &quoted[1..quoted.len() - 1];
-    let mut all: Vec<(&str, &str)> = TEMPLATES[0].files.to_vec();
-    if t.name != "service" {
-        all.retain(|(f, _)| !t.files.iter().any(|(g, _)| f == g));
-        all.extend(t.files);
+    let mut all: Vec<(&str, &str)> = t.files.to_vec();
+    // A view comes with the service it asks.
+    if t.name == "view" {
+        all.extend(TEMPLATES[0].files.iter().filter(|(f, _)| !t.files.iter().any(|(g, _)| f == g)));
         all.push(("web/witty.js", BRIDGE));
     }
     let mut wrote = Vec::new();

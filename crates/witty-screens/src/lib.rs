@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! WittyMediaServer's server-driven UI.
+//!
+//! An administrator or a module writes a [`Page`]: sections, each a component of the
+//! [`catalogue`], most of them filled from a data source. [`render()`] turns it into a
+//! [`Document`] for one profile on one device: a tree of [`Node`]s that says what to draw, in
+//! what order focus goes and what each thing does. Every app draws that tree the same way, and
+//! [`normalise()`] says, without pixels, what "the same" is.
+//!
+//! The crate does no input or output and knows no module: data comes through a [`Resolver`], and
+//! modules bring their own components, sources and commands as a [`ModuleSet`].
+
+#[macro_use]
+mod wire;
+pub mod canned;
+mod cards;
+pub mod catalogue;
+mod condition;
+mod diff;
+mod experience;
+mod focus;
+#[cfg(feature = "scene")]
+mod frame;
+mod layout;
+mod look;
+mod model;
+mod module;
+mod nav;
+mod normalise;
+mod props;
+mod render;
+mod route;
+#[cfg(feature = "scene")]
+pub mod scene;
+mod settings;
+#[cfg(feature = "scene")]
+mod stage;
+mod summary;
+mod topshelf;
+mod validate;
+
+pub use cards::{format_runtime, remaining};
+pub use condition::evaluate;
+pub use diff::{DiffError, Patch, PatchOp, apply, diff, etag};
+pub use experience::{Experience, Placement, Region, RegionPlacements, Shell, merge_placements, shell_for};
+pub use focus::focusable;
+pub use frame::{Frame, FrameState, NameColour, NamePart, NormalisedEntry, NormalisedFrame, NormalisedPart, ServerName};
+pub use layout::*;
+pub use look::*;
+pub use model::*;
+pub use module::*;
+pub use nav::*;
+pub use normalise::{Element, Normalised, NormalisedFocus, NormalisedPage, normalise, plain_text};
+pub use props::{Props, PropsExt};
+pub use render::{
+    Each, RenderContext, RenderError, Resolver, SectionItems, SourceError, SourceRequest, SourceResult, render, render_section,
+};
+#[cfg(feature = "scene")]
+pub use route::{Found, RouteSpec};
+pub use settings::*;
+#[cfg(feature = "scene")]
+pub use stage::{DockScene, Stage};
+pub use summary::*;
+pub use topshelf::*;
+pub use validate::*;
+pub use wire::to_readable;
+
+/// The version of SDUI: of the schemas, the catalogue and every document. It is the only one: a
+/// server and an app work together when it is the same on both.
+pub const VERSION: u32 = 9;

@@ -246,8 +246,10 @@ impl Studio {
             let params: Vec<&str> = o.params.iter().map(|p| p.name.as_str()).collect();
             json!({"id": o.id, "method": o.method, "path": o.path, "summary": o.summary, "auth": o.ext.get("x-witty-auth"), "params": params, "body": o.body.is_some()})
         }).collect();
+        let screens = p.as_ref().map(Project::screens);
         json!({
             "folder": dir,
+            "screens": screens,
             "templates": templates(),
             "manifest": p.map(|p| p.manifest),
             "text": std::fs::read_to_string(dir.join(witty_manifest::FILE)).unwrap_or_default(),

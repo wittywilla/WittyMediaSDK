@@ -1,0 +1,2748 @@
+[
+  {
+    "type": "continueWatching",
+    "label": "Continue watching",
+    "description": "What the profile is part-way through, and the games it played, most recent first.",
+    "icon": "history",
+    "category": "personal",
+    "params": [
+      {
+        "name": "media",
+        "type": "enum",
+        "label": "What",
+        "default": "all",
+        "options": [
+          {
+            "value": "all",
+            "label": "Everything"
+          },
+          {
+            "value": "watch",
+            "label": "Films and episodes"
+          },
+          {
+            "value": "read",
+            "label": "Books"
+          },
+          {
+            "value": "listen",
+            "label": "Music, audiobooks and podcasts"
+          },
+          {
+            "value": "play",
+            "label": "Games played"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "episode",
+      "video",
+      "disc",
+      "book",
+      "track",
+      "audiobook",
+      "podcast",
+      "game"
+    ],
+    "cardStyle": "progress",
+    "paged": false,
+    "title": "Continue watching",
+    "example": {
+      "type": "continueWatching",
+      "media": "watch"
+    }
+  },
+  {
+    "type": "nextUp",
+    "label": "Next up",
+    "description": "The next episode of every show the profile has started and not finished.",
+    "icon": "play",
+    "category": "personal",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "episode"
+    ],
+    "cardStyle": "episode",
+    "paged": false,
+    "title": "Next up",
+    "example": {
+      "type": "nextUp"
+    }
+  },
+  {
+    "type": "recommended",
+    "label": "Recommended for you",
+    "description": "Films and shows picked from what this profile has watched on this server. Nothing leaves the server.",
+    "icon": "sparkles",
+    "category": "personal",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": false,
+    "title": "Recommended for you",
+    "example": {
+      "type": "recommended",
+      "limit": 20
+    }
+  },
+  {
+    "type": "watchLater",
+    "label": "Watch later",
+    "description": "The profile's own Watch later list.",
+    "icon": "clock",
+    "category": "personal",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show",
+      "episode",
+      "video"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "seeAll": "/collections",
+    "title": "Watch later",
+    "example": {
+      "type": "watchLater"
+    }
+  },
+  {
+    "type": "liked",
+    "label": "Liked",
+    "description": "What the profile gave a thumbs up, most recently liked first: songs, films, videos, books, games.",
+    "icon": "heart",
+    "category": "personal",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "media",
+        "type": "enum",
+        "label": "What",
+        "default": "all",
+        "options": [
+          {
+            "value": "all",
+            "label": "Everything"
+          },
+          {
+            "value": "watch",
+            "label": "Films and episodes"
+          },
+          {
+            "value": "read",
+            "label": "Books"
+          },
+          {
+            "value": "listen",
+            "label": "Music, audiobooks and podcasts"
+          },
+          {
+            "value": "play",
+            "label": "Games played"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "episode",
+      "video",
+      "disc",
+      "track",
+      "book",
+      "game"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "title": "Liked",
+    "example": {
+      "type": "liked",
+      "media": "listen"
+    }
+  },
+  {
+    "type": "statistics",
+    "label": "Statistics",
+    "description": "What has had the most time from the play log, most first, each card saying how long: titles, shows, or each library. A profile sees its own record; everyone's is for administrators only, and is empty for anyone else. Only titles the profile may open are named or counted.",
+    "icon": "chart",
+    "category": "personal",
+    "params": [
+      {
+        "name": "stat",
+        "type": "enum",
+        "label": "Show",
+        "default": "titles",
+        "options": [
+          {
+            "value": "titles",
+            "label": "Most watched titles"
+          },
+          {
+            "value": "shows",
+            "label": "Most watched shows"
+          },
+          {
+            "value": "libraries",
+            "label": "Time in each library"
+          }
+        ]
+      },
+      {
+        "name": "who",
+        "type": "enum",
+        "label": "Whose",
+        "help": "Everyone's is answered for administrators only.",
+        "default": "me",
+        "options": [
+          {
+            "value": "me",
+            "label": "The profile's own"
+          },
+          {
+            "value": "everyone",
+            "label": "Everyone on the server"
+          }
+        ]
+      },
+      {
+        "name": "period",
+        "type": "enum",
+        "label": "Over",
+        "default": "month",
+        "options": [
+          {
+            "value": "week",
+            "label": "The last 7 days"
+          },
+          {
+            "value": "month",
+            "label": "The last 30 days"
+          },
+          {
+            "value": "year",
+            "label": "The last 365 days"
+          },
+          {
+            "value": "all",
+            "label": "All time"
+          }
+        ]
+      },
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "episode",
+      "video",
+      "disc",
+      "show",
+      "track",
+      "book",
+      "game",
+      "library"
+    ],
+    "cardStyle": "poster",
+    "paged": false,
+    "title": "Most watched",
+    "example": {
+      "type": "statistics",
+      "stat": "shows",
+      "period": "year",
+      "limit": 10
+    }
+  },
+  {
+    "type": "serverStatus",
+    "label": "Server status",
+    "description": "A few figures about the server: libraries, what is playing now, how long it has been up. Answered for administrators only; empty for anyone else.",
+    "icon": "plug",
+    "category": "structure",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "status"
+    ],
+    "cardStyle": "tile",
+    "paged": false,
+    "title": "Server",
+    "example": {
+      "type": "serverStatus"
+    }
+  },
+  {
+    "type": "savedView",
+    "label": "A saved view",
+    "description": "What one of the profile's saved library views finds now. With a row repeated over pinned views, $each is each view.",
+    "icon": "filter",
+    "category": "personal",
+    "params": [
+      {
+        "name": "view",
+        "type": "ref",
+        "label": "View",
+        "help": "The saved view's ID, or $each.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "title": "{each}",
+    "example": {
+      "type": "savedView",
+      "view": "$each"
+    }
+  },
+  {
+    "type": "recentlyAdded",
+    "label": "Recently added",
+    "description": "The newest things in a library, or across every library of a kind. Shows for a TV library, albums for music, the items themselves for the rest.",
+    "icon": "plus",
+    "category": "library",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "kind",
+        "type": "enum",
+        "label": "Kind of library",
+        "help": "Only libraries of this kind.",
+        "options": [
+          {
+            "value": "movies",
+            "label": "Movies"
+          },
+          {
+            "value": "discs",
+            "label": "Discs"
+          },
+          {
+            "value": "shows",
+            "label": "Shows"
+          },
+          {
+            "value": "anime",
+            "label": "Anime"
+          },
+          {
+            "value": "videos",
+            "label": "Videos"
+          },
+          {
+            "value": "shorts",
+            "label": "Shorts"
+          },
+          {
+            "value": "channels",
+            "label": "Channels"
+          },
+          {
+            "value": "musicvideos",
+            "label": "Musicvideos"
+          },
+          {
+            "value": "commercials",
+            "label": "Commercials"
+          },
+          {
+            "value": "music",
+            "label": "Music"
+          },
+          {
+            "value": "audiobooks",
+            "label": "Audiobooks"
+          },
+          {
+            "value": "podcasts",
+            "label": "Podcasts"
+          },
+          {
+            "value": "radio",
+            "label": "Radio"
+          },
+          {
+            "value": "books",
+            "label": "Books"
+          },
+          {
+            "value": "photos",
+            "label": "Photos"
+          },
+          {
+            "value": "games",
+            "label": "Games"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show",
+      "album",
+      "book",
+      "game",
+      "photo",
+      "video",
+      "podcast",
+      "audiobook"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "seeAll": "/library/{library}",
+    "title": "Recently added",
+    "example": {
+      "type": "recentlyAdded",
+      "library": "$each",
+      "limit": 20
+    }
+  },
+  {
+    "type": "recentlyReleased",
+    "label": "Recently released",
+    "description": "Films and shows by release date, newest first.",
+    "icon": "calendar",
+    "category": "library",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "seeAll": "/library/{library}?sort=newest",
+    "title": "New releases",
+    "example": {
+      "type": "recentlyReleased"
+    }
+  },
+  {
+    "type": "topRated",
+    "label": "Top rated",
+    "description": "Films and shows by score, best first.",
+    "icon": "star",
+    "category": "discover",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "minRating",
+        "type": "int",
+        "label": "At least",
+        "help": "Only titles scoring this or more, out of 10.",
+        "min": 0,
+        "max": 10
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "seeAll": "/library/{library}?sort=rating",
+    "title": "Top rated",
+    "example": {
+      "type": "topRated",
+      "minRating": 7,
+      "limit": 10
+    }
+  },
+  {
+    "type": "random",
+    "label": "Random picks",
+    "description": "A shuffled handful of films and shows. The shuffle changes when reshuffle says.",
+    "icon": "shuffle",
+    "category": "discover",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "reshuffle",
+        "type": "enum",
+        "label": "New picks",
+        "default": "daily",
+        "options": [
+          {
+            "value": "hourly",
+            "label": "Every hour"
+          },
+          {
+            "value": "daily",
+            "label": "Every day"
+          },
+          {
+            "value": "weekly",
+            "label": "Every week"
+          }
+        ]
+      },
+      {
+        "name": "watched",
+        "type": "enum",
+        "label": "Watched",
+        "options": [
+          {
+            "value": "no",
+            "label": "Unwatched only"
+          },
+          {
+            "value": "yes",
+            "label": "Watched only"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": false,
+    "title": "Something different",
+    "example": {
+      "type": "random",
+      "limit": 12,
+      "watched": "no"
+    }
+  },
+  {
+    "type": "browse",
+    "label": "A filter",
+    "description": "Anything the library page's filters can find: the server's own filter and sort engine. With filterable on, the page's FilterBar and its query parameters are added to it.",
+    "icon": "filter",
+    "category": "discover",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "genre",
+        "type": "string",
+        "label": "Genre",
+        "maxLength": 100
+      },
+      {
+        "name": "studio",
+        "type": "string",
+        "label": "Studio",
+        "maxLength": 120
+      },
+      {
+        "name": "network",
+        "type": "string",
+        "label": "Network",
+        "maxLength": 120
+      },
+      {
+        "name": "tag",
+        "type": "string",
+        "label": "Tag",
+        "maxLength": 60
+      },
+      {
+        "name": "service",
+        "type": "string",
+        "label": "Streaming on",
+        "help": "A streaming service, by its key: what it streams in the server's region. Needs streaming listings on.",
+        "maxLength": 80
+      },
+      {
+        "name": "series",
+        "type": "string",
+        "label": "Film series",
+        "maxLength": 120
+      },
+      {
+        "name": "year",
+        "type": "int",
+        "label": "Year",
+        "min": 0,
+        "max": 2200
+      },
+      {
+        "name": "decade",
+        "type": "int",
+        "label": "Decade",
+        "help": "The decade's first year: 1990.",
+        "min": 0,
+        "max": 2200
+      },
+      {
+        "name": "content",
+        "type": "string",
+        "label": "Certificate",
+        "help": "A content rating, such as PG.",
+        "maxLength": 20
+      },
+      {
+        "name": "minRating",
+        "type": "int",
+        "label": "Score at least",
+        "help": "Out of 10.",
+        "min": 0,
+        "max": 10
+      },
+      {
+        "name": "resolution",
+        "type": "enum",
+        "label": "Resolution",
+        "options": [
+          {
+            "value": "4k",
+            "label": "4K"
+          },
+          {
+            "value": "1080p",
+            "label": "1080p"
+          },
+          {
+            "value": "720p",
+            "label": "720p"
+          },
+          {
+            "value": "sd",
+            "label": "SD"
+          }
+        ]
+      },
+      {
+        "name": "watched",
+        "type": "enum",
+        "label": "Watched",
+        "options": [
+          {
+            "value": "no",
+            "label": "Unwatched"
+          },
+          {
+            "value": "yes",
+            "label": "Watched"
+          }
+        ]
+      },
+      {
+        "name": "titles",
+        "type": "enum",
+        "label": "Only",
+        "options": [
+          {
+            "value": "video",
+            "label": "Films"
+          },
+          {
+            "value": "show",
+            "label": "Shows"
+          },
+          {
+            "value": "disc",
+            "label": "Discs"
+          }
+        ]
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "newest",
+            "label": "Newest release"
+          },
+          {
+            "value": "oldest",
+            "label": "Oldest release"
+          },
+          {
+            "value": "rating",
+            "label": "Score"
+          },
+          {
+            "value": "shuffle",
+            "label": "Shuffled"
+          }
+        ]
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar and query parameters narrow and sort this source.",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show",
+      "disc"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "seeAll": "/library/{library}",
+    "example": {
+      "type": "browse",
+      "library": "$library",
+      "genre": "Animation",
+      "sort": "rating"
+    }
+  },
+  {
+    "type": "genre",
+    "label": "A genre",
+    "description": "Films and shows of one genre.",
+    "icon": "filter",
+    "category": "discover",
+    "params": [
+      {
+        "name": "genre",
+        "type": "string",
+        "label": "Genre",
+        "required": true,
+        "maxLength": 100
+      },
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "newest",
+            "label": "Newest release"
+          },
+          {
+            "value": "oldest",
+            "label": "Oldest release"
+          },
+          {
+            "value": "rating",
+            "label": "Score"
+          },
+          {
+            "value": "shuffle",
+            "label": "Shuffled"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "seeAll": "/library/{library}?genre={genre}",
+    "title": "{genre}",
+    "example": {
+      "type": "genre",
+      "genre": "Comedy"
+    }
+  },
+  {
+    "type": "studio",
+    "label": "A studio or network",
+    "description": "Films from one studio, or shows from one network.",
+    "icon": "globe",
+    "category": "discover",
+    "params": [
+      {
+        "name": "studio",
+        "type": "string",
+        "label": "Studio",
+        "maxLength": 120
+      },
+      {
+        "name": "network",
+        "type": "string",
+        "label": "Network",
+        "maxLength": 120
+      },
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "newest",
+            "label": "Newest release"
+          },
+          {
+            "value": "oldest",
+            "label": "Oldest release"
+          },
+          {
+            "value": "rating",
+            "label": "Score"
+          },
+          {
+            "value": "shuffle",
+            "label": "Shuffled"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "title": "{studio}",
+    "example": {
+      "type": "studio",
+      "studio": "Example Pictures"
+    }
+  },
+  {
+    "type": "tag",
+    "label": "A tag",
+    "description": "Everything carrying one tag.",
+    "icon": "filter",
+    "category": "discover",
+    "params": [
+      {
+        "name": "tag",
+        "type": "string",
+        "label": "Tag",
+        "required": true,
+        "maxLength": 60
+      },
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "newest",
+            "label": "Newest release"
+          },
+          {
+            "value": "oldest",
+            "label": "Oldest release"
+          },
+          {
+            "value": "rating",
+            "label": "Score"
+          },
+          {
+            "value": "shuffle",
+            "label": "Shuffled"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "title": "{tag}",
+    "example": {
+      "type": "tag",
+      "tag": "christmas"
+    }
+  },
+  {
+    "type": "collection",
+    "label": "A collection",
+    "description": "What one collection holds: a list someone made, or a rule. $collection on a collection's page.",
+    "icon": "collection",
+    "category": "discover",
+    "params": [
+      {
+        "name": "collection",
+        "type": "ref",
+        "label": "Collection",
+        "help": "The collection's ID, $collection or $each.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show",
+      "episode",
+      "video"
+    ],
+    "cardStyle": "poster",
+    "paged": true,
+    "seeAll": "/collections/{collection}",
+    "title": "{each}",
+    "example": {
+      "type": "collection",
+      "collection": 12
+    }
+  },
+  {
+    "type": "collections",
+    "label": "Collections",
+    "description": "The collections the profile can see, as tiles.",
+    "icon": "collection",
+    "category": "structure",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "collection"
+    ],
+    "cardStyle": "tile",
+    "paged": false,
+    "seeAll": "/collections",
+    "title": "Collections",
+    "example": {
+      "type": "collections"
+    }
+  },
+  {
+    "type": "featured",
+    "label": "Featured",
+    "description": "Recent films with a backdrop: what a Spotlight is usually made of.",
+    "icon": "sparkles",
+    "category": "discover",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "video"
+    ],
+    "cardStyle": "landscape",
+    "paged": false,
+    "title": "Featured",
+    "example": {
+      "type": "featured",
+      "limit": 5
+    }
+  },
+  {
+    "type": "libraries",
+    "label": "Libraries",
+    "description": "The libraries the profile can open, as tiles.",
+    "icon": "library",
+    "category": "structure",
+    "params": [
+      {
+        "name": "kind",
+        "type": "enum",
+        "label": "Kind of library",
+        "help": "Only libraries of this kind.",
+        "options": [
+          {
+            "value": "movies",
+            "label": "Movies"
+          },
+          {
+            "value": "discs",
+            "label": "Discs"
+          },
+          {
+            "value": "shows",
+            "label": "Shows"
+          },
+          {
+            "value": "anime",
+            "label": "Anime"
+          },
+          {
+            "value": "videos",
+            "label": "Videos"
+          },
+          {
+            "value": "shorts",
+            "label": "Shorts"
+          },
+          {
+            "value": "channels",
+            "label": "Channels"
+          },
+          {
+            "value": "musicvideos",
+            "label": "Musicvideos"
+          },
+          {
+            "value": "commercials",
+            "label": "Commercials"
+          },
+          {
+            "value": "music",
+            "label": "Music"
+          },
+          {
+            "value": "audiobooks",
+            "label": "Audiobooks"
+          },
+          {
+            "value": "podcasts",
+            "label": "Podcasts"
+          },
+          {
+            "value": "radio",
+            "label": "Radio"
+          },
+          {
+            "value": "books",
+            "label": "Books"
+          },
+          {
+            "value": "photos",
+            "label": "Photos"
+          },
+          {
+            "value": "games",
+            "label": "Games"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "library"
+    ],
+    "cardStyle": "tile",
+    "paged": false,
+    "title": "Your libraries",
+    "example": {
+      "type": "libraries"
+    }
+  },
+  {
+    "type": "genres",
+    "label": "Genres",
+    "description": "A library's genres, each opening the library filtered to it.",
+    "icon": "filter",
+    "category": "structure",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "genre"
+    ],
+    "cardStyle": "chip",
+    "paged": false,
+    "title": "Genres",
+    "example": {
+      "type": "genres",
+      "library": "$library"
+    }
+  },
+  {
+    "type": "liveNow",
+    "label": "On TV now",
+    "description": "The channels the profile may watch, with what is on now and next.",
+    "icon": "live",
+    "category": "live",
+    "params": [
+      {
+        "name": "favourites",
+        "type": "bool",
+        "label": "Favourite channels only",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "channel"
+    ],
+    "cardStyle": "channel",
+    "paged": false,
+    "seeAll": "/tv",
+    "title": "On TV now",
+    "example": {
+      "type": "liveNow",
+      "favourites": true
+    }
+  },
+  {
+    "type": "recordings",
+    "label": "Recordings",
+    "description": "The profile's finished Live TV recordings, newest first. Each card carries channel and programme, for opening its More info, when the profile may still watch that channel.",
+    "icon": "record",
+    "category": "live",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "recording"
+    ],
+    "cardStyle": "landscape",
+    "paged": false,
+    "seeAll": "/tv/recordings",
+    "title": "Recordings",
+    "example": {
+      "type": "recordings"
+    }
+  },
+  {
+    "type": "books",
+    "label": "Books",
+    "description": "A books library's books, as its bookshelf has them: narrowed to a series, an author or a format, in an order. A series is in its own order unless another is chosen. With a row repeated over the library's series or authors, $each is each one; ~none is the books with none.",
+    "icon": "book",
+    "category": "library",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "series",
+        "type": "string",
+        "label": "Series",
+        "help": "Only this series. $each in a row repeated over bookSeries; ~none for books in no series.",
+        "maxLength": 300
+      },
+      {
+        "name": "author",
+        "type": "string",
+        "label": "Author",
+        "help": "Only this author's books. $each in a row repeated over bookAuthors; ~none for books with no author.",
+        "maxLength": 300
+      },
+      {
+        "name": "format",
+        "type": "enum",
+        "label": "Format",
+        "help": "Only what one reader opens.",
+        "default": "all",
+        "options": [
+          {
+            "value": "all",
+            "label": "Everything"
+          },
+          {
+            "value": "epub",
+            "label": "Books"
+          },
+          {
+            "value": "pdf",
+            "label": "PDFs"
+          },
+          {
+            "value": "cbz",
+            "label": "Comics"
+          }
+        ]
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "help": "Left empty: the series' order with a series, title otherwise.",
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "author",
+            "label": "Author"
+          },
+          {
+            "value": "added",
+            "label": "Recently added"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
+            "value": "series",
+            "label": "Series, in order"
+          }
+        ]
+      },
+      {
+        "name": "reading",
+        "type": "enum",
+        "label": "Reading state",
+        "help": "What the profile has started and not finished, finished, or never opened.",
+        "options": [
+          {
+            "value": "reading",
+            "label": "Reading"
+          },
+          {
+            "value": "finished",
+            "label": "Finished"
+          },
+          {
+            "value": "unread",
+            "label": "Not started"
+          }
+        ]
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar (format, reading state, order) narrows and sorts this source.",
+        "default": false
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Reverse the order",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "book"
+    ],
+    "cardStyle": "book",
+    "paged": true,
+    "title": "Books",
+    "example": {
+      "type": "books",
+      "library": "$library",
+      "series": "$each"
+    }
+  },
+  {
+    "type": "formats",
+    "label": "A book's formats",
+    "description": "The formats one book is in: the one that opens, then the other files with the same name beside it, each with its size. A book kept in more than one format shows them all; the others are not opened by the server (the best is used: comics first, then EPUB, then PDF). Only formats and sizes, never paths.",
+    "icon": "book",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Book",
+        "help": "$item on a book's page.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "square",
+    "pageKinds": [
+      "detail",
+      "custom"
+    ],
+    "paged": false,
+    "title": "Formats",
+    "example": {
+      "type": "formats",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "albums",
+    "label": "Albums",
+    "description": "A music or audiobook library's albums.",
+    "icon": "album",
+    "category": "music",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "sort",
+        "type": "enum",
+        "label": "Order",
+        "default": "added",
+        "options": [
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "played",
+            "label": "Last played"
+          },
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "artist",
+            "label": "Artist"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          }
+        ]
+      },
+      {
+        "name": "artist",
+        "type": "string",
+        "label": "Artist",
+        "help": "Only this artist's albums. $artist on an artist's page.",
+        "maxLength": 200
+      },
+      {
+        "name": "genre",
+        "type": "string",
+        "label": "Genre",
+        "maxLength": 100
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "album"
+    ],
+    "cardStyle": "album",
+    "paged": true,
+    "seeAll": "/library/{library}",
+    "title": "Albums",
+    "example": {
+      "type": "albums",
+      "library": "$each",
+      "sort": "played"
+    }
+  },
+  {
+    "type": "artists",
+    "label": "Artists",
+    "description": "A music library's album artists, or an audiobook library's authors.",
+    "icon": "artist",
+    "category": "music",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "artist"
+    ],
+    "cardStyle": "person",
+    "paged": true,
+    "seeAll": "/library/{library}",
+    "title": "Artists",
+    "example": {
+      "type": "artists",
+      "library": "$library"
+    }
+  },
+  {
+    "type": "continuePlaying",
+    "label": "Continue playing",
+    "description": "Games the profile has played, most recent first.",
+    "icon": "game",
+    "category": "personal",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "game"
+    ],
+    "cardStyle": "game",
+    "paged": false,
+    "title": "Continue playing",
+    "example": {
+      "type": "continuePlaying"
+    }
+  },
+  {
+    "type": "credits",
+    "label": "Cast and crew",
+    "description": "A title's people: the cast in billing order, the guest stars (an episode's, or a season's with the most episodes first), then the crew by department, from the best source that names each part. Each card's subtitle is the part played or the job; its group is the part (cast, guests or a department).",
+    "icon": "users",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a film's or an episode's page."
+      },
+      {
+        "name": "show",
+        "type": "ref",
+        "label": "Show",
+        "help": "$show on a show's page (when there is no item)."
+      },
+      {
+        "name": "season",
+        "type": "ref",
+        "label": "Season",
+        "help": "$season: a season's guest stars on a show's page opened with ?season=."
+      },
+      {
+        "name": "part",
+        "type": "enum",
+        "label": "Part",
+        "default": "all",
+        "options": [
+          {
+            "value": "all",
+            "label": "Everyone"
+          },
+          {
+            "value": "cast",
+            "label": "Cast"
+          },
+          {
+            "value": "guests",
+            "label": "Guest stars"
+          },
+          {
+            "value": "directing",
+            "label": "Directing"
+          },
+          {
+            "value": "writing",
+            "label": "Writing"
+          },
+          {
+            "value": "production",
+            "label": "Production"
+          },
+          {
+            "value": "camera",
+            "label": "Camera"
+          },
+          {
+            "value": "lighting",
+            "label": "Lighting"
+          },
+          {
+            "value": "editing",
+            "label": "Editing"
+          },
+          {
+            "value": "sound",
+            "label": "Sound"
+          },
+          {
+            "value": "art",
+            "label": "Art"
+          },
+          {
+            "value": "costume",
+            "label": "Costume & Make-Up"
+          },
+          {
+            "value": "effects",
+            "label": "Visual Effects"
+          },
+          {
+            "value": "crew",
+            "label": "Crew"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      },
+      {
+        "name": "programme",
+        "type": "string",
+        "label": "Programme",
+        "help": "A WittyTV programme: a channel's key and a moment in it, tun-12@1767225600. Its title's credits in the library when the profile may see it, else the guide's own.",
+        "maxLength": 40
+      }
+    ],
+    "yields": [
+      "person"
+    ],
+    "cardStyle": "person",
+    "pageKinds": [
+      "detail"
+    ],
+    "paged": false,
+    "title": "Cast and crew",
+    "example": {
+      "type": "credits",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "filmography",
+    "label": "A person's titles",
+    "description": "The films and shows in this library a person is in or worked on, newest first, that the profile may see; one part of them (their acting, or one department's work), or all. Each card's subtitle is the year and the part or job; a show's says how many episodes.",
+    "icon": "user",
+    "category": "context",
+    "params": [
+      {
+        "name": "person",
+        "type": "ref",
+        "label": "Person",
+        "help": "$person on a person's page.",
+        "required": true
+      },
+      {
+        "name": "part",
+        "type": "string",
+        "label": "Part",
+        "help": "all (the default), acting, or a department: directing, writing, production, camera, lighting, editing, sound, art, costume, effects, crew; $each in a row repeated over personParts.",
+        "maxLength": 40
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "pageKinds": [
+      "detail"
+    ],
+    "paged": true,
+    "title": "{each}",
+    "example": {
+      "type": "filmography",
+      "person": "$person",
+      "part": "$each"
+    }
+  },
+  {
+    "type": "episodes",
+    "label": "Episodes",
+    "description": "One season of a show. Left to itself it picks the season of the next episode to watch.",
+    "icon": "show",
+    "category": "context",
+    "params": [
+      {
+        "name": "show",
+        "type": "ref",
+        "label": "Show",
+        "help": "$show on a show's or an episode's page.",
+        "required": true
+      },
+      {
+        "name": "season",
+        "type": "ref",
+        "label": "Season",
+        "help": "A season number, or $season; empty picks one."
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "episode"
+    ],
+    "cardStyle": "episode",
+    "pageKinds": [
+      "detail"
+    ],
+    "paged": true,
+    "title": "Episodes",
+    "example": {
+      "type": "episodes",
+      "show": "$show"
+    }
+  },
+  {
+    "type": "tracks",
+    "label": "Tracks",
+    "description": "An album's songs or a book's chapters, in order; without an album, every song by the artist, by title.",
+    "icon": "music",
+    "category": "context",
+    "params": [
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries.",
+        "required": true
+      },
+      {
+        "name": "album",
+        "type": "string",
+        "label": "Album",
+        "help": "$album on an album's page. Left out: every album's (an artist's page).",
+        "maxLength": 300
+      },
+      {
+        "name": "artist",
+        "type": "string",
+        "label": "Album artist",
+        "help": "$artist on an album's or an artist's page.",
+        "maxLength": 300
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "track"
+    ],
+    "cardStyle": "square",
+    "pageKinds": [
+      "detail"
+    ],
+    "paged": false,
+    "title": "Tracks",
+    "example": {
+      "type": "tracks",
+      "library": "$library",
+      "artist": "$artist",
+      "album": "$album"
+    }
+  },
+  {
+    "type": "similar",
+    "label": "More like this",
+    "description": "Titles in the same library sharing the title's first genre, best scored first, without the title itself.",
+    "icon": "sparkles",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a film's page, $show on a show's.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show"
+    ],
+    "cardStyle": "poster",
+    "pageKinds": [
+      "detail"
+    ],
+    "paged": false,
+    "title": "More like this",
+    "example": {
+      "type": "similar",
+      "item": "$item",
+      "limit": 12
+    }
+  },
+  {
+    "type": "versions",
+    "label": "Versions of a title",
+    "description": "The files one title plays from, its own and the versions attached to it, each a row that plays that file with its label and quality, its length and size.",
+    "icon": "video",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "video"
+    ],
+    "cardStyle": "square",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Versions",
+    "example": {
+      "type": "versions",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "listsFor",
+    "label": "Lists a title can be in",
+    "description": "The profile's own lists (Watch later and the lists it made), each a switch row: on when the title is in it, and flipping it adds or takes the title out.",
+    "icon": "collection",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "collection"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Lists",
+    "example": {
+      "type": "listsFor",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "newList",
+    "label": "A new list's name",
+    "description": "One row holding a field for the name of a new list, for a Form whose command is collection.create.",
+    "icon": "plus",
+    "category": "context",
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "A new list",
+    "example": {
+      "type": "newList"
+    }
+  },
+  {
+    "type": "devices",
+    "label": "Signed-in devices",
+    "description": "Where the profile is signed in: this device first, then the others with when each was last used, a row that signs it out after asking.",
+    "icon": "devices",
+    "category": "personal",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "paged": false,
+    "title": "Your devices",
+    "example": {
+      "type": "devices"
+    }
+  },
+  {
+    "type": "year",
+    "label": "Your year",
+    "description": "The profile's year from its own play log: the totals, or the top titles, shows, artists or genres, or the months.",
+    "icon": "chart",
+    "category": "personal",
+    "params": [
+      {
+        "name": "part",
+        "type": "enum",
+        "label": "Part",
+        "default": "totals",
+        "options": [
+          {
+            "value": "totals",
+            "label": "Totals"
+          },
+          {
+            "value": "months",
+            "label": "Months"
+          },
+          {
+            "value": "titles",
+            "label": "Top titles"
+          },
+          {
+            "value": "shows",
+            "label": "Top shows"
+          },
+          {
+            "value": "artists",
+            "label": "Top artists"
+          },
+          {
+            "value": "genres",
+            "label": "Top genres"
+          }
+        ]
+      },
+      {
+        "name": "year",
+        "type": "int",
+        "label": "Year",
+        "help": "0 is this year.",
+        "min": 0,
+        "max": 3000
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "paged": false,
+    "title": "Your year",
+    "example": {
+      "type": "year",
+      "part": "titles",
+      "limit": 10
+    }
+  },
+  {
+    "type": "activity",
+    "label": "What the server is doing",
+    "description": "The tasks running now, with how far each has got, or those just finished. What the profile may see of them follows its limits.",
+    "icon": "plug",
+    "category": "structure",
+    "params": [
+      {
+        "name": "part",
+        "type": "enum",
+        "label": "Part",
+        "default": "now",
+        "options": [
+          {
+            "value": "now",
+            "label": "Running"
+          },
+          {
+            "value": "history",
+            "label": "Finished"
+          }
+        ]
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "paged": false,
+    "title": "Activity",
+    "example": {
+      "type": "activity",
+      "part": "now"
+    }
+  },
+  {
+    "type": "notices",
+    "label": "Notifications",
+    "description": "What the profile may want to know: a reminder that a programme is on, and for an administrator that a new version of the server is ready.",
+    "icon": "info",
+    "category": "personal",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "paged": false,
+    "title": "Notifications",
+    "example": {
+      "type": "notices"
+    }
+  },
+  {
+    "type": "creators",
+    "label": "Creators",
+    "description": "The creators of the libraries the profile can open (shorts, channels, music videos), or one by item: a person row with how many videos, and a Subscribe switch (not for a Guest).",
+    "icon": "users",
+    "category": "library",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Creator",
+        "help": "One creator's ID, or $item on a creator's page."
+      },
+      {
+        "name": "subscribed",
+        "type": "bool",
+        "label": "Only those subscribed to",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "person"
+    ],
+    "cardStyle": "person",
+    "paged": false,
+    "title": "Creators",
+    "example": {
+      "type": "creators",
+      "subscribed": true
+    }
+  },
+  {
+    "type": "comments",
+    "label": "Comments",
+    "description": "What people wrote about a title (item): the writer, the text and when; a row the profile may delete (its own, or any for an administrator) has a Delete that asks first.",
+    "icon": "info",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Comments",
+    "example": {
+      "type": "comments",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "markers",
+    "label": "Skip markers",
+    "description": "Where the intro, recap, credits and breaks of a title (item) are, as the player's Skip uses them; None where there is no marker.",
+    "icon": "play",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Skipping",
+    "example": {
+      "type": "markers",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "canvas",
+    "label": "Canvas video",
+    "description": "Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the film.",
+    "icon": "video",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a page opened about a title.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Canvas",
+    "example": {
+      "type": "canvas",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "smartRule",
+    "label": "A smart playlist's rule",
+    "description": "The fields of a smart playlist as controls for a Form whose command is collection.createSmart: the name, then the rule's fields, named rule.<key> (a name ending [] is a comma-separated list).",
+    "icon": "filter",
+    "category": "context",
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Rules",
+    "example": {
+      "type": "smartRule"
+    }
+  },
+  {
+    "type": "libraryAdmin",
+    "label": "Libraries to manage",
+    "description": "Administrators: every library with its kind, how many titles and when it was last scanned (or how far its scan has got), each row opening the library's scan choices (/manage/library/{id}, as a layer). Empty for anyone else.",
+    "icon": "library",
+    "category": "structure",
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Libraries",
+    "example": {
+      "type": "libraryAdmin"
+    }
+  },
+  {
+    "type": "libraryScan",
+    "label": "A library's scan",
+    "description": "Administrators: one library (item) as it is being scanned, if it is (a row saying how far: \"Scanning: 12,400 of 16,780 files\", or a full rescan, or when it was last scanned), then a row for each way to scan it: Scan for changes (library.scan) and Full rescan (library.rescan, asking first). Empty for anyone else.",
+    "icon": "library",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Library",
+        "help": "$item: the library's ID.",
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Scan",
+    "example": {
+      "type": "libraryScan",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "newLibrary",
+    "label": "A new library's fields",
+    "description": "Administrators: the name, kind and folder of a new library as controls for a Form whose command is library.create.",
+    "icon": "plus",
+    "category": "context",
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "A new library",
+    "example": {
+      "type": "newLibrary"
+    }
+  },
+  {
+    "type": "matchQueue",
+    "label": "Titles to check",
+    "description": "Administrators: titles whose match is missing or doubtful (or in the state asked for), with how sure the match is and why, each row opening its title's match page.",
+    "icon": "filter",
+    "category": "structure",
+    "params": [
+      {
+        "name": "state",
+        "type": "enum",
+        "label": "Which",
+        "default": "attention",
+        "options": [
+          {
+            "value": "attention",
+            "label": "Unmatched or doubtful"
+          },
+          {
+            "value": "unmatched",
+            "label": "Unmatched"
+          },
+          {
+            "value": "low",
+            "label": "Doubtful"
+          },
+          {
+            "value": "manual",
+            "label": "Matched by hand"
+          },
+          {
+            "value": "none",
+            "label": "Left unmatched"
+          },
+          {
+            "value": "all",
+            "label": "Everything"
+          }
+        ]
+      },
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": true,
+    "title": "To check",
+    "example": {
+      "type": "matchQueue",
+      "state": "attention"
+    }
+  },
+  {
+    "type": "matchCandidates",
+    "label": "A title's possible matches",
+    "description": "Administrators: what the online sources suggest for a title (item: an item's ID or show-<n>), best first, each with how sure and why, a row matching the title to it after asking; last, a row that takes the match off.",
+    "icon": "search",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item.",
+        "required": true
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "Possible matches",
+    "example": {
+      "type": "matchCandidates",
+      "item": "$item"
+    }
+  },
+  {
+    "type": "formField",
+    "label": "A field for a Form",
+    "description": "One row holding a text field named name, for a Form that sends it as a command param.",
+    "icon": "plus",
+    "category": "context",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Name",
+        "help": "The param's name.",
+        "required": true,
+        "maxLength": 40
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Label",
+        "maxLength": 80
+      },
+      {
+        "name": "placeholder",
+        "type": "string",
+        "label": "Prompt",
+        "maxLength": 80
+      },
+      {
+        "name": "multiline",
+        "type": "bool",
+        "label": "Several lines",
+        "default": false
+      },
+      {
+        "name": "maxLength",
+        "type": "int",
+        "label": "Longest",
+        "default": 200,
+        "min": 1,
+        "max": 2000
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "custom"
+    ],
+    "paged": false,
+    "title": "A field",
+    "example": {
+      "type": "formField",
+      "name": "text",
+      "label": "Comment",
+      "multiline": true
+    }
+  },
+  {
+    "type": "search",
+    "label": "Search results",
+    "description": "What a search finds: one group of the one search across every library (group, a letter or two wrong still matching), or the older ways, in one library, among the channels, or among the people credited on titles the profile may see. Nothing under two characters.",
+    "icon": "search",
+    "category": "context",
+    "params": [
+      {
+        "name": "query",
+        "type": "ref",
+        "label": "Search",
+        "help": "$query on the search page.",
+        "required": true
+      },
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+      },
+      {
+        "name": "in",
+        "type": "enum",
+        "label": "Look in",
+        "default": "library",
+        "options": [
+          {
+            "value": "library",
+            "label": "A library"
+          },
+          {
+            "value": "channels",
+            "label": "TV channels"
+          },
+          {
+            "value": "people",
+            "label": "People in the cast and crew"
+          }
+        ]
+      },
+      {
+        "name": "group",
+        "type": "string",
+        "label": "Group",
+        "help": "One group of the one search: films, shows, episodes, artists, albums, songs, audiobooks, podcasts, books, comics, games, karaoke, videos, photos, radio, channels or people. $each in a section repeated over searchGroups.",
+        "maxLength": 20
+      },
+      {
+        "name": "filterable",
+        "type": "bool",
+        "label": "Follows the page's filters",
+        "help": "The page's FilterBar (year, score) narrows what a library search finds.",
+        "default": false
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "movie",
+      "show",
+      "album",
+      "book",
+      "game",
+      "channel",
+      "person"
+    ],
+    "cardStyle": "poster",
+    "pageKinds": [
+      "search"
+    ],
+    "paged": false,
+    "title": "{each}",
+    "example": {
+      "type": "search",
+      "query": "$query",
+      "group": "$each"
+    }
+  },
+  {
+    "type": "recentSearches",
+    "label": "Recent searches",
+    "description": "The profile's last ten searches, newest first, each opening its search again. A search that carries on from the newest one takes its place.",
+    "icon": "history",
+    "category": "personal",
+    "params": [
+      {
+        "name": "limit",
+        "type": "int",
+        "label": "Most items",
+        "help": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+        "min": 0,
+        "max": 500
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "tile",
+    "pageKinds": [
+      "search"
+    ],
+    "paged": false,
+    "title": "Recent searches",
+    "example": {
+      "type": "recentSearches"
+    }
+  }
+]

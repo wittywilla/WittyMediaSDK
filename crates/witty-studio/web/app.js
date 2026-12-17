@@ -80,6 +80,7 @@ const TABS = {
   overview: ['Overview', overview],
   manifest: ['Manifest', manifest],
   try: ['Try it', tryIt],
+  screens: ['Screens', screens],
   views: ['Views', views],
   activity: ['Activity', activity],
   test: ['Test', testing],
@@ -322,6 +323,19 @@ function showClosed() {
     ? [el('h2', {}, `${closed.view} closed`), el('p', { className: closed.problem ? 'bad' : 'quiet' }, closed.problem ?? (closed.gives ? `It gives ${closed.gives}, and this is what it closed with:` : 'It gives nothing in its manifest, so a host would ignore this:')),
       el('pre', { id: 'closed-result' }, JSON.stringify(closed.result, null, 2))]
     : []))
+}
+
+function screens() {
+  const all = state.screens ?? []
+  if (!all.length) return el('p', {}, 'The module has no screens. Add a file of them to ui.documents in the manifest.')
+  return [
+    el('h2', {}, 'Screens'),
+    el('p', {}, 'Change a screen and see it on a phone, a tablet, a television and a desktop. The same as: witty screens edit'),
+    all.map((file) =>
+      el('div', { className: 'card' },
+        el('a', { href: `/screens/${encodeURIComponent(file)}/`, target: '_blank' }, `Edit ${file}`),
+        problems(state.problems.filter((p) => p.file === file)))),
+  ]
 }
 
 function views() {

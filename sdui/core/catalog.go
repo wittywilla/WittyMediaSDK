@@ -53,6 +53,11 @@ const (
 	PropNumber = "number"
 	PropObject = "object"
 	PropList   = "list"
+	// Only in rendered properties (ComponentSpec.Rendered, ShapeSpec): any JSON value, a list of strings, an Action, and a time.
+	PropAny        = "any"
+	PropStringList = "stringList"
+	PropAction     = "action" // an Action
+	PropTime       = "time"   // Unix seconds
 )
 
 // PropSpec describes one property of a component or parameter of a source,
@@ -75,6 +80,8 @@ type PropSpec struct {
 	FormFactors []string `json:"formFactors,omitempty"`
 	// Since is the catalogue revision the property appeared in.
 	Since int `json:"since"`
+	// Shape names the ShapeSpec an object holds, or each item of a list holds.
+	Shape string `json:"shape,omitempty"`
 }
 
 // ComponentSpec describes one component.
@@ -106,6 +113,9 @@ type ComponentSpec struct {
 	// FormFactors lists where the component is shown; empty means everywhere.
 	FormFactors []string   `json:"formFactors,omitempty"`
 	Props       []PropSpec `json:"props,omitempty"`
+	// Rendered are the properties Render adds to a node besides Props (catalog_wire.go). A rendered
+	// node carries only Props and Rendered.
+	Rendered []PropSpec `json:"rendered,omitempty"`
 	// Renders says in words how each form factor draws it.
 	Renders map[string]string `json:"renders,omitempty"`
 	// States says what is drawn while loading, when empty and on an error.
@@ -308,9 +318,13 @@ type Catalogue struct {
 	Experiences []Experience `json:"experiences"`
 	// NavStyles are the ways an app draws its menu.
 	NavStyles []string `json:"navStyles"`
+	// Shapes are the object shapes rendered properties hold (catalog_wire.go).
+	Shapes []ShapeSpec `json:"shapes"`
+	// Actions are the action types and their fields (catalog_wire.go).
+	Actions []ActionSpec `json:"actions"`
 }
 
-var catalogueOnce = sync.OnceValue(func() *Catalogue { return withTokens(buildCatalogue()) })
+var catalogueOnce = sync.OnceValue(func() *Catalogue { return withRendered(withTokens(buildCatalogue())) })
 
 // Catalog returns the catalogue. It is shared: don't change it.
 func Catalog() *Catalogue { return catalogueOnce() }

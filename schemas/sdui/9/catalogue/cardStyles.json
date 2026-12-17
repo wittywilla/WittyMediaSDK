@@ -1,0 +1,1000 @@
+[
+  {
+    "style": "poster",
+    "label": "Poster",
+    "description": "Upright film and show art with the title and year under it.",
+    "shape": "poster",
+    "aspect": "2/3",
+    "image": [
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "progress",
+      "watched",
+      "unwatched",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "movie",
+      "show",
+      "disc"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "landscape",
+    "label": "Landscape",
+    "description": "A wide still or backdrop with the title under it.",
+    "shape": "landscape",
+    "aspect": "16/9",
+    "image": [
+      "backdrop",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "video",
+      "recording"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "progress",
+    "label": "Landscape with progress",
+    "description": "A wide card with a progress bar along its bottom edge and how long is left: Continue watching.",
+    "shape": "landscape",
+    "aspect": "16/9",
+    "image": [
+      "backdrop",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "progress",
+      "remaining"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "episode",
+    "label": "Episode",
+    "description": "An episode's still with \"<n>. <title>\", its running time and two lines of synopsis; season and episode carry the numbers on their own.",
+    "shape": "landscape",
+    "aspect": "16/9",
+    "image": [
+      "backdrop",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "synopsis",
+      "progress",
+      "watched"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "episode"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "synopsis": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "square",
+    "label": "Square",
+    "description": "A square picture with a title and subtitle.",
+    "shape": "square",
+    "aspect": "1/1",
+    "image": [
+      "square",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "podcast",
+      "audiobook",
+      "track"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "album",
+    "label": "Album",
+    "description": "An album cover with the album and artist under it.",
+    "shape": "square",
+    "aspect": "1/1",
+    "image": [
+      "square",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "album"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "circle",
+    "label": "Circle",
+    "description": "A round picture with a centred name.",
+    "shape": "circle",
+    "aspect": "1/1",
+    "image": [
+      "square",
+      "poster"
+    ],
+    "shows": [
+      "title"
+    ],
+    "titleLines": 2,
+    "subtitleLines": 0,
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "pill",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "person",
+    "label": "Person",
+    "description": "A round portrait with a name and a line under it: an artist, an author, someone in a title's cast or crew (the line is the part they played or their job), a friend (the line is where they are and the badge their presence). A person's initials stand in for a missing photo. The card opens something only when the item has a route; without one it is not a button and takes no focus.",
+    "shape": "circle",
+    "aspect": "1/1",
+    "image": [
+      "square",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "artist",
+      "person"
+    ],
+    "badgeTones": {
+      "Away": "warn",
+      "Offline": "muted",
+      "Online": "ok",
+      "Playing": "ok"
+    },
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "pill",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "book",
+    "label": "Book cover",
+    "description": "A book or comic cover with the title and author, and how far it has been read.",
+    "shape": "poster",
+    "aspect": "2/3",
+    "image": [
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "progress"
+    ],
+    "titleLines": 2,
+    "subtitleLines": 1,
+    "kinds": [
+      "book"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "game",
+    "label": "Game box",
+    "description": "Box art with the game's name and console.",
+    "shape": "poster",
+    "aspect": "3/4",
+    "image": [
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "game"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "case",
+    "label": "Game case",
+    "description": "A game as a boxed case, taller than wide; the name and console under it.",
+    "shape": "poster",
+    "aspect": "7/10",
+    "image": [
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "game"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "cart",
+    "label": "Game cartridge",
+    "description": "A game as a cartridge, a little wider than tall; the name and console under it.",
+    "shape": "landscape",
+    "aspect": "11/10",
+    "image": [
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 1,
+    "kinds": [
+      "game"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "spine",
+    "label": "Game spine",
+    "description": "A game as the spine of its case on a shelf: tall and thin; its name is only read out.",
+    "shape": "poster",
+    "aspect": "9/50",
+    "image": [
+      "poster"
+    ],
+    "shows": [],
+    "titleLines": 0,
+    "subtitleLines": 0,
+    "kinds": [
+      "game"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "photo",
+    "label": "Photo",
+    "description": "The picture alone, cropped square; its name is only read out.",
+    "shape": "square",
+    "aspect": "1/1",
+    "image": [
+      "poster",
+      "square"
+    ],
+    "shows": [],
+    "titleLines": 0,
+    "subtitleLines": 0,
+    "kinds": [
+      "photo"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "channel",
+    "label": "Channel",
+    "description": "A channel's logo on a plain tile (or, with no logo, a frame of what is on now), its number and name, what is on now with how far through it is, and what is next.",
+    "shape": "landscape",
+    "aspect": "16/9",
+    "image": [
+      "logo",
+      "backdrop"
+    ],
+    "shows": [
+      "number",
+      "title",
+      "now",
+      "next",
+      "progress"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 2,
+    "kinds": [
+      "channel"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg2",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "next": "caption",
+        "now": "caption",
+        "number": "caption",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "tile",
+    "label": "Tile",
+    "description": "A wide tile with its name over the picture, or over a plain tile with an icon: a library, a collection.",
+    "shape": "landscape",
+    "aspect": "16/9",
+    "image": [
+      "backdrop",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "count"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 0,
+    "kinds": [
+      "library",
+      "collection",
+      "view"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "icon": "fg2",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "onImage",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "plate",
+    "label": "Plate",
+    "description": "Upright art with the title over it on a scrim along its foot: the Rail look's card.",
+    "shape": "poster",
+    "aspect": "2/3",
+    "image": [
+      "poster",
+      "backdrop"
+    ],
+    "shows": [
+      "title",
+      "subtitle",
+      "badges"
+    ],
+    "titleLines": 2,
+    "subtitleLines": 1,
+    "kinds": [
+      "movie",
+      "show",
+      "disc"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "onImage",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "block",
+    "label": "Block",
+    "description": "A flat block of colour with the title in it, no picture unless there is room: teletext's cell.",
+    "shape": "landscape",
+    "aspect": "16/9",
+    "image": [
+      "backdrop",
+      "poster"
+    ],
+    "shows": [
+      "title",
+      "subtitle"
+    ],
+    "titleLines": 2,
+    "subtitleLines": 1,
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "logo",
+    "label": "Logo tile",
+    "description": "A channel's logo, contain-fitted on a plain tile, with its number: a satellite box's channel list.",
+    "shape": "landscape",
+    "aspect": "16/9",
+    "image": [
+      "logo"
+    ],
+    "shows": [
+      "number",
+      "title"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 0,
+    "kinds": [
+      "channel"
+    ],
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg2",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "next": "caption",
+        "now": "caption",
+        "number": "caption",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "style": "chip",
+    "label": "Chip",
+    "description": "A pill with a name alone: a genre.",
+    "shape": "chip",
+    "aspect": "",
+    "shows": [
+      "title"
+    ],
+    "titleLines": 1,
+    "subtitleLines": 0,
+    "kinds": [
+      "genre"
+    ],
+    "tokens": {
+      "colors": {
+        "focus": "focus",
+        "hover": "hover",
+        "outline": "borderStrong",
+        "selected": "accentSoft",
+        "selectedBorder": "accentLine",
+        "selectedText": "fg",
+        "text": "fg2"
+      },
+      "type": {
+        "title": "body"
+      },
+      "shape": {
+        "corner": "chip",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  }
+]

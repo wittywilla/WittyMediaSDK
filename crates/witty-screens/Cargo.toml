@@ -1,0 +1,30 @@
+[package]
+name = "witty-screens"
+description = "WittyMediaServer's server-driven UI: the page model, catalogue, validator and page renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["scene"]
+# Lays pages out: for what draws them. A server needs none of it.
+scene = []
+# The JSON Schemas of every type.
+schema = ["dep:schemars"]
+
+[dependencies]
+schemars = { workspace = true, optional = true }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+jiff.workspace = true
+
+[dev-dependencies]
+stats_alloc = "0.1"

@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What must hold for the layout of every golden case, on every screen.
+
+use std::collections::BTreeSet;
+use witty_screens::canned::Case;
+use witty_screens::scene::{Paint, RoughMeasure, Scene, Theme, Towards, View, When, Window};
+use witty_screens::{Document, Node, Stage, render};
+
+fn documents() -> Vec<(String, Document, Window)> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9/cases");
+    let mut paths: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    paths.sort();
+    paths
+        .iter()
+        .filter_map(|p| {
+            let case: Case = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+            let modules = case.input.modules();
+            let doc = render(&case.input.page, &case.input.context(&modules)).ok()?;
+            let (w, h) = match case.input.request.form_factor.as_str() {
+                "phone" => (390.0, 844.0),
+                "tablet" => (820.0, 1180.0),
+                "tv" => (1920.0, 1080.0),
+                _ => (1440.0, 900.0),
+            };
+            Some((case.id, doc, Window::new(w, h)))
+        })
+        .collect()
+}
+
+/// Everything on a page, every row and the page scrolled to their ends, one window at a time.
+fn everywhere<'d>(stage: &Stage<'d>, window: &Window, mut see: impl FnMut(&Scene<'d>, &View)) {
+    let mut page = 0.0;
+    loop {
+        let mut view = View { page, ..View::default() };
+        loop {
+            let s = stage.scene(&view, &mut RoughMeasure);
+            see(&s, &view);
+            let mut more = false;
+            for r in &s.scrollers {
+                let at = view.rows.entry(r.node.into()).or_default();
+                if *at + r.rect.w < r.content {
+                    *at += r.rect.w;
+                    more = true;
+                }
+            }
+            if !more {
+                break;
+            }
+        }
+        page += window.height;
+        if page > stage.height {
+            return;
+        }
+    }
+}
+
+/// The nodes that take focus and are on screen: not in the slides of a Hero, a tab that isn't
+/// chosen, a widget (which shows as many as fit) or the dock.
+fn focusable<'d>(n: &'d Node, out: &mut BTreeSet<&'d str>) {
+    if n.focus.is_some() && !matches!(n.component.as_str(), "Hero" | "DetailHeader" | "FilterBar") {
+        out.insert(&n.id);
+    }
+    let hidden =
+        matches!(n.component.as_str(), "Hero" | "Widget" | "Dock") || n.component == "Tab" && n.props.get("selected") != Some(&true.into());
+    if !hidden {
+        n.children.iter().for_each(|c| focusable(c, out));
+    }
+}
+
+#[test]
+fn every_case_is_laid_out_whole() {
+    let theme = Theme::sample();
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &theme, &mut RoughMeasure);
+        assert!(stage.height.is_finite() && stage.height >= 0.0, "{id}");
+        let mut stops = BTreeSet::new();
+        everywhere(&stage, &window, |s, _| {
+            stops.extend(s.stops.iter().map(|s| s.node));
+            for p in &s.pieces {
+                let r = p.rect;
+                assert!([r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) && r.w >= 0.0 && r.h >= 0.0, "{id}: {p:?}");
+                if p.scroller.is_none() && p.when == When::Always {
+                    assert!(r.x >= -0.5 && r.x + r.w <= window.width + 0.5, "{id}: sticks out of the window: {p:?}");
+                }
+                assert!(
+                    r.y + r.h <= stage.height + 8.0 || stage.height < window.height,
+                    "{id}: under the page's end ({}): {p:?}",
+                    stage.height
+                );
+                if let Paint::Text { text, style, colour, .. } = &p.paint {
+                    assert!(!text.is_empty() && style.size > 0.0 && colour.parts()[3] > 0, "{id}: {p:?}");
+                }
+            }
+            for (i, a) in s.access.iter().enumerate() {
+                assert!(a.parent.is_none_or(|p| p < i), "{id}: a parent comes first");
+            }
+        });
+        let mut wanted = BTreeSet::new();
+        doc.root.children.iter().for_each(|n| focusable(n, &mut wanted));
+        let lost: Vec<_> = wanted.difference(&stops).collect();
+        assert!(lost.is_empty(), "{id}: nothing to select for {lost:?}");
+    }
+}
+
+#[test]
+fn sections_do_not_overlap() {
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        // What is selected never lies over something else that is.
+        let s = stage.scene(&View::default(), &mut RoughMeasure);
+        for (i, a) in s.stops.iter().enumerate() {
+            for b in &s.stops[i + 1..] {
+                if a.node == b.node || a.scroller != b.scroller {
+                    continue;
+                }
+                let (x, y) = (a.rect, b.rect);
+                let over = x.x + 0.5 < y.x + y.w && y.x + 0.5 < x.x + x.w && x.y + 0.5 < y.y + y.h && y.y + 0.5 < x.y + x.h;
+                assert!(!over, "{id}: {} and {} overlap: {x:?} {y:?}", a.node, b.node);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_stop_on_a_television_can_be_reached() {
+    for (id, doc, window) in documents().into_iter().filter(|d| d.2.width > 1900.0) {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let view = View::default();
+        let s = stage.scene(&view, &mut RoughMeasure);
+        let mut seen: BTreeSet<usize> = (!s.stops.is_empty()).then_some(0).into_iter().collect();
+        let mut todo: Vec<usize> = seen.iter().copied().collect();
+        while let Some(i) = todo.pop() {
+            for t in [Towards::Left, Towards::Right, Towards::Up, Towards::Down] {
+                if let Some(n) = s.next(i, t, &view).filter(|n| seen.insert(*n)) {
+                    todo.push(n);
+                }
+            }
+        }
+        let lost: Vec<_> = (0..s.stops.len()).filter(|i| !seen.contains(i)).map(|i| (s.stops[i].node, s.stops[i].part)).collect();
+        assert!(lost.is_empty(), "{id}: no way to {lost:?}");
+    }
+}
+
+#[test]
+fn read_from_the_right_it_is_mirrored() {
+    for (id, doc, window) in documents() {
+        let theme = Theme::sample();
+        let turned = Window { right_to_left: true, ..window.clone() };
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &turned, &theme, &mut RoughMeasure));
+        let (a, b) = (a.scene(&View::default(), &mut RoughMeasure), b.scene(&View::default(), &mut RoughMeasure));
+        assert_eq!(a.pieces.len(), b.pieces.len(), "{id}");
+        for (p, q) in a.pieces.iter().zip(&b.pieces) {
+            assert!((p.rect.x + p.rect.w + q.rect.x - window.width).abs() < 0.1, "{id}: {p:?} {q:?}");
+        }
+    }
+}
+
+#[test]
+fn larger_text_makes_room_for_itself() {
+    for (id, doc, window) in documents() {
+        let theme = Theme::sample();
+        let large = Window { text_scale: 2.0, ..window.clone() };
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &large, &theme, &mut RoughMeasure));
+        assert!(b.height + 0.5 >= a.height, "{id}: {} then {}", a.height, b.height);
+    }
+}
+
+/// Every row of a scene scrolled some way along.
+fn scrolled(s: &Scene<'_>, by: f32) -> View {
+    View { rows: s.scrollers.iter().map(|r| (r.node.to_owned(), by.min((r.content - r.rect.w).max(0.0)))).collect(), ..View::default() }
+}
+
+#[test]
+fn focus_moves_alike_in_rows_read_from_the_right() {
+    for (id, doc, window) in documents().into_iter().filter(|d| d.2.width > 1900.0) {
+        let theme = Theme::sample();
+        let turned = Window { right_to_left: true, ..window.clone() };
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &turned, &theme, &mut RoughMeasure));
+        let (a, b) = (a.scene(&View::default(), &mut RoughMeasure), b.scene(&View::default(), &mut RoughMeasure));
+        let (va, vb) = (scrolled(&a, 300.0), scrolled(&b, 300.0));
+        let (a, b) = (Stage::new(&doc, &window, &theme, &mut RoughMeasure), Stage::new(&doc, &turned, &theme, &mut RoughMeasure));
+        let (a, b) = (a.scene(&va, &mut RoughMeasure), b.scene(&vb, &mut RoughMeasure));
+        for i in 0..a.stops.len() {
+            for (t, mirrored) in [
+                (Towards::Up, Towards::Up),
+                (Towards::Down, Towards::Down),
+                (Towards::Left, Towards::Right),
+                (Towards::Right, Towards::Left),
+            ] {
+                let (x, y) = (a.next(i, t, &va), b.next(i, mirrored, &vb));
+                assert_eq!(x, y, "{id}: from {} {t:?}", a.stops[i].node);
+            }
+        }
+    }
+}
+
+#[test]
+fn coming_back_to_a_row_goes_where_focus_was() {
+    let mut tried = 0;
+    for (id, doc, window) in documents().into_iter().filter(|d| d.2.width > 1900.0) {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let mut view = View::default();
+        let s = stage.scene(&view, &mut RoughMeasure);
+        let group = |i: usize| s.stops[i].focus.map_or("", |f| f.group.as_str());
+        // A stop with a neighbour to its right in its own row, and a row under it.
+        let found = (0..s.stops.len()).find_map(|i| {
+            let right = s.next(i, Towards::Right, &view).filter(|j| !group(i).is_empty() && group(*j) == group(i))?;
+            let down = s.next(right, Towards::Down, &view).filter(|k| group(*k) != group(i))?;
+            Some((right, down))
+        });
+        let Some((right, down)) = found else { continue };
+        view.focused(&s, right);
+        view.focused(&s, down);
+        assert_eq!(s.next(down, Towards::Up, &view), Some(right), "{id}");
+        tried += 1;
+    }
+    assert!(tried > 0, "no case has two rows");
+}
+
+#[test]
+fn the_page_scrolls_to_show_what_has_focus() {
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        let s = stage.scene(&View::default(), &mut RoughMeasure);
+        let Some(first) = s.stops.iter().map(|s| s.rect.y).reduce(f32::min) else { continue };
+        assert_eq!(s.first_line, first, "{id}");
+        for (i, stop) in s.stops.iter().enumerate() {
+            let page = s.reveal(i, &View::default(), &window);
+            if stop.rect.y <= first + 1.0 {
+                assert_eq!(page, 0.0, "{id}: {}", stop.node);
+            } else if stop.rect.h < window.height * 0.7 && page < s.height - window.height {
+                assert!(stop.rect.y >= page && stop.rect.y + stop.rect.h <= page + window.height, "{id}: {} at {page}", stop.node);
+            }
+        }
+    }
+}
+
+/// A scene drawn far down a long page holds no stops above itself; walking up to the first row it
+/// holds still scrolls to show that row, not to the page's top.
+#[test]
+fn a_scene_far_down_the_page_still_knows_where_the_page_starts() {
+    let mut tried = 0;
+    for (id, doc, window) in documents() {
+        let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+        if stage.height < window.height * 4.0 {
+            continue;
+        }
+        let view = View { page: stage.height - window.height, ..View::default() };
+        let s = stage.scene(&view, &mut RoughMeasure);
+        let Some((i, stop)) =
+            s.stops.iter().enumerate().filter(|(_, s)| s.rect.y > s.rect.h).min_by(|a, b| a.1.rect.y.total_cmp(&b.1.rect.y))
+        else {
+            continue;
+        };
+        if stop.rect.y <= s.first_line + 1.0 {
+            continue;
+        }
+        tried += 1;
+        let page = s.reveal(i, &view, &window);
+        assert!(page > 0.0 && stop.rect.y >= page && stop.rect.y < page + window.height, "{id}: {} at {page}", stop.node);
+    }
+    assert!(tried > 0, "no case is long enough to test this");
+}
+
+fn one(id: &str) -> (Document, Window) {
+    documents().into_iter().find(|(i, ..)| i == id).map(|(_, d, w)| (d, w)).expect("the case is there")
+}
+
+/// A reader can go heading by heading, and says which card of how many it is on.
+#[test]
+fn rows_have_headings_and_cards_are_items_of_a_list() {
+    let (doc, window) = one("home-desktop");
+    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    assert!(s.access.iter().filter(|a| a.role == "heading 2").count() >= 2, "row titles are headings");
+    let items: Vec<_> = s.access.iter().filter(|a| a.role == "listitem").collect();
+    assert!(!items.is_empty());
+    for a in items {
+        let parent = a.parent.map(|p| s.access[p].role.as_str());
+        assert_eq!(parent, Some("list"), "{} is in a list", a.label);
+        assert!(a.place.is_some_and(|[at, of]| at >= 1 && at <= of), "{} says where it is", a.label);
+    }
+    let (doc, window) = one("detail-film-phone");
+    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    assert_eq!(s.access.iter().filter(|a| a.role == "heading 1").count(), 1, "the title is the one first-level heading");
+}
+
+/// Bold text is heavier and laid out as heavier; more contrast thickens the ring; less motion stills
+/// scrolling.
+#[test]
+fn what_a_person_asks_of_their_system_reaches_the_layout() {
+    let (doc, window) = one("home-desktop");
+    let scene = |w: &Window| Stage::new(&doc, w, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    let weights =
+        |s: &Scene| s.pieces.iter().filter_map(|p| if let Paint::Text { style, .. } = &p.paint { Some(style.weight) } else { None }).max();
+    let rings = |s: &Scene| {
+        s.pieces
+            .iter()
+            .filter(|p| p.when == When::Focused)
+            .filter_map(|p| if let Paint::Box { thick, .. } = p.paint { Some(thick) } else { None })
+            .fold(0.0, f32::max)
+    };
+    let plain = scene(&window);
+    let bold = scene(&Window { bold_text: true, ..window.clone() });
+    assert!(weights(&bold) > weights(&plain));
+    let strong = scene(&Window { high_contrast: true, ..window.clone() });
+    assert!(rings(&strong) > rings(&plain));
+    assert!(!plain.still && scene(&Window { reduce_motion: true, ..window.clone() }).still);
+}

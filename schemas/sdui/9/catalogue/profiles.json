@@ -1,0 +1,1811 @@
+{
+  "desktop": {
+    "formFactor": "desktop",
+    "scale": 2,
+    "breakpoint": "large",
+    "safeArea": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "focusEngine": false,
+    "density": "comfortable",
+    "spacing": {
+      "l": 24,
+      "m": 16,
+      "none": 0,
+      "s": 8,
+      "xl": 48,
+      "xs": 4
+    },
+    "text": {
+      "badge": 11,
+      "body": 14,
+      "caption": 12,
+      "display": 28,
+      "heading": 20,
+      "pageTitle": 28,
+      "title": 16
+    },
+    "cards": {
+      "album": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "block": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "book": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "channel": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "chip": {
+        "shape": "chip",
+        "width": {
+          "l": 0,
+          "m": 0,
+          "s": 0
+        }
+      },
+      "circle": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 174,
+          "m": 140,
+          "s": 112
+        }
+      },
+      "episode": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "game": {
+        "shape": "poster",
+        "aspect": "3/4",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "landscape": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "logo": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "person": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 174,
+          "m": 140,
+          "s": 112
+        }
+      },
+      "photo": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "plate": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "poster": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "progress": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 56,
+          "m": 44,
+          "s": 36
+        }
+      },
+      "square": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "tile": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      }
+    },
+    "hero": {
+      "width": 1600,
+      "height": 620
+    },
+    "peek": 0,
+    "dock": {
+      "placement": "bottom",
+      "height": 64,
+      "hintSize": 12
+    },
+    "imageWidths": [
+      120,
+      160,
+      240,
+      320,
+      480,
+      640,
+      960,
+      1280,
+      1920,
+      2560,
+      3840
+    ],
+    "budget": {
+      "maxSections": 40,
+      "eagerSections": 8,
+      "shelfItems": 20,
+      "gridItems": 60,
+      "listItems": 50,
+      "pageSize": 48,
+      "heroItems": 6,
+      "repeats": 16
+    },
+    "textLimits": {
+      "title": 120,
+      "subtitle": 120,
+      "synopsis": 220,
+      "overview": 900
+    },
+    "externalLinks": true
+  },
+  "headset": {
+    "formFactor": "headset",
+    "canvas": {
+      "width": 1280,
+      "height": 720
+    },
+    "scale": 2,
+    "breakpoint": "large",
+    "safeArea": {
+      "top": 32,
+      "right": 48,
+      "bottom": 32,
+      "left": 48
+    },
+    "focusEngine": true,
+    "density": "comfortable",
+    "spacing": {
+      "l": 36,
+      "m": 24,
+      "none": 0,
+      "s": 12,
+      "xl": 56,
+      "xs": 6
+    },
+    "text": {
+      "badge": 13,
+      "body": 18,
+      "caption": 15,
+      "display": 40,
+      "heading": 26,
+      "pageTitle": 34,
+      "title": 21
+    },
+    "cards": {
+      "album": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 262,
+          "m": 210,
+          "s": 168
+        }
+      },
+      "block": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 424,
+          "m": 340,
+          "s": 272
+        }
+      },
+      "book": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 236,
+          "m": 190,
+          "s": 152
+        }
+      },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 262,
+          "m": 210,
+          "s": 168
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 236,
+          "m": 190,
+          "s": 152
+        }
+      },
+      "channel": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 424,
+          "m": 340,
+          "s": 272
+        }
+      },
+      "chip": {
+        "shape": "chip",
+        "width": {
+          "l": 0,
+          "m": 0,
+          "s": 0
+        }
+      },
+      "circle": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 186,
+          "m": 150,
+          "s": 120
+        }
+      },
+      "episode": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 424,
+          "m": 340,
+          "s": 272
+        }
+      },
+      "game": {
+        "shape": "poster",
+        "aspect": "3/4",
+        "width": {
+          "l": 236,
+          "m": 190,
+          "s": 152
+        }
+      },
+      "landscape": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 424,
+          "m": 340,
+          "s": 272
+        }
+      },
+      "logo": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 424,
+          "m": 340,
+          "s": 272
+        }
+      },
+      "person": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 186,
+          "m": 150,
+          "s": 120
+        }
+      },
+      "photo": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 262,
+          "m": 210,
+          "s": 168
+        }
+      },
+      "plate": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 236,
+          "m": 190,
+          "s": 152
+        }
+      },
+      "poster": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 236,
+          "m": 190,
+          "s": 152
+        }
+      },
+      "progress": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 424,
+          "m": 340,
+          "s": 272
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 60,
+          "m": 48,
+          "s": 38
+        }
+      },
+      "square": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 262,
+          "m": 210,
+          "s": 168
+        }
+      },
+      "tile": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 424,
+          "m": 340,
+          "s": 272
+        }
+      }
+    },
+    "hero": {
+      "width": 1280,
+      "height": 520
+    },
+    "peek": 0.12,
+    "dock": {
+      "placement": "bottom",
+      "height": 72,
+      "hintSize": 15
+    },
+    "imageWidths": [
+      120,
+      160,
+      240,
+      320,
+      480,
+      640,
+      960,
+      1280,
+      1920,
+      2560,
+      3840
+    ],
+    "budget": {
+      "maxSections": 40,
+      "eagerSections": 5,
+      "shelfItems": 14,
+      "gridItems": 36,
+      "listItems": 36,
+      "pageSize": 30,
+      "heroItems": 5,
+      "repeats": 10
+    },
+    "textLimits": {
+      "title": 100,
+      "subtitle": 100,
+      "synopsis": 200,
+      "overview": 600
+    },
+    "externalLinks": true
+  },
+  "phone": {
+    "formFactor": "phone",
+    "scale": 3,
+    "breakpoint": "compact",
+    "safeArea": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "focusEngine": false,
+    "density": "comfortable",
+    "spacing": {
+      "l": 24,
+      "m": 16,
+      "none": 0,
+      "s": 8,
+      "xl": 40,
+      "xs": 4
+    },
+    "text": {
+      "badge": 11,
+      "body": 16,
+      "caption": 13,
+      "display": 28,
+      "heading": 22,
+      "pageTitle": 28,
+      "title": 17
+    },
+    "cards": {
+      "album": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 180,
+          "m": 144,
+          "s": 114
+        }
+      },
+      "block": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 280,
+          "m": 224,
+          "s": 178
+        }
+      },
+      "book": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 180,
+          "m": 144,
+          "s": 114
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
+      "channel": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 280,
+          "m": 224,
+          "s": 178
+        }
+      },
+      "chip": {
+        "shape": "chip",
+        "width": {
+          "l": 0,
+          "m": 0,
+          "s": 0
+        }
+      },
+      "circle": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 120,
+          "m": 96,
+          "s": 76
+        }
+      },
+      "episode": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 280,
+          "m": 224,
+          "s": 178
+        }
+      },
+      "game": {
+        "shape": "poster",
+        "aspect": "3/4",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
+      "landscape": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 280,
+          "m": 224,
+          "s": 178
+        }
+      },
+      "logo": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 280,
+          "m": 224,
+          "s": 178
+        }
+      },
+      "person": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 120,
+          "m": 96,
+          "s": 76
+        }
+      },
+      "photo": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 180,
+          "m": 144,
+          "s": 114
+        }
+      },
+      "plate": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
+      "poster": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
+      "progress": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 280,
+          "m": 224,
+          "s": 178
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 38,
+          "m": 30,
+          "s": 24
+        }
+      },
+      "square": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 180,
+          "m": 144,
+          "s": 114
+        }
+      },
+      "tile": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 280,
+          "m": 224,
+          "s": 178
+        }
+      }
+    },
+    "hero": {
+      "width": 430,
+      "height": 242
+    },
+    "peek": 0.12,
+    "dock": {
+      "placement": "sheet",
+      "height": 0,
+      "hintSize": 12
+    },
+    "imageWidths": [
+      120,
+      160,
+      240,
+      320,
+      480,
+      640,
+      960,
+      1280,
+      1920,
+      2560,
+      3840
+    ],
+    "budget": {
+      "maxSections": 40,
+      "eagerSections": 5,
+      "shelfItems": 12,
+      "gridItems": 30,
+      "listItems": 30,
+      "pageSize": 30,
+      "heroItems": 5,
+      "repeats": 10
+    },
+    "textLimits": {
+      "title": 80,
+      "subtitle": 80,
+      "synopsis": 140,
+      "overview": 400
+    },
+    "externalLinks": true
+  },
+  "tablet": {
+    "formFactor": "tablet",
+    "scale": 2,
+    "breakpoint": "expanded",
+    "safeArea": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "focusEngine": false,
+    "density": "comfortable",
+    "spacing": {
+      "l": 24,
+      "m": 16,
+      "none": 0,
+      "s": 8,
+      "xl": 48,
+      "xs": 4
+    },
+    "text": {
+      "badge": 12,
+      "body": 17,
+      "caption": 13,
+      "display": 34,
+      "heading": 24,
+      "pageTitle": 34,
+      "title": 20
+    },
+    "cards": {
+      "album": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "block": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 360,
+          "m": 288,
+          "s": 230
+        }
+      },
+      "book": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 200,
+          "m": 160,
+          "s": 128
+        }
+      },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 200,
+          "m": 160,
+          "s": 128
+        }
+      },
+      "channel": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 360,
+          "m": 288,
+          "s": 230
+        }
+      },
+      "chip": {
+        "shape": "chip",
+        "width": {
+          "l": 0,
+          "m": 0,
+          "s": 0
+        }
+      },
+      "circle": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
+      "episode": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 360,
+          "m": 288,
+          "s": 230
+        }
+      },
+      "game": {
+        "shape": "poster",
+        "aspect": "3/4",
+        "width": {
+          "l": 200,
+          "m": 160,
+          "s": 128
+        }
+      },
+      "landscape": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 360,
+          "m": 288,
+          "s": 230
+        }
+      },
+      "logo": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 360,
+          "m": 288,
+          "s": 230
+        }
+      },
+      "person": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 150,
+          "m": 120,
+          "s": 96
+        }
+      },
+      "photo": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "plate": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 200,
+          "m": 160,
+          "s": 128
+        }
+      },
+      "poster": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 200,
+          "m": 160,
+          "s": 128
+        }
+      },
+      "progress": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 360,
+          "m": 288,
+          "s": 230
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 50,
+          "m": 40,
+          "s": 32
+        }
+      },
+      "square": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "tile": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 360,
+          "m": 288,
+          "s": 230
+        }
+      }
+    },
+    "hero": {
+      "width": 1024,
+      "height": 440
+    },
+    "peek": 0.12,
+    "dock": {
+      "placement": "bottom",
+      "height": 64,
+      "hintSize": 13
+    },
+    "imageWidths": [
+      120,
+      160,
+      240,
+      320,
+      480,
+      640,
+      960,
+      1280,
+      1920,
+      2560,
+      3840
+    ],
+    "budget": {
+      "maxSections": 40,
+      "eagerSections": 6,
+      "shelfItems": 16,
+      "gridItems": 48,
+      "listItems": 40,
+      "pageSize": 36,
+      "heroItems": 5,
+      "repeats": 12
+    },
+    "textLimits": {
+      "title": 100,
+      "subtitle": 100,
+      "synopsis": 200,
+      "overview": 700
+    },
+    "externalLinks": true
+  },
+  "tv": {
+    "formFactor": "tv",
+    "class": "hd",
+    "canvas": {
+      "width": 1920,
+      "height": 1080
+    },
+    "scale": 1,
+    "breakpoint": "large",
+    "safeArea": {
+      "top": 60,
+      "right": 90,
+      "bottom": 60,
+      "left": 90
+    },
+    "focusEngine": true,
+    "density": "comfortable",
+    "spacing": {
+      "l": 60,
+      "m": 40,
+      "none": 0,
+      "s": 20,
+      "xl": 100,
+      "xs": 10
+    },
+    "text": {
+      "badge": 23,
+      "body": 29,
+      "caption": 25,
+      "display": 76,
+      "heading": 48,
+      "pageTitle": 57,
+      "title": 38
+    },
+    "cards": {
+      "album": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 6
+      },
+      "block": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "book": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 5
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "channel": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "chip": {
+        "shape": "chip",
+        "width": {
+          "l": 0,
+          "m": 0,
+          "s": 0
+        }
+      },
+      "circle": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        },
+        "columns": 7
+      },
+      "episode": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "game": {
+        "shape": "poster",
+        "aspect": "3/4",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "landscape": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "logo": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "person": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        },
+        "columns": 7
+      },
+      "photo": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 6
+      },
+      "plate": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "poster": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "progress": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 78,
+          "m": 62,
+          "s": 50
+        },
+        "columns": 14
+      },
+      "square": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 6
+      },
+      "tile": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      }
+    },
+    "hero": {
+      "width": 1920,
+      "height": 620
+    },
+    "peek": 0.18,
+    "dock": {
+      "placement": "bottom",
+      "height": 112,
+      "hintSize": 25
+    },
+    "imageWidths": [
+      120,
+      160,
+      240,
+      320,
+      480,
+      640,
+      960,
+      1280,
+      1920,
+      2560,
+      3840
+    ],
+    "budget": {
+      "maxSections": 40,
+      "eagerSections": 4,
+      "shelfItems": 12,
+      "gridItems": 36,
+      "listItems": 30,
+      "pageSize": 24,
+      "heroItems": 5,
+      "repeats": 8
+    },
+    "textLimits": {
+      "title": 80,
+      "subtitle": 80,
+      "synopsis": 160,
+      "overview": 480
+    },
+    "externalLinks": false
+  },
+  "tv-4k": {
+    "formFactor": "tv",
+    "class": "4k",
+    "canvas": {
+      "width": 1920,
+      "height": 1080
+    },
+    "scale": 2,
+    "breakpoint": "large",
+    "safeArea": {
+      "top": 60,
+      "right": 90,
+      "bottom": 60,
+      "left": 90
+    },
+    "focusEngine": true,
+    "density": "comfortable",
+    "spacing": {
+      "l": 60,
+      "m": 40,
+      "none": 0,
+      "s": 20,
+      "xl": 100,
+      "xs": 10
+    },
+    "text": {
+      "badge": 23,
+      "body": 29,
+      "caption": 25,
+      "display": 76,
+      "heading": 48,
+      "pageTitle": 57,
+      "title": 38
+    },
+    "cards": {
+      "album": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 6
+      },
+      "block": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "book": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 5
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "channel": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "chip": {
+        "shape": "chip",
+        "width": {
+          "l": 0,
+          "m": 0,
+          "s": 0
+        }
+      },
+      "circle": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        },
+        "columns": 7
+      },
+      "episode": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "game": {
+        "shape": "poster",
+        "aspect": "3/4",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "landscape": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "logo": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "person": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        },
+        "columns": 7
+      },
+      "photo": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 6
+      },
+      "plate": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "poster": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 312,
+          "m": 250,
+          "s": 200
+        },
+        "columns": 6
+      },
+      "progress": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 78,
+          "m": 62,
+          "s": 50
+        },
+        "columns": 14
+      },
+      "square": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 374,
+          "m": 300,
+          "s": 240
+        },
+        "columns": 6
+      },
+      "tile": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 524,
+          "m": 420,
+          "s": 336
+        },
+        "columns": 4
+      }
+    },
+    "hero": {
+      "width": 1920,
+      "height": 620
+    },
+    "peek": 0.18,
+    "dock": {
+      "placement": "bottom",
+      "height": 112,
+      "hintSize": 25
+    },
+    "imageWidths": [
+      120,
+      160,
+      240,
+      320,
+      480,
+      640,
+      960,
+      1280,
+      1920,
+      2560,
+      3840
+    ],
+    "budget": {
+      "maxSections": 40,
+      "eagerSections": 6,
+      "shelfItems": 20,
+      "gridItems": 60,
+      "listItems": 50,
+      "pageSize": 36,
+      "heroItems": 5,
+      "repeats": 12
+    },
+    "textLimits": {
+      "title": 80,
+      "subtitle": 80,
+      "synopsis": 160,
+      "overview": 480
+    },
+    "externalLinks": false
+  },
+  "web": {
+    "formFactor": "web",
+    "scale": 2,
+    "breakpoint": "large",
+    "safeArea": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "focusEngine": false,
+    "density": "comfortable",
+    "spacing": {
+      "l": 24,
+      "m": 16,
+      "none": 0,
+      "s": 8,
+      "xl": 48,
+      "xs": 4
+    },
+    "text": {
+      "badge": 11,
+      "body": 14,
+      "caption": 12,
+      "display": 28,
+      "heading": 20,
+      "pageTitle": 28,
+      "title": 16
+    },
+    "cards": {
+      "album": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "block": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "book": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "cart": {
+        "shape": "landscape",
+        "aspect": "11/10",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "case": {
+        "shape": "poster",
+        "aspect": "7/10",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "channel": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "chip": {
+        "shape": "chip",
+        "width": {
+          "l": 0,
+          "m": 0,
+          "s": 0
+        }
+      },
+      "circle": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 174,
+          "m": 140,
+          "s": 112
+        }
+      },
+      "episode": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "game": {
+        "shape": "poster",
+        "aspect": "3/4",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "landscape": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "logo": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "person": {
+        "shape": "circle",
+        "aspect": "1/1",
+        "width": {
+          "l": 174,
+          "m": 140,
+          "s": 112
+        }
+      },
+      "photo": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "plate": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "poster": {
+        "shape": "poster",
+        "aspect": "2/3",
+        "width": {
+          "l": 224,
+          "m": 180,
+          "s": 144
+        }
+      },
+      "progress": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      },
+      "spine": {
+        "shape": "poster",
+        "aspect": "9/50",
+        "width": {
+          "l": 56,
+          "m": 44,
+          "s": 36
+        }
+      },
+      "square": {
+        "shape": "square",
+        "aspect": "1/1",
+        "width": {
+          "l": 250,
+          "m": 200,
+          "s": 160
+        }
+      },
+      "tile": {
+        "shape": "landscape",
+        "aspect": "16/9",
+        "width": {
+          "l": 400,
+          "m": 320,
+          "s": 256
+        }
+      }
+    },
+    "hero": {
+      "width": 1600,
+      "height": 620
+    },
+    "peek": 0,
+    "dock": {
+      "placement": "bottom",
+      "height": 64,
+      "hintSize": 12
+    },
+    "imageWidths": [
+      120,
+      160,
+      240,
+      320,
+      480,
+      640,
+      960,
+      1280,
+      1920,
+      2560,
+      3840
+    ],
+    "budget": {
+      "maxSections": 40,
+      "eagerSections": 8,
+      "shelfItems": 20,
+      "gridItems": 60,
+      "listItems": 50,
+      "pageSize": 48,
+      "heroItems": 6,
+      "repeats": 16
+    },
+    "textLimits": {
+      "title": 120,
+      "subtitle": 120,
+      "synopsis": 220,
+      "overview": 900
+    },
+    "externalLinks": true
+  }
+}

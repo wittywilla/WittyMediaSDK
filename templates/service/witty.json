@@ -23,6 +23,7 @@
   },
   "routes": "api.json",
   "settings": "settings.json",
+  "ui": { "documents": ["screens.json"] },
   "extends": {
     "menus": [
       { "id": "hello", "label": "Say hello", "menu": "account", "icon": "hand-wave", "run": { "call": "sayHello" } }

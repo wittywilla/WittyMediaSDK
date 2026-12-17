@@ -1,0 +1,28 @@
+{
+  "$comment": "The most any golden case may cost, measured by crates/witty-screens/tests/budget.rs in a release build. Times are for the machine that builds; the low-end reference computer is taken to be 20 times slower. `frame` is what the app's frame may cost in every golden frame, measured by crates/witty-screens/tests/frame_budget.rs; `frame.wasmGzipBytes` is the most the browser's frame (crates/witty-screens-wasm/build.sh) may weigh, compressed with gzip -9. `page` is what `witty screens lint` holds a page to.",
+  "documentBytes": 40960,
+  "renderAllocatedBytes": 786432,
+  "renderAllocations": 8000,
+  "renderMicros": 1200,
+  "readMicros": 500,
+  "readAllocatedBytes": 327680,
+  "layoutMicros": 300,
+  "layoutAllocatedBytes": 524288,
+  "scrollMicros": 400,
+  "scrollAllocatedBytes": 196608,
+  "catalogueBytes": 2359296,
+  "frame": {
+    "wasmGzipBytes": 491520,
+    "layoutMicros": 100,
+    "layoutAllocatedBytes": 65536,
+    "sceneMicros": 50,
+    "sceneAllocatedBytes": 65536
+  },
+  "page": {
+    "documentBytes": 65536,
+    "nodes": 600,
+    "pictureBytes": 67108864,
+    "eagerSections": 8,
+    "refreshSec": 15
+  }
+}
