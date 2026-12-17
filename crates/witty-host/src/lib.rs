@@ -8,9 +8,11 @@
 mod browse;
 mod host;
 mod picture;
+mod reader;
 mod record;
 mod stats;
 
+pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
 
@@ -80,6 +82,36 @@ pub const CODES: &[Code] = &[
         explain: "A view asked the bridge's image for kind motion, the short video of a live photo, and the item has none. The host answers with this instead of an address that would fail when the view used it.",
         fix: "Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.",
     },
+    Code {
+        code: "WM4009",
+        title: "Not a reader view",
+        explain: "A view called one of the bridge's reader.* calls, and it isn't a reader view for a book: its manifest doesn't name it in extends.readers, or the host opened it without an item. The reader calls are only for a view the host opened for a book, and only about that book.",
+        fix: "Name the view in extends.readers with the formats it reads, and open it through the app's own Open for a book.",
+    },
+    Code {
+        code: "WM4010",
+        title: "Not for this kind of book",
+        explain: "A reader view asked for something its book's format doesn't have: a page picture of an EPUB, a chapter of a comic, or the file of a book the host serves as pages.",
+        fix: "Ask reader.info what the book has, or look at the format in the view's hello params.",
+    },
+    Code {
+        code: "WM4011",
+        title: "The host has no dictionary",
+        explain: "A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.",
+        fix: "Leave the define button out of the reader when the call is answered with this code.",
+    },
+    Code {
+        code: "WM4012",
+        title: "A reader's limit",
+        explain: "A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.",
+        fix: "Remove annotations, or keep less in them.",
+    },
+    Code {
+        code: "WM4013",
+        title: "Not a book this reader reads",
+        explain: "A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.",
+        fix: "List the format in extends.readers[].formats, or open the item with a reader that claims it.",
+    },
 ];
 
 /// What to run.
@@ -100,12 +132,15 @@ pub struct Options {
     pub refuse: Vec<String>,
     /// How processes are treated, in place of what the manifest and the defaults say.
     pub adjust: fn(&mut Policy),
+    /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
+    /// started with clones of the same one share them, as two reader modules on one server do.
+    pub readers: Readers,
 }
 
 impl Options {
     /// Runs the module in a folder as its manifest says, and forgets everything afterwards.
     pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_gen::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
-        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {} }
+        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {}, readers: Readers::default() }
     }
 }
 

@@ -75,6 +75,14 @@ fn items() -> Vec<Item> {
         one(5, "pictures", "photo", "Sample picture"),
         one(6, "shelf", "book", "Sample book"),
     ]
+    .into_iter()
+    .chain(crate::BOOKS.iter().map(|b| {
+        let n = b.item.trim_start_matches("item-").parse().unwrap_or_default();
+        let mut i = one(n, "shelf", "book", b.title);
+        i.files = vec![ItemFile { index: 0, name: b.file.into(), size: 64 << 10, mime: Some("application/octet-stream".into()) }];
+        i
+    }))
+    .collect()
 }
 
 impl State {

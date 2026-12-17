@@ -257,6 +257,7 @@ impl Studio {
             "processes": processes,
             "routes": ops,
             "people": witty_host::people(),
+            "books": h.as_ref().map(|h| h.books().iter().map(|b| json!({"item": b.item, "format": b.format, "title": b.title})).collect::<Vec<_>>()),
             "events": witty_api::host::events::ALL,
             "settings": h.as_ref().map(|h| {
                 let mine = h.person_setting_names();

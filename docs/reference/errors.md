@@ -238,6 +238,36 @@ What to do: Call it from a route a person called, and ask the owner to let that 
 
 What to do: Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.
 
+## WM4009
+
+**Not a reader view.** A view called one of the bridge's reader.* calls, and it isn't a reader view for a book: its manifest doesn't name it in extends.readers, or the host opened it without an item. The reader calls are only for a view the host opened for a book, and only about that book.
+
+What to do: Name the view in extends.readers with the formats it reads, and open it through the app's own Open for a book.
+
+## WM4010
+
+**Not for this kind of book.** A reader view asked for something its book's format doesn't have: a page picture of an EPUB, a chapter of a comic, or the file of a book the host serves as pages.
+
+What to do: Ask reader.info what the book has, or look at the format in the view's hello params.
+
+## WM4011
+
+**The host has no dictionary.** A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.
+
+What to do: Leave the define button out of the reader when the call is answered with this code.
+
+## WM4012
+
+**A reader's limit.** A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.
+
+What to do: Remove annotations, or keep less in them.
+
+## WM4013
+
+**Not a book this reader reads.** A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.
+
+What to do: List the format in extends.readers[].formats, or open the item with a reader that claims it.
+
 ## WM5001
 
 **The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.

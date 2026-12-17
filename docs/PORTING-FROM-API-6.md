@@ -60,6 +60,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | a module's own copy of server data | the Host API's library, items and people, as the person asking |
 | the server's statistics routes (`/api/system/metrics*`) | the capability `stats.read` and `getStatsCatalog`, `getStatsNow`, `getStatsHistory`, `getStatsDrives`, `getStatsReport`, as the person asking. There is no stream: ask `getStatsNow` again every two seconds while someone is looking |
 | a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
+| WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` builds the same object (`key`, `book`, `annotations`, `pdf`, `comic`, `epub`, `define`, `settings`, `report`...) from the view bridge's `witty.reader.*` calls, so a reader (comics, PDF, EPUB) keeps its React code; two calls of it are asynchronous, see "Readers" in [VIEWS.md](VIEWS.md) |
 
 ## The web part
 
