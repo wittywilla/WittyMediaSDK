@@ -53,7 +53,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `wittymodule.Main`, the helper protocol on standard input and output, `--wms-helper` | `witty::Module::new().run()`: HTTP on a local socket. The host starts the process |
 | a helper's methods, one call at a time | `.route(...)` handlers for the module's own API, run at the same time |
 | `service` package, `X-Witty-User`, `X-Witty-Admin` | every handler gets `Cx`: who is asking, their roles, and a client for the Host API acting for them |
-| `WITTYMODULE_DATA`, `WITTYMODULE_WRITE` | `WITTY_DATA` with the `data` capability, folders picked by an admin with `files.read` |
+| `WITTYMODULE_DATA`, `WITTYMODULE_WRITE` | `WITTY_DATA` with the `data` capability; folders an admin picks are settings with `"format": "folder"` and `x-witty-access` read (`files.read`) or write (`files.write`) |
 | `WITTYMODULE_SETTINGS`, `settings.changed` | the Host API's settings, read when needed |
 | `WITTYMODULE_LOG`, `WITTYMODULE_LOG_TOPICS` | log lines on standard error, JSON or plain; the host keeps them |
 | `service.busy` | `health` answers `busy` |

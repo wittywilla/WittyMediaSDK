@@ -52,6 +52,9 @@ async fn child() {
         })
         .event("session.stopped", |cx: Cx, e| async move {
             cx.host().put_store("stopped", &Default::default(), &StorePut { value: e.data }).await.map(drop)
+        })
+        .event("transcode.ended", |cx: Cx, e| async move {
+            cx.host().put_store("ended", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         });
     let _ = m.run().await;
 }
@@ -72,9 +75,16 @@ fn start(permissions: &[Value], more: Value, change: impl FnOnce(&mut Options)) 
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "permissions": permissions,
         "provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
-        "events":{"subscribe":["session.stopped"]}});
+        "events":{"subscribe":["session.stopped","transcode.ended"]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    for (name, text) in [("witty.json", m.to_string()), ("api.json", routes), ("echo.json", witty_schemas::EXAMPLE_FEATURE.to_owned())] {
+    let settings = json!({"type":"object","properties":{"dvrFolder":{"type":"string","format":"folder","x-witty-access":"write","default":""},
+        "photos":{"type":"string","format":"folder"}}});
+    for (name, text) in [
+        ("witty.json", m.to_string()),
+        ("api.json", routes),
+        ("echo.json", witty_schemas::EXAMPLE_FEATURE.to_owned()),
+        ("settings.json", settings.to_string()),
+    ] {
         std::fs::write(dir.path().join(name), text).unwrap();
     }
     std::fs::create_dir_all(dir.path().join("data-in")).unwrap();
@@ -914,5 +924,65 @@ async fn a_shared_feature_answers_as_its_contract_says() {
     assert_eq!(refused(say("echo", json!({"text": "ok", "more": 1})).await).0, 400);
     assert_eq!(refused(say("echo", json!({"text": "bad"})).await), (502, "WM3006".into()), "an answer that doesn't fit");
     assert_eq!(refused(c.call_feature("other.thing", "echo", &json!({})).await).0, 404);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_is_recorded_to_a_file_until_it_ends() {
+    let mut perms = everything();
+    perms.push(permission("files.write"));
+    perms.push(permission("files.read"));
+    let (d, h) = start(&perms, json!({"settings": "settings.json"}), |_| {});
+    h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let rec = |to: &str| tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "output": {"format": "mpegts", "to": to}}));
+    // Into the data folder, then into the folder an administrator picked.
+    let one = c.transcode(&rec("data:recordings/1.ts")).await.unwrap();
+    assert_eq!(one.url, "data:recordings/1.ts");
+    assert!(h.data().join("recordings/1.ts").is_file());
+    let picked = d.path().join("dvr");
+    h.set_settings(BTreeMap::from([("dvrFolder".to_owned(), json!(picked.to_string_lossy()))])).unwrap();
+    let two = c.transcode(&rec("folder:dvrFolder/news/2.ts")).await.unwrap();
+    assert_eq!(two.url, "folder:dvrFolder/news/2.ts");
+    assert!(picked.join("news/2.ts").is_file());
+    assert_eq!(h.recordings().len(), 2);
+    // Ended by the module: stopped. Ended by the stream: done.
+    c.end_transcode(one.session.as_ref().unwrap()).await.unwrap();
+    wait(&h, "ended").await;
+    let ended = |h: &WittyHost| {
+        h.record().since(0).into_iter().filter(|e| e.data["type"] == "transcode.ended").map(|e| e.data["data"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(ended(&h), [json!({"session": one.session, "reason": "stopped"})]);
+    assert!(h.end_recording(two.session.as_ref().unwrap(), "done"));
+    assert!(!h.end_recording(two.session.as_ref().unwrap(), "done"), "once");
+    assert!(h.recordings().is_empty());
+    for (what, bad) in [
+        ("to a stream", rec("stream")),
+        ("not a stream source", tr(json!({"item": "item-1", "output": {"format": "mpegts", "to": "data:a.ts"}}))),
+        (
+            "live",
+            tr(
+                json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "live": {"window": 60}, "output": {"format": "mpegts", "to": "data:a.ts"}}),
+            ),
+        ),
+        ("a read-only folder", rec("folder:photos/a.ts")),
+        ("no such setting", rec("folder:nope/a.ts")),
+        ("no path", rec("folder:dvrFolder")),
+        (
+            "with a rate",
+            tr(
+                json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "output": {"format": "mpegts", "sampleRate": 48000, "to": "data:a.ts"}}),
+            ),
+        ),
+        (
+            "audio to a folder",
+            tr(json!({"item": "item-4", "profile": "audio-file", "output": {"format": "aac", "to": "folder:dvrFolder/a.aac"}})),
+        ),
+    ] {
+        assert_eq!(refused(c.transcode(&bad).await).0, 400, "{what}");
+    }
+    assert_eq!(refused(c.transcode(&rec("folder:dvrFolder/../a.ts")).await), (400, "WM4010".into()));
+    let no_write = h.client_with(None, &caps(&["transcode", "data", "network"]));
+    assert_eq!(refused(no_write.transcode(&rec("folder:dvrFolder/a.ts")).await), (403, "WM2003".into()));
     h.stop().await;
 }

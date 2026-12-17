@@ -24,6 +24,7 @@
         "programs",
         "devices",
         "files.read",
+        "files.write",
         "files.browse",
         "stats.read",
         "history.read",
@@ -140,6 +141,12 @@
       "name": "files.read",
       "risk": "high",
       "summary": "Read folders an administrator picks at install.",
+      "since": "7.0"
+    },
+    {
+      "name": "files.write",
+      "risk": "high",
+      "summary": "Write in folders an administrator picks for its settings, such as where recordings go.",
       "since": "7.0"
     },
     {

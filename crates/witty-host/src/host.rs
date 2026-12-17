@@ -61,7 +61,10 @@ pub struct State {
     #[serde(skip)]
     file: Option<PathBuf>,
     #[serde(skip)]
-    schema: Option<Value>,
+    pub schema: Option<Value>,
+    /// Recordings going on, by session.
+    #[serde(skip)]
+    pub recordings: std::collections::BTreeSet<String>,
 }
 
 /// The bytes of the one made-up file every item has.
@@ -494,6 +497,14 @@ impl HostApi for Api {
                 written.map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("{path}: {e}")))?;
                 Ok(TranscodeStream { session: None, url: format!("data:{path}") })
             }
+            transcode::Made::Recording { to, file } => {
+                // witty-host records nothing real: it makes the file, and the session stays until ended.
+                let made =
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not a recording"));
+                made.map_err(|_| Problem::new(507, "WM3004", "Something went wrong", "the recording can't be written (disk)"))?;
+                s.recordings.insert(id.clone());
+                Ok(TranscodeStream { session: Some(id), url: to })
+            }
             transcode::Made::Session { live } => {
                 s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live });
                 Ok(TranscodeStream { url: format!("/api/streams/{id}/index.m3u8"), session: Some(id) })
@@ -505,6 +516,11 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let mut s = h.state();
         s.end_idle(Instant::now());
+        if s.recordings.remove(&session) {
+            drop(s);
+            h.send(witty_api::host::events::TRANSCODE_ENDED, serde_json::json!({"session": session, "reason": "stopped"}));
+            return Ok(());
+        }
         s.streams.remove(&session).map(drop).ok_or_else(|| missing("session", &session))
     }
 

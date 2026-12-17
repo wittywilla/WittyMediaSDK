@@ -118,6 +118,12 @@ What to do: Give each range from at most to, keep them apart, and ask for no mor
 
 What to do: List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run.
 
+## WM1030
+
+**A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
+
+What to do: Make it {"type": "string", "format": "folder", "x-witty-access": "read" or "write"}, without x-witty-scope person, and ask for files.read or files.write.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
