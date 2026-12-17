@@ -13,6 +13,9 @@ inputs:
   pack:
     description: Make the package for the runner's platform, in dist/
     default: "true"
+  install-only:
+    description: Only install witty, and run nothing on the module. For jobs that sign or publish what another job made.
+    default: "false"
   key:
     description: The private key to sign the package with, as witty keygen made it. Give it from a secret.
     default: ""
@@ -33,6 +36,7 @@ runs:
         echo "$RUNNER_TEMP/witty/bin" >> "$GITHUB_PATH"
         if [ "$RUNNER_OS" = Linux ]; then rustup target add "$(uname -m)-unknown-linux-musl"; fi
     - name: Check
+      if: inputs.install-only != 'true'
       shell: bash
       env:
         DIR: ${{ inputs.dir }}
@@ -40,13 +44,14 @@ runs:
       run: |
         if [ "$STRICT" = true ]; then witty -C "$DIR" check --strict; else witty -C "$DIR" check; fi
     - name: Test
+      if: inputs.install-only != 'true'
       shell: bash
       env:
         DIR: ${{ inputs.dir }}
       run: witty -C "$DIR" test --junit "$RUNNER_TEMP/witty-tests.xml"
     - name: Package
       id: pack
-      if: inputs.pack == 'true'
+      if: inputs.install-only != 'true' && inputs.pack == 'true'
       shell: bash
       env:
         DIR: ${{ inputs.dir }}

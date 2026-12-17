@@ -81,7 +81,7 @@ object! {
     /// The module's SDUI documents.
     Ui { documents: Vec<String>, }
     /// A custom view.
-    View { root: String, title: String, fallback: serde_json::Value, features: Vec<String>, }
+    View { root: String, title: String, fallback: serde_json::Value, features: Vec<String>, images: Vec<String>, display: String, gives: String, }
     /// What an entry does when picked: one of the three.
     Run { call: Option<String>, page: Option<String>, view: Option<String>, }
     /// An entry in one of the host's menus, on an item or library, or in the player.
@@ -101,7 +101,11 @@ object! {
     /// Work the host schedules.
     Job { id: String, label: String, process: String, every: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
     /// The library kinds the module scans.
-    Scan { library_kinds: Vec<String>, process: String, describe: bool, }
+    Scan { library_kinds: Vec<String>, process: String, describe: bool, identify: bool, extensions: Vec<String>, facets: Vec<Facet>, }
+    /// A question an administrator's diagnostics ask the module.
+    Check { id: String, label: String, process: String, }
+    /// A way to group and filter the library, filled in by the module's `scanDescribe`.
+    Facet { id: String, label: String, }
     /// A player or reader: a view for media kinds or file formats.
     Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, }
     /// What the module adds to the host's extension points.
@@ -111,6 +115,7 @@ object! {
         player_controls: Vec<Contribution>,
         jobs: Vec<Job>,
         scan: Option<Scan>,
+        checks: Vec<Check>,
         players: Vec<Opens>,
         readers: Vec<Opens>,
         setup: Vec<Contribution>,

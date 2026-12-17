@@ -13,6 +13,7 @@ pub mod host;
 #[rustfmt::skip]
 pub mod module;
 pub mod rt;
+mod settings;
 pub mod socket;
 
 pub use rt::{Caller, Operation, Problem, Timestamp};

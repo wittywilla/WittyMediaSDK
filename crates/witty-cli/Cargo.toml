@@ -23,6 +23,7 @@ tokio.workspace = true
 witty-diag.workspace = true
 witty-engine.workspace = true
 witty-host.workspace = true
+witty-hostkit.workspace = true
 witty-schemas.workspace = true
 witty-screens-kit.workspace = true
 witty-studio.workspace = true
@@ -30,6 +31,7 @@ witty-studio.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 tempfile.workspace = true
+zip.workspace = true
 
 [[bin]]
 name = "witty"

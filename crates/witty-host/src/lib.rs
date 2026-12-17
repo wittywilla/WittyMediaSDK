@@ -5,10 +5,20 @@
 //! from a few made-up people and items, starts and limits the module's processes as
 //! WittyMediaServer does, and keeps a record of every call, event and log line.
 
+mod browse;
+mod held;
 mod host;
+mod made;
+mod picture;
+mod reader;
 mod record;
+mod stats;
+mod transcode;
 
+pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
+pub use stats::Viewers;
+pub use transcode::{IDLE as SESSION_IDLE, relative, sibling_files};
 
 use axum::{
     body::Body,
@@ -39,12 +49,110 @@ use witty_hostkit::{
 use witty_manifest::Manifest;
 
 /// What WittyHost can report.
-pub const CODES: &[Code] = &[Code {
-    code: "WM5010",
-    title: "WittyHost couldn't start",
-    explain: "The host that runs the module on this computer couldn't open its folder or its sockets.",
-    fix: "Read the message for what it couldn't open. witty doctor checks this computer.",
-}];
+pub const CODES: &[Code] = &[
+    Code {
+        code: "WM5010",
+        title: "WittyHost couldn't start",
+        explain: "The host that runs the module on this computer couldn't open its folder or its sockets.",
+        fix: "Read the message for what it couldn't open. witty doctor checks this computer.",
+    },
+    Code {
+        code: "WM4004",
+        title: "Only for administrators",
+        explain: "listPlaces and listFolder show the server's own folders, and getStatsHistory and getStatsDrives show the whole machine, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.",
+        fix: "Make the call from a route marked x-witty-auth admin, so it carries an administrator's token.",
+    },
+    Code {
+        code: "WM4005",
+        title: "A network path",
+        explain: "listFolder lists folders of the computer the server runs on. A path that starts with two slashes or backslashes, or with \\\\?\\UNC\\, is on the network, and the server doesn't reach out to those.",
+        fix: "Mount the share on the server's computer and give the path it has there.",
+    },
+    Code {
+        code: "WM4006",
+        title: "Not a folder",
+        explain: "listFolder lists a folder, and the path names something else, such as a file.",
+        fix: "List the folder that holds it: the path without its last name.",
+    },
+    Code {
+        code: "WM4007",
+        title: "Statistics aren't for this call",
+        explain: "The statistics calls (stats.read) answer for a person, and only one the server's owner lets see statistics (the setting statsViewers: administrators, adults or everyone; administrators always may). A call that acts for nobody, such as a job or an event, or for a person who may not, is refused with 403.",
+        fix: "Call it from a route a person called, and ask the owner to let that person see statistics.",
+    },
+    Code {
+        code: "WM4008",
+        title: "The item has no motion clip",
+        explain: "A view asked the bridge's image for kind motion, the short video of a live photo, and the item has none. The host answers with this instead of an address that would fail when the view used it.",
+        fix: "Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.",
+    },
+    Code {
+        code: "WM4009",
+        title: "The module doesn't hold it",
+        explain: "A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.",
+        fix: "Make the library with createLibrary and change that one.",
+    },
+    Code {
+        code: "WM4010",
+        title: "A path leaves its folder",
+        explain: "A path that is meant to be inside a folder, such as an item's file, a slate in the data folder or a file to write there, has a leading slash, a drive, a backslash or .. in it.",
+        fix: "Use a relative path with / between names, such as BDMV/PLAYLIST/00001.mpls.",
+    },
+    Code {
+        code: "WM4011",
+        title: "The host won't take in that stream",
+        explain: "transcode takes a network stream only from an http or https address the module may reach: a host its network permission lists, or any host if it asks for that. localhost and addresses on this network need network.listen.lan or network for any host. An address with a name and password in it is refused.",
+        fix: "List the stream's host in the network permission, or ask for network.listen.lan.",
+    },
+    Code {
+        code: "WM4012",
+        title: "Screen time is used up",
+        explain: "startSession is refused because the person has no screen time left today.",
+        fix: "Tell the person, and let them ask an administrator for more time.",
+    },
+    Code {
+        code: "WM4013",
+        title: "That kind of play is off",
+        explain: "startSession is refused because the person's profile has this kind (game, video, music or read) turned off.",
+        fix: "Don't offer that kind to this person.",
+    },
+    Code {
+        code: "WM4014",
+        title: "The person is signed out",
+        explain: "startSession is refused because the person is signed out, so nobody is playing for them.",
+        fix: "Start the session when the person is signed in again.",
+    },
+    Code {
+        code: "WM4015",
+        title: "Not a reader view",
+        explain: "A view called one of the bridge's reader.* calls, and it isn't a reader view for a book: its manifest doesn't name it in extends.readers, or the host opened it without an item. The reader calls are only for a view the host opened for a book, and only about that book.",
+        fix: "Name the view in extends.readers with the formats it reads, and open it through the app's own Open for a book.",
+    },
+    Code {
+        code: "WM4016",
+        title: "Not for this kind of book",
+        explain: "A reader view asked for something its book's format doesn't have: a page picture of an EPUB, a chapter of a comic, or the file of a book the host serves as pages.",
+        fix: "Ask reader.info what the book has, or look at the format in the view's hello params.",
+    },
+    Code {
+        code: "WM4017",
+        title: "The host has no dictionary",
+        explain: "A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.",
+        fix: "Leave the define button out of the reader when the call is answered with this code.",
+    },
+    Code {
+        code: "WM4018",
+        title: "A reader's limit",
+        explain: "A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.",
+        fix: "Remove annotations, or keep less in them.",
+    },
+    Code {
+        code: "WM4019",
+        title: "Not a book this reader reads",
+        explain: "A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.",
+        fix: "List the format in extends.readers[].formats, or open the item with a reader that claims it.",
+    },
+];
 
 /// What to run.
 #[derive(Debug, Clone)]
@@ -64,12 +172,15 @@ pub struct Options {
     pub refuse: Vec<String>,
     /// How processes are treated, in place of what the manifest and the defaults say.
     pub adjust: fn(&mut Policy),
+    /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
+    /// started with clones of the same one share them, as two reader modules on one server do.
+    pub readers: Readers,
 }
 
 impl Options {
     /// Runs the module in a folder as its manifest says, and forgets everything afterwards.
     pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_gen::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
-        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {} }
+        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {}, readers: Readers::default() }
     }
 }
 
@@ -93,6 +204,8 @@ struct Inner {
     data: PathBuf,
     /// What waits for each process that subscribes to an event.
     events: BTreeMap<String, Outbox>,
+    /// Where the host's socket is.
+    at: String,
     /// The way out to the network, when the module has one.
     _egress: Option<Egress>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
@@ -189,6 +302,7 @@ impl WittyHost {
             state: Mutex::new(state),
             data,
             events,
+            at: at.clone(),
             _egress: egress,
             tasks: Mutex::default(),
             _run: run,
@@ -287,6 +401,27 @@ impl WittyHost {
         Asked { context, token }
     }
 
+    /// A client of this host as the module's main process: with everything it was granted, and
+    /// acting for a person when one is given (then only what both may do), as a module's handler
+    /// has. For tests that call the Host API directly.
+    pub fn client(&self, person: Option<&Person>) -> api::HostClient {
+        let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
+        self.client_with(person, &granted(&self.0.o, &name))
+    }
+
+    /// Like [`client`](Self::client), with these capabilities and no others.
+    pub fn client_with(&self, person: Option<&Person>, capabilities: &[String]) -> api::HostClient {
+        let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
+        let mut capabilities = capabilities.to_vec();
+        if let Some(p) = person {
+            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+        }
+        let claims = Claims { module: self.0.o.manifest.id.clone(), process: name, person: person.cloned(), capabilities };
+        let t = self.0.signer.mint(claims, token::PROCESS).0;
+        let bearer = witty_api::rt::bearer(&t).expect("a token is a header");
+        api::HostClient(witty_api::rt::Caller::new(witty_api::rt::Http::new(&self.0.at), bearer))
+    }
+
     /// Calls one of the module's routes as a person, as an app would: `/hello`, not `/http/hello`.
     pub async fn request(&self, person: Option<&Person>, r: Request<Body>) -> Result<Response<Body>, Problem> {
         let start = Instant::now();
@@ -302,25 +437,135 @@ impl WittyHost {
     async fn route(&self, person: Option<&Person>, r: Request<Body>) -> Result<Response<Body>, Problem> {
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket=")).map(str::to_owned);
-        let good = |op: &witty_gen::Op| {
-            let claims = ticket.as_deref().and_then(|t| self.0.signer.verify(t).ok());
-            claims.is_some_and(|c| c.capabilities == [format!("ticket:{}", op.id)])
+        let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
+        let op = routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
+        // A ticket made for a person acts for them, when nobody signed in.
+        let person = person.cloned().or_else(|| given.flatten());
+        // The process that answers it: the main one, or the one x-witty-process names, started on the call.
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
         };
-        routes.allow(r.method().as_str(), r.uri().path(), person, good)?;
-        let p = self.process("")?;
-        let name = self.0.o.manifest.main().unwrap_or("main");
-        routes::forward(p.acquire().await?, &self.asked(person, name, Duration::from_secs(30)), r).await
+        let p = self.process(name)?;
+        routes::forward(p.acquire().await?, &self.asked(person.as_ref(), name, Duration::from_secs(30)), r).await
     }
 
-    /// Makes a ticket for a route that takes one.
-    pub fn ticket(&self, operation: &str) -> String {
+    /// Makes a ticket for a prefix of the module's route paths. A route marked `ticket` is
+    /// reached with `?ticket=` and it, when the path is under the prefix and it hasn't run out.
+    /// `person` is who the route then acts for.
+    pub fn mint_ticket(&self, prefix: &str, person: Option<Person>, lasts: Duration) -> String {
         let claims = Claims {
             module: self.0.o.manifest.id.clone(),
             process: String::new(),
-            person: None,
-            capabilities: vec![format!("ticket:{operation}")],
+            person,
+            capabilities: vec![format!("{TICKET}{prefix}")],
         };
-        self.0.signer.mint(claims, token::DELEGATED).0
+        self.0.signer.mint(claims, lasts).0
+    }
+
+    /// Makes a ticket for a prefix, good for five minutes, for no person.
+    pub fn ticket(&self, prefix: &str) -> String {
+        self.mint_ticket(prefix, None, token::DELEGATED)
+    }
+
+    /// Checks a ticket for a request to a path: made by this host for this module, for a prefix
+    /// the path is under, and not run out. Gives the person it acts for, if it has one.
+    pub fn check_ticket(&self, ticket: &str, path: &str) -> Result<Option<Person>, Problem> {
+        let c = self.0.signer.verify(ticket)?;
+        let wrong = |why: &str| Problem::new(403, "WM2003", "The ticket isn't for this", why.to_owned());
+        let prefix = c.capabilities.first().and_then(|w| w.strip_prefix(TICKET)).ok_or_else(|| wrong("it isn't a ticket for a route"))?;
+        if c.module != self.0.o.manifest.id {
+            return Err(wrong("it was made for another module"));
+        }
+        let under = path == prefix || path.strip_prefix(prefix).is_some_and(|rest| prefix.ends_with('/') || rest.starts_with('/'));
+        // A path with .. in it could lead out of the prefix once the module reads it.
+        if !under || path.split('/').any(|p| p == "..") {
+            return Err(wrong("the path isn't under the prefix it was made for"));
+        }
+        Ok(c.person)
+    }
+
+    /// The playlist of a transcode session, which counts as asking for it. A live one has no end.
+    pub fn playlist(&self, session: &str) -> Result<String, Problem> {
+        let mut s = self.state();
+        s.end_idle(Instant::now());
+        let st = s
+            .streams
+            .get_mut(session)
+            .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no session {session:?}")))?;
+        st.last = Instant::now();
+        Ok(transcode::playlist(session, st.live))
+    }
+
+    /// A segment of a transcode session, which counts as asking for it.
+    pub fn segment(&self, session: &str, n: usize) -> Result<Vec<u8>, Problem> {
+        self.playlist(session)?;
+        if n >= transcode::SEGMENTS {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no segment {n}")));
+        }
+        Ok(transcode::segment())
+    }
+
+    /// Ends the sessions that nobody has asked for lately, as of a moment: those idle for 60 seconds.
+    /// Gives how many ended. Every call that touches a session does this as of now.
+    pub fn end_idle_sessions(&self, now: Instant) -> usize {
+        self.state().end_idle(now)
+    }
+
+    /// The transcode sessions that are running.
+    pub fn sessions(&self) -> Vec<String> {
+        self.state().streams.keys().cloned().collect()
+    }
+
+    /// The play sessions that are running, with who plays each.
+    pub fn plays(&self) -> Vec<(String, i64)> {
+        self.state().plays.iter().map(|(k, p)| (k.clone(), p.person)).collect()
+    }
+
+    /// Counts screen time a person used. When it comes to their limit the server ends their play
+    /// sessions, and tells the module with session.stopped.
+    pub fn spend_screen_time(&self, person: i64, seconds: f64) {
+        let mut s = self.state();
+        let used = s.screen.entry(person).or_default();
+        *used += seconds;
+        let over = made::screen_time(person).is_some_and(|max| *used >= max);
+        drop(s);
+        if over {
+            self.stop_plays(person, "screen-time");
+        }
+    }
+
+    /// The recordings going on, by session.
+    pub fn recordings(&self) -> Vec<String> {
+        self.state().recordings.iter().cloned().collect()
+    }
+
+    /// Ends a recording as the server would (the stream ended: done; or encrypted, unreachable,
+    /// disk, refused), and tells the module with transcode.ended. False if there is no such recording.
+    pub fn end_recording(&self, session: &str, reason: &str) -> bool {
+        let ended = self.state().recordings.remove(session);
+        if ended {
+            self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
+        }
+        ended
+    }
+
+    /// Signs a person out: their play sessions end, and no new one starts.
+    pub fn sign_out(&self, person: i64) {
+        self.state().signed_out.insert(person);
+        self.stop_plays(person, "signed-out");
+    }
+
+    fn stop_plays(&self, person: i64, reason: &str) {
+        let mut s = self.state();
+        let ended: Vec<String> = s.plays.iter().filter(|(_, p)| p.person == person).map(|(k, _)| k.clone()).collect();
+        for k in &ended {
+            s.plays.remove(k);
+        }
+        drop(s);
+        for session in ended {
+            self.send(api::events::SESSION_STOPPED, json!({"session": session, "reason": reason}));
+        }
     }
 
     /// Runs one of the module's jobs, and waits for it.
@@ -340,6 +585,31 @@ impl WittyHost {
         let d = json!({"job": id, "run": run.run, "state": if answer.is_ok() { "done" } else { "failed" },
             "ms": start.elapsed().as_millis() as u64, "problem": answer.as_ref().err().map(ToString::to_string)});
         self.0.record.add(Kind::Job, &job.process, d);
+        answer
+    }
+
+    /// Runs one of the module's checks, and waits for its answer.
+    pub async fn run_check(&self, id: &str) -> Result<module::CheckResult, Problem> {
+        let check = self.0.o.manifest.extends.checks.iter().find(|c| c.id == id);
+        let check = check.ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", format!("the check {id}")))?;
+        let within = Duration::from_secs(60);
+        let start = Instant::now();
+        self.0.record.add(Kind::Check, &check.process, json!({"check": id, "state": "started"}));
+        let answer = async {
+            let l = self.process(&check.process)?.acquire().await?;
+            let c = module::ModuleClient(l.client(&self.asked(None, &check.process, within))?.0.within(within));
+            c.run_check(id).await
+        }
+        .await;
+        let state = match &answer {
+            Ok(r) if r.ok => "ok",
+            Ok(_) => "not ok",
+            Err(_) => "failed",
+        };
+        let d = json!({"check": id, "state": state, "ms": start.elapsed().as_millis() as u64,
+            "detail": answer.as_ref().ok().and_then(|r| r.detail.clone()),
+            "problem": answer.as_ref().err().map(ToString::to_string)});
+        self.0.record.add(Kind::Check, &check.process, d);
         answer
     }
 
@@ -383,9 +653,29 @@ impl WittyHost {
         answer
     }
 
-    /// The module's settings, with their defaults.
+    /// The module's settings, with their defaults: the server's, and the defaults of the ones
+    /// each person sets.
     pub fn settings(&self) -> BTreeMap<String, Value> {
-        self.state().settings.clone()
+        self.state().values()
+    }
+
+    /// What one person has set for themselves, with the defaults.
+    pub fn person_settings(&self, person: i64) -> BTreeMap<String, Value> {
+        self.state().person_values(person)
+    }
+
+    /// The names of the settings each person sets for themselves.
+    pub fn person_setting_names(&self) -> Vec<String> {
+        self.state().person_names()
+    }
+
+    /// Changes what a person has set for themselves, as they would, and tells the module.
+    pub fn set_person_settings(&self, person: i64, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
+        let keys: Vec<&String> = changed.keys().collect();
+        let data = json!({ "keys": keys });
+        self.state().set_person_settings(person, changed)?;
+        self.send(api::events::SETTINGS_CHANGED, data);
+        Ok(())
     }
 
     /// Changes settings, as an administrator would, and tells the module.
@@ -406,8 +696,116 @@ impl WittyHost {
 
     /// Removes a person, and tells the module.
     pub fn delete_person(&self, id: i64) {
-        self.state().people.retain(|p| p.id != id);
+        let mut s = self.state();
+        s.people.retain(|p| p.id != id);
+        if s.mine.remove(&id).is_some() {
+            let _ = s.save();
+        }
+        drop(s);
         self.send(api::events::USER_DELETED, json!({ "user": id }));
+    }
+
+    /// Chooses who may see statistics besides administrators, as the owner's setting does.
+    pub fn set_stats_viewers(&self, who: Viewers) {
+        self.state().stats.viewers = who;
+    }
+
+    /// Removes a library as an administrator would, and tells the module.
+    pub fn remove_library(&self, id: &str) -> Result<(), Problem> {
+        let kind = self.state().remove_library(id)?;
+        self.send(api::events::LIBRARY_REMOVED, json!({ "library": id, "kind": kind }));
+        Ok(())
+    }
+
+    /// The address of a picture of an item, for a view to show to a person: good for ten minutes,
+    /// and only for this item. `kind` is primary, backdrop or thumb.
+    pub fn image_url(&self, base: &str, person: &Person, item: &str, kind: &str, width: Option<i64>) -> Result<String, Problem> {
+        self.image_url_lasting(base, person, item, kind, width, picture::LASTS)
+    }
+
+    /// Like [`image_url`](Self::image_url), for a time of its own, which tests shorten.
+    pub fn image_url_lasting(
+        &self,
+        base: &str,
+        person: &Person,
+        item: &str,
+        kind: &str,
+        width: Option<i64>,
+        lasts: Duration,
+    ) -> Result<String, Problem> {
+        if !["primary", "backdrop", "thumb"].contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
+            return Err(Problem::mismatch("kind is primary, backdrop or thumb, and width is 1 to 4096"));
+        }
+        if self.state().item(item).is_none() {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")));
+        }
+        let what = format!("image:{item}:{kind}:{}", width.unwrap_or(0));
+        let claims =
+            Claims { module: self.0.o.manifest.id.clone(), process: String::new(), person: Some(person.clone()), capabilities: vec![what] };
+        let ticket = self.0.signer.mint(claims, lasts).0;
+        Ok(format!("{}/api/items/{}/image?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(item)))
+    }
+
+    /// The address of an item's motion clip, the video of a live photo, for a view to play for a
+    /// person: good for ten minutes, and only for this item. An item with no clip gets WM4008.
+    pub fn motion_url(&self, base: &str, person: &Person, item: &str) -> Result<String, Problem> {
+        self.motion_url_lasting(base, person, item, picture::LASTS)
+    }
+
+    /// Like [`motion_url`](Self::motion_url), for a time of its own, which tests shorten.
+    pub fn motion_url_lasting(&self, base: &str, person: &Person, item: &str, lasts: Duration) -> Result<String, Problem> {
+        let s = self.state();
+        let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        if !picture::has_motion(&i.kind) {
+            return Err(Problem::new(404, "WM4008", "The item has no motion clip", format!("item {item:?} has no motion clip")));
+        }
+        drop(s);
+        let claims = Claims {
+            module: self.0.o.manifest.id.clone(),
+            process: String::new(),
+            person: Some(person.clone()),
+            capabilities: vec![format!("motion:{item}")],
+        };
+        let ticket = self.0.signer.mint(claims, lasts).0;
+        Ok(format!("{}/api/items/{}/motion?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(item)))
+    }
+
+    /// The clip an address made by [`motion_url`](Self::motion_url) serves: its type and bytes.
+    /// An address that ran out, or was made for another item or for a picture, gets nothing.
+    pub fn motion(&self, item: &str, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
+        let c = self.0.signer.verify(ticket)?;
+        let wrong = || Problem::new(403, "WM2003", "Not for this item", "the address was made for another item");
+        let id = c.capabilities.first().and_then(|w| w.strip_prefix("motion:")).ok_or_else(wrong)?;
+        if id != item || c.module != self.0.o.manifest.id {
+            return Err(wrong());
+        }
+        let s = self.state();
+        let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        if !picture::has_motion(&i.kind) {
+            return Err(Problem::new(404, "WM4008", "The item has no motion clip", format!("item {item:?} has no motion clip")));
+        }
+        Ok(("video/mp4", picture::CLIP.to_vec()))
+    }
+
+    /// The picture an address made by [`image_url`](Self::image_url) serves: its type and bytes.
+    /// An address that ran out, or was made for another item, gets nothing.
+    pub fn picture(&self, item: &str, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
+        let c = self.0.signer.verify(ticket)?;
+        let wrong = || Problem::new(403, "WM2003", "Not for this item", "the address was made for another picture");
+        let what = c.capabilities.first().and_then(|w| w.strip_prefix("image:")).ok_or_else(wrong)?;
+        let mut parts = what.rsplitn(3, ':');
+        let (width, kind, id) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        if id != item || c.module != self.0.o.manifest.id {
+            return Err(wrong());
+        }
+        let width = width.parse::<i64>().ok().filter(|w| *w > 0);
+        let s = self.state();
+        let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        if let Some(held) = s.image(item, kind) {
+            return Ok(held);
+        }
+        let who = c.person.map(|p| p.name).unwrap_or_default();
+        Ok(("image/svg+xml", picture::svg(&i.title, &i.id, kind, width, &who).into_bytes()))
     }
 
     /// How many things the module keeps in the host's store.
@@ -419,6 +817,9 @@ impl WittyHost {
         self.0.state.lock().expect("never held over a panic")
     }
 }
+
+/// What a ticket's capability starts with, then the path prefix.
+const TICKET: &str = "ticket-path:";
 
 /// What a process was granted: everything it asks for, but what is refused.
 fn granted(o: &Options, process: &str) -> Vec<String> {
@@ -461,4 +862,38 @@ async fn deliver(h: Weak, name: String, events: Outbox) {
         }
     };
     events.run(one, log).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_ticket_is_for_this_module_and_its_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha","processes":{"main":{"limits":{"memory":"100MB","cpu":1}}}});
+        let manifest = witty_manifest::parse(&text.to_string()).unwrap();
+        let h = WittyHost::start(Options::new(dir.path(), manifest, None, BTreeMap::new())).unwrap();
+        let sam = people()[1].clone();
+        let t = h.mint_ticket("/hls/news", Some(sam.clone()), Duration::from_secs(60));
+        assert_eq!(h.check_ticket(&t, "/hls/news").unwrap(), Some(sam));
+        assert!(h.check_ticket(&t, "/hls/news/seg-1.ts").is_ok());
+        for outside in ["/hls", "/hls/newsroom", "/other", "/hls/news/../x", "hls/news"] {
+            assert_eq!(h.check_ticket(&t, outside).unwrap_err().code, "WM2003", "{outside}");
+        }
+        assert_eq!(h.check_ticket(&format!("{t}x"), "/hls/news").unwrap_err().code, "WM2001");
+        // One made for another module, with the same key, isn't this module's.
+        let other = Claims { module: "other".into(), process: String::new(), person: None, capabilities: vec![format!("{TICKET}/hls")] };
+        let t = h.0.signer.mint(other, Duration::from_secs(60)).0;
+        assert_eq!(h.check_ticket(&t, "/hls/a").unwrap_err().code, "WM2003");
+        // A token that isn't a ticket isn't one.
+        let token = Claims { module: "test".into(), process: "main".into(), person: None, capabilities: vec!["library.read".into()] };
+        assert_eq!(h.check_ticket(&h.0.signer.mint(token, Duration::from_secs(60)).0, "/hls/a").unwrap_err().code, "WM2003");
+        // After it runs out.
+        let t = h.mint_ticket("/", None, Duration::from_millis(1));
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        assert_eq!(h.check_ticket(&t, "/a").unwrap_err().code, "WM2001");
+        h.stop().await;
+    }
 }

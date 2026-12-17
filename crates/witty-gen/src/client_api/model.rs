@@ -264,6 +264,9 @@ fn operation(op: &Op) -> Result<Operation, String> {
         "admin" => Auth::Admin,
         _ => return Err(at(place, "x-witty-auth must say public, user, adult or admin")),
     };
+    if op.raw_body {
+        return Err(at(place, "a raw request body isn't supported here"));
+    }
     let planned = match ext("x-witty-status") {
         None => false,
         Some(_) if words("x-witty-status") == "planned" => true,
@@ -320,7 +323,8 @@ fn operation(op: &Op) -> Result<Operation, String> {
         return Err(at(place, "its content must be application/json, or x-witty-raw must be true"));
     }
     let answer = if raw { None } else { op.answer.clone() };
-    if (op.status == 204) != (answer.is_none() && !raw) {
+    // A raw answer may be 204 too: it sets a header, such as a cookie, and has no content.
+    if !raw && (op.status == 204) != answer.is_none() {
         return Err(at(place, "204 has no content, and every other status has some"));
     }
 

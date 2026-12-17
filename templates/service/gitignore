@@ -1,3 +1,7 @@
 /target
 /.witty
 /dist
+
+# Private keys that sign packages.
+*.key
+*.pem

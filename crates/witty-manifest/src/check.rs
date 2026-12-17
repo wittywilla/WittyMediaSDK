@@ -25,20 +25,47 @@ codes! {
     WM1002 "Unreadable JSON" "The file isn't valid JSON, so nothing in it could be checked." "Fix the syntax at the line shown. JSON has no comments and no trailing commas."
     WM1003 "Doesn't match the schema" "The manifest has a field that isn't in its schema, or a value the schema doesn't allow. A host refuses such a module." "Compare the field with the schema: witty schema manifest. An editor that reads $schema shows the allowed values as you type."
     WM1004 "Missing file" "The manifest names a file or folder that isn't in the module, or that leads out of it." "Add the file, or correct the path. Paths are relative to witty.json and use forward slashes."
-    WM1005 "Unknown process" "A job, scan hook, feature or migration names a process that isn't in processes." "Name one of the module's processes, or add it."
+    WM1005 "Unknown process" "A job, check, scan hook, feature or migration names a process that isn't in processes." "Name one of the module's processes, or add it."
     WM1006 "Unknown view" "An entry opens a view that isn't in views." "Name one of the module's views, or add it."
     WM1007 "Unknown operation" "An entry calls an operation that isn't in the module's routes document, so picking it would always fail." "Use an operationId from the routes document, or add the operation."
     WM1008 "Duplicate id" "Two entries of the same extension point have the same id. Hosts and apps tell entries apart by it." "Give each entry an id of its own."
     WM1009 "Nothing runs it" "The manifest declares something only a process can answer, and the module has no process for it." "Add a process named main, or remove what needs one."
     WM1010 "A job that never runs" "The job has no schedule, doesn't run at start and can't be started by hand." "Give it every, at, atStart or byHand."
+    WM1011 "Extensions that nothing sends" "The scan hook lists file name endings but doesn't set identify, so the host would never send those files to the module." "Set identify to true, or take extensions out."
+    WM1012 "Facets that nothing fills" "The scan hook declares facets but doesn't set describe, so nothing would fill them in and they would always be empty." "Set describe to true and put each facet's id in the fields of the answer, or take facets out."
+    WM1013 "Unknown settings scope" "A property of the settings schema has an x-witty-scope the host doesn't know. A host would treat the setting as the server's, and people would never see it." "Use \"person\" for a setting each person sets for themselves, \"server\" for one an admin sets, or leave x-witty-scope out."
+    WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
+    WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
+    WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
+    WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
-    WM3010 "Bad API document" "A routes document or a feature's contract isn't an OpenAPI 3.1 document the tools can read, so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
+    WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
     WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
     WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
     WM7002 "Nothing to show on some TVs" "The view is a web page, and Apple TV can't show one. People there would find an entry that opens nothing." "Name an SDUI page in fallback. If the view is of no use on a TV, set fallback to false, and the apps there leave it out."
+}
+
+/// Whether a text is an https origin and nothing more, as it is put into a view's content rules.
+fn https_origin(s: &str) -> Result<(), &'static str> {
+    static ORIGIN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?::([0-9]{1,5}))?$")
+            .expect("it is one")
+    });
+    let Some(rest) = s.strip_prefix("https://") else { return Err("isn't https: pictures from a host without https aren't allowed") };
+    if rest.contains(['/', '?', '#', '@', '\\']) {
+        return Err("has more than an origin: no path, query, fragment or user name");
+    }
+    if rest.contains('*') {
+        return Err("has a wildcard: list each host");
+    }
+    let Some(m) = ORIGIN.captures(s) else { return Err("isn't a host name in lower case, with perhaps a port") };
+    if m.get(2).is_some_and(|p| !(1..=65535).contains(&p.as_str().parse::<u32>().unwrap_or(0))) {
+        return Err("has a port that isn't one");
+    }
+    Ok(())
 }
 
 /// Checks one SDUI document: the module's folder, and the document's path in it.
@@ -236,6 +263,27 @@ impl Checker<'_> {
         }
     }
 
+    /// A provided feature's contract: the file is a contract in the form of schemas/7/feature.json,
+    /// for this feature and this version.
+    fn contract(&mut self, p: &crate::Provide, at: &str) {
+        let Some(path) = self.path(&p.contract, &format!("{at}/contract"), false) else { return };
+        let read = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
+        let doc = match read {
+            Ok(d) => d,
+            Err(e) => return self.bad_in(&WM3010, &p.contract, "", e),
+        };
+        for m in witty_schemas::check_feature(&doc) {
+            self.bad_in(&WM3010, &p.contract, &m.pointer, m.message);
+        }
+        for (what, said, has) in [("name", &p.name, &doc["name"]), ("version", &p.version, &doc["version"])] {
+            if has.as_str().is_some_and(|h| h != said) {
+                self.bad_in(&WM3010, &p.contract, &format!("/{what}"), format!("provides says {said} but the contract is for {has}"));
+            }
+        }
+    }
+
     fn routes(&mut self) -> Option<Doc> {
         if self.m.routes.is_empty() {
             return None;
@@ -244,6 +292,14 @@ impl Checker<'_> {
         let d = self.document(file, "/routes")?;
         self.process("", "/routes");
         for op in &d.ops {
+            // A route another process answers, such as one that needs much more memory now and then.
+            if let Some(name) = op.ext.get("x-witty-process") {
+                let at = format!("{}/x-witty-process", pointer!["paths", op.path, op.method.to_lowercase()]);
+                match name.as_str() {
+                    Some(n) if self.m.processes.contains_key(n) => {}
+                    _ => self.bad_in(&WM1005, file, &at, format!("{} names the process {name}, which the manifest doesn't have", op.id)),
+                }
+            }
             if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
                 self.bad_in(
                     &WM3011,
@@ -265,6 +321,22 @@ impl Checker<'_> {
             if v.fallback.is_null() {
                 let d = Diagnostic::new(&WM7002, format!("the view {name:?} doesn't say what TVs without web pages show"));
                 self.found.push(d.at(FILE, pointer!["views", name]).warning());
+            }
+            if !v.gives.is_empty() && v.display != "dialog" {
+                self.bad(
+                    &WM1016,
+                    &pointer!["views", name, "gives"],
+                    format!(
+                        "the view {name:?} gives {} but its display is {:?}",
+                        v.gives,
+                        if v.display.is_empty() { "page" } else { &v.display }
+                    ),
+                );
+            }
+            for (i, h) in v.images.iter().enumerate() {
+                if let Err(why) = https_origin(h) {
+                    self.bad(&WM1015, &pointer!["views", name, "images", i], format!("{h:?} {why}"));
+                }
             }
             let at = pointer!["views", name, "root"];
             let page = format!("{}/index.html", v.root.trim_end_matches('/'));
@@ -321,6 +393,25 @@ impl Checker<'_> {
         }
         if let Some(s) = &e.scan {
             self.process(&s.process, "/extends/scan/process");
+            if !s.extensions.is_empty() && !s.identify {
+                self.bad(&WM1011, "/extends/scan/extensions", "nothing is sent to scanIdentify without identify");
+            }
+            if !s.facets.is_empty() && !s.describe {
+                self.bad(&WM1012, "/extends/scan/facets", "nothing fills the facets without describe");
+            }
+            let mut seen = HashSet::new();
+            for (i, f) in s.facets.iter().enumerate() {
+                if !seen.insert(&f.id) {
+                    self.bad(&WM1008, &pointer!["extends", "scan", "facets", i, "id"], format!("{:?} is already a facet", f.id));
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        for (i, c) in e.checks.iter().enumerate() {
+            if !seen.insert(&c.id) {
+                self.bad(&WM1008, &pointer!["extends", "checks", i, "id"], format!("{:?} is already a check", c.id));
+            }
+            self.process(&c.process, &pointer!["extends", "checks", i, "process"]);
         }
         let lists: [(&str, &[Opens]); 2] = [("players", &e.players), ("readers", &e.readers)];
         for (point, list) in lists {
@@ -333,7 +424,7 @@ impl Checker<'_> {
     fn features(&mut self) {
         for (i, p) in self.m.provides.iter().enumerate() {
             let at = pointer!["provides", i];
-            self.document(&p.contract, &format!("{at}/contract"));
+            self.contract(p, &at);
             self.process(&p.process, &at);
             self.needs("features.provide", &at, "offering a shared feature");
         }
@@ -385,6 +476,48 @@ impl Checker<'_> {
         }
     }
 
+    /// Whose each property of the settings schema is: only the server's and each person's exist.
+    fn scopes(&mut self) {
+        let file = self.m.settings.clone();
+        let Some(schema) = std::fs::read_to_string(self.dir.join(&file)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
+            return;
+        };
+        let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        for (k, p) in schema["properties"].as_object().into_iter().flatten() {
+            let at = pointer!["properties", k];
+            if p["format"] == "folder" {
+                let access = p.get("x-witty-access").map_or(Some("read"), Value::as_str);
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                match access {
+                    Some(a @ ("read" | "write")) if p["type"] == "string" && !person => {
+                        self.needs(&format!("files.{a}"), "/settings", &format!("the folder setting {k}"));
+                    }
+                    _ => self.bad_in(
+                        &WM1030,
+                        &file,
+                        &at,
+                        format!("{k}: a folder setting is a string the server sets, with x-witty-access read or write"),
+                    ),
+                }
+            }
+            match p.get(witty_schemas::SCOPE) {
+                None => continue,
+                Some(Value::String(s)) if s == "server" => continue,
+                Some(Value::String(s)) if s == witty_schemas::SCOPE_PERSON => {}
+                Some(other) => {
+                    let message = format!("{k}: {other} isn't a scope; use \"person\" or \"server\"");
+                    self.bad_in(&WM1013, &file, &format!("{at}/{}", witty_schemas::SCOPE), message);
+                    continue;
+                }
+            }
+            let secret = p["x-witty-secret"] == true || p["writeOnly"] == true;
+            if secret || required.contains(&k.as_str()) {
+                let what = if secret { "secret" } else { "required" };
+                self.bad_in(&WM1014, &file, &at, format!("{k} is set by each person, so it can't be {what}"));
+            }
+        }
+    }
+
     fn rest(&mut self, ui: Option<UiCheck>) {
         for (at, name) in [("/description", &self.m.description), ("/icon", &self.m.icon)] {
             if !name.is_empty() {
@@ -393,6 +526,7 @@ impl Checker<'_> {
         }
         if !self.m.settings.is_empty() {
             self.schema(&self.m.settings, "/settings");
+            self.scopes();
         }
         if !self.m.locales.is_empty() && self.path(&self.m.locales, "/locales", true).is_some() {
             for f in files(self.dir, &format!("{}/*.json", self.m.locales.trim_end_matches('/'))) {
@@ -472,6 +606,24 @@ mod tests {
                 json!({"extends":{"jobs":[{"id":"a","label":"A","process":"x"}]}}),
                 vec!["WM1005 /extends/jobs/0/process", "WM1010 /extends/jobs/0"],
             ),
+            (
+                json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","extensions":[".rom"]}}}),
+                vec!["WM1011 /extends/scan/extensions"],
+            ),
+            (json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","identify":true,"extensions":[".rom"]}}}), vec![]),
+            (
+                json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","facets":[{"id":"console","label":"Console"}]}}}),
+                vec!["WM1012 /extends/scan/facets"],
+            ),
+            (
+                json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","describe":true,"facets":[{"id":"a","label":"A"},{"id":"a","label":"B"}]}}}),
+                vec!["WM1008 /extends/scan/facets/1/id"],
+            ),
+            (json!({"extends":{"checks":[{"id":"a","label":"A","process":"main"}]}}), vec![]),
+            (
+                json!({"extends":{"checks":[{"id":"a","label":"A","process":"x"},{"id":"a","label":"B","process":"main"}]}}),
+                vec!["WM1005 /extends/checks/0/process", "WM1008 /extends/checks/1/id"],
+            ),
             (json!({"processes":{}}), vec!["WM1009 /routes"]),
             (json!({"processes":{"main":{}}}), vec!["WM1003 /processes/main"]),
             (json!({"icon":"none.svg"}), vec!["WM1004 /icon"]),
@@ -492,6 +644,166 @@ mod tests {
         ] {
             let d = module(more.clone());
             assert_eq!(codes(d.path()), want, "{more}");
+        }
+    }
+
+    #[test]
+    fn settings_belong_to_the_server_or_to_each_person() {
+        let d = module(json!({"settings":"settings.json"}));
+        for (props, want) in [
+            (
+                json!({"a":{"type":"string"},"b":{"type":"integer","default":1,"x-witty-scope":"person"},"c":{"x-witty-scope":"server"}}),
+                vec![],
+            ),
+            (json!({"a":{"x-witty-scope":"everyone"}}), vec!["WM1013 /properties/a/x-witty-scope"]),
+            (json!({"a":{"x-witty-scope":3}}), vec!["WM1013 /properties/a/x-witty-scope"]),
+            (json!({"a":{"x-witty-scope":"person","x-witty-secret":true}}), vec!["WM1014 /properties/a"]),
+            (json!({"a":{"x-witty-scope":"person","writeOnly":true}}), vec!["WM1014 /properties/a"]),
+            (json!({"a":{"x-witty-scope":"person","x-witty-secret":false}}), vec![]),
+            (json!({"a":{"x-witty-secret":true},"b":{"writeOnly":true,"x-witty-scope":"server"}}), vec![]),
+        ] {
+            let schema = json!({"type":"object","properties":props});
+            std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+            assert_eq!(codes(d.path()), want, "{schema}");
+        }
+        let required = json!({"type":"object","required":["a"],"properties":{"a":{"x-witty-scope":"person"}}});
+        // A folder an administrator picks: read or write, the server's, and asked for.
+        for (props, want) in [
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-access":"write"}}), vec!["WM2002 /settings"]),
+            (json!({"dvr":{"type":"string","format":"folder"}}), vec!["WM2002 /settings"]),
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-access":"all"}}), vec!["WM1030 /properties/dvr"]),
+            (json!({"dvr":{"type":"integer","format":"folder"}}), vec!["WM1030 /properties/dvr"]),
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-scope":"person"}}), vec!["WM1030 /properties/dvr"]),
+        ] {
+            let schema = json!({"type":"object","properties":props});
+            std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+            assert_eq!(codes(d.path()), want, "{schema}");
+        }
+        std::fs::write(d.path().join("settings.json"), required.to_string()).unwrap();
+        assert_eq!(codes(d.path()), ["WM1014 /properties/a"]);
+    }
+
+    #[test]
+    fn a_view_lists_only_https_origins_to_load_pictures_from() {
+        let views = |images: Value| json!({"views":{"a":{"root":"web","fallback":"home","images":images}}});
+        for (images, want) in [
+            (json!([]), vec![]),
+            (json!(["https://tiles.example.org", "https://a.b.example.com:8443", "https://localhost", "https://203.0.113.7:443"]), vec![]),
+            (json!(["http://tiles.example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["tiles.example.org", "//tiles.example.org"]), vec!["WM1015 /views/a/images/0", "WM1015 /views/a/images/1"]),
+            (json!(["https://tiles.example.org/"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://tiles.example.org/a.png"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://user@tiles.example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://*.example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (json!(["https://Tiles.Example.org"]), vec!["WM1015 /views/a/images/0"]),
+            (
+                json!(["https://tiles.example.org:0", "https://tiles.example.org:65536", "https://tiles.example.org:"]),
+                vec!["WM1015 /views/a/images/0", "WM1015 /views/a/images/1", "WM1015 /views/a/images/2"],
+            ),
+            (
+                json!(["https://a.example.org", "https://b.example.org?x=1", "https://c.example.org#x"]),
+                vec!["WM1015 /views/a/images/1", "WM1015 /views/a/images/2"],
+            ),
+            (json!(["https://[::1]"]), vec!["WM1015 /views/a/images/0"]),
+            // More than 8 are the schema's to refuse, and so is a repeat.
+            (json!((0..9).map(|i| format!("https://h{i}.example.org")).collect::<Vec<_>>()), vec!["WM1003 /views/a/images"]),
+            (json!(["https://a.example.org", "https://a.example.org"]), vec!["WM1003 /views/a/images"]),
+        ] {
+            let d = module(views(images.clone()));
+            assert_eq!(codes(d.path()), want, "{images}");
+        }
+    }
+
+    #[test]
+    fn a_route_says_user_admin_or_ticket_and_nothing_else() {
+        for (auth, want) in [
+            ("user", vec![]),
+            ("admin", vec![]),
+            ("ticket", vec![]),
+            ("public", vec!["WM3011 /paths/~1hello/get"]),
+            ("adult", vec!["WM3011 /paths/~1hello/get"]),
+            ("", vec!["WM3011 /paths/~1hello/get"]),
+            ("User", vec!["WM3011 /paths/~1hello/get"]),
+        ] {
+            let d = module(json!({}));
+            std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user""#, &format!(r#""x-witty-auth":"{auth}""#)))
+                .unwrap();
+            assert_eq!(codes(d.path()), want, "{auth:?}");
+        }
+    }
+
+    #[test]
+    fn a_route_may_be_answered_by_another_process_the_manifest_has() {
+        for (process, want) in [
+            (r#""main""#, vec![]),
+            (r#""java""#, vec!["WM1005 /paths/~1hello/get/x-witty-process"]),
+            ("3", vec!["WM1005 /paths/~1hello/get/x-witty-process"]),
+        ] {
+            let d = module(json!({}));
+            std::fs::write(
+                d.path().join("api.json"),
+                ROUTES.replace(r#""x-witty-auth":"user""#, &format!(r#""x-witty-auth":"user","x-witty-process":{process}"#)),
+            )
+            .unwrap();
+            assert_eq!(codes(d.path()), want, "{process}");
+        }
+    }
+
+    #[test]
+    fn a_provided_feature_has_a_contract_that_fits() {
+        let provides = json!({"provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
+            "permissions":[{"capability":"features.provide","why":"Offers the echo."}]});
+        let with = |contract: &str| {
+            let d = module(provides.clone());
+            std::fs::write(d.path().join("echo.json"), contract).unwrap();
+            d
+        };
+        assert_eq!(codes(with(witty_schemas::EXAMPLE_FEATURE).path()), Vec::<String>::new());
+        let good: Value = serde_json::from_str(witty_schemas::EXAMPLE_FEATURE).unwrap();
+        let changed = |f: &dyn Fn(&mut Value)| {
+            let mut v = good.clone();
+            f(&mut v);
+            v.to_string()
+        };
+        for (what, text, want) in [
+            ("another name", changed(&|v| v["name"] = json!("example.other")), "WM3010 /name"),
+            ("another version", changed(&|v| v["version"] = json!("2.0.0")), "WM3010 /version"),
+            ("no examples", changed(&|v| v["calls"][0]["examples"] = json!([])), "WM3010 /calls/0/examples"),
+            (
+                "an example that doesn't fit",
+                changed(&|v| v["calls"][0]["examples"][0]["response"] = json!({"text": 1})),
+                "WM3010 /calls/0/examples/0/response/text",
+            ),
+            ("a document of routes", r#"{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{}}"#.to_owned(), "WM3010 "),
+            ("not JSON", "{".to_owned(), "WM3010 "),
+        ] {
+            let found = codes(with(&text).path());
+            assert!(found.iter().any(|f| f.starts_with(want)), "{what}: {found:?}");
+        }
+        let d = module(provides.clone());
+        assert_eq!(codes(d.path()), ["WM1004 /provides/0/contract"], "a contract that isn't there");
+    }
+
+    #[test]
+    fn only_a_dialog_gives_something() {
+        let view = |extra: Value| {
+            let mut v = json!({"root":"web","fallback":"home"});
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            json!({"views":{"a":v}})
+        };
+        for (extra, want) in [
+            (json!({}), vec![]),
+            (json!({"display":"page"}), vec![]),
+            (json!({"display":"dialog"}), vec![]),
+            (json!({"display":"dialog","gives":"folders"}), vec![]),
+            (json!({"gives":"folders"}), vec!["WM1016 /views/a/gives"]),
+            (json!({"display":"page","gives":"folders"}), vec!["WM1016 /views/a/gives"]),
+            // What a view may give is a closed set, and the schema's to refuse.
+            (json!({"display":"dialog","gives":"movies"}), vec!["WM1003 /views/a/gives"]),
+            (json!({"display":"window"}), vec!["WM1003 /views/a/display"]),
+        ] {
+            let d = module(view(extra.clone()));
+            assert_eq!(codes(d.path()), want, "{extra}");
         }
     }
 

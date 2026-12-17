@@ -546,6 +546,29 @@
               "clipboard-write"
             ]
           }
+        },
+        "images": {
+          "description": "Outside hosts the view may load pictures from, such as the tile servers of a map: origins only, https://host or https://host:port, at most 8. They are added to the view's img-src and to nothing else. They let the person's browser reach outside, so an administrator is shown them with the module's permissions when it is installed.",
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 260
+          }
+        },
+        "display": {
+          "description": "How the app shows the view: page (the default) takes the screen; dialog opens over what the person was doing, which is what a view that gives something needs.",
+          "enum": [
+            "page",
+            "dialog"
+          ]
+        },
+        "gives": {
+          "description": "What a dialog gives to whoever opened it, as the result of close in the view bridge. folders: {\"folders\": [whole paths]}, a choice of the server's folders; the server's Browse folders button opens the module that gives it. Only a view with display dialog may give.",
+          "enum": [
+            "folders"
+          ]
         }
       }
     },
@@ -763,6 +786,68 @@
             },
             "describe": {
               "type": "boolean"
+            },
+            "identify": {
+              "description": "The host sends files to scanIdentify during a scan. Without it, only describe is used, for files the host itself claims.",
+              "type": "boolean"
+            },
+            "extensions": {
+              "description": "File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify.",
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^\\.[a-z0-9]{1,10}$"
+              }
+            },
+            "facets": {
+              "description": "Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console.",
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/localId"
+                  },
+                  "label": {
+                    "$ref": "#/$defs/label"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "checks": {
+          "description": "Questions an administrator's diagnostics ask the module, such as whether its sources answer.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "process"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "process": {
+                "description": "The process that answers it.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              }
             }
           }
         },
@@ -974,7 +1059,7 @@
           "$ref": "#/$defs/semver"
         },
         "contract": {
-          "description": "The feature's OpenAPI 3.1 document in the package.",
+          "description": "The feature's contract in the package, in the form of feature.json: its calls with the JSON Schema of each request and answer, with examples, and its events. The module must answer every call.",
           "$ref": "#/$defs/path"
         },
         "process": {

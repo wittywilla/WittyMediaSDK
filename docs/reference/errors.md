@@ -234,7 +234,7 @@ What to do: Add the file, or correct the path. Paths are relative to witty.json 
 
 ## WM1005
 
-**Unknown process.** A job, scan hook, feature or migration names a process that isn't in processes.
+**Unknown process.** A job, check, scan hook, feature or migration names a process that isn't in processes.
 
 What to do: Name one of the module's processes, or add it.
 
@@ -267,6 +267,48 @@ What to do: Add a process named main, or remove what needs one.
 **A job that never runs.** The job has no schedule, doesn't run at start and can't be started by hand.
 
 What to do: Give it every, at, atStart or byHand.
+
+## WM1011
+
+**Extensions that nothing sends.** The scan hook lists file name endings but doesn't set identify, so the host would never send those files to the module.
+
+What to do: Set identify to true, or take extensions out.
+
+## WM1012
+
+**Facets that nothing fills.** The scan hook declares facets but doesn't set describe, so nothing would fill them in and they would always be empty.
+
+What to do: Set describe to true and put each facet's id in the fields of the answer, or take facets out.
+
+## WM1013
+
+**Unknown settings scope.** A property of the settings schema has an x-witty-scope the host doesn't know. A host would treat the setting as the server's, and people would never see it.
+
+What to do: Use "person" for a setting each person sets for themselves, "server" for one an admin sets, or leave x-witty-scope out.
+
+## WM1014
+
+**A setting each person sets can't be secret or required.** A property with "x-witty-scope": "person" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there.
+
+What to do: Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there.
+
+## WM1015
+
+**A picture host that isn't an https origin.** views.&lt;name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8.
+
+What to do: Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed.
+
+## WM1016
+
+**A view gives something but isn't a dialog.** views.&lt;name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes.
+
+What to do: Set display to "dialog" on the view, or take gives out.
+
+## WM1030
+
+**A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
+
+What to do: Make it {"type": "string", "format": "folder", "x-witty-access": "read" or "write"}, without x-witty-scope person, and ask for files.read or files.write.
 
 ## WM2001
 
@@ -360,7 +402,7 @@ What to do: Check the path and method, or add the operation to the document.
 
 ## WM3010
 
-**Bad API document.** A routes document or a feature's contract isn't an OpenAPI 3.1 document the tools can read, so no client can be made from it.
+**Bad API document.** A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it.
 
 What to do: Correct what the message names. The routes of a module made with witty new show the form.
 
@@ -375,6 +417,102 @@ What to do: Add "x-witty-auth": "user", "admin" or "ticket" to the operation.
 **Unknown event.** The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted.
 
 What to do: Use an event from the Host API's webhooks (witty schema host-api), or &lt;module>.&lt;event> for another module's.
+
+## WM4004
+
+**Only for administrators.** listPlaces and listFolder show the server's own folders, and getStatsHistory and getStatsDrives show the whole machine, so they are only answered for a call made on behalf of an administrator. A person who isn't one, or a job or event that acts for nobody, is refused with 403.
+
+What to do: Make the call from a route marked x-witty-auth admin, so it carries an administrator's token.
+
+## WM4005
+
+**A network path.** listFolder lists folders of the computer the server runs on. A path that starts with two slashes or backslashes, or with \\?\UNC\, is on the network, and the server doesn't reach out to those.
+
+What to do: Mount the share on the server's computer and give the path it has there.
+
+## WM4006
+
+**Not a folder.** listFolder lists a folder, and the path names something else, such as a file.
+
+What to do: List the folder that holds it: the path without its last name.
+
+## WM4007
+
+**Statistics aren't for this call.** The statistics calls (stats.read) answer for a person, and only one the server's owner lets see statistics (the setting statsViewers: administrators, adults or everyone; administrators always may). A call that acts for nobody, such as a job or an event, or for a person who may not, is refused with 403.
+
+What to do: Call it from a route a person called, and ask the owner to let that person see statistics.
+
+## WM4008
+
+**The item has no motion clip.** A view asked the bridge's image for kind motion, the short video of a live photo, and the item has none. The host answers with this instead of an address that would fail when the view used it.
+
+What to do: Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.
+
+## WM4009
+
+**The module doesn't hold it.** A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.
+
+What to do: Make the library with createLibrary and change that one.
+
+## WM4010
+
+**A path leaves its folder.** A path that is meant to be inside a folder, such as an item's file, a slate in the data folder or a file to write there, has a leading slash, a drive, a backslash or .. in it.
+
+What to do: Use a relative path with / between names, such as BDMV/PLAYLIST/00001.mpls.
+
+## WM4011
+
+**The host won't take in that stream.** transcode takes a network stream only from an http or https address the module may reach: a host its network permission lists, or any host if it asks for that. localhost and addresses on this network need network.listen.lan or network for any host. An address with a name and password in it is refused.
+
+What to do: List the stream's host in the network permission, or ask for network.listen.lan.
+
+## WM4012
+
+**Screen time is used up.** startSession is refused because the person has no screen time left today.
+
+What to do: Tell the person, and let them ask an administrator for more time.
+
+## WM4013
+
+**That kind of play is off.** startSession is refused because the person's profile has this kind (game, video, music or read) turned off.
+
+What to do: Don't offer that kind to this person.
+
+## WM4014
+
+**The person is signed out.** startSession is refused because the person is signed out, so nobody is playing for them.
+
+What to do: Start the session when the person is signed in again.
+
+## WM4015
+
+**Not a reader view.** A view called one of the bridge's reader.* calls, and it isn't a reader view for a book: its manifest doesn't name it in extends.readers, or the host opened it without an item. The reader calls are only for a view the host opened for a book, and only about that book.
+
+What to do: Name the view in extends.readers with the formats it reads, and open it through the app's own Open for a book.
+
+## WM4016
+
+**Not for this kind of book.** A reader view asked for something its book's format doesn't have: a page picture of an EPUB, a chapter of a comic, or the file of a book the host serves as pages.
+
+What to do: Ask reader.info what the book has, or look at the format in the view's hello params.
+
+## WM4017
+
+**The host has no dictionary.** A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.
+
+What to do: Leave the define button out of the reader when the call is answered with this code.
+
+## WM4018
+
+**A reader's limit.** A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.
+
+What to do: Remove annotations, or keep less in them.
+
+## WM4019
+
+**Not a book this reader reads.** A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.
+
+What to do: List the format in extends.readers[].formats, or open the item with a reader that claims it.
 
 ## WM5001
 
@@ -450,9 +588,9 @@ What to do: Make the package again with witty pack, or get it again from its pub
 
 ## WM6006
 
-**The signature isn't good.** The package isn't signed, or not with the key it must be signed with.
+**The signature isn't good.** The package, the list of withdrawn versions or the catalogue isn't signed, or its signature doesn't match its bytes, or it isn't signed with the key it must be signed with.
 
-What to do: Sign it with witty sign. Check with the publisher that the key is theirs.
+What to do: Sign a package with witty sign, a list with witty withdraw or witty restore, and a catalogue with witty catalog sign. Check with the publisher that the key is theirs.
 
 ## WM6007
 
@@ -483,6 +621,66 @@ What to do: Get the package for this platform, or update the server.
 **Not newer than what is installed.** The same version with other contents, or a newer version, is already installed. A module only goes forward, because its data may not fit older code.
 
 What to do: Install a newer version. While making a module, raise its version, or use witty dev.
+
+## WM6012
+
+**Withdrawn for security.** The module's publisher withdrew this version for security, in the signed list of withdrawn versions, so it isn't installed, and a host stops using it where it is.
+
+What to do: Install a newer version. The reason is in the list.
+
+## WM6013
+
+**The list of withdrawn versions isn't sound.** The list isn't what schemas/7/withdrawals.json says, is another module's, is a format this tool doesn't read, or an entry to add isn't right: a version that isn't one, or a reason that is empty, longer than 500 characters or on more lines than one.
+
+What to do: Change the list only with witty withdraw and witty restore, which write it as it must be, and sign it again.
+
+## WM6014
+
+**The catalogue isn't sound.** The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, versions newest first), or lists something twice, so a server can't trust what it offers.
+
+What to do: Make it with witty catalog add, which keeps it sorted, and look for what is wrong with witty catalog check.
+
+## WM6015
+
+**The catalogue is newer than this reads.** The catalogue's format is newer than the one this server or tool reads, so it can't know what the fields mean. Nothing of it is used.
+
+What to do: Update the server or the SDK.
+
+## WM6016
+
+**The version wasn't raised.** The module's files changed since the tag of its version, and witty.json still says that version. A tag never moves, because people have installed from it, so what changed could never reach anyone.
+
+What to do: Raise it with witty bump, and release that.
+
+## WM6017
+
+**The version can't be changed.** The version couldn't be raised: it isn't one, it isn't newer than the current one (a published version never comes back), it is past the upper bound a consumer allows, or a file that must say it can't be changed.
+
+What to do: Give a version that is newer, such as patch, minor, major or 0.5.0. A consumer whose range ends below it is changed by hand.
+
+## WM6018
+
+**git can't tell.** The folder isn't in a git repository, or the git program isn't there, so what changed since the last release can't be found.
+
+What to do: Install git, and run this in the module's repository, with its tags fetched (in CI, fetch-depth: 0).
+
+## WM6019
+
+**Not on the list.** The version isn't in the list of withdrawn versions, so there is nothing to restore.
+
+What to do: Look at the list: it is the file withdrawals.json, beside the module.
+
+## WM6020
+
+**Can't list that package.** The package can't be added to the catalogue: it is signed with another key than the module's publisher, its manifest lacks the summary or the repository a catalogue entry needs, it has programs for no platform or for several, or it would share a version with a package for every platform and one for a single platform.
+
+What to do: Sign with the module's own key. Give witty.json a summary and a repo. Add one package for each platform, each as witty pack made it.
+
+## WM6021
+
+**Not for that server.** The server range in witty.json doesn't include the server version that was asked about, so that server would refuse to install the module.
+
+What to do: Widen server in witty.json, or release a version of the module that runs on that server.
 
 ## WM7001
 

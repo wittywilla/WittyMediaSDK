@@ -88,14 +88,27 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/stop", post(stop))
         .route("/api/call", post(call))
         .route("/api/job", post(job))
+        .route("/api/run-check", post(run_check))
         .route("/api/event", post(event))
         .route("/api/settings", put(settings))
+        .route("/api/settings/me", put(my_settings))
+        .route("/api/image", post(image))
+        .route("/api/reader/open", post(reader_open))
+        .route("/api/reader", post(reader))
         .route("/api/test", post(test))
         .route("/api/pack", post(package))
         .route("/screens/{file}/", any(screens))
         .route("/screens/{file}/{*rest}", any(screens))
         .layer(middleware::from_fn_with_state(door.clone(), admit));
-    own.route("/view/{key}/{name}/{*file}", get(view)).layer(middleware::from_fn_with_state(door.clone(), here)).with_state(door)
+    // A view has no cookie, so a picture's address holds a ticket that is good for that picture only.
+    own.route("/api/items/{id}/image", get(picture))
+        .route("/api/items/{id}/motion", get(motion))
+        .route("/api/reader/{id}/file", get(reader_file))
+        .route("/api/reader/{id}/page/{n}", get(reader_page))
+        .route("/api/reader/{id}/chapter", get(reader_chapter))
+        .route("/view/{key}/{name}/{*file}", get(view))
+        .layer(middleware::from_fn_with_state(door.clone(), here))
+        .with_state(door)
 }
 
 /// Refuses a request that was sent to another name, as one is when a site points its own name at
@@ -311,6 +324,10 @@ async fn job(State(d): Shared, Json(j): Json<Job>) -> Answer {
     Ok(Json(json!(r)))
 }
 
+async fn run_check(State(d): Shared, Json(j): Json<Job>) -> Answer {
+    Ok(Json(json!(running(&d)?.run_check(&j.id).await?)))
+}
+
 #[derive(Deserialize)]
 struct Sent {
     r#type: String,
@@ -324,6 +341,186 @@ async fn event(State(d): Shared, Json(e): Json<Sent>) -> Answer {
 async fn settings(State(d): Shared, Json(s): Json<BTreeMap<String, Value>>) -> Answer {
     running(&d)?.set_settings(s)?;
     Ok(state(State(d)).await)
+}
+
+#[derive(Deserialize)]
+struct Mine {
+    person: i64,
+    values: BTreeMap<String, Value>,
+}
+
+/// What a made-up person sets for themselves: the same as the module's own call to putMySettings.
+async fn my_settings(State(d): Shared, Json(m): Json<Mine>) -> Answer {
+    if !witty_host::people().iter().any(|p| p.id == m.person) {
+        Err(Problem::mismatch(format!("there is no person {}", m.person)))?;
+    }
+    running(&d)?.set_person_settings(m.person, m.values)?;
+    Ok(state(State(d)).await)
+}
+
+#[derive(Deserialize)]
+struct Picture {
+    person: i64,
+    item: String,
+    kind: Option<String>,
+    width: Option<i64>,
+}
+
+/// What a view's `image` asks for: an address that shows the item's picture, for that person.
+async fn image(State(d): Shared, Json(p): Json<Picture>) -> Answer {
+    let person = witty_host::people().into_iter().find(|x| x.id == p.person);
+    let person = person.ok_or_else(|| Problem::mismatch(format!("there is no person {}", p.person)))?;
+    let (host, base) = (running(&d)?, format!("http://{}", d.host));
+    let url = match p.kind.as_deref() {
+        // The clip has no width, so it is ignored.
+        Some("motion") => host.motion_url(&base, &person, &p.item)?,
+        kind => host.image_url(&base, &person, &p.item, kind.unwrap_or("primary"), p.width)?,
+    };
+    Ok(Json(json!({ "url": url })))
+}
+
+/// A picture, for whoever holds its ticket.
+async fn picture(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
+    let found = d.studio.host().and_then(|h| h.picture(&id, q.get("ticket").map_or("", String::as_str)).ok());
+    let Some((kind, bytes)) = found else { return StatusCode::NOT_FOUND.into_response() };
+    let h = [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "private, max-age=60"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    ];
+    (h, bytes).into_response()
+}
+
+/// An item's motion clip, for whoever holds its ticket.
+async fn motion(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
+    let found = d.studio.host().and_then(|h| h.motion(&id, q.get("ticket").map_or("", String::as_str)).ok());
+    let Some((kind, bytes)) = found else { return StatusCode::NOT_FOUND.into_response() };
+    let h = [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "private, max-age=60"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
+    ];
+    (h, bytes).into_response()
+}
+
+fn person_of(id: i64) -> Result<witty_api::module::Person, Problem> {
+    witty_host::people().into_iter().find(|x| x.id == id).ok_or_else(|| Problem::mismatch(format!("there is no person {id}")))
+}
+
+#[derive(Deserialize)]
+struct OpenReader {
+    person: i64,
+    view: String,
+    item: String,
+}
+
+/// What a reader view is given when the page opens it for an item: the params of its `hello`.
+async fn reader_open(State(d): Shared, Json(o): Json<OpenReader>) -> Answer {
+    Ok(Json(running(&d)?.reader_open(&person_of(o.person)?, &o.view, &o.item)?))
+}
+
+#[derive(Deserialize)]
+struct ReaderCall {
+    person: i64,
+    view: String,
+    /// What the page opened the view for, if it did. The view can't say it.
+    item: Option<String>,
+    method: String,
+    #[serde(default)]
+    params: Value,
+}
+
+/// A reader call of a view, answered for the person looking and the item the page opened it with.
+async fn reader(State(d): Shared, Json(c): Json<ReaderCall>) -> Answer {
+    let (host, base) = (running(&d)?, format!("http://{}", d.host));
+    let params = if c.params.is_null() { json!({}) } else { c.params };
+    Ok(Json(host.reader_call(&base, &person_of(c.person)?, &c.view, c.item.as_deref(), &c.method, params)?))
+}
+
+/// What a reader's asset is served with. A view has no origin, so it reads these as a stranger,
+/// and may read how long they are and which part it got.
+fn reader_headers(kind: &str) -> HeaderMap {
+    let mut h = HeaderMap::new();
+    for (k, v) in [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "private, max-age=60"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        (header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Length, Content-Range, Accept-Ranges"),
+        (header::ACCEPT_RANGES, "bytes"),
+    ] {
+        if let Ok(v) = HeaderValue::from_str(v) {
+            h.insert(k, v);
+        }
+    }
+    h
+}
+
+/// The part of `len` bytes that a `Range` header asks for: `Some(Some((first, last)))` for one
+/// range that is there, `Some(None)` for one that isn't, and `None` when the whole is to be sent
+/// (no range, one that isn't of bytes, or several).
+fn range(header: Option<&str>, len: usize) -> Option<Option<(usize, usize)>> {
+    let spec = header?.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') || len == 0 {
+        return None;
+    }
+    let (a, b) = spec.split_once('-')?;
+    let found = match (a.trim().parse::<usize>(), b.trim().parse::<usize>()) {
+        (Ok(a), Ok(b)) => (a <= b && a < len).then_some((a, b.min(len - 1))),
+        (Ok(a), Err(_)) if b.trim().is_empty() => (a < len).then_some((a, len - 1)),
+        (Err(_), Ok(n)) if a.trim().is_empty() && n > 0 => Some((len.saturating_sub(n), len - 1)),
+        _ => return None,
+    };
+    Some(found)
+}
+
+/// The bytes of an asset, or the part of them that was asked for.
+fn ranged(kind: &str, bytes: Vec<u8>, asked: &HeaderMap) -> Response {
+    let mut h = reader_headers(kind);
+    let len = bytes.len();
+    match range(asked.get(header::RANGE).and_then(|v| v.to_str().ok()), len) {
+        None => (h, bytes).into_response(),
+        Some(None) => {
+            h.insert(header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes */{len}")).expect("it is ASCII"));
+            (StatusCode::RANGE_NOT_SATISFIABLE, h).into_response()
+        }
+        Some(Some((a, b))) => {
+            h.insert(header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes {a}-{b}/{len}")).expect("it is ASCII"));
+            (StatusCode::PARTIAL_CONTENT, h, bytes[a..=b].to_vec()).into_response()
+        }
+    }
+}
+
+fn ticket(q: &BTreeMap<String, String>) -> &str {
+    q.get("ticket").map_or("", String::as_str)
+}
+
+/// A book's file, for whoever holds its ticket, in whole or in the parts it asks for.
+async fn reader_file(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>, h: HeaderMap) -> Response {
+    match d.studio.host().and_then(|host| host.reader_file(&id, ticket(&q)).ok()) {
+        Some((kind, bytes)) => ranged(kind, bytes, &h),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// A page of a comic, for whoever holds its ticket.
+async fn reader_page(State(d): Shared, Path((id, n)): Path<(String, usize)>, Query(q): Query<BTreeMap<String, String>>) -> Response {
+    match d.studio.host().and_then(|host| host.reader_page(&id, n, ticket(&q)).ok()) {
+        Some((kind, bytes)) => (reader_headers(kind), bytes).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// A chapter of an EPUB, sanitised, for whoever holds its ticket.
+async fn reader_chapter(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
+    let path = q.get("path").map_or("", String::as_str);
+    match d.studio.host().and_then(|host| host.reader_chapter(&id, path, ticket(&q)).ok()) {
+        Some((kind, bytes)) => (reader_headers(kind), bytes).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn test(State(d): Shared) -> Answer {
@@ -375,8 +572,18 @@ async fn view(
     let Ok(bytes) = std::fs::read(&path) else { return none() };
     let _ = h;
     let own = format!("http://{}/view/{key}/{name}/", d.host);
+    // The pictures of the test library, and the outside hosts the view's manifest lists.
+    let pictures = format!("http://{}/api/items/", d.host);
+    let outside: String = p.manifest.views[&name].images.iter().map(|h| format!(" {h}")).collect();
+    // A reader view also gets the book: its pages as pictures, and its file and chapters to read.
+    // The addresses can't be named one by one (a view is loaded before it opens a book), so it is
+    // the folder of readers' addresses, which only a ticket made for one book and one page, chapter
+    // or file opens.
+    let reads = p.manifest.extends.readers.iter().any(|r| r.view == name);
+    let readers = format!("http://{}/api/reader/", d.host);
+    let (book_images, book_connect) = if reads { (format!(" {readers}"), format!("connect-src {readers}; ")) } else { Default::default() };
     let csp = format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} data: blob:; font-src {own}; media-src {own} blob:; worker-src blob:; frame-ancestors http://{}",
+        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures}{book_images}{outside} data: blob:; {book_connect}font-src {own}; media-src {own} {pictures} blob:; worker-src blob:; frame-ancestors http://{}",
         d.host
     );
     let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
@@ -468,6 +675,404 @@ mod tests {
         ] {
             assert!(ask(&d, "GET", uri, &[]).await.status().is_client_error(), "{uri}");
         }
+    }
+
+    /// A module with a view, a setting each person sets and a made-up library, on a running host.
+    async fn live() -> (tempfile::TempDir, Arc<Door>) {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().canonicalize().unwrap();
+        std::fs::create_dir(dir.join("web")).unwrap();
+        std::fs::write(dir.join("web/index.html"), "<p>hi").unwrap();
+        std::fs::write(
+            dir.join("settings.json"),
+            r#"{"type":"object","properties":{"greeting":{"type":"string","default":"Hello"},"volume":{"type":"integer","minimum":0,"maximum":10,"default":5,"x-witty-scope":"person"}}}"#,
+        )
+        .unwrap();
+        let manifest = json!({"id":"live","name":"Live","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha","settings":"settings.json",
+            "views":{"home":{"root":"web","fallback":false,"images":["https://tiles.example.org","https://maps.example.net:8443"]},
+                     "plain":{"root":"web","fallback":false},"read":{"root":"web","fallback":false}},
+            "extends":{"readers":[{"formats":["cbz","pdf","epub"],"view":"read"}]},
+            "permissions":[{"capability":"library.read","why":"Shows the pictures of items."}]});
+        std::fs::write(dir.join("witty.json"), manifest.to_string()).unwrap();
+        let c = witty_manifest::check(&dir, None);
+        assert!(c.found.iter().all(|f| f.severity != witty_diag::Severity::Error), "{:?}", c.found);
+        let studio = Studio::default();
+        *studio.0.dir.lock().unwrap() = Some(dir.clone());
+        let o = witty_host::Options::new(&dir, c.manifest.unwrap(), c.routes, BTreeMap::new());
+        *studio.0.host.lock().unwrap() = Some(witty_host::WittyHost::start(o).unwrap());
+        let s = |s: &str| s.to_owned();
+        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio }))
+    }
+
+    /// A call from the page itself, with its cookie, and a body.
+    async fn page_call(d: &Arc<Door>, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let r = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", "127.0.0.1:1")
+            .header("cookie", "witty-studio-1=c")
+            .header("origin", "http://127.0.0.1:1")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let a = router(d.clone()).oneshot(r).await.unwrap();
+        let status = a.status().as_u16();
+        let b = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+
+    fn ticket_of(url: &str) -> String {
+        url.split("ticket=").nth(1).unwrap().to_owned()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_may_ask_for_the_picture_of_an_item() {
+        let (_t, d) = live().await;
+        let (status, v) =
+            page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-1", "kind": "backdrop", "width": 640})).await;
+        assert_eq!(status, 200, "{v}");
+        let url = v["url"].as_str().unwrap().to_owned();
+        let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
+        assert!(path.starts_with("/api/items/item-1/image?ticket="), "{url}");
+
+        // The view has no cookie and is no page: only the address lets it in.
+        let a = ask(&d, "GET", path, &[]).await;
+        assert_eq!(a.status(), 200);
+        assert_eq!(a.headers()[header::CONTENT_TYPE], "image/svg+xml");
+        let text = String::from_utf8(to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+        assert!(text.contains("for Sam") && text.contains("Sample film one") && text.contains("width=\"640\""), "{text}");
+
+        // Not for another item, a ticket that was changed, none, nor a host with another name.
+        let other = format!("/api/items/item-2/image?ticket={}", ticket_of(&url));
+        for uri in [other.as_str(), &format!("{path}x"), "/api/items/item-1/image", "/api/items/nope/image?ticket=wtk_x.y"] {
+            assert_eq!(ask(&d, "GET", uri, &[]).await.status(), 404, "{uri}");
+        }
+        assert_eq!(ask(&d, "GET", path, &[("host", "evil.example.com")]).await.status(), 421);
+
+        // After it ran out.
+        let h = d.studio.host().unwrap();
+        let sam = witty_host::people()[1].clone();
+        let old = h.image_url_lasting("http://127.0.0.1:1", &sam, "item-1", "primary", None, std::time::Duration::ZERO).unwrap();
+        assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
+
+        // What can't be asked for.
+        for ask_for in [
+            json!({"person": 2, "item": "nope"}),
+            json!({"person": 9, "item": "item-1"}),
+            json!({"person": 2, "item": "item-1", "kind": "huge"}),
+            json!({"person": 2, "item": "item-1", "width": 5000}),
+        ] {
+            assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
+        }
+        assert_eq!(ask(&d, "POST", "/api/image", &[]).await.status(), 401, "the page's own call needs the cookie");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_may_ask_for_the_motion_clip_of_an_item() {
+        let (_t, d) = live().await;
+        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-5", "kind": "motion", "width": 99})).await;
+        assert_eq!(status, 200, "{v}");
+        let url = v["url"].as_str().unwrap().to_owned();
+        let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
+        assert!(path.starts_with("/api/items/item-5/motion?ticket="), "{url}");
+
+        // It serves for the person it was made for, to a view that has no cookie.
+        let a = ask(&d, "GET", path, &[]).await;
+        assert_eq!(a.status(), 200);
+        assert_eq!(a.headers()[header::CONTENT_TYPE], "video/mp4");
+        let bytes = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+        assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
+        let h = d.studio.host().unwrap();
+        let sam = witty_host::people()[1].clone();
+        assert_eq!(h.motion("item-5", &ticket_of(&url)).unwrap().1, bytes.to_vec(), "the clip made for Sam");
+
+        // Not for another item, a changed ticket, none, a picture's address, nor another host name.
+        let picture =
+            page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-5"})).await.1["url"].as_str().unwrap().to_owned();
+        let other = format!("/api/items/item-1/motion?ticket={}", ticket_of(&url));
+        let as_picture = format!("/api/items/item-5/motion?ticket={}", ticket_of(&picture));
+        let as_clip = format!("/api/items/item-5/image?ticket={}", ticket_of(&url));
+        for uri in [other.as_str(), &format!("{path}x"), "/api/items/item-5/motion", as_picture.as_str(), as_clip.as_str()] {
+            assert_eq!(ask(&d, "GET", uri, &[]).await.status(), 404, "{uri}");
+        }
+        assert_eq!(ask(&d, "GET", path, &[("host", "evil.example.com")]).await.status(), 421);
+
+        // After it ran out.
+        let old = h.motion_url_lasting("http://127.0.0.1:1", &sam, "item-5", std::time::Duration::ZERO).unwrap();
+        assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
+
+        // An item with no clip gets the error, not an address; an unknown one, or another person, can't ask.
+        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-1", "kind": "motion"})).await;
+        assert_eq!((status, v["code"].as_str()), (404, Some("WM4008")), "{v}");
+        assert!(v.get("url").is_none(), "{v}");
+        for ask_for in [json!({"person": 2, "item": "nope", "kind": "motion"}), json!({"person": 9, "item": "item-5", "kind": "motion"})] {
+            assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
+        }
+    }
+
+    fn path_of(url: &str) -> String {
+        url.strip_prefix("http://127.0.0.1:1").unwrap().to_owned()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_reader_view_is_given_its_book_and_asks_only_about_it() {
+        let (_t, d) = live().await;
+        let read = |item: Option<&str>, method: &str, params: Value| json!({"person": 2, "view": "read", "item": item, "method": method, "params": params});
+        let (status, p) = page_call(&d, "POST", "/api/reader/open", json!({"person": 2, "view": "read", "item": "item-11"})).await;
+        assert_eq!((status, &p["format"], &p["book"]["title"]), (200, &json!("epub"), &json!("Sample novel")), "{p}");
+        assert_eq!(witty_schemas::check_reader_params(&p), []);
+
+        let (status, v) = page_call(&d, "POST", "/api/reader", read(Some("item-11"), "reader.info", json!({}))).await;
+        assert_eq!((status, v["spine"].as_array().map(Vec::len)), (200, Some(2)), "{v}");
+        let (status, v) = page_call(&d, "POST", "/api/reader", read(Some("item-11"), "reader.search", json!({"q": "fog"}))).await;
+        assert_eq!((status, v["hits"].as_array().map(Vec::len)), (200, Some(2)), "{v}");
+
+        // Not in a view that is no reader, not without an item, not for what isn't a book, and no other call.
+        for (view, item, want) in [
+            ("plain", Some("item-11"), "WM4015"),
+            ("home", Some("item-11"), "WM4015"),
+            ("read", None, "WM4015"),
+            ("read", Some("item-6"), "WM4019"),
+        ] {
+            let ask_for = json!({"person": 2, "view": view, "item": item, "method": "reader.info", "params": {}});
+            let (status, v) = page_call(&d, "POST", "/api/reader", ask_for).await;
+            assert_eq!((v["code"].as_str(), status >= 400), (Some(want), true), "{view} {item:?}: {v}");
+        }
+        for (ask_for, why) in [
+            (json!({"person": 9, "view": "read", "item": "item-11", "method": "reader.info"}), "nobody"),
+            (
+                json!({"person": 2, "view": "read", "item": "item-11", "method": "image", "params": {"item": "item-11"}}),
+                "not a reader call",
+            ),
+            (json!({"person": 2, "view": "read", "item": "item-11", "method": "reader.page", "params": {"n": "1"}}), "bad parameters"),
+        ] {
+            assert_eq!(page_call(&d, "POST", "/api/reader", ask_for).await.0, 400, "{why}");
+        }
+        assert_eq!(ask(&d, "POST", "/api/reader", &[]).await.status(), 401, "the page's own call needs the cookie");
+        assert_eq!(ask(&d, "POST", "/api/reader/open", &[]).await.status(), 401);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_file_of_a_book_is_served_in_parts_for_one_ticket() {
+        let (_t, d) = live().await;
+        let read = |item: &str, method: &str| json!({"person": 2, "view": "read", "item": item, "method": method, "params": {}});
+        let (status, v) = page_call(&d, "POST", "/api/reader", read("item-10", "reader.file")).await;
+        assert_eq!((status, &v["size"]), (200, &json!(605)), "{v}");
+        let url = v["url"].as_str().unwrap().to_owned();
+        let path = path_of(&url);
+        assert!(path.starts_with("/api/reader/item-10/file?ticket="), "{url}");
+
+        // All of it, with what a viewer needs to ask for parts, and nothing that needs a cookie.
+        let a = ask(&d, "GET", &path, &[]).await;
+        assert_eq!(a.status(), 200);
+        let h = a.headers().clone();
+        assert_eq!((h[header::CONTENT_TYPE].to_str().unwrap(), h[header::ACCEPT_RANGES].to_str().unwrap()), ("application/pdf", "bytes"));
+        assert_eq!(h[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*", "a view has no origin to name");
+        assert!(h[header::ACCESS_CONTROL_EXPOSE_HEADERS].to_str().unwrap().contains("Content-Range"));
+        let whole = to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec();
+        assert!(whole.len() == 605 && whole.starts_with(b"%PDF-"));
+
+        // Parts of it.
+        for (range, status, content, want) in [
+            ("bytes=0-4", 206, "bytes 0-4/605", &whole[0..5]),
+            ("bytes=600-", 206, "bytes 600-604/605", &whole[600..]),
+            ("bytes=-5", 206, "bytes 600-604/605", &whole[600..]),
+            ("bytes=10-9999", 206, "bytes 10-604/605", &whole[10..]),
+            ("bytes=604-604", 206, "bytes 604-604/605", &whole[604..]),
+        ] {
+            let a = ask(&d, "GET", &path, &[("range", range)]).await;
+            assert_eq!(a.status().as_u16(), status, "{range}");
+            assert_eq!(a.headers()[header::CONTENT_RANGE], content, "{range}");
+            assert_eq!(a.headers()[header::CONTENT_TYPE], "application/pdf");
+            assert_eq!(to_bytes(a.into_body(), 1 << 20).await.unwrap().as_ref(), want, "{range}");
+        }
+        for range in ["bytes=605-", "bytes=700-800", "bytes=5-2"] {
+            let a = ask(&d, "GET", &path, &[("range", range)]).await;
+            assert_eq!(a.status().as_u16(), 416, "{range}");
+            assert_eq!(a.headers()[header::CONTENT_RANGE], "bytes */605", "{range}");
+        }
+        // What isn't one range of bytes is the whole.
+        for range in ["items=0-4", "bytes=0-1,3-4", "bytes=a-b", "bytes=", "bytes=-0"] {
+            let a = ask(&d, "GET", &path, &[("range", range)]).await;
+            assert_eq!(a.status().as_u16(), 200, "{range}");
+            assert_eq!(to_bytes(a.into_body(), 1 << 20).await.unwrap().len(), 605, "{range}");
+        }
+        // Parts need the ticket just the same.
+        let range = [("range", "bytes=0-4")];
+        assert_eq!(ask(&d, "GET", "/api/reader/item-10/file", &range).await.status(), 404);
+        assert_eq!(ask(&d, "GET", &format!("{path}x"), &range).await.status(), 404, "a ticket that was changed");
+        assert_eq!(ask(&d, "GET", &path, &[("host", "evil.example.com")]).await.status(), 421);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_reader_address_is_for_one_book_one_page_or_chapter_and_a_while() {
+        let (_t, d) = live().await;
+        let host = d.studio.host().unwrap();
+        let sam = witty_host::people()[1].clone();
+        let ask_for = |item: &str, method: &str, params: Value| {
+            let item = item.to_owned();
+            let (d, method) = (d.clone(), method.to_owned());
+            async move {
+                let v = page_call(
+                    &d,
+                    "POST",
+                    "/api/reader",
+                    json!({"person": 2, "view": "read", "item": item, "method": method, "params": params}),
+                )
+                .await
+                .1;
+                path_of(v["url"].as_str().unwrap_or_else(|| panic!("{v}")))
+            }
+        };
+        let page = ask_for("item-9", "reader.page", json!({"n": 1})).await;
+        let chapter = ask_for("item-11", "reader.chapter", json!({"path": "text/two.xhtml"})).await;
+        let file = ask_for("item-10", "reader.file", json!({})).await;
+        assert!(page.starts_with("/api/reader/item-9/page/1?ticket="), "{page}");
+        assert!(chapter.starts_with("/api/reader/item-11/chapter?path=text%2Ftwo.xhtml&ticket="), "{chapter}");
+
+        let a = ask(&d, "GET", &page, &[]).await;
+        assert_eq!((a.status().as_u16(), a.headers()[header::CONTENT_TYPE].to_str().unwrap()), (200, "image/svg+xml"));
+        let svg = String::from_utf8(to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+        assert!(svg.contains("<title>Page 2</title>"), "{svg}");
+        let a = ask(&d, "GET", &chapter, &[]).await;
+        assert_eq!(a.status(), 200);
+        assert_eq!(a.headers()[header::CONTENT_TYPE], "text/html; charset=utf-8");
+        assert_eq!(a.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*", "a view reads a chapter with fetch");
+        assert!(String::from_utf8(to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap().contains("long way home"));
+
+        // Another item, page or chapter, another kind of address, none, or one that ran out: nothing.
+        let (t_page, t_chapter, t_file) = (ticket_of(&page), ticket_of(&chapter), ticket_of(&file));
+        let ran_out = host.reader_url_lasting("http://127.0.0.1:1", &sam, "item-9", &witty_host::Asset::Page(1), std::time::Duration::ZERO);
+        for uri in [
+            format!("/api/reader/item-10/page/1?ticket={t_page}"),
+            format!("/api/reader/item-9/page/2?ticket={t_page}"),
+            format!("/api/reader/item-9/page/1?ticket={t_chapter}"),
+            format!("/api/reader/item-9/file?ticket={t_page}"),
+            format!("/api/reader/item-10/file?ticket={t_chapter}"),
+            format!("/api/reader/item-11/chapter?path=text%2Fone.xhtml&ticket={t_chapter}"),
+            format!("/api/reader/item-11/chapter?ticket={t_chapter}"),
+            format!("/api/reader/item-9/file?ticket={t_file}"),
+            "/api/reader/item-9/page/1".to_owned(),
+            path_of(&ran_out),
+        ] {
+            assert_eq!(ask(&d, "GET", &uri, &[]).await.status(), 404, "{uri}");
+        }
+        assert_eq!(ask(&d, "GET", &format!("/api/items/item-9/image?ticket={t_page}"), &[]).await.status(), 404, "not a picture's either");
+        assert!(ask(&d, "GET", "/api/reader/item-9/page/x?ticket=a", &[]).await.status().is_client_error());
+        assert_eq!(
+            ask(&d, "GET", &format!("/api/reader/item-9/page/1?ticket={t_page}"), &[("host", "evil.example.com")]).await.status(),
+            421
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_a_reader_view_may_reach_the_readers_addresses() {
+        let (_t, d) = live().await;
+        let csp = |a: Response| a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let part = |c: &str, name: &str| c.split("; ").find(|p| p.starts_with(name)).map(str::to_owned);
+        let book = "http://127.0.0.1:1/api/reader/";
+        let reader = csp(ask(&d, "GET", "/view/v/read/index.html", &[]).await);
+        // Exactly: the folder of readers' addresses, for fetch and for pictures, and nothing more.
+        assert_eq!(part(&reader, "connect-src").as_deref(), Some(&format!("connect-src {book}")[..]), "{reader}");
+        let img = part(&reader, "img-src").unwrap();
+        assert_eq!(
+            img.split(' ').filter(|s| s.starts_with("http")).collect::<Vec<_>>(),
+            ["http://127.0.0.1:1/view/v/read/", "http://127.0.0.1:1/api/items/", book],
+            "{img}"
+        );
+        assert_eq!(part(&reader, "default-src").as_deref(), Some("default-src 'none'"));
+        assert!(reader.starts_with("sandbox allow-scripts; "), "still a sandbox: {reader}");
+        assert!(
+            !reader.contains('*') && !reader.contains("https:") && !reader.contains("http: ") && !reader.contains("'unsafe-eval'"),
+            "{reader}"
+        );
+        assert!(
+            part(&reader, "frame-src").is_none() && part(&reader, "child-src").is_none(),
+            "a chapter is a frame of the view's own, not another address: {reader}"
+        );
+        // A view that isn't a reader gets none of it, and no way to fetch anything.
+        for view in ["home", "plain"] {
+            let c = csp(ask(&d, "GET", &format!("/view/v/{view}/index.html"), &[]).await);
+            assert!(!c.contains("/api/reader/") && part(&c, "connect-src").is_none(), "{view}: {c}");
+        }
+        // The rest of a reader's rules are a plain view's.
+        let plain = csp(ask(&d, "GET", "/view/v/plain/index.html", &[]).await);
+        let strip = |c: &str| {
+            c.split("; ")
+                .filter(|p| !p.starts_with("connect-src"))
+                .map(|p| p.replace(&format!(" {book}"), "").replace("/view/v/read/", "/view/v/plain/"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(strip(&reader), strip(&plain));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_may_play_the_server_clips_and_no_other_media() {
+        let (_t, d) = live().await;
+        let csp = |a: Response| a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let media = |c: &str| c.split("; ").find(|p| p.starts_with("media-src")).unwrap().to_owned();
+        for view in ["home", "plain"] {
+            let m = media(&csp(ask(&d, "GET", &format!("/view/v/{view}/index.html"), &[]).await));
+            assert!(m.contains("http://127.0.0.1:1/api/items/"), "{m}");
+            assert!(
+                !m.contains("example") && !m.contains('*') && !m.contains("https:") && !m.contains("http: "),
+                "only the view and the server: {m}"
+            );
+            assert_eq!(m.split(' ').filter(|p| p.starts_with("http")).count(), 2, "{m}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_loads_pictures_from_the_server_and_the_hosts_it_lists() {
+        let (_t, d) = live().await;
+        let csp = |a: Response| a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let img = |c: &str| c.split("; ").find(|p| p.starts_with("img-src")).unwrap().to_owned();
+        let listed = img(&csp(ask(&d, "GET", "/view/v/home/index.html", &[]).await));
+        assert!(listed.contains("http://127.0.0.1:1/api/items/"), "{listed}");
+        assert!(listed.contains(" https://tiles.example.org https://maps.example.net:8443 "), "{listed}");
+        let plain = img(&csp(ask(&d, "GET", "/view/v/plain/index.html", &[]).await));
+        assert!(plain.contains("/api/items/") && !plain.contains("example"), "{plain}");
+        for other in ["default-src 'none'", "script-src", "style-src", "font-src", "media-src"] {
+            let c = csp(ask(&d, "GET", "/view/v/home/index.html", &[]).await);
+            assert!(!c.split("; ").filter(|p| p.starts_with(other)).any(|p| p.contains("example.org")), "{other}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn your_settings_are_each_persons_own() {
+        let (_t, d) = live().await;
+        let mine = |s: &Value, who: i64| s["personSettings"][who.to_string()].clone();
+        let (_, s) = page_call(&d, "GET", "/api/state", Value::Null).await;
+        // The section is there, with a value for each made-up person, and the server's settings leave it out.
+        for who in [1, 2, 3] {
+            assert_eq!(mine(&s, who), json!({"volume": 5}));
+        }
+        assert_eq!(s["settings"], json!({"greeting": "Hello"}));
+
+        let (status, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": 9}})).await;
+        assert_eq!(status, 200, "{s}");
+        assert_eq!((mine(&s, 2), mine(&s, 1), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 5}), json!({"volume": 5})));
+
+        // Another's change leaves Sam's alone, and a null puts the default back.
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 3, "values": {"volume": 1}})).await;
+        assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 1})));
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": null}})).await;
+        assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 5}), json!({"volume": 1})));
+
+        // What isn't a person's to set, a wrong value and nobody are refused.
+        for bad in [
+            json!({"person": 2, "values": {"greeting": "Hi"}}),
+            json!({"person": 2, "values": {"volume": 11}}),
+            json!({"person": 9, "values": {"volume": 2}}),
+        ] {
+            assert_eq!(page_call(&d, "PUT", "/api/settings/me", bad.clone()).await.0, 400, "{bad}");
+        }
+        let (_, s) = page_call(&d, "GET", "/api/state", Value::Null).await;
+        assert_eq!(
+            (mine(&s, 2), mine(&s, 3), s["settings"].clone()),
+            (json!({"volume": 5}), json!({"volume": 1}), json!({"greeting": "Hello"}))
+        );
     }
 
     #[tokio::test]

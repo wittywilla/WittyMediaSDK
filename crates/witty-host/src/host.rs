@@ -3,7 +3,7 @@
 
 //! The Host API, from made-up people and items.
 
-use crate::{Kind, Options, Weak, failed, people};
+use crate::{Kind, Options, Weak, failed, held::Held, made, people, transcode};
 use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    time::Instant,
 };
 use witty_api::{
     Problem,
@@ -26,6 +27,8 @@ use witty_hostkit::token::{self, Claims};
 #[serde(default)]
 pub struct State {
     pub settings: BTreeMap<String, Value>,
+    /// What each person has set for themselves, by the person's id: only what they changed.
+    pub mine: BTreeMap<i64, BTreeMap<String, Value>>,
     pub secrets: BTreeMap<String, String>,
     pub store: BTreeMap<String, (i64, Value)>,
     #[serde(skip)]
@@ -33,9 +36,35 @@ pub struct State {
     #[serde(skip)]
     items: Vec<Item>,
     #[serde(skip)]
+    libraries: Vec<Library>,
+    /// The libraries the module holds, with their items.
+    pub held: Vec<Held>,
+    /// Counts the ids the host gives to what the module makes.
+    pub next_id: u64,
+    /// The module's audit rows, oldest first.
+    pub audit: Vec<AuditRow>,
+    /// The transcode sessions that are running.
+    #[serde(skip)]
+    pub streams: BTreeMap<String, transcode::Stream>,
+    /// The play sessions that are running.
+    #[serde(skip)]
+    pub plays: BTreeMap<String, Play>,
+    /// The screen time each person has used, in seconds.
+    #[serde(skip)]
+    pub screen: BTreeMap<i64, f64>,
+    /// The people who are signed out.
+    #[serde(skip)]
+    pub signed_out: std::collections::BTreeSet<i64>,
+    /// Who may see statistics, and how many readings have been given.
+    #[serde(skip)]
+    pub stats: crate::stats::Stats,
+    #[serde(skip)]
     file: Option<PathBuf>,
     #[serde(skip)]
-    schema: Option<Value>,
+    pub schema: Option<Value>,
+    /// Recordings going on, by session.
+    #[serde(skip)]
+    pub recordings: std::collections::BTreeSet<String>,
 }
 
 /// The bytes of the one made-up file every item has.
@@ -43,24 +72,15 @@ fn sample() -> Vec<u8> {
     (0..=255).cycle().take(64 << 10).collect()
 }
 
-fn items() -> Vec<Item> {
-    let one = |n: usize, library: &str, kind: &str, title: &str| Item {
-        id: format!("item-{n}"),
-        library: library.into(),
-        kind: kind.into(),
-        title: title.into(),
-        year: Some(2000 + n as i64),
-        files: vec![ItemFile { index: 0, name: format!("sample-{n}.bin"), size: 64 << 10, mime: Some("application/octet-stream".into()) }],
-        ..Default::default()
-    };
-    vec![
-        one(1, "films", "movie", "Sample film one"),
-        one(2, "films", "movie", "Sample film two"),
-        one(3, "films", "movie", "A much longer sample title, to see how a page copes with one that doesn't fit"),
-        one(4, "songs", "track", "Sample song"),
-        one(5, "pictures", "photo", "Sample picture"),
-        one(6, "shelf", "book", "Sample book"),
-    ]
+/// A play session that is running.
+#[derive(Debug, Clone)]
+pub struct Play {
+    /// Who plays.
+    pub person: i64,
+    /// Where they are.
+    pub position: Option<f64>,
+    /// Whether it is paused.
+    pub paused: bool,
 }
 
 impl State {
@@ -70,11 +90,12 @@ impl State {
             Some(Ok(b)) => serde_json::from_slice(&b).map_err(|e| failed("host.json", e))?,
             _ => Self::default(),
         };
-        (s.file, s.people, s.items) = (file, people().into(), items());
+        (s.file, s.people, s.items, s.libraries) = (file, people().into(), made::items(), made::libraries());
         if !o.manifest.settings.is_empty() {
             let text = std::fs::read_to_string(o.dir.join(&o.manifest.settings)).map_err(|e| failed(&o.manifest.settings, e))?;
             let schema: Value = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.settings, e))?;
-            for (k, v) in schema["properties"].as_object().into_iter().flatten() {
+            let mine = witty_schemas::person_settings(&schema);
+            for (k, v) in schema["properties"].as_object().into_iter().flatten().filter(|(k, _)| !mine.contains(k)) {
                 if let Some(d) = v.get("default") {
                     s.settings.entry(k.clone()).or_insert_with(|| d.clone());
                 }
@@ -92,17 +113,132 @@ impl State {
         std::fs::write(&new, b).and_then(|()| std::fs::rename(&new, f)).map_err(|e| failed("host.json", e))
     }
 
+    /// The names of the properties each person sets for themselves.
+    pub fn person_names(&self) -> Vec<String> {
+        self.schema.as_ref().map(witty_schemas::person_settings).unwrap_or_default()
+    }
+
+    /// The defaults of the properties each person sets for themselves.
+    fn person_defaults(&self) -> BTreeMap<String, Value> {
+        let Some(schema) = &self.schema else { return BTreeMap::new() };
+        let mine = witty_schemas::person_settings(schema);
+        let all = schema["properties"].as_object().into_iter().flatten();
+        all.filter(|(k, _)| mine.contains(k)).filter_map(|(k, v)| Some((k.clone(), v.get("default")?.clone()))).collect()
+    }
+
+    /// The server's settings, and the defaults of what each person sets, so a job that acts for
+    /// nobody reads something.
+    pub fn values(&self) -> BTreeMap<String, Value> {
+        let mut all = self.person_defaults();
+        all.extend(self.settings.clone());
+        all
+    }
+
+    /// What a person has: the defaults, and what they set.
+    pub fn person_values(&self, person: i64) -> BTreeMap<String, Value> {
+        let mut all = self.person_defaults();
+        all.extend(self.mine.get(&person).cloned().unwrap_or_default());
+        all
+    }
+
+    /// The made-up libraries.
+    pub fn made_libraries(&self) -> &[Library] {
+        &self.libraries
+    }
+
+    /// The made-up items.
+    pub fn made_items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Takes a library and its items away, and gives its kind.
+    pub fn remove_library(&mut self, id: &str) -> Result<String, Problem> {
+        if let Some(at) = self.held.iter().position(|h| h.library.id == id) {
+            return Ok(self.held.remove(at).library.kind);
+        }
+        let at = self.libraries.iter().position(|l| l.id == id).ok_or_else(|| missing("library", id))?;
+        self.items.retain(|i| i.library != id);
+        Ok(self.libraries.remove(at).kind)
+    }
+
+    /// An item of the test library, if there is one.
+    pub fn item(&self, id: &str) -> Option<&Item> {
+        self.all_items().find(|i| i.id == id)
+    }
+
+    fn item_for_change(&mut self, id: &str) -> Option<&mut Item> {
+        let held = self.held.iter_mut().flat_map(|h| h.items.iter_mut()).map(|i| &mut i.item);
+        self.items.iter_mut().chain(held).find(|i| i.id == id)
+    }
+
+    /// An item as asked for: with its detail, and what a person has watched of it.
+    pub fn shown(&self, item: &Item, detail: bool, watched_by: Option<i64>) -> Item {
+        let mut i = item.clone();
+        if detail {
+            i.detail = Some(made::detail(item));
+        }
+        i.watched = watched_by.map(|p| made::watched(p, &item.id));
+        i
+    }
+
+    /// Ends the sessions nobody has asked for lately, as of a moment. Gives how many ended.
+    pub fn end_idle(&mut self, now: Instant) -> usize {
+        let before = self.streams.len();
+        self.streams.retain(|_, s| now.saturating_duration_since(s.last) < transcode::IDLE);
+        before - self.streams.len()
+    }
+
     pub fn set_settings(&mut self, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let mut all = self.settings.clone();
-        all.extend(changed);
+        all.extend(changed.clone());
         if let Some(s) = &self.schema {
-            let v = witty_schemas::compile(s).map_err(Problem::mismatch)?;
+            let mine = witty_schemas::person_settings(s);
+            if let Some(k) = changed.keys().find(|k| mine.contains(k)) {
+                return Err(Problem::mismatch(format!("{k} is a setting each person sets for themselves, not the server's")));
+            }
+            let v = witty_schemas::compile(&witty_schemas::split_settings(s).0).map_err(Problem::mismatch)?;
             let wrong = witty_schemas::mismatches(&v, &json!(all));
             if let Some(m) = wrong.first() {
                 return Err(Problem::mismatch(format!("{}: {}", m.pointer, m.message)));
             }
         }
         self.settings = all;
+        self.save()
+    }
+
+    /// Changes what a person has set for themselves. A null takes a value away, so the default
+    /// applies again.
+    pub fn set_person_settings(&mut self, person: i64, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
+        let Some(schema) = &self.schema else {
+            let k = changed.keys().next().map_or(String::new(), |k| format!(" ({k})"));
+            return Err(Problem::mismatch(format!("the module has no settings schema{k}")));
+        };
+        let mine = witty_schemas::person_settings(schema);
+        if let Some(k) = changed.keys().find(|k| !mine.contains(k)) {
+            let how = if schema["properties"].get(k).is_some() {
+                "is a setting of the server's, not a person's"
+            } else {
+                "isn't one of the module's settings"
+            };
+            return Err(Problem::mismatch(format!("{k} {how}")));
+        }
+        let mut own = self.mine.get(&person).cloned().unwrap_or_default();
+        for (k, v) in changed {
+            if v.is_null() {
+                own.remove(&k);
+            } else {
+                own.insert(k, v);
+            }
+        }
+        let v = witty_schemas::compile(&witty_schemas::split_settings(schema).1).map_err(Problem::mismatch)?;
+        if let Some(m) = witty_schemas::mismatches(&v, &json!(own)).first() {
+            return Err(Problem::mismatch(format!("{}: {}", m.pointer, m.message)));
+        }
+        if own.is_empty() {
+            self.mine.remove(&person);
+        } else {
+            self.mine.insert(person, own);
+        }
         self.save()
     }
 }
@@ -115,6 +251,28 @@ fn gone() -> Problem {
 
 fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
+}
+
+/// The person whose history is asked for, when it is: it needs history.read, and a known person.
+fn watched_by(s: &State, c: &Claims, who: Option<i64>) -> Result<Option<i64>, Problem> {
+    let Some(p) = who else { return Ok(None) };
+    if !c.capabilities.iter().any(|x| x == "history.read") {
+        return Err(Problem::new(403, "WM2003", "The module may not do this", "watchedBy needs the capability history.read")
+            .fix("Ask for history.read in witty.json's permissions."));
+    }
+    s.people.iter().any(|x| x.id == p).then_some(Some(p)).ok_or_else(|| missing("person", &p.to_string()))
+}
+
+/// The person a call is made for: the one it acts for, or when it acts for nobody, any known person.
+fn acting_for(h: &crate::WittyHost, c: &Claims, person: i64) -> Result<Person, Problem> {
+    if let Some(p) = &c.person {
+        return if p.id == person {
+            Ok(p.clone())
+        } else {
+            Err(Problem::new(403, "WM2003", "Not for this person", "the call acts for another person, and can't name someone else"))
+        };
+    }
+    h.state().people.iter().find(|p| p.id == person).cloned().ok_or_else(|| missing("person", &person.to_string()))
 }
 
 /// A page of a list: the cursor is how many came before it.
@@ -157,22 +315,21 @@ impl HostApi for Api {
     }
 
     async fn list_libraries(&self, _: Claims) -> Result<Libraries, Problem> {
-        let one = |id: &str, name: &str, kind: &str| Library { id: id.into(), name: name.into(), kind: kind.into() };
-        let all =
-            [("films", "Films", "movies"), ("songs", "Songs", "music"), ("pictures", "Pictures", "photos"), ("shelf", "Shelf", "books")];
-        Ok(Libraries { libraries: all.map(|(id, name, kind)| one(id, name, kind)).into() })
+        let h = self.0.get().ok_or_else(gone)?;
+        let libraries = h.state().all_libraries();
+        Ok(Libraries { libraries })
     }
 
     async fn rescan_library(&self, _: Claims, id: String) -> Result<ScanStarted, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        if !items().iter().any(|i| i.library == id) {
+        if !h.state().all_libraries().iter().any(|l| l.id == id) {
             return Err(missing("library", &id));
         }
         h.send(events::LIBRARY_SCAN_FINISHED, json!({"library": id, "added": 0, "changed": 0, "removed": 0}));
         Ok(ScanStarted { task: format!("scan-{id}") })
     }
 
-    async fn list_items(&self, _: Claims, q: ListItemsParams) -> Result<ItemPage, Problem> {
+    async fn list_items(&self, c: Claims, q: ListItemsParams) -> Result<ItemPage, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let text = q.q.unwrap_or_default().to_lowercase();
         let fits = |i: &&Item| {
@@ -180,21 +337,37 @@ impl HostApi for Api {
                 && q.kind.as_ref().is_none_or(|k| *k == i.kind)
                 && i.title.to_lowercase().contains(&text)
         };
-        let all: Vec<Item> = h.state().items.iter().filter(fits).cloned().collect();
+        let state = h.state();
+        let watched_by = watched_by(&state, &c, q.watched_by)?;
+        let shown = |i: &Item| state.shown(i, q.detail == Some(true), watched_by);
+        let all: Vec<Item> = match q.ids.as_deref() {
+            None => state.all_items().filter(fits).map(shown).collect(),
+            Some(ids) => {
+                let ids: Vec<&str> = ids.split(',').filter(|i| !i.is_empty()).collect();
+                if ids.len() > 500 {
+                    return Err(Problem::mismatch("ids has more than 500 ids"));
+                }
+                // In the order asked; what the person may see is every item here.
+                ids.iter().filter_map(|id| state.item(id)).filter(fits).map(shown).collect()
+            }
+        };
+        drop(state);
         let (items, next) = page(&all, q.cursor.as_deref(), q.limit.unwrap_or(50))?;
         Ok(ItemPage { items, next })
     }
 
-    async fn get_item(&self, _: Claims, id: String) -> Result<Item, Problem> {
+    async fn get_item(&self, c: Claims, id: String, q: GetItemParams) -> Result<Item, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        h.state().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| missing("item", &id))
+        let s = h.state();
+        let watched_by = watched_by(&s, &c, q.watched_by)?;
+        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), watched_by)).ok_or_else(|| missing("item", &id))
     }
 
     async fn update_item(&self, _: Claims, id: String, b: ItemPatch) -> Result<Item, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let item = {
             let mut s = h.state();
-            let i = s.items.iter_mut().find(|i| i.id == id).ok_or_else(|| missing("item", &id))?;
+            let i = s.item_for_change(&id).ok_or_else(|| missing("item", &id))?;
             if let Some(t) = b.title {
                 i.title = t;
             }
@@ -206,26 +379,291 @@ impl HostApi for Api {
         Ok(item)
     }
 
-    async fn read_item_file(&self, c: Claims, headers: HeaderMap, id: String, index: i64) -> Result<Response, Problem> {
-        let item = self.get_item(c, id).await?;
-        item.files.iter().find(|f| f.index == index).ok_or_else(|| missing("file", &index.to_string()))?;
+    async fn delete_item(&self, _: Claims, id: String) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().delete_item(&id)
+    }
+
+    async fn create_library(&self, _: Claims, b: LibraryNew) -> Result<Library, Problem> {
+        self.0.get().ok_or_else(gone)?.state().create_library(&b)
+    }
+
+    async fn rename_library(&self, _: Claims, id: String, b: LibraryRename) -> Result<Library, Problem> {
+        self.0.get().ok_or_else(gone)?.state().rename_library(&id, &b.name)
+    }
+
+    async fn delete_library(&self, _: Claims, id: String) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().delete_library(&id)
+    }
+
+    async fn put_library_items(&self, _: Claims, id: String, b: LibraryEntries) -> Result<LibraryItemIds, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let module = h.manifest().id.clone();
+        let ids = h.state().put_items(&module, &id, &b)?;
+        Ok(ids)
+    }
+
+    async fn put_item_image(&self, _: Claims, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> Result<(), Problem> {
+        let kind_of = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
+        self.0.get().ok_or_else(gone)?.state().put_image(&id, &kind, kind_of, data)
+    }
+
+    async fn delete_item_image(&self, _: Claims, id: String, kind: String) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().delete_image(&id, &kind)
+    }
+
+    async fn items_allowed(&self, _: Claims, b: AllowedRequest) -> Result<Allowed, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        if b.items.len() > 500 {
+            return Err(Problem::mismatch("items has more than 500 ids"));
+        }
+        let s = h.state();
+        if !s.people.iter().any(|p| p.id == b.person) {
+            return Err(missing("person", &b.person.to_string()));
+        }
+        let ceiling = made::ceiling(b.person);
+        let ok = |id: &String| {
+            s.item(id).is_some_and(|i| {
+                let min = made::detail(i).min_age;
+                ceiling.is_none_or(|c| min.is_none_or(|m| m <= c))
+            })
+        };
+        Ok(Allowed { allowed: b.items.iter().map(ok).collect() })
+    }
+
+    async fn read_item_file(
+        &self,
+        c: Claims,
+        headers: HeaderMap,
+        id: String,
+        index: i64,
+        q: ReadItemFileParams,
+    ) -> Result<Response, Problem> {
+        let item = self.get_item(c, id, GetItemParams::default()).await?;
+        match q.path {
+            // A path wins over the index, and must stay inside the item.
+            Some(p) => {
+                transcode::relative(&p, "path")?;
+                item.files.iter().find(|f| f.path == p).ok_or_else(|| missing("file", &p))?;
+            }
+            None => drop(item.files.iter().find(|f| f.index == index).ok_or_else(|| missing("file", &index.to_string()))?),
+        }
         Ok(ranged(&headers, sample()))
     }
 
     async fn get_image(&self, _: Claims, _: HeaderMap, path: String) -> Result<Response, Problem> {
-        Err(missing("image", &path))
+        let h = self.0.get().ok_or_else(gone)?;
+        let found = path.strip_prefix("items/").and_then(|r| r.split_once('/')).and_then(|(id, kind)| h.state().image(id, kind));
+        let (kind, bytes) = found.ok_or_else(|| missing("image", &path))?;
+        Ok(([(header::CONTENT_TYPE, kind)], bytes).into_response())
     }
 
     async fn transcode(&self, c: Claims, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
-        if let Some(id) = b.item {
-            self.get_item(c, id).await?;
-        }
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        s.end_idle(Instant::now());
+        let routes = h.routes().map(witty_hostkit::routes::Routes::all);
+        let made = transcode::check(&s, h.manifest(), routes, h.data(), &c, &b)?;
         let id = format!("stream-{}", &witty_hostkit::secret()[..8]);
-        Ok(TranscodeStream { url: format!("/api/streams/{id}/index.m3u8"), id })
+        match made {
+            transcode::Made::Still => Ok(TranscodeStream { session: None, url: format!("/api/stills/{id}.jpg") }),
+            transcode::Made::Data(path) => {
+                drop(s);
+                let file = h.data().join(&path);
+                let written =
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not audio"));
+                written.map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("{path}: {e}")))?;
+                Ok(TranscodeStream { session: None, url: format!("data:{path}") })
+            }
+            transcode::Made::Recording { to, file } => {
+                // witty-host records nothing real: it makes the file, and the session stays until ended.
+                let made =
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not a recording"));
+                made.map_err(|_| Problem::new(507, "WM3004", "Something went wrong", "the recording can't be written (disk)"))?;
+                s.recordings.insert(id.clone());
+                Ok(TranscodeStream { session: Some(id), url: to })
+            }
+            transcode::Made::Session { live } => {
+                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live });
+                Ok(TranscodeStream { url: format!("/api/streams/{id}/index.m3u8"), session: Some(id) })
+            }
+        }
     }
 
-    async fn get_settings(&self, _: Claims) -> Result<Settings, Problem> {
-        Ok(Settings { values: self.0.get().ok_or_else(gone)?.settings() })
+    async fn end_transcode(&self, _: Claims, session: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        s.end_idle(Instant::now());
+        if s.recordings.remove(&session) {
+            drop(s);
+            h.send(witty_api::host::events::TRANSCODE_ENDED, serde_json::json!({"session": session, "reason": "stopped"}));
+            return Ok(());
+        }
+        s.streams.remove(&session).map(drop).ok_or_else(|| missing("session", &session))
+    }
+
+    async fn create_ticket(&self, c: Claims, b: TicketRequest) -> Result<RouteTicket, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let bad = b.path.len() > 512
+            || !b.path.starts_with('/')
+            || b.path.contains(['?', '#', '\\', '\0'])
+            || b.path.split('/').any(|p| p == ".." || p == ".");
+        if bad {
+            return Err(Problem::mismatch("path is a prefix of a route's path: it starts with /, and has no ?, # or .. in it"));
+        }
+        if !(1..=21_600).contains(&b.ttl) {
+            return Err(Problem::mismatch("ttl is 1 to 21600 seconds (6 hours)"));
+        }
+        let person = match b.person {
+            Some(p) => Some(acting_for(&h, &c, p)?),
+            None => c.person.clone(),
+        };
+        let ticket = h.mint_ticket(&b.path, person, std::time::Duration::from_secs(b.ttl as u64));
+        Ok(RouteTicket { query: format!("ticket={ticket}"), ticket })
+    }
+
+    async fn start_session(&self, c: Claims, b: PlayStart) -> Result<PlaySession, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let person = acting_for(&h, &c, b.person)?;
+        if b.title.trim().is_empty() || b.title.chars().count() > 200 {
+            return Err(Problem::mismatch("title is 1 to 200 characters"));
+        }
+        let kind = format!("{:?}", b.kind).to_lowercase();
+        let mut s = h.state();
+        if let Some(i) = &b.item {
+            s.item(i).ok_or_else(|| missing("item", i))?;
+        }
+        let refuse = |code: &str, title: &str, why: &str| Problem::new(403, code, title, why.to_owned());
+        if s.signed_out.contains(&person.id) {
+            return Err(refuse("WM4014", "The person is signed out", "nobody can play for a person who is signed out"));
+        }
+        if made::kind_off(person.id, &kind) {
+            return Err(refuse("WM4013", "That kind of play is off", &format!("{kind} is turned off for this profile")));
+        }
+        if made::screen_time(person.id).is_some_and(|max| s.screen.get(&person.id).copied().unwrap_or(0.0) >= max) {
+            return Err(refuse("WM4012", "Screen time is used up", "this person has no screen time left today"));
+        }
+        s.next_id += 1;
+        let id = format!("play-{}", s.next_id);
+        s.plays.insert(id.clone(), Play { person: person.id, position: None, paused: false });
+        Ok(PlaySession { session: id })
+    }
+
+    async fn change_session(&self, _: Claims, id: String, b: PlayChange) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        let p = s.plays.get_mut(&id).ok_or_else(|| missing("session", &id))?;
+        if b.position.is_some_and(|x| !x.is_finite() || x < 0.0) {
+            return Err(Problem::mismatch("position is 0 or more"));
+        }
+        p.position = b.position.or(p.position);
+        if let Some(st) = b.state {
+            p.paused = st == PlayChangeState::Paused;
+        }
+        Ok(())
+    }
+
+    async fn end_session(&self, _: Claims, id: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        h.state().plays.remove(&id).map(drop).ok_or_else(|| missing("session", &id))
+    }
+
+    async fn add_audit(&self, c: Claims, b: AuditEntry) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+        let mut parts = b.action.split('.');
+        let fine = b.action.len() <= 64
+            && parts.next().is_some_and(|f| word(f) && f.starts_with(|c: char| c.is_ascii_lowercase()))
+            && parts.all(word);
+        if !fine {
+            return Err(Problem::mismatch("action is a lowercase dotted id of at most 64 characters, such as channel.record"));
+        }
+        if b.detail.as_deref().is_some_and(|d| d.len() > 2048) || b.target.as_deref().is_some_and(|t| t.chars().count() > 256) {
+            return Err(Problem::mismatch("detail is at most 2 KB and target at most 256 characters"));
+        }
+        let person = match b.person {
+            Some(p) => Some(acting_for(&h, &c, p)?.id),
+            None => c.person.as_ref().map(|p| p.id),
+        };
+        let mut s = h.state();
+        s.audit.push(AuditRow { time: jiff::Timestamp::now(), action: b.action, target: b.target, detail: b.detail, person });
+        let over = s.audit.len().saturating_sub(10_000);
+        s.audit.drain(..over);
+        s.save()
+    }
+
+    async fn list_audit(&self, _: Claims, q: ListAuditParams) -> Result<AuditPage, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let newest_first: Vec<AuditRow> = h.state().audit.iter().rev().cloned().collect();
+        let (rows, next) = page(&newest_first, q.cursor.as_deref(), q.limit.unwrap_or(50).min(200))?;
+        Ok(AuditPage { rows, next })
+    }
+
+    async fn get_settings(&self, c: Claims) -> Result<Settings, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let person = c.person.map(|p| h.state().person_values(p.id)).unwrap_or_default();
+        Ok(Settings { values: h.settings(), person })
+    }
+
+    async fn put_my_settings(&self, c: Claims, b: PersonSettings) -> Result<(), Problem> {
+        let Some(p) = c.person else {
+            return Err(Problem::new(
+                403,
+                "WM4003",
+                "No person",
+                "putMySettings changes a person's own settings, and this call acts for nobody",
+            )
+            .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
+        };
+        self.0.get().ok_or_else(gone)?.set_person_settings(p.id, b.values)
+    }
+
+    async fn list_places(&self, c: Claims) -> Result<Places, Problem> {
+        if !c.person.as_ref().is_some_and(|p| p.admin) {
+            return Err(crate::browse::admins_only());
+        }
+        tokio::task::spawn_blocking(crate::browse::places).await.map_err(|e| Problem::unreachable(e.to_string()))
+    }
+
+    async fn list_folder(&self, c: Claims, q: ListFolderParams) -> Result<Folder, Problem> {
+        if !c.person.as_ref().is_some_and(|p| p.admin) {
+            return Err(crate::browse::admins_only());
+        }
+        tokio::task::spawn_blocking(move || crate::browse::folder(&q)).await.map_err(|e| Problem::unreachable(e.to_string()))?
+    }
+
+    async fn get_stats_catalog(&self, c: Claims) -> Result<StatsCatalog, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let viewers = h.state().stats.viewers;
+        crate::stats::catalog(viewers, c.person.as_ref())
+    }
+
+    async fn get_stats_now(&self, c: Claims, q: GetStatsNowParams) -> Result<StatsNow, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        let (viewers, n) = (s.stats.viewers, s.stats.readings);
+        let out = crate::stats::now(viewers, c.person.as_ref(), &q, n)?;
+        s.stats.readings += 1;
+        Ok(out)
+    }
+
+    async fn get_stats_history(&self, c: Claims, q: GetStatsHistoryParams) -> Result<StatsHistory, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let viewers = h.state().stats.viewers;
+        crate::stats::history(viewers, c.person.as_ref(), &q)
+    }
+
+    async fn get_stats_drives(&self, c: Claims) -> Result<StatsDrives, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let viewers = h.state().stats.viewers;
+        crate::stats::drives(viewers, c.person.as_ref())
+    }
+
+    async fn get_stats_report(&self, c: Claims) -> Result<StatsReport, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let s = h.state();
+        let libraries: Vec<(String, String, String)> =
+            s.all_libraries().iter().map(|l| (l.id.clone(), l.name.clone(), l.kind.clone())).collect();
+        crate::stats::report(s.stats.viewers, c.person.as_ref(), &libraries)
     }
 
     async fn get_secret(&self, _: Claims, name: String) -> Result<Secret, Problem> {
@@ -296,9 +734,26 @@ impl HostApi for Api {
     async fn call_feature(&self, c: Claims, name: String, call: String, b: FeatureCall) -> Result<FeatureAnswer, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let f = h.manifest().provides.iter().find(|p| p.name == name).ok_or_else(|| missing("shared feature here", &name))?;
+        // The contract says which calls there are, and what a request and an answer look like.
+        let text = std::fs::read_to_string(h.0.o.dir.join(Path::new(&f.contract)))
+            .map_err(|e| Problem::mismatch(format!("{}: {e}", f.contract)))?;
+        let contract: Value = serde_json::from_str(&text).map_err(|e| Problem::mismatch(format!("{}: {e}", f.contract)))?;
+        let (request, response) =
+            witty_schemas::feature_call(&contract, &call).ok_or_else(|| missing(&format!("call of the feature {name}"), &call))?;
+        let check = |schema: &Value, v: &Value| -> Result<Option<String>, Problem> {
+            let v2 = witty_schemas::compile(schema).map_err(Problem::mismatch)?;
+            Ok(witty_schemas::mismatches(&v2, v).first().map(|m| format!("{}: {}", m.pointer, m.message)))
+        };
+        if let Some(m) = check(request, &b)? {
+            return Err(Problem::mismatch(format!("the request of {name}.{call} doesn't match its contract at {m}")));
+        }
         let l = h.process(&f.process)?.acquire().await?;
         let asked = h.asked(c.person.as_ref(), &f.process, std::time::Duration::from_secs(30));
-        l.client(&asked)?.answer_feature(&name, &call, &b).await
+        let answer = l.client(&asked)?.answer_feature(&name, &call, &b).await?;
+        if let Some(m) = check(response, &answer)? {
+            return Err(Problem::new(502, "WM3006", "The answer doesn't match the contract", format!("{name}.{call} at {m}")));
+        }
+        Ok(answer)
     }
 
     async fn emit_event(&self, c: Claims, b: EmitEvent) -> Result<(), Problem> {

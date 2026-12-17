@@ -34,6 +34,22 @@ pub fn check(dir: &Path) -> (Option<Project>, Vec<Diagnostic>) {
     (p, c.found)
 }
 
+/// Says whether a server version is in the `server` range of the module in a folder. `Err` when
+/// the version isn't one.
+pub fn check_server(dir: &Path, manifest: &Manifest, server: &str) -> Result<Option<Diagnostic>, String> {
+    let version = server.strip_prefix('v').unwrap_or(server);
+    match witty_manifest::fits(&manifest.server, version) {
+        Some(true) => Ok(None),
+        Some(false) => {
+            let text = std::fs::read_to_string(dir.join(witty_manifest::FILE)).unwrap_or_default();
+            let why = format!("it runs on servers {}, and that doesn't include {version}", manifest.server);
+            Ok(Some(Diagnostic::new(&crate::WM6021, why).at(witty_manifest::FILE, "/server").locate(&text)))
+        }
+        None if semver::Version::parse(version).is_err() => Err(format!("{server:?} isn't a server version such as 0.10.3-alpha")),
+        None => Err(format!("the range {:?} in witty.json can't be read", manifest.server)),
+    }
+}
+
 /// Opens a module that is fine, or says what is wrong with it.
 pub fn open(dir: &Path) -> Result<Project, Vec<Diagnostic>> {
     match check(dir) {
@@ -80,5 +96,28 @@ impl Project {
         let mut o = Options::new(&self.dir, self.manifest.clone(), self.routes.clone(), commands);
         change(&mut o);
         WittyHost::start(o)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_module_says_which_servers_it_runs_on() {
+        let d = tempfile::tempdir().unwrap();
+        let text = r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7",
+  "server":">=0.10.2-alpha <0.11.0"}"#;
+        std::fs::write(d.path().join(witty_manifest::FILE), text).unwrap();
+        let m = witty_manifest::parse(text).unwrap();
+        for ok in ["0.10.2-alpha", "0.10.3-beta", "v0.10.9", "0.10.99"] {
+            assert_eq!(check_server(d.path(), &m, ok), Ok(None), "{ok}");
+        }
+        for not in ["0.10.1-alpha", "0.11.0-alpha", "0.11.0", "1.0.0"] {
+            let found = check_server(d.path(), &m, not).unwrap().unwrap_or_else(|| panic!("{not}"));
+            assert_eq!((found.code.as_str(), found.pointer.as_str(), found.line), ("WM6021", "/server", 2), "{not}");
+            assert!(found.message.contains(not), "{}", found.message);
+        }
+        assert!(check_server(d.path(), &m, "soon").is_err());
     }
 }

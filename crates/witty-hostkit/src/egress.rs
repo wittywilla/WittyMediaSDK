@@ -91,6 +91,7 @@ pub struct Asked {
 /// A running proxy. It ends, with every connection through it, when this is dropped.
 pub struct Egress {
     url: String,
+    port: u16,
     way: Arc<Way>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -148,8 +149,9 @@ impl Egress {
         let secret = crate::secret();
         // Anything on this computer can reach the port, so the module proves who it is.
         way.auth = format!("Basic {}", BASE64_STANDARD.encode(format!("module:{secret}")));
-        let url = format!("http://module:{secret}@{}", l.local_addr()?);
-        let e = Self { url, way: Arc::new(way), tasks: Mutex::default() };
+        let port = l.local_addr()?.port();
+        let url = format!("http://module:{secret}@127.0.0.1:{port}");
+        let e = Self { url, port, way: Arc::new(way), tasks: Mutex::default() };
         e.serve(l);
         Ok(e)
     }
@@ -178,6 +180,12 @@ impl Egress {
             }
         });
         self.tasks.lock().expect("never held over a panic").push(task);
+    }
+
+    /// Its port on this computer. A sandbox that leads a module here through a socket listens on the
+    /// same one, so [`env`](Self::env) is right inside it too.
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     /// What a module's environment needs to use it. The address holds a secret.
@@ -358,8 +366,7 @@ mod tests {
     }
 
     async fn say(e: &Egress, auth: bool, text: &str) -> String {
-        let at = e.url.rsplit('@').next().unwrap();
-        talk(e, auth, text, TcpStream::connect(at).await.unwrap()).await
+        talk(e, auth, text, TcpStream::connect((Ipv4Addr::LOCALHOST, e.port())).await.unwrap()).await
     }
 
     async fn talk(e: &Egress, auth: bool, text: &str, mut c: impl AsyncRead + AsyncWrite + Unpin) -> String {

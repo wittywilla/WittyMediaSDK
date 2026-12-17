@@ -348,6 +348,41 @@
         }
       }
     },
+    "/v1/checks/{check}": {
+      "post": {
+        "operationId": "runCheck",
+        "summary": "Run one of the module's declared checks.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "parameters": [
+          {
+            "name": "check",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/scan/identify": {
       "post": {
         "operationId": "scanIdentify",
@@ -715,6 +750,26 @@
         },
         "additionalProperties": false
       },
+      "CheckResult": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "fix": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
       "Identify": {
         "type": "object",
         "properties": {
@@ -760,6 +815,14 @@
           "group": {
             "type": "string",
             "description": "Files with the same group become one item."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "description": "Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own."
           }
         },
         "additionalProperties": false,

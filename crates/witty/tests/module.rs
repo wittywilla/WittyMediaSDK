@@ -9,6 +9,7 @@ use axum::{
 };
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use std::{
+    collections::BTreeMap,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -18,7 +19,10 @@ use std::{
 use tokio::sync::oneshot;
 use witty::{
     Boot, Cx, Module, Problem, Timestamp, headers, host,
-    module::{Event, JobRun, Migrate, ModuleClient, Person, RequestContext},
+    module::{
+        Describe, Described, Event, Identified, Identify, JobRun, Migrate, ModuleClient, Person, RequestContext, SourceAnswer,
+        SourceRequest,
+    },
     rt::{self, Caller, Http},
     socket,
     web::{Json, Path, Router, get},
@@ -29,7 +33,9 @@ struct Host(Arc<AtomicUsize>);
 impl host::HostApi for Host {
     type Ctx = String;
     async fn get_settings(&self, token: String) -> Result<host::Settings, Problem> {
-        Ok(host::Settings { values: [("token".to_owned(), token.into())].into() })
+        // Only a person's token has a person's own values.
+        let person = if token == "sams" { [("volume".to_owned(), 8.into())].into() } else { Default::default() };
+        Ok(host::Settings { values: [("token".to_owned(), token.into()), ("volume".to_owned(), 5.into())].into(), person })
     }
     async fn renew_token(&self, _: String) -> Result<host::Token, Problem> {
         self.0.fetch_add(1, Ordering::SeqCst);
@@ -46,6 +52,11 @@ async fn who(cx: Cx, Path(n): Path<u32>) -> Result<Json<Vec<String>>, Problem> {
         token(cx.host().get_settings().await?),
         token(cx.host_as_module().get_settings().await?),
     ]))
+}
+
+/// A setting each person sets, as the person who asked has it, else the server's.
+async fn volume(cx: Cx) -> Result<Json<serde_json::Value>, Problem> {
+    Ok(Json(cx.host().get_settings().await?.get("volume").cloned().unwrap_or_default()))
 }
 
 struct Running {
@@ -108,6 +119,13 @@ async fn a_route_acts_for_the_person_who_asked() {
 }
 
 #[tokio::test]
+async fn a_setting_is_the_persons_when_the_call_has_one_else_the_servers() {
+    let r = start(Module::new().routes(Router::new().route("/volume", get(volume))), Duration::from_secs(900)).await;
+    assert_eq!(text(r.http.send(asked("/http/volume", Some("sams"))).await.unwrap()).await, "8");
+    assert_eq!(text(r.http.send(asked("/http/volume", None)).await.unwrap()).await, "5", "a call without a person");
+}
+
+#[tokio::test]
 async fn only_the_host_is_answered() {
     let r = start(Module::new().routes(Router::new().route("/who/{n}", get(who))), Duration::from_secs(900)).await;
     for path in ["/http/who/7", "/v1/jobs/x", "/.well-known/witty/health"] {
@@ -151,12 +169,60 @@ async fn events_are_handled_once_unless_they_fail() {
 }
 
 #[tokio::test]
+async fn a_source_answers_the_request_the_host_asks() {
+    let m = Module::new().source("people", |_, q: SourceRequest| async move {
+        // A page of what was asked: from the cursor, as many as the limit says, for the params' kind.
+        let kind = q.params.get("kind").and_then(|k| k.as_str()).unwrap_or_default().to_owned();
+        let from: usize = q.cursor.as_deref().unwrap_or("0").parse().unwrap();
+        let limit = q.limit.unwrap_or(50) as usize;
+        let one = |n: i64| BTreeMap::from([("id".to_owned(), n.into()), ("kind".to_owned(), kind.clone().into())]);
+        let all: Vec<_> = (0..5).map(one).collect();
+        let items: Vec<_> = all.iter().skip(from).take(limit).cloned().collect();
+        let next = (from + limit < all.len()).then(|| (from + limit).to_string());
+        Ok(SourceAnswer { items, next, total: Some(all.len() as i64) })
+    });
+    let r = start(m, Duration::from_secs(900)).await;
+    let ask = SourceRequest { params: [("kind".to_owned(), "admin".into())].into(), cursor: None, limit: Some(2) };
+    let first = r.client.ui_source("people", &ask).await.unwrap();
+    let ids: Vec<_> = first.items.iter().map(|i| (i["id"].clone(), i["kind"].clone())).collect();
+    assert_eq!(ids, [(0.into(), "admin".into()), (1.into(), "admin".into())]);
+    assert_eq!((first.next.as_deref(), first.total), (Some("2"), Some(5)));
+    let last = r.client.ui_source("people", &SourceRequest { cursor: Some("4".into()), ..ask.clone() }).await.unwrap();
+    assert_eq!((last.items.len(), last.next), (1, None), "the end has no next page");
+    let none = r.client.ui_source("nobody", &ask).await.unwrap_err();
+    assert_eq!(none.code, "WM3001", "a source nothing answers");
+    let wrong = r.client.ui_source("people", &SourceRequest { limit: Some(0), ..ask }).await;
+    assert!(wrong.is_ok(), "the module's own handler decides what a limit of 0 is");
+}
+
+#[tokio::test]
 async fn what_a_module_leaves_out() {
     let r = start(Module::new(), Duration::from_secs(900)).await;
     r.client.lifecycle_enable().await.unwrap();
     r.client.lifecycle_backup().await.unwrap();
     assert_eq!(r.client.run_job("tidy", &JobRun::default()).await.unwrap_err().code, "WM3001");
     assert_eq!(r.client.lifecycle_migrate(&Migrate { from: 1, to: 2 }).await.unwrap_err().code, "WM3001", "a migration can't be skipped");
+}
+
+#[tokio::test]
+async fn scan_hooks_and_checks_answer_and_are_missing_when_left_out() {
+    let m = Module::new()
+        .check("up", |_| async { Ok(witty::module::CheckResult { ok: true, ..Default::default() }) })
+        .identify(|_, f: Identify| async move { Ok(Identified { claim: f.path.ends_with(".rom"), ..Default::default() }) })
+        .describe(|_, _: Describe| async {
+            Ok(Described { fields: [("console".to_owned(), serde_json::json!("x"))].into(), ..Default::default() })
+        });
+    let r = start(m, Duration::from_secs(900)).await;
+    let file = Identify { library: "l".into(), kind: "games".into(), path: "a.rom".into(), ..Default::default() };
+    assert!(r.client.scan_identify(&file).await.unwrap().claim);
+    assert!(r.client.run_check("up").await.unwrap().ok);
+    assert_eq!(r.client.run_check("down").await.unwrap_err().code, "WM3001");
+    let item = Describe { item: "i".into(), library: "l".into(), kind: "games".into() };
+    assert!(r.client.scan_describe(&item).await.unwrap().fields.contains_key("console"));
+
+    let r = start(Module::new(), Duration::from_secs(900)).await;
+    assert_eq!(r.client.run_check("up").await.unwrap_err().code, "WM3001");
+    assert_eq!(r.client.scan_identify(&file).await.unwrap_err().code, "WM3001");
 }
 
 #[tokio::test]

@@ -114,6 +114,15 @@ pub struct Item {
     /// Module-specific fields, namespaced \<module>.\<name>.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+    /// Tags a module gave an item of a library it holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<ItemDetail>,
+    /// watched
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched: Option<ItemWatched>,
 }
 
 /// ItemFile
@@ -123,6 +132,8 @@ pub struct ItemFile {
     pub index: i64,
     /// name
     pub name: String,
+    /// The file's path relative to the item's folder, or to its image for a disc image, with / between names, such as BDMV/PLAYLIST/00001.mpls. For a single file it is the name.
+    pub path: String,
     /// size
     pub size: i64,
     /// mime
@@ -161,7 +172,7 @@ pub struct ScanStarted {
     pub task: String,
 }
 
-/// TranscodeRequest
+/// What to make a stream from: exactly one of item (optionally with file or media), input, route, playout or stream. Item, input, route and playout are played by the host; stream is taken in from the network. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeRequest {
     /// An item id; or
@@ -175,20 +186,76 @@ pub struct TranscodeRequest {
     /// Seconds into the input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
+    /// Entries played one after another, at most 2000.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playout: Vec<PlayoutEntry>,
+    /// stream
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<StreamSource>,
+    /// live
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<LiveWindow>,
+    /// media
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<DiscMedia>,
+    /// The audio stream to play: its stream id, such as 0x80 for MPEG-PS, or a PID for m2ts. Needs media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// The subtitle stream to show, the same way. Needs media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// 4:3 or 16:9. Needs media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<String>,
+    /// The tallest picture to make, in pixels.
+    #[serde(rename = "maxHeight", default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i64>,
+    /// The angle of a multi-angle title, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<i64>,
+    /// Show interlaced video without combing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deinterlace: Option<bool>,
+    /// Make the stream the way that takes least from the computer, for a weak one.
+    #[serde(rename = "lowPower", default, skip_serializing_if = "Option::is_none")]
+    pub low_power: Option<bool>,
+    /// Answer one frame as a picture ({url}, no session) in place of a stream. For item or media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still: Option<bool>,
+    /// Which of the item's files to use: its index (an integer) or its relative path (a string, see ItemFile.path). With item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<Value>,
+    /// route
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteSource>,
+    /// output
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<TranscodeOutput>,
 }
 
-/// TranscodeStream
+/// A session the host runs, or a still. A session ends when it is deleted, or when nobody has asked for a segment of it for 60 seconds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeStream {
-    /// id
-    pub id: String,
-    /// Where apps play it, relative to the server.
+    /// The session, for DELETE /v1/transcode/{session}. Absent for a still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Where apps play it, relative to the server: the host's HLS playlist for the session, which the host serves with its segments. For a still, the picture.
     pub url: String,
 }
 
-/// The module's settings, as an admin set them; validated against the module's settings schema.
+/// The module's settings: what an admin set, validated against the module's settings schema. Person-scoped properties have their defaults in values too, so a call without a person still reads something.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
+    /// values
+    pub values: BTreeMap<String, Value>,
+    /// What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub person: BTreeMap<String, Value>,
+}
+
+/// Settings of one person: only properties with x-witty-scope person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PersonSettings {
     /// values
     pub values: BTreeMap<String, Value>,
 }
@@ -396,6 +463,1207 @@ pub struct SettingsChanged {
     pub keys: Vec<String>,
 }
 
+/// A drive or volume of the server's computer.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Drive {
+    /// Where it is mounted: C:\ or /Volumes/Media.
+    pub path: String,
+    /// Its name, or an empty one when it has none.
+    pub label: String,
+    /// Bytes free.
+    pub free: i64,
+    /// Bytes in all.
+    pub total: i64,
+}
+
+/// A usual folder: the home folder, or one the server knows, such as a media folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// home, media or folder.
+    pub kind: String,
+    /// name
+    pub name: String,
+    /// path
+    pub path: String,
+}
+
+/// Places
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Places {
+    /// drives
+    pub drives: Vec<Drive>,
+    /// folders
+    pub folders: Vec<Place>,
+}
+
+/// One entry of a folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FolderEntry {
+    /// name
+    pub name: String,
+    /// Its whole path.
+    pub path: String,
+    /// A folder, or a link to one.
+    pub dir: bool,
+    /// Bytes, for a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<i64>,
+    /// modified
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<Timestamp>,
+    /// hidden
+    pub hidden: bool,
+    /// For a link: what it leads to, dir, file or missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+}
+
+/// Numbers to compare when a folder can't be read in a container, where the user and group the server runs as often don't match the folder's owner. Only given when the server runs in a container, with the note denied or empty-mount, on Linux. Never names anyone.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FolderAccess {
+    /// The folder in the way: the one asked for, or the nearest one above it that can be seen when a folder above can't be gone through.
+    pub folder: String,
+    /// The user the server runs as.
+    pub uid: i64,
+    /// The group the server runs as.
+    pub gid: i64,
+    /// The server's other groups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<i64>,
+    /// The user the folder in the way belongs to.
+    #[serde(rename = "ownerUid")]
+    pub owner_uid: i64,
+    /// The group the folder in the way belongs to.
+    #[serde(rename = "ownerGid")]
+    pub owner_gid: i64,
+}
+
+/// A page of a folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Folder {
+    /// path
+    pub path: String,
+    /// entries
+    pub entries: Vec<FolderEntry>,
+    /// There are entries after this page.
+    pub more: bool,
+    /// How many entries the folder has, hidden ones not counted unless asked for.
+    pub total: i64,
+    /// Why there are no entries when the folder can't be read: denied (it isn't allowed), or empty-mount (a folder where a drive should be mounted, as in a container, with nothing mounted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// access
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<FolderAccess>,
+}
+
+/// LibraryRemoved
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryRemoved {
+    /// library
+    pub library: String,
+    /// The library's kind.
+    pub kind: String,
+}
+
+/// What this person may see of the statistics.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsAccess {
+    /// They may see statistics at all.
+    pub visible: bool,
+    /// They get the whole machine, not only their own streams and the libraries they can open.
+    pub full: bool,
+}
+
+/// A part of the statistics: whether this server can show anything for it, and if not, why, so a page says so rather than draw a zero.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsSection {
+    /// server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries or logs.
+    pub id: String,
+    /// title
+    pub title: String,
+    /// available
+    pub available: bool,
+    /// Why there is nothing, when available is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Only for a person who gets the whole machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full: Option<bool>,
+}
+
+/// What the server can show this person: the sections, the series of history, the ranges, and how often live numbers change.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsCatalog {
+    /// access
+    pub access: StatsAccess,
+    /// sections
+    pub sections: Vec<StatsSection>,
+    /// Names for getStatsHistory: cpu, memory, swap, netRx, netTx, diskRead, diskWrite, processCpu, rss, heap, goroutines, streams, transcodes, games. Empty for a person without the whole machine.
+    pub series: Vec<String>,
+    /// Names for getStatsHistory, shortest first: 15m, 1h, 6h, 24h, 7d, 30d, 90d. Empty for a person who may not see statistics.
+    pub ranges: Vec<String>,
+    /// How often the live numbers change, in seconds.
+    #[serde(rename = "everySec")]
+    pub every_sec: i64,
+}
+
+/// One temperature sensor.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsTemperature {
+    /// name
+    pub name: String,
+    /// celsius
+    pub celsius: f64,
+}
+
+/// The processor now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsCpu {
+    /// Use of the whole processor, 0 to 100.
+    pub percent: f64,
+    /// Use of each core, 0 to 100.
+    pub cores: Vec<f64>,
+    /// temps
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub temps: Vec<StatsTemperature>,
+}
+
+/// Memory and swap now, in bytes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsMemory {
+    /// total
+    pub total: i64,
+    /// used
+    pub used: i64,
+    /// available
+    pub available: i64,
+    /// swapTotal
+    #[serde(rename = "swapTotal")]
+    pub swap_total: i64,
+    /// swapUsed
+    #[serde(rename = "swapUsed")]
+    pub swap_used: i64,
+}
+
+/// One graphics card now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsGpu {
+    /// name
+    pub name: String,
+    /// percent
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<f64>,
+    /// encoderPercent
+    #[serde(rename = "encoderPercent", default, skip_serializing_if = "Option::is_none")]
+    pub encoder_percent: Option<f64>,
+    /// decoderPercent
+    #[serde(rename = "decoderPercent", default, skip_serializing_if = "Option::is_none")]
+    pub decoder_percent: Option<f64>,
+    /// memoryUsed
+    #[serde(rename = "memoryUsed", default, skip_serializing_if = "Option::is_none")]
+    pub memory_used: Option<i64>,
+    /// memoryTotal
+    #[serde(rename = "memoryTotal", default, skip_serializing_if = "Option::is_none")]
+    pub memory_total: Option<i64>,
+    /// celsius
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub celsius: Option<f64>,
+    /// encoderSessions
+    #[serde(rename = "encoderSessions", default, skip_serializing_if = "Option::is_none")]
+    pub encoder_sessions: Option<i64>,
+    /// encoderFps
+    #[serde(rename = "encoderFps", default, skip_serializing_if = "Option::is_none")]
+    pub encoder_fps: Option<f64>,
+}
+
+/// One disk's speed now, in bytes a second.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsDisk {
+    /// name
+    pub name: String,
+    /// readRate
+    #[serde(rename = "readRate")]
+    pub read_rate: f64,
+    /// writeRate
+    #[serde(rename = "writeRate")]
+    pub write_rate: f64,
+    /// busyPercent
+    #[serde(rename = "busyPercent", default, skip_serializing_if = "Option::is_none")]
+    pub busy_percent: Option<f64>,
+}
+
+/// One mounted volume's space, in bytes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsVolume {
+    /// mount
+    pub mount: String,
+    /// device
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// type
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    /// What it is: fixed, removable, network or other.
+    pub kind: String,
+    /// total
+    pub total: i64,
+    /// free
+    pub free: i64,
+}
+
+/// One network connection now: rates are bytes a second, totals bytes since it came up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsNetwork {
+    /// name
+    pub name: String,
+    /// up
+    pub up: bool,
+    /// speedMbps
+    #[serde(rename = "speedMbps", default, skip_serializing_if = "Option::is_none")]
+    pub speed_mbps: Option<f64>,
+    /// rxRate
+    #[serde(rename = "rxRate")]
+    pub rx_rate: f64,
+    /// txRate
+    #[serde(rename = "txRate")]
+    pub tx_rate: f64,
+    /// rxBytes
+    #[serde(rename = "rxBytes")]
+    pub rx_bytes: i64,
+    /// txBytes
+    #[serde(rename = "txBytes")]
+    pub tx_bytes: i64,
+    /// rxErrs
+    #[serde(rename = "rxErrs")]
+    pub rx_errs: i64,
+    /// txErrs
+    #[serde(rename = "txErrs")]
+    pub tx_errs: i64,
+}
+
+/// The server's own program now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsProcess {
+    /// cpuPercent
+    #[serde(rename = "cpuPercent")]
+    pub cpu_percent: f64,
+    /// Bytes of memory held.
+    pub rss: i64,
+    /// heapAlloc
+    #[serde(rename = "heapAlloc")]
+    pub heap_alloc: i64,
+    /// heapSys
+    #[serde(rename = "heapSys")]
+    pub heap_sys: i64,
+    /// Tasks running inside the program.
+    pub goroutines: i64,
+    /// threads
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<i64>,
+    /// handles
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handles: Option<i64>,
+    /// gcPauseMs
+    #[serde(rename = "gcPauseMs")]
+    pub gc_pause_ms: f64,
+    /// numGC
+    #[serde(rename = "numGC")]
+    pub num_gc: i64,
+    /// uptimeSec
+    #[serde(rename = "uptimeSec")]
+    pub uptime_sec: i64,
+}
+
+/// The server itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsServer {
+    /// Its name, for a person with the whole machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// version
+    pub version: String,
+    /// os
+    pub os: String,
+    /// arch
+    pub arch: String,
+    /// uptimeSec
+    #[serde(rename = "uptimeSec")]
+    pub uptime_sec: i64,
+    /// A newer version, for a person with the whole machine.
+    #[serde(rename = "updateAvailable", default, skip_serializing_if = "Option::is_none")]
+    pub update_available: Option<String>,
+}
+
+/// A module and how it stands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsModule {
+    /// id
+    pub id: String,
+    /// name
+    pub name: String,
+    /// version
+    pub version: String,
+    /// latest
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<String>,
+    /// phase
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    /// error
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// installed
+    pub installed: bool,
+}
+
+/// One stream being played.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsStream {
+    /// id
+    pub id: String,
+    /// userId
+    #[serde(rename = "userId")]
+    pub user_id: i64,
+    /// user
+    pub user: String,
+    /// device
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// where
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#where: Option<String>,
+    /// itemId
+    #[serde(rename = "itemId", default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<i64>,
+    /// title
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// direct, remux or transcode.
+    pub decision: String,
+    /// Why it isn't direct.
+    pub reasons: Vec<String>,
+    /// width
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+    /// height
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i64>,
+    /// fileKbps
+    #[serde(rename = "fileKbps", default, skip_serializing_if = "Option::is_none")]
+    pub file_kbps: Option<f64>,
+    /// sendingKbps
+    #[serde(rename = "sendingKbps")]
+    pub sending_kbps: f64,
+    /// bytes
+    pub bytes: i64,
+    /// Unix seconds.
+    #[serde(rename = "startedAt")]
+    pub started_at: i64,
+}
+
+/// One game session.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsGame {
+    /// id
+    pub id: String,
+    /// userId
+    #[serde(rename = "userId")]
+    pub user_id: i64,
+    /// user
+    pub user: String,
+    /// title
+    pub title: String,
+    /// core
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core: Option<String>,
+    /// encoder
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoder: Option<String>,
+    /// gameFps
+    #[serde(rename = "gameFps")]
+    pub game_fps: f64,
+    /// sentFps
+    #[serde(rename = "sentFps")]
+    pub sent_fps: f64,
+    /// encodeMs
+    #[serde(rename = "encodeMs")]
+    pub encode_ms: f64,
+    /// kbps
+    pub kbps: f64,
+    /// droppedFrames
+    #[serde(rename = "droppedFrames")]
+    pub dropped_frames: i64,
+    /// width
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+    /// height
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i64>,
+    /// paused
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    /// Unix seconds.
+    #[serde(rename = "startedAt")]
+    pub started_at: i64,
+}
+
+/// How busy the converting is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsTranscodes {
+    /// active
+    pub active: i64,
+    /// How many the server allows at once.
+    pub max: i64,
+}
+
+/// The server's background work.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsTasks {
+    /// active
+    pub active: i64,
+    /// queued
+    pub queued: i64,
+    /// paused
+    pub paused: i64,
+    /// percent
+    pub percent: f64,
+}
+
+/// The state of things at one moment. A section that wasn't asked for, or that this person or this system doesn't have, is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsNow {
+    /// Unix seconds.
+    pub time: i64,
+    /// server
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<StatsServer>,
+    /// cpu
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<StatsCpu>,
+    /// memory
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<StatsMemory>,
+    /// gpu
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gpu: Vec<StatsGpu>,
+    /// disks
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disks: Vec<StatsDisk>,
+    /// volumes
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub volumes: Vec<StatsVolume>,
+    /// net
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub net: Vec<StatsNetwork>,
+    /// process
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<StatsProcess>,
+    /// modules
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modules: Vec<StatsModule>,
+    /// streams
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streams: Vec<StatsStream>,
+    /// games
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub games: Vec<StatsGame>,
+    /// transcodes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcodes: Option<StatsTranscodes>,
+    /// tasks
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<StatsTasks>,
+}
+
+/// Past readings for charts: one value for each time, in each series asked for.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsHistory {
+    /// Unix seconds.
+    pub from: i64,
+    /// Unix seconds.
+    pub to: i64,
+    /// Seconds between times.
+    #[serde(rename = "stepSec")]
+    pub step_sec: i64,
+    /// Unix seconds.
+    pub times: Vec<i64>,
+    /// Each series asked for, with a value for each time.
+    pub series: BTreeMap<String, Vec<f64>>,
+    /// The highest reading in each step, for the series that have one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub peak: BTreeMap<String, Vec<f64>>,
+}
+
+/// What a disk says about its own health.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsDriveHealth {
+    /// mount
+    pub mount: String,
+    /// The system could be asked.
+    pub checked: bool,
+    /// bad
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bad: Option<bool>,
+    /// lines
+    pub lines: Vec<String>,
+    /// note
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// The health of each disk.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsDrives {
+    /// drives
+    pub drives: Vec<StatsDriveHealth>,
+}
+
+/// One library's size.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportLibrary {
+    /// id
+    pub id: i64,
+    /// name
+    pub name: String,
+    /// type
+    pub r#type: String,
+    /// items
+    pub items: i64,
+    /// bytes
+    pub bytes: i64,
+    /// missing
+    pub missing: i64,
+    /// Unix seconds.
+    #[serde(rename = "lastScanAt", default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<i64>,
+}
+
+/// How many of something, and how big they are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportCount {
+    /// name
+    pub name: String,
+    /// items
+    pub items: i64,
+    /// bytes
+    pub bytes: i64,
+}
+
+/// One title held more than once.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportDupe {
+    /// title
+    pub title: String,
+    /// year
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i64>,
+    /// copies
+    pub copies: i64,
+    /// bytes
+    pub bytes: i64,
+    /// wasted
+    pub wasted: i64,
+}
+
+/// Titles held more than once. An estimate.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportDuplicates {
+    /// groups
+    pub groups: i64,
+    /// What is left to free if only the largest of each stays.
+    #[serde(rename = "wastedBytes")]
+    pub wasted_bytes: i64,
+    /// top
+    pub top: Vec<StatsReportDupe>,
+}
+
+/// What converting older video might save. An estimate.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportSavings {
+    /// items
+    pub items: i64,
+    /// bytes
+    pub bytes: i64,
+    /// estimatedSaved
+    #[serde(rename = "estimatedSaved")]
+    pub estimated_saved: i64,
+}
+
+/// How a library scan went.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportScan {
+    /// library
+    pub library: String,
+    /// state
+    pub state: String,
+    /// files
+    pub files: i64,
+    /// tookSec
+    #[serde(rename = "tookSec")]
+    pub took_sec: i64,
+    /// Unix seconds.
+    #[serde(rename = "finishedAt")]
+    pub finished_at: i64,
+}
+
+/// The size of the server's database.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportDatabase {
+    /// bytes
+    pub bytes: i64,
+    /// walBytes
+    #[serde(rename = "walBytes")]
+    pub wal_bytes: i64,
+}
+
+/// One of the server's folders of things it can make again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportCache {
+    /// name
+    pub name: String,
+    /// bytes
+    pub bytes: i64,
+    /// files
+    pub files: i64,
+    /// The count stopped early.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial: Option<bool>,
+}
+
+/// Warnings and errors in one hour.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportLogHour {
+    /// Unix seconds, at the start of the hour.
+    pub hour: i64,
+    /// warnings
+    pub warnings: i64,
+    /// errors
+    pub errors: i64,
+}
+
+/// A title that has been played.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportWatched {
+    /// itemId
+    #[serde(rename = "itemId")]
+    pub item_id: i64,
+    /// title
+    pub title: String,
+    /// seconds
+    pub seconds: i64,
+    /// people
+    pub people: i64,
+}
+
+/// What one person has been sent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportBandwidth {
+    /// userId
+    #[serde(rename = "userId")]
+    pub user_id: i64,
+    /// user
+    pub user: String,
+    /// bytes
+    pub bytes: i64,
+}
+
+/// The most streams at once.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReportPeak {
+    /// streams
+    pub streams: i64,
+    /// Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+}
+
+/// The libraries, what is in them and what has gone on, from a look through the server's records. Slow to make, so a server may keep it for a minute. A person without the whole machine gets only the libraries they can open and what they have watched.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatsReport {
+    /// Unix seconds.
+    #[serde(rename = "generatedAt")]
+    pub generated_at: i64,
+    /// libraries
+    pub libraries: Vec<StatsReportLibrary>,
+    /// byType
+    #[serde(rename = "byType")]
+    pub by_type: Vec<StatsReportCount>,
+    /// codecs
+    pub codecs: Vec<StatsReportCount>,
+    /// resolutions
+    pub resolutions: Vec<StatsReportCount>,
+    /// duplicates
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicates: Option<StatsReportDuplicates>,
+    /// savings
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub savings: Option<StatsReportSavings>,
+    /// scans
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scans: Vec<StatsReportScan>,
+    /// database
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<StatsReportDatabase>,
+    /// caches
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caches: Vec<StatsReportCache>,
+    /// logs
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub logs: Vec<StatsReportLogHour>,
+    /// mostWatched
+    #[serde(rename = "mostWatched")]
+    pub most_watched: Vec<StatsReportWatched>,
+    /// bandwidth
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bandwidth: Vec<StatsReportBandwidth>,
+    /// peak
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak: Option<StatsReportPeak>,
+}
+
+/// A stretch of an item.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MarkerSpan {
+    /// Seconds into the item.
+    pub from: f64,
+    /// Seconds into the item.
+    pub to: f64,
+}
+
+/// A point in an item, from which something lasts to the end.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MarkerFrom {
+    /// Seconds into the item.
+    pub from: f64,
+}
+
+/// Where an item's intro and its credits are, when known.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemMarkers {
+    /// intro
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro: Option<MarkerSpan>,
+    /// credits
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<MarkerFrom>,
+}
+
+/// What a disc item is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemDisc {
+    /// format
+    pub format: ItemDiscFormat,
+    /// The number of the title that is the film.
+    #[serde(rename = "mainTitle", default, skip_serializing_if = "Option::is_none")]
+    pub main_title: Option<i64>,
+    /// How many chapters the main title has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapters: Option<i64>,
+}
+
+/// What a channel rule or a guide needs to know about an item, asked for with detail=true. A value that isn't known is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemDetail {
+    /// genres
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub genres: Vec<String>,
+    /// network
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<String>,
+    /// studio
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio: Option<String>,
+    /// The air date, as YYYY-MM-DD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aired: Option<String>,
+    /// The release year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i64>,
+    /// The rating label, such as PG-13.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<String>,
+    /// The youngest age the certificate allows.
+    #[serde(rename = "minAge", default, skip_serializing_if = "Option::is_none")]
+    pub min_age: Option<i64>,
+    /// 0 to 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    /// Seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<f64>,
+    /// The id of the item's show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// season
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i64>,
+    /// episode
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode: Option<i64>,
+    /// A special, outside the numbered seasons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special: Option<bool>,
+    /// The ids of the collections the item is in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<String>,
+    /// sortTitle
+    #[serde(rename = "sortTitle", default, skip_serializing_if = "Option::is_none")]
+    pub sort_title: Option<String>,
+    /// The item is known but its file isn't there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<bool>,
+    /// markers
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub markers: Option<ItemMarkers>,
+    /// disc
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc: Option<ItemDisc>,
+}
+
+/// What one person has watched of an item, asked for with watchedBy.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemWatched {
+    /// Watched to the end.
+    pub done: bool,
+    /// Seconds into the item the person got to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// When they last watched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+}
+
+/// One entry of a playout list: an item, or a slate.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayoutEntry {
+    /// An item id; or
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The index of the item's file; the first when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<i64>,
+    /// Seconds into it to begin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<f64>,
+    /// Seconds into it to stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
+    /// a picture in this module's data folder, shown for seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slate: Option<String>,
+    /// How long the slate is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
+}
+
+/// A network stream to take in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StreamSource {
+    /// An http or https address of an HLS or MPEG-TS stream.
+    pub url: String,
+}
+
+/// A rolling buffer, for pause, start-over and catch-up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LiveWindow {
+    /// Seconds of rolling buffer, at most 21600 (6 hours).
+    pub window: f64,
+    /// Let a viewer start the programme again from its beginning within the window.
+    #[serde(rename = "startOver", default, skip_serializing_if = "Option::is_none")]
+    pub start_over: Option<bool>,
+}
+
+/// One stretch of a disc stream. Each may restart the disc's clock.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiscSegment {
+    /// Its length in bytes.
+    pub bytes: i64,
+    /// Where it starts on the timeline.
+    #[serde(rename = "startSec")]
+    pub start_sec: f64,
+    /// Its length in seconds.
+    #[serde(rename = "durationSec")]
+    pub duration_sec: f64,
+    /// Its first timestamp on a 90 kHz clock, -1 when it is only known once the stream is read.
+    #[serde(rename = "basePts", default, skip_serializing_if = "Option::is_none")]
+    pub base_pts: Option<i64>,
+}
+
+/// The picture and sound of one stretch of a disc, in the layout the disc modules use: files named relative to the item's folder or image, segments with clocks that restart between cells, and ranges that are zeros for the parts a disc doesn't record. The host reads these ranges from the item's files, and applies its encryption guard to the packs it reads.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiscMedia {
+    /// clip or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    /// Names the stream: the same token means the same bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    /// mpeg or mpegts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// The files the extents name, as ItemFile.path.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    /// The stream as byte ranges: \[file index into files, offset, length]. An offset of -1 is a range the disc doesn't record, which reads as length zero bytes. At most 65536 (a multi-angle title interleaves units about a second long).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extents: Vec<Vec<i64>>,
+    /// The stretches of the stream, in order, with their clocks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<DiscSegment>,
+    /// Stream id (MPEG-PS) or PID (transport streams) of the video, 0 for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<i64>,
+    /// Stream id or PID of the audio, 0 for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<i64>,
+    /// Play whichever audio stream shows up first.
+    #[serde(rename = "audioFirst", default, skip_serializing_if = "Option::is_none")]
+    pub audio_first: Option<bool>,
+    /// Play only the front channels.
+    #[serde(rename = "frontOnly", default, skip_serializing_if = "Option::is_none")]
+    pub front_only: Option<bool>,
+    /// Play again from the start when it ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#loop: Option<bool>,
+    /// Length in seconds.
+    #[serde(rename = "durationSec", default, skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<f64>,
+    /// How long to hold the last picture after the clip; -1 until the viewer acts.
+    #[serde(rename = "stillSec", default, skip_serializing_if = "Option::is_none")]
+    pub still_sec: Option<f64>,
+    /// deinterlace
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deinterlace: Option<bool>,
+    /// 4:3 or 16:9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<String>,
+    /// Where to begin, in seconds.
+    #[serde(rename = "startSec", default, skip_serializing_if = "Option::is_none")]
+    pub start_sec: Option<f64>,
+    /// The byte offset of the sync point at or before startSec.
+    #[serde(rename = "startOffset", default, skip_serializing_if = "Option::is_none")]
+    pub start_offset: Option<i64>,
+    /// That sync point's time.
+    #[serde(rename = "startAt", default, skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<f64>,
+    /// Its raw timestamp on a 90 kHz clock, -1 when unknown.
+    #[serde(rename = "startPts", default, skip_serializing_if = "Option::is_none")]
+    pub start_pts: Option<i64>,
+}
+
+/// A ticket for a part of the module's own routes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TicketRequest {
+    /// The module route path prefix the ticket is good for, such as /hls/news. It covers that path and everything under it.
+    pub path: String,
+    /// Seconds it lasts, 1 to 21600 (6 hours).
+    pub ttl: i64,
+    /// The person the module's route then acts for. Only the person the call itself acts for, when it acts for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<i64>,
+}
+
+/// A signed ticket.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RouteTicket {
+    /// The signed ticket.
+    pub ticket: String,
+    /// ticket=\<the ticket>, ready to put after a ? or &.
+    pub query: String,
+}
+
+/// Items to check against a person's limits.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AllowedRequest {
+    /// The person's id.
+    pub person: i64,
+    /// Item ids, at most 500.
+    pub items: Vec<String>,
+}
+
+/// Whether each item is allowed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Allowed {
+    /// One for each item asked about, in order.
+    pub allowed: Vec<bool>,
+}
+
+/// A library for the module to hold.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryNew {
+    /// name
+    pub name: String,
+    /// The library's kind, such as movies or commercials: any kind a module or the server declares.
+    pub kind: String,
+}
+
+/// A held library's new name.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryRename {
+    /// name
+    pub name: String,
+}
+
+/// One item of a held library.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryEntry {
+    /// The item's own address, \<module scheme>://…, which identifies it from one put to the next.
+    pub path: String,
+    /// kind
+    pub kind: String,
+    /// title
+    pub title: String,
+    /// tags
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// Module-specific fields, namespaced \<module>.\<name>.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, Value>,
+}
+
+/// The whole set of a held library's items, at most 20000.
+pub type LibraryEntries = Vec<LibraryEntry>;
+
+/// The id an item has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryItemId {
+    /// path
+    pub path: String,
+    /// The item's id.
+    pub id: String,
+}
+
+/// Each entry's path, with its id.
+pub type LibraryItemIds = Vec<LibraryItemId>;
+
+/// Someone starts playing, so the server counts it as theirs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayStart {
+    /// kind
+    pub kind: PlayStartKind,
+    /// item
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// title
+    pub title: String,
+    /// Who plays.
+    pub person: i64,
+}
+
+/// A play session.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlaySession {
+    /// session
+    pub session: String,
+}
+
+/// What is happening now, for now playing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayChange {
+    /// Seconds in, or the module's own measure for a game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// state
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<PlayChangeState>,
+}
+
+/// The server ended a play session.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionStopped {
+    /// session
+    pub session: String,
+    /// Why the server ended it: screen-time, kind-off, signed-out or server.
+    pub reason: String,
+}
+
+/// Something an administrator should be able to see later.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    /// A lowercase dotted id, at most 64 characters, such as channel.record.
+    pub action: String,
+    /// What it was done to, at most 256 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// At most 2048 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Who did it, when it isn't the person the call acts for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<i64>,
+}
+
+/// One row of the module's audit trail.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AuditRow {
+    /// time
+    pub time: Timestamp,
+    /// action
+    pub action: String,
+    /// target
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// person
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<i64>,
+}
+
+/// A page of audit rows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AuditPage {
+    /// Newest first.
+    pub rows: Vec<AuditRow>,
+    /// The cursor of the next page; absent on the last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// One of the module's own GET routes, which the host reads as the input, as the module's own process and without a person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RouteSource {
+    /// The operationId of one of the module's own GET routes.
+    #[serde(rename = "operationId")]
+    pub operation_id: String,
+    /// The values of the route's path parameters.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub path: BTreeMap<String, String>,
+    /// The route's query.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub query: BTreeMap<String, String>,
+}
+
+/// What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeOutput {
+    /// jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream source, to a file.
+    pub format: TranscodeOutputFormat,
+    /// Hertz, 8000 to 192000.
+    #[serde(rename = "sampleRate", default, skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<i64>,
+    /// Bits a sample: 16 or 24 for flac, 16, 24 or 32 for wav. Not for the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<i64>,
+    /// 1 to 8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<i64>,
+    /// stream (the default): played through the session's playlist, which only hls does. Or data:\<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability. Or folder:\<setting>/\<relative path>, a file in the folder an administrator picked for that setting (format folder, x-witty-access write), which needs files.write. A recording (mpegts from a stream) answers at once with its session and goes on until DELETE /v1/transcode/{session} or the stream ends; then transcode.ended says why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+/// A recording ended.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeEnded {
+    /// session
+    pub session: String,
+    /// done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came.
+    pub reason: TranscodeEndedReason,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -414,6 +1682,105 @@ pub enum TranscodeRequestProfile {
     AudioFile,
 }
 
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ItemDiscFormat {
+    /// `dvd`
+    #[default]
+    #[serde(rename = "dvd")]
+    Dvd,
+    /// `bluray`
+    #[serde(rename = "bluray")]
+    Bluray,
+    /// `cd`
+    #[serde(rename = "cd")]
+    Cd,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayStartKind {
+    /// `game`
+    #[default]
+    #[serde(rename = "game")]
+    Game,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `read`
+    #[serde(rename = "read")]
+    Read,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayChangeState {
+    /// `playing`
+    #[default]
+    #[serde(rename = "playing")]
+    Playing,
+    /// `paused`
+    #[serde(rename = "paused")]
+    Paused,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TranscodeOutputFormat {
+    /// `hls`
+    #[default]
+    #[serde(rename = "hls")]
+    Hls,
+    /// `aac`
+    #[serde(rename = "aac")]
+    Aac,
+    /// `flac`
+    #[serde(rename = "flac")]
+    Flac,
+    /// `opus`
+    #[serde(rename = "opus")]
+    Opus,
+    /// `wav`
+    #[serde(rename = "wav")]
+    Wav,
+    /// `jpeg`
+    #[serde(rename = "jpeg")]
+    Jpeg,
+    /// `png`
+    #[serde(rename = "png")]
+    Png,
+    /// `mpegts`
+    #[serde(rename = "mpegts")]
+    Mpegts,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TranscodeEndedReason {
+    /// `done`
+    #[default]
+    #[serde(rename = "done")]
+    Done,
+    /// `stopped`
+    #[serde(rename = "stopped")]
+    Stopped,
+    /// `encrypted`
+    #[serde(rename = "encrypted")]
+    Encrypted,
+    /// `unreachable`
+    #[serde(rename = "unreachable")]
+    Unreachable,
+    /// `disk`
+    #[serde(rename = "disk")]
+    Disk,
+    /// `refused`
+    #[serde(rename = "refused")]
+    Refused,
+}
+
 /// What a call of `listItems` may say beyond its path.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListItemsParams {
@@ -423,10 +1790,32 @@ pub struct ListItemsParams {
     pub kind: Option<String>,
     /// Words to search for.
     pub q: Option<String>,
+    /// Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further.
+    pub ids: Option<String>,
     /// limit
     pub limit: Option<i64>,
     /// cursor
     pub cursor: Option<String>,
+    /// true adds the typed detail object to each item.
+    pub detail: Option<bool>,
+    /// A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    pub watched_by: Option<i64>,
+}
+
+/// What a call of `getItem` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetItemParams {
+    /// true adds the typed detail object to each item.
+    pub detail: Option<bool>,
+    /// A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    pub watched_by: Option<i64>,
+}
+
+/// What a call of `readItemFile` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReadItemFileParams {
+    /// The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010.
+    pub path: Option<String>,
 }
 
 /// What a call of `listStore` may say beyond its path.
@@ -445,20 +1834,61 @@ pub struct PutStoreParams {
     pub if_match: Option<String>,
 }
 
+/// What a call of `listFolder` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListFolderParams {
+    /// The folder's whole path.
+    pub path: String,
+    /// Also give hidden entries.
+    pub show_hidden: Option<bool>,
+    /// Entries in a page; 100 when left out.
+    pub limit: Option<i64>,
+    /// Entries to skip; 0 when left out.
+    pub offset: Option<i64>,
+}
+
+/// What a call of `getStatsNow` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetStatsNowParams {
+    /// A comma separated list of section ids to include: server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries, logs. Left out or empty: every section this person may have.
+    pub sections: Option<String>,
+}
+
+/// What a call of `getStatsHistory` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetStatsHistoryParams {
+    /// 15m, 1h, 6h, 24h, 7d, 30d or 90d.
+    pub range: String,
+    /// A comma separated list of series names. Left out or empty: every series.
+    pub series: Option<String>,
+}
+
+/// What a call of `listAudit` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListAuditParams {
+    /// limit
+    pub limit: Option<i64>,
+    /// cursor
+    pub cursor: Option<String>,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &HELLO,
     &RENEW_TOKEN,
     &GRANTS,
     &LIST_LIBRARIES,
+    &CREATE_LIBRARY,
     &RESCAN_LIBRARY,
     &LIST_ITEMS,
     &GET_ITEM,
     &UPDATE_ITEM,
+    &DELETE_ITEM,
     &READ_ITEM_FILE,
     &GET_IMAGE,
     &TRANSCODE,
     &GET_SETTINGS,
+    &PUT_MY_SETTINGS,
     &GET_SECRET,
     &LIST_STORE,
     &GET_STORE,
@@ -471,6 +1901,26 @@ pub const OPERATIONS: &[&Operation] = &[
     &CALL_FEATURE,
     &EMIT_EVENT,
     &LIST_TOOLS,
+    &LIST_PLACES,
+    &LIST_FOLDER,
+    &GET_STATS_CATALOG,
+    &GET_STATS_NOW,
+    &GET_STATS_HISTORY,
+    &GET_STATS_DRIVES,
+    &GET_STATS_REPORT,
+    &END_TRANSCODE,
+    &CREATE_TICKET,
+    &ITEMS_ALLOWED,
+    &RENAME_LIBRARY,
+    &DELETE_LIBRARY,
+    &PUT_LIBRARY_ITEMS,
+    &PUT_ITEM_IMAGE,
+    &DELETE_ITEM_IMAGE,
+    &START_SESSION,
+    &CHANGE_SESSION,
+    &END_SESSION,
+    &ADD_AUDIT,
+    &LIST_AUDIT,
 ];
 
 /// GET /v1/hello
@@ -513,6 +1963,16 @@ pub const LIST_LIBRARIES: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/libraries
+pub const CREATE_LIBRARY: Operation = Operation {
+    id: "createLibrary",
+    method: "POST",
+    path: "/v1/libraries",
+    capability: "library.write",
+    since: "7.0",
+    status: 201,
+};
+
 /// POST /v1/libraries/{id}/scan
 pub const RESCAN_LIBRARY: Operation = Operation {
     id: "rescanLibrary",
@@ -553,6 +2013,16 @@ pub const UPDATE_ITEM: Operation = Operation {
     status: 200,
 };
 
+/// DELETE /v1/items/{id}
+pub const DELETE_ITEM: Operation = Operation {
+    id: "deleteItem",
+    method: "DELETE",
+    path: "/v1/items/{id}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
 /// GET /v1/items/{id}/files/{index}
 pub const READ_ITEM_FILE: Operation = Operation {
     id: "readItemFile",
@@ -591,6 +2061,16 @@ pub const GET_SETTINGS: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 200,
+};
+
+/// PUT /v1/settings/me
+pub const PUT_MY_SETTINGS: Operation = Operation {
+    id: "putMySettings",
+    method: "PUT",
+    path: "/v1/settings/me",
+    capability: "",
+    since: "7.0",
+    status: 204,
 };
 
 /// GET /v1/secrets/{name}
@@ -713,6 +2193,206 @@ pub const LIST_TOOLS: Operation = Operation {
     status: 200,
 };
 
+/// GET /v1/files/places
+pub const LIST_PLACES: Operation = Operation {
+    id: "listPlaces",
+    method: "GET",
+    path: "/v1/files/places",
+    capability: "files.browse",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/files/folder
+pub const LIST_FOLDER: Operation = Operation {
+    id: "listFolder",
+    method: "GET",
+    path: "/v1/files/folder",
+    capability: "files.browse",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats
+pub const GET_STATS_CATALOG: Operation = Operation {
+    id: "getStatsCatalog",
+    method: "GET",
+    path: "/v1/stats",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/now
+pub const GET_STATS_NOW: Operation = Operation {
+    id: "getStatsNow",
+    method: "GET",
+    path: "/v1/stats/now",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/history
+pub const GET_STATS_HISTORY: Operation = Operation {
+    id: "getStatsHistory",
+    method: "GET",
+    path: "/v1/stats/history",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/drives
+pub const GET_STATS_DRIVES: Operation = Operation {
+    id: "getStatsDrives",
+    method: "GET",
+    path: "/v1/stats/drives",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/stats/report
+pub const GET_STATS_REPORT: Operation = Operation {
+    id: "getStatsReport",
+    method: "GET",
+    path: "/v1/stats/report",
+    capability: "stats.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/transcode/{session}
+pub const END_TRANSCODE: Operation = Operation {
+    id: "endTranscode",
+    method: "DELETE",
+    path: "/v1/transcode/{session}",
+    capability: "transcode",
+    since: "7.0",
+    status: 204,
+};
+
+/// POST /v1/tickets
+pub const CREATE_TICKET: Operation = Operation {
+    id: "createTicket",
+    method: "POST",
+    path: "/v1/tickets",
+    capability: "",
+    since: "7.0",
+    status: 201,
+};
+
+/// POST /v1/items/allowed
+pub const ITEMS_ALLOWED: Operation = Operation {
+    id: "itemsAllowed",
+    method: "POST",
+    path: "/v1/items/allowed",
+    capability: "library.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// PATCH /v1/libraries/{id}
+pub const RENAME_LIBRARY: Operation = Operation {
+    id: "renameLibrary",
+    method: "PATCH",
+    path: "/v1/libraries/{id}",
+    capability: "library.write",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/libraries/{id}
+pub const DELETE_LIBRARY: Operation = Operation {
+    id: "deleteLibrary",
+    method: "DELETE",
+    path: "/v1/libraries/{id}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/libraries/{id}/items
+pub const PUT_LIBRARY_ITEMS: Operation = Operation {
+    id: "putLibraryItems",
+    method: "PUT",
+    path: "/v1/libraries/{id}/items",
+    capability: "library.write",
+    since: "7.0",
+    status: 200,
+};
+
+/// PUT /v1/items/{id}/images/{kind}
+pub const PUT_ITEM_IMAGE: Operation = Operation {
+    id: "putItemImage",
+    method: "PUT",
+    path: "/v1/items/{id}/images/{kind}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// DELETE /v1/items/{id}/images/{kind}
+pub const DELETE_ITEM_IMAGE: Operation = Operation {
+    id: "deleteItemImage",
+    method: "DELETE",
+    path: "/v1/items/{id}/images/{kind}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// POST /v1/sessions
+pub const START_SESSION: Operation = Operation {
+    id: "startSession",
+    method: "POST",
+    path: "/v1/sessions",
+    capability: "sessions",
+    since: "7.0",
+    status: 201,
+};
+
+/// PATCH /v1/sessions/{id}
+pub const CHANGE_SESSION: Operation = Operation {
+    id: "changeSession",
+    method: "PATCH",
+    path: "/v1/sessions/{id}",
+    capability: "sessions",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/sessions/{id}
+pub const END_SESSION: Operation = Operation {
+    id: "endSession",
+    method: "DELETE",
+    path: "/v1/sessions/{id}",
+    capability: "sessions",
+    since: "7.0",
+    status: 204,
+};
+
+/// POST /v1/audit
+pub const ADD_AUDIT: Operation = Operation {
+    id: "addAudit",
+    method: "POST",
+    path: "/v1/audit",
+    capability: "audit",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/audit
+pub const LIST_AUDIT: Operation = Operation {
+    id: "listAudit",
+    method: "GET",
+    path: "/v1/audit",
+    capability: "audit",
+    since: "7.0",
+    status: 200,
+};
+
 /// The events a host sends to the modules that subscribe to them.
 pub mod events {
     /// A library scan finished. Its data is a [`ScanFinished`](super::ScanFinished).
@@ -723,24 +2403,33 @@ pub mod events {
     pub const LIBRARY_ITEM_CHANGED: &str = "library.item.changed";
     /// An item was removed. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_REMOVED: &str = "library.item.removed";
+    /// An administrator removed a library. Its data is a [`LibraryRemoved`](super::LibraryRemoved).
+    pub const LIBRARY_REMOVED: &str = "library.removed";
     /// An account was deleted: remove everything kept about it. Its data is a [`UserDeleted`](super::UserDeleted).
     pub const USER_DELETED: &str = "user.deleted";
     /// Someone started playing an item. Its data is a [`PlaybackChange`](super::PlaybackChange).
     pub const PLAYBACK_STARTED: &str = "playback.started";
     /// Someone stopped playing an item. Its data is a [`PlaybackChange`](super::PlaybackChange).
     pub const PLAYBACK_STOPPED: &str = "playback.stopped";
-    /// An admin changed the module's settings. Its data is a [`SettingsChanged`](super::SettingsChanged).
+    /// Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. Its data is a [`SettingsChanged`](super::SettingsChanged).
     pub const SETTINGS_CHANGED: &str = "settings.changed";
+    /// The server ended a play session: screen time ran out, the kind was turned off, the person signed out. Its data is a [`SessionStopped`](super::SessionStopped).
+    pub const SESSION_STOPPED: &str = "session.stopped";
+    /// A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. Its data is a [`TranscodeEnded`](super::TranscodeEnded).
+    pub const TRANSCODE_ENDED: &str = "transcode.ended";
     /// All of them.
     pub const ALL: &[&str] = &[
         LIBRARY_SCAN_FINISHED,
         LIBRARY_ITEM_ADDED,
         LIBRARY_ITEM_CHANGED,
         LIBRARY_ITEM_REMOVED,
+        LIBRARY_REMOVED,
         USER_DELETED,
         PLAYBACK_STARTED,
         PLAYBACK_STOPPED,
         SETTINGS_CHANGED,
+        SESSION_STOPPED,
+        TRANSCODE_ENDED,
     ];
 }
 
@@ -775,6 +2464,14 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Make a library that this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn create_library(&self, body: &LibraryNew) -> Result<Library, Problem> {
+        let rt_call = self.0.call(&CREATE_LIBRARY, &[]);
+        rt_call.json(Some(body)).await
+    }
+
     /// Start a scan of a library.
     ///
     /// Needs the capability `library.write`.
@@ -797,11 +2494,20 @@ impl HostClient {
         if let Some(v) = &q.q {
             rt_call = rt_call.query("q", &v.to_string());
         }
+        if let Some(v) = &q.ids {
+            rt_call = rt_call.query("ids", &v.to_string());
+        }
         if let Some(v) = &q.limit {
             rt_call = rt_call.query("limit", &v.to_string());
         }
         if let Some(v) = &q.cursor {
             rt_call = rt_call.query("cursor", &v.to_string());
+        }
+        if let Some(v) = &q.detail {
+            rt_call = rt_call.query("detail", &v.to_string());
+        }
+        if let Some(v) = &q.watched_by {
+            rt_call = rt_call.query("watchedBy", &v.to_string());
         }
         rt_call.json(None::<&()>).await
     }
@@ -809,8 +2515,14 @@ impl HostClient {
     /// One item.
     ///
     /// Needs the capability `library.read`.
-    pub async fn get_item(&self, id: &str) -> Result<Item, Problem> {
-        let rt_call = self.0.call(&GET_ITEM, &[id]);
+    pub async fn get_item(&self, id: &str, q: &GetItemParams) -> Result<Item, Problem> {
+        let mut rt_call = self.0.call(&GET_ITEM, &[id]);
+        if let Some(v) = &q.detail {
+            rt_call = rt_call.query("detail", &v.to_string());
+        }
+        if let Some(v) = &q.watched_by {
+            rt_call = rt_call.query("watchedBy", &v.to_string());
+        }
         rt_call.json(None::<&()>).await
     }
 
@@ -822,11 +2534,22 @@ impl HostClient {
         rt_call.json(Some(body)).await
     }
 
-    /// Read one of an item's files. Supports Range.
+    /// Remove an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn delete_item(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_ITEM, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Read one of an item's files, by its index or its relative path. Supports Range.
     ///
     /// Needs the capability `media.read`.
-    pub async fn read_item_file(&self, id: &str, index: i64, headers: HeaderMap) -> Result<Response, Problem> {
-        let rt_call = self.0.call(&READ_ITEM_FILE, &[id, &index.to_string()]).headers(headers);
+    pub async fn read_item_file(&self, id: &str, index: i64, q: &ReadItemFileParams, headers: HeaderMap) -> Result<Response, Problem> {
+        let mut rt_call = self.0.call(&READ_ITEM_FILE, &[id, &index.to_string()]).headers(headers);
+        if let Some(v) = &q.path {
+            rt_call = rt_call.query("path", &v.to_string());
+        }
         rt_call.stream(None::<&()>).await
     }
 
@@ -838,7 +2561,7 @@ impl HostClient {
         rt_call.stream(None::<&()>).await
     }
 
-    /// Make a playable stream from an item or a file of the module's.
+    /// Make a playable stream from an item, a playout list, a network stream or a file of the module's.
     ///
     /// Needs the capability `transcode`.
     pub async fn transcode(&self, body: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
@@ -850,6 +2573,12 @@ impl HostClient {
     pub async fn get_settings(&self) -> Result<Settings, Problem> {
         let rt_call = self.0.call(&GET_SETTINGS, &[]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// Set the settings the person this call acts for has of their own.
+    pub async fn put_my_settings(&self, body: &PersonSettings) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_MY_SETTINGS, &[]);
+        rt_call.empty(Some(body)).await
     }
 
     /// A secret an admin entered.
@@ -957,6 +2686,188 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
+    ///
+    /// Needs the capability `files.browse`.
+    pub async fn list_places(&self) -> Result<Places, Problem> {
+        let rt_call = self.0.call(&LIST_PLACES, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note, and in a container the numbers to compare with the folder's owner. Never gives what is in a file.
+    ///
+    /// Needs the capability `files.browse`.
+    pub async fn list_folder(&self, q: &ListFolderParams) -> Result<Folder, Problem> {
+        let mut rt_call = self.0.call(&LIST_FOLDER, &[]);
+        rt_call = rt_call.query("path", &q.path.to_string());
+        if let Some(v) = &q.show_hidden {
+            rt_call = rt_call.query("showHidden", &v.to_string());
+        }
+        if let Some(v) = &q.limit {
+            rt_call = rt_call.query("limit", &v.to_string());
+        }
+        if let Some(v) = &q.offset {
+            rt_call = rt_call.query("offset", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
+    /// What the server can show this person: sections, series, ranges.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_catalog(&self) -> Result<StatsCatalog, Problem> {
+        let rt_call = self.0.call(&GET_STATS_CATALOG, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// One reading of the state of things, as this person may see it.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_now(&self, q: &GetStatsNowParams) -> Result<StatsNow, Problem> {
+        let mut rt_call = self.0.call(&GET_STATS_NOW, &[]);
+        if let Some(v) = &q.sections {
+            rt_call = rt_call.query("sections", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Charts' worth of past readings. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_history(&self, q: &GetStatsHistoryParams) -> Result<StatsHistory, Problem> {
+        let mut rt_call = self.0.call(&GET_STATS_HISTORY, &[]);
+        rt_call = rt_call.query("range", &q.range.to_string());
+        if let Some(v) = &q.series {
+            rt_call = rt_call.query("series", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
+    /// What each disk says about its own health. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_drives(&self) -> Result<StatsDrives, Problem> {
+        let rt_call = self.0.call(&GET_STATS_DRIVES, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The libraries, what is in them and what has gone on.
+    ///
+    /// Needs the capability `stats.read`.
+    pub async fn get_stats_report(&self) -> Result<StatsReport, Problem> {
+        let rt_call = self.0.call(&GET_STATS_REPORT, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// End a transcode session.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn end_transcode(&self, session: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&END_TRANSCODE, &[session]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Make a ticket for a prefix of the module's own routes.
+    pub async fn create_ticket(&self, body: &TicketRequest) -> Result<RouteTicket, Problem> {
+        let rt_call = self.0.call(&CREATE_TICKET, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Whether a person's profile limits allow each item.
+    ///
+    /// Needs the capability `library.read`.
+    pub async fn items_allowed(&self, body: &AllowedRequest) -> Result<Allowed, Problem> {
+        let rt_call = self.0.call(&ITEMS_ALLOWED, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Rename a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn rename_library(&self, id: &str, body: &LibraryRename) -> Result<Library, Problem> {
+        let rt_call = self.0.call(&RENAME_LIBRARY, &[id]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Remove a library this module holds, with its items.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn delete_library(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_LIBRARY, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Set the whole content of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn put_library_items(&self, id: &str, body: &LibraryEntries) -> Result<LibraryItemIds, Problem> {
+        let rt_call = self.0.call(&PUT_LIBRARY_ITEMS, &[id]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Set a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn put_item_image(&self, id: &str, kind: &str, content_type: &str, data: Vec<u8>) -> Result<(), Problem> {
+        let mut rt_call = self.0.call(&PUT_ITEM_IMAGE, &[id, kind]);
+        rt_call = rt_call.raw(content_type, data);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Remove a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn delete_item_image(&self, id: &str, kind: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_ITEM_IMAGE, &[id, kind]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Say that a person starts playing.
+    ///
+    /// Needs the capability `sessions`.
+    pub async fn start_session(&self, body: &PlayStart) -> Result<PlaySession, Problem> {
+        let rt_call = self.0.call(&START_SESSION, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Say where a play session is, for now playing.
+    ///
+    /// Needs the capability `sessions`.
+    pub async fn change_session(&self, id: &str, body: &PlayChange) -> Result<(), Problem> {
+        let rt_call = self.0.call(&CHANGE_SESSION, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// End a play session.
+    ///
+    /// Needs the capability `sessions`.
+    pub async fn end_session(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&END_SESSION, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Write a row in the server's audit trail.
+    ///
+    /// Needs the capability `audit`.
+    pub async fn add_audit(&self, body: &AuditEntry) -> Result<(), Problem> {
+        let rt_call = self.0.call(&ADD_AUDIT, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// This module's own audit rows.
+    ///
+    /// Needs the capability `audit`.
+    pub async fn list_audit(&self, q: &ListAuditParams) -> Result<AuditPage, Problem> {
+        let mut rt_call = self.0.call(&LIST_AUDIT, &[]);
+        if let Some(v) = &q.limit {
+            rt_call = rt_call.query("limit", &v.to_string());
+        }
+        if let Some(v) = &q.cursor {
+            rt_call = rt_call.query("cursor", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
 }
 
 /// The side that answers the WittyMediaServer Host API. An operation that isn't overridden answers that nothing does.
@@ -990,6 +2901,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listLibraries")) }
     }
 
+    /// Make a library that this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn create_library(&self, ctx: Self::Ctx, body: LibraryNew) -> impl Future<Output = Result<Library, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("createLibrary")) }
+    }
+
     /// Start a scan of a library.
     ///
     /// Needs the capability `library.write`.
@@ -1009,8 +2928,8 @@ pub trait HostApi: Send + Sync + 'static {
     /// One item.
     ///
     /// Needs the capability `library.read`.
-    fn get_item(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<Item, Problem>> + Send {
-        let _ = (ctx, id,);
+    fn get_item(&self, ctx: Self::Ctx, id: String, q: GetItemParams) -> impl Future<Output = Result<Item, Problem>> + Send {
+        let _ = (ctx, id, q,);
         async { Err(Problem::not_answered("getItem")) }
     }
 
@@ -1022,11 +2941,19 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("updateItem")) }
     }
 
-    /// Read one of an item's files. Supports Range.
+    /// Remove an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn delete_item(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("deleteItem")) }
+    }
+
+    /// Read one of an item's files, by its index or its relative path. Supports Range.
     ///
     /// Needs the capability `media.read`.
-    fn read_item_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, index: i64) -> impl Future<Output = Result<Response, Problem>> + Send {
-        let _ = (ctx, headers, id, index,);
+    fn read_item_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, index: i64, q: ReadItemFileParams) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id, index, q,);
         async { Err(Problem::not_answered("readItemFile")) }
     }
 
@@ -1038,7 +2965,7 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("getImage")) }
     }
 
-    /// Make a playable stream from an item or a file of the module's.
+    /// Make a playable stream from an item, a playout list, a network stream or a file of the module's.
     ///
     /// Needs the capability `transcode`.
     fn transcode(&self, ctx: Self::Ctx, body: TranscodeRequest) -> impl Future<Output = Result<TranscodeStream, Problem>> + Send {
@@ -1050,6 +2977,12 @@ pub trait HostApi: Send + Sync + 'static {
     fn get_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Result<Settings, Problem>> + Send {
         let _ = (ctx,);
         async { Err(Problem::not_answered("getSettings")) }
+    }
+
+    /// Set the settings the person this call acts for has of their own.
+    fn put_my_settings(&self, ctx: Self::Ctx, body: PersonSettings) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("putMySettings")) }
     }
 
     /// A secret an admin entered.
@@ -1148,6 +3081,164 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listTools")) }
     }
 
+    /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
+    ///
+    /// Needs the capability `files.browse`.
+    fn list_places(&self, ctx: Self::Ctx) -> impl Future<Output = Result<Places, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("listPlaces")) }
+    }
+
+    /// The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note, and in a container the numbers to compare with the folder's owner. Never gives what is in a file.
+    ///
+    /// Needs the capability `files.browse`.
+    fn list_folder(&self, ctx: Self::Ctx, q: ListFolderParams) -> impl Future<Output = Result<Folder, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("listFolder")) }
+    }
+
+    /// What the server can show this person: sections, series, ranges.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_catalog(&self, ctx: Self::Ctx) -> impl Future<Output = Result<StatsCatalog, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getStatsCatalog")) }
+    }
+
+    /// One reading of the state of things, as this person may see it.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_now(&self, ctx: Self::Ctx, q: GetStatsNowParams) -> impl Future<Output = Result<StatsNow, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("getStatsNow")) }
+    }
+
+    /// Charts' worth of past readings. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_history(&self, ctx: Self::Ctx, q: GetStatsHistoryParams) -> impl Future<Output = Result<StatsHistory, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("getStatsHistory")) }
+    }
+
+    /// What each disk says about its own health. Only for a person with the whole machine.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_drives(&self, ctx: Self::Ctx) -> impl Future<Output = Result<StatsDrives, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getStatsDrives")) }
+    }
+
+    /// The libraries, what is in them and what has gone on.
+    ///
+    /// Needs the capability `stats.read`.
+    fn get_stats_report(&self, ctx: Self::Ctx) -> impl Future<Output = Result<StatsReport, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getStatsReport")) }
+    }
+
+    /// End a transcode session.
+    ///
+    /// Needs the capability `transcode`.
+    fn end_transcode(&self, ctx: Self::Ctx, session: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, session,);
+        async { Err(Problem::not_answered("endTranscode")) }
+    }
+
+    /// Make a ticket for a prefix of the module's own routes.
+    fn create_ticket(&self, ctx: Self::Ctx, body: TicketRequest) -> impl Future<Output = Result<RouteTicket, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("createTicket")) }
+    }
+
+    /// Whether a person's profile limits allow each item.
+    ///
+    /// Needs the capability `library.read`.
+    fn items_allowed(&self, ctx: Self::Ctx, body: AllowedRequest) -> impl Future<Output = Result<Allowed, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("itemsAllowed")) }
+    }
+
+    /// Rename a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn rename_library(&self, ctx: Self::Ctx, id: String, body: LibraryRename) -> impl Future<Output = Result<Library, Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("renameLibrary")) }
+    }
+
+    /// Remove a library this module holds, with its items.
+    ///
+    /// Needs the capability `library.write`.
+    fn delete_library(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("deleteLibrary")) }
+    }
+
+    /// Set the whole content of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn put_library_items(&self, ctx: Self::Ctx, id: String, body: LibraryEntries) -> impl Future<Output = Result<LibraryItemIds, Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("putLibraryItems")) }
+    }
+
+    /// Set a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn put_item_image(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, headers, id, kind, data,);
+        async { Err(Problem::not_answered("putItemImage")) }
+    }
+
+    /// Remove a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn delete_item_image(&self, ctx: Self::Ctx, id: String, kind: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, kind,);
+        async { Err(Problem::not_answered("deleteItemImage")) }
+    }
+
+    /// Say that a person starts playing.
+    ///
+    /// Needs the capability `sessions`.
+    fn start_session(&self, ctx: Self::Ctx, body: PlayStart) -> impl Future<Output = Result<PlaySession, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("startSession")) }
+    }
+
+    /// Say where a play session is, for now playing.
+    ///
+    /// Needs the capability `sessions`.
+    fn change_session(&self, ctx: Self::Ctx, id: String, body: PlayChange) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("changeSession")) }
+    }
+
+    /// End a play session.
+    ///
+    /// Needs the capability `sessions`.
+    fn end_session(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("endSession")) }
+    }
+
+    /// Write a row in the server's audit trail.
+    ///
+    /// Needs the capability `audit`.
+    fn add_audit(&self, ctx: Self::Ctx, body: AuditEntry) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("addAudit")) }
+    }
+
+    /// This module's own audit rows.
+    ///
+    /// Needs the capability `audit`.
+    fn list_audit(&self, ctx: Self::Ctx, q: ListAuditParams) -> impl Future<Output = Result<AuditPage, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("listAudit")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -1170,6 +3261,10 @@ where
         .route(LIST_LIBRARIES.path, rt::on(&LIST_LIBRARIES, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&LIST_LIBRARIES, &api.list_libraries(ctx).await?)
         }))
+        .route(CREATE_LIBRARY.path, rt::on(&CREATE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            rt::json(&CREATE_LIBRARY, &api.create_library(ctx, body).await?)
+        }))
         .route(RESCAN_LIBRARY.path, rt::on(&RESCAN_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
             rt::json(&RESCAN_LIBRARY, &api.rescan_library(ctx, id).await?)
@@ -1179,24 +3274,39 @@ where
                 library: rt_call.query("library")?,
                 kind: rt_call.query("kind")?,
                 q: rt_call.query("q")?,
+                ids: rt_call.query("ids")?,
                 limit: rt_call.query("limit")?,
                 cursor: rt_call.query("cursor")?,
+                detail: rt_call.query("detail")?,
+                watched_by: rt_call.query("watchedBy")?,
             };
             rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
         }))
         .route(GET_ITEM.path, rt::on(&GET_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
-            rt::json(&GET_ITEM, &api.get_item(ctx, id).await?)
+            let q = GetItemParams {
+                detail: rt_call.query("detail")?,
+                watched_by: rt_call.query("watchedBy")?,
+            };
+            rt::json(&GET_ITEM, &api.get_item(ctx, id, q).await?)
         }))
         .route(UPDATE_ITEM.path, rt::on(&UPDATE_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
             let body = rt_call.body().await?;
             rt::json(&UPDATE_ITEM, &api.update_item(ctx, id, body).await?)
         }))
+        .route(DELETE_ITEM.path, rt::on(&DELETE_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            api.delete_item(ctx, id).await?;
+            rt::empty(&DELETE_ITEM)
+        }))
         .route(READ_ITEM_FILE.path, rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
             let index = rt_call.path(1, "index")?;
-            api.read_item_file(ctx, rt_call.headers(), id, index).await
+            let q = ReadItemFileParams {
+                path: rt_call.query("path")?,
+            };
+            api.read_item_file(ctx, rt_call.headers(), id, index, q).await
         }))
         .route(GET_IMAGE.path, rt::on(&GET_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let path = rt_call.path(0, "path")?;
@@ -1208,6 +3318,11 @@ where
         }))
         .route(GET_SETTINGS.path, rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
+        }))
+        .route(PUT_MY_SETTINGS.path, rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            api.put_my_settings(ctx, body).await?;
+            rt::empty(&PUT_MY_SETTINGS)
         }))
         .route(GET_SECRET.path, rt::on(&GET_SECRET, &api, &guard, |api, ctx, rt_call: Call| async move {
             let name = rt_call.path(0, "name")?;
@@ -1267,6 +3382,108 @@ where
         }))
         .route(LIST_TOOLS.path, rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
+        }))
+        .route(LIST_PLACES.path, rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&LIST_PLACES, &api.list_places(ctx).await?)
+        }))
+        .route(LIST_FOLDER.path, rt::on(&LIST_FOLDER, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = ListFolderParams {
+                path: rt_call.query("path")?.ok_or_else(|| Problem::missing("path"))?,
+                show_hidden: rt_call.query("showHidden")?,
+                limit: rt_call.query("limit")?,
+                offset: rt_call.query("offset")?,
+            };
+            rt::json(&LIST_FOLDER, &api.list_folder(ctx, q).await?)
+        }))
+        .route(GET_STATS_CATALOG.path, rt::on(&GET_STATS_CATALOG, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_STATS_CATALOG, &api.get_stats_catalog(ctx).await?)
+        }))
+        .route(GET_STATS_NOW.path, rt::on(&GET_STATS_NOW, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = GetStatsNowParams {
+                sections: rt_call.query("sections")?,
+            };
+            rt::json(&GET_STATS_NOW, &api.get_stats_now(ctx, q).await?)
+        }))
+        .route(GET_STATS_HISTORY.path, rt::on(&GET_STATS_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = GetStatsHistoryParams {
+                range: rt_call.query("range")?.ok_or_else(|| Problem::missing("range"))?,
+                series: rt_call.query("series")?,
+            };
+            rt::json(&GET_STATS_HISTORY, &api.get_stats_history(ctx, q).await?)
+        }))
+        .route(GET_STATS_DRIVES.path, rt::on(&GET_STATS_DRIVES, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_STATS_DRIVES, &api.get_stats_drives(ctx).await?)
+        }))
+        .route(GET_STATS_REPORT.path, rt::on(&GET_STATS_REPORT, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_STATS_REPORT, &api.get_stats_report(ctx).await?)
+        }))
+        .route(END_TRANSCODE.path, rt::on(&END_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let session = rt_call.path(0, "session")?;
+            api.end_transcode(ctx, session).await?;
+            rt::empty(&END_TRANSCODE)
+        }))
+        .route(CREATE_TICKET.path, rt::on(&CREATE_TICKET, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            rt::json(&CREATE_TICKET, &api.create_ticket(ctx, body).await?)
+        }))
+        .route(ITEMS_ALLOWED.path, rt::on(&ITEMS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            rt::json(&ITEMS_ALLOWED, &api.items_allowed(ctx, body).await?)
+        }))
+        .route(RENAME_LIBRARY.path, rt::on(&RENAME_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            let body = rt_call.body().await?;
+            rt::json(&RENAME_LIBRARY, &api.rename_library(ctx, id, body).await?)
+        }))
+        .route(DELETE_LIBRARY.path, rt::on(&DELETE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            api.delete_library(ctx, id).await?;
+            rt::empty(&DELETE_LIBRARY)
+        }))
+        .route(PUT_LIBRARY_ITEMS.path, rt::on(&PUT_LIBRARY_ITEMS, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            let body = rt_call.body().await?;
+            rt::json(&PUT_LIBRARY_ITEMS, &api.put_library_items(ctx, id, body).await?)
+        }))
+        .route(PUT_ITEM_IMAGE.path, rt::on(&PUT_ITEM_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            let kind = rt_call.path(1, "kind")?;
+            let (headers, data) = rt_call.raw(2097152).await?;
+            api.put_item_image(ctx, headers, id, kind, data).await?;
+            rt::empty(&PUT_ITEM_IMAGE)
+        }))
+        .route(DELETE_ITEM_IMAGE.path, rt::on(&DELETE_ITEM_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            let kind = rt_call.path(1, "kind")?;
+            api.delete_item_image(ctx, id, kind).await?;
+            rt::empty(&DELETE_ITEM_IMAGE)
+        }))
+        .route(START_SESSION.path, rt::on(&START_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            rt::json(&START_SESSION, &api.start_session(ctx, body).await?)
+        }))
+        .route(CHANGE_SESSION.path, rt::on(&CHANGE_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            let body = rt_call.body().await?;
+            api.change_session(ctx, id, body).await?;
+            rt::empty(&CHANGE_SESSION)
+        }))
+        .route(END_SESSION.path, rt::on(&END_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            api.end_session(ctx, id).await?;
+            rt::empty(&END_SESSION)
+        }))
+        .route(ADD_AUDIT.path, rt::on(&ADD_AUDIT, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            api.add_audit(ctx, body).await?;
+            rt::empty(&ADD_AUDIT)
+        }))
+        .route(LIST_AUDIT.path, rt::on(&LIST_AUDIT, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = ListAuditParams {
+                limit: rt_call.query("limit")?,
+                cursor: rt_call.query("cursor")?,
+            };
+            rt::json(&LIST_AUDIT, &api.list_audit(ctx, q).await?)
         }))
         .fallback(rt::unknown)
 }

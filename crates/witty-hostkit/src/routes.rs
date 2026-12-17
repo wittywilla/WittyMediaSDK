@@ -76,6 +76,11 @@ impl Routes {
     }
 }
 
+/// The process that answers an operation (`x-witty-process`): empty for the main one.
+pub fn process(op: &Op) -> &str {
+    op.ext.get("x-witty-process").and_then(|v| v.as_str()).unwrap_or("")
+}
+
 /// Who may call an operation. One that doesn't say is for administrators.
 pub fn auth(op: &Op) -> Auth {
     match op.ext.get("x-witty-auth").and_then(|v| v.as_str()) {

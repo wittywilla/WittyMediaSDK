@@ -92,3 +92,299 @@ fn a_key_is_never_written_over_or_shown() {
     assert_eq!(witty(d.path(), &["keygen", "a.key"]).0, 3);
     assert_eq!(std::fs::read_to_string(d.path().join("a.key")).unwrap(), private);
 }
+
+fn version_of(m: &Path) -> String {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(m.join("witty.json")).unwrap()).unwrap();
+    v["version"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn bump_raises_the_version_everywhere_and_never_lowers_it() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    let first = version_of(&m);
+    std::fs::write(m.join("CHANGELOG.md"), format!("# Changes\n\n## {first}\n\n- Started.\n")).unwrap();
+    let server = d.path().join("server");
+    std::fs::create_dir(&server).unwrap();
+    std::fs::write(server.join("witty.json"), format!("{{\"requires\":{{\"mod\":\">={first} <1.0.0\"}}}}")).unwrap();
+
+    let (code, v) = json(&m, &["bump", "--note", "Fixed a thing.", "--consumer", "../server"]);
+    assert_eq!(code, 0, "{v}");
+    let second = version_of(&m);
+    assert_eq!((v["from"].as_str(), v["to"].as_str()), (Some(first.as_str()), Some(second.as_str())));
+    assert_ne!(first, second);
+    let log = std::fs::read_to_string(m.join("CHANGELOG.md")).unwrap();
+    assert!(log.contains(&format!("## {second}\n\n- Fixed a thing.\n\n## {first}")), "{log}");
+    assert!(std::fs::read_to_string(server.join("witty.json")).unwrap().contains(&format!(">={second} <1.0.0")));
+    assert_eq!(witty(&m, &["check", "--strict"]).0, 0);
+
+    // A named version must be newer. Anything else is a mistake in the command.
+    let (code, v) = json(&m, &["bump", &first]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6017")), "{v}");
+    assert_eq!(version_of(&m), second);
+    assert_eq!(witty(&m, &["bump", "huge"]).0, 2);
+    assert_eq!(witty(&m, &["bump", "--changelog", "CHANGELOG.md"]).0, 2);
+    assert_eq!(witty(&m, &["bump", "minor"]).0, 0);
+    assert_ne!(version_of(&m), second);
+    assert_eq!(witty(&m, &["bump", "9.9.9"]).0, 0);
+    assert_eq!(version_of(&m), "9.9.9");
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let o = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn needs_bump_asks_git_what_changed_since_the_tag() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    git(&m, &["init", "-q"]);
+    git(&m, &["add", "-A"]);
+    git(&m, &["commit", "-q", "-m", "first"]);
+    let (code, v) = json(&m, &["needs-bump"]);
+    assert_eq!((code, v["state"].as_str()), (0, Some("not-released")), "{v}");
+
+    let version = version_of(&m);
+    git(&m, &["tag", &format!("v{version}")]);
+    assert_eq!(json(&m, &["needs-bump"]).1["state"], "unchanged");
+    std::fs::write(m.join("README.md"), "Only words.\n").unwrap();
+    assert_eq!(json(&m, &["needs-bump"]).1["state"], "only-docs");
+
+    std::fs::write(
+        m.join("witty.json"),
+        std::fs::read_to_string(m.join("witty.json")).unwrap().replace("\"name\"", "\"summary\": \"New.\", \"name\""),
+    )
+    .unwrap();
+    let (code, out, err) = witty(&m, &["needs-bump"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("WM6016") && err.contains(&format!("v{version}")), "{err}");
+    assert_eq!(witty(&m, &["bump"]).0, 0);
+    assert_eq!(witty(&m, &["needs-bump"]).0, 0);
+}
+
+#[test]
+fn withdrawals_are_signed_and_taken_back() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    let (code, k) = json(d.path(), &["keygen", "a.key"]);
+    assert_eq!(code, 0);
+    let public = k["public"].as_str().unwrap().to_owned();
+
+    let (code, v) = json(&m, &["withdraw", "0.1.0", "--severity", "security", "--reason", "Leaks tokens.", "--key", "../a.key"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["public"], public.as_str());
+    let list = std::fs::read_to_string(m.join("withdrawals.json")).unwrap();
+    let doc: Value = serde_json::from_str(&list).unwrap();
+    assert_eq!((doc["module"].as_str(), doc["withdrawn"][0]["severity"].as_str()), (Some("mod"), Some("security")), "{list}");
+    let sig = std::fs::read_to_string(m.join("withdrawals.json.sig")).unwrap();
+    assert!(sig.starts_with(&format!("{public} ")) && sig.ends_with('\n') && sig.lines().count() == 1, "{sig}");
+    // The list is part of the module's folder, and is not in its package.
+    assert_eq!(witty(&m, &["check", "--strict"]).0, 0);
+
+    // A list of another name, and one more version.
+    let other = d.path().join("other.json");
+    let args =
+        ["withdraw", "0.2.0", "--severity", "broken", "--reason", "Crashes.", "--key", "../a.key", "--list", other.to_str().unwrap()];
+    assert_eq!(json(&m, &args).0, 0);
+    assert!(std::fs::read_to_string(d.path().join("other.json.sig")).is_ok());
+
+    let (code, v) = json(&m, &["restore", "0.1.0", "--key", "../a.key"]);
+    assert_eq!((code, v["withdrawn"].as_array().map(Vec::len)), (0, Some(0)), "{v}");
+    let (code, v) = json(&m, &["restore", "0.1.0", "--key", "../a.key"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6019")), "{v}");
+
+    // Mistakes in the command, and in the entry.
+    let bad = |args: &[&str]| witty(&m, args).0;
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "awful", "--reason", "x", "--key", "../a.key"]), 2);
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "broken", "--key", "../a.key"]), 2);
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "broken", "--reason", "x\ny", "--key", "../a.key"]), 1);
+    assert_eq!(bad(&["withdraw", "0.3.0", "--severity", "broken", "--reason", "x", "--key", "../none.key"]), 1);
+    let before = std::fs::read_to_string(m.join("withdrawals.json")).unwrap();
+    assert_eq!(bad(&["withdraw", "nonsense", "--severity", "broken", "--reason", "x", "--key", "../a.key"]), 1);
+    assert_eq!(std::fs::read_to_string(m.join("withdrawals.json")).unwrap(), before);
+    assert_eq!(bad(&["schema", "withdrawals"]), 0);
+}
+
+#[test]
+fn a_catalogue_is_made_signed_and_checked() {
+    let d = tempfile::tempdir().unwrap();
+    // A module with no program, which packs for every platform without building anything.
+    let m = d.path().join("mod");
+    std::fs::create_dir(&m).unwrap();
+    std::fs::write(
+        m.join("witty.json"),
+        r#"{"id":"mod","name":"Mod","version":"0.3.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","repo":"someone/mod","summary":"Does it."}"#,
+    )
+    .unwrap();
+    let version = version_of(&m);
+    std::fs::write(m.join("CHANGELOG.md"), format!("# Log\n\n## {version}\n\n- Started.\n")).unwrap();
+    let key = |name: &str| json(d.path(), &["keygen", name]).1["public"].as_str().unwrap().to_owned();
+    let (publisher, store) = (key("mod.key"), key("store.key"));
+    let package = format!("dist/mod-{version}-any.wmod");
+    let catalog = d.path().join("catalog.json");
+    let read = || -> Value { serde_json::from_str(&std::fs::read_to_string(&catalog).unwrap()).unwrap() };
+
+    // A package that isn't signed isn't listed, and nothing is made of it.
+    assert_eq!(witty(&m, &["pack"]).0, 0);
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6006")), "{v}");
+    assert!(!catalog.exists());
+
+    assert_eq!(witty(&m, &["pack", "--key", "../mod.key"]).0, 0);
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json", "--changelog", "CHANGELOG.md"]);
+    assert_eq!(code, 0, "{v}");
+    let c = read();
+    let (module, listed) = (&c["modules"][0], &c["modules"][0]["versions"][0]);
+    assert_eq!((c["format"].as_i64(), module["publisher"].as_str()), (Some(7), Some(publisher.as_str())), "{c}");
+    assert_eq!((listed["changelog"].as_str(), listed["packages"][0]["platform"].as_str()), (Some("- Started."), Some("any-any")));
+    assert_eq!(listed["packages"][0]["url"], format!("https://github.com/someone/mod/releases/download/v{version}/mod-{version}-any.wmod"));
+
+    // The same package again replaces its entry.
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json", "--base", "https://dl.example.com"]);
+    assert_eq!((code, v["added"][0]["replaced"].as_bool()), (0, Some(true)), "{v}");
+    assert_eq!(read()["modules"][0]["versions"][0]["packages"].as_array().unwrap().len(), 1);
+
+    // A catalogue is checked whole, and only the store's key makes it one.
+    fn args<'a>(more: &[&'a str]) -> Vec<&'a str> {
+        [&["catalog"][..], more, &["--catalog", "../catalog.json"]].concat()
+    }
+    let (code, v) = json(&m, &args(&["check"]));
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6006")), "{v}");
+    assert_eq!(witty(&m, &[&args(&["sign"])[..], &["--key", "../store.key"]].concat()).0, 0);
+    let (code, v) = json(&m, &args(&["check"]));
+    assert_eq!((code, v["public"].as_str(), v["versions"].as_u64()), (0, Some(store.as_str()), Some(1)), "{v}");
+    assert_eq!(witty(&m, &[&args(&["check"])[..], &["--pub", &store]].concat()).0, 0);
+    assert_eq!(witty(&m, &[&args(&["check"])[..], &["--pub", &publisher]].concat()).0, 1);
+
+    // Changed after it was signed.
+    let signed = std::fs::read_to_string(&catalog).unwrap();
+    std::fs::write(&catalog, signed.replace("- Started.", "- Started!")).unwrap();
+    let (code, v) = json(&m, &args(&["check"]));
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6006")), "{v}");
+    std::fs::write(&catalog, &signed).unwrap();
+
+    // Another key can't speak for the module.
+    key("other.key");
+    assert_eq!(witty(&m, &["pack", "--key", "../other.key"]).0, 0);
+    let (code, v) = json(&m, &["catalog", "add", &package, "--catalog", "../catalog.json"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6020")), "{v}");
+    assert_eq!(std::fs::read_to_string(&catalog).unwrap(), signed);
+    assert_eq!(witty(&m, &["catalog", "add", "--catalog", "../catalog.json"]).0, 2);
+    assert_eq!(witty(&m, &["schema", "catalog"]).0, 0);
+}
+
+#[test]
+fn check_can_ask_whether_a_server_is_in_the_range() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(witty(d.path(), &["new", "mod", "-t", "view"]).0, 0);
+    let m = d.path().join("mod");
+    let range = serde_json::from_str::<Value>(&std::fs::read_to_string(m.join("witty.json")).unwrap()).unwrap()["server"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(range.starts_with(">=0.10"), "{range}");
+    assert_eq!(witty(&m, &["check", "--strict", "--server", "0.10.9-alpha"]).0, 0);
+    let (code, v) = json(&m, &["check", "--server", "0.9.5-alpha"]);
+    let found = &v["diagnostics"][0];
+    assert_eq!((code, found["code"].as_str(), found["pointer"].as_str()), (1, Some("WM6021"), Some("/server")), "{v}");
+    // Without it nothing is asked, and a version that isn't one is a mistake in the command.
+    assert_eq!(witty(&m, &["check"]).0, 0);
+    assert_eq!(witty(&m, &["check", "--server", "soon"]).0, 2);
+}
+
+#[test]
+fn a_new_module_has_its_workflows_and_old_ones_can_be_given_them() {
+    let d = tempfile::tempdir().unwrap();
+    let (code, v) = json(d.path(), &["new", "fresh"]);
+    assert_eq!(code, 0, "{v}");
+    let files: Vec<&str> = v["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+    for f in [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"] {
+        assert!(files.contains(&f), "{files:?}");
+    }
+    let m = d.path().join("fresh");
+    // Already as it should be.
+    assert_eq!(json(&m, &["workflows"]).1["files"], serde_json::json!([]));
+    // A module that has its own is not written over, and nothing else is touched.
+    let ci = m.join(".github/workflows/ci.yml");
+    std::fs::write(&ci, "mine\n").unwrap();
+    let (code, v) = json(&m, &["workflows"]);
+    assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6004")), "{v}");
+    assert_eq!(std::fs::read_to_string(&ci).unwrap(), "mine\n");
+    let (code, v) = json(&m, &["workflows", "--force"]);
+    assert_eq!((code, &v["files"]), (0, &serde_json::json!([".github/workflows/ci.yml"])), "{v}");
+    assert_ne!(std::fs::read_to_string(&ci).unwrap(), "mine\n");
+}
+
+#[test]
+fn the_changelog_gives_the_text_of_a_version() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("CHANGELOG.md"), "# Changes\n\n## [0.2.0] - 2026-01-02\n\n- Faster.\n\n## 0.1.0\n\n- First.\n").unwrap();
+    let (code, out, _) = witty(d.path(), &["changelog", "0.2.0"]);
+    assert_eq!((code, out.trim()), (0, "- Faster."));
+    // The tag's own name works too.
+    assert_eq!(witty(d.path(), &["changelog", "v0.1.0"]).1.trim(), "- First.");
+    assert_eq!(witty(d.path(), &["changelog", "0.3.0"]).0, 1);
+    std::fs::remove_file(d.path().join("CHANGELOG.md")).unwrap();
+    assert_eq!(witty(d.path(), &["changelog", "0.1.0"]).0, 3);
+}
+
+#[test]
+fn signing_a_made_package_adds_the_signature_and_nothing_else() {
+    let d = tempfile::tempdir().unwrap();
+    // A module with no program, so nothing is built.
+    let m = d.path().join("mod");
+    std::fs::create_dir(&m).unwrap();
+    std::fs::write(m.join("icon.svg"), "<svg/>").unwrap();
+    std::fs::write(
+        m.join("witty.json"),
+        r#"{"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","icon":"icon.svg"}"#,
+    )
+    .unwrap();
+    let (code, out, err) = witty(&m, &["pack"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let package = std::fs::read_dir(m.join("dist")).unwrap().next().unwrap().unwrap().path();
+    let unsigned = names(&package);
+    assert!(!unsigned.iter().any(|n| n.contains("SIGNATURE")), "{unsigned:?}");
+    let (code, _, err) = witty(&m, &["verify", package.to_str().unwrap()]);
+    assert_ne!(code, 0, "{err}");
+
+    let key = d.path().join("k.key");
+    assert_eq!(witty(d.path(), &["keygen", key.to_str().unwrap()]).0, 0);
+    let (code, out, err) = witty(d.path(), &["sign", package.to_str().unwrap(), "--key", key.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = names(&package);
+    // Every file, with the same bytes, and one more.
+    assert_eq!(signed.len(), unsigned.len() + 1, "{unsigned:?} {signed:?}");
+    assert!(unsigned.iter().all(|n| signed.contains(n)));
+    assert_eq!(witty(d.path(), &["verify", package.to_str().unwrap()]).0, 0);
+}
+
+/// Every file of a package with a digest of what is in it.
+fn names(package: &Path) -> Vec<String> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(package).unwrap()).unwrap();
+    let mut all: Vec<String> = (0..zip.len())
+        .map(|i| {
+            let mut f = zip.by_index(i).unwrap();
+            let mut bytes = Vec::new();
+            f.read_to_end(&mut bytes).unwrap();
+            // The name and what it holds, so a changed file counts as another one.
+            format!(
+                "{} {:x}",
+                f.name(),
+                bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
+            )
+        })
+        .collect();
+    all.sort();
+    all
+}

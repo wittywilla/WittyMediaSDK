@@ -50,6 +50,7 @@ pub struct Module {
     stop: Option<Handler<(), ()>>,
     busy: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     jobs: HashMap<String, Handler<JobRun, ()>>,
+    checks: HashMap<String, Handler<(), CheckResult>>,
     sources: HashMap<String, Handler<SourceRequest, SourceAnswer>>,
     events: HashMap<String, Handler<Event, ()>>,
     features: HashMap<String, Handler<Value, Value>>,
@@ -132,6 +133,17 @@ impl Module {
         source in sources: SourceRequest => SourceAnswer;
         /// Handles an event. One that fails is sent again later, so it may come more than once.
         event in events: Event => ();
+    }
+
+    /// Answers one of the manifest's checks: a question an administrator's diagnostics ask. A check
+    /// that finds something wrong answers with `ok` false, and says what to do in `fix`.
+    pub fn check<F, R>(mut self, id: &str, f: F) -> Self
+    where
+        F: Fn(Cx) -> R + Send + Sync + 'static,
+        R: Future<Output = Result<CheckResult, Problem>> + Send + 'static,
+    {
+        self.checks.insert(id.into(), boxed(move |cx, ()| f(cx)));
+        self
     }
 
     /// Answers a call of a shared feature the module provides.
@@ -340,6 +352,9 @@ impl ModuleApi for Answers {
     }
     async fn run_job(&self, cx: Cx, id: String, body: JobRun) -> Result<JobResult, Problem> {
         needed(self.m.jobs.get(&id), &format!("the job {id}"), cx, body).await.map(|()| JobResult::default())
+    }
+    async fn run_check(&self, cx: Cx, check: String) -> Result<CheckResult, Problem> {
+        needed(self.m.checks.get(&check), &format!("the check {check}"), cx, ()).await
     }
     async fn ui_source(&self, cx: Cx, source: String, body: SourceRequest) -> Result<SourceAnswer, Problem> {
         needed(self.m.sources.get(&source), &format!("the source {source}"), cx, body).await

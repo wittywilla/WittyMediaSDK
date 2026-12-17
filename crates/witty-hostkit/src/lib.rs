@@ -5,6 +5,7 @@
 //! runs their [`process`]es. WittyHost is built on it, and WittyMediaServer is meant to be, so
 //! both start, limit and check a module in the same way.
 
+pub mod catalog;
 pub mod egress;
 pub mod outbox;
 pub mod package;
@@ -12,6 +13,7 @@ pub mod process;
 pub mod routes;
 pub mod token;
 pub mod usage;
+pub mod withdrawals;
 
 use witty_diag::Code;
 
@@ -86,8 +88,8 @@ pub const CODES: &[Code] = &[
     Code {
         code: "WM6006",
         title: "The signature isn't good",
-        explain: "The package isn't signed, or not with the key it must be signed with.",
-        fix: "Sign it with witty sign. Check with the publisher that the key is theirs.",
+        explain: "The package, the list of withdrawn versions or the catalogue isn't signed, or its signature doesn't match its bytes, or it isn't signed with the key it must be signed with.",
+        fix: "Sign a package with witty sign, a list with witty withdraw or witty restore, and a catalogue with witty catalog sign. Check with the publisher that the key is theirs.",
     },
     Code {
         code: "WM6010",
@@ -100,6 +102,30 @@ pub const CODES: &[Code] = &[
         title: "Not newer than what is installed",
         explain: "The same version with other contents, or a newer version, is already installed. A module only goes forward, because its data may not fit older code.",
         fix: "Install a newer version. While making a module, raise its version, or use witty dev.",
+    },
+    Code {
+        code: "WM6012",
+        title: "Withdrawn for security",
+        explain: "The module's publisher withdrew this version for security, in the signed list of withdrawn versions, so it isn't installed, and a host stops using it where it is.",
+        fix: "Install a newer version. The reason is in the list.",
+    },
+    Code {
+        code: "WM6013",
+        title: "The list of withdrawn versions isn't sound",
+        explain: "The list isn't what schemas/7/withdrawals.json says, is another module's, is a format this tool doesn't read, or an entry to add isn't right: a version that isn't one, or a reason that is empty, longer than 500 characters or on more lines than one.",
+        fix: "Change the list only with witty withdraw and witty restore, which write it as it must be, and sign it again.",
+    },
+    Code {
+        code: "WM6014",
+        title: "The catalogue isn't sound",
+        explain: "The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, versions newest first), or lists something twice, so a server can't trust what it offers.",
+        fix: "Make it with witty catalog add, which keeps it sorted, and look for what is wrong with witty catalog check.",
+    },
+    Code {
+        code: "WM6015",
+        title: "The catalogue is newer than this reads",
+        explain: "The catalogue's format is newer than the one this server or tool reads, so it can't know what the fields mean. Nothing of it is used.",
+        fix: "Update the server or the SDK.",
     },
 ];
 

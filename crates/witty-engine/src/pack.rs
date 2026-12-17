@@ -23,7 +23,7 @@ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::SimpleFileO
 
 pub use witty_hostkit::package::{DIGESTS, SIGNATURE, verify};
 
-type Files = BTreeMap<String, Vec<u8>>;
+pub(crate) type Files = BTreeMap<String, Vec<u8>>;
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
 fn io(p: &Path) -> impl Fn(std::io::Error) -> Vec<Diagnostic> + '_ {
@@ -71,7 +71,7 @@ fn named(dir: &Path, m: &Manifest) -> BTreeSet<String> {
     out
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -81,7 +81,7 @@ fn options(name: &str) -> SimpleFileOptions {
     o.unix_permissions(mode)
 }
 
-fn write(out: &Path, files: &Files) -> Result<()> {
+pub(crate) fn write(out: &Path, files: &Files) -> Result<()> {
     let bad = |e: zip::result::ZipError| vec![Diagnostic::new(&WM6008, format!("{}: {e}", out.display()))];
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in files {
@@ -106,10 +106,37 @@ fn public(k: &SigningKey) -> String {
     format!("ed25519:{}", BASE64_STANDARD.encode(k.verifying_key().as_bytes()))
 }
 
+fn load(key: &Path) -> Result<SigningKey> {
+    let text = std::fs::read_to_string(key).map_err(io(key))?;
+    SigningKey::from_pkcs8_pem(&text).map_err(|e| vec![Diagnostic::new(&WM6007, format!("{}: {e}", key.display()))])
+}
+
+/// Signs some bytes with the key in a file, as the line of a signature file: `ed25519:<public key>
+/// <signature>`. A list or a catalogue is signed so, over its exact bytes. Gives the line, and the
+/// public key.
+pub fn sign_bytes(data: &[u8], key: &Path) -> Result<(String, String)> {
+    let k = load(key)?;
+    Ok((format!("{} {}\n", public(&k), BASE64_STANDARD.encode(k.sign(data).to_bytes())), public(&k)))
+}
+
+/// Where the signature of a list or a catalogue is: its file's name and `.sig`.
+pub fn sig_file(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_os_string();
+    name.push(".sig");
+    name.into()
+}
+
+/// Writes a file whole or not at all.
+pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".new");
+    let new = path.with_file_name(name);
+    std::fs::write(&new, bytes).and_then(|()| std::fs::rename(&new, path)).map_err(io(path))
+}
+
 /// Signs a package, in place, with the key in a file. Gives the public key.
 pub fn sign(package: &Path, key: &Path) -> Result<String> {
-    let text = std::fs::read_to_string(key).map_err(io(key))?;
-    let k = SigningKey::from_pkcs8_pem(&text).map_err(|e| vec![Diagnostic::new(&WM6007, format!("{}: {e}", key.display()))])?;
+    let k = load(key)?;
     let mut p = Package::open(package)?;
     p.files(None)?;
     let signature = format!("{} {}\n", public(&k), BASE64_STANDARD.encode(k.sign(p.list()).to_bytes()));
@@ -136,7 +163,10 @@ pub fn sign(package: &Path, key: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use witty_hostkit::package::{Host, install};
+    use witty_hostkit::{
+        package::{Host, install},
+        withdrawals::{Entry, Severity, Withdrawals},
+    };
 
     fn read(p: &Path) -> Files {
         let mut z = ZipArchive::new(BufReader::new(File::open(p).unwrap())).unwrap();
@@ -228,7 +258,7 @@ mod tests {
         };
         let modules = d.path().join("modules");
         let host = Host { version: "0.10.3-alpha", api: "7.2", platform: "linux-x64" };
-        let put = |p: &Path| install(p, None, &host, &modules);
+        let put = |p: &Path| install(p, None, &host, &modules, None);
         let first = make("1.0.0-alpha", "", &ours);
         let i = put(&first).unwrap();
         assert_eq!(i.dir, modules.join("hello/1.0.0-alpha"));
@@ -240,14 +270,14 @@ mod tests {
         put(&make("1.0.0-beta", "", &ours)).unwrap();
 
         let old = Host { version: "0.9.5-alpha", ..host };
-        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules)), "WM6010");
+        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, None)), "WM6010");
         let old = Host { api: "8.0", ..host };
-        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules)), "WM6010");
+        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, None)), "WM6010");
         let runs = r#""processes":{"main":{"limits":{"memory":"8MB","cpu":0.1}}},"build":{"main":{"kind":"command","command":["sh","-c","echo > $WITTY_OUT"]}},"#;
         if cfg!(unix) {
             let p = make("1.1.0", runs, &ours);
-            assert_eq!(code(install(&p, None, &Host { platform: "other-x64", ..host }, &modules)), "WM6010");
-            let i = install(&p, None, &Host { platform: &Platform::here().to_string(), ..host }, &modules).unwrap();
+            assert_eq!(code(install(&p, None, &Host { platform: "other-x64", ..host }, &modules, None)), "WM6010");
+            let i = install(&p, None, &Host { platform: &Platform::here().to_string(), ..host }, &modules, None).unwrap();
             assert!(i.dir.join(format!("bin/{}/main", Platform::here())).is_file());
         }
 
@@ -259,5 +289,37 @@ mod tests {
         assert_eq!(code(put(&p)), "WM6005");
         let left: Vec<_> = std::fs::read_dir(modules.join("hello")).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert!(left.iter().all(|n| n.to_str().unwrap().starts_with("1.")), "{left:?}");
+    }
+
+    #[test]
+    fn a_version_withdrawn_for_security_is_not_installed_and_a_broken_one_says_so() {
+        let d = tempfile::tempdir().unwrap();
+        let p = package(d.path());
+        let k = d.path().join("k.pem");
+        std::fs::write(&k, keygen().0).unwrap();
+        sign(&p, &k).unwrap();
+        let modules = d.path().join("modules");
+        let host = Host { version: "0.10.3-alpha", api: "7.2", platform: "linux-x64" };
+        let list = |module: &str, version: &str, severity| Withdrawals {
+            format: 1,
+            module: module.into(),
+            withdrawn: vec![Entry { version: version.into(), severity, reason: "It is bad.".into(), at: "2026-12-01T10:00:00Z".into() }],
+        };
+        let put = |w: Option<&Withdrawals>| install(&p, None, &host, &modules, w);
+
+        assert_eq!(code(put(Some(&list("hello", "1.0.0-alpha", Severity::Security)))), "WM6012");
+        let why = put(Some(&list("hello", "1.0.0-alpha", Severity::Security))).unwrap_err();
+        assert!(why[0].message.contains("It is bad."), "{why:?}");
+        assert!(!modules.join("hello").exists(), "nothing is left of a refused version");
+        // Another module's list says nothing about this one, and isn't trusted to.
+        assert_eq!(code(put(Some(&list("other", "1.0.0-alpha", Severity::Security)))), "WM6013");
+        // Other versions of it are fine.
+        assert!(put(Some(&list("hello", "0.9.0", Severity::Security))).unwrap().withdrawn.is_none());
+        std::fs::remove_dir_all(&modules).unwrap();
+
+        let i = put(Some(&list("hello", "1.0.0-alpha", Severity::Broken))).unwrap();
+        assert_eq!(i.withdrawn.unwrap().severity, Severity::Broken);
+        assert!(i.dir.join("i.svg").is_file());
+        assert!(put(None).unwrap().withdrawn.is_none());
     }
 }

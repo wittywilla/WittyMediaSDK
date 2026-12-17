@@ -12,10 +12,12 @@ use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
 use witty_diag::{Diagnostic, Report};
 use witty_engine::{
     build::{self, PLATFORMS, Platform},
+    bump, catalog,
     conformance::{self, Outcome},
-    doctor, new, pack, project,
+    doctor, needs_bump, new, pack, project, withdraw,
 };
 use witty_host::Kind;
+use witty_hostkit::withdrawals;
 use witty_studio::{News, Studio};
 
 #[derive(Parser)]
@@ -53,12 +55,46 @@ enum Command {
         #[arg(long, env = "WITTY_SDK")]
         sdk: Option<PathBuf>,
     },
+    /// Write the CI and release workflows and .gitignore into an existing module, and nothing else
+    Workflows {
+        /// Replace a workflow that differs from the standard one
+        #[arg(long)]
+        force: bool,
+    },
     /// Find mistakes without running the module
     Check {
         /// Fail on warnings too
         #[arg(long)]
         strict: bool,
+        /// Also fail when witty.json's server range doesn't include this server version, such as 0.10.3-alpha
+        #[arg(long)]
+        server: Option<String>,
     },
+    /// Raise the version in witty.json and every file that says it
+    Bump {
+        /// patch, minor, major, or a version such as 0.5.0 that is newer than this one
+        #[arg(default_value = "patch")]
+        to: String,
+        /// Add an entry with this text to the changelog, under the new version
+        #[arg(long)]
+        note: Option<String>,
+        /// The changelog. CHANGELOG.md in the module's folder, without it.
+        #[arg(long, requires = "note")]
+        changelog: Option<PathBuf>,
+        /// The folder of a module or server that requires this one: its range starts at the new version. Repeat for more.
+        #[arg(long)]
+        consumer: Vec<PathBuf>,
+    },
+    /// Print what the changelog says under a version, as the notes of its release
+    Changelog {
+        /// The version, such as 0.3.0
+        version: String,
+        /// The changelog. CHANGELOG.md in the module's folder, without it.
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
+    /// Fail when the module changed since its version was tagged and the version wasn't raised
+    NeedsBump,
     /// Run the module on this computer, and again after every change
     Dev {
         /// The port of its page, or 0 for any free one
@@ -115,6 +151,31 @@ enum Command {
         #[arg(long)]
         key: Option<String>,
     },
+    /// Withdraw a version of the module, so hosts stop offering it, and sign the list
+    Withdraw {
+        /// The version to withdraw
+        version: String,
+        /// broken: never installed on its own. security: refused, and stopped where it is in use.
+        #[arg(long, value_enum)]
+        severity: Severity,
+        /// Why, in one line of at most 500 characters. People read it.
+        #[arg(long)]
+        reason: String,
+        #[command(flatten)]
+        list: ListArgs,
+    },
+    /// Take a withdrawn version back, and sign the list again
+    Restore {
+        /// The version
+        version: String,
+        #[command(flatten)]
+        list: ListArgs,
+    },
+    /// Make, sign and check the catalogue a store offers
+    Catalog {
+        #[command(subcommand)]
+        command: CatalogCommand,
+    },
     /// See whether this computer has what making modules needs
     Doctor,
     /// Say what an error code means, and what to do
@@ -124,7 +185,7 @@ enum Command {
     },
     /// Print one of the published schemas
     Schema {
-        /// Such as manifest, host-api or module-ui. Their names, without one.
+        /// Such as manifest, host-api, module-api or module-ui. Their names, without one.
         name: Option<String>,
     },
 }
@@ -149,6 +210,75 @@ impl Platforms {
     }
 }
 
+#[derive(Subcommand)]
+enum CatalogCommand {
+    /// List packages in the catalogue, or replace the entries they have there
+    Add {
+        /// Packages made by witty pack, and signed with their publisher's key
+        #[arg(required = true)]
+        packages: Vec<PathBuf>,
+        /// The catalogue. It is made when it isn't there yet.
+        #[arg(long)]
+        catalog: PathBuf,
+        /// Where the packages are downloaded from, a web address or a folder.
+        /// https://github.com/<repo>/releases/download/v<version>, without it.
+        #[arg(long)]
+        base: Option<String>,
+        /// The changelog the entry's text comes from: the section of each package's version
+        #[arg(long)]
+        changelog: Option<PathBuf>,
+        /// The address of the module's signed list of withdrawn versions
+        #[arg(long)]
+        withdrawn: Option<String>,
+    },
+    /// Sign the catalogue with the store's key, in the catalogue's file and .sig
+    Sign {
+        /// The catalogue
+        #[arg(long)]
+        catalog: PathBuf,
+        /// The store's private key, as witty keygen made it
+        #[arg(long, env = "WITTY_KEY")]
+        key: PathBuf,
+    },
+    /// Check the catalogue's shape, order and signature, and report every problem
+    Check {
+        /// The catalogue
+        #[arg(long)]
+        catalog: PathBuf,
+        /// The store's public key, as ed25519:... It must have signed the catalogue.
+        #[arg(long = "pub")]
+        public: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Severity {
+    Broken,
+    Security,
+}
+
+impl From<Severity> for withdrawals::Severity {
+    fn from(s: Severity) -> Self {
+        match s {
+            Severity::Broken => Self::Broken,
+            Severity::Security => Self::Security,
+        }
+    }
+}
+
+#[derive(clap::Args)]
+struct ListArgs {
+    /// The list of withdrawn versions. withdrawals.json in the module's folder, without it.
+    #[arg(long)]
+    list: Option<PathBuf>,
+    /// The module's id, needed only when there is no list yet and no witty.json
+    #[arg(long)]
+    module: Option<String>,
+    /// The private key of the module's publisher. The signature goes in the file of the list and .sig.
+    #[arg(long, env = "WITTY_KEY")]
+    key: PathBuf,
+}
+
 /// What a command came to: its result as JSON, and whether it found something wrong.
 struct Done {
     json: Value,
@@ -164,7 +294,7 @@ impl Done {
     fn found(found: Vec<Diagnostic>, strict: bool) -> Self {
         let text = found.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n");
         // A missing toolchain isn't the module's mistake.
-        let code = if found.iter().any(|d| ["WM6003", "WM5010"].contains(&d.code.as_str())) { 3 } else { 1 };
+        let code = if found.iter().any(|d| ["WM6003", "WM5010", "WM6018"].contains(&d.code.as_str())) { 3 } else { 1 };
         let r = Report::new("witty", found, strict);
         let sum = match (r.errors, r.warnings) {
             (0, 0) => "Nothing is wrong.".to_owned(),
@@ -220,7 +350,50 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text = format!("Made {} with {} files. Next:\n\n  cd {}\n  witty dev", folder.display(), files.len(), folder.display());
             Done::ok(json!({"folder": folder, "files": files}), text)
         }
-        Command::Check { strict } => Done::found(project::check(&dir).1, strict),
+        Command::Workflows { force } => {
+            let files = new::workflows(&dir, force)?;
+            let text =
+                if files.is_empty() { "Everything is as it should be already.".to_owned() } else { format!("Wrote {}", files.join(", ")) };
+            Done::ok(json!({"folder": dir, "files": files}), text)
+        }
+        Command::Changelog { version, file } => {
+            let file = file.unwrap_or_else(|| dir.join("CHANGELOG.md"));
+            let md = std::fs::read_to_string(&file).map_err(|e| Done {
+                json: json!({"error": e.to_string()}),
+                text: format!("{}: {e}", file.display()),
+                code: 3,
+            })?;
+            let notes = catalog::changelog_for(&md, version.trim_start_matches('v'));
+            if notes.is_empty() {
+                let text = format!("{} has nothing under {version}", file.display());
+                return Err(Done { json: json!({"error": text, "version": version}), text, code: 1 });
+            }
+            Done::ok(json!({"version": version, "notes": notes}), notes)
+        }
+        Command::Check { strict, server } => {
+            let (project, mut found) = project::check(&dir);
+            if let (Some(p), Some(server)) = (&project, &server) {
+                found.extend(project::check_server(&dir, &p.manifest, server).map_err(usage)?);
+            }
+            Done::found(found, strict)
+        }
+        Command::Bump { to, note, changelog, consumer } => {
+            let by = bump::Bump::parse(&to).map_err(usage)?;
+            let b = bump::bump(&dir, &by, note.as_deref(), changelog.as_deref(), &consumer)?;
+            let mut text = vec![format!("{} to {}", b.from, b.to)];
+            text.extend(b.files.iter().map(|f| format!("  changed {}", f.display())));
+            text.extend(b.changelog.iter().map(|f| format!("  added an entry to {}", f.display())));
+            text.extend(b.consumers.iter().map(|(f, r)| format!("  {} now asks for {r}", f.display())));
+            let consumers: Vec<_> = b.consumers.iter().map(|(f, r)| json!({"folder": f, "range": r})).collect();
+            Done::ok(
+                json!({"from": b.from, "to": b.to, "files": b.files, "changelog": b.changelog, "consumers": consumers}),
+                text.join("\n"),
+            )
+        }
+        Command::NeedsBump => {
+            let found = needs_bump::needs_bump(&dir)?;
+            Done::ok(json!({"ok": true, "tag": found.tag(), "state": found.state()}), found.to_string())
+        }
         Command::Dev { port, open } => dev(Some(dir), port, open && !c.ci, c.json).await?,
         Command::Studio { port } => dev(dir.join("witty.json").is_file().then_some(dir), port, !c.ci, c.json).await?,
         Command::Test { junit } => test(&dir, junit).await?,
@@ -276,6 +449,55 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text = format!("{} {} is whole, and signed with {by}", m.name, m.version);
             Done::ok(json!({"id": m.id, "version": m.version, "publisher": m.publisher, "public": by}), text)
         }
+        Command::Withdraw { version, severity, reason, list: l } => {
+            let file = withdraw::list_file(&dir, l.list.as_deref());
+            let c = withdraw::withdraw(&dir, &file, l.module.as_deref(), &version, severity.into(), &reason, &l.key)?;
+            let text = format!("Withdrew {version} in {}, and signed it with {}", file.display(), c.public);
+            Done::ok(json!({"list": file, "signature": c.sig, "public": c.public, "version": version, "withdrawn": c.list.withdrawn}), text)
+        }
+        Command::Restore { version, list: l } => {
+            let file = withdraw::list_file(&dir, l.list.as_deref());
+            let c = withdraw::restore(&dir, &file, l.module.as_deref(), &version, &l.key)?;
+            let text = format!("Took {version} off {}, and signed it with {}", file.display(), c.public);
+            Done::ok(json!({"list": file, "signature": c.sig, "public": c.public, "version": version, "withdrawn": c.list.withdrawn}), text)
+        }
+        Command::Catalog { command } => match command {
+            CatalogCommand::Add { packages, catalog: file, base, changelog, withdrawn } => {
+                let all = catalog::add(&file, &packages, base.as_deref(), changelog.as_deref(), withdrawn.as_deref())?;
+                let text: Vec<String> = all
+                    .iter()
+                    .map(|a| {
+                        format!(
+                            "{} {} for {} {} in {}",
+                            a.id,
+                            a.version,
+                            a.platform,
+                            if a.replaced { "replaced" } else { "listed" },
+                            file.display()
+                        )
+                    })
+                    .collect();
+                let list: Vec<_> = all
+                    .iter()
+                    .map(|a| json!({"id": a.id, "version": a.version, "platform": a.platform, "url": a.url, "replaced": a.replaced, "newModule": a.new_module}))
+                    .collect();
+                let text = format!("{}\nSign it again with: witty catalog sign --catalog {} --key <file>", text.join("\n"), file.display());
+                Done::ok(json!({"catalog": file, "added": list}), text)
+            }
+            CatalogCommand::Sign { catalog: file, key } => {
+                let public = catalog::sign(&file, &key)?;
+                Done::ok(json!({"catalog": file, "public": public}), format!("Signed {} with {public}", file.display()))
+            }
+            CatalogCommand::Check { catalog: file, public } => {
+                let c = catalog::check(&file, public.as_deref());
+                if !c.problems.is_empty() {
+                    return Err(Done::found(c.problems, false));
+                }
+                let by = c.public.unwrap_or_default();
+                let text = format!("{}: {} modules, {} versions, signed with {by}", file.display(), c.modules, c.versions);
+                Done::ok(json!({"ok": true, "modules": c.modules, "versions": c.versions, "public": by}), text)
+            }
+        },
         Command::Doctor => {
             let all = doctor::doctor().await;
             let mark = |f: &doctor::Finding| {
@@ -440,6 +662,7 @@ fn print(n: &News) {
                 },
                 Kind::Emitted => format!("sent the event {}", text("type")),
                 Kind::Job => format!("job {} {}{bad}", text("job"), text("state")),
+                Kind::Check => format!("check {} {}{bad}", text("check"), text("state")),
                 Kind::Notification => format!("notification: {}", text("title")),
             };
             println!("{:<8} {}", e.process, line.trim_end());

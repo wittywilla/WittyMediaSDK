@@ -246,10 +246,15 @@ function tryIt() {
     m?.extends?.jobs?.length
       ? m.extends.jobs.map((j) => el('div', { className: 'card row' }, el('span', {}, j.label), el('button', { type: 'button', onclick: doing(async () => { await ask('POST', '/api/job', { id: j.id }); toast(`${j.label}: done`) }) }, 'Run')))
       : el('p', { className: 'quiet' }, 'The module has no jobs.'),
+    el('h2', {}, 'Checks'),
+    m?.extends?.checks?.length
+      ? m.extends.checks.map((c) => el('div', { className: 'card row' }, el('span', {}, c.label), el('button', { type: 'button', onclick: doing(async () => { const r = await ask('POST', '/api/run-check', { id: c.id }); toast(`${c.label}: ${r.ok ? 'fine' : 'not fine'}${r.detail ? `. ${r.detail}` : ''}${r.fix ? ` ${r.fix}` : ''}`) }) }, 'Run')))
+      : el('p', { className: 'quiet' }, 'The module has no checks.'),
     el('h2', {}, 'Events'),
     events(m),
     el('h2', {}, 'Settings'),
     settings(),
+    state.personSettings && [el('h2', {}, 'Your settings'), yourSettings()],
   ]
 }
 
@@ -268,6 +273,17 @@ function settings() {
     el('label', {}, 'As an administrator would set them', text), el('button', { className: 'main' }, 'Save'))
 }
 
+function yourSettings() {
+  const pick = el('label', {}, 'As', el('select', { onchange: (e) => { person = Number(e.target.value); draw() } },
+    state.people.map((p) => el('option', { value: p.id, selected: p.id === person }, p.name)),
+    el('option', { value: 0, selected: person === 0 }, 'Nobody')))
+  const mine = state.personSettings[person]
+  if (!mine) return [pick, el('p', { className: 'quiet' }, 'Nobody has settings of their own: choose a person.')]
+  const text = el('textarea', { rows: 5, value: JSON.stringify(mine, null, 2) })
+  return [pick, el('form', { className: 'card', onsubmit: doing(async () => { state = await ask('PUT', '/api/settings/me', { person, values: JSON.parse(text.value) }); toast('Saved') }) },
+    el('label', {}, 'As this person would set them. A null puts the default back', text), el('button', { className: 'main' }, 'Save'))]
+}
+
 // ---- Views
 
 const FRAMES = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900], tv: [1920, 1080] }
@@ -275,6 +291,39 @@ const PLATFORM = { phone: 'ios', tablet: 'ios', desktop: 'web', tv: 'androidtv' 
 let frame = 'phone'
 let mode = 'dark'
 let openFrame = null
+// The view being looked at (a function's own name can't be set).
+let shownView = ''
+// What each view is given when it opens (hello's params: at most 16 KB), and what it closed with.
+const MAX_PARAMS = 16 * 1024
+const MAX_RESULT = 64 * 1024
+const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length
+const given = {}
+// The book each reader view is opened for in Studio (view name to item id), when it is opened as a reader.
+const reading = {}
+const READER_CALLS = ['info', 'page', 'file', 'chapter', 'search', 'annotations.list', 'annotations.add', 'annotations.update', 'annotations.remove', 'progress', 'define', 'settings.get', 'settings.save', 'report'].map((m) => `reader.${m}`)
+let closed = null
+// The last file a view asked to save, which Studio downloads itself: a view's frame can't.
+const MAX_SAVE = 8 * 1024 * 1024
+let saved = null
+
+/** What a view that gives something has to close with; the same as witty-schemas' check_gives_folders. */
+function badResult(gives, result) {
+  if (gives !== 'folders') return null
+  const list = result?.folders
+  if (!Array.isArray(list)) return 'a view that gives folders closes with {"folders": [paths]}'
+  if (!list.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 4096)) return 'each folder is a path, a text of 1 to 4096 characters'
+  if (Object.keys(result).length > 1) return 'only folders is given'
+  return null
+}
+
+function showClosed() {
+  const box = $('closed')
+  if (!box) return
+  box.replaceChildren(...(closed
+    ? [el('h2', {}, `${closed.view} closed`), el('p', { className: closed.problem ? 'bad' : 'quiet' }, closed.problem ?? (closed.gives ? `It gives ${closed.gives}, and this is what it closed with:` : 'It gives nothing in its manifest, so a host would ignore this:')),
+      el('pre', { id: 'closed-result' }, JSON.stringify(closed.result, null, 2))]
+    : []))
+}
 
 function screens() {
   const all = state.screens ?? []
@@ -292,7 +341,7 @@ function screens() {
 function views() {
   const all = Object.keys(state.manifest?.views ?? {})
   if (!all.length) return el('p', {}, 'The module has no views of its own.')
-  const name = all.includes(views.name) ? views.name : all[0]
+  const name = all.includes(shownView) ? shownView : all[0]
   const pick = (label, value, options, set) =>
     el('label', {}, label, el('select', { onchange: (e) => { set(e.target.value); draw() } }, options.map((o) => el('option', { selected: o === value }, o))))
   const [w, h] = FRAMES[frame]
@@ -303,15 +352,35 @@ function views() {
   f.style.marginRight = `${-w * (1 - scale)}px`
   f.addEventListener('load', () => bridge(f, name))
   openFrame = f
+  const v = state.manifest.views[name]
+  // A view that extends.readers names can be opened for a book, as the app opens a reader.
+  const reads = (state.manifest.extends?.readers ?? []).filter((r) => r.view === name)
+  const books = (state.books ?? []).filter((b) => reads.some((r) => (r.formats ?? []).some((x) => x.toLowerCase() === b.format)))
+  const text = el('textarea', { id: 'params', rows: 3, spellcheck: false, 'aria-label': 'What the view is given when it opens, as JSON', value: given[name] ?? '' })
+  text.addEventListener('input', () => (given[name] = text.value))
   return [
     !state.running && el('p', { className: 'warn' }, 'Start the module, or the view’s calls will fail.'),
     el('div', { className: 'row' },
-      pick('View', name, all, (v) => (views.name = v)),
+      pick('View', name, all, (v) => (shownView = v)),
       pick('Screen', frame, Object.keys(FRAMES), (v) => (frame = v)),
       pick('Look', mode, ['dark', 'light'], (v) => (mode = v)),
       who(),
       el('button', { type: 'button', onclick: draw }, 'Load again')),
+    v.display === 'dialog' || v.gives
+      ? el('p', { className: 'quiet' }, `It opens as a dialog${v.gives ? ` and gives ${v.gives}` : ''}.`)
+      : null,
+    reads.length
+      ? el('label', {}, 'Open as a reader for',
+          el('select', { id: 'book', onchange: (e) => { if (e.target.value) reading[name] = e.target.value; else delete reading[name]; draw() } },
+            el('option', { value: '', selected: !reading[name] }, 'No book (a plain view)'),
+            books.map((b) => el('option', { value: b.item, selected: b.item === reading[name] }, `${b.title} (${b.format})`))))
+      : null,
+    reading[name]
+      ? el('p', { className: 'quiet' }, `It is opened for ${reading[name]}, so its params are what a host gives a reader: the item, format, saved place, key and book. Its reader.* calls are about that book only.`)
+      : el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
     el('div', { className: 'stage' }, f),
+    el('section', { id: 'closed' }),
+    el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${saved.size} bytes, ${saved.type})` : ''),
   ]
 }
 
@@ -320,9 +389,30 @@ function bridge(f, name) {
   const { port1: port, port2 } = new MessageChannel()
   const look = { mode, tokens: {} }
   const does = {
-    hello: () => {
+    hello: async () => {
       const p = state.people.find((p) => p.id === person)
-      return { api: '7.0', module: state.manifest.id, view: name, person: { name: p?.name ?? '', admin: !!p?.admin }, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { name: p?.name ?? '', admin: !!p?.admin }, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      if (reading[name]) {
+        try {
+          hello.params = await ask('POST', '/api/reader/open', { person, view: name, item: reading[name] })
+        } catch (e) {
+          toast(`The host can't open it as a reader: ${e.message}`)
+        }
+        return hello
+      }
+      const text = (given[name] ?? '').trim()
+      if (!text) return hello
+      let params
+      try {
+        params = JSON.parse(text)
+      } catch (e) {
+        toast(`What the view is given isn't JSON: ${e.message}`)
+        return hello
+      }
+      if (params === null || typeof params !== 'object' || Array.isArray(params)) toast('What the view is given has to be an object')
+      else if (bytes(params) > MAX_PARAMS) toast('What the view is given is more than 16 KB')
+      else hello.params = params
+      return hello
     },
     call: async (p) => {
       const a = await ask('POST', '/api/call', { person, operation: p.operation, path: p.path ?? null, query: p.query ?? {}, body: p.body ?? null })
@@ -335,9 +425,43 @@ function bridge(f, name) {
     notify: (p) => toast(String(p.text)),
     navigate: (p) => toast(`It opens ${JSON.stringify(p)}`),
     play: (p) => toast(`It plays ${p.item}`),
+    image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
+    save: (p) => {
+      // The same limits as witty-schemas' saveParams, which a host checks too.
+      const size = new TextEncoder().encode(p.text).length
+      const why = !/^[^/\\:*?"<>|\u0000-\u001f]{1,120}$/.test(p.name) || p.name === '.' || p.name === '..' ? 'the name has to be a file name with no folder, at most 120 characters'
+        : !/^[a-z]+\/[a-z0-9.+-]+(; charset=utf-8)?$/.test(p.type) ? 'the type has to be a media type such as text/csv; charset=utf-8'
+        : typeof p.text !== 'string' ? 'the text has to be text' : size > MAX_SAVE ? 'the file is more than 8 MB' : null
+      if (why) throw new Failed(`A host refuses this file: ${why}`)
+      saved = { view: name, name: p.name, type: p.type, size }
+      const a = el('a', { href: URL.createObjectURL(new Blob([p.text], { type: p.type })), download: p.name })
+      a.style.display = 'none'
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+      const note = $('saved')
+      if (note) note.textContent = `${name} saved ${p.name} (${size} bytes, ${p.type})`
+      toast(`It saves ${p.name}`)
+      return { saved: true }
+    },
     resize: (p) => (f.height = Math.min(20000, Math.max(0, Number(p.height) || 0))),
-    close: () => toast('It closes itself'),
+    close: (p) => {
+      const gives = state.manifest.views[name]?.gives
+      if (p.result === undefined) {
+        closed = { view: name, gives, result: null, problem: 'It closed without giving anything.' }
+        showClosed()
+        return toast('It closes itself')
+      }
+      const problem = bytes(p.result) > MAX_RESULT ? 'The result is more than 64 KB, so a host refuses it.' : gives ? badResult(gives, p.result) : null
+      closed = { view: name, gives, result: p.result, problem: problem && `A host refuses this result: ${problem}` }
+      showClosed()
+      if (problem) throw new Failed(problem)
+      toast('It closes itself, with a result')
+    },
   }
+  // The reader calls go to the host, with the book the page opened the view for: a view can't name another.
+  for (const method of READER_CALLS) does[method] = (p) => ask('POST', '/api/reader', { person, view: name, item: reading[name] ?? null, method, params: p })
   port.onmessage = async ({ data: q }) => {
     if (q?.jsonrpc !== '2.0' || !Number.isInteger(q.id) || !Object.hasOwn(does, q.method)) return
     try {
@@ -346,13 +470,14 @@ function bridge(f, name) {
       port.postMessage({ jsonrpc: '2.0', id: q.id, error: { code: -32000, message: e.message, ...(e.problem?.code && { data: e.problem }) } })
     }
   }
-  // The frame has no origin to name. Only it gets the port.
+  // The frame has no origin to name. Only it gets the port. A new view starts with nothing closed.
+  closed = null
   f.contentWindow.postMessage({ witty: 7 }, '*', [port2])
 }
 
 // ---- Activity
 
-const KINDS = { log: 'Log', state: 'State', 'host-call': 'Host calls', 'route-call': 'Route calls', event: 'Events', emitted: 'Events sent', job: 'Jobs', network: 'Network', notification: 'Notifications', tool: 'Tools' }
+const KINDS = { log: 'Log', state: 'State', 'host-call': 'Host calls', 'route-call': 'Route calls', event: 'Events', emitted: 'Events sent', job: 'Jobs', check: 'Checks', network: 'Network', notification: 'Notifications', tool: 'Tools' }
 const hidden = new Set()
 let filter = ''
 

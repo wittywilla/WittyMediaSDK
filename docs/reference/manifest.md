@@ -136,6 +136,9 @@ In `limits`:
 | `title` | [label](#label) | no |  |
 | `fallback` | [localId](#localid) or `false` | no | The SDUI page shown where web pages can't be, as on Apple TV, or false when the view is missing there. |
 | `features` | list of `"fullscreen"`, `"pointer-lock"`, `"gamepad"`, `"autoplay"`, `"clipboard-write"` | no | Frame features asked for. |
+| `images` | list of string | no | Outside hosts the view may load pictures from, such as the tile servers of a map: origins only, https://host or https://host:port, at most 8. They are added to the view's img-src and to nothing else. They let the person's browser reach outside, so an administrator is shown them with the module's permissions when it is installed. |
+| `display` | `"page"`, `"dialog"` | no | How the app shows the view: page (the default) takes the screen; dialog opens over what the person was doing, which is what a view that gives something needs. |
+| `gives` | `"folders"` | no | What a dialog gives to whoever opened it, as the result of close in the view bridge. folders: {"folders": [whole paths]}, a choice of the server's folders; the server's Browse folders button opens the module that gives it. Only a view with display dialog may give. |
 
 ## run
 
@@ -166,6 +169,7 @@ What happens when a person picks an entry: a call to one of the module's operati
 | `playerControls` | list of anything | no |  |
 | `jobs` | list of object | no |  |
 | `scan` | object | no |  |
+| `checks` | list of object | no | Questions an administrator's diagnostics ask the module, such as whether its sources answer. |
 | `players` | list of object | no |  |
 | `readers` | list of object | no |  |
 | `setup` | list of object | no |  |
@@ -212,6 +216,24 @@ In `scan`:
 | `libraryKinds` | list of string | yes |  |
 | `process` | string | yes |  |
 | `describe` | boolean | no |  |
+| `identify` | boolean | no | The host sends files to scanIdentify during a scan. Without it, only describe is used, for files the host itself claims. |
+| `extensions` | list of string | no | File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify. |
+| `facets` | list of object | no | Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console. |
+
+In `facets`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+
+In `checks`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | [localId](#localid) | yes |  |
+| `label` | [label](#label) | yes |  |
+| `process` | string | yes | The process that answers it. |
 
 In `players`:
 
@@ -287,7 +309,7 @@ A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,3}$`.
 | --- | --- | --- | --- |
 | `name` | [featureName](#featurename) | yes |  |
 | `version` | [semver](#semver) | yes |  |
-| `contract` | [path](#path) | yes | The feature's OpenAPI 3.1 document in the package. |
+| `contract` | [path](#path) | yes | The feature's contract in the package, in the form of feature.json: its calls with the JSON Schema of each request and answer, with examples, and its events. The module must answer every call. |
 | `process` | string | no |  |
 | `label` | [label](#label) | no |  |
 

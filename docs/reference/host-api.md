@@ -38,6 +38,16 @@ Needs the capability `library.read`.
 
 Answers 200: `Libraries`.
 
+## createLibrary
+
+`POST /v1/libraries`
+
+Make a library that this module holds.
+
+Needs the capability `library.write`.
+
+Takes `LibraryNew`. Answers 201: `Library`.
+
 ## rescanLibrary
 
 `POST /v1/libraries/{id}/scan`
@@ -65,8 +75,11 @@ Needs the capability `library.read`.
 | `library` | query | no |  |
 | `kind` | query | no |  |
 | `q` | query | no | Words to search for. |
+| `ids` | query | no | Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further. |
 | `limit` | query | no |  |
 | `cursor` | query | no |  |
+| `detail` | query | no | true adds the typed detail object to each item. |
+| `watchedBy` | query | no | A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `ItemPage`.
 
@@ -81,6 +94,8 @@ Needs the capability `library.read`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
+| `detail` | query | no | true adds the typed detail object to each item. |
+| `watchedBy` | query | no | A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `Item`.
 
@@ -98,11 +113,25 @@ Needs the capability `library.write`.
 
 Takes `ItemPatch`. Answers 200: `Item`.
 
+## deleteItem
+
+`DELETE /v1/items/{id}`
+
+Remove an item of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
 ## readItemFile
 
 `GET /v1/items/{id}/files/{index}`
 
-Read one of an item's files. Supports Range.
+Read one of an item's files, by its index or its relative path. Supports Range.
 
 Needs the capability `media.read`.
 
@@ -110,6 +139,7 @@ Needs the capability `media.read`.
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
 | `index` | path | yes |  |
+| `path` | query | no | The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010. |
 
 Answers 200: a stream of bytes.
 
@@ -131,7 +161,7 @@ Answers 200: a stream of bytes.
 
 `POST /v1/transcode`
 
-Make a playable stream from an item or a file of the module's.
+Make a playable stream from an item, a playout list, a network stream or a file of the module's.
 
 Needs the capability `transcode`.
 
@@ -144,6 +174,14 @@ Takes `TranscodeRequest`. Answers 201: `TranscodeStream`.
 The module's settings.
 
 Answers 200: `Settings`.
+
+## putMySettings
+
+`PUT /v1/settings/me`
+
+Set the settings the person this call acts for has of their own.
+
+Takes `PersonSettings`. Answers 204: nothing.
 
 ## getSecret
 
@@ -296,6 +334,259 @@ Needs the capability `programs`.
 
 Answers 200: `Tools`.
 
+## listPlaces
+
+`GET /v1/files/places`
+
+The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
+
+Needs the capability `files.browse`.
+
+Answers 200: `Places`.
+
+## listFolder
+
+`GET /v1/files/folder`
+
+The entries of a folder of the server's computer, a page at a time: folders first, then files, each by name. Only for an administrator's call (403, WM4004). A network path is refused (400, WM4005). A folder that can't be read has no entries and a note, and in a container the numbers to compare with the folder's owner. Never gives what is in a file.
+
+Needs the capability `files.browse`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `path` | query | yes | The folder's whole path. |
+| `showHidden` | query | no | Also give hidden entries. |
+| `limit` | query | no | Entries in a page; 100 when left out. |
+| `offset` | query | no | Entries to skip; 0 when left out. |
+
+Answers 200: `Folder`.
+
+## getStatsCatalog
+
+`GET /v1/stats`
+
+What the server can show this person: sections, series, ranges.
+
+Needs the capability `stats.read`.
+
+Answers 200: `StatsCatalog`.
+
+## getStatsNow
+
+`GET /v1/stats/now`
+
+One reading of the state of things, as this person may see it.
+
+Needs the capability `stats.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `sections` | query | no | A comma separated list of section ids to include: server, cpu, temperature, memory, gpu, disks, diskio, network, process, modules, streams, games, libraries, logs. Left out or empty: every section this person may have. |
+
+Answers 200: `StatsNow`.
+
+## getStatsHistory
+
+`GET /v1/stats/history`
+
+Charts' worth of past readings. Only for a person with the whole machine.
+
+Needs the capability `stats.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `range` | query | yes | 15m, 1h, 6h, 24h, 7d, 30d or 90d. |
+| `series` | query | no | A comma separated list of series names. Left out or empty: every series. |
+
+Answers 200: `StatsHistory`.
+
+## getStatsDrives
+
+`GET /v1/stats/drives`
+
+What each disk says about its own health. Only for a person with the whole machine.
+
+Needs the capability `stats.read`.
+
+Answers 200: `StatsDrives`.
+
+## getStatsReport
+
+`GET /v1/stats/report`
+
+The libraries, what is in them and what has gone on.
+
+Needs the capability `stats.read`.
+
+Answers 200: `StatsReport`.
+
+## endTranscode
+
+`DELETE /v1/transcode/{session}`
+
+End a transcode session.
+
+Needs the capability `transcode`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `session` | path | yes |  |
+
+Answers 204: nothing.
+
+## createTicket
+
+`POST /v1/tickets`
+
+Make a ticket for a prefix of the module's own routes.
+
+Takes `TicketRequest`. Answers 201: `RouteTicket`.
+
+## itemsAllowed
+
+`POST /v1/items/allowed`
+
+Whether a person's profile limits allow each item.
+
+Needs the capability `library.read`.
+
+Takes `AllowedRequest`. Answers 200: `Allowed`.
+
+## renameLibrary
+
+`PATCH /v1/libraries/{id}`
+
+Rename a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `LibraryRename`. Answers 200: `Library`.
+
+## deleteLibrary
+
+`DELETE /v1/libraries/{id}`
+
+Remove a library this module holds, with its items.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
+## putLibraryItems
+
+`PUT /v1/libraries/{id}/items`
+
+Set the whole content of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `LibraryEntries`. Answers 200: `LibraryItemIds`.
+
+## putItemImage
+
+`PUT /v1/items/{id}/images/{kind}`
+
+Set a picture of an item of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `kind` | path | yes | primary, backdrop or thumb. |
+
+Answers 204: nothing.
+
+## deleteItemImage
+
+`DELETE /v1/items/{id}/images/{kind}`
+
+Remove a picture of an item of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `kind` | path | yes | primary, backdrop or thumb. |
+
+Answers 204: nothing.
+
+## startSession
+
+`POST /v1/sessions`
+
+Say that a person starts playing.
+
+Needs the capability `sessions`.
+
+Takes `PlayStart`. Answers 201: `PlaySession`.
+
+## changeSession
+
+`PATCH /v1/sessions/{id}`
+
+Say where a play session is, for now playing.
+
+Needs the capability `sessions`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `PlayChange`. Answers 200: nothing.
+
+## endSession
+
+`DELETE /v1/sessions/{id}`
+
+End a play session.
+
+Needs the capability `sessions`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
+## addAudit
+
+`POST /v1/audit`
+
+Write a row in the server's audit trail.
+
+Needs the capability `audit`.
+
+Takes `AuditEntry`. Answers 204: nothing.
+
+## listAudit
+
+`GET /v1/audit`
+
+This module's own audit rows.
+
+Needs the capability `audit`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `limit` | query | no |  |
+| `cursor` | query | no |  |
+
+Answers 200: `AuditPage`.
+
 ## Events
 
 | Event | Data | |
@@ -304,7 +595,10 @@ Answers 200: `Tools`.
 | `library.item.added` | `ItemChange` | An item was added. |
 | `library.item.changed` | `ItemChange` | An item changed. |
 | `library.item.removed` | `ItemChange` | An item was removed. |
+| `library.removed` | `LibraryRemoved` | An administrator removed a library. |
 | `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |
 | `playback.stopped` | `PlaybackChange` | Someone stopped playing an item. |
-| `settings.changed` | `SettingsChanged` | An admin changed the module's settings. |
+| `settings.changed` | `SettingsChanged` | Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. |
+| `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |
+| `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |

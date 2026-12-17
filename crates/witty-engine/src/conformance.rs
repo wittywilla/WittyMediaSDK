@@ -192,6 +192,10 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "routes.answer" "Every route answers as the routes document says" routes_answer
         "routes.refuse" "A request that makes no sense is refused, not a failure" routes_refuse
         "jobs.run" "Every job runs" jobs
+        "checks.run" "Every check answers, whether it finds something or not" checks
+        "scan.identify" "A module that identifies files answers for one with its endings" identify
+        "scan.facets" "A module with facets fills in every one" facets
+        "features.answer" "A module that provides a feature answers every call of its contract" features
         "events.once" "An event that comes twice is fine" events
         "lifecycle.switch" "It can be turned off and on" switch
         "lifecycle.backup" "It can be backed up and restored" backup
@@ -307,7 +311,7 @@ impl Run<'_> {
             }
         }
         if auth(op) == Auth::Ticket {
-            query.push(format!("ticket={}", self.h.ticket(&op.id)));
+            query.push(format!("ticket={}", self.h.ticket(&path)));
         }
         if !query.is_empty() {
             path = format!("{path}?{}", query.join("&"));
@@ -418,10 +422,132 @@ impl Run<'_> {
         wrong(bad)
     }
 
+    async fn checks(&mut self) -> Checked {
+        let checks = self.p.manifest.extends.checks.clone();
+        if checks.is_empty() {
+            return skip("the module has no checks");
+        }
+        let mut bad = vec![];
+        for c in checks {
+            // The host gives a check a minute. An administrator is waiting for it.
+            let within = Duration::from_secs(60);
+            match tokio::time::timeout(within, self.h.run_check(&c.id)).await {
+                Err(_) => bad.push(format!("{} wasn't answered after {within:?}", c.id)),
+                Ok(Err(p)) => bad.push(format!("{}: {p}", c.id)),
+                Ok(Ok(_)) => {}
+            }
+            self.measure();
+        }
+        wrong(bad)
+    }
+
+    /// The client for the process of the scan hook.
+    async fn scanner(&self, process: &str) -> Result<witty_api::module::ModuleClient, Found> {
+        let p = self.h.process(process)?;
+        Ok(p.acquire().await?.client(&Asked::default())?)
+    }
+
+    async fn identify(&mut self) -> Checked {
+        let Some(scan) = self.p.manifest.extends.scan.clone().filter(|s| s.identify) else {
+            return skip("the module doesn't identify files");
+        };
+        if scan.extensions.is_empty() {
+            return skip("the module lists no file name endings to try");
+        }
+        let c = self.scanner(&scan.process).await?;
+        let kind = scan.library_kinds.first().cloned().unwrap_or_default();
+        let mut bad = vec![];
+        for ext in &scan.extensions {
+            let file = witty_api::module::Identify {
+                library: "test".into(),
+                kind: kind.clone(),
+                path: format!("test{ext}"),
+                ..Default::default()
+            };
+            let within = Duration::from_secs(30);
+            match tokio::time::timeout(within, c.scan_identify(&file)).await {
+                Err(_) => bad.push(format!("a file ending {ext} wasn't answered after {within:?}")),
+                Ok(Err(p)) => bad.push(format!("a file ending {ext}: {p}")),
+                Ok(Ok(a)) => {
+                    // Files claimed for the item must stay in the folder of the file.
+                    if let Err(p) = witty_host::sibling_files(&file.path, &a.files) {
+                        bad.push(format!("a file ending {ext} claims files that don't fit: {p}"));
+                    }
+                }
+            }
+            self.measure();
+        }
+        wrong(bad)
+    }
+
+    async fn features(&mut self) -> Checked {
+        if self.p.manifest.provides.is_empty() {
+            return skip("the module provides no shared feature");
+        }
+        let mut bad = vec![];
+        for f in self.p.manifest.provides.clone() {
+            let contract = std::fs::read_to_string(self.p.dir.join(&f.contract)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+            let Some(contract) = contract else {
+                bad.push(format!("{}: the contract can't be read", f.name));
+                continue;
+            };
+            let l = match self.h.process(&f.process)?.acquire().await {
+                Ok(l) => l,
+                Err(e) => {
+                    bad.push(format!("{}: {e}", f.name));
+                    continue;
+                }
+            };
+            let c = l.client(&self.h.asked(None, &f.process, Duration::from_secs(30)))?;
+            for call in contract["calls"].as_array().into_iter().flatten() {
+                let name = call["name"].as_str().unwrap_or_default();
+                let Some(answer_schema) = witty_schemas::compile(&call["response"]).ok() else { continue };
+                for (n, e) in call["examples"].as_array().into_iter().flatten().enumerate() {
+                    let within = Duration::from_secs(30);
+                    match tokio::time::timeout(within, c.answer_feature(&f.name, name, &e["request"])).await {
+                        Err(_) => bad.push(format!("{}.{name} example {n} wasn't answered after {within:?}", f.name)),
+                        Ok(Err(p)) => bad.push(format!("{}.{name} example {n}: {p}", f.name)),
+                        Ok(Ok(a)) => {
+                            if let Some(m) = witty_schemas::mismatches(&answer_schema, &a).first() {
+                                bad.push(format!(
+                                    "{}.{name} example {n}: the answer doesn't fit the contract at {}: {}",
+                                    f.name, m.pointer, m.message
+                                ));
+                            }
+                        }
+                    }
+                    self.measure();
+                }
+            }
+        }
+        wrong(bad)
+    }
+
+    async fn facets(&mut self) -> Checked {
+        let Some(scan) = self.p.manifest.extends.scan.clone().filter(|s| !s.facets.is_empty()) else {
+            return skip("the module declares no facets");
+        };
+        let c = self.scanner(&scan.process).await?;
+        let item = witty_api::module::Describe {
+            item: "item-1".into(),
+            library: "test".into(),
+            kind: scan.library_kinds.first().cloned().unwrap_or_default(),
+        };
+        let within = Duration::from_secs(30);
+        let described = match tokio::time::timeout(within, c.scan_describe(&item)).await {
+            Err(_) => return wrong(vec![format!("describing an item wasn't done after {within:?}")]),
+            Ok(r) => r?,
+        };
+        self.measure();
+        let missing = scan.facets.iter().filter(|f| !described.fields.contains_key(&f.id));
+        wrong(missing.map(|f| format!("the answer of scanDescribe has no {:?} in fields", f.id)).collect())
+    }
+
     /// Made-up data for one of the host's events.
     fn data(kind: &str) -> Value {
         match kind {
             "library.scan.finished" => json!({"library": "films", "added": 1}),
+            "library.removed" => json!({"library": "films", "kind": "movies"}),
             "user.deleted" => json!({"user": 999}),
             "settings.changed" => json!({"keys": []}),
             k if k.starts_with("playback.") => json!({"item": "item-1", "user": 2, "position": 1.0}),

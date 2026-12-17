@@ -2890,9 +2890,11 @@ dependencies = [
  "witty-diag",
  "witty-engine",
  "witty-host",
+ "witty-hostkit",
  "witty-schemas",
  "witty-screens-kit",
  "witty-studio",
+ "zip",
 ]
 
 [[package]]
@@ -2911,7 +2913,9 @@ dependencies = [
  "base64",
  "ed25519-dalek",
  "getrandom 0.3.4",
+ "jiff",
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
@@ -2946,6 +2950,7 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "sysinfo",
  "tempfile",
  "tokio",
  "witty",
@@ -2984,6 +2989,7 @@ dependencies = [
  "witty-diag",
  "witty-gen",
  "witty-manifest",
+ "witty-schemas",
  "zip",
 ]
 
@@ -3130,6 +3136,14 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
+]
+
+[[package]]
+name = "witty-visualizer-core"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

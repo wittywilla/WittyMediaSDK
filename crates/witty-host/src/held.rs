@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Libraries a module holds: it makes them, fills them and removes them, and nobody else does.
+
+use crate::host::State;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use witty_api::{
+    Problem,
+    host::{Item, Library, LibraryEntry, LibraryItemId, LibraryNew},
+};
+
+/// The most items a held library has.
+pub const MOST_ITEMS: usize = 20_000;
+
+/// The largest picture, in bytes.
+pub const MOST_IMAGE: usize = 2 << 20;
+
+/// A library the module holds, with its items.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Held {
+    /// The library.
+    pub library: Library,
+    /// Its items, each with the path the module knows it by.
+    pub items: Vec<HeldItem>,
+}
+
+/// An item of a held library.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HeldItem {
+    /// The module's own address of it.
+    pub path: String,
+    /// What apps see.
+    pub item: Item,
+    /// The pictures it has, by kind, with their type.
+    #[serde(skip)]
+    pub images: BTreeMap<String, (&'static str, Vec<u8>)>,
+}
+
+/// The pictures an item has.
+pub const IMAGE_KINDS: [&str; 3] = ["primary", "backdrop", "thumb"];
+
+fn not_held(what: &str, id: &str) -> Problem {
+    Problem::new(403, "WM4009", "The module doesn't hold it", format!("the {what} {id:?} isn't in a library this module holds"))
+        .fix("A module changes only the libraries it made with createLibrary.")
+}
+
+fn missing(what: &str, id: &str) -> Problem {
+    Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
+}
+
+fn kind_ok(k: &str) -> bool {
+    let mut c = k.chars();
+    k.len() <= 32 && c.next().is_some_and(|c| c.is_ascii_lowercase()) && c.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// The scheme of a module's own address, `scheme://rest`.
+fn scheme(path: &str) -> Option<&str> {
+    let (s, rest) = path.split_once("://")?;
+    let mut c = s.chars();
+    let fine =
+        c.next().is_some_and(|c| c.is_ascii_lowercase()) && c.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+.-".contains(c));
+    (fine && !rest.is_empty()).then_some(s)
+}
+
+/// What type a picture is, from its first bytes.
+pub fn image_type(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+impl State {
+    /// Every library: the made-up ones, and the held.
+    pub fn all_libraries(&self) -> Vec<Library> {
+        self.made_libraries().iter().cloned().chain(self.held.iter().map(|h| h.library.clone())).collect()
+    }
+
+    /// Every item: the made-up ones, and those of held libraries.
+    pub fn all_items(&self) -> impl Iterator<Item = &Item> {
+        self.made_items().iter().chain(self.held.iter().flat_map(|h| h.items.iter().map(|i| &i.item)))
+    }
+
+    /// Finds a held library, or says why the module can't change it.
+    fn held_at(&self, id: &str) -> Result<usize, Problem> {
+        match self.held.iter().position(|h| h.library.id == id) {
+            Some(i) => Ok(i),
+            None if self.made_libraries().iter().any(|l| l.id == id) => Err(not_held("library", id)),
+            None => Err(missing("library", id)),
+        }
+    }
+
+    /// Makes a library, which the module then holds.
+    pub fn create_library(&mut self, b: &LibraryNew) -> Result<Library, Problem> {
+        let name = b.name.trim();
+        if name.is_empty() || name.chars().count() > 100 || !kind_ok(&b.kind) {
+            return Err(Problem::mismatch(
+                "a library has a name of 1 to 100 characters and a kind of lowercase letters, digits and dashes",
+            ));
+        }
+        self.next_id += 1;
+        let library = Library { id: format!("held-{}", self.next_id), name: name.into(), kind: b.kind.clone() };
+        self.held.push(Held { library: library.clone(), items: vec![] });
+        self.save()?;
+        Ok(library)
+    }
+
+    /// Renames a held library.
+    pub fn rename_library(&mut self, id: &str, name: &str) -> Result<Library, Problem> {
+        let at = self.held_at(id)?;
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 100 {
+            return Err(Problem::mismatch("a library has a name of 1 to 100 characters"));
+        }
+        self.held[at].library.name = name.into();
+        let l = self.held[at].library.clone();
+        self.save()?;
+        Ok(l)
+    }
+
+    /// Removes a held library with its items.
+    pub fn delete_library(&mut self, id: &str) -> Result<(), Problem> {
+        let at = self.held_at(id)?;
+        self.held.remove(at);
+        self.save()
+    }
+
+    /// Sets the whole set of items of a held library, matched by path.
+    pub fn put_items(&mut self, module: &str, id: &str, entries: &[LibraryEntry]) -> Result<Vec<LibraryItemId>, Problem> {
+        let at = self.held_at(id)?;
+        if entries.len() > MOST_ITEMS {
+            return Err(Problem::mismatch(format!("a library has at most {MOST_ITEMS} items")));
+        }
+        let mut seen = BTreeSet::new();
+        for (n, e) in entries.iter().enumerate() {
+            let bad = |why: &str| Problem::mismatch(format!("entry {n}: {why}"));
+            if e.path.len() > 2048 || scheme(&e.path).is_none_or(|s| ["file", "http", "https", "data", "ftp"].contains(&s)) {
+                return Err(bad("path is the module's own address, such as myscheme://something, not a file or web address"));
+            }
+            if !seen.insert(e.path.as_str()) {
+                return Err(bad("path is in the list twice"));
+            }
+            if !kind_ok(&e.kind) || e.title.trim().is_empty() || e.title.chars().count() > 500 {
+                return Err(bad("kind is lowercase letters, digits and dashes, and title is 1 to 500 characters"));
+            }
+            if e.tags.len() > 64 || e.tags.iter().any(|t| t.chars().count() > 64) {
+                return Err(bad("tags are at most 64, of at most 64 characters"));
+            }
+            if let Some(k) = e.fields.keys().find(|k| !k.starts_with(&format!("{module}."))) {
+                return Err(bad(&format!("the field {k} isn't named {module}.<name>")));
+            }
+        }
+        let mut next = self.next_id;
+        let library = self.held[at].library.id.clone();
+        let mut old: BTreeMap<String, HeldItem> = self.held[at].items.drain(..).map(|i| (i.path.clone(), i)).collect();
+        let mut ids = vec![];
+        for e in entries {
+            let mut held = old.remove(&e.path).unwrap_or_else(|| {
+                next += 1;
+                let item = Item {
+                    id: format!("{library}-{next}"),
+                    library: library.clone(),
+                    added: Some(jiff::Timestamp::now()),
+                    ..Default::default()
+                };
+                HeldItem { path: e.path.clone(), item, images: BTreeMap::new() }
+            });
+            held.item.kind = e.kind.clone();
+            held.item.title = e.title.trim().into();
+            held.item.tags = e.tags.clone();
+            held.item.fields = e.fields.clone();
+            ids.push(LibraryItemId { path: e.path.clone(), id: held.item.id.clone() });
+            self.held[at].items.push(held);
+        }
+        self.next_id = next;
+        self.save()?;
+        Ok(ids)
+    }
+
+    /// Finds an item of a held library.
+    fn held_item(&self, id: &str) -> Result<(usize, usize), Problem> {
+        for (a, h) in self.held.iter().enumerate() {
+            if let Some(b) = h.items.iter().position(|i| i.item.id == id) {
+                return Ok((a, b));
+            }
+        }
+        if self.made_items().iter().any(|i| i.id == id) { Err(not_held("item", id)) } else { Err(missing("item", id)) }
+    }
+
+    /// Removes an item of a held library.
+    pub fn delete_item(&mut self, id: &str) -> Result<(), Problem> {
+        let (a, b) = self.held_item(id)?;
+        self.held[a].items.remove(b);
+        self.save()
+    }
+
+    /// Sets a picture of an item of a held library.
+    pub fn put_image(&mut self, id: &str, kind: &str, content_type: Option<&str>, data: Vec<u8>) -> Result<(), Problem> {
+        let (a, b) = self.held_item(id)?;
+        if !IMAGE_KINDS.contains(&kind) {
+            return Err(Problem::mismatch("kind is primary, backdrop or thumb"));
+        }
+        if data.len() > MOST_IMAGE {
+            return Err(Problem::new(413, "WM3003", "The body is too large", "at most 2 MB"));
+        }
+        let wrong = |why: String| Problem::new(415, "WM3002", "The request doesn't match the contract", why);
+        let found = image_type(&data).ok_or_else(|| wrong("the body isn't a PNG, JPEG or WebP picture (its first bytes say so)".into()))?;
+        let said = content_type.map(|t| t.split(';').next().unwrap_or_default().trim().to_lowercase());
+        if said.as_deref().is_some_and(|t| t != found) {
+            return Err(wrong(format!("Content-Type says {}, but the picture is {found}", said.unwrap_or_default())));
+        }
+        let it = &mut self.held[a].items[b];
+        it.images.insert(kind.into(), (found, data));
+        if kind == "primary" {
+            it.item.poster = Some(format!("items/{id}/primary"));
+        }
+        Ok(())
+    }
+
+    /// Removes a picture of an item of a held library.
+    pub fn delete_image(&mut self, id: &str, kind: &str) -> Result<(), Problem> {
+        let (a, b) = self.held_item(id)?;
+        let it = &mut self.held[a].items[b];
+        it.images.remove(kind).ok_or_else(|| missing("picture", kind))?;
+        if kind == "primary" {
+            it.item.poster = None;
+        }
+        Ok(())
+    }
+
+    /// A picture of a held item, with its type.
+    pub fn image(&self, id: &str, kind: &str) -> Option<(&'static str, Vec<u8>)> {
+        self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == id)?.images.get(kind).cloned()
+    }
+}

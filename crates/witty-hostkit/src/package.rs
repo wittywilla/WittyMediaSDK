@@ -5,7 +5,10 @@
 //! pieces, so a large package takes no more memory than a small one, and nothing is written that
 //! its publisher didn't sign.
 
-use crate::CODES;
+use crate::{
+    CODES,
+    withdrawals::{Entry, Severity, Withdrawals, withdrawn},
+};
 use base64::prelude::{BASE64_STANDARD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
 use semver::Version;
@@ -114,17 +117,7 @@ impl Package {
         let line = self.small(SIGNATURE)?;
         let bad = |e: &str| problem("WM6006", &self.file, e);
         let line = line.ok_or_else(|| bad("it isn't signed"))?;
-        let (by, s) =
-            std::str::from_utf8(&line).ok().and_then(|l| l.trim().split_once(' ')).ok_or_else(|| bad("the signature can't be read"))?;
-        let decode = |s: &str| BASE64_STANDARD.decode(s).unwrap_or_default();
-        let public = by.strip_prefix("ed25519:").and_then(|k| decode(k).try_into().ok()).and_then(|k| VerifyingKey::from_bytes(&k).ok());
-        let s = Signature::from_slice(&decode(s)).map_err(|_| bad("the signature can't be read"))?;
-        let public = public.ok_or_else(|| bad("the key can't be read"))?;
-        public.verify_strict(&self.list, &s).map_err(|_| bad("the signature doesn't match"))?;
-        if key.is_some_and(|k| k != by) {
-            return Err(bad(&format!("it is signed with another key, {by}")));
-        }
-        Ok(by.into())
+        signed_by(&self.list, &line, key).map_err(|e| bad(&e))
     }
 
     /// Checks every file against the list, and writes them into a folder when one is given. The
@@ -164,11 +157,31 @@ impl Package {
         Ok(())
     }
 
+    /// The platforms it has programs for, such as `linux-x64`. None for a module without programs.
+    pub fn platforms(&self) -> BTreeSet<String> {
+        self.digests.keys().filter_map(|n| n.strip_prefix("bin/")?.split('/').next()).map(str::to_owned).collect()
+    }
+
     /// Its manifest.
     pub fn manifest(&mut self) -> Result<Manifest> {
         let text = self.small(FILE)?.ok_or_else(|| problem("WM6005", &self.file, "it has no witty.json"))?;
         witty_manifest::parse(&String::from_utf8_lossy(&text))
     }
+}
+
+/// Checks a signature line, `ed25519:<public key> <signature>`, of some bytes, and that it is by a
+/// key when one is given. Gives the key it is by, or why not.
+pub fn signed_by(data: &[u8], line: &[u8], key: Option<&str>) -> std::result::Result<String, String> {
+    let (by, s) = std::str::from_utf8(line).ok().and_then(|l| l.trim().split_once(' ')).ok_or("the signature can't be read")?;
+    let decode = |s: &str| BASE64_STANDARD.decode(s).unwrap_or_default();
+    let public = by.strip_prefix("ed25519:").and_then(|k| decode(k).try_into().ok()).and_then(|k| VerifyingKey::from_bytes(&k).ok());
+    let s = Signature::from_slice(&decode(s)).map_err(|_| "the signature can't be read")?;
+    let public = public.ok_or("the key can't be read")?;
+    public.verify_strict(data, &s).map_err(|_| "the signature doesn't match")?;
+    if key.is_some_and(|k| k != by) {
+        return Err(format!("it is signed with another key, {by}"));
+    }
+    Ok(by.into())
 }
 
 fn create(path: &Path, program: bool) -> std::io::Result<File> {
@@ -210,16 +223,32 @@ pub struct Installed {
     pub by: String,
     /// Where it is.
     pub dir: PathBuf,
+    /// Why its publisher withdrew this version, when it did. Only a broken one gets here: a
+    /// version withdrawn for security isn't installed.
+    pub withdrawn: Option<Entry>,
 }
 
 /// Puts a package at `<modules>/<id>/<version>`, whole or not at all. With a key, the package must
 /// be by it. Without one, it must be by whoever signed the version that is there already, if one
 /// is. Versions that are there stay: the host removes them once the new one runs.
-pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path) -> Result<Installed> {
+///
+/// With its publisher's list of withdrawn versions, a version withdrawn for security is refused,
+/// and one that is broken is installed, and the result says so.
+pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, withdrawals: Option<&Withdrawals>) -> Result<Installed> {
     let mut p = Package::open(file)?;
     let by = p.signed(key)?;
     let m = p.manifest()?;
     let wrong = |why: String| problem("WM6010", file, why);
+    let withdrawal = match withdrawals {
+        Some(w) if w.module != m.id => {
+            return Err(problem("WM6013", file, format!("the list of withdrawn versions is of {}, and this is {}", w.module, m.id)));
+        }
+        Some(w) => withdrawn(w, &m.version).cloned(),
+        None => None,
+    };
+    if let Some(e) = withdrawal.as_ref().filter(|e| e.severity == Severity::Security) {
+        return Err(problem("WM6012", file, format!("{} {} was withdrawn for security on {}: {}", m.id, m.version, e.at, e.reason)));
+    }
     let number = |s: &str| -> Option<(u64, u64)> {
         let (a, b) = s.split_once('.').unwrap_or((s, "0"));
         Some((a.parse().ok()?, b.parse().ok()?))
@@ -248,7 +277,7 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path) 
             return Err(problem("WM6006", file, format!("it is signed with another key than the installed version, {by}")));
         }
         if old == new && std::fs::read(dir.join(DIGESTS)).is_ok_and(|d| d == p.list) {
-            return Ok(Installed { manifest: m, by, dir });
+            return Ok(Installed { manifest: m, by, dir, withdrawn: withdrawal });
         }
         if old >= new {
             return Err(problem("WM6011", file, format!("it is {new}, and {old} is installed")));
@@ -267,7 +296,7 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path) 
     std::fs::write(staged.0.join(SIGNATURE), signature).map_err(io)?;
     let dir = own.join(&m.version);
     std::fs::rename(&staged.0, &dir).map_err(io)?;
-    Ok(Installed { manifest: m, by, dir })
+    Ok(Installed { manifest: m, by, dir, withdrawn: withdrawal })
 }
 
 /// A folder that goes unless it was moved.

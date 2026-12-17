@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! `transcode`: checking what a module asks for, and the made-up sessions that answer it. The real
+//! server does the media work; this host only checks the request and answers with a playlist of a
+//! few tiny fixed segments, enough to try the shape, the limits and the ending of sessions.
+
+use crate::host::State;
+use std::{
+    net::IpAddr,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use witty_api::{Problem, host::TranscodeRequest, host::TranscodeRequestProfile as Profile};
+use witty_gen::Op;
+use witty_hostkit::token::Claims;
+use witty_manifest::Manifest;
+
+/// How long a session lives when nobody asks for a segment of it.
+pub const IDLE: Duration = Duration::from_secs(60);
+
+/// The most entries of a playout list.
+pub const MOST_PLAYOUT: usize = 2000;
+
+/// The most byte ranges of a disc stream.
+pub const MOST_RANGES: usize = 65_536;
+
+/// The longest window of a live stream, in seconds.
+pub const MOST_WINDOW: f64 = 21_600.0;
+
+/// The longest a slate may be shown, in seconds.
+pub const MOST_SLATE: f64 = 3600.0;
+
+/// A session that is running.
+#[derive(Debug, Clone)]
+pub struct Stream {
+    /// When something last asked for its playlist or a segment.
+    pub last: Instant,
+    /// A live window: the playlist never ends.
+    pub live: bool,
+}
+
+/// How many segments a session's playlist has.
+pub const SEGMENTS: usize = 3;
+
+/// What a request comes to.
+#[derive(Debug, PartialEq)]
+pub enum Made {
+    /// A session, with a playlist.
+    Session {
+        /// Whether it is live.
+        live: bool,
+    },
+    /// One picture.
+    Still,
+    /// A file written into the data folder: its relative path.
+    Data(String),
+    /// A recording of a stream, the codecs copied: what the module asked for (data:… or folder:…),
+    /// and the file it goes to.
+    Recording { to: String, file: PathBuf },
+}
+
+fn outside(what: &str) -> Problem {
+    Problem::new(400, "WM4010", "A path leaves its folder", format!("{what} must be a relative path that stays inside the folder"))
+        .fix("Use a path such as BDMV/PLAYLIST/00001.mpls: no leading slash, no drive, no backslash and no .. in it.")
+}
+
+/// Checks a relative path: it names something inside the folder it is relative to.
+pub fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
+    let bad = path.is_empty()
+        || path.len() > 1024
+        || path.starts_with('/')
+        || path.contains(['\\', '\0', ':'])
+        || path.split('/').any(|c| c.is_empty() || c == "." || c == "..");
+    if bad { Err(outside(what)) } else { Ok(path) }
+}
+
+fn mismatch(why: impl Into<String>) -> Problem {
+    Problem::mismatch(why)
+}
+
+fn gone(what: &str, id: &str) -> Problem {
+    Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
+}
+
+/// Where an address leads, as far as a module's permission goes.
+fn reach(url: &str, m: &Manifest, c: &Claims) -> Result<(), Problem> {
+    let refuse = |why: String| {
+        Problem::new(403, "WM4011", "The host won't take in that stream", why)
+            .fix("Ask for network with the stream's host in hosts, or network.listen.lan for one on this network.")
+    };
+    let rest = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://"));
+    let rest = rest.ok_or_else(|| mismatch("stream.url must be an http or https address"))?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return Err(refuse("an address with a name and password in it".into()));
+    }
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => {
+            authority.rsplit_once(':').map_or(authority, |(h, port)| if port.chars().all(|c| c.is_ascii_digit()) { h } else { authority })
+        }
+    }
+    .to_lowercase();
+    if host.is_empty() {
+        return Err(mismatch("stream.url has no host"));
+    }
+    let has = |cap: &str| c.capabilities.iter().any(|x| x == cap);
+    let network = m.permission("network").filter(|_| has("network"));
+    let any = network.is_some_and(|p| p.any);
+    let local = host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.parse::<IpAddr>().is_ok_and(|ip| match ip.to_canonical() {
+            IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local() || a.is_unspecified(),
+            IpAddr::V6(a) => a.is_loopback() || a.is_unspecified() || a.is_unique_local() || a.is_unicast_link_local(),
+        });
+    if local {
+        return if has("network.listen.lan") || any { Ok(()) } else { Err(refuse(format!("{host} is on this computer or its network"))) };
+    }
+    let listed = network.is_some_and(|p| {
+        p.hosts.iter().any(|h| match h.strip_prefix("*.") {
+            Some(end) => host.strip_suffix(end).is_some_and(|x| x.len() > 1 && x.ends_with('.')),
+            None => *h == host,
+        })
+    });
+    if any || listed { Ok(()) } else { Err(refuse(format!("{host} isn't one of the hosts the module may reach"))) }
+}
+
+/// Checks one item file named by its index (a number) or its relative path (text).
+fn item_file(s: &State, item: &str, which: &serde_json::Value) -> Result<(), Problem> {
+    let i = s.item(item).ok_or_else(|| gone("item", item))?;
+    match which {
+        serde_json::Value::Null => Ok(()),
+        serde_json::Value::Number(n) => {
+            let at = n.as_i64().ok_or_else(|| mismatch("file must be a whole number or a path"))?;
+            i.files.iter().any(|f| f.index == at).then_some(()).ok_or_else(|| gone("file", &at.to_string()))
+        }
+        serde_json::Value::String(p) => {
+            relative(p, "file")?;
+            i.files.iter().any(|f| f.path == *p).then_some(()).ok_or_else(|| gone("file", p))
+        }
+        _ => Err(mismatch("file must be a whole number or a path")),
+    }
+}
+
+fn disc(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
+    let (Some(m), Some(item)) = (&b.media, &b.item) else { return Err(mismatch("media needs item")) };
+    let i = s.item(item).ok_or_else(|| gone("item", item))?;
+    if m.extents.len() > MOST_RANGES {
+        return Err(mismatch(format!("media.extents has more than {MOST_RANGES} ranges")));
+    }
+    if !m.container.as_deref().is_none_or(|c| ["", "mpeg", "mpegts"].contains(&c))
+        || !m.r#type.as_deref().is_none_or(|t| ["", "clip", "none"].contains(&t))
+    {
+        return Err(mismatch("media.container is mpeg or mpegts, and media.type clip or none"));
+    }
+    if !m.aspect.as_deref().is_none_or(|a| ["", "4:3", "16:9"].contains(&a)) {
+        return Err(mismatch("media.aspect is 4:3 or 16:9"));
+    }
+    for f in &m.files {
+        relative(f, "media.files")?;
+        if !i.files.iter().any(|x| x.path == *f) {
+            return Err(gone("file in the item", f));
+        }
+    }
+    for (n, e) in m.extents.iter().enumerate() {
+        let &[file, offset, length] = e.as_slice() else { return Err(mismatch(format!("media.extents[{n}] is [file, offset, length]"))) };
+        let name = usize::try_from(file)
+            .ok()
+            .and_then(|f| m.files.get(f))
+            .ok_or_else(|| mismatch(format!("media.extents[{n}] names a file that media.files doesn't have")))?;
+        if length < 0 || offset < -1 {
+            return Err(mismatch(format!("media.extents[{n}] has a negative length or offset (-1 is a range the disc doesn't record)")));
+        }
+        let size = i.files.iter().find(|x| x.path == *name).map_or(0, |x| x.size);
+        // An offset of -1 is zeros the disc doesn't record: it isn't read from the file.
+        if offset >= 0 && offset.checked_add(length).is_none_or(|end| end > size) {
+            return Err(mismatch(format!("media.extents[{n}] reaches past the end of {name} ({size} bytes)")));
+        }
+    }
+    Ok(())
+}
+
+fn playout(s: &State, data: &Path, list: &[witty_api::host::PlayoutEntry]) -> Result<(), Problem> {
+    if list.len() > MOST_PLAYOUT {
+        return Err(mismatch(format!("playout has more than {MOST_PLAYOUT} entries")));
+    }
+    for (n, e) in list.iter().enumerate() {
+        let at = |why: &str| mismatch(format!("playout[{n}] {why}"));
+        match (&e.item, &e.slate) {
+            (Some(item), None) => {
+                if e.seconds.is_some() {
+                    return Err(at("is an item, which has no seconds"));
+                }
+                item_file(s, item, &e.file.map_or(serde_json::Value::Null, Into::into))?;
+                let (from, to) = (e.from.unwrap_or(0.0), e.to);
+                if from < 0.0 || to.is_some_and(|t| t <= from) || !from.is_finite() {
+                    return Err(at("needs from of 0 or more, and to after it"));
+                }
+            }
+            (None, Some(slate)) => {
+                if e.file.is_some() || e.from.is_some() || e.to.is_some() {
+                    return Err(at("is a slate, which has no file, from or to"));
+                }
+                let seconds = e.seconds.ok_or_else(|| at("is a slate and needs seconds"))?;
+                if !(seconds > 0.0 && seconds <= MOST_SLATE) {
+                    return Err(at(&format!("shows a slate for more than 0 and at most {MOST_SLATE} seconds")));
+                }
+                relative(slate, "a slate")?;
+                if !data.join(slate).is_file() {
+                    return Err(gone("picture in the data folder", slate));
+                }
+            }
+            _ => return Err(at("is an item or a slate, not both and not neither")),
+        }
+    }
+    Ok(())
+}
+
+/// Checks a request for a stream, as far as the host can without reading any media.
+pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Claims, b: &TranscodeRequest) -> Result<Made, Problem> {
+    let sources = [b.item.is_some(), b.input.is_some(), b.route.is_some(), !b.playout.is_empty(), b.stream.is_some()];
+    if sources.iter().filter(|x| **x).count() != 1 {
+        return Err(mismatch("give exactly one of item, input, route, playout or stream"));
+    }
+    let file = b.file.clone().unwrap_or(serde_json::Value::Null);
+    if !file.is_null() && b.item.is_none() {
+        return Err(mismatch("file goes with item"));
+    }
+    if b.media.is_some() && (b.item.is_none() || !file.is_null()) {
+        return Err(mismatch("media goes with item, and not with file"));
+    }
+    if b.media.is_none() && (b.audio.is_some() || b.subtitle.is_some() || b.aspect.is_some() || b.angle.is_some()) {
+        return Err(mismatch("audio, subtitle, aspect and angle choose from a disc's streams, and need media"));
+    }
+    if b.aspect.as_deref().is_some_and(|a| a != "4:3" && a != "16:9") {
+        return Err(mismatch("aspect is 4:3 or 16:9"));
+    }
+    if b.max_height.is_some_and(|h| h < 1) || b.angle.is_some_and(|a| a < 1) || b.start.is_some_and(|t| t < 0.0 || !t.is_finite()) {
+        return Err(mismatch("maxHeight and angle start at 1, and start at 0"));
+    }
+    if let Some(item) = &b.item {
+        item_file(s, item, &file)?;
+    }
+    if b.media.is_some() {
+        disc(s, b)?;
+    }
+    if let Some(i) = &b.input {
+        relative(i, "input")?;
+    }
+    if !b.playout.is_empty() {
+        playout(s, data, &b.playout)?;
+    }
+    if let Some(r) = &b.route {
+        let all = routes.ok_or_else(|| mismatch("route: the module has no routes"))?;
+        let op = all.iter().find(|o| o.id == r.operation_id).ok_or_else(|| gone("route", &r.operation_id))?;
+        if op.method != "GET" {
+            return Err(mismatch(format!("route {} isn't a GET route", op.id)));
+        }
+        let want: Vec<&str> = op.path.split('{').skip(1).filter_map(|p| p.split('}').next()).collect();
+        if let Some(n) = want.iter().find(|n| !r.path.contains_key(**n)) {
+            return Err(mismatch(format!("route.path needs a value for {n}")));
+        }
+        if let Some(n) = r.path.keys().find(|k| !want.contains(&k.as_str())) {
+            return Err(mismatch(format!("route {} has no path parameter {n}", op.id)));
+        }
+    }
+    if let Some(u) = &b.stream {
+        reach(&u.url, m, c)?;
+    }
+    if b.live.as_ref().is_some_and(|l| !(1.0..=MOST_WINDOW).contains(&l.window)) {
+        return Err(mismatch("live.window is 1 to 21600 seconds (6 hours)"));
+    }
+    let still = b.still == Some(true);
+    use witty_api::host::TranscodeOutputFormat as F;
+    let picture = b.output.as_ref().is_some_and(|o| matches!(o.format, F::Jpeg | F::Png));
+    if still && (b.live.is_some() || (b.output.is_some() && !picture) || !b.playout.is_empty() || b.stream.is_some()) {
+        return Err(mismatch("still is one picture of an item or a disc: not with live, playout, stream or a sound or video output"));
+    }
+    if picture && !still {
+        return Err(mismatch("jpeg and png are one picture: ask with still"));
+    }
+    let record = b.output.as_ref().is_some_and(|o| o.format == F::Mpegts);
+    if record && (b.stream.is_none() || b.live.is_some()) {
+        return Err(mismatch("mpegts records a stream source to a file: give stream, and not live"));
+    }
+    let mut to_data = None;
+    if let Some(o) = &b.output {
+        let hls = o.format == F::Hls;
+        if (picture || record) && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
+            return Err(mismatch("sampleRate, bits and channels are for the audio formats"));
+        }
+        if hls && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
+            return Err(mismatch("sampleRate, bits and channels are for the audio formats, not hls"));
+        }
+        match (o.format, o.bits) {
+            (F::Flac, Some(b)) if ![16, 24].contains(&b) => return Err(mismatch("flac has 16 or 24 bits")),
+            (F::Wav, Some(b)) if ![16, 24, 32].contains(&b) => return Err(mismatch("wav has 16, 24 or 32 bits")),
+            (F::Aac | F::Opus, Some(_)) => return Err(mismatch("aac and opus have no bits")),
+            _ => {}
+        }
+        if o.sample_rate.is_some_and(|r| !(8000..=192_000).contains(&r)) || o.channels.is_some_and(|n| !(1..=8).contains(&n)) {
+            return Err(mismatch("sampleRate is 8000 to 192000 and channels 1 to 8"));
+        }
+        let wants = if hls {
+            [Profile::Auto, Profile::VideoHls, Profile::AudioHls]
+        } else {
+            [Profile::Auto, Profile::AudioFile, Profile::AudioFile]
+        };
+        if !picture && !record && !wants.contains(&b.profile) {
+            return Err(mismatch(if hls {
+                "output hls goes with the profile auto, video-hls or audio-hls"
+            } else {
+                "an audio output goes with the profile auto or audio-file"
+            }));
+        }
+        match o.to.as_deref().unwrap_or("stream") {
+            "stream" if record => return Err(mismatch("a recording goes to a file: data:<path> or folder:<setting>/<path>")),
+            "stream" => {}
+            to if to.starts_with("folder:") => {
+                if !record {
+                    return Err(mismatch("folder: takes recordings (mpegts); other files go to data:<path>"));
+                }
+                let (setting, rest) =
+                    to["folder:".len()..].split_once('/').ok_or_else(|| mismatch("output.to is folder:<setting>/<relative path>"))?;
+                let none = serde_json::Value::Null;
+                let p = s.schema.as_ref().map_or(&none, |v| &v["properties"][setting]);
+                if p["format"] != "folder" || p.get("x-witty-access").and_then(serde_json::Value::as_str) != Some("write") {
+                    return Err(mismatch(format!(
+                        "{setting} isn't a folder setting the module writes (format folder, x-witty-access write)"
+                    )));
+                }
+                if !c.capabilities.iter().any(|x| x == "files.write") {
+                    return Err(Problem::new(
+                        403,
+                        "WM2003",
+                        "The module may not do this",
+                        "writing to a picked folder needs the capability files.write",
+                    )
+                    .fix("Ask for files.write in witty.json's permissions."));
+                }
+                relative(rest, "output.to")?;
+                let picked = s.settings.get(setting).and_then(serde_json::Value::as_str).unwrap_or("");
+                let base = if picked.is_empty() { data.to_path_buf() } else { PathBuf::from(picked) };
+                return Ok(Made::Recording { to: to.to_owned(), file: base.join(rest) });
+            }
+            to => {
+                let p = to.strip_prefix("data:").ok_or_else(|| mismatch("output.to is stream or data:<relative path>"))?;
+                if hls {
+                    return Err(mismatch("hls is a playlist and its segments, which can only go to stream"));
+                }
+                if !c.capabilities.iter().any(|x| x == "data") {
+                    return Err(Problem::new(
+                        403,
+                        "WM2003",
+                        "The module may not do this",
+                        "writing to the data folder needs the capability data",
+                    )
+                    .fix("Ask for data in witty.json's permissions."));
+                }
+                relative(p, "output.to")?;
+                if b.live.is_some() {
+                    return Err(mismatch("live is a stream that doesn't end; it can't be written to a file"));
+                }
+                to_data = Some(p.to_owned());
+            }
+        }
+    } else if matches!(b.profile, Profile::AudioFile) && b.live.is_some() {
+        return Err(mismatch("live needs a playlist, not an audio file"));
+    }
+    if record {
+        let p = to_data.unwrap_or_default();
+        return Ok(Made::Recording { to: format!("data:{p}"), file: data.join(p) });
+    }
+    Ok(match (still, to_data) {
+        (true, Some(p)) => Made::Data(p),
+        (true, None) => Made::Still,
+        (_, Some(p)) => Made::Data(p),
+        _ => Made::Session { live: b.live.is_some() },
+    })
+}
+
+/// A playlist of a few tiny fixed segments. A live one has no end.
+pub fn playlist(session: &str, live: bool) -> String {
+    let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n");
+    for n in 0..SEGMENTS {
+        out += &format!("#EXTINF:1.0,\n/api/streams/{session}/segment-{n}.ts\n");
+    }
+    if !live {
+        out += "#EXT-X-ENDLIST\n";
+    }
+    out
+}
+
+/// One tiny segment: a few empty MPEG-TS packets.
+pub fn segment() -> Vec<u8> {
+    let mut packet = [0xFF; 188];
+    packet[..4].copy_from_slice(&[0x47, 0x1F, 0xFF, 0x10]);
+    packet.repeat(4)
+}
+
+/// The most files a scanned item may claim besides the one identified.
+pub const MOST_SIBLINGS: usize = 64;
+
+/// Checks the files an `identify` answer claims for one item, with the file that was identified:
+/// at most 64, relative to the library's folder and in the same folder as that file, no escapes,
+/// none twice and none the file itself. Gives the item's files in order: the file, then these.
+pub fn sibling_files(file: &str, claimed: &[String]) -> Result<Vec<String>, Problem> {
+    if claimed.len() > MOST_SIBLINGS {
+        return Err(Problem::mismatch(format!("files has more than {MOST_SIBLINGS} files")));
+    }
+    let folder = |p: &str| p.rsplit_once('/').map_or(String::new(), |(f, _)| f.to_owned());
+    let here = folder(file);
+    let mut all = vec![file.to_owned()];
+    for f in claimed {
+        relative(f, "a claimed file")?;
+        if folder(f) != here {
+            return Err(outside("a claimed file")).map_err(|p| Problem { detail: format!("{f} isn't in the same folder as {file}"), ..p });
+        }
+        if all.contains(f) {
+            return Err(Problem::mismatch(format!("{f} is claimed twice, or is the identified file itself")));
+        }
+        all.push(f.clone());
+    }
+    Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn claimed_files_stay_in_the_folder() {
+        assert_eq!(sibling_files("cds/a.cue", &all(&["cds/a.bin", "cds/a.wav"])).unwrap(), ["cds/a.cue", "cds/a.bin", "cds/a.wav"]);
+        assert_eq!(sibling_files("a.jpg", &all(&["a.mp4"])).unwrap(), ["a.jpg", "a.mp4"]);
+        assert_eq!(sibling_files("a.jpg", &[]).unwrap(), ["a.jpg"]);
+        let many: Vec<String> = (0..64).map(|n| format!("cds/{n}.wav")).collect();
+        assert_eq!(sibling_files("cds/a.cue", &many).unwrap().len(), 65);
+        let too_many: Vec<String> = (0..65).map(|n| format!("cds/{n}.wav")).collect();
+        assert_eq!(sibling_files("cds/a.cue", &too_many).unwrap_err().status, 400);
+        for (what, bad) in [
+            ("another folder", "other/a.bin"),
+            ("a folder below", "cds/sub/a.bin"),
+            ("a folder above", "a.bin"),
+            ("an escape", "cds/../a.bin"),
+            ("an escape out", "../cds/a.bin"),
+            ("an absolute path", "/cds/a.bin"),
+            ("a drive", "C:\\cds\\a.bin"),
+            ("a backslash", "cds\\a.bin"),
+            ("nothing", ""),
+            ("the file itself", "cds/a.cue"),
+        ] {
+            assert!(sibling_files("cds/a.cue", &all(&[bad])).is_err(), "{what}");
+        }
+        assert_eq!(sibling_files("cds/a.cue", &all(&["../x"])).unwrap_err().code, "WM4010");
+        assert_eq!(sibling_files("cds/a.cue", &all(&["other/a.bin"])).unwrap_err().code, "WM4010");
+        assert!(sibling_files("cds/a.cue", &all(&["cds/a.bin", "cds/a.bin"])).is_err(), "twice");
+    }
+}
