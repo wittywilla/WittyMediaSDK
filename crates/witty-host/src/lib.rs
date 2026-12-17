@@ -6,6 +6,7 @@
 //! WittyMediaServer does, and keeps a record of every call, event and log line.
 
 mod browse;
+mod folders;
 mod held;
 mod host;
 mod made;
@@ -152,6 +153,12 @@ pub const CODES: &[Code] = &[
         explain: "A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.",
         fix: "List the format in extends.readers[].formats, or open the item with a reader that claims it.",
     },
+    Code {
+        code: "WM4020",
+        title: "That folder can't be written to",
+        explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
+        fix: "Pick a folder of its own, away from the system, the server and the libraries.",
+    },
 ];
 
 /// What to run.
@@ -175,18 +182,54 @@ pub struct Options {
     /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
     /// started with clones of the same one share them, as two reader modules on one server do.
     pub readers: Readers,
+    /// Items whose files have real bytes, made by [`item_files`](Self::item_files).
+    pub item_files: Vec<ItemFiles>,
+}
+
+/// An item whose files have the bytes a test gives them.
+#[derive(Debug, Clone)]
+pub struct ItemFiles {
+    /// The item's id.
+    pub id: String,
+    /// Its library, made when the host has none by that id.
+    pub library: String,
+    /// Its kind.
+    pub kind: String,
+    /// Its title.
+    pub title: String,
+    /// Each file's path inside the item, and what is in it, in index order.
+    pub files: Vec<(String, Vec<u8>)>,
 }
 
 impl Options {
     /// Runs the module in a folder as its manifest says, and forgets everything afterwards.
     pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_gen::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
-        Self { dir: dir.into(), manifest, routes, commands, keep: None, refuse: vec![], adjust: |_| {}, readers: Readers::default() }
+        Self {
+            dir: dir.into(),
+            manifest,
+            routes,
+            commands,
+            keep: None,
+            refuse: vec![],
+            adjust: |_| {},
+            readers: Readers::default(),
+            item_files: vec![],
+        }
+    }
+
+    /// Adds an item whose files hold these bytes, or gives the files of the item that has the id
+    /// (a made-up one, say) these. `readItemFile` then serves them, with ranges, by index or by path.
+    #[must_use]
+    pub fn item_files(mut self, id: &str, library: &str, kind: &str, title: &str, files: Vec<(String, Vec<u8>)>) -> Self {
+        self.item_files.retain(|f| f.id != id);
+        self.item_files.push(ItemFiles { id: id.into(), library: library.into(), kind: kind.into(), title: title.into(), files });
+        self
     }
 }
 
 /// The people every WittyHost has.
 pub fn people() -> [Person; 3] {
-    let one = |id, name: &str, admin| Person { id, name: name.into(), admin, ..Default::default() };
+    let one = |id, name: &str, admin| Person { id, name: name.into(), admin, limited: made::limited(id), ..Default::default() };
     [one(1, "Alex (admin)", true), one(2, "Sam", false), one(3, "Robin", false)]
 }
 
@@ -230,7 +273,8 @@ impl WittyHost {
         let run = tempfile::Builder::new().prefix("witty-").tempdir_in(base).map_err(|e| failed("a folder for its sockets", e))?;
         let data = o.keep.clone().unwrap_or_else(|| run.path().join("keep")).join("data");
         std::fs::create_dir_all(&data).map_err(|e| failed("the data folder", e))?;
-        let state = host::State::load(&o)?;
+        let mut state = host::State::load(&o)?;
+        state.own = vec![o.keep.clone().unwrap_or_else(|| run.path().join("keep")), o.dir.clone()];
 
         let signer = Arc::new(Signer::default());
         let record = Record::default();
@@ -385,6 +429,8 @@ impl WittyHost {
 
     /// What a call for someone says to the module, with a token to act for them.
     pub fn asked(&self, person: Option<&Person>, process: &str, within: Duration) -> Asked {
+        let person = person.map(|p| self.known(p));
+        let person = person.as_ref();
         let context = RequestContext {
             request: witty_hostkit::secret()[..12].to_owned(),
             person: person.cloned(),
@@ -399,6 +445,21 @@ impl WittyHost {
             self.0.signer.mint(claims, token::DELEGATED).0
         });
         Asked { context, token }
+    }
+
+    /// A person as the module sees them: with whether the profile is limited, and the module's own
+    /// parental features that are off, as this host knows them.
+    fn known(&self, p: &Person) -> Person {
+        let mut p = p.clone();
+        if let Some(k) = self.state().people.iter().find(|k| k.id == p.id) {
+            (p.limited, p.limits) = (k.limited, k.limits.clone());
+        }
+        p
+    }
+
+    /// The people this host has, as the module sees them.
+    pub fn people(&self) -> Vec<Person> {
+        self.state().people.clone()
     }
 
     /// A client of this host as the module's main process: with everything it was granted, and
@@ -416,7 +477,7 @@ impl WittyHost {
         if let Some(p) = person {
             capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
         }
-        let claims = Claims { module: self.0.o.manifest.id.clone(), process: name, person: person.cloned(), capabilities };
+        let claims = Claims { module: self.0.o.manifest.id.clone(), process: name, person: person.map(|p| self.known(p)), capabilities };
         let t = self.0.signer.mint(claims, token::PROCESS).0;
         let bearer = witty_api::rt::bearer(&t).expect("a token is a header");
         api::HostClient(witty_api::rt::Caller::new(witty_api::rt::Http::new(&self.0.at), bearer))

@@ -270,10 +270,9 @@
             "name": "watchedBy",
             "in": "query",
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string"
             },
-            "description": "A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
+            "description": "People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
             "required": false
           }
         ],
@@ -325,10 +324,9 @@
             "name": "watchedBy",
             "in": "query",
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string"
             },
-            "description": "A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
+            "description": "People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
             "required": false
           }
         ],
@@ -568,6 +566,33 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putSettings",
+        "summary": "Change the server's settings for the module.",
+        "description": "Merges values into the module's settings (the ones an admin sets: not the properties with \"x-witty-scope\": \"person\", which are refused with 400, nor a value that doesn't fit the module's settings schema, nor a folder setting with \"x-witty-access\": \"write\" that names a system folder, the server's own folder or a library's folder, refused with 400 and WM4020). Nothing changes when any value is refused. The module's own process may call it, and so may a call acting for an administrator; a call acting for a person who isn't one is refused with 403 and WM2007. Sends settings.changed with the keys.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "settings"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -2397,7 +2422,16 @@
             "$ref": "#/components/schemas/ItemDetail"
           },
           "watched": {
-            "$ref": "#/components/schemas/ItemWatched"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemWatched"
+            },
+            "description": "What each person asked for with watchedBy has watched of the item, in the order asked. Only there when watchedBy was given."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the item last changed."
           }
         },
         "additionalProperties": false,
@@ -2640,6 +2674,22 @@
           "values"
         ],
         "description": "Settings of one person: only properties with x-witty-scope person."
+      },
+      "SettingsPut": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "values"
+        ],
+        "description": "Settings the server's admin sets: properties of the module's settings schema without x-witty-scope person."
       },
       "Secret": {
         "type": "object",
@@ -4486,13 +4536,110 @@
             "type": "integer",
             "format": "int64",
             "description": "How many chapters the main title has."
+          },
+          "encrypted": {
+            "type": "boolean",
+            "description": "The disc is copy-protected."
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscTitle"
+            },
+            "description": "The disc's titles."
           }
         },
         "additionalProperties": false,
         "required": [
-          "format"
+          "format",
+          "encrypted"
         ],
         "description": "What a disc item is."
+      },
+      "DiscTitle": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The title's number on the disc."
+          },
+          "duration": {
+            "type": "number",
+            "description": "Seconds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "duration"
+        ],
+        "description": "One title of a disc."
+      },
+      "ItemCollection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "description": "A collection an item is in."
+      },
+      "ItemShow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The show's id."
+          },
+          "title": {
+            "type": "string"
+          },
+          "sortTitle": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rating": {
+            "type": "string",
+            "description": "The show's rating label, such as TV-14."
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCollection"
+            },
+            "description": "The collections the show is in."
+          },
+          "providers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The show's id at each metadata provider, by provider name."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title"
+        ],
+        "description": "The show an episode belongs to."
       },
       "ItemDetail": {
         "type": "object",
@@ -4539,8 +4686,7 @@
             "description": "Seconds."
           },
           "show": {
-            "type": "string",
-            "description": "The id of the item's show."
+            "$ref": "#/components/schemas/ItemShow"
           },
           "season": {
             "type": "integer",
@@ -4557,9 +4703,9 @@
           "collections": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ItemCollection"
             },
-            "description": "The ids of the collections the item is in."
+            "description": "The collections the item is in."
           },
           "sortTitle": {
             "type": "string"
@@ -4573,6 +4719,30 @@
           },
           "disc": {
             "$ref": "#/components/schemas/ItemDisc"
+          },
+          "brand": {
+            "type": "string",
+            "description": "The brand the item belongs to."
+          },
+          "providers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The item's id at each metadata provider, by provider name."
+          },
+          "episodeEnd": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The last episode number a double episode covers, when it covers more than episode."
+          },
+          "source": {
+            "enum": [
+              "file",
+              "disc-image",
+              "disc-folder"
+            ],
+            "description": "What the item is on disk: a file, a disc image or a disc folder."
           }
         },
         "additionalProperties": false,
@@ -4581,6 +4751,11 @@
       "ItemWatched": {
         "type": "object",
         "properties": {
+          "person": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The person's id."
+          },
           "done": {
             "type": "boolean",
             "description": "Watched to the end."
@@ -4597,6 +4772,7 @@
         },
         "additionalProperties": false,
         "required": [
+          "person",
           "done"
         ],
         "description": "What one person has watched of an item, asked for with watchedBy."

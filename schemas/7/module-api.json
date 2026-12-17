@@ -995,14 +995,19 @@
             "items": {
               "type": "string"
             },
-            "description": "Parental features turned off for this profile."
+            "description": "The module's own parental features turned off for this profile, as qualified ids <module id>.<id>: the id is one of the module's declares.parental ids, and the module id is the module's own (a module sees only its own). Empty when none is off."
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
           }
         },
         "additionalProperties": false,
         "required": [
           "id",
           "name",
-          "admin"
+          "admin",
+          "limited"
         ]
       }
     },

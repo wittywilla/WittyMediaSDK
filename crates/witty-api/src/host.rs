@@ -120,9 +120,12 @@ pub struct Item {
     /// detail
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<ItemDetail>,
-    /// watched
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub watched: Option<ItemWatched>,
+    /// What each person asked for with watchedBy has watched of the item, in the order asked. Only there when watchedBy was given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub watched: Vec<ItemWatched>,
+    /// When the item last changed.
+    #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<Timestamp>,
 }
 
 /// ItemFile
@@ -256,6 +259,13 @@ pub struct Settings {
 /// Settings of one person: only properties with x-witty-scope person.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PersonSettings {
+    /// values
+    pub values: BTreeMap<String, Value>,
+}
+
+/// Settings the server's admin sets: properties of the module's settings schema without x-witty-scope person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SettingsPut {
     /// values
     pub values: BTreeMap<String, Value>,
 }
@@ -1260,6 +1270,56 @@ pub struct ItemDisc {
     /// How many chapters the main title has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chapters: Option<i64>,
+    /// The disc is copy-protected.
+    pub encrypted: bool,
+    /// The disc's titles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub titles: Vec<DiscTitle>,
+}
+
+/// One title of a disc.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitle {
+    /// The title's number on the disc.
+    pub index: i64,
+    /// Seconds.
+    pub duration: f64,
+}
+
+/// A collection an item is in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemCollection {
+    /// id
+    pub id: String,
+    /// name
+    pub name: String,
+}
+
+/// The show an episode belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemShow {
+    /// The show's id.
+    pub id: String,
+    /// title
+    pub title: String,
+    /// sortTitle
+    #[serde(rename = "sortTitle", default, skip_serializing_if = "Option::is_none")]
+    pub sort_title: Option<String>,
+    /// network
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<String>,
+    /// genres
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub genres: Vec<String>,
+    /// The show's rating label, such as TV-14.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<String>,
+    /// The collections the show is in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<ItemCollection>,
+    /// The show's id at each metadata provider, by provider name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub providers: BTreeMap<String, String>,
 }
 
 /// What a channel rule or a guide needs to know about an item, asked for with detail=true. A value that isn't known is left out.
@@ -1292,9 +1352,9 @@ pub struct ItemDetail {
     /// Seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<f64>,
-    /// The id of the item's show.
+    /// show
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub show: Option<String>,
+    pub show: Option<ItemShow>,
     /// season
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub season: Option<i64>,
@@ -1304,9 +1364,9 @@ pub struct ItemDetail {
     /// A special, outside the numbered seasons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub special: Option<bool>,
-    /// The ids of the collections the item is in.
+    /// The collections the item is in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub collections: Vec<String>,
+    pub collections: Vec<ItemCollection>,
     /// sortTitle
     #[serde(rename = "sortTitle", default, skip_serializing_if = "Option::is_none")]
     pub sort_title: Option<String>,
@@ -1319,11 +1379,25 @@ pub struct ItemDetail {
     /// disc
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disc: Option<ItemDisc>,
+    /// The brand the item belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<String>,
+    /// The item's id at each metadata provider, by provider name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub providers: BTreeMap<String, String>,
+    /// The last episode number a double episode covers, when it covers more than episode.
+    #[serde(rename = "episodeEnd", default, skip_serializing_if = "Option::is_none")]
+    pub episode_end: Option<i64>,
+    /// What the item is on disk: a file, a disc image or a disc folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ItemDetailSource>,
 }
 
 /// What one person has watched of an item, asked for with watchedBy.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemWatched {
+    /// The person's id.
+    pub person: i64,
     /// Watched to the end.
     pub done: bool,
     /// Seconds into the item the person got to.
@@ -1699,6 +1773,21 @@ pub enum ItemDiscFormat {
 
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ItemDetailSource {
+    /// `file`
+    #[default]
+    #[serde(rename = "file")]
+    File,
+    /// `disc-image`
+    #[serde(rename = "disc-image")]
+    DiscImage,
+    /// `disc-folder`
+    #[serde(rename = "disc-folder")]
+    DiscFolder,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlayStartKind {
     /// `game`
     #[default]
@@ -1798,8 +1887,8 @@ pub struct ListItemsParams {
     pub cursor: Option<String>,
     /// true adds the typed detail object to each item.
     pub detail: Option<bool>,
-    /// A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
-    pub watched_by: Option<i64>,
+    /// People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    pub watched_by: Option<String>,
 }
 
 /// What a call of `getItem` may say beyond its path.
@@ -1807,8 +1896,8 @@ pub struct ListItemsParams {
 pub struct GetItemParams {
     /// true adds the typed detail object to each item.
     pub detail: Option<bool>,
-    /// A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
-    pub watched_by: Option<i64>,
+    /// People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    pub watched_by: Option<String>,
 }
 
 /// What a call of `readItemFile` may say beyond its path.
@@ -1888,6 +1977,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &GET_IMAGE,
     &TRANSCODE,
     &GET_SETTINGS,
+    &PUT_SETTINGS,
     &PUT_MY_SETTINGS,
     &GET_SECRET,
     &LIST_STORE,
@@ -2061,6 +2151,16 @@ pub const GET_SETTINGS: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 200,
+};
+
+/// PUT /v1/settings
+pub const PUT_SETTINGS: Operation = Operation {
+    id: "putSettings",
+    method: "PUT",
+    path: "/v1/settings",
+    capability: "",
+    since: "7.0",
+    status: 204,
 };
 
 /// PUT /v1/settings/me
@@ -2575,6 +2675,12 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Change the server's settings for the module.
+    pub async fn put_settings(&self, body: &SettingsPut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_SETTINGS, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Set the settings the person this call acts for has of their own.
     pub async fn put_my_settings(&self, body: &PersonSettings) -> Result<(), Problem> {
         let rt_call = self.0.call(&PUT_MY_SETTINGS, &[]);
@@ -2979,6 +3085,12 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("getSettings")) }
     }
 
+    /// Change the server's settings for the module.
+    fn put_settings(&self, ctx: Self::Ctx, body: SettingsPut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("putSettings")) }
+    }
+
     /// Set the settings the person this call acts for has of their own.
     fn put_my_settings(&self, ctx: Self::Ctx, body: PersonSettings) -> impl Future<Output = Result<(), Problem>> + Send {
         let _ = (ctx, body,);
@@ -3318,6 +3430,11 @@ where
         }))
         .route(GET_SETTINGS.path, rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
+        }))
+        .route(PUT_SETTINGS.path, rt::on(&PUT_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            api.put_settings(ctx, body).await?;
+            rt::empty(&PUT_SETTINGS)
         }))
         .route(PUT_MY_SETTINGS.path, rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
             let body = rt_call.body().await?;
