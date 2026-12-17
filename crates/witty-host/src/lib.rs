@@ -496,6 +496,21 @@ impl WittyHost {
         }
     }
 
+    /// The recordings going on, by session.
+    pub fn recordings(&self) -> Vec<String> {
+        self.state().recordings.iter().cloned().collect()
+    }
+
+    /// Ends a recording as the server would (the stream ended: done; or encrypted, unreachable,
+    /// disk, refused), and tells the module with transcode.ended. False if there is no such recording.
+    pub fn end_recording(&self, session: &str, reason: &str) -> bool {
+        let ended = self.state().recordings.remove(session);
+        if ended {
+            self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
+        }
+        ended
+    }
+
     /// Signs a person out: their play sessions end, and no new one starts.
     pub fn sign_out(&self, person: i64) {
         self.state().signed_out.insert(person);

@@ -1639,7 +1639,7 @@ pub struct RouteSource {
 /// What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeOutput {
-    /// jpeg and png are one picture, only with still.
+    /// jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream source, to a file.
     pub format: TranscodeOutputFormat,
     /// Hertz, 8000 to 192000.
     #[serde(rename = "sampleRate", default, skip_serializing_if = "Option::is_none")]
@@ -1650,9 +1650,18 @@ pub struct TranscodeOutput {
     /// 1 to 8.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<i64>,
-    /// stream (the default): played through the session's playlist, which only hls does. Or data:\<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability.
+    /// stream (the default): played through the session's playlist, which only hls does. Or data:\<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability. Or folder:\<setting>/\<relative path>, a file in the folder an administrator picked for that setting (format folder, x-witty-access write), which needs files.write. A recording (mpegts from a stream) answers at once with its session and goes on until DELETE /v1/transcode/{session} or the stream ends; then transcode.ended says why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+}
+
+/// A recording ended.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeEnded {
+    /// session
+    pub session: String,
+    /// done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came.
+    pub reason: TranscodeEndedReason,
 }
 
 /// One of these.
@@ -1743,6 +1752,33 @@ pub enum TranscodeOutputFormat {
     /// `png`
     #[serde(rename = "png")]
     Png,
+    /// `mpegts`
+    #[serde(rename = "mpegts")]
+    Mpegts,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TranscodeEndedReason {
+    /// `done`
+    #[default]
+    #[serde(rename = "done")]
+    Done,
+    /// `stopped`
+    #[serde(rename = "stopped")]
+    Stopped,
+    /// `encrypted`
+    #[serde(rename = "encrypted")]
+    Encrypted,
+    /// `unreachable`
+    #[serde(rename = "unreachable")]
+    Unreachable,
+    /// `disk`
+    #[serde(rename = "disk")]
+    Disk,
+    /// `refused`
+    #[serde(rename = "refused")]
+    Refused,
 }
 
 /// What a call of `listItems` may say beyond its path.
@@ -2379,6 +2415,8 @@ pub mod events {
     pub const SETTINGS_CHANGED: &str = "settings.changed";
     /// The server ended a play session: screen time ran out, the kind was turned off, the person signed out. Its data is a [`SessionStopped`](super::SessionStopped).
     pub const SESSION_STOPPED: &str = "session.stopped";
+    /// A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. Its data is a [`TranscodeEnded`](super::TranscodeEnded).
+    pub const TRANSCODE_ENDED: &str = "transcode.ended";
     /// All of them.
     pub const ALL: &[&str] = &[
         LIBRARY_SCAN_FINISHED,
@@ -2391,6 +2429,7 @@ pub mod events {
         PLAYBACK_STOPPED,
         SETTINGS_CHANGED,
         SESSION_STOPPED,
+        TRANSCODE_ENDED,
     ];
 }
 

@@ -2122,6 +2122,40 @@
           }
         }
       }
+    },
+    "transcode.ended": {
+      "post": {
+        "operationId": "on_transcode_ended",
+        "summary": "A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "transcode.ended",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/TranscodeEnded"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5163,9 +5197,10 @@
               "opus",
               "wav",
               "jpeg",
-              "png"
+              "png",
+              "mpegts"
             ],
-            "description": "jpeg and png are one picture, only with still."
+            "description": "jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream source, to a file."
           },
           "sampleRate": {
             "type": "integer",
@@ -5188,7 +5223,7 @@
           },
           "to": {
             "type": "string",
-            "description": "stream (the default): played through the session's playlist, which only hls does. Or data:<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability."
+            "description": "stream (the default): played through the session's playlist, which only hls does. Or data:<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability. Or folder:<setting>/<relative path>, a file in the folder an administrator picked for that setting (format folder, x-witty-access write), which needs files.write. A recording (mpegts from a stream) answers at once with its session and goes on until DELETE /v1/transcode/{session} or the stream ends; then transcode.ended says why."
           }
         },
         "additionalProperties": false,
@@ -5196,6 +5231,31 @@
           "format"
         ],
         "description": "What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats."
+      },
+      "TranscodeEnded": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "done",
+              "stopped",
+              "encrypted",
+              "unreachable",
+              "disk",
+              "refused"
+            ],
+            "description": "done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "reason"
+        ],
+        "description": "A recording ended."
       }
     },
     "responses": {

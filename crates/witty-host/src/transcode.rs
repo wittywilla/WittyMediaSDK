@@ -8,7 +8,7 @@
 use crate::host::State;
 use std::{
     net::IpAddr,
-    path::Path,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 use witty_api::{Problem, host::TranscodeRequest, host::TranscodeRequestProfile as Profile};
@@ -55,6 +55,9 @@ pub enum Made {
     Still,
     /// A file written into the data folder: its relative path.
     Data(String),
+    /// A recording of a stream, the codecs copied: what the module asked for (data:… or folder:…),
+    /// and the file it goes to.
+    Recording { to: String, file: PathBuf },
 }
 
 fn outside(what: &str) -> Problem {
@@ -278,10 +281,14 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     if picture && !still {
         return Err(mismatch("jpeg and png are one picture: ask with still"));
     }
+    let record = b.output.as_ref().is_some_and(|o| o.format == F::Mpegts);
+    if record && (b.stream.is_none() || b.live.is_some()) {
+        return Err(mismatch("mpegts records a stream source to a file: give stream, and not live"));
+    }
     let mut to_data = None;
     if let Some(o) = &b.output {
         let hls = o.format == F::Hls;
-        if picture && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
+        if (picture || record) && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
             return Err(mismatch("sampleRate, bits and channels are for the audio formats"));
         }
         if hls && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
@@ -301,7 +308,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         } else {
             [Profile::Auto, Profile::AudioFile, Profile::AudioFile]
         };
-        if !picture && !wants.contains(&b.profile) {
+        if !picture && !record && !wants.contains(&b.profile) {
             return Err(mismatch(if hls {
                 "output hls goes with the profile auto, video-hls or audio-hls"
             } else {
@@ -309,7 +316,35 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
             }));
         }
         match o.to.as_deref().unwrap_or("stream") {
+            "stream" if record => return Err(mismatch("a recording goes to a file: data:<path> or folder:<setting>/<path>")),
             "stream" => {}
+            to if to.starts_with("folder:") => {
+                if !record {
+                    return Err(mismatch("folder: takes recordings (mpegts); other files go to data:<path>"));
+                }
+                let (setting, rest) =
+                    to["folder:".len()..].split_once('/').ok_or_else(|| mismatch("output.to is folder:<setting>/<relative path>"))?;
+                let none = serde_json::Value::Null;
+                let p = s.schema.as_ref().map_or(&none, |v| &v["properties"][setting]);
+                if p["format"] != "folder" || p.get("x-witty-access").and_then(serde_json::Value::as_str) != Some("write") {
+                    return Err(mismatch(format!(
+                        "{setting} isn't a folder setting the module writes (format folder, x-witty-access write)"
+                    )));
+                }
+                if !c.capabilities.iter().any(|x| x == "files.write") {
+                    return Err(Problem::new(
+                        403,
+                        "WM2003",
+                        "The module may not do this",
+                        "writing to a picked folder needs the capability files.write",
+                    )
+                    .fix("Ask for files.write in witty.json's permissions."));
+                }
+                relative(rest, "output.to")?;
+                let picked = s.settings.get(setting).and_then(serde_json::Value::as_str).unwrap_or("");
+                let base = if picked.is_empty() { data.to_path_buf() } else { PathBuf::from(picked) };
+                return Ok(Made::Recording { to: to.to_owned(), file: base.join(rest) });
+            }
             to => {
                 let p = to.strip_prefix("data:").ok_or_else(|| mismatch("output.to is stream or data:<relative path>"))?;
                 if hls {
@@ -333,6 +368,10 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         }
     } else if matches!(b.profile, Profile::AudioFile) && b.live.is_some() {
         return Err(mismatch("live needs a playlist, not an audio file"));
+    }
+    if record {
+        let p = to_data.unwrap_or_default();
+        return Ok(Made::Recording { to: format!("data:{p}"), file: data.join(p) });
     }
     Ok(match (still, to_data) {
         (true, Some(p)) => Made::Data(p),

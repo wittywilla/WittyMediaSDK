@@ -37,6 +37,7 @@ codes! {
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
+    WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -476,6 +477,21 @@ impl Checker<'_> {
         let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         for (k, p) in schema["properties"].as_object().into_iter().flatten() {
             let at = pointer!["properties", k];
+            if p["format"] == "folder" {
+                let access = p.get("x-witty-access").map_or(Some("read"), Value::as_str);
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                match access {
+                    Some(a @ ("read" | "write")) if p["type"] == "string" && !person => {
+                        self.needs(&format!("files.{a}"), "/settings", &format!("the folder setting {k}"));
+                    }
+                    _ => self.bad_in(
+                        &WM1030,
+                        &file,
+                        &at,
+                        format!("{k}: a folder setting is a string the server sets, with x-witty-access read or write"),
+                    ),
+                }
+            }
             match p.get(witty_schemas::SCOPE) {
                 None => continue,
                 Some(Value::String(s)) if s == "server" => continue,
@@ -643,6 +659,18 @@ mod tests {
             assert_eq!(codes(d.path()), want, "{schema}");
         }
         let required = json!({"type":"object","required":["a"],"properties":{"a":{"x-witty-scope":"person"}}});
+        // A folder an administrator picks: read or write, the server's, and asked for.
+        for (props, want) in [
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-access":"write"}}), vec!["WM2002 /settings"]),
+            (json!({"dvr":{"type":"string","format":"folder"}}), vec!["WM2002 /settings"]),
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-access":"all"}}), vec!["WM1030 /properties/dvr"]),
+            (json!({"dvr":{"type":"integer","format":"folder"}}), vec!["WM1030 /properties/dvr"]),
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-scope":"person"}}), vec!["WM1030 /properties/dvr"]),
+        ] {
+            let schema = json!({"type":"object","properties":props});
+            std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+            assert_eq!(codes(d.path()), want, "{schema}");
+        }
         std::fs::write(d.path().join("settings.json"), required.to_string()).unwrap();
         assert_eq!(codes(d.path()), ["WM1014 /properties/a"]);
     }

@@ -100,6 +100,12 @@ What to do: Write each as https://host or https://host:port, such as https://til
 
 What to do: Set display to "dialog" on the view, or take gives out.
 
+## WM1030
+
+**A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
+
+What to do: Make it {"type": "string", "format": "folder", "x-witty-access": "read" or "write"}, without x-witty-scope person, and ask for files.read or files.write.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
