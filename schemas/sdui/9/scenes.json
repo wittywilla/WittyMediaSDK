@@ -6,6 +6,7 @@
   "custom-page-desktop": {"height": 876, "pieces": 56, "stops": 8, "digest": "b4954aaf64ba8c22"},
   "custom-page-tv": {"height": 1855, "pieces": 50, "stops": 7, "digest": "101cddd55b86cf23"},
   "detail-album": {"height": 1150, "pieces": 99, "stops": 17, "digest": "4cc0e7d6adb9c627"},
+  "detail-album-copying": {"height": 1150, "pieces": 101, "stops": 17, "digest": "4cbcca81830ccac7"},
   "detail-album-two-discs-tv": {"height": 2347, "pieces": 103, "stops": 17, "digest": "43a3b58ee7a79593"},
   "detail-artist": {"height": 2840, "pieces": 147, "stops": 25, "digest": "5f29be9d6dddce27"},
   "detail-artist-tv": {"height": 4865, "pieces": 105, "stops": 18, "digest": "0884d3628406675d"},

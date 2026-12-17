@@ -413,3 +413,18 @@ fn a_fullscreen_page_has_no_frame() {
     assert!(witty_screens::validate_page(&page("app"), &ModuleSet::default()).iter().all(|i| i.path != "/frame"));
     assert!(witty_screens::validate_page(&page("windowed"), &ModuleSet::default()).iter().any(|i| i.path == "/frame"));
 }
+
+/// A component that shows how far along something is has the colours to draw it: no app has to
+/// guess them, or stop on the way.
+#[test]
+fn what_shows_progress_has_the_colours_for_it() {
+    for c in &witty_screens::catalogue::catalogue().components {
+        if !c.props.iter().any(|p| p.name == "progress") {
+            continue;
+        }
+        let colours = c.tokens.as_ref().map(|t| &t["colors"]);
+        for role in ["progress", "progressTrack"] {
+            assert!(colours.is_some_and(|c| c[role].is_string()), "{} has progress, and no colour for {role}", c.kind);
+        }
+    }
+}

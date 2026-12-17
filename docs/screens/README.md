@@ -183,7 +183,10 @@ const frame = new Frame(menu, shell, window, theme, server, measure); // each as
 const scene = JSON.parse(frame.scene(state, doc)); // paint its pieces, wire its stops and access
 ```
 
-Load Inter (Regular and Bold) as web fonts before the first frame. Measured that way, every golden
+Load `crates/witty-screens-text/fonts/Inter.woff2` as the web font before the first frame, with
+`font-weight: 100 900` in its `@font-face`: the same Inter the apps embed, one file for every weight, its
+optical size held at 14 so the browser can't change it with the text's size. Serve it, not another
+Inter. Measured that way, every golden
 frame comes out the same as the Rust apps' own. A package built with `--golden` adds `Frame.golden` and
 `goldenDocument`, to write `<id>.frame.json` for `--layouts`; a page never loads that one.
 

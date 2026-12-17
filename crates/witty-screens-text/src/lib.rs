@@ -22,9 +22,10 @@ use witty_screens::scene::{TextMeasure, TextSize, TextStyle};
 /// The family every app draws with.
 pub const FAMILY: &str = "Inter";
 
-/// The fonts, as files an app or a browser loads: name, then bytes.
-pub const FONTS: [(&str, &[u8]); 2] =
-    [("Inter-Regular.ttf", include_bytes!("../fonts/Inter-Regular.ttf")), ("Inter-Bold.ttf", include_bytes!("../fonts/Inter-Bold.ttf"))];
+/// The fonts, as files an app loads: name, then bytes. Inter with a weight axis from 100 to 900, its
+/// optical size held at 14, so text is measured at the weight it is drawn with, whatever that is. A
+/// browser loads the same font as `fonts/Inter.woff2`.
+pub const FONTS: [(&str, &[u8]); 1] = [("Inter.ttf", include_bytes!("../fonts/Inter.ttf"))];
 
 /// Texts kept before the oldest half goes. A busy screen has a few hundred.
 const KEEP: usize = 2048;
@@ -189,5 +190,17 @@ mod tests {
         assert!(short.width > 20.0 && short.width < 60.0, "{short:?}");
         assert_eq!(text.measure("", &style(16.0), 100.0, 1), TextSize::default());
         assert!(text.layout("שלום עולם", &style(16.0), 300.0, 1).layout.is_rtl());
+    }
+
+    /// One font with every weight: 600 is its own, between 400 and 700, as a browser draws it.
+    #[test]
+    fn every_weight_is_measured_as_it_is_drawn() {
+        let mut text = Text::default();
+        let wide = |text: &mut Text, weight| text.measure("Collections", &TextStyle { weight, ..style(18.0) }, f32::INFINITY, 1).width;
+        let (regular, semi, bold) = (wide(&mut text, 400), wide(&mut text, 600), wide(&mut text, 700));
+        assert!(regular < semi && semi < bold, "{regular} {semi} {bold}");
+        // Inter's own widths (HarfBuzz gives 94.61, 97.70, 99.22), its optical size held at 14: not a
+        // system font standing in for it.
+        assert!((regular - 94.61).abs() < 1.0 && (semi - 97.7).abs() < 1.0 && (bold - 99.22).abs() < 1.0, "{regular} {semi} {bold}");
     }
 }

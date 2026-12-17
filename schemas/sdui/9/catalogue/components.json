@@ -3315,6 +3315,8 @@
         "hover": "hover",
         "playing": "accentText",
         "pressed": "pressed",
+         "progress": "accent",
+         "progressTrack": "bg4",
         "secondaryText": "fg2",
         "selected": "accentSoft",
         "text": "fg"
@@ -3328,6 +3330,7 @@
       "shape": {
         "focus": "focusWidth",
         "focusGap": "focusOffset",
+         "progress": "pill",
         "row": "row"
       }
     }
