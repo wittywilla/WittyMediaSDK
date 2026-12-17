@@ -1215,7 +1215,7 @@
     "order": 13,
     "name": "Dashboard",
     "tagline": "Widgets",
-    "description": "A tile grid of widgets: continue watching, on TV now, statistics, server status, a clock. Every tile movable.",
+    "description": "A tile grid of widgets: continue watching, statistics, server status, a clock. Every tile movable.",
     "icon": "chart",
     "preview": {
       "bg": "#0d1117",

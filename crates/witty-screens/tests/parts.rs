@@ -483,3 +483,30 @@ fn playing_goes_where_the_server_says() {
     assert_eq!(film.play_action(false).map(|a| a.kind), Some("play".to_string()));
     assert!(Item::default().play_action(true).is_none() && !Item::default().playable());
 }
+
+/// A module offers a whole page, such as a Home of its own, and the editor offers it for pages of
+/// that kind; a preset that is both a section and a page, or neither, is refused.
+#[test]
+fn a_module_offers_a_whole_page() {
+    let mut ui = tv_module(serde_json::json!([]));
+    ui.presets = serde_json::from_value(serde_json::json!([
+        {"id": "madeuptv-home", "label": "TV first", "description": "Home with what is on now first.",
+            "page": {"id": "home", "kind": "home", "title": "Home",
+                "sections": [{"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"type": "continueWatching"}}]}},
+        {"id": "madeuptv-row", "label": "A row", "section": {"id": "madeuptv-row", "component": "Banner", "props": {"title": "Watch"}}}
+    ]))
+    .expect("presets");
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())]);
+    assert!(!witty_screens::has_errors(&issues), "{issues:?}");
+    let presets = ModuleSet::new(vec![ui.clone()]).presets();
+    assert_eq!((presets[0].kind.as_str(), presets[0].page_kinds.as_slice()), ("page", ["home".to_string()].as_slice()));
+    assert!(presets[0].page.is_some() && presets[0].section.is_none());
+    assert_eq!(presets[1].kind, "section");
+
+    ui.presets[1].page = ui.presets[0].page.clone();
+    ui.presets[0].page = None;
+    ui.presets[0].section = None;
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &[("player".into(), "Player".into())]);
+    let paths: Vec<_> = issues.iter().filter(|i| i.severity == witty_screens::Severity::Error).map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["/presets/0", "/presets/1"], "{issues:?}");
+}

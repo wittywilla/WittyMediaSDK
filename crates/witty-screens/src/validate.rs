@@ -1305,7 +1305,19 @@ impl Validator<'_> {
             self.own_id(format!("{p}/id"), m, &x.id, "a preset");
             names.add(self, format!("{p}/id"), "preset", &x.id);
             self.described(&p, &x.label, &x.description);
-            self.section_part("custom", &x.section, &format!("{p}/section"));
+            match (&x.section, &x.page) {
+                (Some(section), None) => self.section_part("custom", section, &format!("{p}/section")),
+                (None, Some(page)) => {
+                    if page_kind(&page.kind).is_none() {
+                        let fix = or(suggest(&page.kind, &page_kinds()), format!("Name one of {}.", page_kinds().join(", ")));
+                        self.err(format!("{p}/page/kind"), fix, format!("{:?} is not a kind of page", page.kind));
+                    } else {
+                        let issues = Validator::new(&page.kind, self.modules, true).page(page);
+                        self.take(issues, &format!("{p}/page"));
+                    }
+                }
+                _ => self.err(&p, "Give it a section or a page.", "a preset makes one section or one whole page"),
+            }
         }
         self.module_routes(ui);
         if let Some(c) = &ui.corner {

@@ -1161,13 +1161,13 @@
           {
             "id": "wittyplay-consoles",
             "label": "Consoles this server plays",
+            "description": "A row of the consoles whose games play here.",
             "section": {
               "id": "wittyplay-consoles",
               "component": "Shelf",
               "props": {"title": "What this server plays"},
               "source": {"limit": 40, "only": "ready", "type": "wittyplay.consoles"}
-            },
-            "description": "A row of the consoles whose games play here."
+            }
           }
         ],
         "sources": [
