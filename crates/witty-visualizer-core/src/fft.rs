@@ -43,8 +43,8 @@ impl Fft {
     pub fn run(&self, re: &mut [f64], im: &mut [f64]) {
         let n = self.n;
         assert!(re.len() == n && im.len() == n, "re and im must be as long as the transform");
-        for i in 0..n {
-            let j = self.rev[i] as usize;
+        for (i, &j) in self.rev.iter().enumerate() {
+            let j = j as usize;
             if j > i {
                 re.swap(i, j);
                 im.swap(i, j);

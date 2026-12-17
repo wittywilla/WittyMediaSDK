@@ -326,9 +326,9 @@ impl Analyzer {
                 v = self.mags[i0] * (1.0 - t) + self.mags[(i0 + 1).min(FFT_SIZE / 2 - 1)] * t;
             } else {
                 let end = (hi.ceil() as usize).min(FFT_SIZE / 2);
-                for k in (lo.floor() as usize)..end {
-                    if self.mags[k] > v {
-                        v = self.mags[k];
+                for &m in self.mags.get((lo.floor() as usize)..end).unwrap_or(&[]) {
+                    if m > v {
+                        v = m;
                     }
                 }
             }

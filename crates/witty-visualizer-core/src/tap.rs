@@ -77,7 +77,7 @@ impl SampleTap {
             return;
         }
         let mut head = self.head.load(Relaxed);
-        for f in interleaved.chunks_exact(2) {
+        for f in interleaved.as_chunks::<2>().0 {
             self.ring[(head % CAPACITY as u64) as usize].store(pack(f[0], f[1]), Relaxed);
             head += 1;
         }
@@ -129,7 +129,7 @@ impl SampleTap {
         let head = self.head.load(Acquire);
         let frames = (out.len() / 2) as u64;
         let want = frames + behind;
-        for (i, f) in out.chunks_exact_mut(2).enumerate() {
+        for (i, f) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let pos = head + i as u64;
             if pos < want {
                 f[0] = 0;
