@@ -510,3 +510,43 @@ fn a_module_offers_a_whole_page() {
     let paths: Vec<_> = issues.iter().filter(|i| i.severity == witty_screens::Severity::Error).map(|i| i.path.as_str()).collect();
     assert_eq!(paths, ["/presets/0", "/presets/1"], "{issues:?}");
 }
+
+/// A colour and a folder are settings a module can ask for, and a device keeps its own; a folder is
+/// the server's, chosen by administrators.
+#[test]
+fn a_module_asks_for_a_colour_a_folder_and_a_device_s_own_setting() {
+    use witty_screens::{SettingRow, check_setting};
+    let row = |kind: &str| SettingRow { kind: kind.into(), label: "A".into(), key: "a".into(), ..SettingRow::default() };
+    use serde_json::json;
+    assert!(check_setting(&row("colour"), &json!("#3a7BD5")).is_ok());
+    for bad in [json!("3a7bd5"), json!("#3a7bd"), json!("#3a7bdz"), json!(7)] {
+        assert!(check_setting(&row("colour"), &bad).is_err(), "{bad}");
+    }
+    for good in ["/srv/recordings", "D:\\Recordings", "C:/tv", ""] {
+        assert!(check_setting(&row("folder"), &json!(good)).is_ok(), "{good}");
+    }
+    for bad in [json!("recordings"), json!("/a\nb"), json!(true)] {
+        assert!(check_setting(&row("folder"), &bad).is_err(), "{bad}");
+    }
+
+    let mut ui = tv_module(serde_json::json!([]));
+    ui.settings = serde_json::from_value(serde_json::json!([
+        {"id": "madeuptv", "title": "TV", "groups": [{"rows": [
+            {"kind": "colour", "label": "Accent", "key": "accent", "default": "#3a7bd5"},
+            {"kind": "enum", "label": "Guide rows", "key": "rows", "scope": "device", "options": [{"value": "5", "label": "5"}, {"value": "8", "label": "8"}]}
+        ]}]},
+        {"id": "madeuptv-admin", "title": "Recording", "admin": true, "groups": [{"rows": [
+            {"kind": "folder", "label": "Recordings go to", "key": "folder", "default": "/srv/recordings"}
+        ]}]}
+    ]))
+    .expect("settings");
+    let views = [("player".to_string(), "Player".to_string())];
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &views);
+    assert!(!witty_screens::has_errors(&issues), "{issues:?}");
+
+    ui.settings[0].groups[0].rows.push(serde_json::from_value(json!({"kind": "folder", "label": "F", "key": "f"})).unwrap());
+    ui.settings[1].groups[0].rows[0].scope = "device".into();
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &views);
+    let paths: Vec<_> = issues.iter().filter(|i| i.severity == witty_screens::Severity::Error).map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["/settings/0/groups/0/rows/2/kind", "/settings/1/groups/0/rows/0/scope"], "{issues:?}");
+}

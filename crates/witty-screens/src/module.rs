@@ -167,7 +167,8 @@ wire! {
 wire! {
     /// One setting.
     SettingRow {
-        /// bool, enum, int, string, secret or info.
+        /// bool, enum, int, string, secret, colour (`#rrggbb`), folder (a folder on the server, which
+        /// the app picks with the server's folder browser) or info.
         kind: String,
         /// What it is called.
         label: String,
@@ -176,7 +177,8 @@ wire! {
         key: String,
         /// What it does.
         help: String,
-        /// server (one value, administrators') or profile (each profile's own).
+        /// server (one value, administrators'), profile (each profile's own) or device (kept by the
+        /// app on the device it is set on, such as how a guide looks on this television).
         scope: String,
         /// Its value until someone sets it.
         default: Option<Value>,
