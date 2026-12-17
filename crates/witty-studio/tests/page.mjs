@@ -47,6 +47,18 @@ const line = (stream, re) =>
     })
   })
 
+// The whole check has 10 minutes: past that something waits forever, so say so and stop.
+let step = 'starting'
+const asking = new Map()
+process.on('unhandledRejection', (e) => console.error(`not waited for, at ${step}: ${e?.message ?? e}`))
+const watchdog = setTimeout(() => {
+  console.error(`WittyStudio page check: still running after 10 minutes, at ${step}, so it is stopped`)
+  for (const m of asking.values()) console.error(`  still asking: ${m}`)
+  for (const p of running) p.kill('SIGKILL')
+  process.exit(1)
+}, 600_000)
+watchdog.unref()
+
 try {
   const studio = start(witty, ['-C', resolve(module), 'studio', '--ci'])
   studio.stderr.resume()
@@ -62,10 +74,22 @@ try {
   const waiting = new Map()
   const bad = []
   const frames = new Map()
+  // Every call has an answer within 30 s, or fails saying which: a page that never answers
+  // (a frame that went away, a promise that never settles) must not hang the test.
   const send = (method, params = {}, sessionId) =>
     new Promise((ok, no) => {
       const id = ++last
-      waiting.set(id, (m) => (m.error ? no(new Error(`${method}: ${m.error.message}`)) : ok(m.result)))
+      asking.set(id, `${method} ${params.expression ? String(params.expression).slice(0, 120) : ''}`)
+      const late = setTimeout(() => {
+        waiting.delete(id)
+        asking.delete(id)
+        no(new Error(`${method} had no answer in 30 s${params.expression ? `: ${String(params.expression).slice(0, 120)}` : ''}`))
+      }, 30_000)
+      waiting.set(id, (m) => {
+        clearTimeout(late)
+        asking.delete(id)
+        m.error ? no(new Error(`${method}: ${m.error.message}`)) : ok(m.result)
+      })
       ws.send(JSON.stringify({ id, method, params, sessionId }))
     })
   const ready = (s) =>
@@ -77,7 +101,8 @@ try {
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data)
     if (m.id) {
-      waiting.get(m.id)(m)
+      waiting.get(m.id)?.(m)
+      waiting.delete(m.id)
       return
     }
     const p = m.params
@@ -96,6 +121,7 @@ try {
     return r.result.value
   }
   const until = async (what, f, ms = 60_000) => {
+    step = what
     const end = Date.now() + ms
     for (;;) {
       const v = await f().catch(() => null)
