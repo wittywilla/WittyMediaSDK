@@ -264,6 +264,9 @@ fn operation(op: &Op) -> Result<Operation, String> {
         "admin" => Auth::Admin,
         _ => return Err(at(place, "x-witty-auth must say public, user, adult or admin")),
     };
+    if op.raw_body {
+        return Err(at(place, "a raw request body isn't supported here"));
+    }
     let planned = match ext("x-witty-status") {
         None => false,
         Some(_) if words("x-witty-status") == "planned" => true,

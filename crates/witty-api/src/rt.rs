@@ -250,7 +250,7 @@ impl Caller {
                 None => uri.push_str(segment),
             }
         }
-        Outgoing { caller: self, op, uri, headers: Ok(HeaderMap::new()) }
+        Outgoing { caller: self, op, uri, headers: Ok(HeaderMap::new()), raw: None }
     }
 }
 
@@ -262,6 +262,7 @@ pub struct Outgoing<'a> {
     op: &'static Operation,
     uri: String,
     headers: Result<HeaderMap, Problem>,
+    raw: Option<(String, Vec<u8>)>,
 }
 
 impl Outgoing<'_> {
@@ -285,6 +286,12 @@ impl Outgoing<'_> {
         self
     }
 
+    /// Gives the body as bytes of this content type, in place of JSON.
+    pub fn raw(mut self, content_type: &str, data: Vec<u8>) -> Self {
+        self.raw = Some((content_type.to_owned(), data));
+        self
+    }
+
     /// Adds headers.
     pub fn headers(mut self, more: HeaderMap) -> Self {
         if let Ok(h) = &mut self.headers {
@@ -297,12 +304,18 @@ impl Outgoing<'_> {
     pub async fn stream<B: Serialize>(self, body: Option<&B>) -> Result<Response, Problem> {
         let mut headers = self.headers?;
         headers.extend(self.caller.auth.headers(self.op).await?);
-        let body = match body {
-            None => Body::empty(),
-            Some(b) => {
-                headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-                serde_json::to_vec(b).map_err(|e| Problem::mismatch(e.to_string()))?.into()
+        let body = match (body, self.raw) {
+            (None, Some((kind, data))) => {
+                headers.insert(CONTENT_TYPE, HeaderValue::from_str(&kind).map_err(|_| Problem::mismatch("the content type isn't one"))?);
+                data.into()
             }
+            (b, _) => match b {
+                None => Body::empty(),
+                Some(b) => {
+                    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                    serde_json::to_vec(b).map_err(|e| Problem::mismatch(e.to_string()))?.into()
+                }
+            },
         };
         let mut r = Request::new(body);
         *r.method_mut() = Method::from_bytes(self.op.method.as_bytes()).map_err(|e| Problem::mismatch(e.to_string()))?;
@@ -345,9 +358,12 @@ impl Outgoing<'_> {
 async fn read(body: Body, most: usize) -> Result<Vec<u8>, Problem> {
     match Limited::new(body, most).collect().await {
         Ok(b) => Ok(b.to_bytes().to_vec()),
-        Err(e) if e.is::<http_body_util::LengthLimitError>() => {
-            Err(Problem::new(413, "WM3003", "The body is too large", format!("at most {} MB", most >> 20)))
-        }
+        Err(e) if e.is::<http_body_util::LengthLimitError>() => Err(Problem::new(
+            413,
+            "WM3003",
+            "The body is too large",
+            if most >= 1 << 20 { format!("at most {} MB", most >> 20) } else { format!("at most {} KB", most >> 10) },
+        )),
         Err(e) => Err(Problem::unreachable(e)),
     }
 }
@@ -394,6 +410,12 @@ impl Call {
     /// Every header.
     pub fn headers(self) -> HeaderMap {
         self.parts.headers
+    }
+
+    /// The body as bytes, with the headers, at most this many.
+    pub async fn raw(self, most: usize) -> Result<(HeaderMap, Vec<u8>), Problem> {
+        let data = read(self.body, most).await?;
+        Ok((self.parts.headers, data))
     }
 
     /// The body.

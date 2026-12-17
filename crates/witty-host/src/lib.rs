@@ -6,13 +6,17 @@
 //! WittyMediaServer does, and keeps a record of every call, event and log line.
 
 mod browse;
+mod held;
 mod host;
+mod made;
 mod picture;
 mod record;
 mod stats;
+mod transcode;
 
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
+pub use transcode::{IDLE as SESSION_IDLE, relative, sibling_files};
 pub use witty_hostkit::socket::{Limits as SocketLimits, Wanted as SocketWanted};
 
 use axum::{
@@ -82,6 +86,42 @@ pub const CODES: &[Code] = &[
         explain: "A view asked the bridge's image for kind motion, the short video of a live photo, and the item has none. The host answers with this instead of an address that would fail when the view used it.",
         fix: "Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.",
     },
+    Code {
+        code: "WM4009",
+        title: "The module doesn't hold it",
+        explain: "A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.",
+        fix: "Make the library with createLibrary and change that one.",
+    },
+    Code {
+        code: "WM4010",
+        title: "A path leaves its folder",
+        explain: "A path that is meant to be inside a folder, such as an item's file, a slate in the data folder or a file to write there, has a leading slash, a drive, a backslash or .. in it.",
+        fix: "Use a relative path with / between names, such as BDMV/PLAYLIST/00001.mpls.",
+    },
+    Code {
+        code: "WM4011",
+        title: "The host won't take in that stream",
+        explain: "transcode takes a network stream only from an http or https address the module may reach: a host its network permission lists, or any host if it asks for that. localhost and addresses on this network need network.listen.lan or network for any host. An address with a name and password in it is refused.",
+        fix: "List the stream's host in the network permission, or ask for network.listen.lan.",
+    },
+    Code {
+        code: "WM4012",
+        title: "Screen time is used up",
+        explain: "startSession is refused because the person has no screen time left today.",
+        fix: "Tell the person, and let them ask an administrator for more time.",
+    },
+    Code {
+        code: "WM4013",
+        title: "That kind of play is off",
+        explain: "startSession is refused because the person's profile has this kind (game, video, music or read) turned off.",
+        fix: "Don't offer that kind to this person.",
+    },
+    Code {
+        code: "WM4014",
+        title: "The person is signed out",
+        explain: "startSession is refused because the person is signed out, so nobody is playing for them.",
+        fix: "Start the session when the person is signed in again.",
+    },
 ];
 
 /// What to run.
@@ -134,6 +174,8 @@ struct Inner {
     data: PathBuf,
     /// What waits for each process that subscribes to an event.
     events: BTreeMap<String, Outbox>,
+    /// Where the host's socket is.
+    at: String,
     /// The way out to the network, when the module has one.
     _egress: Option<Egress>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
@@ -232,6 +274,7 @@ impl WittyHost {
             sockets: Sockets::new(sockets_limits),
             data,
             events,
+            at: at.clone(),
             _egress: egress,
             tasks: Mutex::default(),
             _run: run,
@@ -330,6 +373,27 @@ impl WittyHost {
         Asked { context, token }
     }
 
+    /// A client of this host as the module's main process: with everything it was granted, and
+    /// acting for a person when one is given (then only what both may do), as a module's handler
+    /// has. For tests that call the Host API directly.
+    pub fn client(&self, person: Option<&Person>) -> api::HostClient {
+        let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
+        self.client_with(person, &granted(&self.0.o, &name))
+    }
+
+    /// Like [`client`](Self::client), with these capabilities and no others.
+    pub fn client_with(&self, person: Option<&Person>, capabilities: &[String]) -> api::HostClient {
+        let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
+        let mut capabilities = capabilities.to_vec();
+        if let Some(p) = person {
+            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+        }
+        let claims = Claims { module: self.0.o.manifest.id.clone(), process: name, person: person.cloned(), capabilities };
+        let t = self.0.signer.mint(claims, token::PROCESS).0;
+        let bearer = witty_api::rt::bearer(&t).expect("a token is a header");
+        api::HostClient(witty_api::rt::Caller::new(witty_api::rt::Http::new(&self.0.at), bearer))
+    }
+
     /// Calls one of the module's routes as a person, as an app would: `/hello`, not `/http/hello`.
     pub async fn request(&self, person: Option<&Person>, r: Request<Body>) -> Result<Response<Body>, Problem> {
         let start = Instant::now();
@@ -345,25 +409,116 @@ impl WittyHost {
     async fn route(&self, person: Option<&Person>, r: Request<Body>) -> Result<Response<Body>, Problem> {
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket=")).map(str::to_owned);
-        let good = |op: &witty_gen::Op| {
-            let claims = ticket.as_deref().and_then(|t| self.0.signer.verify(t).ok());
-            claims.is_some_and(|c| c.capabilities == [format!("ticket:{}", op.id)])
-        };
-        routes.allow(r.method().as_str(), r.uri().path(), person, good)?;
+        let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
+        routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
+        // A ticket made for a person acts for them, when nobody signed in.
+        let person = person.cloned().or_else(|| given.flatten());
         let p = self.process("")?;
         let name = self.0.o.manifest.main().unwrap_or("main");
-        routes::forward(p.acquire().await?, &self.asked(person, name, Duration::from_secs(30)), r).await
+        routes::forward(p.acquire().await?, &self.asked(person.as_ref(), name, Duration::from_secs(30)), r).await
     }
 
-    /// Makes a ticket for a route that takes one.
-    pub fn ticket(&self, operation: &str) -> String {
+    /// Makes a ticket for a prefix of the module's route paths. A route marked `ticket` is
+    /// reached with `?ticket=` and it, when the path is under the prefix and it hasn't run out.
+    /// `person` is who the route then acts for.
+    pub fn mint_ticket(&self, prefix: &str, person: Option<Person>, lasts: Duration) -> String {
         let claims = Claims {
             module: self.0.o.manifest.id.clone(),
             process: String::new(),
-            person: None,
-            capabilities: vec![format!("ticket:{operation}")],
+            person,
+            capabilities: vec![format!("{TICKET}{prefix}")],
         };
-        self.0.signer.mint(claims, token::DELEGATED).0
+        self.0.signer.mint(claims, lasts).0
+    }
+
+    /// Makes a ticket for a prefix, good for five minutes, for no person.
+    pub fn ticket(&self, prefix: &str) -> String {
+        self.mint_ticket(prefix, None, token::DELEGATED)
+    }
+
+    /// Checks a ticket for a request to a path: made by this host for this module, for a prefix
+    /// the path is under, and not run out. Gives the person it acts for, if it has one.
+    pub fn check_ticket(&self, ticket: &str, path: &str) -> Result<Option<Person>, Problem> {
+        let c = self.0.signer.verify(ticket)?;
+        let wrong = |why: &str| Problem::new(403, "WM2003", "The ticket isn't for this", why.to_owned());
+        let prefix = c.capabilities.first().and_then(|w| w.strip_prefix(TICKET)).ok_or_else(|| wrong("it isn't a ticket for a route"))?;
+        if c.module != self.0.o.manifest.id {
+            return Err(wrong("it was made for another module"));
+        }
+        let under = path == prefix || path.strip_prefix(prefix).is_some_and(|rest| prefix.ends_with('/') || rest.starts_with('/'));
+        // A path with .. in it could lead out of the prefix once the module reads it.
+        if !under || path.split('/').any(|p| p == "..") {
+            return Err(wrong("the path isn't under the prefix it was made for"));
+        }
+        Ok(c.person)
+    }
+
+    /// The playlist of a transcode session, which counts as asking for it. A live one has no end.
+    pub fn playlist(&self, session: &str) -> Result<String, Problem> {
+        let mut s = self.state();
+        s.end_idle(Instant::now());
+        let st = s
+            .streams
+            .get_mut(session)
+            .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no session {session:?}")))?;
+        st.last = Instant::now();
+        Ok(transcode::playlist(session, st.live))
+    }
+
+    /// A segment of a transcode session, which counts as asking for it.
+    pub fn segment(&self, session: &str, n: usize) -> Result<Vec<u8>, Problem> {
+        self.playlist(session)?;
+        if n >= transcode::SEGMENTS {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no segment {n}")));
+        }
+        Ok(transcode::segment())
+    }
+
+    /// Ends the sessions that nobody has asked for lately, as of a moment: those idle for 60 seconds.
+    /// Gives how many ended. Every call that touches a session does this as of now.
+    pub fn end_idle_sessions(&self, now: Instant) -> usize {
+        self.state().end_idle(now)
+    }
+
+    /// The transcode sessions that are running.
+    pub fn sessions(&self) -> Vec<String> {
+        self.state().streams.keys().cloned().collect()
+    }
+
+    /// The play sessions that are running, with who plays each.
+    pub fn plays(&self) -> Vec<(String, i64)> {
+        self.state().plays.iter().map(|(k, p)| (k.clone(), p.person)).collect()
+    }
+
+    /// Counts screen time a person used. When it comes to their limit the server ends their play
+    /// sessions, and tells the module with session.stopped.
+    pub fn spend_screen_time(&self, person: i64, seconds: f64) {
+        let mut s = self.state();
+        let used = s.screen.entry(person).or_default();
+        *used += seconds;
+        let over = made::screen_time(person).is_some_and(|max| *used >= max);
+        drop(s);
+        if over {
+            self.stop_plays(person, "screen-time");
+        }
+    }
+
+    /// Signs a person out: their play sessions end, and no new one starts.
+    pub fn sign_out(&self, person: i64) {
+        self.state().signed_out.insert(person);
+        self.stop_plays(person, "signed-out");
+    }
+
+    fn stop_plays(&self, person: i64, reason: &str) {
+        let mut s = self.state();
+        let ended: Vec<String> = s.plays.iter().filter(|(_, p)| p.person == person).map(|(k, _)| k.clone()).collect();
+        for k in &ended {
+            s.plays.remove(k);
+        }
+        drop(s);
+        for session in ended {
+            self.send(api::events::SESSION_STOPPED, json!({"session": session, "reason": reason}));
+        }
     }
 
     /// The address a view opens a socket at, for the bridge's `socket`: a signed address on
@@ -660,6 +815,9 @@ impl WittyHost {
         let width = width.parse::<i64>().ok().filter(|w| *w > 0);
         let s = self.state();
         let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
+        if let Some(held) = s.image(item, kind) {
+            return Ok(held);
+        }
         let who = c.person.map(|p| p.name).unwrap_or_default();
         Ok(("image/svg+xml", picture::svg(&i.title, &i.id, kind, width, &who).into_bytes()))
     }
@@ -673,6 +831,9 @@ impl WittyHost {
         self.0.state.lock().expect("never held over a panic")
     }
 }
+
+/// What a ticket's capability starts with, then the path prefix.
+const TICKET: &str = "ticket-path:";
 
 /// What a process was granted: everything it asks for, but what is refused.
 fn granted(o: &Options, process: &str) -> Vec<String> {
@@ -715,4 +876,38 @@ async fn deliver(h: Weak, name: String, events: Outbox) {
         }
     };
     events.run(one, log).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_ticket_is_for_this_module_and_its_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha","processes":{"main":{"limits":{"memory":"100MB","cpu":1}}}});
+        let manifest = witty_manifest::parse(&text.to_string()).unwrap();
+        let h = WittyHost::start(Options::new(dir.path(), manifest, None, BTreeMap::new())).unwrap();
+        let sam = people()[1].clone();
+        let t = h.mint_ticket("/hls/news", Some(sam.clone()), Duration::from_secs(60));
+        assert_eq!(h.check_ticket(&t, "/hls/news").unwrap(), Some(sam));
+        assert!(h.check_ticket(&t, "/hls/news/seg-1.ts").is_ok());
+        for outside in ["/hls", "/hls/newsroom", "/other", "/hls/news/../x", "hls/news"] {
+            assert_eq!(h.check_ticket(&t, outside).unwrap_err().code, "WM2003", "{outside}");
+        }
+        assert_eq!(h.check_ticket(&format!("{t}x"), "/hls/news").unwrap_err().code, "WM2001");
+        // One made for another module, with the same key, isn't this module's.
+        let other = Claims { module: "other".into(), process: String::new(), person: None, capabilities: vec![format!("{TICKET}/hls")] };
+        let t = h.0.signer.mint(other, Duration::from_secs(60)).0;
+        assert_eq!(h.check_ticket(&t, "/hls/a").unwrap_err().code, "WM2003");
+        // A token that isn't a ticket isn't one.
+        let token = Claims { module: "test".into(), process: "main".into(), person: None, capabilities: vec!["library.read".into()] };
+        assert_eq!(h.check_ticket(&h.0.signer.mint(token, Duration::from_secs(60)).0, "/hls/a").unwrap_err().code, "WM2003");
+        // After it runs out.
+        let t = h.mint_ticket("/", None, Duration::from_millis(1));
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        assert_eq!(h.check_ticket(&t, "/a").unwrap_err().code, "WM2001");
+        h.stop().await;
+    }
 }

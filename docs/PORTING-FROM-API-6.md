@@ -59,6 +59,11 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `service.busy` | `health` answers `busy` |
 | a module's own copy of server data | the Host API's library, items and people, as the person asking |
 | the server's statistics routes (`/api/system/metrics*`) | the capability `stats.read` and `getStatsCatalog`, `getStatsNow`, `getStatsHistory`, `getStatsDrives`, `getStatsReport`, as the person asking. There is no stream: ask `getStatsNow` again every two seconds while someone is looking |
+| the server's playout, tuner and disc streams | `transcode` takes an item (with `file` and `media` for a disc), a `playout` list, a network `stream`, or one of the module's own `route`s, with a `live` window and an `output`; the answer is a session, `DELETE /v1/transcode/{session}` ends it. The real server does the media work |
+| a player's address with the server's own sign-in | a `ticket` route and `createTicket` (see [EXTENSION-POINTS.md](EXTENSION-POINTS.md)) |
+| what a profile may see, from the profile | `itemsAllowed`; `listItems` and `getItem` take `detail=true` for typed details and `watchedBy` (with `history.read`) for what a person has watched |
+| a module's own libraries and items in the server's database | held libraries: `createLibrary`, `putLibraryItems`, `putItemImage`… under `library.write`; the kind's page is the module's through screens takeover |
+| now playing, screen time and the audit page | `startSession`, `changeSession`, `endSession` (capability `sessions`, event `session.stopped`) and `addAudit`, `listAudit` (capability `audit`) |
 | a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
 
 ## The web part

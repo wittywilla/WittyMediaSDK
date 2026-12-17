@@ -38,6 +38,16 @@ Needs the capability `library.read`.
 
 Answers 200: `Libraries`.
 
+## createLibrary
+
+`POST /v1/libraries`
+
+Make a library that this module holds.
+
+Needs the capability `library.write`.
+
+Takes `LibraryNew`. Answers 201: `Library`.
+
 ## rescanLibrary
 
 `POST /v1/libraries/{id}/scan`
@@ -68,6 +78,8 @@ Needs the capability `library.read`.
 | `ids` | query | no | Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further. |
 | `limit` | query | no |  |
 | `cursor` | query | no |  |
+| `detail` | query | no | true adds the typed detail object to each item. |
+| `watchedBy` | query | no | A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `ItemPage`.
 
@@ -82,6 +94,8 @@ Needs the capability `library.read`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
+| `detail` | query | no | true adds the typed detail object to each item. |
+| `watchedBy` | query | no | A person's id: adds watched, what that person has watched of the item. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `Item`.
 
@@ -99,11 +113,25 @@ Needs the capability `library.write`.
 
 Takes `ItemPatch`. Answers 200: `Item`.
 
+## deleteItem
+
+`DELETE /v1/items/{id}`
+
+Remove an item of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
 ## readItemFile
 
 `GET /v1/items/{id}/files/{index}`
 
-Read one of an item's files. Supports Range.
+Read one of an item's files, by its index or its relative path. Supports Range.
 
 Needs the capability `media.read`.
 
@@ -111,6 +139,7 @@ Needs the capability `media.read`.
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
 | `index` | path | yes |  |
+| `path` | query | no | The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010. |
 
 Answers 200: a stream of bytes.
 
@@ -132,7 +161,7 @@ Answers 200: a stream of bytes.
 
 `POST /v1/transcode`
 
-Make a playable stream from an item or a file of the module's.
+Make a playable stream from an item, a playout list, a network stream or a file of the module's.
 
 Needs the capability `transcode`.
 
@@ -391,6 +420,173 @@ Needs the capability `stats.read`.
 
 Answers 200: `StatsReport`.
 
+## endTranscode
+
+`DELETE /v1/transcode/{session}`
+
+End a transcode session.
+
+Needs the capability `transcode`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `session` | path | yes |  |
+
+Answers 204: nothing.
+
+## createTicket
+
+`POST /v1/tickets`
+
+Make a ticket for a prefix of the module's own routes.
+
+Takes `TicketRequest`. Answers 201: `RouteTicket`.
+
+## itemsAllowed
+
+`POST /v1/items/allowed`
+
+Whether a person's profile limits allow each item.
+
+Needs the capability `library.read`.
+
+Takes `AllowedRequest`. Answers 200: `Allowed`.
+
+## renameLibrary
+
+`PATCH /v1/libraries/{id}`
+
+Rename a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `LibraryRename`. Answers 200: `Library`.
+
+## deleteLibrary
+
+`DELETE /v1/libraries/{id}`
+
+Remove a library this module holds, with its items.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
+## putLibraryItems
+
+`PUT /v1/libraries/{id}/items`
+
+Set the whole content of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `LibraryEntries`. Answers 200: `LibraryItemIds`.
+
+## putItemImage
+
+`PUT /v1/items/{id}/images/{kind}`
+
+Set a picture of an item of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `kind` | path | yes | primary, backdrop or thumb. |
+
+Answers 204: nothing.
+
+## deleteItemImage
+
+`DELETE /v1/items/{id}/images/{kind}`
+
+Remove a picture of an item of a library this module holds.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `kind` | path | yes | primary, backdrop or thumb. |
+
+Answers 204: nothing.
+
+## startSession
+
+`POST /v1/sessions`
+
+Say that a person starts playing.
+
+Needs the capability `sessions`.
+
+Takes `PlayStart`. Answers 201: `PlaySession`.
+
+## changeSession
+
+`PATCH /v1/sessions/{id}`
+
+Say where a play session is, for now playing.
+
+Needs the capability `sessions`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `PlayChange`. Answers 200: nothing.
+
+## endSession
+
+`DELETE /v1/sessions/{id}`
+
+End a play session.
+
+Needs the capability `sessions`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
+## addAudit
+
+`POST /v1/audit`
+
+Write a row in the server's audit trail.
+
+Needs the capability `audit`.
+
+Takes `AuditEntry`. Answers 204: nothing.
+
+## listAudit
+
+`GET /v1/audit`
+
+This module's own audit rows.
+
+Needs the capability `audit`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `limit` | query | no |  |
+| `cursor` | query | no |  |
+
+Answers 200: `AuditPage`.
+
 ## Events
 
 | Event | Data | |
@@ -404,3 +600,4 @@ Answers 200: `StatsReport`.
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |
 | `playback.stopped` | `PlaybackChange` | Someone stopped playing an item. |
 | `settings.changed` | `SettingsChanged` | Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. |
+| `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |

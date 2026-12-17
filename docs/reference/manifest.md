@@ -309,7 +309,7 @@ A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,3}$`.
 | --- | --- | --- | --- |
 | `name` | [featureName](#featurename) | yes |  |
 | `version` | [semver](#semver) | yes |  |
-| `contract` | [path](#path) | yes | The feature's OpenAPI 3.1 document in the package. |
+| `contract` | [path](#path) | yes | The feature's contract in the package, in the form of feature.json: its calls with the JSON Schema of each request and answer, with examples, and its events. The module must answer every call. |
 | `process` | string | no |  |
 | `label` | [label](#label) | no |  |
 
