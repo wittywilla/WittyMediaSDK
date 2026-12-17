@@ -17,7 +17,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "image", "close", "save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "notify", "theme", "resize", "image", "close", "save", "socket", "media", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -30,6 +30,8 @@
         { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } },
         { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } },
         { "if": { "properties": { "method": { "const": "save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/saveParams" } } } },
+        { "if": { "properties": { "method": { "const": "socket" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/socketParams" } } } },
+        { "if": { "properties": { "method": { "const": "media" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/mediaParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.page" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerPageParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.chapter" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerChapterParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.search" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerSearchParams" } } } },
@@ -158,6 +160,42 @@
     },
     "imageResult": {
       "description": "A short-lived address, good for at most 10 minutes, that serves the picture to this view for the person looking, as an <img> source (a <video> source for a motion clip). Ask again when it has run out.",
+      "type": "object",
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "format": "uri", "pattern": "^https?://" } },
+      "additionalProperties": false
+    },
+    "socketParams": {
+      "description": "Asks for a WebSocket to one of the module's own routes, a GET route that says x-witty-socket in the routes document. The host answers with socketResult, for the person looking.",
+      "type": "object",
+      "required": ["operationId"],
+      "properties": {
+        "operationId": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$" },
+        "path": { "type": "object", "additionalProperties": { "type": ["string", "integer"] } },
+        "query": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } }
+      },
+      "additionalProperties": false
+    },
+    "socketResult": {
+      "description": "A short-lived signed address, good for 60 seconds to connect (the open connection then lasts), for this person, view and route. The view opens it with new WebSocket(url): the host passes the messages both ways to the module's process. The view's connect-src allows exactly this address's prefix.",
+      "type": "object",
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "format": "uri", "pattern": "^wss?://" } },
+      "additionalProperties": false
+    },
+    "mediaParams": {
+      "description": "Asks for an address to play audio or video from, a GET route of the module's own that streams it and answers a Range as a file does. The host answers with mediaResult, for the person looking.",
+      "type": "object",
+      "required": ["operationId"],
+      "properties": {
+        "operationId": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$" },
+        "path": { "type": "object", "additionalProperties": { "type": ["string", "integer"] } },
+        "query": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } }
+      },
+      "additionalProperties": false
+    },
+    "mediaResult": {
+      "description": "A signed address, good for about 10 minutes, for this person, view and route: the host passes the request, with its Range, to the module's route and the answer back as it comes. It is a source for <audio> and <video>, and the view's media-src (and img-src) allow exactly this address's prefix. Ask again when it has run out.",
       "type": "object",
       "required": ["url"],
       "properties": { "url": { "type": "string", "format": "uri", "pattern": "^https?://" } },

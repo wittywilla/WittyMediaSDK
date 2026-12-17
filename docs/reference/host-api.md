@@ -609,6 +609,30 @@ Needs the capability `audit`.
 
 Answers 200: `AuditPage`.
 
+## verifyNative
+
+`POST /v1/native/verify`
+
+Check a downloaded file against the module's native.json, and make it runnable.
+
+Needs the capability `native.run`.
+
+Takes `NativeFile`. Answers 200: `NativePath`.
+
+## removeNative
+
+`DELETE /v1/native/{name}`
+
+Remove a file from the module's native folder.
+
+Needs the capability `native.run`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `name` | path | yes |  |
+
+Answers 204: nothing.
+
 ## Events
 
 | Event | Data | |

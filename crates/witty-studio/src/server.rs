@@ -87,12 +87,15 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/start", post(start))
         .route("/api/stop", post(stop))
         .route("/api/call", post(call))
+        .route("/api/call/raw", post(call_raw))
         .route("/api/job", post(job))
         .route("/api/run-check", post(run_check))
         .route("/api/event", post(event))
         .route("/api/settings", put(settings))
         .route("/api/settings/me", put(my_settings))
         .route("/api/image", post(image))
+        .route("/api/socket", post(socket_url))
+        .route("/api/media", post(media_url))
         .route("/api/reader/open", post(reader_open))
         .route("/api/reader", post(reader))
         .route("/api/test", post(test))
@@ -103,6 +106,8 @@ fn router(door: Arc<Door>) -> Router {
     // A view has no cookie, so a picture's address holds a ticket that is good for that picture only.
     own.route("/api/items/{id}/image", get(picture))
         .route("/api/items/{id}/motion", get(motion))
+        .route("/api/socket/{operation}", get(socket))
+        .route("/api/media/{operation}", get(media))
         .route("/api/reader/{id}/file", get(reader_file))
         .route("/api/reader/{id}/page/{n}", get(reader_page))
         .route("/api/reader/{id}/chapter", get(reader_chapter))
@@ -283,8 +288,34 @@ fn plain(v: &Value) -> String {
 
 async fn call(State(d): Shared, Json(c): Json<Call>) -> Answer {
     let h = running(&d)?;
+    let (method, uri) = address(&h, &c)?;
+    let body = if c.body.is_null() { Body::empty() } else { Body::from(c.body.to_string()) };
+    let r = axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/json").body(body);
+    answer(&h, c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+}
+
+/// What the bridge's `call` sends when its body is bytes: the body is the request's, streamed as
+/// it comes, and the rest is in the address, as JSON.
+async fn call_raw(State(d): Shared, Query(q): Query<BTreeMap<String, String>>, body: Body) -> Answer {
+    let h = running(&d)?;
+    let json = |k: &str| q.get(k).map(|v| serde_json::from_str::<Value>(v)).transpose().map_err(|e| Problem::mismatch(format!("{k}: {e}")));
+    let c = Call {
+        person: q.get("person").and_then(|p| p.parse().ok()).unwrap_or(1),
+        operation: q.get("operation").cloned().unwrap_or_default(),
+        path: json("path")?.unwrap_or(Value::Null),
+        query: serde_json::from_value(json("query")?.unwrap_or(Value::Null)).unwrap_or_default(),
+        ..Call::default()
+    };
+    let (method, uri) = address(&h, &c)?;
+    let r =
+        axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/octet-stream").body(body);
+    answer(&h, c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+}
+
+/// The method and address of a call: of an operation, with its path and query filled in.
+fn address(h: &witty_host::WittyHost, c: &Call) -> Result<(String, String), Problem> {
     let (method, mut uri) = if c.operation.is_empty() {
-        (c.method, plain(&c.path))
+        (c.method.clone(), plain(&c.path))
     } else {
         let op = h.routes().and_then(|r| r.named(&c.operation));
         let op = op.ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", c.operation.clone()))?;
@@ -299,10 +330,13 @@ async fn call(State(d): Shared, Json(c): Json<Call>) -> Answer {
     for (i, (k, v)) in c.query.iter().enumerate() {
         uri += &format!("{}{}={}", if i == 0 { '?' } else { '&' }, witty_api::rt::escape(k), witty_api::rt::escape(&plain(v)));
     }
-    let body = if c.body.is_null() { Body::empty() } else { Body::from(c.body.to_string()) };
-    let r = axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/json").body(body);
-    let person = witty_host::people().into_iter().find(|p| p.id == c.person);
-    let a = h.request(person.as_ref(), r.map_err(|e| Problem::mismatch(e.to_string()))?).await?;
+    Ok((method, uri))
+}
+
+/// Makes a call as a person, and tells what came of it.
+async fn answer(h: &witty_host::WittyHost, person: i64, r: axum::http::Request<Body>) -> Answer {
+    let person = witty_host::people().into_iter().find(|p| p.id == person);
+    let a = h.request(person.as_ref(), r).await?;
     let status = a.status().as_u16();
     let kind = a.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
     let b = to_bytes(a.into_body(), witty_api::rt::MAX_BODY).await.map_err(|e| Problem::unreachable(e.to_string()))?;
@@ -377,6 +411,65 @@ async fn image(State(d): Shared, Json(p): Json<Picture>) -> Answer {
         kind => host.image_url(&base, &person, &p.item, kind.unwrap_or("primary"), p.width)?,
     };
     Ok(Json(json!({ "url": url })))
+}
+
+#[derive(Deserialize)]
+struct Socket {
+    person: i64,
+    view: String,
+    #[serde(rename = "operationId")]
+    operation: String,
+    path: BTreeMap<String, Value>,
+    query: BTreeMap<String, Value>,
+}
+
+/// What a view's `socket` asks for: an address to open a WebSocket to one of the module's routes.
+async fn socket_url(State(d): Shared, Json(s): Json<Socket>) -> Answer {
+    let person = witty_host::people().into_iter().find(|x| x.id == s.person);
+    let person = person.ok_or_else(|| Problem::mismatch(format!("there is no person {}", s.person)))?;
+    let text = |m: BTreeMap<String, Value>| m.into_iter().map(|(k, v)| (k, plain(&v))).collect();
+    let w = witty_host::SocketWanted { view: s.view, operation: s.operation, path: text(s.path), query: text(s.query) };
+    let url = running(&d)?.socket_url(&format!("http://{}", d.host), &person, &w)?;
+    Ok(Json(json!({ "url": url })))
+}
+
+/// What a view's `media` asks for: an address to play a route of the module from.
+async fn media_url(State(d): Shared, Json(s): Json<Socket>) -> Answer {
+    let person = witty_host::people().into_iter().find(|x| x.id == s.person);
+    let person = person.ok_or_else(|| Problem::mismatch(format!("there is no person {}", s.person)))?;
+    let text = |m: BTreeMap<String, Value>| m.into_iter().map(|(k, v)| (k, plain(&v))).collect();
+    let w = witty_host::SocketWanted { view: s.view, operation: s.operation, path: text(s.path), query: text(s.query) };
+    let url = running(&d)?.media_url(&format!("http://{}", d.host), &person, &w)?;
+    Ok(Json(json!({ "url": url })))
+}
+
+/// A view's media: the module's route, streamed with the request's Range. The address's ticket is
+/// what lets a view in, as for its pictures.
+async fn media(State(d): Shared, Path(operation): Path<String>, Query(q): Query<BTreeMap<String, String>>, h: HeaderMap) -> Response {
+    let Some(host) = d.studio.host() else { return Problem::new(409, "WM5004", "The module is off", "start it first").into_response() };
+    match host.serve_media(q.get("ticket").map_or("", String::as_str), &operation, None, &h).await {
+        Ok(a) => a,
+        Err(p) => p.into_response(),
+    }
+}
+
+/// A view's WebSocket. A view has no cookie, so the address's ticket is what lets it in. A page of
+/// another site may not open it: the browser says where the page came from, and a view says
+/// `null`.
+async fn socket(
+    State(d): Shared,
+    Path(operation): Path<String>,
+    Query(q): Query<BTreeMap<String, String>>,
+    h: HeaderMap,
+    ws: Result<axum::extract::ws::WebSocketUpgrade, axum::extract::ws::rejection::WebSocketUpgradeRejection>,
+) -> Response {
+    let origin = h.get(header::ORIGIN).and_then(|o| o.to_str().ok());
+    if origin.is_some_and(|o| o != "null" && o != format!("http://{}", d.host)) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(ws) = ws else { return StatusCode::BAD_REQUEST.into_response() };
+    let Some(host) = d.studio.host() else { return Problem::new(409, "WM5004", "The module is off", "start it first").into_response() };
+    host.accept_socket(ws, &operation, q.get("ticket").map_or("", String::as_str), None).await
 }
 
 /// A picture, for whoever holds its ticket.
@@ -574,6 +667,7 @@ async fn view(
     let own = format!("http://{}/view/{key}/{name}/", d.host);
     // The pictures of the test library, and the outside hosts the view's manifest lists.
     let pictures = format!("http://{}/api/items/", d.host);
+    let media = format!("http://{}/api/media/", d.host);
     let outside: String = p.manifest.views[&name].images.iter().map(|h| format!(" {h}")).collect();
     // A reader view also gets the book: its pages as pictures, and its file and chapters to read.
     // The addresses can't be named one by one (a view is loaded before it opens a book), so it is
@@ -581,10 +675,10 @@ async fn view(
     // or file opens.
     let reads = p.manifest.extends.readers.iter().any(|r| r.view == name);
     let readers = format!("http://{}/api/reader/", d.host);
-    let (book_images, book_connect) = if reads { (format!(" {readers}"), format!("connect-src {readers}; ")) } else { Default::default() };
+    let (book_images, book_connect) = if reads { (format!(" {readers}"), format!(" {readers}")) } else { Default::default() };
     let csp = format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures}{book_images}{outside} data: blob:; {book_connect}font-src {own}; media-src {own} {pictures} blob:; worker-src blob:; frame-ancestors http://{}",
-        d.host
+        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src ws://{}/api/socket/{book_connect}; worker-src blob:; frame-ancestors http://{}",
+        d.host, d.host
     );
     let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
         "html" => "text/html; charset=utf-8",
@@ -974,11 +1068,12 @@ mod tests {
         let book = "http://127.0.0.1:1/api/reader/";
         let reader = csp(ask(&d, "GET", "/view/v/read/index.html", &[]).await);
         // Exactly: the folder of readers' addresses, for fetch and for pictures, and nothing more.
-        assert_eq!(part(&reader, "connect-src").as_deref(), Some(&format!("connect-src {book}")[..]), "{reader}");
+        let sockets = "ws://127.0.0.1:1/api/socket/";
+        assert_eq!(part(&reader, "connect-src").as_deref(), Some(&format!("connect-src {sockets} {book}")[..]), "{reader}");
         let img = part(&reader, "img-src").unwrap();
         assert_eq!(
             img.split(' ').filter(|s| s.starts_with("http")).collect::<Vec<_>>(),
-            ["http://127.0.0.1:1/view/v/read/", "http://127.0.0.1:1/api/items/", book],
+            ["http://127.0.0.1:1/view/v/read/", "http://127.0.0.1:1/api/items/", "http://127.0.0.1:1/api/media/", book],
             "{img}"
         );
         assert_eq!(part(&reader, "default-src").as_deref(), Some("default-src 'none'"));
@@ -991,10 +1086,11 @@ mod tests {
             part(&reader, "frame-src").is_none() && part(&reader, "child-src").is_none(),
             "a chapter is a frame of the view's own, not another address: {reader}"
         );
-        // A view that isn't a reader gets none of it, and no way to fetch anything.
+        // A view that isn't a reader gets none of it: it reaches only its module's sockets.
         for view in ["home", "plain"] {
             let c = csp(ask(&d, "GET", &format!("/view/v/{view}/index.html"), &[]).await);
-            assert!(!c.contains("/api/reader/") && part(&c, "connect-src").is_none(), "{view}: {c}");
+            assert!(!c.contains("/api/reader/"), "{view}: {c}");
+            assert_eq!(part(&c, "connect-src").as_deref(), Some(&format!("connect-src {sockets}")[..]), "{view}: {c}");
         }
         // The rest of a reader's rules are a plain view's.
         let plain = csp(ask(&d, "GET", "/view/v/plain/index.html", &[]).await);
@@ -1019,8 +1115,39 @@ mod tests {
                 !m.contains("example") && !m.contains('*') && !m.contains("https:") && !m.contains("http: "),
                 "only the view and the server: {m}"
             );
-            assert_eq!(m.split(' ').filter(|p| p.starts_with("http")).count(), 2, "{m}");
+            assert!(m.contains("http://127.0.0.1:1/api/media/"), "a view plays what the module streams: {m}");
+            assert_eq!(m.split(' ').filter(|p| p.starts_with("http")).count(), 3, "{m}");
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_view_may_open_sockets_to_the_server_and_nothing_else_may_connect() {
+        let (_t, d) = live().await;
+        let a = ask(&d, "GET", "/view/v/home/index.html", &[]).await;
+        let csp = a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let connect: Vec<&str> = csp.split("; ").filter(|p| p.starts_with("connect-src")).collect();
+        assert_eq!(connect, ["connect-src ws://127.0.0.1:1/api/socket/"], "exactly that prefix: {csp}");
+        assert!(!csp.contains("default-src 'none'; connect") || csp.contains("default-src 'none'"));
+
+        // The module has no socket route, so it can't be asked for one; nor can a person who isn't there.
+        for body in [
+            json!({"person": 1, "view": "home", "operationId": "live", "path": {}, "query": {}}),
+            json!({"person": 9, "view": "home", "operationId": "live", "path": {}, "query": {}}),
+        ] {
+            assert!(page_call(&d, "POST", "/api/socket", body.clone()).await.0 >= 400, "{body}");
+        }
+        // Media is asked for the same way: a route the module doesn't have, or a person who isn't there, gets nothing.
+        for body in [
+            json!({"person": 1, "view": "home", "operationId": "clip", "path": {}, "query": {}}),
+            json!({"person": 9, "view": "home", "operationId": "clip"}),
+        ] {
+            assert!(page_call(&d, "POST", "/api/media", body.clone()).await.0 >= 400, "{body}");
+        }
+        assert_eq!(ask(&d, "GET", "/api/media/clip?ticket=x", &[]).await.status(), 403, "an address that wasn't made is no address");
+        // A page of another site is turned away before anything else, and a request that isn't an upgrade is too.
+        let ws = [("origin", "http://evil.example.com")];
+        assert_eq!(ask(&d, "GET", "/api/socket/live?ticket=x", &ws).await.status(), 403);
+        assert_eq!(ask(&d, "GET", "/api/socket/live?ticket=x", &[("origin", "null")]).await.status(), 400);
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -181,6 +181,14 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
         let mut view_images: Vec<String> = m.views.values().flat_map(|v| v.images.iter().cloned()).collect();
         view_images.sort();
         view_images.dedup();
+        let mut ports: Vec<witty_hostkit::catalog::Port> = m
+            .permissions
+            .iter()
+            .flat_map(|p| &p.ports)
+            .map(|r| witty_hostkit::catalog::Port { protocol: r.protocol.clone(), from: r.from, to: r.to })
+            .collect();
+        ports.sort();
+        ports.dedup();
         let published = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second()).expect("now is a time").to_string();
         let at = match module.versions.iter().position(|v| Version::parse(&v.version).is_ok_and(|v| v == version)) {
             Some(j) => j,
@@ -193,6 +201,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
                     status_note: None,
                     capabilities: vec![],
                     view_images: vec![],
+                    ports: vec![],
                     published,
                     changelog: None,
                     packages: vec![],
@@ -205,6 +214,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
         let v = &mut module.versions[at];
         (v.api, v.server, v.status, v.capabilities) = (m.api.clone(), m.server.clone(), m.status.clone(), capabilities);
         v.view_images = view_images;
+        v.ports = ports;
         v.status_note = Some(m.status_note.clone()).filter(|n| !n.is_empty());
         if note.is_some() {
             v.changelog = note;
@@ -426,6 +436,31 @@ mod tests {
         let by = |id: &str| doc["modules"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap()["versions"][0].clone();
         assert_eq!(by("maps")["viewImages"], serde_json::json!(["https://a.example.org", "https://b.example.org"]));
         assert!(by("plain").get("viewImages").is_none(), "left out when there are none");
+        witty_hostkit::catalog::parse_catalog(&std::fs::read(&file).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_ports_a_module_may_bind_are_listed_with_what_it_asks_for() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        let r = |p: &str, from: u32, to: u32| format!(r#"{{"protocol":"{p}","from":{from},"to":{to},"why":"What the ports are for."}}"#);
+        let more = format!(
+            r#","permissions":[{{"capability":"network.listen.lan","why":"Listens for the stream.","ports":[{},{},{}]}}]"#,
+            r("udp", 47998, 48000),
+            r("tcp", 47984, 47984),
+            r("udp", 47998, 48000)
+        );
+        let (with, without) = (package_with(d.path(), "stream", "1.0.0", None, &k, &more), package(d.path(), "plain", "1.0.0", None, &k));
+        add(&file, &[with, without], None, None, None).unwrap();
+        let doc = read(&file);
+        let by = |id: &str| doc["modules"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap()["versions"][0].clone();
+        assert_eq!(
+            by("stream")["ports"],
+            serde_json::json!([{"protocol":"tcp","from":47984,"to":47984},{"protocol":"udp","from":47998,"to":48000}]),
+            "sorted, without repeats"
+        );
+        assert!(by("plain").get("ports").is_none(), "left out when there are none");
         witty_hostkit::catalog::parse_catalog(&std::fs::read(&file).unwrap()).unwrap();
     }
 

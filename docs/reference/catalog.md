@@ -38,9 +38,18 @@ One version of a module.
 | `statusNote` | string | no | One line on what is missing or may break. |
 | `capabilities` | list of string | yes | The capabilities it asks for, so a store can show what it will want before anything is downloaded. |
 | `viewImages` | list of string | no | The outside hosts the module's views may load pictures from (views.&lt;name>.images in witty.json), without repeats and sorted, so a store can show them with the capabilities before anything is downloaded. Left out when there are none. |
+| `ports` | list of object | no | The ports the module may bind on the home network (permissions[].ports in witty.json), sorted and without repeats, so a store can show them with the capabilities before anything is downloaded. Left out when there are none. |
 | `published` | string | yes | When it was listed, as RFC 3339. |
 | `changelog` | string | no | What changed, as Markdown, at most 20000 characters. |
 | `packages` | list of [package](#package) | yes | The package for each platform, sorted by platform. |
+
+In `ports`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `protocol` | `"udp"`, `"tcp"` | yes |  |
+| `from` | integer | yes |  |
+| `to` | integer | yes |  |
 
 ## package
 

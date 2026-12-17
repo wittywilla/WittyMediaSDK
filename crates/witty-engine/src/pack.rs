@@ -60,7 +60,7 @@ fn named(dir: &Path, m: &Manifest) -> BTreeSet<String> {
             out.insert(f.into());
         }
     }
-    let one = [&m.description, &m.icon, &m.routes, &m.settings].into_iter();
+    let one = [&m.description, &m.icon, &m.routes, &m.settings, &m.native].into_iter();
     out.extend(
         one.chain(m.provides.iter().map(|p| &p.contract)).chain(m.events.emit.iter().map(|e| &e.schema)).filter(|f| !f.is_empty()).cloned(),
     );
@@ -68,6 +68,12 @@ fn named(dir: &Path, m: &Manifest) -> BTreeSet<String> {
         out.extend(witty_manifest::files(dir, &format!("{}/**", d.trim_end_matches('/'))));
     }
     out.extend(m.ui.documents.iter().flat_map(|p| witty_manifest::files(dir, p)));
+    if let Some(v) = &m.extends.visualizer {
+        for p in [&v.effects, &v.library, &v.transitions, &v.palettes].into_iter().filter(|p| !p.is_empty()) {
+            let pattern = if dir.join(p).is_dir() { format!("{}/**", p.trim_end_matches('/')) } else { p.clone() };
+            out.extend(witty_manifest::files(dir, &pattern));
+        }
+    }
     out
 }
 

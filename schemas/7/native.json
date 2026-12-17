@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/native.json",
+  "title": "native.json: the native files a module may run (module API 7)",
+  "description": "A list, in the module's signed package, of the native files the module may download and run. A file is made runnable only if its name, SHA-256, size, os and arch all match an entry, so the signature covers everything that runs.",
+  "type": "array",
+  "maxItems": 4096,
+  "items": {
+    "type": "object",
+    "required": [
+      "name",
+      "sha256",
+      "os",
+      "arch",
+      "kind",
+      "size"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "description": "The file's name, with no folder. It is the name it has in the module's native folder.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+      },
+      "sha256": {
+        "description": "The SHA-256 of the file's bytes, in lower case hex.",
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "os": {
+        "enum": [
+          "linux",
+          "macos",
+          "windows"
+        ]
+      },
+      "arch": {
+        "enum": [
+          "x86_64",
+          "aarch64"
+        ]
+      },
+      "kind": {
+        "description": "A library the module loads, or a program it starts (which also needs the programs capability).",
+        "enum": [
+          "library",
+          "program"
+        ]
+      },
+      "size": {
+        "description": "Its size in bytes.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4294967296
+      }
+    }
+  }
+}

@@ -233,6 +233,41 @@ looks at `Person.profile` (and `limits`) in `Cx::person()` and answers 403 itsel
 profile rules for items and screen time are asked with `itemsAllowed` and `startSession`.
 `witty check` refuses a route without one of the three (WM3011).
 
+### Setup steps: order, new versions, skipping
+
+An `extends.setup` entry may also say:
+
+- `after: "<step id>"`, the step it comes after (`witty check` says WM1022 for an id that isn't another step of the list). A step with no `after` is where it is listed.
+- `version: 2`, a whole number from 1. When the module raises it, the server shows the step **again**, even to an administrator who finished it before.
+- `later: "In Settings, under Connections."`, at most 80 characters: what an administrator is told when they skip the step for now.
+
+### Settings pages, groups and addresses
+
+The server draws a module's settings. The manifest says how they are laid out; the module draws nothing.
+
+- `settingsPages: [{ id, title, after?, keywords?, notes? }]`, at most 4. `after` is the id of one of the server's own pages or sections it comes after; `keywords` (at most 16 words) are what the server's settings search finds it by; `notes` (at most 4 of `{ label, text }`) are drawn at the top.
+- A property of the settings schema says `"x-witty-page": "<page id>"`. One without goes on the **first page**. An id that isn't in `settingsPages` is WM1023, and two pages with one id is WM1008.
+- A property may say `"x-witty-group": "Playback"` (1 to 60 characters, WM1025 otherwise). Groups are drawn in the order they first appear, **inside the property's page**.
+- `"format": "uri", "x-witty-egress": true` on a **server** setting (never one with `x-witty-scope: person`, WM1024) lets the module reach **the host of the address an administrator saves there** through the egress proxy, in addition to `network.hosts`; it needs the `network` capability. The server shows it at install as "addresses an administrator types". `witty_hostkit::egress::Allowed::for_module(hosts, any, lan, typed)` builds the allowlist from them: a typed name is allowed for its host only, and a **private address is refused unless the module has `network.listen.lan`** (never this computer or the link-local range).
+- `declares.logTopics` is `[{ id, label, description? }]`; a string is no longer a topic.
+- `extends.scan.extensions` may list up to 256 endings.
+
+### The visualizer's files
+
+`extends.visualizer: { effects, library, transitions, palettes }` names files or folders of the package (each optional, at least one). `witty check` makes sure they exist (WM1004), `witty pack` includes them, and the host serves them to the apps as module assets. What is in them is the visualizer's own format, not the SDK's.
+
+### Players that go on after their view closes
+
+An `extends.players` entry opens a view for media kinds. Add `stream: "<operationId>"` and the app's own player plays the media itself, so playback **goes on when the view closes**:
+
+```json
+"extends": { "players": [ { "mediaKinds": ["video"], "view": "player", "stream": "streamItem" } ] }
+```
+
+- The operation is a GET route of the module with `x-witty-auth` `user` or `ticket` that takes the `item` (a query parameter, or in its path) and answers a `Range` as a file does. `witty check` says WM1007 for a route that isn't there and WM1020 for one that isn't such a GET route.
+- While the view is open it is the player's screen (it may show controls, lyrics or a queue). `witty.play(item)` in a view **hands the item over** to the app's player, which plays from that route. A player with no `stream` is only its view, and playback stops when the view closes.
+- WittyHost and WittyStudio show which route each player would use (Studio's Players section).
+
 ### Tickets, for players that can't sign in
 
 A player fetching an HLS playlist and its segments carries no sign-in. The module marks the

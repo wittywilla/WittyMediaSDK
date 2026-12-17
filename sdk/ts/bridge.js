@@ -65,11 +65,11 @@ export async function connect({ timeout = 10000 } = {}) {
     if (m.error) w.reject(new WittyError(m.error))
     else w.resolve(m.result)
   }
-  const ask = (method, params) =>
+  const ask = (method, params, transfer = []) =>
     new Promise((resolve, reject) => {
       const id = ++last
       waiting.set(id, { resolve, reject })
-      port.postMessage({ jsonrpc: '2.0', id, method, ...(params && { params }) })
+      port.postMessage({ jsonrpc: '2.0', id, method, ...(params && { params }) }, transfer)
     })
 
   const hello = await ask('hello')
@@ -82,9 +82,18 @@ export async function connect({ timeout = 10000 } = {}) {
      * @type {Record<string, unknown>}
      */
     params: hello.params ?? {},
-    /** Calls one of the module's own routes, by its operationId. */
+    /**
+     * Calls one of the module's own routes, by its operationId. `body` is JSON, or, for a route
+     * whose request body is `application/octet-stream`, an `ArrayBuffer` (which is transferred,
+     * so the view no longer has it) or a `Blob`. The host streams the bytes to the module and
+     * refuses more than the route's `x-witty-max-body` (1 MB when it says none, at most 4 GB).
+     */
     call: (operation, { path, query, body } = {}) =>
-      ask('call', { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }) }),
+      ask(
+        'call',
+        { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }) },
+        body instanceof ArrayBuffer ? [body] : [],
+      ),
     /** Opens another page, view, item or library in the app. */
     navigate: (to) => ask('navigate', to),
     /** Plays an item. */
@@ -130,6 +139,34 @@ export async function connect({ timeout = 10000 } = {}) {
     save: (name, type, text) => {
       if (new TextEncoder().encode(String(text)).length > 8 * 1024 * 1024) return Promise.reject(new WittyError({ message: 'The file is more than 8 MB' }))
       return ask('save', { name, type, text: String(text) })
+    },
+    /**
+     * Opens a WebSocket to one of the module's own routes that says `x-witty-socket`, as the
+     * person looking, and returns the browser's `WebSocket`. The host passes the messages both
+     * ways to the module's process. A message is at most 1 MB, a host closes a socket that is
+     * quiet for 30 seconds (the browser answers pings by itself), and a module has at most 64
+     * open. Set `ws.binaryType = 'arraybuffer'` to read bytes without a Blob.
+     * @param {string} operation the route's operationId
+     * @param {{ path?: Record<string, string | number>, query?: Record<string, string | number | boolean> }} [opts]
+     * @returns {Promise<WebSocket>}
+     */
+    socket: async (operation, { path, query } = {}) => {
+      const { url } = await ask('socket', { operationId: operation, ...(path && { path }), ...(query && { query }) })
+      return new WebSocket(url)
+    },
+    /**
+     * Asks for an address to play audio or video from: a GET route of the module's own that
+     * streams it and answers a `Range` as a file does, so seeking works. The address is signed
+     * for this person and works for about 10 minutes; the host passes the request, with its Range,
+     * to the module and the answer back as it comes. Use it as an `<audio>` or `<video>` `src`
+     * (or an image's); ask again when it has run out.
+     * @param {string} operation the route's operationId
+     * @param {{ path?: Record<string, string | number>, query?: Record<string, string | number | boolean> }} [opts]
+     * @returns {Promise<string>} the address
+     */
+    media: async (operation, { path, query } = {}) => {
+      const { url } = await ask('media', { operationId: operation, ...(path && { path }), ...(query && { query }) })
+      return url
     },
     /**
      * The calls of a reader view, one the host opened for a book (named in `extends.readers`; see

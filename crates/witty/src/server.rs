@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use crate::{Boot, Cx, HostToken, Problem, env, module::*, socket};
+use crate::{Boot, Cx, HostToken, Problem, env, module::*, socket, sockets};
 use axum::{
     Router,
     body::Body,
@@ -66,6 +66,7 @@ pub struct Module {
     restore: Option<Handler<(), ()>>,
     uninstall: Option<Handler<Uninstall, ()>>,
     export: Option<Handler<(), Body>>,
+    sockets: HashMap<String, sockets::Handler>,
 }
 
 impl std::fmt::Debug for Module {
@@ -133,6 +134,19 @@ impl Module {
         source in sources: SourceRequest => SourceAnswer;
         /// Handles an event. One that fails is sent again later, so it may come more than once.
         event in events: Event => ();
+    }
+
+    /// Answers a socket: a route of the routes document that says `"x-witty-socket": true`. A view
+    /// opens it with the bridge's `socket`, and the handler gets the messages it sends and a way
+    /// to send its own. The socket closes when the handler returns, and a handler that fails
+    /// closes it with an error. A message is at most 1 MB.
+    pub fn socket<F, R>(mut self, operation: &str, f: F) -> Self
+    where
+        F: Fn(Cx, sockets::Socket) -> R + Send + Sync + 'static,
+        R: Future<Output = Result<(), Problem>> + Send + 'static,
+    {
+        self.sockets.insert(operation.into(), Arc::new(move |cx, s| Box::pin(f(cx, s))));
+        self
     }
 
     /// Answers one of the manifest's checks: a question an administrator's diagnostics ask. A check
@@ -228,10 +242,10 @@ impl Module {
             f(cx.clone(), ()).await?;
         }
         let stop = self.stop.clone();
-        let app = self.router(cx.clone(), boot.secret);
+        let (ending, ended) = tokio::sync::watch::channel(false);
+        let app = self.router(cx.clone(), boot.secret, ended.clone());
         let l = socket::Listener::bind(at).map_err(|e| Problem::unreachable(format!("listening at {at}: {e}")))?;
 
-        let (ending, ended) = tokio::sync::watch::channel(false);
         let mut gone = ended.clone();
         let serving = axum::serve(l, app).with_graceful_shutdown(async move { drop(gone.wait_for(|e| *e).await) }).into_future();
         let mut serving = tokio::spawn(serving);
@@ -253,12 +267,15 @@ impl Module {
     }
 
     /// Everything the process answers, behind the check that it is the host asking.
-    fn router(mut self, cx: Cx, secret: String) -> Router {
+    fn router(mut self, cx: Cx, secret: String, ended: tokio::sync::watch::Receiver<bool>) -> Router {
         let routes = std::mem::take(&mut self.routes);
+        let handlers = std::mem::take(&mut self.sockets);
+        let sockets = Arc::new(sockets::Sockets { handlers, ended });
         let api = module::router(Arc::new(Answers { m: self, seen: Mutex::default() }), |_, p| {
             Ok(p.extensions.get::<Cx>().cloned().expect("added for every request below"))
         });
         api.nest("/http", routes)
+            .route(sockets::PATH, axum::routing::get(sockets::open).with_state(sockets))
             .layer(tower_http::catch_panic::CatchPanicLayer::custom(panicked))
             .layer(middleware::from_fn_with_state(Arc::new((cx, format!("Bearer {secret}"))), admit))
     }

@@ -30,3 +30,4 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `history.read` | medium | See what a person has watched, played or read: whether they finished an item and where they got to. | 7.0 |
 | `sessions` | low | Tell the server that a person starts and stops playing, so their screen time and now playing count it. | 7.0 |
 | `audit` | low | Write rows in the server's audit trail, which an administrator reads, and read back its own. | 7.0 |
+| `native.run` | high | Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable. | 7.0 |

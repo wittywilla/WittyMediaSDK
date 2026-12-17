@@ -37,10 +37,20 @@ codes! {
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
+    WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
+    WM1018 "Ports that can't be bound" "A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that." "Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it."
+    WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
+    WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket, or take stream out of the player."
+    WM1021 "A request body that is too big to take" "x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB." "Give a whole number of bytes from 1 to 4294967296."
+    WM1022 "A setup step after nothing" "A setup step says after, the id of the step it comes after, and there is no such step in extends.setup (or it is the step itself)." "Give the id of another entry of extends.setup, or take after out."
+    WM1023 "A setting on a page that isn't there" "A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it." "Use the id of a page listed in settingsPages, or add the page."
+    WM1024 "An address setting that can't be one" "A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability." "Make it {\"type\": \"string\", \"format\": \"uri\", \"x-witty-egress\": true}, for the server, and ask for network."
+    WM1025 "A settings group that isn't a title" "A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters." "Write the group's title, such as \"Playback\"."
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
+    WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
     WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
@@ -128,10 +138,18 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     };
     let mut c = Checker { dir, text: &text, m: &m, found: vec![] };
     c.permissions();
+    c.ports();
+    c.native();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
     c.views();
-    c.extends(&ops);
+    let gets = routes
+        .iter()
+        .flat_map(|d| &d.ops)
+        .filter(|o| o.method == "GET" && o.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "ticket"].contains(&a)))
+        .map(|o| o.id.clone())
+        .collect();
+    c.extends(&ops, &gets);
     c.features();
     c.events();
     c.rest(ui);
@@ -222,6 +240,70 @@ impl Checker<'_> {
         }
     }
 
+    /// The ports a module may bind: their shape, and what they need.
+    fn ports(&mut self) {
+        const MOST_RANGES: usize = 4;
+        const MOST_PORTS: u64 = 1024;
+        let mut taken: Vec<(String, u32, u32)> = vec![];
+        let mut total = 0u64;
+        for (i, p) in self.m.permissions.iter().enumerate() {
+            if !p.ports.is_empty() && p.capability == "network" && !p.any {
+                self.bad(
+                    &WM2008,
+                    &pointer!["permissions", i, "ports"],
+                    "network reaches only its hosts; ports need network.listen.lan or any",
+                );
+            }
+            for (j, r) in p.ports.iter().enumerate() {
+                let at = pointer!["permissions", i, "ports", j];
+                if r.from > r.to {
+                    self.bad(&WM1018, &at, format!("{}..{} runs backwards", r.from, r.to));
+                    continue;
+                }
+                if let Some((_, a, b)) = taken.iter().find(|(proto, a, b)| *proto == r.protocol && r.from <= *b && *a <= r.to) {
+                    self.bad(&WM1018, &at, format!("{} {}..{} overlaps {a}..{b}", r.protocol, r.from, r.to));
+                }
+                taken.push((r.protocol.clone(), r.from, r.to));
+                total += u64::from(r.to - r.from) + 1;
+                if taken.len() > MOST_RANGES {
+                    self.bad(&WM1018, &at, format!("more than {MOST_RANGES} ranges"));
+                } else if total > MOST_PORTS {
+                    self.bad(&WM1018, &at, format!("more than {MOST_PORTS} ports in all"));
+                }
+            }
+        }
+    }
+
+    /// The module's list of native files, and the capability that goes with it.
+    fn native(&mut self) {
+        let file = self.m.native.clone();
+        if file.is_empty() {
+            if let Some(i) = self.m.permissions.iter().position(|p| p.capability == "native.run") {
+                self.bad(&WM1019, &pointer!["permissions", i], "native.run needs the list of native files: name it in native");
+            }
+            return;
+        }
+        self.needs("native.run", "/native", "a list of native files");
+        if self.path(&file, "/native", false).is_none() {
+            return;
+        }
+        let Some(list) = self.json(&file) else { return };
+        let wrong = witty_schemas::check_native(&list);
+        for m in &wrong {
+            self.bad_in(&WM1003, &file, &m.pointer, m.message.clone());
+        }
+        if !wrong.is_empty() {
+            return;
+        }
+        let mut seen = HashSet::new();
+        for (i, e) in list.as_array().into_iter().flatten().enumerate() {
+            let key = ["name", "os", "arch"].map(|k| e[k].as_str().unwrap_or_default().to_owned());
+            if !seen.insert(key.clone()) {
+                self.bad_in(&WM1019, &file, &pointer![i], format!("{} for {} {} is listed twice", key[0], key[1], key[2]));
+            }
+        }
+    }
+
     fn needs(&mut self, capability: &str, at: &str, what: &str) {
         if self.m.permission(capability).is_none() {
             self.bad(&WM2002, at, format!("{what} needs the capability {capability}"));
@@ -300,6 +382,26 @@ impl Checker<'_> {
                     _ => self.bad_in(&WM1005, file, &at, format!("{} names the process {name}, which the manifest doesn't have", op.id)),
                 }
             }
+            if let Some(v) = op.ext.get("x-witty-socket") {
+                let auth = op.ext.get("x-witty-auth").and_then(Value::as_str).unwrap_or_default();
+                let why = if *v != true {
+                    Some("x-witty-socket has to be true")
+                } else if op.method != "GET" {
+                    Some("a socket is opened with GET")
+                } else if !["user", "ticket"].contains(&auth) {
+                    Some("a socket is for a person or a ticket: x-witty-auth user or ticket")
+                } else {
+                    None
+                };
+                if let Some(why) = why {
+                    let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-socket"];
+                    self.bad_in(&WM1017, file, &at, format!("{}: {why}", op.id));
+                }
+            }
+            if op.max_body.is_some_and(|n| n == 0 || n > 4 << 30) || op.ext.get("x-witty-max-body").is_some_and(|v| v.as_u64().is_none()) {
+                let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-max-body"];
+                self.bad_in(&WM1021, file, &at, format!("{}: from 1 to 4294967296 bytes", op.id));
+            }
             if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
                 self.bad_in(
                     &WM3011,
@@ -368,7 +470,7 @@ impl Checker<'_> {
         }
     }
 
-    fn extends(&mut self, ops: &HashSet<String>) {
+    fn extends(&mut self, ops: &HashSet<String>, gets: &HashSet<String>) {
         let e = &self.m.extends;
         let lists: [(&str, &[Contribution]); 4] =
             [("menus", &e.menus), ("actions", &e.actions), ("playerControls", &e.player_controls), ("setup", &e.setup)];
@@ -406,6 +508,32 @@ impl Checker<'_> {
                 }
             }
         }
+        for (i, x) in e.setup.iter().enumerate() {
+            if !x.after.is_empty() && (x.after == x.id || !e.setup.iter().any(|o| o.id == x.after)) {
+                self.bad(&WM1022, &pointer!["extends", "setup", i, "after"], format!("there is no other setup step {:?}", x.after));
+            }
+        }
+        if let Some(v) = &e.visualizer {
+            for (k, name) in [("effects", &v.effects), ("library", &v.library), ("transitions", &v.transitions), ("palettes", &v.palettes)]
+            {
+                if !name.is_empty() {
+                    let folder = self.dir.join(name).is_dir();
+                    self.path(name, &pointer!["extends", "visualizer", k], folder);
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        for (i, t) in self.m.declares.log_topics.iter().enumerate() {
+            if !seen.insert(&t.id) {
+                self.bad(&WM1008, &pointer!["declares", "logTopics", i, "id"], format!("{:?} is already a log topic", t.id));
+            }
+        }
+        let mut seen = HashSet::new();
+        for (i, g) in self.m.settings_pages.iter().enumerate() {
+            if !seen.insert(&g.id) {
+                self.bad(&WM1008, &pointer!["settingsPages", i, "id"], format!("{:?} is already a settings page", g.id));
+            }
+        }
         let mut seen = HashSet::new();
         for (i, c) in e.checks.iter().enumerate() {
             if !seen.insert(&c.id) {
@@ -417,6 +545,15 @@ impl Checker<'_> {
         for (point, list) in lists {
             for (i, x) in list.iter().enumerate() {
                 self.view(&x.view, &pointer!["extends", point, i, "view"]);
+                if x.stream.is_empty() {
+                    continue;
+                }
+                let at = pointer!["extends", point, i, "stream"];
+                if !ops.contains(&x.stream) {
+                    self.bad(&WM1007, &at, format!("no route has the operationId {:?}", x.stream));
+                } else if !gets.contains(&x.stream) {
+                    self.bad(&WM1020, &at, format!("{} isn't a GET route for a person or a ticket", x.stream));
+                }
             }
         }
     }
@@ -485,6 +622,27 @@ impl Checker<'_> {
         let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         for (k, p) in schema["properties"].as_object().into_iter().flatten() {
             let at = pointer!["properties", k];
+            if let Some(page) =
+                p.get("x-witty-page").filter(|v| !v.as_str().is_some_and(|id| self.m.settings_pages.iter().any(|g| g.id == id)))
+            {
+                self.bad_in(&WM1023, &file, &format!("{at}/x-witty-page"), format!("{k}: {page} isn't a page in settingsPages"));
+            }
+            if p.get("x-witty-group").is_some_and(|g| !g.as_str().is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= 60)) {
+                self.bad_in(&WM1025, &file, &format!("{at}/x-witty-group"), format!("{k}: a group is a title of 1 to 60 characters"));
+            }
+            if let Some(egress) = p.get("x-witty-egress") {
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                if *egress != true || p["type"] != "string" || p["format"] != "uri" || person {
+                    self.bad_in(
+                        &WM1024,
+                        &file,
+                        &format!("{at}/x-witty-egress"),
+                        format!("{k}: an address the module may reach is a server setting, a string of format uri"),
+                    );
+                } else {
+                    self.needs("network", "/settings", &format!("reaching the address in the setting {k}"));
+                }
+            }
             if p["format"] == "folder" {
                 let access = p.get("x-witty-access").map_or(Some("read"), Value::as_str);
                 let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
@@ -645,6 +803,284 @@ mod tests {
             let d = module(more.clone());
             assert_eq!(codes(d.path()), want, "{more}");
         }
+    }
+
+    #[test]
+    fn a_socket_route_is_get_for_a_person_or_a_ticket() {
+        let d = module(json!({}));
+        for (extra, want) in [
+            (r#""x-witty-socket":true,"x-witty-auth":"user","#, vec![]),
+            (r#""x-witty-socket":true,"x-witty-auth":"ticket","#, vec![]),
+            (r#""x-witty-socket":true,"x-witty-auth":"admin","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+            (r#""x-witty-socket":false,"x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+            (r#""x-witty-socket":"yes","x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+        ] {
+            std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user","#, extra)).unwrap();
+            assert_eq!(codes(d.path()), want, "{extra}");
+        }
+        let post = ROUTES.replace(
+            r#""get":{"operationId":"hello","x-witty-auth":"user","#,
+            r#""post":{"operationId":"hello","x-witty-socket":true,"x-witty-auth":"user","#,
+        );
+        std::fs::write(d.path().join("api.json"), post).unwrap();
+        assert_eq!(codes(d.path()), ["WM1017 /paths/~1hello/post/x-witty-socket"]);
+    }
+
+    fn setup(entries: Value) -> Value {
+        json!({"extends":{"setup":entries}})
+    }
+
+    #[test]
+    fn setup_steps_come_after_one_another_and_can_be_shown_again() {
+        let step = |id: &str, more: Value| {
+            let mut s = json!({"id":id,"label":"A step","run":{"page":"home"}});
+            s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            s
+        };
+        for (entries, want) in [
+            (json!([step("a", json!({})), step("b", json!({"after":"a","version":2,"later":"In Settings, under Connections."}))]), vec![]),
+            (json!([step("b", json!({"after":"a"})), step("a", json!({}))]), vec![]),
+            (json!([step("a", json!({"after":"a"}))]), vec!["WM1022 /extends/setup/0/after"]),
+            (json!([step("a", json!({"after":"nothing"}))]), vec!["WM1022 /extends/setup/0/after"]),
+            (json!([step("a", json!({"version":0}))]), vec!["WM1003 /extends/setup/0/version"]),
+            (json!([step("a", json!({"version":1.5}))]), vec!["WM1003 /extends/setup/0/version"]),
+            (json!([step("a", json!({"later":"x".repeat(80)}))]), vec![]),
+            (json!([step("a", json!({"later":"x".repeat(81)}))]), vec!["WM1003 /extends/setup/0/later"]),
+            (json!([step("a", json!({"later":""}))]), vec!["WM1003 /extends/setup/0/later"]),
+        ] {
+            assert_eq!(codes(module(setup(entries.clone())).path()), want, "{entries}");
+        }
+    }
+
+    #[test]
+    fn log_topics_have_a_label() {
+        let topics = |t: Value| json!({"declares":{"logTopics":t}});
+        for (t, want) in [
+            (json!([{"id":"scan","label":"Scanning"},{"id":"cache","label":"Cache","description":"Hits and misses."}]), vec![]),
+            (json!([{"id":"scan","label":"Scanning"},{"id":"scan","label":"Again"}]), vec!["WM1008 /declares/logTopics/1/id"]),
+            (json!(["scan"]), vec!["WM1003 /declares/logTopics/0"]),
+            (json!([{"id":"scan"}]), vec!["WM1003 /declares/logTopics/0"]),
+            (json!([{"id":"Scan","label":"Scanning"}]), vec!["WM1003 /declares/logTopics/0/id"]),
+            (json!([{"id":"scan","label":"S","icon":"x"}]), vec!["WM1003 /declares/logTopics/0/icon"]),
+            (json!((0..9).map(|i| json!({"id":format!("t{i}"),"label":"T"})).collect::<Vec<_>>()), vec!["WM1003 /declares/logTopics"]),
+        ] {
+            assert_eq!(codes(module(topics(t.clone())).path()), want, "{t}");
+        }
+    }
+
+    #[test]
+    fn a_scan_may_name_up_to_256_extensions() {
+        let scan = |n: usize| {
+            let e: Vec<String> = (0..n).map(|i| format!(".e{i}")).collect();
+            json!({"extends":{"scan":{"libraryKinds":["games"],"process":"main","identify":true,"extensions":e}}})
+        };
+        assert_eq!(codes(module(scan(256)).path()), Vec::<String>::new());
+        assert_eq!(codes(module(scan(257)).path()), ["WM1003 /extends/scan/extensions"]);
+    }
+
+    #[test]
+    fn settings_are_drawn_on_pages_in_groups_and_may_name_an_address() {
+        let pages = json!([{"id":"general","title":"General"},{"id":"advanced","title":"Advanced","after":"network","keywords":["cache","speed"],
+            "notes":[{"label":"Careful","text":"These change how it runs."}]}]);
+        let d = module(json!({"settings":"settings.json","settingsPages":pages}));
+        for (props, want) in [
+            (json!({"a":{"x-witty-page":"advanced","x-witty-group":"Playback"},"b":{}}), vec![]),
+            (json!({"a":{"x-witty-page":"nope"}}), vec!["WM1023 /properties/a/x-witty-page"]),
+            (json!({"a":{"x-witty-page":4}}), vec!["WM1023 /properties/a/x-witty-page"]),
+            (json!({"a":{"x-witty-group":""}}), vec!["WM1025 /properties/a/x-witty-group"]),
+            (json!({"a":{"x-witty-group":"x".repeat(61)}}), vec!["WM1025 /properties/a/x-witty-group"]),
+            (json!({"a":{"x-witty-group":3}}), vec!["WM1025 /properties/a/x-witty-group"]),
+            (json!({"a":{"type":"string","format":"uri","x-witty-egress":true}}), vec!["WM2002 /settings"]),
+            (
+                json!({"a":{"type":"string","format":"uri","x-witty-egress":true,"x-witty-scope":"person"}}),
+                vec!["WM1024 /properties/a/x-witty-egress"],
+            ),
+            (json!({"a":{"type":"string","x-witty-egress":true}}), vec!["WM1024 /properties/a/x-witty-egress"]),
+            (json!({"a":{"type":"integer","format":"uri","x-witty-egress":true}}), vec!["WM1024 /properties/a/x-witty-egress"]),
+            (json!({"a":{"type":"string","format":"uri","x-witty-egress":"yes"}}), vec!["WM1024 /properties/a/x-witty-egress"]),
+        ] {
+            let schema = json!({"type":"object","properties":props});
+            std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+            assert_eq!(codes(d.path()), want, "{schema}");
+        }
+        // With the network capability, an address is fine for the server.
+        let net = json!({"settings":"settings.json","permissions":[{"capability":"network","why":"Reaches the server it was told.","hosts":["example.com"]}]});
+        let d = module(net);
+        let schema = json!({"type":"object","properties":{"a":{"type":"string","format":"uri","x-witty-egress":true}}});
+        std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        // No pages at all: any x-witty-page is unknown.
+        let d = module(json!({"settings":"settings.json"}));
+        std::fs::write(d.path().join("settings.json"), json!({"type":"object","properties":{"a":{"x-witty-page":"general"}}}).to_string())
+            .unwrap();
+        assert_eq!(codes(d.path()), ["WM1023 /properties/a/x-witty-page"]);
+    }
+
+    #[test]
+    fn settings_pages_are_few_and_each_has_an_id() {
+        let page = |id: &str| json!({"id":id,"title":"A page"});
+        for (pages, want) in [
+            (json!([page("a"), page("b"), page("c"), page("d")]), vec![]),
+            (json!([page("a"), page("b"), page("c"), page("d"), page("e")]), vec!["WM1003 /settingsPages"]),
+            (json!([page("a"), page("a")]), vec!["WM1008 /settingsPages/1/id"]),
+            (json!([{"id":"a"}]), vec!["WM1003 /settingsPages/0"]),
+            (json!([{"id":"A","title":"T"}]), vec!["WM1003 /settingsPages/0/id"]),
+            (json!([{"id":"a","title":"T","keywords":(0..16).map(|i| format!("w{i}")).collect::<Vec<_>>()}]), vec![]),
+            (
+                json!([{"id":"a","title":"T","keywords":(0..17).map(|i| format!("w{i}")).collect::<Vec<_>>()}]),
+                vec!["WM1003 /settingsPages/0/keywords"],
+            ),
+            (json!([{"id":"a","title":"T","notes":(0..4).map(|_| json!({"label":"L","text":"T"})).collect::<Vec<_>>()}]), vec![]),
+            (
+                json!([{"id":"a","title":"T","notes":(0..5).map(|_| json!({"label":"L","text":"T"})).collect::<Vec<_>>()}]),
+                vec!["WM1003 /settingsPages/0/notes"],
+            ),
+            (json!([{"id":"a","title":"T","notes":[{"label":"L"}]}]), vec!["WM1003 /settingsPages/0/notes/0"]),
+        ] {
+            assert_eq!(codes(module(json!({"settingsPages":pages})).path()), want, "{pages}");
+        }
+    }
+
+    #[test]
+    fn the_visualizer_files_are_in_the_package() {
+        let d = module(json!({"extends":{"visualizer":{"effects":"viz/effects.json","library":"viz","palettes":"viz/palettes.json"}}}));
+        assert_eq!(
+            codes(d.path()),
+            ["WM1004 /extends/visualizer/effects", "WM1004 /extends/visualizer/library", "WM1004 /extends/visualizer/palettes"]
+        );
+        std::fs::create_dir_all(d.path().join("viz")).unwrap();
+        std::fs::write(d.path().join("viz/effects.json"), "{}").unwrap();
+        std::fs::write(d.path().join("viz/palettes.json"), "{}").unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        let escape = module(json!({"extends":{"visualizer":{"effects":"../x.json"}}}));
+        assert!(codes(escape.path()).iter().all(|c| c == "WM1003 /extends/visualizer/effects"));
+        assert!(!codes(escape.path()).is_empty());
+        let none = module(json!({"extends":{"visualizer":{}}}));
+        assert_eq!(codes(none.path()), ["WM1003 /extends/visualizer"], "it brings something");
+    }
+
+    #[test]
+    fn a_player_streams_from_a_get_route_for_a_person_or_a_ticket() {
+        let with = |stream: &str| json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"players":[{"mediaKinds":["video"],"view":"home","stream":stream}]}});
+        let d = module(with("hello"));
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        assert_eq!(codes(module(with("nothing")).path()), ["WM1007 /extends/players/0/stream"]);
+        assert_eq!(codes(module(with("../x")).path()), ["WM1003 /extends/players/0/stream"]);
+        let nope = json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"players":[{"mediaKinds":["video"],"view":"home"}]}});
+        assert_eq!(codes(module(nope).path()), Vec::<String>::new(), "a player needn't stream");
+        for (route, want) in [
+            (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"ticket","#), vec![]),
+            (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"admin","#), vec!["WM1020 /extends/players/0/stream"]),
+            (
+                ROUTES.replace(r#""get":{"operationId":"hello""#, r#""post":{"operationId":"hello""#),
+                vec!["WM1020 /extends/players/0/stream"],
+            ),
+        ] {
+            std::fs::write(d.path().join("api.json"), route).unwrap();
+            assert_eq!(codes(d.path()), want);
+        }
+    }
+
+    #[test]
+    fn a_route_takes_from_one_byte_to_four_gigabytes() {
+        let d = module(json!({}));
+        for (max, want) in [
+            ("1", vec![]),
+            ("4294967296", vec![]),
+            ("0", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+            ("4294967297", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+            ("\"big\"", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+            ("-5", vec!["WM1021 /paths/~1hello/get/x-witty-max-body"]),
+        ] {
+            let route = ROUTES.replace(r#""x-witty-auth":"user","#, &format!(r#""x-witty-auth":"user","x-witty-max-body":{max},"#));
+            std::fs::write(d.path().join("api.json"), route).unwrap();
+            assert_eq!(codes(d.path()), want, "{max}");
+        }
+        // Bytes in a body need a limit, and nothing but bytes or JSON is a body.
+        let raw = |extra: &str, kind: &str| {
+            ROUTES.replace(r#""get":{"operationId":"hello","x-witty-auth":"user","#, &format!(r#""put":{{"operationId":"hello","x-witty-auth":"user",{extra}"requestBody":{{"content":{{"{kind}":{{"schema":{{"type":"string"}}}}}}}},"#))
+        };
+        std::fs::write(d.path().join("api.json"), raw(r#""x-witty-max-body":5000000,"#, "application/octet-stream")).unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        std::fs::write(d.path().join("api.json"), raw("", "application/octet-stream")).unwrap();
+        assert_eq!(codes(d.path()).len(), 1, "no limit");
+        std::fs::write(d.path().join("api.json"), raw(r#""x-witty-max-body":5,"#, "text/plain")).unwrap();
+        assert_eq!(codes(d.path()).len(), 1, "only bytes or JSON");
+    }
+
+    #[test]
+    fn ports_are_a_few_ranges_on_the_home_network() {
+        let why = "Listens for the game's stream.";
+        let lan = |ports: Value| json!({"permissions":[{"capability":"network.listen.lan","why":why,"ports":ports}]});
+        let r = |proto: &str, from: u32, to: u32| json!({"protocol":proto,"from":from,"to":to,"why":why});
+        for (more, want) in [
+            (lan(json!([r("udp", 47998, 48000), r("tcp", 47984, 47984), r("udp", 1024, 65535 - 64511 + 1024 - 1 - 1000)])), vec![]),
+            (lan(json!([r("udp", 5000, 4000)])), vec!["WM1018 /permissions/0/ports/0"]),
+            (lan(json!([r("udp", 5000, 5010), r("udp", 5010, 5020)])), vec!["WM1018 /permissions/0/ports/1"]),
+            (lan(json!([r("udp", 5000, 5010), r("tcp", 5000, 5010)])), vec![]),
+            (lan(json!([r("udp", 5000, 6023)])), vec![]),
+            (lan(json!([r("udp", 5000, 6024)])), vec!["WM1018 /permissions/0/ports/0"]),
+            (
+                lan(json!([r("udp", 5000, 5000), r("udp", 5002, 5002), r("udp", 5004, 5004), r("udp", 5006, 5006), r("udp", 5008, 5008)])),
+                vec!["WM1003 /permissions/0/ports"],
+            ),
+            (lan(json!([r("udp", 80, 90)])), vec!["WM1003 /permissions/0/ports/0/from", "WM1003 /permissions/0/ports/0/to"]),
+            (lan(json!([r("udp", 5000, 70000)])), vec!["WM1003 /permissions/0/ports/0/to"]),
+            (lan(json!([r("sctp", 5000, 5001)])), vec!["WM1003 /permissions/0/ports/0/protocol"]),
+            (json!({"permissions":[{"capability":"network","why":why,"any":true,"ports":[r("udp", 5000, 5001)]}]}), vec![]),
+            (
+                json!({"permissions":[{"capability":"network","why":why,"hosts":["api.example.com"],"ports":[r("udp", 5000, 5001)]}]}),
+                vec!["WM2008 /permissions/0/ports"],
+            ),
+            (json!({"permissions":[{"capability":"notify","why":why,"ports":[r("udp", 5000, 5001)]}]}), vec!["WM1003 /permissions/0"]),
+            (
+                json!({"permissions":[
+                    {"capability":"network.listen.lan","why":why,"ports":[r("udp", 5000, 5600)]},
+                    {"capability":"network","why":why,"any":true,"ports":[r("tcp", 6000, 6600)]}]}),
+                vec!["WM1018 /permissions/1/ports/0"],
+            ),
+        ] {
+            let d = module(more.clone());
+            assert_eq!(codes(d.path()), want, "{more}");
+        }
+    }
+
+    #[test]
+    fn native_code_is_a_signed_list_and_a_capability() {
+        let why = "Runs the emulator cores it downloads.";
+        let more = json!({"native":"native.json","permissions":[{"capability":"native.run","why":why}]});
+        let hash = "a".repeat(64);
+        let e = |name: &str, os: &str| json!({"name":name,"sha256":hash,"os":os,"arch":"aarch64","kind":"library","size":10});
+        let d = module(more.clone());
+        let put = |l: Value| std::fs::write(d.path().join("native.json"), l.to_string()).unwrap();
+        put(json!([e("core.dylib", "macos"), e("core.so", "linux"), e("core.dylib", "windows")]));
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        put(json!([]));
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        put(json!([e("core.so", "linux"), e("core.so", "linux")]));
+        assert_eq!(codes(d.path()), ["WM1019 /1"]);
+        for (bad, want) in [
+            (json!([{"name":"a/b","sha256":hash,"os":"linux","arch":"aarch64","kind":"library","size":1}]), "WM1003 /0/name"),
+            (json!([{"name":"a","sha256":"ABC","os":"linux","arch":"aarch64","kind":"library","size":1}]), "WM1003 /0/sha256"),
+            (json!([{"name":"a","sha256":hash,"os":"plan9","arch":"aarch64","kind":"library","size":1}]), "WM1003 /0/os"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"mips","kind":"library","size":1}]), "WM1003 /0/arch"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"aarch64","kind":"script","size":1}]), "WM1003 /0/kind"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"aarch64","kind":"library","size":-1}]), "WM1003 /0/size"),
+            (json!([{"name":"a","sha256":hash,"os":"linux","arch":"aarch64","kind":"library"}]), "WM1003 /0"),
+            (json!({"a": 1}), "WM1003 "),
+        ] {
+            put(bad.clone());
+            assert_eq!(codes(d.path()), [want], "{bad}");
+        }
+        let many: Vec<Value> = (0..4097).map(|i| e(&format!("f{i}"), "linux")).collect();
+        put(json!(many));
+        assert_eq!(codes(d.path()), ["WM1003 "], "at most 4096");
+        std::fs::remove_file(d.path().join("native.json")).unwrap();
+        assert_eq!(codes(d.path()), ["WM1004 /native"], "the file has to be there");
+        // The list needs the capability, and the capability a list.
+        assert_eq!(codes(module(json!({"native":"native.json"})).path()), ["WM2002 /native", "WM1004 /native"]);
+        let d = module(json!({"permissions":[{"capability":"native.run","why":why}]}));
+        assert_eq!(codes(d.path()), ["WM1019 /permissions/0"]);
     }
 
     #[test]

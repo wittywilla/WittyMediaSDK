@@ -31,11 +31,52 @@ pub enum Allowed {
     /// These, where `*.example.com` is every name below example.com. One that turns out to be at a
     /// private address is refused, so a name can't be pointed into the home network.
     Hosts(Vec<String>),
+    /// These names too, but at an address in the home network as well (`network.listen.lan`): an
+    /// address an administrator typed may be a computer there. Never this computer itself.
+    Lan(Vec<String>),
     /// Any, in the home network too, but not this computer itself.
     Any,
 }
 
+/// The host of an address an administrator typed in a setting (`format: uri`, `x-witty-egress`),
+/// in lower case with no brackets or trailing dot. Only `http` and `https` addresses with no user
+/// name are accepted, so what is allowed is what was written.
+pub fn host_of(address: &str) -> Option<String> {
+    let rest = address.trim().strip_prefix("https://").or_else(|| address.trim().strip_prefix("http://"))?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    if authority.contains('@') || authority.is_empty() {
+        return None;
+    }
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split_once(']')?.0,
+        None => {
+            authority.rsplit_once(':').map_or(authority, |(h, port)| if port.bytes().all(|b| b.is_ascii_digit()) { h } else { authority })
+        }
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let ok = !host.is_empty() && host.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._:".contains(&b));
+    ok.then_some(host)
+}
+
 impl Allowed {
+    /// What a module may reach: the hosts of its `network` permission (`any` for any), and the
+    /// hosts of the addresses an administrator typed into its settings. With `lan` (the module has
+    /// `network.listen.lan`) a name may be at an address in the home network; without it a private
+    /// address is refused, so a typed name can't be pointed into the home network.
+    pub fn for_module(hosts: &[String], any: bool, lan: bool, typed: &[String]) -> Self {
+        if any {
+            return Self::Any;
+        }
+        let mut all = hosts.to_vec();
+        for h in typed.iter().filter_map(|a| host_of(a)) {
+            if !all.contains(&h) {
+                all.push(h);
+            }
+        }
+        if lan { Self::Lan(all) } else { Self::Hosts(all) }
+    }
+
     fn name(&self, host: &str) -> bool {
         let one = |p: &String| match p.strip_prefix("*.") {
             Some(end) => host.strip_suffix(end).is_some_and(|h| h.len() > 1 && h.ends_with('.')),
@@ -43,7 +84,7 @@ impl Allowed {
         };
         match self {
             Self::Any => true,
-            Self::Hosts(all) => all.iter().any(one),
+            Self::Hosts(all) | Self::Lan(all) => all.iter().any(one),
         }
     }
 
@@ -54,7 +95,7 @@ impl Allowed {
             _ if own => false,
             (_, IpAddr::V4(a)) if a.is_link_local() || a.is_broadcast() => false,
             (_, IpAddr::V6(a)) if a.is_unicast_link_local() => false,
-            (Self::Any, _) => true,
+            (Self::Any | Self::Lan(_), _) => true,
             (_, IpAddr::V4(a)) => public(a),
             (_, IpAddr::V6(a)) => {
                 let s = a.segments();
@@ -315,6 +356,43 @@ async fn answer(c: &mut (impl AsyncWrite + Unpin), status: &str, headers: &str) 
 mod tests {
     use super::*;
     use witty_api::socket;
+
+    #[test]
+    fn an_address_an_administrator_typed_allows_its_host_and_no_private_address_without_the_lan() {
+        for (a, host) in [
+            ("https://tv.example.com/stream?x=1", Some("tv.example.com")),
+            ("http://Tv.Example.com.:8080", Some("tv.example.com")),
+            ("http://192.168.1.5:80/a", Some("192.168.1.5")),
+            ("https://[fd00::1]:443/", Some("fd00::1")),
+            ("https://user@tv.example.com", None),
+            ("ftp://tv.example.com", None),
+            ("tv.example.com", None),
+            ("https://", None),
+            ("https://a b", None),
+            ("https://tv.example.com#@evil.net", Some("tv.example.com")),
+        ] {
+            assert_eq!(host_of(a).as_deref(), host, "{a}");
+        }
+        let hosts = vec!["api.example.com".to_owned()];
+        let typed = vec!["https://tv.example.com/x".to_owned(), "http://192.168.1.5:8080".into(), "nonsense".into()];
+        let without = Allowed::for_module(&hosts, false, false, &typed);
+        assert_eq!(without, Allowed::Hosts(vec!["api.example.com".into(), "tv.example.com".into(), "192.168.1.5".into()]));
+        assert!(without.name("tv.example.com") && without.name("api.example.com") && without.name("192.168.1.5"));
+        assert!(!without.name("evil.example.com") && !without.name("sub.tv.example.com"), "only the host that was typed");
+        assert!(without.address("93.184.215.14".parse().unwrap()));
+        for ip in ["192.168.1.5", "10.0.0.1", "fd00::1", "100.64.0.1"] {
+            assert!(!without.address(ip.parse().unwrap()), "{ip}: a typed name can't be pointed into the home network");
+        }
+        let lan = Allowed::for_module(&hosts, false, true, &typed);
+        assert!(lan.name("tv.example.com") && !lan.name("evil.example.com"));
+        for ip in ["192.168.1.5", "10.0.0.1", "fd00::1", "93.184.215.14"] {
+            assert!(lan.address(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["127.0.0.1", "::1", "169.254.169.254", "0.0.0.0", "224.0.0.1"] {
+            assert!(!lan.address(ip.parse().unwrap()), "{ip}: never this computer or the link");
+        }
+        assert_eq!(Allowed::for_module(&hosts, true, false, &typed), Allowed::Any);
+    }
 
     #[test]
     fn names_and_addresses() {

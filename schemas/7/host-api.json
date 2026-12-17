@@ -1845,6 +1845,71 @@
           }
         }
       }
+    },
+    "/v1/native/verify": {
+      "post": {
+        "operationId": "verifyNative",
+        "summary": "Check a downloaded file against the module's native.json, and make it runnable.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "native"
+        ],
+        "x-witty-capability": "native.run",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativePath"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/native/{name}": {
+      "delete": {
+        "operationId": "removeNative",
+        "summary": "Remove a file from the module's native folder.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "native"
+        ],
+        "x-witty-capability": "native.run",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -2348,6 +2413,13 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "ports": {
+            "description": "For network.listen.lan and network any: the port ranges the module may bind. They are the ones the manifest asked for, or the ones an administrator moved them to.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortRange"
             }
           }
         },
@@ -5466,6 +5538,55 @@
           "format"
         ],
         "description": "What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats."
+      },
+      "PortRange": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "enum": [
+              "udp",
+              "tcp"
+            ]
+          },
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "protocol",
+          "from",
+          "to"
+        ]
+      },
+      "NativeFile": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "description": "Where the module downloaded it, relative to its data folder, with forward slashes.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "file"
+        ]
+      },
+      "NativePath": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Where the file is now: in the module's native folder (WITTY_NATIVE), the only folder whose files may be run or loaded.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
       },
       "TranscodeEnded": {
         "type": "object",

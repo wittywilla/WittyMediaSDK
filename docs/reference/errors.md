@@ -304,6 +304,60 @@ What to do: Write each as https://host or https://host:port, such as https://til
 
 What to do: Set display to "dialog" on the view, or take gives out.
 
+## WM1017
+
+**A socket route that can't be one.** A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true.
+
+What to do: Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out.
+
+## WM1018
+
+**Ports that can't be bound.** A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that.
+
+What to do: Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it.
+
+## WM1019
+
+**A native list that isn't sound.** native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable.
+
+What to do: List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run.
+
+## WM1020
+
+**A player's stream that can't be played.** A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range.
+
+What to do: Name a GET operation with x-witty-auth user or ticket, or take stream out of the player.
+
+## WM1021
+
+**A request body that is too big to take.** x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB.
+
+What to do: Give a whole number of bytes from 1 to 4294967296.
+
+## WM1022
+
+**A setup step after nothing.** A setup step says after, the id of the step it comes after, and there is no such step in extends.setup (or it is the step itself).
+
+What to do: Give the id of another entry of extends.setup, or take after out.
+
+## WM1023
+
+**A setting on a page that isn't there.** A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it.
+
+What to do: Use the id of a page listed in settingsPages, or add the page.
+
+## WM1024
+
+**An address setting that can't be one.** A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability.
+
+What to do: Make it {"type": "string", "format": "uri", "x-witty-egress": true}, for the server, and ask for network.
+
+## WM1025
+
+**A settings group that isn't a title.** A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters.
+
+What to do: Write the group's title, such as "Playback".
+
 ## WM1030
 
 **A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
@@ -351,6 +405,18 @@ What to do: Sign in. A route that must work without an account, such as a file a
 **Not for this account.** The route's x-witty-auth asks for more than this person has.
 
 What to do: Use an administrator's account, or change who the route is for.
+
+## WM2008
+
+**Ports without the home network.** A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any.
+
+What to do: Put the ports on a network.listen.lan permission, or ask for network with any.
+
+## WM2009
+
+**This address doesn't open that socket.** A view connected to a socket with an address that has run out (it works for a minute), was changed, was made for another route, module or person, or isn't one the host made.
+
+What to do: Ask the bridge for a new address with socket(), and connect at once.
 
 ## WM3000
 
@@ -520,6 +586,24 @@ What to do: List the format in extends.readers[].formats, or open the item with 
 
 What to do: Pick a folder of its own, away from the system, the server and the libraries.
 
+## WM4030
+
+**Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.
+
+What to do: Add the file to native.json before the package is signed, for each os and arch it is for.
+
+## WM4031
+
+**The file isn't what native.json says.** The file's size or SHA-256 differs from its entry in native.json, so it isn't the file the publisher signed for. Nothing was deleted, and the file stays in the data folder, unrunnable.
+
+What to do: Download the file again from where the publisher put it, and check that native.json has its current hash.
+
+## WM4032
+
+**Not a file of the data folder.** verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.
+
+What to do: Download into the data folder (WITTY_DATA), and pass the path from there.
+
 ## WM5001
 
 **The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.
@@ -556,11 +640,35 @@ What to do: Stream large files in place of reading them whole, and bound every c
 
 What to do: Do long work in a job, and less of it at once. Raise limits.cpu only for what it truly needs.
 
+## WM5007
+
+**Too many open sockets.** The module already has as many WebSockets open as a host allows (64), so another can't be opened.
+
+What to do: Close the sockets a view no longer uses, and open one socket for many things in place of one for each.
+
+## WM5008
+
+**A socket message is too large.** A message over a socket was more than 1 MB. The host closed the socket (code 1009) and says this code in the reason.
+
+What to do: Send large things in pieces, or by an address the view fetches, not in one message.
+
+## WM5009
+
+**A socket went quiet.** Nothing came over the socket for 30 seconds, not even an answer to the host's pings, so the host closed it (code 1001).
+
+What to do: A view in a browser answers pings by itself. Check that the connection to the person is still there, and open the socket again.
+
 ## WM5010
 
 **WittyHost couldn't start.** The host that runs the module on this computer couldn't open its folder or its sockets.
 
 What to do: Read the message for what it couldn't open. witty doctor checks this computer.
+
+## WM5011
+
+**A request body is more than the route takes.** A route says how much it takes in a request body: x-witty-max-body, in bytes, at most 4 GB, and 1 MB when it says none. The request said it is longer, or it sent more than that, so the host stopped it before the module read it all.
+
+What to do: Send less, or in pieces. A module that needs bigger bodies raises x-witty-max-body on the route.
 
 ## WM6001
 

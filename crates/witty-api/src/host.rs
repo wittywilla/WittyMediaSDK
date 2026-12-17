@@ -58,6 +58,9 @@ pub struct Grant {
     /// features
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// For network.listen.lan and network any: the port ranges the module may bind. They are the ones the manifest asked for, or the ones an administrator moved them to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<PortRange>,
 }
 
 /// Grants
@@ -1739,6 +1742,31 @@ pub struct TranscodeOutput {
     pub to: Option<String>,
 }
 
+/// PortRange
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PortRange {
+    /// protocol
+    pub protocol: PortRangeProtocol,
+    /// from
+    pub from: i64,
+    /// to
+    pub to: i64,
+}
+
+/// NativeFile
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NativeFile {
+    /// Where the module downloaded it, relative to its data folder, with forward slashes.
+    pub file: String,
+}
+
+/// NativePath
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NativePath {
+    /// Where the file is now: in the module's native folder (WITTY_NATIVE), the only folder whose files may be run or loaded.
+    pub path: String,
+}
+
 /// A recording ended.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeEnded {
@@ -1854,6 +1882,18 @@ pub enum TranscodeOutputFormat {
     /// `mpegts`
     #[serde(rename = "mpegts")]
     Mpegts,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PortRangeProtocol {
+    /// `udp`
+    #[default]
+    #[serde(rename = "udp")]
+    Udp,
+    /// `tcp`
+    #[serde(rename = "tcp")]
+    Tcp,
 }
 
 /// One of these.
@@ -2022,6 +2062,8 @@ pub const OPERATIONS: &[&Operation] = &[
     &END_SESSION,
     &ADD_AUDIT,
     &LIST_AUDIT,
+    &VERIFY_NATIVE,
+    &REMOVE_NATIVE,
 ];
 
 /// GET /v1/hello
@@ -2514,6 +2556,26 @@ pub const LIST_AUDIT: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/native/verify
+pub const VERIFY_NATIVE: Operation = Operation {
+    id: "verifyNative",
+    method: "POST",
+    path: "/v1/native/verify",
+    capability: "native.run",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/native/{name}
+pub const REMOVE_NATIVE: Operation = Operation {
+    id: "removeNative",
+    method: "DELETE",
+    path: "/v1/native/{name}",
+    capability: "native.run",
+    since: "7.0",
+    status: 204,
+};
+
 /// The events a host sends to the modules that subscribe to them.
 pub mod events {
     /// A library scan finished. Its data is a [`ScanFinished`](super::ScanFinished).
@@ -3003,6 +3065,22 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Check a downloaded file against the module's native.json, and make it runnable.
+    ///
+    /// Needs the capability `native.run`.
+    pub async fn verify_native(&self, body: &NativeFile) -> Result<NativePath, Problem> {
+        let rt_call = self.0.call(&VERIFY_NATIVE, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Remove a file from the module's native folder.
+    ///
+    /// Needs the capability `native.run`.
+    pub async fn remove_native(&self, name: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&REMOVE_NATIVE, &[name]);
+        rt_call.empty(None::<&()>).await
+    }
+
 }
 
 /// The side that answers the WittyMediaServer Host API. An operation that isn't overridden answers that nothing does.
@@ -3388,6 +3466,22 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listAudit")) }
     }
 
+    /// Check a downloaded file against the module's native.json, and make it runnable.
+    ///
+    /// Needs the capability `native.run`.
+    fn verify_native(&self, ctx: Self::Ctx, body: NativeFile) -> impl Future<Output = Result<NativePath, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("verifyNative")) }
+    }
+
+    /// Remove a file from the module's native folder.
+    ///
+    /// Needs the capability `native.run`.
+    fn remove_native(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, name,);
+        async { Err(Problem::not_answered("removeNative")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -3644,6 +3738,15 @@ where
                 cursor: rt_call.query("cursor")?,
             };
             rt::json(&LIST_AUDIT, &api.list_audit(ctx, q).await?)
+        }))
+        .route(VERIFY_NATIVE.path, rt::on(&VERIFY_NATIVE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            rt::json(&VERIFY_NATIVE, &api.verify_native(ctx, body).await?)
+        }))
+        .route(REMOVE_NATIVE.path, rt::on(&REMOVE_NATIVE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let name = rt_call.path(0, "name")?;
+            api.remove_native(ctx, name).await?;
+            rt::empty(&REMOVE_NATIVE)
         }))
         .fallback(rt::unknown)
 }

@@ -43,8 +43,11 @@ pub const WITHDRAWALS: &str = include_str!("../../../schemas/7/withdrawals.json"
 /// What a store offers: the list a server reads.
 pub const CATALOG: &str = include_str!("../../../schemas/7/catalog.json");
 
+/// The list of native files a module may run: its `native.json`.
+pub const NATIVE: &str = include_str!("../../../schemas/7/native.json");
+
 /// Every document, by its short name.
-pub const ALL: [(&str, &str); 8] = [
+pub const ALL: [(&str, &str); 9] = [
     ("manifest", MANIFEST),
     ("capabilities", CAPABILITIES),
     ("host-api", HOST_API),
@@ -53,6 +56,7 @@ pub const ALL: [(&str, &str); 8] = [
     ("withdrawals", WITHDRAWALS),
     ("catalog", CATALOG),
     ("feature", FEATURE),
+    ("native", NATIVE),
 ];
 
 /// One way a document doesn't match a schema.
@@ -177,6 +181,12 @@ pub fn feature_call<'a>(contract: &'a Value, call: &str) -> Option<(&'a Value, &
 /// Checks a catalogue.
 pub fn check_catalog(doc: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(CATALOG));
+    mismatches(&V, doc)
+}
+
+/// Checks a module's `native.json`.
+pub fn check_native(doc: &Value) -> Vec<Mismatch> {
+    static V: LazyLock<Validator> = LazyLock::new(|| ours(NATIVE));
     mismatches(&V, doc)
 }
 
@@ -519,6 +529,58 @@ mod tests {
     }
 
     #[test]
+    fn native_lists_and_ports() {
+        let hash = "0123456789abcdef".repeat(4);
+        let e = |more: Value| {
+            let mut e = json!({"name":"core.so","sha256":hash,"os":"linux","arch":"x86_64","kind":"library","size":1024});
+            e.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            e
+        };
+        for ok in [
+            json!([]),
+            json!([e(json!({}))]),
+            json!([e(json!({"kind":"program","size":0,"os":"windows","arch":"aarch64"}))]),
+            json!([e(json!({"size":4294967296_u64}))]),
+        ] {
+            assert_eq!(check_native(&ok), [], "{ok}");
+        }
+        for (bad, at) in [
+            (json!({}), ""),
+            (json!([e(json!({"name":""}))]), "/0/name"),
+            (json!([e(json!({"name":"../x"}))]), "/0/name"),
+            (json!([e(json!({"name":".hidden"}))]), "/0/name"),
+            (json!([e(json!({"sha256":"0123"}))]), "/0/sha256"),
+            (json!([e(json!({"sha256":hash.to_uppercase()}))]), "/0/sha256"),
+            (json!([e(json!({"os":"macOS"}))]), "/0/os"),
+            (json!([e(json!({"arch":"arm64"}))]), "/0/arch"),
+            (json!([e(json!({"kind":"script"}))]), "/0/kind"),
+            (json!([e(json!({"size":4294967297_u64}))]), "/0/size"),
+            (json!([e(json!({"size":1.5}))]), "/0/size"),
+            (json!([e(json!({"extra":1}))]), "/0/extra"),
+            (json!((0..4097).map(|i| e(json!({"name": format!("f{i}")}))).collect::<Vec<_>>()), ""),
+        ] {
+            let got: Vec<String> = check_native(&bad).into_iter().map(|m| m.pointer).collect();
+            assert_eq!(got, [at], "{}", short(&bad));
+        }
+        // Ports are on a network permission, and on no other.
+        let port = |from: u64, to: u64| json!({"protocol":"udp","from":from,"to":to,"why":"The stream needs them."});
+        let perm = |c: &str, ports: Value| manifest(json!({"permissions":[{"capability":c,"why":"Because it needs to.","ports":ports}]}));
+        assert_eq!(check_manifest(&perm("network.listen.lan", json!([port(5000, 5010)]))), []);
+        assert!(!check_manifest(&perm("native.run", json!([port(5000, 5010)]))).is_empty(), "not for native.run");
+        assert_eq!(check_manifest(&perm("notify", json!([port(5000, 5010)]))).len(), 1, "only for the home network");
+        assert_eq!(check_manifest(&perm("network.listen.lan", json!([]))).len(), 1, "at least one");
+        assert_eq!(check_manifest(&perm("network.listen.lan", json!([port(1023, 5010)]))).len(), 1);
+        assert_eq!(check_manifest(&perm("network.listen.lan", json!([port(5000, 65536)]))).len(), 1);
+        assert_eq!(
+            check_manifest(&perm("network.listen.lan", json!((0..5).map(|i| port(5000 + i * 10, 5005 + i * 10)).collect::<Vec<_>>())))
+                .len(),
+            1
+        );
+        assert_eq!(check_manifest(&manifest(json!({"native":"native.json"}))), []);
+        assert!(!check_manifest(&manifest(json!({"native":"../native.json"}))).is_empty(), "inside the package");
+    }
+
+    #[test]
     fn bridge_messages() {
         for m in [
             json!({"jsonrpc":"2.0","id":1,"method":"hello"}),
@@ -530,6 +592,10 @@ mod tests {
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"motion"}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
+            json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"live"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip","path":{"id":4},"query":{"t":3,"hd":true,"q":"x"}}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"room","path":{"id":4},"query":{"since":"x","n":3,"all":true}}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","text":"a,b\n1,2\n"}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","text":"x".repeat(MAX_SAVE_TEXT - 2)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{}}),
@@ -553,6 +619,15 @@ mod tests {
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":0}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","url":"https://example.com/x.png"}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"folders":["/a"]}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media"}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"../x"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"a","url":"https://example.com/a.mp4"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"socket"}),
+            json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"../x"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"a","url":"ws://example.com"}}),
+            json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"a","path":{"id":[1]}}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save"}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv"}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"../a.csv","type":"text/csv","text":""}}),

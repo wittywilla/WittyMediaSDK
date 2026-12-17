@@ -15,6 +15,7 @@ pub fn pages() -> Vec<(&'static str, String)> {
         ("docs/reference/manifest.md", schema_page("witty.json", witty_schemas::MANIFEST)),
         ("docs/reference/catalog.md", schema_page("catalog.json", witty_schemas::CATALOG)),
         ("docs/reference/withdrawals.md", schema_page("withdrawals.json", witty_schemas::WITHDRAWALS)),
+        ("docs/reference/native.md", native()),
         ("docs/reference/capabilities.md", capabilities()),
         ("docs/reference/host-api.md", api("What a module calls on its host", witty_schemas::HOST_API)),
         ("docs/reference/module-api.md", api("What a host calls on a module", witty_schemas::MODULE_API)),
@@ -39,6 +40,14 @@ fn errors() -> String {
     for c in all {
         let _ = write!(out, "\n## {}\n\n**{}.** {}\n\nWhat to do: {}\n", c.code, c.title, cell(c.explain), cell(c.fix));
     }
+    out
+}
+
+fn native() -> String {
+    let m: Value = serde_json::from_str(witty_schemas::NATIVE).expect("the tests read it");
+    let mut out = top("native.json");
+    let _ = write!(out, "\n{}\n\nA JSON list of at most {} entries, each:\n", m["description"].as_str().unwrap_or_default(), m["maxItems"]);
+    fields(&mut out, &m["items"]);
     out
 }
 

@@ -8,12 +8,13 @@ use axum::{
     http::Request,
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, time::Duration};
 use witty::{
-    Cx, Module, Problem,
+    Cx, Message, Module, Problem,
     host::{
-        EmitEvent, GetStatsHistoryParams, GetStatsNowParams, ItemPatch, ListFolderParams, ListItemsParams, Notification, PersonSettings,
-        PutStoreParams, StorePut,
+        EmitEvent, GetStatsHistoryParams, GetStatsNowParams, ItemPatch, ListFolderParams, ListItemsParams, NativeFile, Notification,
+        PersonSettings, PutStoreParams, StorePut,
     },
     web::{Json, Path, Router, get, post},
 };
@@ -35,6 +36,10 @@ async fn child() {
                 .unwrap()
         };
         Ok(Json(match what.as_str() {
+            "grants" => json!(h.grants().await?),
+            "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
+            w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
+            w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
             w if w.starts_with("ids=") => {
                 json!(h.list_items(&ListItemsParams { ids: Some(w[4..].into()), ..Default::default() }).await?)
             }
@@ -89,8 +94,68 @@ async fn child() {
             _ => json!(h.get_secret("key").await?),
         }))
     }
+    /// A clip of 1000 bytes that answers a Range as a file does.
+    async fn clip(h: axum::http::HeaderMap) -> axum::response::Response {
+        use axum::http::{StatusCode, header};
+        let all: Vec<u8> = (0..1000_u32).map(|i| (i % 251) as u8).collect();
+        let base = |s: StatusCode| {
+            axum::response::Response::builder().status(s).header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_TYPE, "video/mp4")
+        };
+        let Some(r) = h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")) else {
+            return base(StatusCode::OK).body(Body::from(all)).unwrap();
+        };
+        let (a, b) = r.split_once('-').unwrap_or_default();
+        let (from, to) = match (a.parse::<usize>(), b.parse::<usize>()) {
+            (Ok(a), Ok(b)) => (a, b.min(999)),
+            (Ok(a), Err(_)) => (a, 999),
+            (Err(_), Ok(n)) => (1000usize.saturating_sub(n), 999),
+            _ => (1, 0),
+        };
+        if from > to || from >= 1000 {
+            return base(StatusCode::RANGE_NOT_SATISFIABLE).header(header::CONTENT_RANGE, "bytes */1000").body(Body::empty()).unwrap();
+        }
+        base(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {from}-{to}/1000"))
+            .body(Body::from(all[from..=to].to_vec()))
+            .unwrap()
+    }
+    /// Counts the bytes of a request body and the pieces they came in, as they arrive.
+    async fn upload(body: Body) -> Result<Json<Value>, Problem> {
+        use futures_util::StreamExt;
+        let (mut bytes, mut pieces, mut stream) = (0, 0, body.into_data_stream());
+        while let Some(piece) = stream.next().await {
+            bytes += piece.map_err(|e| Problem::mismatch(e.to_string()))?.len();
+            pieces += 1;
+        }
+        Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
+    }
     let m = Module::new()
-        .routes(Router::new().route("/ask/{what}", get(ask)).route("/admin", post(|| async {})).route("/file", get(|| async { "bytes" })))
+        .routes(
+            Router::new()
+                .route("/upload", post(upload))
+                .route("/clip", get(clip))
+                .route("/ask/{what}", get(ask))
+                .route("/admin", post(|| async {}))
+                .route("/file", get(|| async { "bytes" })),
+        )
+        .socket("echo", |_, mut s| async move {
+            while let Some(m) = s.recv().await {
+                match m {
+                    Message::Text(t) => s.send(format!("echo {t}")).await?,
+                    Message::Binary(mut b) => {
+                        b.reverse();
+                        s.send(b).await?
+                    }
+                }
+            }
+            Ok(())
+        })
+        .socket("room", |cx, s| async move {
+            let who = cx.person().map_or("nobody".to_owned(), |p| p.name.clone());
+            s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
+            Ok(())
+        })
+        .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
         .check("up", |_| async {
             Ok(witty::module::CheckResult { ok: false, detail: Some("nothing answered".into()), fix: Some("Start it.".into()) })
@@ -109,27 +174,51 @@ fn mine(values: Value) -> PersonSettings {
 }
 
 fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
+    start_with(more, &[], change)
+}
+
+/// Starts it with more files in its folder. A `native.json` makes the module ask for native.run.
+fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
     let dir = tempfile::tempdir().unwrap();
     let op =
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
-        op("file", "ticket", "")
+        op("file", "ticket", ""),
+        op("echo", "user", r#""x-witty-socket":true,"#),
+        op("room", "user", r#""x-witty-socket":true,"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#),
+        op("flood", "ticket", r#""x-witty-socket":true,"#),
+        op("clip", "user", ""),
+        op(
+            "upload",
+            "user",
+            r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
+        )
     );
     let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
     let all =
         ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse", "stats.read"];
+    let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
-        "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json",
+        "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "permissions": all.map(ask),
         "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    if native {
+        m["native"] = json!("native.json");
+        m["permissions"].as_array_mut().unwrap().push(ask("native.run"));
+    }
+    for (name, text) in files {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    std::fs::create_dir_all(dir.path().join("web")).unwrap();
+    std::fs::write(dir.path().join("web/index.html"), "<p>hi").unwrap();
     for (name, text) in [
         ("witty.json", m.to_string()),
         ("api.json", routes),
@@ -604,6 +693,508 @@ async fn statistics_are_for_the_person_asking() {
     assert_eq!((r.0, r.1["code"].as_str()), (403, Some("WM4007")));
     assert_eq!(ask(&h, sam, "stats-report").await.0, 403);
     assert_eq!(ask(&h, admin, "stats-now=server").await.0, 200, "administrators always may");
+    h.stop().await;
+}
+
+// ---- sockets
+
+use futures_util::{SinkExt, StreamExt};
+use tokio_tungstenite::tungstenite::Message as Ws;
+use witty_host::{SocketLimits, SocketWanted};
+
+type Client = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+/// What a host's own web server does for a socket: the address is `/api/socket/{operation}`.
+async fn web(h: &WittyHost) -> String {
+    use axum::{
+        extract::{Query, ws::WebSocketUpgrade},
+        response::Response,
+    };
+    let h = h.clone();
+    let app = Router::new().route(
+        "/api/socket/{op}",
+        get(move |Path(op): Path<String>, Query(q): Query<BTreeMap<String, String>>, ws: WebSocketUpgrade| {
+            let h = h.clone();
+            async move {
+                let from = q.get("as").and_then(|a| a.parse().ok());
+                let r: Response = h.accept_socket(ws, &op, q.get("ticket").map_or("", String::as_str), from).await;
+                r
+            }
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = l.local_addr().unwrap().to_string();
+    tokio::spawn(async move { axum::serve(l, app).await });
+    at
+}
+
+fn wanted(op: &str, path: &[(&str, &str)], query: &[(&str, &str)]) -> SocketWanted {
+    let map = |l: &[(&str, &str)]| l.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    SocketWanted { view: "home".into(), operation: op.into(), path: map(path), query: map(query) }
+}
+
+/// Connects to an address the host made, as a view's browser would.
+async fn connect(url: &str) -> Result<Client, tokio_tungstenite::tungstenite::Error> {
+    let at = url.strip_prefix("ws://").unwrap().split('/').next().unwrap();
+    let stream = tokio::net::TcpStream::connect(at).await.unwrap();
+    tokio_tungstenite::client_async(url, stream).await.map(|(c, _)| c)
+}
+
+async fn next(c: &mut Client) -> Option<Ws> {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match c.next().await? {
+                Ok(Ws::Ping(_) | Ws::Pong(_)) => {}
+                Ok(m) => return Some(m),
+                Err(_) => return None,
+            }
+        }
+    })
+    .await
+    .expect("it answers in time")
+}
+
+fn code(m: Option<Ws>) -> (u16, String) {
+    match m {
+        Some(Ws::Close(Some(f))) => (f.code.into(), f.reason.to_string()),
+        other => panic!("not a close: {other:?}"),
+    }
+}
+
+fn address(h: &WittyHost, at: &str, who: usize, w: &SocketWanted) -> String {
+    h.socket_url(&format!("http://{at}"), &people()[who], w).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_carries_text_and_bytes_both_ways_for_the_person() {
+    let (_d, h) = start(json!({}), |_| {});
+    let at = web(&h).await;
+    let url = address(&h, &at, 1, &wanted("echo", &[], &[]));
+    assert!(url.starts_with(&format!("ws://{at}/api/socket/echo?ticket=wtk_")), "{url}");
+    let mut c = connect(&url).await.unwrap();
+    c.send(Ws::text("hi")).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text("echo hi")));
+    c.send(Ws::binary(vec![1, 2, 3])).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::binary(vec![3, 2, 1])));
+    c.send(Ws::text("a".repeat((1 << 20) - 5))).await.unwrap();
+    assert!(matches!(next(&mut c).await, Some(Ws::Text(t)) if t.len() == 1 << 20), "a message of exactly 1 MB goes");
+    assert_eq!(h.open_sockets(), 1);
+    drop(c);
+    let mut left = 100;
+    while h.open_sockets() > 0 && left > 0 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        left -= 1;
+    }
+    assert_eq!(h.open_sockets(), 0, "closing gives the place back");
+
+    // The module hears who, and what stood in the path and the query.
+    let url = address(&h, &at, 2, &wanted("room", &[("id", "a b")], &[("x", "1&2")]));
+    let mut c = connect(&url).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text("Robin id=Some(\"a b\") x=Some(\"1&2\")")));
+    assert_eq!(code(next(&mut c).await).0, 1000, "the handler ended, so the socket closes");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_address_is_for_one_route_one_person_and_a_minute() {
+    let (_d, h) = start(json!({}), |_| {});
+    let at = web(&h).await;
+    let sam = people()[1].clone();
+    let ticket = |u: &str| u.split("ticket=").nth(1).unwrap().to_owned();
+    let url = address(&h, &at, 1, &wanted("echo", &[], &[]));
+    let t = ticket(&url);
+    let refused = |r: Result<Client, _>| match r {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => r.status().as_u16(),
+        other => panic!("opened: {:?}", other.map(|_| ())),
+    };
+    // Another route's.
+    assert_eq!(refused(connect(&format!("ws://{at}/api/socket/room?ticket={t}")).await), 403);
+    // A changed one.
+    assert_eq!(refused(connect(&format!("{url}x")).await), 403);
+    assert_eq!(refused(connect(&format!("ws://{at}/api/socket/echo?ticket=")).await), 403);
+    // Another person's, when the host knows who connects.
+    assert_eq!(refused(connect(&format!("{url}&as=3")).await), 403);
+    connect(&format!("{url}&as={}", sam.id)).await.unwrap();
+    // One that has run out.
+    let lasting = SocketLimits { connect: Duration::ZERO, ..SocketLimits::default() };
+    let (_d2, short) = start(json!({}), |o| o.sockets = lasting);
+    let at2 = web(&short).await;
+    let old = address(&short, &at2, 1, &wanted("echo", &[], &[]));
+    assert_eq!(refused(connect(&old).await), 403);
+    short.stop().await;
+    // Another module's host can't read it either.
+    let (_d3, other) = start(json!({}), |_| {});
+    let at3 = web(&other).await;
+    assert_eq!(refused(connect(&format!("ws://{at3}/api/socket/echo?ticket={t}")).await), 403);
+    other.stop().await;
+
+    // Nothing is made for what isn't a socket, a view that isn't there, a missing path name, or a route for others.
+    let bad = |w: SocketWanted| h.socket_url("http://h", &sam, &w).unwrap_err().status;
+    assert_eq!(bad(wanted("ask", &[("what", "x")], &[])), 400, "not a socket");
+    assert_eq!(bad(wanted("nope", &[], &[])), 404);
+    assert_eq!(bad(wanted("room", &[], &[])), 400, "its path name is missing");
+    assert_eq!(bad(wanted("room", &[("id", "1"), ("more", "2")], &[])), 400);
+    assert_eq!(bad(SocketWanted { view: "nope".into(), ..wanted("echo", &[], &[]) }), 400);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_holds_messages_to_the_limit_both_ways() {
+    let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { message: 1000, ..SocketLimits::default() });
+    let at = web(&h).await;
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    c.send(Ws::text("a".repeat(900))).await.unwrap();
+    assert!(matches!(next(&mut c).await, Some(Ws::Text(_))), "under the limit");
+    c.send(Ws::binary(vec![0; 1001])).await.unwrap();
+    let (n, why) = code(next(&mut c).await);
+    assert_eq!(n, 1009);
+    assert!(why.starts_with("WM5008"), "{why}");
+    // The module's own over the limit, as it comes from the module.
+    let mut c = connect(&address(&h, &at, 0, &wanted("flood", &[], &[]))).await.unwrap();
+    assert_eq!(code(next(&mut c).await).0, 1009);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_may_have_only_so_many_sockets_open() {
+    let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { open: 2, ..SocketLimits::default() });
+    let at = web(&h).await;
+    let url = |_: usize| address(&h, &at, 1, &wanted("echo", &[], &[]));
+    let (a, mut b) = (connect(&url(0)).await.unwrap(), connect(&url(1)).await.unwrap());
+    b.send(Ws::text("x")).await.unwrap();
+    next(&mut b).await;
+    match connect(&url(2)).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => assert_eq!(r.status().as_u16(), 429),
+        other => panic!("opened a third: {:?}", other.map(|_| ())),
+    }
+    drop(a);
+    let mut again = None;
+    for _ in 0..100 {
+        match connect(&url(3)).await {
+            Ok(c) => {
+                again = Some(c);
+                break;
+            }
+            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
+    }
+    assert!(again.is_some(), "a closed one gives its place to the next");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sockets_close_when_the_module_stops_and_hold_off_an_idle_stop() {
+    let (_d, h) = start(json!({}), |o| o.adjust = |p| p.idle = Some(Duration::from_millis(300)));
+    let at = web(&h).await;
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    c.send(Ws::text("a")).await.unwrap();
+    next(&mut c).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let p = &h.processes()["main"];
+    assert_eq!(p.state(), witty_hostkit::process::State::Running, "an open socket is busy, so it isn't stopped for being idle");
+    c.send(Ws::text("still here")).await.unwrap();
+    assert_eq!(next(&mut c).await, Some(Ws::text("echo still here")));
+    // A crash closes it.
+    p.crash();
+    let (n, why) = code(next(&mut c).await);
+    assert_eq!(n, 1011);
+    assert!(why.starts_with("WM5002"), "{why}");
+    // And closed, the process is idle like any other, and stops.
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    c.send(Ws::text("a")).await.unwrap();
+    next(&mut c).await;
+    drop(c);
+    for _ in 0..100 {
+        if h.processes()["main"].state() == witty_hostkit::process::State::Stopped {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(h.processes()["main"].state(), witty_hostkit::process::State::Stopped);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_that_goes_quiet_is_closed() {
+    let (_d, h) = start(json!({}), |o| o.sockets = SocketLimits { idle: Duration::from_millis(600), ..SocketLimits::default() });
+    let at = web(&h).await;
+    let mut c = connect(&address(&h, &at, 1, &wanted("echo", &[], &[]))).await.unwrap();
+    // A client that doesn't read answers no ping.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let (n, why) = code(next(&mut c).await);
+    assert_eq!(n, 1001);
+    assert!(why.starts_with("WM5009"), "{why}");
+    h.stop().await;
+}
+
+// ---- ports and native code
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_ports_a_module_asked_for_are_granted() {
+    let why = "Listens for the stream.";
+    let ports = json!([{"protocol":"udp","from":47998,"to":48000,"why":why},{"protocol":"tcp","from":47984,"to":47984,"why":why}]);
+    let lan = json!([{"capability":"network.listen.lan","why":why,"ports":ports}]);
+    let (_d, h) = start(json!({"permissions": lan, "events": {}, "extends": {}}), |_| {});
+    let g = ask(&h, 1, "grants").await.1;
+    assert_eq!(
+        g["grants"][0],
+        json!({"capability":"network.listen.lan","granted":true,"ports":[
+            {"protocol":"udp","from":47998,"to":48000},{"protocol":"tcp","from":47984,"to":47984}]})
+    );
+    h.stop().await;
+    let (_d, h) = start(json!({}), |_| {});
+    assert!(
+        ask(&h, 1, "grants").await.1["grants"].as_array().unwrap().iter().all(|g| g.get("ports").is_none()),
+        "left out when there are none"
+    );
+    h.stop().await;
+}
+
+fn sha(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn os_arch() -> (&'static str, &'static str) {
+    (std::env::consts::OS, std::env::consts::ARCH)
+}
+
+fn entry(name: &str, bytes: &[u8], os: &str, arch: &str, kind: &str) -> Value {
+    json!({"name":name,"sha256":sha(bytes),"os":os,"arch":arch,"kind":kind,"size":bytes.len()})
+}
+
+fn native(list: Value) -> (tempfile::TempDir, WittyHost) {
+    start_with(json!({}), &[("native.json", list.to_string())], |_| {})
+}
+
+fn download(h: &WittyHost, rel: &str, bytes: &[u8]) -> std::path::PathBuf {
+    let f = h.data().join(rel);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(&f, bytes).unwrap();
+    f
+}
+
+fn verify(rel: &str) -> String {
+    format!("native-verify-{}", hex(rel))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_downloaded_file_that_matches_the_list_becomes_runnable() {
+    let (os, arch) = os_arch();
+    let bytes = b"a program that does things";
+    let (_d, h) = native(json!([entry("core", bytes, os, arch, "program"), entry("lib.so", b"x", os, arch, "library")]));
+    let dir = h.native_dir().unwrap().to_owned();
+    assert_eq!(ask(&h, 1, "native-dir").await.1, json!(dir.to_string_lossy()), "the module is told where, in WITTY_NATIVE");
+    let from = download(&h, "dl/core", bytes);
+    let (status, v) = ask(&h, 1, &verify("dl/core")).await;
+    assert_eq!((status, v["path"].as_str()), (200, Some(&*dir.join("core").to_string_lossy())), "{v}");
+    assert_eq!(std::fs::read(dir.join("core")).unwrap(), bytes);
+    assert!(!from.exists(), "it moved");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no half-made file is left");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(dir.join("core")).unwrap().permissions().mode() & 0o777, 0o755);
+        download(&h, "lib.so", b"x");
+        ask(&h, 1, &verify("lib.so")).await;
+        assert_eq!(std::fs::metadata(dir.join("lib.so")).unwrap().permissions().mode() & 0o777, 0o644);
+    }
+    // And it can be taken away; one that isn't there is already gone.
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("core"))).await.0, 200);
+    assert!(!dir.join("core").exists());
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("core"))).await.0, 200);
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("../x"))).await.0, 400);
+    assert_eq!(ask(&h, 1, &format!("native-remove-{}", hex("a/b"))).await.0, 400);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_isnt_what_the_list_says_is_refused_and_nothing_is_deleted() {
+    let (os, arch) = os_arch();
+    let other_os = if os == "linux" { "macos" } else { "linux" };
+    let other_arch = if arch == "aarch64" { "x86_64" } else { "aarch64" };
+    let bytes = b"real bytes";
+    let (_d, h) = native(json!([
+        entry("good", bytes, os, arch, "library"),
+        entry("hash", b"other bytes", os, arch, "library"),
+        {"name":"size","sha256":sha(bytes),"os":os,"arch":arch,"kind":"library","size":bytes.len() + 1},
+        entry("elsewhere", bytes, other_os, arch, "library"),
+        entry("slower", bytes, os, other_arch, "library"),
+    ]));
+    let dir = h.native_dir().unwrap().to_owned();
+    let code = |v: &Value| v["code"].as_str().unwrap_or_default().to_owned();
+    for (name, want) in [("hash", "WM4031"), ("size", "WM4031"), ("elsewhere", "WM4030"), ("slower", "WM4030"), ("unlisted", "WM4030")] {
+        let f = download(&h, &format!("dl/{name}"), bytes);
+        let (status, v) = ask(&h, 1, &verify(&format!("dl/{name}"))).await;
+        assert_eq!((status, code(&v)), (403, want.to_owned()), "{name}: {v}");
+        assert!(f.exists(), "{name}: the file stays");
+        assert_eq!(std::fs::read(&f).unwrap(), bytes);
+    }
+    assert_eq!(std::fs::read_dir(&dir).map_or(0, Iterator::count), 0, "nothing became runnable, and nothing half-made is left");
+    // The same bytes under the name that is listed are fine.
+    download(&h, "dl/good", bytes);
+    assert_eq!(ask(&h, 1, &verify("dl/good")).await.0, 200);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_plain_file_of_the_data_folder_can_be_verified() {
+    let (os, arch) = os_arch();
+    let bytes = b"bytes";
+    let (_d, h) = native(json!([entry("core", bytes, os, arch, "library"), entry("passwd", bytes, os, arch, "library")]));
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("core"), bytes).unwrap();
+    std::fs::write(h.data().parent().unwrap().join("core"), bytes).unwrap();
+    download(&h, "dir/inner/x", b"y");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.path().join("core"), h.data().join("link")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), h.data().join("folder")).unwrap();
+    }
+    let mut bad = vec![
+        "../core".to_owned(),
+        "dir/../../core".into(),
+        "/etc/passwd".into(),
+        outside.path().join("core").to_string_lossy().into_owned(),
+        String::new(),
+        "dir".into(),
+        "missing".into(),
+        "dir\\..\\core".into(),
+        "C:core".into(),
+        "./core".into(),
+        "dir//core".into(),
+    ];
+    #[cfg(unix)]
+    bad.extend(["link".to_owned(), "folder/core".into()]);
+    for rel in bad {
+        let (status, v) = ask(&h, 1, &verify(&rel)).await;
+        assert_eq!((status, v["code"].as_str()), (400, Some("WM4032")), "{rel:?}: {v}");
+    }
+    assert!(outside.path().join("core").exists(), "nothing outside was touched");
+    assert_eq!(std::fs::read_dir(h.native_dir().unwrap()).map_or(0, Iterator::count), 0);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_without_native_run_has_no_native_calls() {
+    let (_d, h) = start(json!({}), |_| {});
+    assert!(h.native_dir().is_none());
+    assert_eq!(ask(&h, 1, "native-dir").await.1, json!(null));
+    let (status, v) = ask(&h, 1, &verify("x")).await;
+    assert_eq!((status, v["code"].as_str()), (403, Some("WM2003")), "{v}");
+    h.stop().await;
+}
+
+// ---- media
+
+async fn media(
+    h: &WittyHost,
+    ticket: &str,
+    op: &str,
+    from: Option<i64>,
+    range: Option<&str>,
+) -> Result<(u16, axum::http::HeaderMap, Vec<u8>), Problem> {
+    let mut m = axum::http::HeaderMap::new();
+    if let Some(r) = range {
+        m.insert("range", r.parse().unwrap());
+    }
+    let a = h.serve_media(ticket, op, from, &m).await?;
+    let (status, headers) = (a.status().as_u16(), a.headers().clone());
+    Ok((status, headers, to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec()))
+}
+
+fn ticket_of(url: &str) -> String {
+    url.split("ticket=").nth(1).unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_view_plays_a_route_with_ranges_from_a_signed_address() {
+    let (_d, h) = start(json!({}), |_| {});
+    let sam = people().get(1).unwrap().clone();
+    let url = h.media_url("http://127.0.0.1:9", &sam, &wanted("clip", &[], &[])).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:9/api/media/clip?ticket="), "{url}");
+    let t = ticket_of(&url);
+    let want: Vec<u8> = (0..1000_u32).map(|i| (i % 251) as u8).collect();
+
+    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), None).await.unwrap();
+    assert_eq!((status, body.len(), head["accept-ranges"].to_str().unwrap()), (200, 1000, "bytes"));
+    assert_eq!(head["content-type"], "video/mp4");
+    // A range goes through to the module, and its 206 and Content-Range come back.
+    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), Some("bytes=100-199")).await.unwrap();
+    assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 100-199/1000", &want[100..200]));
+    let (status, head, body) = media(&h, &t, "clip", None, Some("bytes=990-")).await.unwrap();
+    assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 990-999/1000", &want[990..]));
+    let (status, _, body) = media(&h, &t, "clip", None, Some("bytes=-5")).await.unwrap();
+    assert_eq!((status, &body[..]), (206, &want[995..]));
+    let (status, head, _) = media(&h, &t, "clip", None, Some("bytes=5000-6000")).await.unwrap();
+    assert_eq!((status, head["content-range"].to_str().unwrap()), (416, "bytes */1000"));
+    assert_eq!(h.record().since(0).iter().filter(|e| e.kind == Kind::RouteCall).count(), 5, "each shows in the record");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_media_address_is_for_one_route_one_person_and_ten_minutes() {
+    let (_d, h) = start(json!({}), |_| {});
+    let (admin, sam) = (people().first().unwrap().clone(), people().get(1).unwrap().clone());
+    let t = ticket_of(&h.media_url("http://x", &sam, &wanted("clip", &[], &[])).unwrap());
+    let code = |r: Result<_, Problem>| r.map(|_: (u16, _, Vec<u8>)| ()).unwrap_err().code;
+    // Another route, another person, a socket's address, and nonsense are all turned away.
+    assert_eq!(code(media(&h, &t, "ask", None, None).await), "WM2009");
+    assert_eq!(code(media(&h, &t, "clip", Some(admin.id), None).await), "WM2009");
+    assert!(media(&h, "nonsense", "clip", None, None).await.is_err());
+    let socket = ticket_of(&h.socket_url("http://x", &sam, &wanted("echo", &[], &[])).unwrap());
+    assert_eq!(code(media(&h, &socket, "echo", None, None).await), "WM2009");
+    // A route that isn't GET, a socket route, one nobody has, and a view that isn't there can't be asked for.
+    for op in ["admin", "echo", "nope"] {
+        assert!(h.media_url("http://x", &admin, &wanted(op, &[], &[])).is_err(), "{op}");
+    }
+    let mut w = wanted("clip", &[], &[]);
+    w.view = "gone".into();
+    assert!(h.media_url("http://x", &sam, &w).is_err());
+    // A media address doesn't open a socket.
+    assert!(h.open_socket(&t, "clip", None).await.is_err());
+    h.stop().await;
+}
+
+// ---- binary request bodies
+
+async fn upload(h: &WittyHost, who: usize, length: Option<usize>, pieces: &[usize]) -> Result<(u16, Value), Problem> {
+    use futures_util::StreamExt;
+    let chunks: Vec<Result<Vec<u8>, std::io::Error>> = pieces.iter().map(|n| Ok(vec![9_u8; *n])).collect();
+    let slow = futures_util::stream::iter(chunks).then(|c| async {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        c
+    });
+    let mut r = Request::post("/upload").header("cookie", "secret=1").header("content-type", "application/octet-stream");
+    if let Some(n) = length {
+        r = r.header("content-length", n);
+    }
+    let a = h.request(people().get(who), r.body(Body::from_stream(slow)).unwrap()).await?;
+    let status = a.status().as_u16();
+    let b = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+    Ok((status, serde_json::from_slice(&b).unwrap_or(Value::Null)))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_binary_body_is_streamed_to_the_module_up_to_the_routes_limit() {
+    let (_d, h) = start(json!({}), |_| {});
+    // It goes through in the pieces it came in, without being held whole first.
+    let (status, v) = upload(&h, 1, None, &[300, 300, 400]).await.unwrap();
+    assert_eq!((status, v["bytes"].as_u64(), v["pieces"].as_u64().unwrap() >= 2), (200, Some(1000), true), "{v}");
+    let (_, v) = upload(&h, 1, Some(0), &[]).await.unwrap();
+    assert_eq!(v["bytes"], 0);
+    // One that says it is too long is stopped before the module sees any.
+    let (status, v) = upload(&h, 1, Some(1001), &[1001]).await.unwrap_or_else(|p| (p.status, json!({"code": p.code})));
+    assert_eq!((status, v["code"].as_str()), (413, Some("WM5011")), "{v}");
+    // One that says nothing, or lies, and goes on past it is cut off while it streams.
+    for (said, pieces) in [(None, vec![600, 600]), (Some(10), vec![600, 600])] {
+        let a = upload(&h, 1, said, &pieces).await;
+        assert!(a.as_ref().map_or(true, |(status, v)| *status >= 400 || v["bytes"].as_u64().unwrap_or(0) <= 1000), "{a:?}");
+        assert!(a.as_ref().map_or(true, |(_, v)| v["bytes"] != json!(1200)), "the module never gets more than the route takes: {a:?}");
+    }
+    // A route that says nothing takes 1 MB; the limit is the route's, in the document the host reads.
+    let routes = h.routes().unwrap();
+    assert_eq!(witty_hostkit::routes::max_body(routes.named("upload").unwrap()), 1000);
+    assert_eq!(witty_hostkit::routes::max_body(routes.named("ask").unwrap()), 1 << 20);
     h.stop().await;
 }
 

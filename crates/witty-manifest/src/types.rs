@@ -52,6 +52,8 @@ object! {
         events: Events,
         data: Option<Data>,
         settings: String,
+        settings_pages: Vec<SettingsPage>,
+        native: String,
         locales: String,
         build: BTreeMap<String, Build>,
     }
@@ -65,7 +67,10 @@ object! {
         programs: Vec<String>,
         devices: Vec<String>,
         features: Vec<String>,
+        ports: Vec<Port>,
     }
+    /// A range of ports on the home network.
+    Port { protocol: String, from: u32, to: u32, why: String, }
     /// One program the module runs.
     Process {
         run: String,
@@ -91,6 +96,9 @@ object! {
         icon: String,
         admin: bool,
         run: Run,
+        after: String,
+        version: u32,
+        later: String,
         menu: String,
         on: String,
         place: String,
@@ -107,7 +115,7 @@ object! {
     /// A way to group and filter the library, filled in by the module's `scanDescribe`.
     Facet { id: String, label: String, }
     /// A player or reader: a view for media kinds or file formats.
-    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, }
+    Opens { media_kinds: Vec<String>, formats: Vec<String>, view: String, stream: String, }
     /// What the module adds to the host's extension points.
     Extends {
         menus: Vec<Contribution>,
@@ -119,15 +127,24 @@ object! {
         players: Vec<Opens>,
         readers: Vec<Opens>,
         setup: Vec<Contribution>,
+        visualizer: Option<Visualizer>,
     }
     /// Something with an id and a label.
     Named { id: String, label: String, icon: String, }
+    /// A log topic, with the label a log filter shows.
+    LogTopic { id: String, label: String, description: String, }
+    /// A page of the module's settings, drawn by the server.
+    SettingsPage { id: String, title: String, after: String, keywords: Vec<String>, notes: Vec<Note>, }
+    /// A note on a settings page.
+    Note { label: String, text: String, }
+    /// Files for the apps' visualizer.
+    Visualizer { effects: String, library: String, transitions: String, palettes: String, }
     /// Facts a host reads without running anything.
     Declares {
         library_kinds: Vec<Named>,
         media_kinds: Vec<Named>,
         parental: Vec<Named>,
-        log_topics: Vec<String>,
+        log_topics: Vec<LogTopic>,
         notify_kinds: Vec<Named>,
         flags: Vec<String>,
     }

@@ -198,6 +198,69 @@
       "description": "Settings and secrets an admin sets, as a JSON Schema in the package. The host draws the form and stores the values.",
       "$ref": "#/$defs/path"
     },
+    "settingsPages": {
+      "description": "Pages the server draws the module's settings on, in order, at most 4. A settings property says which with x-witty-page; one without goes on the first page. The server draws them; the module only says what is on each.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/localId"
+          },
+          "title": {
+            "$ref": "#/$defs/label"
+          },
+          "after": {
+            "description": "The id of one of the server's own settings pages or sections this page comes after.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "keywords": {
+            "description": "Words the server's settings search finds the page by: at most 16, each a short word.",
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "notes": {
+            "description": "Notes drawn at the top of the page, at most 4.",
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "text"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "native": {
+      "description": "The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run.",
+      "$ref": "#/$defs/path"
+    },
     "locales": {
       "description": "Folder of <lang>.json string tables.",
       "$ref": "#/$defs/path"
@@ -351,6 +414,46 @@
           "items": {
             "$ref": "#/$defs/featureName"
           }
+        },
+        "ports": {
+          "description": "For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "protocol",
+              "from",
+              "to",
+              "why"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "protocol": {
+                "enum": [
+                  "udp",
+                  "tcp"
+                ]
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 1024,
+                "maximum": 65535
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 1024,
+                "maximum": 65535
+              },
+              "why": {
+                "description": "What the ports are for, in plain words, shown at consent.",
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 200
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -431,6 +534,25 @@
             "not": {
               "required": [
                 "devices"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "enum": [
+                  "network",
+                  "network.listen.lan"
+                ]
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "ports"
               ]
             }
           }
@@ -794,7 +916,7 @@
             "extensions": {
               "description": "File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify.",
               "type": "array",
-              "maxItems": 64,
+              "maxItems": 256,
               "uniqueItems": true,
               "items": {
                 "type": "string",
@@ -873,6 +995,10 @@
               },
               "view": {
                 "$ref": "#/$defs/localId"
+              },
+              "stream": {
+                "description": "The operationId of a GET route of the module that streams the item the person chose: it takes `item` (as a query parameter or in its path) and a Range, as a file does. The app's own player plays it, so playback goes on when the view closes; the view is the player's screen while it is open, and witty.play(item) hands the item over to it. The route's x-witty-auth is user or ticket.",
+                "$ref": "#/$defs/operationId"
               }
             }
           }
@@ -923,7 +1049,43 @@
               },
               "run": {
                 "$ref": "#/$defs/run"
+              },
+              "after": {
+                "description": "The id of another setup step this one comes after. A step with no after goes where it is listed. An unknown id, or the step's own, is refused by witty check.",
+                "$ref": "#/$defs/localId"
+              },
+              "version": {
+                "description": "A whole number from 1. When the module raises it, every administrator is shown the step again, even one who finished it.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "later": {
+                "description": "What an administrator is told when they skip the step for now, at most 80 characters (for example where to find it again).",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
               }
+            }
+          }
+        },
+        "visualizer": {
+          "description": "Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "effects": {
+              "$ref": "#/$defs/path"
+            },
+            "library": {
+              "$ref": "#/$defs/path"
+            },
+            "transitions": {
+              "$ref": "#/$defs/path"
+            },
+            "palettes": {
+              "$ref": "#/$defs/path"
             }
           }
         }
@@ -1001,11 +1163,29 @@
           }
         },
         "logTopics": {
+          "description": "The log topics the module writes, each with the label an administrator's log filter shows.",
           "type": "array",
           "maxItems": 8,
-          "uniqueItems": true,
           "items": {
-            "$ref": "#/$defs/localId"
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/localId"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
           }
         },
         "notifyKinds": {

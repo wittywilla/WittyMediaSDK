@@ -10,6 +10,7 @@ mod folders;
 mod held;
 mod host;
 mod made;
+mod native;
 mod picture;
 mod reader;
 mod record;
@@ -20,6 +21,7 @@ pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
 pub use transcode::{IDLE as SESSION_IDLE, relative, sibling_files};
+pub use witty_hostkit::socket::{Limits as SocketLimits, Wanted as SocketWanted};
 
 use axum::{
     body::Body,
@@ -45,6 +47,7 @@ use witty_hostkit::{
     outbox::{Outbox, Sent},
     process::{Asked, Config, Policy, Process, State},
     routes::{self, Routes},
+    socket::{self as sockets, Sockets, Wanted},
     token::{self, Claims, Signer},
 };
 use witty_manifest::Manifest;
@@ -154,6 +157,24 @@ pub const CODES: &[Code] = &[
         fix: "List the format in extends.readers[].formats, or open the item with a reader that claims it.",
     },
     Code {
+        code: "WM4030",
+        title: "Not in the module's native list",
+        explain: "The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.",
+        fix: "Add the file to native.json before the package is signed, for each os and arch it is for.",
+    },
+    Code {
+        code: "WM4031",
+        title: "The file isn't what native.json says",
+        explain: "The file's size or SHA-256 differs from its entry in native.json, so it isn't the file the publisher signed for. Nothing was deleted, and the file stays in the data folder, unrunnable.",
+        fix: "Download the file again from where the publisher put it, and check that native.json has its current hash.",
+    },
+    Code {
+        code: "WM4032",
+        title: "Not a file of the data folder",
+        explain: "verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.",
+        fix: "Download into the data folder (WITTY_DATA), and pass the path from there.",
+    },
+    Code {
         code: "WM4020",
         title: "That folder can't be written to",
         explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
@@ -179,6 +200,8 @@ pub struct Options {
     pub refuse: Vec<String>,
     /// How processes are treated, in place of what the manifest and the defaults say.
     pub adjust: fn(&mut Policy),
+    /// What its sockets are held to. The defaults are a real host's; tests shorten them.
+    pub sockets: SocketLimits,
     /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
     /// started with clones of the same one share them, as two reader modules on one server do.
     pub readers: Readers,
@@ -214,6 +237,7 @@ impl Options {
             keep: None,
             refuse: vec![],
             adjust: |_| {},
+            sockets: SocketLimits::default(),
             readers: Readers::default(),
             item_files: vec![],
             identified: vec![],
@@ -256,6 +280,8 @@ struct Inner {
     signer: Arc<Signer>,
     record: Record,
     state: Mutex<host::State>,
+    sockets: Sockets,
+    native: Option<native::Native>,
     data: PathBuf,
     /// What waits for each process that subscribes to an event.
     events: BTreeMap<String, Outbox>,
@@ -312,6 +338,14 @@ impl WittyHost {
             Egress::start(allowed, move |a| record.add(Kind::Network, "", json!({"host": a.host, "port": a.port, "refused": a.refused})))
         });
         let egress = egress.transpose().map_err(|e| failed("the way out to the network", e))?;
+        let native = match o.manifest.permission("native.run").filter(|_| !o.manifest.native.is_empty()) {
+            Some(_) => {
+                let text = std::fs::read_to_string(o.dir.join(&o.manifest.native)).map_err(|e| failed(&o.manifest.native, e))?;
+                let list = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.native, e))?;
+                Some(native::Native::new(run.path().join("native"), data.clone(), list))
+            }
+            None => None,
+        };
         for (name, p) in &o.manifest.processes {
             let mut policy = Policy::of(p);
             (o.adjust)(&mut policy);
@@ -320,6 +354,9 @@ impl WittyHost {
                 env.push((witty::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
             }
             let capabilities = granted(&o, name);
+            if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
+                env.push((witty::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
+            }
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
                 env.extend(e.env());
             }
@@ -349,6 +386,7 @@ impl WittyHost {
             processes.insert(name.clone(), Process::new(c));
         }
         let routes = o.routes.clone().map(Routes::new);
+        let sockets_limits = o.sockets.clone();
         let h = Self(Arc::new(Inner {
             o,
             processes,
@@ -356,6 +394,8 @@ impl WittyHost {
             signer: signer.clone(),
             record,
             state: Mutex::new(state),
+            sockets: Sockets::new(sockets_limits),
+            native,
             data,
             events,
             at: at.clone(),
@@ -425,6 +465,11 @@ impl WittyHost {
     /// What has happened.
     pub fn record(&self) -> &Record {
         &self.0.record
+    }
+
+    /// The folder of the module's verified native files (`WITTY_NATIVE`), when it has native.run.
+    pub fn native_dir(&self) -> Option<&Path> {
+        self.0.native.as_ref().map(native::Native::dir)
     }
 
     /// The module's data folder.
@@ -512,6 +557,7 @@ impl WittyHost {
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket=")).map(str::to_owned);
         let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
         let op = routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
+        let r = routes::limit(op, r)?;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
         // The process that answers it: the main one, or the one x-witty-process names, started on the call.
@@ -639,6 +685,115 @@ impl WittyHost {
         for session in ended {
             self.send(api::events::SESSION_STOPPED, json!({"session": session, "reason": reason}));
         }
+    }
+
+    /// The address a view opens a socket at, for the bridge's `socket`: a signed address on
+    /// `base` (such as `http://127.0.0.1:1234`, which becomes `ws://`) for this person, view and
+    /// route, good for a minute to connect. The route has to say `x-witty-socket`.
+    pub fn socket_url(&self, base: &str, person: &Person, w: &Wanted) -> Result<String, Problem> {
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        if !self.0.o.manifest.views.contains_key(&w.view) {
+            return Err(Problem::mismatch(format!("there is no view {:?}", w.view)));
+        }
+        let ticket = self.0.sockets.ticket(&self.0.signer, &self.0.o.manifest.id, routes, person, w)?;
+        let rest = base.trim_end_matches('/');
+        let rest = rest
+            .strip_prefix("https://")
+            .map(|r| format!("wss://{r}"))
+            .or_else(|| rest.strip_prefix("http://").map(|r| format!("ws://{r}")));
+        let rest = rest.ok_or_else(|| Problem::mismatch("the base address is http or https"))?;
+        Ok(format!("{rest}/api/socket/{}?ticket={ticket}", witty_api::rt::escape(&w.operation)))
+    }
+
+    /// Opens the module's side of a socket for a ticket from [`socket_url`](Self::socket_url).
+    /// `from` is the person the connection is known to be from, when the host knows: a ticket
+    /// made for another is refused. Join it to the view's with [`sockets::Opened::relay`].
+    pub async fn open_socket(&self, ticket: &str, operation: &str, from: Option<i64>) -> Result<sockets::Opened, Problem> {
+        let id = &self.0.o.manifest.id;
+        let (person, w) = self.0.sockets.read(&self.0.signer, id, ticket, operation, from)?;
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = routes.named(operation).filter(|o| sockets::is_socket(o)).ok_or_else(|| Problem::not_answered(operation))?;
+        let slot = self.0.sockets.slot()?;
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let lease = self.process("")?.acquire().await?;
+        let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
+        asked.context.deadline = None; // it lasts as long as the person keeps it open
+        let d = json!({"method": "GET", "path": sockets::Sockets::address(op, &w)?, "socket": true, "for": person.name});
+        let opened = sockets::open(lease, slot, &asked, op, &w, self.0.sockets.limits()).await;
+        let mut d = d;
+        d["problem"] = json!(opened.as_ref().err().map(ToString::to_string));
+        self.0.record.add(Kind::RouteCall, "", d);
+        opened
+    }
+
+    /// Answers a browser's request to open a socket, as a host's route for it does: a signed
+    /// address's ticket, the route it was made for, and the person it is known to be from (when it
+    /// is). The caller serves it at `/api/socket/{operation}`.
+    pub async fn accept_socket(
+        &self,
+        ws: axum::extract::ws::WebSocketUpgrade,
+        operation: &str,
+        ticket: &str,
+        from: Option<i64>,
+    ) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        match self.open_socket(ticket, operation, from).await {
+            Ok(opened) => sockets::hold(ws, self.0.sockets.limits()).on_upgrade(|view| opened.relay(view)),
+            Err(p) => p.into_response(),
+        }
+    }
+
+    /// The address a view plays media from, for the bridge's `media`: a signed address on `base`
+    /// for this person, view and GET route, good for ten minutes. The route streams audio or video
+    /// and answers a `Range` as a file does. The caller serves it at `/api/media/{operationId}`
+    /// with [`serve_media`](Self::serve_media).
+    pub fn media_url(&self, base: &str, person: &Person, w: &Wanted) -> Result<String, Problem> {
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        if !self.0.o.manifest.views.contains_key(&w.view) {
+            return Err(Problem::mismatch(format!("there is no view {:?}", w.view)));
+        }
+        let ticket = self.0.sockets.media_ticket(&self.0.signer, &self.0.o.manifest.id, routes, person, w)?;
+        Ok(format!("{}/api/media/{}?ticket={ticket}", base.trim_end_matches('/'), witty_api::rt::escape(&w.operation)))
+    }
+
+    /// Answers a request for an address from [`media_url`](Self::media_url): the module's route,
+    /// streamed as it comes, with the request's `Range`, `If-Range` and `If-None-Match` passed on
+    /// and the answer's `206`, `Content-Range` and `Accept-Ranges` passed back. Only GET and HEAD.
+    pub async fn serve_media(
+        &self,
+        ticket: &str,
+        operation: &str,
+        from: Option<i64>,
+        r: &axum::http::HeaderMap,
+    ) -> Result<Response<Body>, Problem> {
+        let id = &self.0.o.manifest.id;
+        let (person, w) = self.0.sockets.read_media(&self.0.signer, id, ticket, operation, from)?;
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = routes.named(operation).ok_or_else(|| Problem::not_answered(operation))?;
+        let target = sockets::Sockets::address(op, &w)?;
+        let mut req = Request::get(&target);
+        for k in ["range", "if-range", "if-none-match", "if-modified-since", "accept"] {
+            if let Some(v) = r.get(k) {
+                req = req.header(k, v);
+            }
+        }
+        let req = req.body(Body::empty()).map_err(|_| Problem::mismatch("the request can't be made"))?;
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let lease = self.process("")?.acquire().await?;
+        let start = Instant::now();
+        let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
+        asked.context.deadline = None; // a film lasts as long as it is watched
+        let answer = routes::forward(lease, &asked, req).await;
+        let status = answer.as_ref().map_or_else(|p| p.status, |a| a.status().as_u16());
+        let d = json!({"method": "GET", "path": target, "media": true, "for": person.name, "status": status,
+            "ms": start.elapsed().as_millis() as u64, "problem": answer.as_ref().err().map(ToString::to_string)});
+        self.0.record.add(Kind::RouteCall, "", d);
+        answer
+    }
+
+    /// How many sockets the module has open.
+    pub fn open_sockets(&self) -> usize {
+        self.0.sockets.count()
     }
 
     /// Runs one of the module's jobs, and waits for it.

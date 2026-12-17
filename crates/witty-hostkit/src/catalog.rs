@@ -38,6 +38,17 @@ pub struct Package {
     pub extra: Map<String, Value>,
 }
 
+/// A range of ports a module may bind, as the catalogue lists it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Port {
+    /// `udp` or `tcp`.
+    pub protocol: String,
+    /// The first port.
+    pub from: u32,
+    /// The last port.
+    pub to: u32,
+}
+
 /// One version of a module.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +69,9 @@ pub struct Version {
     /// The outside hosts its views load pictures from, sorted: shown with what it asks for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_images: Vec<String>,
+    /// The ports it may bind on the home network, sorted: shown with what it asks for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<Port>,
     /// When it was listed, as RFC 3339.
     pub published: String,
     /// What changed, as Markdown.
@@ -206,6 +220,7 @@ mod tests {
             status_note: None,
             capabilities: vec!["network".into()],
             view_images: vec!["https://tiles.example.org".into()],
+            ports: vec![Port { protocol: "udp".into(), from: 47998, to: 48000 }],
             published: "2026-12-01T10:00:00Z".into(),
             changelog: Some("- First.".into()),
             packages: vec![package],
