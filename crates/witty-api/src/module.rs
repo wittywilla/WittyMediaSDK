@@ -237,9 +237,11 @@ pub struct Person {
     /// profile
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
-    /// Parental features turned off for this profile.
+    /// The module's own parental features turned off for this profile, as qualified ids \<module id>.\<id>: the id is one of the module's declares.parental ids, and the module id is the module's own (a module sees only its own). Empty when none is off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<String>,
+    /// The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this.
+    pub limited: bool,
 }
 
 /// One of these.

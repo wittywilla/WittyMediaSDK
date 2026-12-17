@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Cards: what each style shows of an item. The rules are in one place, so every app shows the
+//! same words.
+
+use crate::catalogue::card_style;
+use crate::render::{Renderer, safe_id};
+use crate::wire::number;
+use crate::{Action, Control, Item, ItemAction, Node, Programme, Props, PropsExt, aspect_height, truncate};
+use serde_json::{Value, json};
+
+/// A length as cards and facts show it: "45 sec", "42 min", "2 hr", "1 hr 58 min"; "" for none.
+pub fn format_runtime(sec: f64) -> String {
+    if sec <= 0.0 {
+        return String::new();
+    }
+    if sec < 59.5 {
+        return format!("{} sec", ((sec + 0.5) as i64).max(1));
+    }
+    let m = (sec / 60.0 + 0.5) as i64;
+    match (m / 60, m % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} hr"),
+        (h, m) => format!("{h} hr {m} min"),
+    }
+}
+
+/// How much is left of an item someone is part-way through: "42 min left"; "" when it isn't known.
+pub fn remaining(it: &Item) -> String {
+    if !in_progress(it.progress) {
+        return String::new();
+    }
+    let left = format_runtime(it.runtime_sec * (1.0 - it.progress));
+    if left.is_empty() { left } else { left + " left" }
+}
+
+pub(crate) fn in_progress(p: f64) -> bool {
+    p > 0.0 && p < 1.0
+}
+
+pub(crate) fn round3(f: f64) -> Value {
+    number((f * 1000.0 + 0.5).floor() / 1000.0)
+}
+
+pub(crate) fn first_image<'a>(it: &'a Item, kinds: &[&'a str]) -> Option<(&'a str, &'a str)> {
+    kinds.iter().find_map(|k| it.images.get(*k).filter(|u| !u.is_empty()).map(|u| (*k, u.as_str())))
+}
+
+fn plural(n: i64, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
+}
+
+pub(crate) fn count_text(it: &Item) -> String {
+    if it.count <= 0 {
+        return String::new();
+    }
+    let one = match it.kind.as_str() {
+        "show" | "season" | "podcast" => "episode",
+        "album" | "audiobook" => "track",
+        "artist" => "album",
+        _ => "title",
+    };
+    plural(it.count, one)
+}
+
+pub(crate) fn titles_text(n: usize) -> String {
+    plural(n as i64, "title")
+}
+
+pub(crate) fn top_genres(it: &Item) -> String {
+    it.genres.iter().take(3).map(String::as_str).collect::<Vec<_>>().join(", ")
+}
+
+/// One of the catalogue's mapFields, read from an item.
+fn field(it: &Item, name: &str) -> String {
+    match name {
+        "title" => it.title.clone(),
+        "subtitle" => it.subtitle.clone(),
+        "overview" => it.overview.clone(),
+        "tagline" => it.tagline.clone(),
+        "year" if it.year > 0 => it.year.to_string(),
+        "studio" => it.studio.clone(),
+        "contentRating" => it.content_rating.clone(),
+        "artist" => it.artist.clone(),
+        "showTitle" => it.show_title.clone(),
+        "count" => count_text(it),
+        "number" => it.number.clone(),
+        "runtime" => format_runtime(it.runtime_sec),
+        "genres" => top_genres(it),
+        _ => String::new(),
+    }
+}
+
+/// The title and subtitle of a card before its source's "map": an episode is "3. Title" with its
+/// length; one in progress is its show with "S1 E3 · Title"; the rest say their own.
+fn words(style: &str, it: &Item) -> (String, String) {
+    match style {
+        "episode" if it.episode > 0 => (format!("{}. {}", it.episode, it.title), format_runtime(it.runtime_sec)),
+        "episode" => (it.title.clone(), format_runtime(it.runtime_sec)),
+        "progress" if it.kind == "episode" && !it.show_title.is_empty() => {
+            (it.show_title.clone(), format!("S{} E{} · {}", it.season, it.episode, it.title))
+        }
+        "circle" | "chip" | "photo" | "tile" => (it.title.clone(), String::new()),
+        _ => (it.title.clone(), it.subtitle.clone()),
+    }
+}
+
+fn programme(p: &Programme, limit: usize) -> Value {
+    let mut m = json!({"title": truncate(&p.title, limit)});
+    if p.start > 0 {
+        m["start"] = p.start.into();
+    }
+    if p.end > 0 {
+        m["end"] = p.end.into();
+    }
+    m
+}
+
+/// An item's buttons as a node carries them: at most four, each with a label and an action.
+pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
+    let mut out: Vec<ItemAction> = list.iter().filter(|a| a.action.is_some() && !a.label.is_empty()).take(4).cloned().collect();
+    for a in &mut out {
+        if !matches!(a.glyph.as_str(), "a" | "b" | "x" | "y") {
+            a.glyph.clear();
+        }
+    }
+    out
+}
+
+/// A control as a node carries it: of a type the catalogue knows, a switch always on or off.
+pub(crate) fn clean_control(c: Option<&Control>) -> Option<Control> {
+    let mut c = c.filter(|c| matches!(c.kind.as_str(), "switch" | "select" | "field" | "slider"))?.clone();
+    if c.kind == "switch" && !c.value.as_ref().is_some_and(Value::is_boolean) {
+        c.value = Some(false.into());
+    }
+    Some(c)
+}
+
+impl Renderer<'_> {
+    /// The card of one item in one style.
+    pub(crate) fn card(&mut self, parent: &str, style: &str, size: &str, it: &Item, source: &Props) -> Node {
+        let spec = card_style(style).or_else(|| card_style("poster")).expect("the catalogue has posters");
+        let lim = self.l.text_limits.clone();
+        let shows = |f: &str| spec.shows.iter().any(|s| s == f);
+        let (mut title, mut subtitle) = words(&spec.style, it);
+        let mut synopsis = if shows("synopsis") { it.overview.clone() } else { String::new() };
+        let map = source.object("map");
+        for (prop, name) in map.into_iter().flatten() {
+            let value = field(it, name.as_str().unwrap_or(""));
+            match prop.as_str() {
+                "title" if !value.is_empty() => title = value,
+                "subtitle" => subtitle = value,
+                "synopsis" => synopsis = value,
+                _ => {}
+            }
+        }
+        let mut n = Node { component: "Card".into(), id: self.unique_id(&format!("{parent}:{}", safe_id(&it.id))), ..Node::default() };
+        let p = &mut n.props;
+        let mut set = |k: &str, v: Value| {
+            p.insert(k.into(), v);
+        };
+        set("style", spec.style.clone().into());
+        set("shape", spec.shape.clone().into());
+        set("title", truncate(&title, lim.title).into());
+        set("itemId", it.id.clone().into());
+        set("kind", it.kind.clone().into());
+        if !subtitle.is_empty() && (spec.subtitle_lines > 0 || map.is_some()) {
+            set("subtitle", truncate(&subtitle, lim.subtitle).into());
+        }
+        if !synopsis.is_empty() {
+            set("synopsis", truncate(&synopsis, lim.synopsis).into());
+        }
+        if shows("progress") && in_progress(it.progress) && it.now.is_none() {
+            set("progress", round3(it.progress));
+        }
+        let left = remaining(it);
+        if shows("remaining") && !left.is_empty() {
+            set("remaining", left.into());
+        }
+        if shows("watched") && it.watched {
+            set("watched", true.into());
+        }
+        if shows("unwatched") && it.unwatched > 0 {
+            set("unwatched", it.unwatched.into());
+        }
+        if shows("badges") && !it.badges.is_empty() {
+            set("badges", json!(&it.badges[..it.badges.len().min(3)]));
+        }
+        if shows("count") && it.count > 0 {
+            set("count", it.count.into());
+        }
+        // An episode's numbers on their own, so no app reads them back out of the title.
+        if spec.style == "episode" && it.episode > 0 {
+            set("season", it.season.into());
+            set("episode", it.episode.into());
+            if it.episode_end > it.episode {
+                set("episodeEnd", it.episode_end.into());
+            }
+        }
+        if shows("number") && !it.number.is_empty() {
+            set("number", it.number.clone().into());
+        }
+        if let Some(now) = it.now.as_ref().filter(|_| shows("now")) {
+            set("now", programme(now, lim.title));
+            if now.end > now.start {
+                let f = (self.ctx.now.timestamp().as_second() - now.start) as f64 / (now.end - now.start) as f64;
+                if in_progress(f) {
+                    set("progress", round3(f));
+                }
+            }
+        }
+        if let Some(next) = it.next.as_ref().filter(|_| shows("next")) {
+            set("next", programme(next, lim.title));
+        }
+        let kinds: Vec<&str> = spec.image.iter().map(String::as_str).collect();
+        match first_image(it, &kinds) {
+            Some((kind, src)) if !spec.aspect.is_empty() => {
+                let width = self.l.cards.get(&spec.style).and_then(|m| m.width.get(size)).copied().unwrap_or(0);
+                set("image", self.picture(src, width, &spec.aspect, kind));
+            }
+            _ if !it.icon.is_empty() => set("icon", it.icon.clone().into()),
+            _ => {}
+        }
+        if !it.console.is_empty() {
+            set("console", it.console.clone().into());
+        }
+        if let Some(t) = it.titles.as_ref().filter(|t| it.kind == "game" && !(t.native.is_empty() && t.english.is_empty())) {
+            let names = [("native", &t.native), ("english", &t.english), ("romanized", &t.romanized)];
+            let known = names.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| ((*k).to_owned(), truncate(v, lim.title).into()));
+            set("titles", Value::Object(known.collect()));
+        }
+        let actions = clean_actions(&it.actions);
+        if !actions.is_empty() {
+            set("actions", json!(actions));
+        }
+        if let Some(c) = clean_control(it.control.as_ref()) {
+            set("control", json!(c));
+        }
+        if !it.play_id.is_empty() && it.can.iter().any(|c| c == "play") {
+            set("playId", it.play_id.clone().into());
+        }
+        n.action = it.action.clone().or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route)));
+        self.scope(&mut n, &it.scope);
+        n
+    }
+
+    /// A picture sized for the device: its address with the width to ask for, and its size.
+    pub(crate) fn picture(&self, src: &str, points: i64, aspect: &str, kind: &str) -> Value {
+        picture_at(src, self.l.image_width(points), aspect, kind)
+    }
+
+    /// A 16/9 picture behind text, as wide as a window.
+    pub(crate) fn backdrop(&self, src: &str, points: i64) -> Value {
+        picture_at(src, self.l.backdrop_width(points), "16/9", "backdrop")
+    }
+}
+
+fn picture_at(src: &str, w: i64, aspect: &str, kind: &str) -> Value {
+    let url = if src.starts_with("/api/") { format!("{src}{}w={w}", if src.contains('?') { '&' } else { '?' }) } else { src.into() };
+    json!({"url": url, "width": w, "height": aspect_height(w, aspect), "aspect": aspect, "kind": kind})
+}

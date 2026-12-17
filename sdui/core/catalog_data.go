@@ -475,8 +475,10 @@ func buildComponents() []ComponentSpec {
 			Props: []PropSpec{
 				pEnum("style", "Episodes as", "Cards with a still and synopsis, or a compact list.", "cards", "cards|Cards", "list|List"),
 				pBool("showSynopsis", "Show each synopsis", "", true),
+				pBool("playlistPictures", "Pictures in the playlist", "Each episode's still beside it when the episodes are a playlist.", true),
 			},
 			Renders: map[string]string{
+				"all":     "Episodes as a playlist (style list, or the viewer's choice): one row each, the still 16:9 and 112 points wide at the left with the progress strip and the watched tick on it, unless playlistPictures is false, then the title, the running time and the synopsis.",
 				"tv":      "A row of season pills, then the episodes as a row of episode cards (still, \"<n>. <title>\", runtime, two lines of synopsis) that scrolls sideways; focus starts on the next episode to watch.",
 				"phone":   "A season menu button, then the episodes as a vertical list: still at the left with a progress bar, title, runtime and two lines of synopsis.",
 				"desktop": "Season tabs, then a vertical list (style list) or a wrapping grid of episode cards (style cards): the still with the running time and progress on it, the episode's number (\"S2 · E5\"), its name and two lines of synopsis; more columns the wider the window, two on a phone without the synopsis. Focus moves by row and column.",
@@ -503,7 +505,7 @@ func buildComponents() []ComponentSpec {
 			Example: example(`{"id":"tracks","component":"TrackList","source":{"type":"tracks","library":"$library","artist":"$artist","album":"$album"}}`)},
 
 		{Type: "Credits", Label: "Cast and crew", Icon: "users", Category: "detail", Since: 6, Authored: true, Data: "required", Accepts: []string{"credits"}, Focus: "group",
-			Description: "Who is in a title and who made it: the cast as a row of portraits with the part each played, then the crew by department (Directing, Writing, Production, Camera, Editing, Sound, Art, Costume & Make-Up, Visual Effects ...), with Show all when there are more. Each person opens their own page.",
+			Description: "Who is in a title and who made it: every part of it (the cast, the guest stars, then each crew department: Directing, Writing, Production, Camera, Editing, Sound, Art, Costume & Make-Up, Visual Effects ...) as a heading and one row of the same person cards, each a picture or initials over the name and the part played or the job, with Show all when there are more. Each card opens that person's page, with what they did below them.",
 			Props: []PropSpec{
 				pText("title", "Title", "The heading above the cast.", 120),
 				pList("parts", "Shows", "Which parts are shown, in this order.", []string{"cast", "guests", "crew"}, "cast|The cast", "guests|Guest stars", "crew|The crew"),
@@ -513,13 +515,13 @@ func buildComponents() []ComponentSpec {
 				propCardSize,
 			},
 			Renders: map[string]string{
-				"tv":      "The title at the heading size, then the cast as one row of round portraits 40 points apart that scrolls sideways under focus, name under each and the part played under that; then the guest stars the same way; then each department as a heading and a row of focusable name-and-job chips. Show all is a final card of the cast row and asks props.more.url.",
-				"phone":   "The title with a Show all chevron, the cast as a row of round portraits that bleeds off both edges, then each department as a caption-sized heading and a wrapping list of \"<name>, <job>\" lines, each one a link.",
+				"tv":      "The title at the heading size, then each part (the cast, the guest stars, then each department) as a heading and round person cards 40 points apart, the name under each and the part played or the job under that. Parts that fit side by side share a line with a thin rule between them; a part wider than the screen has its own row that scrolls sideways under focus. Left and right move along a line, across the parts on it; up and down between lines. Show all is a final card of the first row and asks props.more.url.",
+				"phone":   "The title with a Show all chevron, then each part as a caption-sized heading and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row that bleeds off both edges.",
 				"tablet":  "As a phone with 16-point gaps.",
-				"desktop": "The title and a Show all button at its end; the cast row with arrow buttons on hover; the crew in columns of departments (as many as fit, at least 220 points each), each a heading and its people, name in body and job in caption.",
+				"desktop": "The title and a Show all button at its end, then each part as a heading (with how many more there are, when not all were sent, a button that asks for everyone) and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row with arrow buttons on hover.",
 			},
 			States:  statesData,
-			A11y:    "Role: region labelled by the title. The cast row is a list labelled \"Cast\"; each card's label is \"<name>, <part>\". Each department is a list labelled by its name; each person's label is \"<name>, <job>\". A person without a photo shows their initials on token bg3, hidden from assistive technology.",
+			A11y:    "Role: region labelled by the title. Each part (the cast, the guest stars, each department) is a list labelled by its name; each card is a link labelled \"<name>, <part or job>\" that opens the person's page; the rule between parts is hidden from assistive technology. A part's \"<n> more\" is a button labelled \"Show all of <part>\". With more than 24 people, a search field labelled \"Find in the cast and crew\" filters every part by name, part or job, and a status line says how many match. A person without a photo shows their initials on token bg3, hidden from assistive technology.",
 			Example: example(`{"id":"credits","component":"Credits","source":{"type":"credits","item":"$item"}}`)},
 
 		{Type: "Track", Label: "Track", Icon: "music", Category: "detail", Since: 2, Data: "none", Focus: "item",
@@ -696,6 +698,7 @@ func buildComponents() []ComponentSpec {
 			Props: []PropSpec{
 				req(pEnum("view", "View", "", "", "guide|TV guide grid", "photoTimeline|Photo timeline", "photoMap|Photo map", "coverFlow|Album cover flow")),
 				pOf(PropLibrary, "library", "Library", "The library the view shows, where it shows one."),
+				rev8(pBool("ownHeading", "Draws its own heading", "The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice.", false)),
 			},
 			Renders: map[string]string{"all": "The app's own view fills the rest of the page; nothing may follow a NativeView in a page."},
 			A11y:    "Whatever the app's own view provides.",
@@ -826,7 +829,7 @@ func buildSources() []SourceSpec {
 		{Type: "studio", Label: "A studio or network", Icon: "globe", Category: "discover", Since: 2, CardStyle: "poster", Paged: true, Title: "{studio}",
 			Description: "Films from one studio, or shows from one network.",
 			Params:      []PropSpec{pStr("studio", "Studio", "", 120), pStr("network", "Network", "", 120), paramLibrary, browseSort, paramLimit}, Yields: []string{"movie", "show"},
-			Example: example(`{"type":"studio","studio":"Studio Ghibli"}`)},
+			Example: example(`{"type":"studio","studio":"Example Pictures"}`)},
 		{Type: "tag", Label: "A tag", Icon: "filter", Category: "discover", Since: 2, CardStyle: "poster", Paged: true, Title: "{tag}",
 			Description: "Everything carrying one tag.",
 			Params:      []PropSpec{req(pStr("tag", "Tag", "", 60)), paramLibrary, browseSort, paramLimit}, Yields: []string{"movie", "show"},

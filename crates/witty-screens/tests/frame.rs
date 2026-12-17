@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What must hold for the app's frame in every golden frame (`schemas/sdui/9/frames`): a remote
+//! reaches every stop of it, the page and the frame keep apart, a language read from the right
+//! gets the frame mirrored, and the page's window and the frame cover the screen.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use witty_screens::canned::FrameCase;
+use witty_screens::scene::{Rect, RoughMeasure, Scene, Theme, Towards, View};
+use witty_screens::{Document, Frame, Stage};
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9");
+
+fn cases() -> Vec<(FrameCase, Option<Document>)> {
+    let mut paths: Vec<_> = std::fs::read_dir(format!("{ROOT}/frames")).unwrap().map(|e| e.unwrap().path()).collect();
+    paths.sort();
+    let all: Vec<_> = paths
+        .iter()
+        .map(|p| {
+            let case: FrameCase = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+            assert_eq!(p.file_stem().unwrap().to_str(), Some(case.id.as_str()), "a frame's file is named by its ID");
+            let doc = case.document(Path::new(ROOT)).unwrap();
+            (case, doc)
+        })
+        .collect();
+    assert!(all.len() >= 13, "a golden frame for every menu style");
+    all
+}
+
+fn overlap(a: Rect, b: Rect) -> bool {
+    a.x + 0.5 < b.x + b.w && b.x + 0.5 < a.x + a.w && a.y + 0.5 < b.y + b.h && b.y + 0.5 < a.y + a.h
+}
+
+#[test]
+fn every_menu_style_has_a_golden_frame() {
+    let styles: BTreeSet<String> = cases().iter().map(|(c, _)| c.shell().nav).collect();
+    for style in [
+        "sidebar",
+        "rail",
+        "railDrawer",
+        "bottomTabs",
+        "topTabs",
+        "floatingGlassBar",
+        "cableBar",
+        "bevelBar",
+        "teleKeys",
+        "crossbar",
+        "ornamentTabs",
+        "tvTopMenu",
+        "tvSideMenu",
+    ] {
+        assert!(styles.contains(style), "no golden frame has the menu style {style}: {styles:?}");
+    }
+}
+
+#[test]
+fn a_remote_reaches_every_stop_of_a_television_frame() {
+    for (case, doc) in cases().iter().filter(|(c, _)| c.form_factor == "tv") {
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let scene = frame.scene(&case.state, doc.as_ref(), &mut RoughMeasure);
+        assert!(!scene.stops.is_empty(), "{}: a frame has stops", case.id);
+        let view = View::default();
+        // Coming in from the middle of the page.
+        let middle = Rect { x: window.width / 2.0, y: window.height / 2.0, w: 1.0, h: 1.0 };
+        let first = frame.enter(&scene, &case.state, middle, &view).expect("focus comes into the frame");
+        let current = scene.stops.iter().position(|s| s.node == case.state.current && s.part.is_empty());
+        if let Some(c) = current {
+            assert_eq!(first, c, "{}: coming into the frame goes to the current entry", case.id);
+        }
+        let mut seen = BTreeSet::from([first]);
+        let mut todo = vec![first];
+        while let Some(at) = todo.pop() {
+            for towards in [Towards::Up, Towards::Down, Towards::Left, Towards::Right] {
+                if let Some(n) = scene.next(at, towards, &view).filter(|n| seen.insert(*n)) {
+                    todo.push(n);
+                }
+            }
+        }
+        let missed: Vec<_> = (0..scene.stops.len()).filter(|i| !seen.contains(i)).map(|i| scene.stops[i].node).collect();
+        assert!(missed.is_empty(), "{}: the remote can't reach {missed:?}", case.id);
+        assert!(frame.back_to_menu(), "{}: Back goes to a television's menu first", case.id);
+    }
+}
+
+#[test]
+fn every_stop_says_what_it_is() {
+    for (case, doc) in cases() {
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let scene = frame.scene(&case.state, doc.as_ref(), &mut RoughMeasure);
+        for s in &scene.stops {
+            let said = scene.access.iter().find(|a| a.node == s.node && !a.label.is_empty() && !a.role.is_empty());
+            assert!(said.is_some(), "{}: the stop {:?} has no name for assistive technology", case.id, s.node);
+            assert!(s.focus.is_some_and(|f| f.group.starts_with("frame.")), "{}: {:?} is in a frame focus group", case.id, s.node);
+        }
+        if !case.state.current.is_empty() && scene.stops.iter().any(|s| s.node == case.state.current) {
+            assert!(
+                scene.access.iter().any(|a| a.node == case.state.current && a.selected),
+                "{}: the current entry is marked selected",
+                case.id
+            );
+        }
+    }
+}
+
+#[test]
+fn the_page_and_the_frame_keep_apart() {
+    for (case, doc) in cases() {
+        let Some(doc) = doc.as_ref().filter(|d| !d.root.children.is_empty()) else { continue };
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let inner = frame.page(Some(doc));
+        assert_eq!((inner.width, inner.height), (window.width, window.height), "{}: the page is laid out on the screen", case.id);
+        if frame.overlays() {
+            continue;
+        }
+        let stage = Stage::new(doc, &inner, &theme, &mut RoughMeasure);
+        let page: Scene = stage.scene(&View::default(), &mut RoughMeasure);
+        // Parts that lie over the page: a dock of round buttons a page asks for floats over it.
+        let parts: Vec<_> = frame.parts(Some(doc)).into_iter().filter(|(n, _)| *n != "systemDock" && *n != "search").collect();
+        for s in page.stops.iter().filter(|s| s.rect.y < window.height && s.scroller.is_none()) {
+            for (name, r) in &parts {
+                assert!(!overlap(s.rect, *r), "{}: the page's {:?} at {:?} is under the frame's {name} at {r:?}", case.id, s.node, s.rect);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_page_window_and_the_frame_cover_the_screen() {
+    for (case, doc) in cases() {
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let inner = frame.page(doc.as_ref());
+        let parts = frame.parts(doc.as_ref());
+        let (w, h) = (window.width, window.height);
+        // What the device keeps clear itself (a television's overscan), and the window's own insets.
+        let s = witty_screens::profile_for(&case.form_factor, "").safe_area;
+        let mut clear = [s.top, s.right, s.bottom, s.left].map(|v| v as f32);
+        clear.iter_mut().zip(window.insets).for_each(|(c, i)| *c = c.max(i));
+        // Each side the page is kept from, a part of the frame stands at (a floating bar a little
+        // way in), out to where the page starts.
+        for (side, (inset, clear)) in inner.insets.into_iter().zip(clear).enumerate() {
+            if inset <= clear + 0.5 {
+                continue;
+            }
+            let reaches = |r: &Rect| match side {
+                0 => r.y <= window.insets[0] + 48.0 && r.y + r.h <= inset + 0.5 && r.y + r.h >= inset - 80.0,
+                1 => r.x + r.w >= w - window.insets[1] - 48.0 && r.x >= w - inset - 0.5 && r.x <= w - inset + 80.0,
+                2 => r.y + r.h >= h - window.insets[2] - 48.0 && r.y >= h - inset - 0.5 && r.y <= h - inset + 80.0,
+                _ => r.x <= window.insets[3] + 48.0 && r.x + r.w <= inset + 0.5 && r.x + r.w >= inset - 80.0,
+            };
+            // A system dock floats a little way from the foot.
+            let floats = |n: &str, r: &Rect| n == "systemDock" && side == 2 && r.y + r.h <= h && r.y >= h - inset - 0.5;
+            assert!(
+                parts.iter().any(|(n, r)| reaches(r) || floats(n, r)),
+                "{}: the page is kept {inset} from side {side}, and no part of the frame is there: {parts:?}",
+                case.id
+            );
+        }
+        for (name, r) in &parts {
+            assert!(
+                r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= w + 0.5 && r.y + r.h <= h + 0.5,
+                "{}: the {name} is off the screen",
+                case.id
+            );
+        }
+    }
+}
+
+#[test]
+fn a_language_read_from_the_right_mirrors_the_frame() {
+    for (case, doc) in cases().into_iter().filter(|(c, _)| c.right_to_left) {
+        let mut left = case.clone();
+        left.right_to_left = false;
+        let (menu, shell, theme) = (case.menu(), case.shell(), Theme::sample());
+        let (wr, wl) = (case.window(), left.window());
+        let right = Frame::new(&menu, &shell, &wr, &theme, &case.server, &mut RoughMeasure);
+        let normal = Frame::new(&menu, &shell, &wl, &theme, &case.server, &mut RoughMeasure);
+        let (a, b) =
+            (right.scene(&case.state, doc.as_ref(), &mut RoughMeasure), normal.scene(&case.state, doc.as_ref(), &mut RoughMeasure));
+        assert_eq!(a.stops.len(), b.stops.len(), "{}: the same stops", case.id);
+        for (s, t) in a.stops.iter().zip(&b.stops) {
+            assert_eq!((s.node, s.part), (t.node, t.part), "{}: in the same order", case.id);
+            let mirrored = wr.width - t.rect.x - t.rect.w;
+            assert!(
+                (s.rect.x - mirrored).abs() < 0.5 && (s.rect.y - t.rect.y).abs() < 0.5 && (s.rect.w - t.rect.w).abs() < 0.5,
+                "{}: {:?} is at {:?}, mirrored from {:?}",
+                case.id,
+                s.node,
+                s.rect,
+                t.rect
+            );
+        }
+        let (pr, pl) = (right.page(doc.as_ref()), normal.page(doc.as_ref()));
+        assert_eq!(
+            [pr.insets[0], pr.insets[1], pr.insets[2], pr.insets[3]],
+            [pl.insets[0], pl.insets[3], pl.insets[2], pl.insets[1]],
+            "{}",
+            case.id
+        );
+        assert_eq!(right.edge().map(|t| t as u8), normal.edge().map(|t| mirror(t) as u8), "{}: into the menu the other way", case.id);
+    }
+}
+
+fn mirror(t: Towards) -> Towards {
+    match t {
+        Towards::Left => Towards::Right,
+        Towards::Right => Towards::Left,
+        other => other,
+    }
+}
+
+#[test]
+fn picking_entries_opens_and_goes() {
+    for (case, doc) in cases() {
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let mut state = case.state.clone();
+        let scene = frame.scene(&state, doc.as_ref(), &mut RoughMeasure);
+        if let Some(more) = scene.stops.iter().position(|s| s.part == "more") {
+            let was = state.more;
+            assert!(frame.pick(&scene, more, &mut state).is_none(), "{}: More opens, and goes nowhere", case.id);
+            assert_ne!(state.more, was, "{}: More opens and closes", case.id);
+        }
+        let mut state = case.state.clone();
+        if let Some(entry) =
+            scene.stops.iter().position(|s| s.part.is_empty() && menu.items.iter().any(|e| e.id == s.node && e.drawer.is_none()))
+        {
+            assert!(frame.pick(&scene, entry, &mut state).is_some(), "{}: an entry goes somewhere", case.id);
+        }
+    }
+}

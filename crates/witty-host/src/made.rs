@@ -4,7 +4,11 @@
 //! The made-up library, people and limits every WittyHost has.
 
 use jiff::Timestamp;
-use witty_api::host::{Item, ItemDetail, ItemDisc, ItemDiscFormat, ItemFile, ItemMarkers, ItemWatched, Library, MarkerFrom, MarkerSpan};
+use std::collections::BTreeMap;
+use witty_api::host::{
+    DiscTitle, Item, ItemCollection, ItemDetail, ItemDetailSource, ItemDisc, ItemDiscFormat, ItemFile, ItemMarkers, ItemShow, ItemWatched,
+    Library, MarkerFrom, MarkerSpan,
+};
 
 /// The size of each made-up file, in bytes.
 pub const FILE_SIZE: i64 = 64 << 10;
@@ -20,6 +24,7 @@ pub fn libraries() -> Vec<Library> {
         ("shelf", "Shelf", "books"),
         ("discs", "Discs", "discs"),
         ("breaks", "Breaks", "commercials"),
+        ("shows", "Shows", "shows"),
     ]
     .map(|(id, name, kind)| one(id, name, kind))
     .into()
@@ -29,8 +34,24 @@ fn file(i: i64, name: &str, path: &str) -> ItemFile {
     ItemFile { index: i, name: name.into(), path: path.into(), size: FILE_SIZE, mime: Some("application/octet-stream".into()) }
 }
 
+/// The folder each made-up library reads from. The host never lets a write folder be one of
+/// these, or inside or around one.
+pub const LIBRARY_FOLDERS: [(&str, &str); 7] = [
+    ("films", "/media/films"),
+    ("songs", "/media/songs"),
+    ("pictures", "/media/pictures"),
+    ("shelf", "/media/shelf"),
+    ("discs", "/media/discs"),
+    ("breaks", "/media/breaks"),
+    ("shows", "/media/shows"),
+];
+
+/// The id of the made-up show the episode (item-12) is of.
+pub const SHOW: &str = "show-1";
+
 /// The items: three films, a song, a picture, a book, a disc that is a folder (item-7), a
-/// commercial (item-8), and the readers' comic, paper and novel (item-9 to item-11).
+/// commercial (item-8), the readers' comic, paper and novel (item-9 to item-11) and a double
+/// episode of a show (item-12).
 pub fn items() -> Vec<Item> {
     let one = |n: usize, library: &str, kind: &str, title: &str| {
         let name = format!("sample-{n}.bin");
@@ -41,6 +62,7 @@ pub fn items() -> Vec<Item> {
             title: title.into(),
             year: Some(2000 + n as i64),
             files: vec![file(0, &name, &name)],
+            updated_at: "2026-12-02T10:00:00Z".parse::<Timestamp>().ok(),
             ..Default::default()
         }
     };
@@ -68,6 +90,7 @@ pub fn items() -> Vec<Item> {
         i.files = vec![file(0, b.file, b.file)];
         i
     }))
+    .chain([one(12, "shows", "episode", "Sample episode")])
     .collect()
 }
 
@@ -99,7 +122,9 @@ pub fn detail(item: &Item) -> ItemDetail {
     }
     d.sort_title = Some(item.title.trim_start_matches("A ").to_lowercase());
     d.genres = vec![["Drama", "Comedy", "Documentary"][(n % 3) as usize].into()];
-    d.collections = vec![format!("collection-{}", n % 2)];
+    d.collections = vec![collection(n % 2)];
+    d.providers = BTreeMap::from([("sample-db".to_owned(), format!("{n}"))]);
+    d.source = Some(if item.kind == "disc" { ItemDetailSource::DiscFolder } else { ItemDetailSource::File });
     d.min_age = Some(match n {
         2 => 12,
         3 => 16,
@@ -118,6 +143,7 @@ pub fn detail(item: &Item) -> ItemDetail {
         "movie" => {
             d.runtime = Some(5400.0 + n as f64 * 60.0);
             d.studio = Some("Sample Studio".into());
+            d.brand = Some("Sample Brand".into());
             d.aired = Some(format!("{}-01-0{n}", item.year.unwrap_or(2000)));
             d.markers = Some(ItemMarkers {
                 intro: Some(MarkerSpan { from: 30.0, to: 75.0 }),
@@ -126,8 +152,15 @@ pub fn detail(item: &Item) -> ItemDetail {
             d.missing = Some(n == 3);
         }
         "track" => d.runtime = Some(215.0),
+        "episode" => d.runtime = Some(2700.0),
         "disc" => {
-            d.disc = Some(ItemDisc { format: ItemDiscFormat::Bluray, main_title: Some(1), chapters: Some(12) });
+            d.disc = Some(ItemDisc {
+                format: ItemDiscFormat::Bluray,
+                main_title: Some(1),
+                chapters: Some(12),
+                encrypted: false,
+                titles: vec![DiscTitle { index: 1, duration: 6000.0 }, DiscTitle { index: 2, duration: 540.0 }],
+            });
             d.runtime = Some(6000.0);
         }
         "commercial" => {
@@ -136,18 +169,49 @@ pub fn detail(item: &Item) -> ItemDetail {
         }
         _ => {}
     }
-    if n == 2 {
-        (d.show, d.season, d.episode, d.special) = (Some("item-show".into()), Some(1), Some(2), Some(false));
+    if item.kind == "episode" {
+        (d.season, d.episode, d.episode_end, d.special) = (Some(1), Some(3), Some(4), Some(false));
+        d.show = Some(ItemShow {
+            id: SHOW.into(),
+            title: "Sample show".into(),
+            sort_title: Some("sample show".into()),
+            network: Some("Sample Network".into()),
+            genres: vec!["Drama".into()],
+            rating: Some("TV-14".into()),
+            collections: vec![collection(1)],
+            providers: BTreeMap::from([("sample-db".to_owned(), "show-1".to_owned())]),
+        });
     }
     d
 }
 
+fn collection(n: i64) -> ItemCollection {
+    ItemCollection { id: format!("collection-{n}"), name: format!("Sample collection {n}") }
+}
+
+/// Whether a person's profile is limited: it has an age ceiling, or a kind switched off. A
+/// module's parental features that are off count too, which the host adds.
+pub fn limited(person: i64) -> bool {
+    ceiling(person).is_some() || kind_off(person, "game")
+}
+
+/// Whether a module's parental feature is off for a person: Sam has the first one the module
+/// declares off, Robin has all of them off, and the administrator none.
+pub fn parental_off(person: i64, position: usize) -> bool {
+    match person {
+        2 => position == 0,
+        3 => true,
+        _ => false,
+    }
+}
+
 /// What a made-up person has watched: Sam finished item-1 and is partway into item-2.
 pub fn watched(person: i64, item: &str) -> ItemWatched {
+    let one = |done, position, at| ItemWatched { person, done, position, at };
     let at = "2026-12-01T20:00:00Z".parse::<Timestamp>().ok();
     match (person, item) {
-        (2, "item-1") => ItemWatched { done: true, position: None, at },
-        (2, "item-2") => ItemWatched { done: false, position: Some(1200.0), at },
-        _ => ItemWatched { done: false, position: None, at: None },
+        (2, "item-1") => one(true, None, at),
+        (2, "item-2") => one(false, Some(1200.0), at),
+        _ => one(false, None, None),
     }
 }

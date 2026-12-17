@@ -42,7 +42,7 @@ enum Command {
     New {
         /// The folder. Its name becomes the module's id.
         folder: PathBuf,
-        /// What to start from: service or view
+        /// What to start from: service, view or screens
         #[arg(short, long, default_value = "service")]
         template: String,
         /// The name people see
@@ -116,6 +116,9 @@ enum Command {
         #[arg(long)]
         junit: Option<PathBuf>,
     },
+    /// Make, check, draw and test screens (WittyScreens)
+    #[command(subcommand)]
+    Screens(witty_screens_kit::cli::Command),
     /// Build the module's programs
     Build(Platforms),
     /// Make the package people install, in dist/
@@ -182,7 +185,7 @@ enum Command {
     },
     /// Print one of the published schemas
     Schema {
-        /// manifest, capabilities, host-api, module-api, view-bridge or withdrawals. Their names, without one.
+        /// Such as manifest, host-api, module-api or module-ui. Their names, without one.
         name: Option<String>,
     },
 }
@@ -317,6 +320,9 @@ impl From<Diagnostic> for Done {
 async fn main() -> ExitCode {
     let c = Cli::parse();
     let json = c.json;
+    if let Command::Screens(command) = c.command {
+        return witty_screens_kit::cli::run(command, &c.dir, json).await;
+    }
     let d = tokio::select! {
         d = run(c) => d.unwrap_or_else(|d| d),
         _ = tokio::signal::ctrl_c() => return ExitCode::from(130),
@@ -417,6 +423,7 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text: Vec<String> = all.iter().map(|f| f.display().to_string()).collect();
             Done::ok(json!({"packages": all, "signed": key.is_some()}), text.join("\n"))
         }
+        Command::Screens(_) => unreachable!("main runs it"),
         Command::Keygen { file } => {
             let (private, public) = pack::keygen();
             write_private(&file, &private).map_err(|e| Done {
@@ -519,11 +526,17 @@ async fn run(c: Cli) -> Result<Done, Done> {
             None => return Err(usage(format!("there is no code {code}. witty explain lists them all."))),
         },
         Command::Schema { name: None } => {
-            let names = witty_schemas::ALL.map(|(n, _)| n);
+            let names: Vec<&str> =
+                witty_schemas::ALL.iter().map(|(n, _)| *n).chain(witty_screens_kit::generate::schemas().iter().map(|(n, _)| *n)).collect();
             Done::ok(json!(names), names.join("\n"))
         }
         Command::Schema { name: Some(name) } => match witty_schemas::ALL.iter().find(|(n, _)| *n == name) {
             Some((_, text)) => Done::ok(serde_json::from_str(text).unwrap_or_default(), text.trim_end()),
+            None if witty_screens_kit::generate::schema_of(&name).is_some() => {
+                let schema = witty_screens_kit::generate::schema_of(&name).cloned().unwrap_or_default();
+                let text = serde_json::to_string_pretty(&schema).unwrap_or_default();
+                Done::ok(schema, text)
+            }
             None => return Err(usage(format!("there is no schema {name}. witty schema lists them all."))),
         },
     })

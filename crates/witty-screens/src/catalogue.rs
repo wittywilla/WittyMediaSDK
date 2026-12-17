@@ -1,0 +1,571 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The catalogue: every component, data source, command, card style and look there is, as data.
+//!
+//! It is written by hand in `schemas/sdui/9/catalogue/*.json` and read here once. The schemas,
+//! the bindings, the reference pages, the validator and the editor all come from it.
+
+use crate::{EnumOption, Experience, Layout, Navigation, Page, Props, Region, Section};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::LazyLock;
+
+wire! {
+    /// One property of a component, or one parameter of a data source.
+    PropSpec {
+        /// Its name.
+        name: String,
+        /// Its type: string, text, markdown, int, bool, enum, enumList, icon, route, image, url,
+        /// section, library, ref, scope; and, in what only the server makes, number, object,
+        /// list, any, stringList, action or time.
+        #[serde(rename = "type")]
+        kind: String,
+        /// What an editor calls it.
+        label: String,
+        ;
+        /// What it does, in a sentence.
+        help: String,
+        /// What is assumed when it is left out.
+        default: Option<Value>,
+        /// Whether it can't be left out.
+        required: bool,
+        /// The choices of an enum or enumList.
+        options: Vec<EnumOption>,
+        /// The smallest number it may be.
+        min: Option<i64>,
+        /// The largest number it may be.
+        max: Option<i64>,
+        /// The most characters it may hold.
+        max_length: usize,
+        /// The form factors it has an effect on; empty: all.
+        form_factors: Vec<String>,
+        /// The shape an object holds, or each thing in a list.
+        shape: String,
+    }
+}
+
+wire! {
+    /// One component.
+    ComponentSpec {
+        /// Its name: Shelf, Hero, Grid.
+        #[serde(rename = "type")]
+        kind: String,
+        /// What an editor calls it.
+        label: String,
+        /// What it is for.
+        description: String,
+        /// Its icon in an editor.
+        icon: String,
+        /// Its group in an editor's palette.
+        category: String,
+        /// False for what only the server makes (Page, Card, Track).
+        authored: bool,
+        /// Whether it takes a data source: none, optional or required.
+        data: String,
+        /// Whether it holds other sections.
+        container: bool,
+        /// How it takes focus: none, item, group or stop.
+        focus: String,
+        ;
+        /// The data sources it takes; empty: any.
+        accepts: Vec<String>,
+        /// The components it holds; empty: any.
+        children: Vec<String>,
+        /// The form factors it is shown on; empty: all.
+        form_factors: Vec<String>,
+        /// The properties a page may set.
+        props: Vec<PropSpec>,
+        /// The properties the server adds to a node besides `props`.
+        rendered: Vec<PropSpec>,
+        /// How each form factor draws it, in words.
+        renders: BTreeMap<String, String>,
+        /// What is drawn while it loads, when it is empty and when it fails.
+        states: BTreeMap<String, String>,
+        /// Its accessibility role and how its label is made.
+        a11y: String,
+        /// A section that uses it.
+        example: Option<Value>,
+        /// The module it comes from.
+        module: String,
+        /// The catalogue component a module's component is made of.
+        expands: String,
+        /// The kinds of page it may be used on; empty: any.
+        page_kinds: Vec<String>,
+        /// The theme tokens it is drawn with.
+        tokens: Option<Value>,
+    }
+}
+
+wire! {
+    /// One way a card is drawn.
+    CardStyleSpec {
+        /// Its name.
+        style: String,
+        /// What an editor calls it.
+        label: String,
+        /// What it is for.
+        description: String,
+        /// Its shape: poster, landscape, square, circle or chip.
+        shape: String,
+        /// The picture's aspect ratio, "2/3".
+        aspect: String,
+        /// What it shows of an item, in reading order.
+        shows: Vec<String>,
+        /// The most lines of its title.
+        title_lines: i64,
+        /// The most lines of its subtitle.
+        subtitle_lines: i64,
+        ;
+        /// The order an item's pictures are tried in.
+        image: Vec<String>,
+        /// The kinds of item it suits.
+        kinds: Vec<String>,
+        /// How a badge is drawn, by its text.
+        badge_tones: BTreeMap<String, String>,
+        /// The theme tokens it is drawn with.
+        tokens: Option<Value>,
+    }
+}
+
+wire! {
+    /// One data source.
+    SourceSpec {
+        /// Its name: recentlyAdded, or `<module>.<name>`.
+        #[serde(rename = "type")]
+        kind: String,
+        /// What an editor calls it.
+        label: String,
+        /// The kinds of item it gives.
+        yields: Vec<String>,
+        /// The card style "auto" means.
+        card_style: String,
+        ;
+        /// What it gives.
+        description: String,
+        /// Its icon in an editor.
+        icon: String,
+        /// Its group in an editor.
+        category: String,
+        /// Its parameters.
+        params: Vec<PropSpec>,
+        /// The kinds of page it works on; empty: any.
+        page_kinds: Vec<String>,
+        /// Whether there is more after its first page.
+        paged: bool,
+        /// The route "See all" opens, with {param} placeholders.
+        see_all: String,
+        /// A good title for a section that uses it.
+        title: String,
+        /// The source written out.
+        example: Option<Value>,
+        /// The module that answers it.
+        module: String,
+        /// Whether a module offers it for the tvOS Top Shelf.
+        top_shelf: bool,
+    }
+}
+
+wire! {
+    /// One thing a condition can ask.
+    ConditionSpec {
+        /// The field of a condition.
+        field: String,
+        /// The same name, as a property.
+        name: String,
+        /// Its type.
+        #[serde(rename = "type")]
+        kind: String,
+        /// What an editor calls it.
+        label: String,
+        ;
+        /// What it asks.
+        help: String,
+        /// What is assumed when it is left out.
+        default: Option<Value>,
+        /// The choices.
+        options: Vec<EnumOption>,
+        /// The smallest number.
+        min: Option<i64>,
+        /// The largest number.
+        max: Option<i64>,
+        /// The most characters.
+        max_length: usize,
+        /// The form factors it has an effect on.
+        form_factors: Vec<String>,
+    }
+}
+
+wire! {
+    /// One kind of page.
+    PageKindSpec {
+        /// Its name: home, library, detail.
+        kind: String,
+        /// What an editor calls it.
+        label: String,
+        /// What it is for.
+        description: String,
+        /// Its place in the app.
+        route: String,
+        ;
+        /// The parameters it is opened with.
+        params: Vec<String>,
+        /// The $variables its sources may use.
+        variables: Vec<String>,
+        /// The fields of `match` that narrow it.
+        #[serde(rename = "match")]
+        matches: Vec<String>,
+    }
+}
+
+wire! {
+    /// A value a command takes besides its item.
+    CommandParam {
+        /// Its name.
+        name: String,
+        /// string, int, bool, ints or object.
+        #[serde(rename = "type")]
+        kind: String,
+        /// What it is.
+        label: String,
+        ;
+        /// Whether it can't be left out.
+        required: bool,
+    }
+}
+
+wire! {
+    /// One command and the request that carries it out.
+    CommandSpec {
+        /// Its name: watched.set, or `<module>.<name>`.
+        op: String,
+        /// What a button for it says.
+        label: String,
+        ;
+        /// In a module's file: the operationId of the module's own route it calls, in place of a
+        /// method and a path. A server fills those in from the module's routes document.
+        call: String,
+        /// The request's method.
+        method: String,
+        /// The request's path, with {item} and {param} placeholders.
+        path: String,
+        /// What it does.
+        description: String,
+        /// The request's body, with the same placeholders inside strings.
+        body: String,
+        /// Its parameters.
+        params: Vec<CommandParam>,
+        /// The module it belongs to.
+        module: String,
+    }
+}
+
+wire! {
+    /// A screen every app draws itself.
+    NativeScreenSpec {
+        /// Its name.
+        screen: String,
+        /// What a menu calls it.
+        label: String,
+        /// What it is.
+        description: String,
+        /// Its place in the app.
+        route: String,
+        /// Its icon.
+        icon: String,
+        ;
+        /// Whether a menu entry may open it.
+        menu: bool,
+    }
+}
+
+wire! {
+    /// The shape of an object inside rendered properties.
+    ShapeSpec {
+        /// Its name.
+        name: String,
+        /// What it is.
+        description: String,
+        /// Its fields.
+        fields: Vec<PropSpec>,
+        ;
+    }
+}
+
+wire! {
+    /// One kind of action and its fields.
+    ActionSpec {
+        /// navigate, play, native, external, back or command.
+        #[serde(rename = "type")]
+        kind: String,
+        /// What an editor calls it.
+        label: String,
+        /// What it does.
+        description: String,
+        /// Its fields.
+        fields: Vec<PropSpec>,
+        ;
+    }
+}
+
+wire! {
+    /// Something ready-made an administrator applies and then changes.
+    Preset {
+        /// Its name.
+        id: String,
+        /// What an editor calls it.
+        label: String,
+        /// What it makes.
+        description: String,
+        /// Its icon in an editor.
+        icon: String,
+        /// page or section.
+        kind: String,
+        ;
+        /// The kinds of page it suits; empty: any.
+        page_kinds: Vec<String>,
+        /// The page it makes.
+        page: Option<Page>,
+        /// The section it makes.
+        section: Option<Section>,
+        /// The module that offers it.
+        module: String,
+    }
+}
+
+wire! {
+    /// One icon: a shape every app draws the same way.
+    Icon {
+        /// Its name, as a page or a menu entry names it.
+        name: String,
+        /// Its shape: an SVG path (the commands M, L, H, V, C, S, Q, T, A and Z, upper or lower
+        /// case) on a square of [`IconSet::view_box`] units, filled with the icon's colour.
+        path: String,
+        ;
+    }
+}
+
+wire! {
+    /// Every icon there is, and the licence of their shapes.
+    IconSet {
+        /// Where the shapes come from and under which licence they may be used.
+        licence: String,
+        /// The side of the square the paths are drawn on.
+        view_box: u32,
+        /// The icons, by name.
+        icons: Vec<Icon>,
+        ;
+    }
+}
+
+/// The short lists and words the rest is made of.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[allow(missing_docs)] // each is named for what it lists
+pub struct Lists {
+    pub native_views: Vec<EnumOption>,
+    pub music: Value,
+    pub placeholders: Vec<EnumOption>,
+    pub repeats: Vec<EnumOption>,
+    pub form_factors: Vec<String>,
+    pub platforms: Vec<String>,
+    pub profile_kinds: Vec<String>,
+    pub library_kinds: Vec<String>,
+    pub media_kinds: Vec<String>,
+    pub item_kinds: Vec<String>,
+    pub personal_kinds: Vec<EnumOption>,
+    pub placements: Vec<EnumOption>,
+    pub spacing: Vec<String>,
+    pub limits: BTreeMap<String, usize>,
+    pub nav_styles: Vec<String>,
+    pub can_features: Vec<String>,
+    pub card_sizes: Vec<String>,
+    pub credit_groups: Vec<EnumOption>,
+    pub densities: Vec<String>,
+    pub flags: Vec<String>,
+    pub map_fields: Vec<String>,
+    pub map_props: Vec<String>,
+    pub module_page_kinds: Vec<String>,
+    pub regions: Vec<Region>,
+    pub search_groups: Vec<String>,
+    pub weekdays: Vec<String>,
+}
+
+/// The whole catalogue.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Catalogue {
+    /// The version of SDUI: [`crate::VERSION`].
+    pub sdui: u32,
+    /// The components.
+    pub components: Vec<ComponentSpec>,
+    /// The card styles.
+    pub card_styles: Vec<CardStyleSpec>,
+    /// The data sources.
+    pub sources: Vec<SourceSpec>,
+    /// What conditions can ask.
+    pub conditions: Vec<ConditionSpec>,
+    /// The kinds of page.
+    pub page_kinds: Vec<PageKindSpec>,
+    /// The app's routes and what each opens.
+    pub routes: Vec<crate::RouteSpec>,
+    /// The commands.
+    pub commands: Vec<CommandSpec>,
+    /// The screens every app draws itself.
+    pub native_screens: Vec<NativeScreenSpec>,
+    /// The kinds of action.
+    pub actions: Vec<ActionSpec>,
+    /// The shapes of objects in rendered properties.
+    pub shapes: Vec<ShapeSpec>,
+    /// The looks.
+    pub experiences: Vec<Experience>,
+    /// The device profiles, by form factor; "tv-4k" is a television of that class.
+    pub profiles: BTreeMap<String, Layout>,
+    /// What the theme tokens of components mean.
+    pub theme: Value,
+    /// The looks of live TV.
+    pub tv_themes: Value,
+    /// The keys of the remote.
+    pub remote: Value,
+    /// How much of each screen a television offers.
+    pub tv_levels: Value,
+    /// The settings menu.
+    pub settings_menu: Value,
+    /// The built-in pages.
+    pub stock_pages: Vec<Page>,
+    /// The built-in menu.
+    pub stock_navigation: Navigation,
+    /// The presets.
+    pub presets: Vec<Preset>,
+    /// The icons and their shapes.
+    pub icons: IconSet,
+    /// The short lists.
+    #[serde(flatten)]
+    pub lists: Lists,
+}
+
+macro_rules! part {
+    ($name:literal) => {
+        serde_json::from_str(include_str!(concat!("../../../schemas/sdui/9/catalogue/", $name, ".json")))
+            .unwrap_or_else(|e| panic!(concat!("catalogue/", $name, ".json: {}"), e))
+    };
+}
+
+static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
+    sdui: crate::VERSION,
+    components: part!("components"),
+    card_styles: part!("cardStyles"),
+    sources: part!("sources"),
+    conditions: part!("conditions"),
+    page_kinds: part!("pageKinds"),
+    routes: part!("routes"),
+    commands: part!("commands"),
+    native_screens: part!("nativeScreens"),
+    actions: part!("actions"),
+    shapes: part!("shapes"),
+    experiences: part!("experiences"),
+    profiles: part!("profiles"),
+    theme: part!("theme"),
+    tv_themes: part!("tvThemes"),
+    remote: part!("remote"),
+    tv_levels: part!("tvLevels"),
+    settings_menu: part!("settingsMenu"),
+    stock_pages: part!("stockPages"),
+    stock_navigation: part!("stockNavigation"),
+    presets: part!("presets"),
+    icons: part!("icons"),
+    lists: part!("lists"),
+});
+
+static ICONS: LazyLock<HashMap<&str, &Icon>> = LazyLock::new(|| catalogue().icons.icons.iter().map(|i| (i.name.as_str(), i)).collect());
+static COMPONENTS: LazyLock<HashMap<&str, &ComponentSpec>> =
+    LazyLock::new(|| catalogue().components.iter().map(|c| (c.kind.as_str(), c)).collect());
+static SOURCES: LazyLock<HashMap<&str, &SourceSpec>> = LazyLock::new(|| catalogue().sources.iter().map(|s| (s.kind.as_str(), s)).collect());
+static STYLES: LazyLock<HashMap<&str, &CardStyleSpec>> =
+    LazyLock::new(|| catalogue().card_styles.iter().map(|s| (s.style.as_str(), s)).collect());
+
+/// The catalogue, without any module's additions (see [`crate::ModuleSet::catalogue`]).
+pub fn catalogue() -> &'static Catalogue {
+    &CATALOGUE
+}
+
+/// An icon by its name.
+pub fn icon(name: &str) -> Option<&'static Icon> {
+    ICONS.get(name).copied()
+}
+
+/// A component by its name.
+pub fn component(name: &str) -> Option<&'static ComponentSpec> {
+    COMPONENTS.get(name).copied()
+}
+
+/// A data source by its name.
+pub fn source(name: &str) -> Option<&'static SourceSpec> {
+    SOURCES.get(name).copied()
+}
+
+/// A card style by its name.
+pub fn card_style(name: &str) -> Option<&'static CardStyleSpec> {
+    STYLES.get(name).copied()
+}
+
+/// A kind of page by its name.
+pub fn page_kind(name: &str) -> Option<&'static PageKindSpec> {
+    catalogue().page_kinds.iter().find(|k| k.kind == name)
+}
+
+/// A command of the server's by its name.
+pub fn command(op: &str) -> Option<&'static CommandSpec> {
+    catalogue().commands.iter().find(|c| c.op == op)
+}
+
+/// A built-in page by its ID.
+pub fn stock_page(id: &str) -> Option<&'static Page> {
+    catalogue().stock_pages.iter().find(|p| p.id == id)
+}
+
+/// A look by its ID.
+pub fn experience(id: &str) -> Option<&'static Experience> {
+    catalogue().experiences.iter().find(|e| e.id == id)
+}
+
+impl ComponentSpec {
+    /// A property of it by its name.
+    pub fn prop(&self, name: &str) -> Option<&PropSpec> {
+        self.props.iter().find(|p| p.name == name)
+    }
+
+    /// The default of a list property.
+    pub(crate) fn default_list(&self, name: &str) -> Vec<String> {
+        let texts = |v: &Value| v.as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect());
+        self.prop(name).and_then(|p| p.default.as_ref()).and_then(texts).unwrap_or_default()
+    }
+}
+
+/// The properties a section written from the catalogue starts with: each required one, filled
+/// with its default or an example.
+pub fn example_props(specs: &[PropSpec]) -> Props {
+    let value = |s: &PropSpec| -> Value {
+        if let Some(d) = s.default.as_ref().filter(|d| !d.is_null()) {
+            return d.clone();
+        }
+        let first = || s.options.first().map(|o| o.value.clone());
+        match s.kind.as_str() {
+            "int" => s.min.unwrap_or(1).into(),
+            "bool" => false.into(),
+            "enum" => first().into(),
+            "enumList" => first().into_iter().collect::<Vec<_>>().into(),
+            "icon" => "star".into(),
+            "route" => "/".into(),
+            "image" => "/api/example.png".into(),
+            "url" => "https://example.org/".into(),
+            "library" | "ref" => "1".into(),
+            "section" | "scope" => "example".into(),
+            _ => "Example".into(),
+        }
+    };
+    specs.iter().map(|s| (s.name.clone(), value(s))).collect()
+}

@@ -1,0 +1,6115 @@
+[
+  {
+    "type": "Page",
+    "label": "Page",
+    "description": "The root of every rendered page. It scrolls down; nothing inside it scrolls down by itself.",
+    "icon": "grid",
+    "category": "structure",
+    "authored": false,
+    "data": "none",
+    "container": true,
+    "focus": "none",
+    "props": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title",
+        "help": "The page's heading.",
+        "maxLength": 120
+      },
+      {
+        "name": "density",
+        "type": "enum",
+        "label": "Density",
+        "help": "How tightly the page is packed.",
+        "default": "comfortable",
+        "options": [
+          {
+            "value": "compact",
+            "label": "Compact"
+          },
+          {
+            "value": "comfortable",
+            "label": "Comfortable"
+          },
+          {
+            "value": "spacious",
+            "label": "Spacious"
+          }
+        ]
+      }
+    ],
+    "renders": {
+      "desktop": "A scrolling column beside the sidebar, the title as a heading, content at most 1600 points wide.",
+      "phone": "A scrolling column under a large title that collapses into the navigation bar; sections 24 points apart, rows bleed to the screen's edges.",
+      "tablet": "As a phone, with 16-point side margins (the m spacing, as on every form factor but the television).",
+      "tv": "A full-screen column inside the safe area (60 points top and bottom, 90 at the sides), sections 40 points apart. The title isn't drawn: the top menu says where you are."
+    },
+    "a11y": "Role: main. Label: the title.",
+    "tokens": {
+      "colors": {
+        "background": "bg",
+        "brand": "brandAccent",
+        "secondaryText": "fg2",
+        "text": "fg"
+      },
+      "type": {
+        "title": "pageTitle"
+      }
+    }
+  },
+  {
+    "type": "Hero",
+    "label": "Spotlight",
+    "description": "A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons.",
+    "icon": "sparkles",
+    "category": "media",
+    "authored": true,
+    "data": "required",
+    "container": false,
+    "focus": "stop",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "Named to assistive technology; not drawn.",
+        "maxLength": 120
+      },
+      {
+        "name": "style",
+        "type": "enum",
+        "label": "Style",
+        "help": "A full billboard, or a shorter banner.",
+        "default": "billboard",
+        "options": [
+          {
+            "value": "billboard",
+            "label": "Billboard"
+          },
+          {
+            "value": "banner",
+            "label": "Banner"
+          }
+        ]
+      },
+      {
+        "name": "autoAdvanceSec",
+        "type": "int",
+        "label": "Seconds per title",
+        "help": "How long each title stays before the next one. 0 never moves by itself.",
+        "default": 8,
+        "min": 0,
+        "max": 60
+      },
+      {
+        "name": "showSynopsis",
+        "type": "bool",
+        "label": "Show the synopsis",
+        "help": "Two or three lines about the title.",
+        "default": true
+      },
+      {
+        "name": "showLogo",
+        "type": "bool",
+        "label": "Use the title's logo",
+        "help": "The title's logo art in place of its name, when it has one.",
+        "default": true
+      },
+      {
+        "name": "actions",
+        "type": "enumList",
+        "label": "Buttons",
+        "help": "The buttons on each title, in order.",
+        "default": [
+          "play",
+          "details"
+        ],
+        "options": [
+          {
+            "value": "play",
+            "label": "Play"
+          },
+          {
+            "value": "details",
+            "label": "More info"
+          },
+          {
+            "value": "watchLater",
+            "label": "Watch later"
+          }
+        ]
+      },
+      {
+        "name": "maxItems",
+        "type": "int",
+        "label": "Most titles",
+        "help": "How many titles it rotates through.",
+        "default": 5,
+        "min": 1,
+        "max": 8
+      },
+      {
+        "name": "peek",
+        "type": "bool",
+        "label": "Show the next title's edge",
+        "help": "A sliver of the next title (layout.peek of the slide's width) shows at the trailing edge of the spotlight on a phone or tablet, so it is clear there is more to swipe to. A television's buttons row and a desktop's arrows say it already.",
+        "default": false
+      }
+    ],
+    "rendered": [
+      {
+        "name": "size",
+        "type": "object",
+        "label": "Size",
+        "shape": "Size"
+      }
+    ],
+    "renders": {
+      "desktop": "A 21/9 backdrop at most 620 points tall, text block bottom-left, arrows at the edges on hover, page dots bottom-right.",
+      "phone": "A 16/9 backdrop the width of the screen (2/3 with style billboard), title and facts over a bottom scrim, buttons below; swipe sideways to change title, page dots under it. With peek, the slide is narrowed by layout.peek of its width so the next one's edge shows.",
+      "tablet": "A 21/9 backdrop with the text block at the bottom-left third.",
+      "tv": "The top 620 points of the screen: backdrop full width behind a left-to-right scrim, the logo or title at the heading size bottom-left, facts, at most three lines of synopsis, then the buttons in a row. Left and right on the buttons' row past its ends change title; it never advances while one of its buttons has focus."
+    },
+    "states": {
+      "empty": "Left out.",
+      "error": "Left out.",
+      "loading": "A grey block of the hero's size."
+    },
+    "a11y": "Role: region, labelled by the title prop or \"Featured\". Each slide is a group labelled \"<title>, <facts joined by comma>\", announced politely when it changes. With reduced motion it does not advance by itself and cross-fades are cuts.",
+    "example": {
+      "id": "hero",
+      "component": "Hero",
+      "source": {
+        "type": "featured",
+        "limit": 5
+      },
+      "props": {
+        "style": "billboard"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "background": "bg",
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "focus": "focus",
+        "hover": "hover",
+        "onAccent": "accentFg",
+        "onImage": "onImage",
+        "outline": "onImage",
+        "pressed": "pressed",
+        "scrim": "scrim",
+        "secondaryText": "onImage",
+        "surface": "bg3",
+        "text": "onImage"
+      },
+      "type": {
+        "badge": "badge",
+        "button": "body",
+        "facts": "caption",
+        "synopsis": "body",
+        "title": "display"
+      },
+      "shape": {
+        "badge": "badge",
+        "button": "button",
+        "corner": "image",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "pageDots": "pill"
+      }
+    }
+  },
+  {
+    "type": "Shelf",
+    "label": "Row",
+    "description": "A titled row of cards that scrolls sideways. The workhorse of a home page.",
+    "icon": "list",
+    "category": "media",
+    "authored": true,
+    "data": "required",
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "subtitle",
+        "type": "text",
+        "label": "Subtitle",
+        "help": "A smaller line under the title.",
+        "maxLength": 160
+      },
+      {
+        "name": "headingStyle",
+        "type": "enum",
+        "label": "Heading style",
+        "help": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+        "default": "plain",
+        "options": [
+          {
+            "value": "plain",
+            "label": "Plain"
+          },
+          {
+            "value": "band",
+            "label": "Band"
+          },
+          {
+            "value": "underline",
+            "label": "Underline"
+          }
+        ]
+      },
+      {
+        "name": "cardStyle",
+        "type": "enum",
+        "label": "Card style",
+        "help": "How each item is drawn. Auto uses the style that suits the source.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "The source's usual style"
+          },
+          {
+            "value": "poster",
+            "label": "Poster"
+          },
+          {
+            "value": "landscape",
+            "label": "Landscape"
+          },
+          {
+            "value": "progress",
+            "label": "Landscape with progress"
+          },
+          {
+            "value": "episode",
+            "label": "Episode"
+          },
+          {
+            "value": "square",
+            "label": "Square"
+          },
+          {
+            "value": "circle",
+            "label": "Circle"
+          },
+          {
+            "value": "album",
+            "label": "Album"
+          },
+          {
+            "value": "person",
+            "label": "Person"
+          },
+          {
+            "value": "book",
+            "label": "Book cover"
+          },
+          {
+            "value": "game",
+            "label": "Game box"
+          },
+          {
+            "value": "case",
+            "label": "Game case"
+          },
+          {
+            "value": "cart",
+            "label": "Game cartridge"
+          },
+          {
+            "value": "spine",
+            "label": "Game spine"
+          },
+          {
+            "value": "photo",
+            "label": "Photo"
+          },
+          {
+            "value": "channel",
+            "label": "Channel"
+          },
+          {
+            "value": "tile",
+            "label": "Tile"
+          },
+          {
+            "value": "chip",
+            "label": "Chip"
+          },
+          {
+            "value": "plate",
+            "label": "Plate"
+          },
+          {
+            "value": "block",
+            "label": "Block"
+          },
+          {
+            "value": "logo",
+            "label": "Logo tile"
+          }
+        ]
+      },
+      {
+        "name": "cardSize",
+        "type": "enum",
+        "label": "Card size",
+        "help": "Small, medium or large cards. A profile may choose its own.",
+        "default": "m",
+        "options": [
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          }
+        ]
+      },
+      {
+        "name": "showTitles",
+        "type": "bool",
+        "label": "Show titles under cards",
+        "help": "Off draws the pictures alone; the titles are still read out.",
+        "default": true
+      },
+      {
+        "name": "seeAll",
+        "type": "enum",
+        "label": "See all",
+        "help": "A link to everything the row is drawn from, when the source has such a place.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "When there is more"
+          },
+          {
+            "value": "always",
+            "label": "Always"
+          },
+          {
+            "value": "never",
+            "label": "Never"
+          }
+        ]
+      },
+      {
+        "name": "numbered",
+        "type": "bool",
+        "label": "Number the cards",
+        "help": "Large rank numbers beside the cards, for a top ten.",
+        "default": false
+      },
+      {
+        "name": "maxItems",
+        "type": "int",
+        "label": "Most cards at first",
+        "help": "How many cards are sent before the row asks for more. 0 uses the device's own limit.",
+        "min": 0,
+        "max": 60
+      },
+      {
+        "name": "peek",
+        "type": "bool",
+        "label": "Show the next card's edge",
+        "help": "layout.peek of the next card's width stays visible at the row's trailing edge, so it is clear the row scrolls on. Off cuts the row at a whole card.",
+        "default": true
+      },
+      {
+        "name": "seeAllCard",
+        "type": "enum",
+        "label": "See all as a card",
+        "help": "See all as the last card of the row, in the shape of the row's cards, in place of the link beside the heading. Automatic: on a television and in the experiences that ask for it (Stage, Big picture).",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "Where the layout says"
+          },
+          {
+            "value": "always",
+            "label": "Always"
+          },
+          {
+            "value": "never",
+            "label": "Never"
+          }
+        ]
+      },
+      {
+        "name": "focusGrow",
+        "type": "bool",
+        "label": "The focused card grows",
+        "help": "The card with focus scales up (1.45 times on a television, 1.25 on a tablet or desktop, not at all on a phone, where the first card is simply larger) and the cards after it step aside; the others stay small. With reduced motion the card does not animate: it gets a ring.",
+        "default": false
+      },
+      {
+        "name": "detail",
+        "type": "bool",
+        "label": "Detail panel under the row",
+        "help": "A panel under the row shows the focused card's item (the first until focus moves): its title large, its subtitle as one line, and its actions as buttons carrying their key glyphs. An item with no actions has its route as the one A action.",
+        "default": false
+      },
+      {
+        "name": "focusable",
+        "type": "bool",
+        "label": "Cards without a route take focus",
+        "help": "A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+        "default": false
+      },
+      {
+        "name": "empty",
+        "type": "enum",
+        "label": "When there is nothing to show",
+        "help": "Leave the section out, or keep it with a message.",
+        "default": "hide",
+        "options": [
+          {
+            "value": "hide",
+            "label": "Leave it out"
+          },
+          {
+            "value": "message",
+            "label": "Show a message"
+          }
+        ]
+      },
+      {
+        "name": "emptyText",
+        "type": "text",
+        "label": "Message when empty",
+        "help": "Shown in place of the items when there are none.",
+        "maxLength": 200
+      },
+      {
+        "name": "emptyHint",
+        "type": "text",
+        "label": "Hint when empty",
+        "help": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+        "maxLength": 300
+      },
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "help": "One button under the message: {label, and one of to (a route), native, op (a command, with item and params and confirm); optional as: layer, and when: a condition such as {\"admin\": true}, so only administrators are offered it}."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "card",
+        "type": "object",
+        "label": "Card box",
+        "shape": "CardBox"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      },
+      {
+        "name": "total",
+        "type": "int",
+        "label": "Items in all"
+      },
+      {
+        "name": "seeAll",
+        "type": "object",
+        "label": "See all",
+        "shape": "SeeAll"
+      },
+      {
+        "name": "seeAllCard",
+        "type": "bool",
+        "label": "See all is also the last card"
+      },
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "shape": "LabelledAction"
+      }
+    ],
+    "renders": {
+      "desktop": "A heading with a \"See all\" link at its end, a row that scrolls by wheel, drag or the arrow buttons that appear at its ends on hover; arrow keys move focus card to card.",
+      "phone": "A heading with a chevron when there is a See all, then a row that scrolls by touch and bleeds off both edges; cards 12 points apart.",
+      "tablet": "As a phone with 16-point gaps.",
+      "tv": "A heading at the title size, then one row of cards that scrolls sideways under focus (cards layout.spacing.m apart, the next card peeking in by layout.peek of its width), the focused card kept a safe-area's width from the left edge and raised with the system's focus effect. The row is one focus section and remembers its last card. With props.seeAllCard, \"See all\" is a final card of the row's shape (its label in the title style, an arrow icon, the same corner), reached by moving past the last title; otherwise it is a link beside the heading."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: list, labelled by the title. Each card is a list item. When numbered, a card's label starts with \"Number <n>\".",
+    "example": {
+      "id": "recent",
+      "component": "Shelf",
+      "props": {
+        "title": "Recently added in {each}"
+      },
+      "repeat": {
+        "over": "libraries"
+      },
+      "source": {
+        "type": "recentlyAdded",
+        "library": "$each"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "focus": "focus",
+        "hover": "hover",
+        "link": "accentText",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "seeAll": "body",
+        "subtitle": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "scrollButton": "pill"
+      }
+    }
+  },
+  {
+    "type": "Grid",
+    "label": "Grid",
+    "description": "Cards in rows and columns, as many columns as fit. It pages as the person scrolls: the body of a library.",
+    "icon": "grid",
+    "category": "media",
+    "authored": true,
+    "data": "required",
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "headingStyle",
+        "type": "enum",
+        "label": "Heading style",
+        "help": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+        "default": "plain",
+        "options": [
+          {
+            "value": "plain",
+            "label": "Plain"
+          },
+          {
+            "value": "band",
+            "label": "Band"
+          },
+          {
+            "value": "underline",
+            "label": "Underline"
+          }
+        ]
+      },
+      {
+        "name": "cardStyle",
+        "type": "enum",
+        "label": "Card style",
+        "help": "How each item is drawn. Auto uses the style that suits the source.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "The source's usual style"
+          },
+          {
+            "value": "poster",
+            "label": "Poster"
+          },
+          {
+            "value": "landscape",
+            "label": "Landscape"
+          },
+          {
+            "value": "progress",
+            "label": "Landscape with progress"
+          },
+          {
+            "value": "episode",
+            "label": "Episode"
+          },
+          {
+            "value": "square",
+            "label": "Square"
+          },
+          {
+            "value": "circle",
+            "label": "Circle"
+          },
+          {
+            "value": "album",
+            "label": "Album"
+          },
+          {
+            "value": "person",
+            "label": "Person"
+          },
+          {
+            "value": "book",
+            "label": "Book cover"
+          },
+          {
+            "value": "game",
+            "label": "Game box"
+          },
+          {
+            "value": "case",
+            "label": "Game case"
+          },
+          {
+            "value": "cart",
+            "label": "Game cartridge"
+          },
+          {
+            "value": "spine",
+            "label": "Game spine"
+          },
+          {
+            "value": "photo",
+            "label": "Photo"
+          },
+          {
+            "value": "channel",
+            "label": "Channel"
+          },
+          {
+            "value": "tile",
+            "label": "Tile"
+          },
+          {
+            "value": "chip",
+            "label": "Chip"
+          },
+          {
+            "value": "plate",
+            "label": "Plate"
+          },
+          {
+            "value": "block",
+            "label": "Block"
+          },
+          {
+            "value": "logo",
+            "label": "Logo tile"
+          }
+        ]
+      },
+      {
+        "name": "cardSize",
+        "type": "enum",
+        "label": "Card size",
+        "help": "Small, medium or large cards. A profile may choose its own.",
+        "default": "m",
+        "options": [
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          }
+        ]
+      },
+      {
+        "name": "showTitles",
+        "type": "bool",
+        "label": "Show titles under cards",
+        "help": "Off draws the pictures alone.",
+        "default": true
+      },
+      {
+        "name": "maxItems",
+        "type": "int",
+        "label": "Most cards at first",
+        "help": "How many cards the first page holds. 0 uses the device's own limit.",
+        "min": 0,
+        "max": 200
+      },
+      {
+        "name": "focusable",
+        "type": "bool",
+        "label": "Cards without a route take focus",
+        "help": "A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+        "default": false
+      },
+      {
+        "name": "empty",
+        "type": "enum",
+        "label": "When there is nothing to show",
+        "help": "Leave the section out, or keep it with a message.",
+        "default": "hide",
+        "options": [
+          {
+            "value": "hide",
+            "label": "Leave it out"
+          },
+          {
+            "value": "message",
+            "label": "Show a message"
+          }
+        ]
+      },
+      {
+        "name": "emptyText",
+        "type": "text",
+        "label": "Message when empty",
+        "help": "Shown in place of the items when there are none.",
+        "maxLength": 200
+      },
+      {
+        "name": "emptyHint",
+        "type": "text",
+        "label": "Hint when empty",
+        "help": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+        "maxLength": 300
+      },
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "help": "One button under the message: {label, and one of to (a route), native, op (a command, with item and params and confirm); optional as: layer, and when: a condition such as {\"admin\": true}, so only administrators are offered it}."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "card",
+        "type": "object",
+        "label": "Card box",
+        "shape": "CardBox"
+      },
+      {
+        "name": "columns",
+        "type": "int",
+        "label": "Columns"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      },
+      {
+        "name": "total",
+        "type": "int",
+        "label": "Items in all"
+      },
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "shape": "LabelledAction"
+      },
+      {
+        "name": "view",
+        "type": "enum",
+        "label": "Shown as",
+        "help": "list: the profile chose to see this grid as a list. Drawn as rows of a List, a picture at the start of each, the same cards in the same order.",
+        "options": [
+          {
+            "value": "list",
+            "label": "List"
+          }
+        ]
+      }
+    ],
+    "renders": {
+      "desktop": "As many columns as fit: floor((width + gap) / (card width + gap)), cards stretched to fill the row; the next page is asked for when the end is within one screen.",
+      "phone": "As many columns of the card's width as fit, at least 2 (3 for posters at size s or m), 12 points apart.",
+      "tablet": "As many columns as fit, 16 points apart.",
+      "tv": "layout.gridColumns columns for the card's shape (6 posters, 4 landscape cards), 40 points apart, focus moving by row and column; the next page is asked for when focus is within two rows of the end.",
+      "all": "With view list (the profile's choice, kept with its page's personal changes), rows as a List draws them, in place of columns. The Dock's View control offers the choice when the page lets a profile change it (personal kind view)."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: grid (list on touch devices), labelled by the title or the page's title.",
+    "example": {
+      "id": "all",
+      "component": "Grid",
+      "source": {
+        "type": "browse",
+        "library": "$library",
+        "filterable": true
+      }
+    },
+    "tokens": {
+      "colors": {
+        "focus": "focus",
+        "hover": "hover",
+        "link": "accentText",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "seeAll": "body",
+        "subtitle": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "Card",
+    "label": "Card",
+    "description": "One item in a Shelf, Grid, Hero or SeasonList. Made by the server from the source's items; see the card styles for what each style shows.",
+    "icon": "photo",
+    "category": "media",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "style",
+        "type": "string",
+        "label": "Style",
+        "help": "The card style."
+      },
+      {
+        "name": "shape",
+        "type": "string",
+        "label": "Shape",
+        "help": "poster, landscape, square, circle or chip: what a renderer that doesn't know the style draws."
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title",
+        "help": "Always sent, and always in the label, even where the style doesn't draw it."
+      },
+      {
+        "name": "subtitle",
+        "type": "string",
+        "label": "Subtitle"
+      },
+      {
+        "name": "synopsis",
+        "type": "string",
+        "label": "Synopsis",
+        "help": "Episode cards and hero slides."
+      },
+      {
+        "name": "remaining",
+        "type": "string",
+        "label": "Time left",
+        "help": "Progress cards: \"42 min left\"."
+      },
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "Item",
+        "help": "The item's ID."
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "label": "Kind",
+        "help": "The item's kind."
+      },
+      {
+        "name": "titles",
+        "type": "object",
+        "label": "Game titles",
+        "help": "Game cards: {native, english, romanized}, each only when known. An app shows the one its profile prefers (the gameTitles preference), falling back to title."
+      },
+      {
+        "name": "playId",
+        "type": "string",
+        "label": "Plays",
+        "help": "What a play affordance on the card starts, when the item can be played."
+      },
+      {
+        "name": "image",
+        "type": "object",
+        "label": "Picture",
+        "help": "{url, width, height, aspect, kind}: the address with the width to ask for."
+      },
+      {
+        "name": "progress",
+        "type": "number",
+        "label": "Progress",
+        "help": "0 to 1."
+      },
+      {
+        "name": "watched",
+        "type": "bool",
+        "label": "Watched"
+      },
+      {
+        "name": "unwatched",
+        "type": "int",
+        "label": "Unwatched count"
+      },
+      {
+        "name": "badges",
+        "type": "list",
+        "label": "Badges",
+        "help": "At most three short labels."
+      },
+      {
+        "name": "rank",
+        "type": "int",
+        "label": "Rank",
+        "help": "In a numbered row."
+      },
+      {
+        "name": "number",
+        "type": "string",
+        "label": "Channel number"
+      },
+      {
+        "name": "season",
+        "type": "int",
+        "label": "Season number",
+        "help": "Episode cards: the episode's season (0 for specials), sent with episode."
+      },
+      {
+        "name": "episode",
+        "type": "int",
+        "label": "Episode number",
+        "help": "Episode cards: the episode's number in its season, when known, so a renderer can label it (\"S2 · E5\") apart from the title."
+      },
+      {
+        "name": "episodeEnd",
+        "type": "int",
+        "label": "Last episode",
+        "help": "Episode cards: the last episode a file holds when it holds more than one (\"S2 · E13–14\")."
+      },
+      {
+        "name": "now",
+        "type": "object",
+        "label": "On now",
+        "help": "{title, start, end}"
+      },
+      {
+        "name": "next",
+        "type": "object",
+        "label": "On next",
+        "help": "{title, start, end}"
+      },
+      {
+        "name": "icon",
+        "type": "icon",
+        "label": "Icon",
+        "help": "For tiles and chips without a picture."
+      },
+      {
+        "name": "count",
+        "type": "int",
+        "label": "Count"
+      },
+      {
+        "name": "facts",
+        "type": "list",
+        "label": "Facts",
+        "help": "Hero slides: [{id, value}]."
+      },
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "Buttons",
+        "help": "Hero slides: [{id, label, icon, primary, action}]."
+      },
+      {
+        "name": "logo",
+        "type": "object",
+        "label": "Logo",
+        "help": "Hero slides: the title's logo art."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "focusable",
+        "type": "bool",
+        "label": "Takes focus without an action"
+      },
+      {
+        "name": "group",
+        "type": "string",
+        "label": "Its group inside the section"
+      },
+      {
+        "name": "console",
+        "type": "string",
+        "label": "A game's console"
+      },
+      {
+        "name": "image",
+        "type": "object",
+        "label": "Picture",
+        "shape": "Picture"
+      },
+      {
+        "name": "logo",
+        "type": "object",
+        "label": "Logo",
+        "shape": "Picture"
+      },
+      {
+        "name": "now",
+        "type": "object",
+        "label": "On now",
+        "shape": "Programme"
+      },
+      {
+        "name": "next",
+        "type": "object",
+        "label": "On next",
+        "shape": "Programme"
+      },
+      {
+        "name": "titles",
+        "type": "object",
+        "label": "Game titles",
+        "shape": "GameTitles"
+      },
+      {
+        "name": "facts",
+        "type": "list",
+        "label": "Facts",
+        "shape": "Fact"
+      },
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "Buttons",
+        "shape": "ActionButton"
+      },
+      {
+        "name": "badges",
+        "type": "stringList",
+        "label": "Badges"
+      },
+      {
+        "name": "control",
+        "type": "object",
+        "label": "Control",
+        "shape": "Control"
+      }
+    ],
+    "renders": {
+      "desktop": "Picture with a hover scrim and play button when it can be played, title and subtitle under it; a context menu on right click.",
+      "phone": "Picture, then title and subtitle under it in the title and caption sizes. A long press opens the app's own item menu.",
+      "tv": "The picture at the row's card size with the system focus effect (lift, parallax on tvOS; scale 1.08 and a 3-point ring in token accent elsewhere); the title appears under the focused card only, unless showTitles."
+    },
+    "states": {
+      "error": "The picture's place filled with token bg3 and the item kind's icon.",
+      "loading": "A grey rounded rectangle of the card's shape."
+    },
+    "a11y": "Role: button (link on the web). Label: the props its style shows, in the style's order, joined by \", \": progress as \"<n> percent watched\", watched as \"Watched\", unwatched as \"<n> unwatched\", badges as written, a channel as \"Channel <number>, <title>, now <now.title>, next <next.title>\".",
+    "tokens": {
+      "colors": {
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "onImage": "onImage",
+        "onWatched": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "badge": "badge",
+        "subtitle": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "badge": "badge",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "type": "Tabs",
+    "label": "Tabs",
+    "description": "A strip of tabs, each with its own sections. Only the selected tab's content is sent; choosing another asks for the page again with tab=<id>.",
+    "icon": "more",
+    "category": "navigation",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "children": [
+      "Tab"
+    ],
+    "focus": "group",
+    "props": [
+      {
+        "name": "style",
+        "type": "enum",
+        "label": "Style",
+        "help": "Tabs for sections of a page, segments for views of the same thing.",
+        "default": "tabs",
+        "options": [
+          {
+            "value": "tabs",
+            "label": "Tabs"
+          },
+          {
+            "value": "segments",
+            "label": "Segments"
+          }
+        ]
+      },
+      {
+        "name": "default",
+        "type": "section",
+        "label": "Opens on",
+        "help": "The tab shown first. A profile may choose its own."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "selected",
+        "type": "string",
+        "label": "The selected tab's node ID"
+      }
+    ],
+    "renders": {
+      "desktop": "Text tabs with an underline in token accent, left-aligned; arrow keys move between them, Enter selects.",
+      "phone": "A segmented control (segments) or a scrolling row of text tabs with an underline (tabs); swiping the content sideways changes tab.",
+      "tv": "A row of pills centred above the content; left and right move between them and the content changes as focus moves; down enters the content."
+    },
+    "a11y": "Role: tablist; each Tab is a tab with selected state; the content is its tabpanel.",
+    "example": {
+      "id": "views",
+      "component": "Tabs",
+      "children": [
+        {
+          "id": "albums",
+          "component": "Tab",
+          "props": {
+            "label": "Albums"
+          },
+          "children": [
+            {
+              "id": "albums-grid",
+              "component": "Grid",
+              "source": {
+                "type": "albums",
+                "library": "$library",
+                "sort": "title"
+              }
+            }
+          ]
+        },
+        {
+          "id": "artists",
+          "component": "Tab",
+          "props": {
+            "label": "Artists"
+          },
+          "children": [
+            {
+              "id": "artists-grid",
+              "component": "Grid",
+              "source": {
+                "type": "artists",
+                "library": "$library"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "border": "border",
+        "focus": "focus",
+        "hover": "hover",
+        "pressed": "pressed",
+        "selected": "accentSoft",
+        "selectedText": "fg",
+        "surface": "bg3",
+        "text": "fg2"
+      },
+      "type": {
+        "label": "title"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "segment": "chip"
+      }
+    }
+  },
+  {
+    "type": "Tab",
+    "label": "Tab",
+    "description": "One tab of a Tabs section: a label and the sections shown when it is chosen.",
+    "icon": "more",
+    "category": "navigation",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "focus": "item",
+    "props": [
+      {
+        "name": "label",
+        "type": "text",
+        "label": "Label",
+        "help": "The tab's name.",
+        "required": true,
+        "maxLength": 40
+      },
+      {
+        "name": "icon",
+        "type": "icon",
+        "label": "Icon",
+        "help": "One of the built-in icons."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "selected",
+        "type": "bool",
+        "label": "Shown now"
+      }
+    ],
+    "a11y": "Role: tab. Label: the label.",
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "focus": "focus",
+        "hover": "hover",
+        "pressed": "pressed",
+        "selected": "accentSoft",
+        "selectedText": "fg",
+        "text": "fg2"
+      },
+      "type": {
+        "label": "title"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "segment": "chip"
+      }
+    }
+  },
+  {
+    "type": "Carousel",
+    "label": "Carousel",
+    "description": "A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time.",
+    "icon": "movie",
+    "category": "media",
+    "authored": true,
+    "data": "required",
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "headingStyle",
+        "type": "enum",
+        "label": "Heading style",
+        "help": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+        "default": "plain",
+        "options": [
+          {
+            "value": "plain",
+            "label": "Plain"
+          },
+          {
+            "value": "band",
+            "label": "Band"
+          },
+          {
+            "value": "underline",
+            "label": "Underline"
+          }
+        ]
+      },
+      {
+        "name": "cardStyle",
+        "type": "enum",
+        "label": "Card style",
+        "help": "How each item is drawn. Auto uses the style that suits the source.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "The source's usual style"
+          },
+          {
+            "value": "poster",
+            "label": "Poster"
+          },
+          {
+            "value": "landscape",
+            "label": "Landscape"
+          },
+          {
+            "value": "progress",
+            "label": "Landscape with progress"
+          },
+          {
+            "value": "episode",
+            "label": "Episode"
+          },
+          {
+            "value": "square",
+            "label": "Square"
+          },
+          {
+            "value": "circle",
+            "label": "Circle"
+          },
+          {
+            "value": "album",
+            "label": "Album"
+          },
+          {
+            "value": "person",
+            "label": "Person"
+          },
+          {
+            "value": "book",
+            "label": "Book cover"
+          },
+          {
+            "value": "game",
+            "label": "Game box"
+          },
+          {
+            "value": "case",
+            "label": "Game case"
+          },
+          {
+            "value": "cart",
+            "label": "Game cartridge"
+          },
+          {
+            "value": "spine",
+            "label": "Game spine"
+          },
+          {
+            "value": "photo",
+            "label": "Photo"
+          },
+          {
+            "value": "channel",
+            "label": "Channel"
+          },
+          {
+            "value": "tile",
+            "label": "Tile"
+          },
+          {
+            "value": "chip",
+            "label": "Chip"
+          },
+          {
+            "value": "plate",
+            "label": "Plate"
+          },
+          {
+            "value": "block",
+            "label": "Block"
+          },
+          {
+            "value": "logo",
+            "label": "Logo tile"
+          }
+        ]
+      },
+      {
+        "name": "cardSize",
+        "type": "enum",
+        "label": "Card size",
+        "help": "Small, medium or large cards. A profile may choose its own.",
+        "default": "m",
+        "options": [
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          }
+        ]
+      },
+      {
+        "name": "showTitles",
+        "type": "bool",
+        "label": "Show the focused title",
+        "help": "The focused card's title and facts under it.",
+        "default": true
+      },
+      {
+        "name": "maxItems",
+        "type": "int",
+        "label": "Most cards at first",
+        "help": "How many cards are sent before the row asks for more. 0 uses the device's own limit.",
+        "min": 0,
+        "max": 40
+      },
+      {
+        "name": "empty",
+        "type": "enum",
+        "label": "When there is nothing to show",
+        "help": "Leave the section out, or keep it with a message.",
+        "default": "hide",
+        "options": [
+          {
+            "value": "hide",
+            "label": "Leave it out"
+          },
+          {
+            "value": "message",
+            "label": "Show a message"
+          }
+        ]
+      },
+      {
+        "name": "emptyText",
+        "type": "text",
+        "label": "Message when empty",
+        "help": "Shown in place of the items when there are none.",
+        "maxLength": 200
+      },
+      {
+        "name": "emptyHint",
+        "type": "text",
+        "label": "Hint when empty",
+        "help": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+        "maxLength": 300
+      },
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "help": "One button under the message: {label, and one of to (a route), native, op (a command, with item and params and confirm); optional as: layer, and when: a condition such as {\"admin\": true}, so only administrators are offered it}."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "card",
+        "type": "object",
+        "label": "Card box",
+        "shape": "CardBox"
+      },
+      {
+        "name": "total",
+        "type": "int",
+        "label": "Items in all"
+      },
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "shape": "LabelledAction"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      }
+    ],
+    "renders": {
+      "desktop": "The same, with arrow buttons at both edges on hover and the arrow keys moving the focused card.",
+      "phone": "The same, swiped: the card in the middle is large, the next and previous peek in by layout.peek.",
+      "tv": "A row of cards centred on the focused one, which is drawn at 1.25 times the others with the focus ring; left and right move the row so the focused card stays in the middle; its title, facts and a Play button are under it. The row is one focus section."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: list, labelled by the title. The focused card is announced with its position, \"<title>, <n> of <total>\".",
+    "example": {
+      "id": "marquee",
+      "component": "Carousel",
+      "props": {
+        "title": "Tonight"
+      },
+      "source": {
+        "type": "featured",
+        "limit": 8
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "focus": "focus",
+        "hover": "hover",
+        "link": "accentText",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "focused": "display",
+        "subtitle": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "button": "button",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "scrollButton": "pill"
+      }
+    }
+  },
+  {
+    "type": "CrossBar",
+    "label": "Cross bar",
+    "description": "A horizontal bar of categories with a vertical list under the chosen one, as a game console has. Only the selected category's content is sent; choosing another asks for the page again with tab=<id>.",
+    "icon": "game",
+    "category": "navigation",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "children": [
+      "Tab"
+    ],
+    "focus": "group",
+    "props": [
+      {
+        "name": "default",
+        "type": "section",
+        "label": "Opens on",
+        "help": "The category shown first. A profile may choose its own."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "selected",
+        "type": "string",
+        "label": "The selected tab's node ID"
+      },
+      {
+        "name": "style",
+        "type": "string",
+        "label": "How it is drawn"
+      }
+    ],
+    "renders": {
+      "desktop": "The same as the television's, with the pointer choosing a category.",
+      "phone": "A scrolling row of icons and names under the title; the list under it is the page.",
+      "tv": "Icons with names along a bar a third of the way down the screen; left and right move the bar, the chosen category's list opens below it in the title size, up and down move through it, OK opens an entry."
+    },
+    "a11y": "Role: tablist; each Tab is a tab with selected state; the list under it is its tabpanel.",
+    "example": {
+      "id": "cross",
+      "component": "CrossBar",
+      "children": [
+        {
+          "id": "films",
+          "component": "Tab",
+          "props": {
+            "label": "Films",
+            "icon": "movie"
+          },
+          "children": [
+            {
+              "id": "films-list",
+              "component": "List",
+              "props": {
+                "dense": true
+              },
+              "source": {
+                "type": "recentlyAdded",
+                "library": "$library"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "border": "border",
+        "focus": "focus",
+        "hover": "hover",
+        "icon": "fg2",
+        "pressed": "pressed",
+        "selected": "accentSoft",
+        "selectedText": "fg",
+        "surface": "bg3",
+        "text": "fg2"
+      },
+      "type": {
+        "item": "heading",
+        "label": "title"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "row": "row",
+        "segment": "chip"
+      }
+    }
+  },
+  {
+    "type": "WidgetGrid",
+    "label": "Widgets",
+    "description": "A grid of widgets, each in its own cell: continue watching, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
+    "icon": "grid",
+    "category": "layout",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "children": [
+      "Widget"
+    ],
+    "focus": "group",
+    "props": [
+      {
+        "name": "columns",
+        "type": "int",
+        "label": "Columns",
+        "help": "How many columns the grid has on a wide screen; narrower windows use fewer.",
+        "default": 4,
+        "min": 1,
+        "max": 12
+      }
+    ],
+    "renders": {
+      "desktop": "The columns the grid says, widgets keeping their cells.",
+      "phone": "Two columns at most; a widget wider than that takes the full width.",
+      "tv": "layout.dock aside, the safe area's width divided into the columns, cells layout.spacing.m apart; focus moves cell to cell by direction, and a cell with items is a row inside it."
+    },
+    "a11y": "Role: group, labelled by the page's title. Each widget is a region labelled by its title.",
+    "example": {
+      "id": "widgets",
+      "component": "WidgetGrid",
+      "children": [
+        {
+          "id": "clock",
+          "component": "Widget",
+          "props": {
+            "kind": "clock",
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          }
+        }
+      ]
+    },
+    "tokens": {
+      "colors": {
+        "background": "bg",
+        "focus": "focus",
+        "text": "fg"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "Widget",
+    "label": "Widget",
+    "description": "One cell of a widget grid. Its kind says what it shows; kinds that list titles take their items from their kind's source, or from the section's own.",
+    "icon": "chart",
+    "category": "layout",
+    "authored": true,
+    "data": "optional",
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "kind",
+        "type": "enum",
+        "label": "Kind",
+        "help": "What the widget shows.",
+        "default": "continue",
+        "options": [
+          {
+            "value": "continue",
+            "label": "Continue watching"
+          },
+          {
+            "value": "stats",
+            "label": "Statistics"
+          },
+          {
+            "value": "serverStatus",
+            "label": "Server status"
+          },
+          {
+            "value": "clock",
+            "label": "Clock"
+          }
+        ]
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The widget's heading; left empty it is the kind's own.",
+        "maxLength": 60
+      },
+      {
+        "name": "x",
+        "type": "int",
+        "label": "Column",
+        "help": "The cell's column, from 0.",
+        "min": 0,
+        "max": 11
+      },
+      {
+        "name": "y",
+        "type": "int",
+        "label": "Row",
+        "help": "The cell's row, from 0.",
+        "min": 0,
+        "max": 40
+      },
+      {
+        "name": "w",
+        "type": "int",
+        "label": "Width",
+        "help": "Columns the cell spans.",
+        "default": 1,
+        "min": 1,
+        "max": 12
+      },
+      {
+        "name": "h",
+        "type": "int",
+        "label": "Height",
+        "help": "Rows the cell spans.",
+        "default": 1,
+        "min": 1,
+        "max": 8
+      }
+    ],
+    "rendered": [
+      {
+        "name": "cardStyle",
+        "type": "string",
+        "label": "Card style"
+      }
+    ],
+    "renders": {
+      "all": "A panel at elevation 1 with its title in the heading size. continue holds a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data."
+    },
+    "a11y": "Role: region, labelled by the title.",
+    "example": {
+      "id": "now",
+      "component": "Widget",
+      "props": {
+        "kind": "continue",
+        "w": 2,
+        "h": 1
+      }
+    },
+    "tokens": {
+      "colors": {
+        "background": "bg2",
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "link": "accentText",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "caption": "caption",
+        "figure": "display",
+        "text": "body",
+        "title": "heading"
+      },
+      "shape": {
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "NumberedRow",
+    "label": "Numbered rows",
+    "description": "Listing rows with a number column: a channel's number, or the place in the list. A guide's channel list, a top ten.",
+    "icon": "list",
+    "category": "media",
+    "authored": true,
+    "data": "required",
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "headingStyle",
+        "type": "enum",
+        "label": "Heading style",
+        "help": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+        "default": "plain",
+        "options": [
+          {
+            "value": "plain",
+            "label": "Plain"
+          },
+          {
+            "value": "band",
+            "label": "Band"
+          },
+          {
+            "value": "underline",
+            "label": "Underline"
+          }
+        ]
+      },
+      {
+        "name": "numbers",
+        "type": "enum",
+        "label": "Numbers",
+        "help": "Channel numbers where the items are channels, else their place in the list.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "Channel or place"
+          },
+          {
+            "value": "index",
+            "label": "Place in the list"
+          }
+        ]
+      },
+      {
+        "name": "maxItems",
+        "type": "int",
+        "label": "Most rows at first",
+        "help": "How many rows are sent before the list asks for more. 0 uses the device's own limit.",
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "empty",
+        "type": "enum",
+        "label": "When there is nothing to show",
+        "help": "Leave the section out, or keep it with a message.",
+        "default": "hide",
+        "options": [
+          {
+            "value": "hide",
+            "label": "Leave it out"
+          },
+          {
+            "value": "message",
+            "label": "Show a message"
+          }
+        ]
+      },
+      {
+        "name": "emptyText",
+        "type": "text",
+        "label": "Message when empty",
+        "help": "Shown in place of the items when there are none.",
+        "maxLength": 200
+      },
+      {
+        "name": "emptyHint",
+        "type": "text",
+        "label": "Hint when empty",
+        "help": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+        "maxLength": 300
+      },
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "help": "One button under the message: {label, and one of to (a route), native, op (a command, with item and params and confirm); optional as: layer, and when: a condition such as {\"admin\": true}, so only administrators are offered it}."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "emptyAction",
+        "type": "object",
+        "label": "Button when empty",
+        "shape": "LabelledAction"
+      },
+      {
+        "name": "total",
+        "type": "int",
+        "label": "Items in all"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      }
+    ],
+    "renders": {
+      "desktop": "A table: number, title, subtitle; double-click opens.",
+      "phone": "Full-width rows 56 points tall with the number at the start.",
+      "tv": "A row per item at layout.text.title: the number in a fixed column at the start (as wide as the longest), the logo or picture, then the title and subtitle; the focused row is filled."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: list, labelled by the title. Each row: \"<number>, <title>, <subtitle>\".",
+    "example": {
+      "id": "top",
+      "component": "NumberedRow",
+      "props": {
+        "title": "Top rated"
+      },
+      "source": {
+        "type": "topRated"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "outline": "borderStrong",
+        "playing": "accentText",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "number": "title",
+        "row": "body",
+        "subtitle": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "art": "thumb",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "row": "row"
+      }
+    }
+  },
+  {
+    "type": "FilterBar",
+    "label": "Filter and sort",
+    "description": "The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show (\"1 title\", \"12 titles\").",
+    "icon": "filter",
+    "category": "navigation",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "stop",
+    "props": [
+      {
+        "name": "target",
+        "type": "section",
+        "label": "Filters",
+        "help": "The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
+      },
+      {
+        "name": "fields",
+        "type": "enumList",
+        "label": "Filters",
+        "help": "Which filters are offered, in order. One with no choices in this library is left out.",
+        "default": [
+          "genre",
+          "decade",
+          "watched"
+        ],
+        "options": [
+          {
+            "value": "genre",
+            "label": "Genre"
+          },
+          {
+            "value": "decade",
+            "label": "Decade"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
+            "value": "content",
+            "label": "Rating"
+          },
+          {
+            "value": "resolution",
+            "label": "Resolution"
+          },
+          {
+            "value": "watched",
+            "label": "Watched"
+          },
+          {
+            "value": "studio",
+            "label": "Studio"
+          },
+          {
+            "value": "network",
+            "label": "Network"
+          },
+          {
+            "value": "tag",
+            "label": "Tag"
+          },
+          {
+            "value": "service",
+            "label": "Streaming on"
+          },
+          {
+            "value": "reading",
+            "label": "Reading state"
+          },
+          {
+            "value": "format",
+            "label": "Format"
+          },
+          {
+            "value": "minRating",
+            "label": "Score at least"
+          }
+        ]
+      },
+      {
+        "name": "sorts",
+        "type": "enumList",
+        "label": "Sort by",
+        "help": "The orders offered; the first is the default.",
+        "default": [
+          "title",
+          "added",
+          "newest",
+          "rating"
+        ],
+        "options": [
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "added",
+            "label": "Date added"
+          },
+          {
+            "value": "newest",
+            "label": "Newest release"
+          },
+          {
+            "value": "oldest",
+            "label": "Oldest release"
+          },
+          {
+            "value": "rating",
+            "label": "Rating"
+          },
+          {
+            "value": "shuffle",
+            "label": "Shuffle"
+          }
+        ]
+      },
+      {
+        "name": "showCount",
+        "type": "bool",
+        "label": "Show how many",
+        "help": "The number of titles found.",
+        "default": true
+      }
+    ],
+    "rendered": [
+      {
+        "name": "count",
+        "type": "int",
+        "label": "Titles matching"
+      },
+      {
+        "name": "countText",
+        "type": "string",
+        "label": "Titles matching, in words"
+      },
+      {
+        "name": "sort",
+        "type": "object",
+        "label": "Sort menu",
+        "shape": "SortChoice"
+      },
+      {
+        "name": "fields",
+        "type": "list",
+        "label": "Filters",
+        "shape": "FilterField"
+      }
+    ],
+    "renders": {
+      "desktop": "A row of drop-downs with the count at the far end and a Clear button when anything is chosen.",
+      "phone": "A row of chips that scrolls sideways; a chip opens a bottom sheet of choices. The count sits above it in the caption style.",
+      "tv": "One row of pills: Sort first, then each filter showing its current choice; OK on a pill opens a full-height list from the right edge to choose from."
+    },
+    "a11y": "Role: toolbar, labelled \"Filter and sort\". Each field is a pop-up button labelled \"<label>: <current choice or Any>\".",
+    "example": {
+      "id": "filters",
+      "component": "FilterBar",
+      "props": {
+        "target": "all",
+        "fields": [
+          "genre",
+          "decade",
+          "watched"
+        ]
+      }
+    },
+    "tokens": {
+      "colors": {
+        "fieldOutline": "controlLine",
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "selectedBorder": "accentLine",
+        "selectedText": "fg",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "count": "caption",
+        "label": "body"
+      },
+      "shape": {
+        "chip": "chip",
+        "field": "field",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "menu": "sheet"
+      }
+    }
+  },
+  {
+    "type": "Dock",
+    "label": "Dock",
+    "description": "The persistent controls of one screen, in one row that never moves: for a grid, its sort, filters, view and jump to a letter. It is where the screen's options key leads, and it carries the key legend. Put it last on the page.",
+    "icon": "more",
+    "category": "navigation",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "children": [
+      "Button",
+      "KeyLegend"
+    ],
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Name",
+        "help": "Named to assistive technology: \"Options\" when left empty.",
+        "maxLength": 40
+      },
+      {
+        "name": "target",
+        "type": "section",
+        "label": "Controls",
+        "help": "The Grid its generated controls act on, which a FilterBar on the page filters. Without one only its own Buttons are drawn."
+      },
+      {
+        "name": "controls",
+        "type": "enumList",
+        "label": "Controls",
+        "help": "Generated buttons, in order: sort and filters (when a filter bar drives the target), the view (grid or list) and jump to a letter. One that has nothing to offer is left out.",
+        "default": [],
+        "options": [
+          {
+            "value": "sort",
+            "label": "Sort"
+          },
+          {
+            "value": "filter",
+            "label": "Filter"
+          },
+          {
+            "value": "view",
+            "label": "View"
+          },
+          {
+            "value": "jump",
+            "label": "Jump to a letter"
+          }
+        ]
+      },
+      {
+        "name": "legend",
+        "type": "bool",
+        "label": "Key legend",
+        "help": "A KeyLegend at the end, for the keys of the device in use.",
+        "default": true
+      }
+    ],
+    "rendered": [
+      {
+        "name": "placement",
+        "type": "enum",
+        "label": "Where it is drawn",
+        "options": [
+          {
+            "value": "bottom",
+            "label": "bottom"
+          },
+          {
+            "value": "sheet",
+            "label": "sheet"
+          }
+        ]
+      }
+    ],
+    "renders": {
+      "desktop": "The same bar across the bottom of the content, layout.dock.height points tall, below the page's scroll; the options key (a period) or Shift+F10 moves focus to it.",
+      "phone": "No bar: layout.dock.placement is sheet. The controls are one \"Options\" button at the end of the page's header that opens them as a bottom sheet, in the same order; the legend is left out.",
+      "tablet": "The same bar, layout.dock.height points tall, above the bottom bar.",
+      "tv": "A bar layout.dock.height points tall across the bottom of the screen, inside the safe area, outside the page's scroll: one row of buttons at the title size with the key legend at the trailing end. It never moves and never wraps. It takes focus with Down from the last row of the page, with the options key from anywhere, or with Start; Up returns to the same place. Left and right wrap inside it, the only place that does."
+    },
+    "a11y": "Role: toolbar, labelled by its name. Each control is a button labelled as written (\"Sort: Title\"). The legend is hidden from assistive technology: its keys are in every control's hint.",
+    "example": {
+      "id": "dock",
+      "component": "Dock",
+      "props": {
+        "target": "all",
+        "controls": [
+          "sort",
+          "filter",
+          "view",
+          "jump"
+        ]
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "background": "bg2",
+        "border": "border",
+        "danger": "danger",
+        "dangerTint": "dangerSoft",
+        "focus": "focus",
+        "hover": "hover",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "selectedText": "fg",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "label": "body"
+      },
+      "shape": {
+        "button": "button",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "KeyLegend",
+    "label": "Key legend",
+    "description": "A line of key hints (\"OK Select\", \"Menu Options\") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock.",
+    "icon": "info",
+    "category": "text",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "actions",
+        "type": "enumList",
+        "label": "Hints",
+        "help": "Which actions are shown, in order. The glyphs come from the input table in themes/tokens.json for the device in use.",
+        "default": [
+          "select",
+          "back",
+          "options"
+        ],
+        "options": [
+          {
+            "value": "select",
+            "label": "Select"
+          },
+          {
+            "value": "back",
+            "label": "Back"
+          },
+          {
+            "value": "options",
+            "label": "Options"
+          },
+          {
+            "value": "search",
+            "label": "Search"
+          },
+          {
+            "value": "tabs",
+            "label": "Previous and next tab"
+          },
+          {
+            "value": "page",
+            "label": "Page up and down"
+          },
+          {
+            "value": "top",
+            "label": "Jump to top"
+          },
+          {
+            "value": "dock",
+            "label": "Open the dock"
+          },
+          {
+            "value": "help",
+            "label": "Help for the keys"
+          }
+        ]
+      }
+    ],
+    "rendered": [
+      {
+        "name": "entries",
+        "type": "list",
+        "label": "Keys",
+        "shape": "LegendKey"
+      }
+    ],
+    "renders": {
+      "desktop": "The same row at the caption size, shown only while the last input was a key or a game pad; a mouse or touch hides it, the first key brings it back. Glyphs are key caps (the key, or its name).",
+      "phone": "Not drawn unless a keyboard or pad is in use; touch alone never shows it.",
+      "tablet": "As the desktop's, shown only with a keyboard or pad.",
+      "tv": "One row of hints at tv.dock.hintSize (25 units), the glyph then its label in the caption style, in token fg2, at the trailing end of the Dock. Always drawn: a remote is always in use."
+    },
+    "a11y": "Role: none (hidden). The keys are announced as each control's hint instead.",
+    "example": {
+      "id": "keys",
+      "component": "KeyLegend",
+      "props": {
+        "actions": [
+          "select",
+          "back",
+          "options",
+          "search"
+        ]
+      }
+    },
+    "tokens": {
+      "colors": {
+        "outline": "borderStrong",
+        "surface": "bg3",
+        "text": "fg2"
+      },
+      "type": {
+        "label": "caption"
+      },
+      "shape": {
+        "keycap": "badge"
+      }
+    }
+  },
+  {
+    "type": "DetailHeader",
+    "label": "Title header",
+    "description": "The top of a title's page: its art, name, facts, score, synopsis and the buttons that play it and act on it. It shows the title the page was opened for. A button that is a toggle (Watch later) has pressed true or false: draw it as on or off and say so to a screen reader; its label and command already match the state.",
+    "icon": "info",
+    "category": "detail",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "stop",
+    "props": [
+      {
+        "name": "layout",
+        "type": "enum",
+        "label": "Layout",
+        "help": "Backdrop behind the text, poster beside it, or a compact strip.",
+        "default": "backdrop",
+        "options": [
+          {
+            "value": "backdrop",
+            "label": "Backdrop"
+          },
+          {
+            "value": "poster",
+            "label": "Poster beside"
+          },
+          {
+            "value": "compact",
+            "label": "Compact"
+          }
+        ]
+      },
+      {
+        "name": "actions",
+        "type": "enumList",
+        "label": "Buttons",
+        "help": "The buttons offered, in order. One the title or the profile can't use is left out.",
+        "default": [
+          "play",
+          "restart",
+          "watchLater",
+          "watched",
+          "download",
+          "share"
+        ],
+        "options": [
+          {
+            "value": "play",
+            "label": "Play or Resume"
+          },
+          {
+            "value": "restart",
+            "label": "Play from the start"
+          },
+          {
+            "value": "shuffle",
+            "label": "Shuffle (an album, an artist)"
+          },
+          {
+            "value": "queue",
+            "label": "Add to queue (an album)"
+          },
+          {
+            "value": "artist",
+            "label": "Go to artist (an album)"
+          },
+          {
+            "value": "watchLater",
+            "label": "Watch later"
+          },
+          {
+            "value": "watched",
+            "label": "Mark watched"
+          },
+          {
+            "value": "download",
+            "label": "Download"
+          },
+          {
+            "value": "share",
+            "label": "Share"
+          },
+          {
+            "value": "playOn",
+            "label": "Play on another device"
+          },
+          {
+            "value": "watchParty",
+            "label": "Watch party"
+          }
+        ]
+      },
+      {
+        "name": "menuAfter",
+        "type": "int",
+        "label": "Buttons before More",
+        "help": "The first this many buttons stand on their own and the rest go in a More menu (on a TV and a phone; a wide window may show them all). 0: every button stands on its own."
+      },
+      {
+        "name": "facts",
+        "type": "enumList",
+        "label": "Facts",
+        "help": "The line of facts under the title, in order.",
+        "default": [
+          "year",
+          "runtime",
+          "contentRating",
+          "rating",
+          "genres"
+        ],
+        "options": [
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
+            "value": "runtime",
+            "label": "Running time"
+          },
+          {
+            "value": "contentRating",
+            "label": "Certificate"
+          },
+          {
+            "value": "rating",
+            "label": "Score"
+          },
+          {
+            "value": "genres",
+            "label": "Genres"
+          },
+          {
+            "value": "studio",
+            "label": "Studio"
+          },
+          {
+            "value": "artist",
+            "label": "Artist (an album or song)"
+          },
+          {
+            "value": "count",
+            "label": "How many it holds"
+          },
+          {
+            "value": "season",
+            "label": "Season and episode"
+          },
+          {
+            "value": "knownFor",
+            "label": "Known for (a person)"
+          },
+          {
+            "value": "born",
+            "label": "Born (a person)"
+          },
+          {
+            "value": "died",
+            "label": "Died (a person)"
+          }
+        ]
+      },
+      {
+        "name": "showOverview",
+        "type": "bool",
+        "label": "Show the synopsis",
+        "default": true
+      },
+      {
+        "name": "showTagline",
+        "type": "bool",
+        "label": "Show the tagline",
+        "default": true
+      }
+    ],
+    "rendered": [
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "Buttons",
+        "shape": "ActionButton"
+      },
+      {
+        "name": "facts",
+        "type": "list",
+        "label": "Facts",
+        "shape": "Fact"
+      },
+      {
+        "name": "images",
+        "type": "object",
+        "label": "Pictures",
+        "shape": "HeaderImages"
+      },
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "The title"
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "label": "Its kind"
+      },
+      {
+        "name": "overview",
+        "type": "string",
+        "label": "Overview"
+      },
+      {
+        "name": "progress",
+        "type": "number",
+        "label": "How far through, 0 to 1"
+      },
+      {
+        "name": "tagline",
+        "type": "string",
+        "label": "Tagline"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title"
+      }
+    ],
+    "renders": {
+      "desktop": "Backdrop behind; poster at the left (layout poster or backdrop), text block beside it, buttons in a row: primary filled, the rest outlined.",
+      "phone": "Backdrop 16/9 at the top, title and facts under it, a full-width primary button, the other actions as a row of icon buttons with captions, then the synopsis, cut to four lines with More.",
+      "tablet": "As a phone with the poster beside the text block.",
+      "tv": "Backdrop across the whole screen under a scrim; the logo or title at the page title size at the left, the facts on one line, at most four lines of synopsis, the buttons in a row with Play first and focused. Sections below scroll up over the backdrop."
+    },
+    "states": {
+      "error": "A Notice: \"This title isn't available\" with a button back to Home.",
+      "loading": "A grey backdrop and three grey text lines."
+    },
+    "a11y": "Role: region labelled by the title. The title is a level-1 heading. Each button's label is its label, the primary button's \"Resume from <time>\" when it resumes.",
+    "example": {
+      "id": "header",
+      "component": "DetailHeader",
+      "props": {
+        "layout": "backdrop"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "background": "bg",
+        "badge": "scrim",
+        "badgeText": "onImage",
+        "border": "borderStrong",
+        "danger": "danger",
+        "dangerTint": "dangerSoft",
+        "focus": "focus",
+        "hover": "hover",
+        "link": "accentText",
+        "onAccent": "accentFg",
+        "onImage": "onImage",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "badge": "badge",
+        "button": "body",
+        "facts": "caption",
+        "synopsis": "body",
+        "title": "pageTitle"
+      },
+      "shape": {
+        "badge": "badge",
+        "button": "button",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "poster": "card",
+        "progress": "pill"
+      }
+    }
+  },
+  {
+    "type": "SeasonList",
+    "label": "Seasons and episodes",
+    "description": "A show's seasons with the chosen season's episodes. Choosing a season asks for its episodes through the season's own URL.",
+    "icon": "show",
+    "category": "detail",
+    "authored": true,
+    "data": "required",
+    "accepts": [
+      "episodes"
+    ],
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "style",
+        "type": "enum",
+        "label": "Episodes as",
+        "help": "Cards with a still and synopsis, or a compact list.",
+        "default": "cards",
+        "options": [
+          {
+            "value": "cards",
+            "label": "Cards"
+          },
+          {
+            "value": "list",
+            "label": "List"
+          }
+        ]
+      },
+      {
+        "name": "showSynopsis",
+        "type": "bool",
+        "label": "Show each synopsis",
+        "default": true
+      },
+      {
+        "name": "playlistPictures",
+        "type": "bool",
+        "label": "Pictures in the playlist",
+        "help": "Each episode's still beside it when the episodes are a playlist.",
+        "default": true
+      }
+    ],
+    "rendered": [
+      {
+        "name": "card",
+        "type": "object",
+        "label": "Card box",
+        "shape": "CardBox"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      },
+      {
+        "name": "playlistPictures",
+        "type": "bool",
+        "label": "Episodes show their own pictures"
+      },
+      {
+        "name": "seasons",
+        "type": "list",
+        "label": "Seasons",
+        "shape": "SeasonTab"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Heading"
+      }
+    ],
+    "renders": {
+      "all": "Episodes as a playlist (style list, or the viewer's choice): one row each, the still 16:9 and 112 points wide at the left with the progress strip and the watched tick on it, unless playlistPictures is false, then the title, the running time and the synopsis.",
+      "desktop": "Season tabs, then a vertical list (style list) or a wrapping grid of episode cards (style cards): the still with the running time and progress on it, the episode's number (\"S2 · E5\"), its name and two lines of synopsis; more columns the wider the window, two on a phone without the synopsis. Focus moves by row and column.",
+      "phone": "A season menu button, then the episodes as a vertical list: still at the left with a progress bar, title, runtime and two lines of synopsis.",
+      "tv": "A row of season pills, then the episodes as a row of episode cards (still, \"<n>. <title>\", runtime, two lines of synopsis) that scrolls sideways; focus starts on the next episode to watch."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: region labelled \"Episodes\". The season picker is a pop-up button \"Season <n>\"; each episode's label is \"Episode <n>, <title>, <runtime>, <n> percent watched\".",
+    "example": {
+      "id": "episodes",
+      "component": "SeasonList",
+      "source": {
+        "type": "episodes",
+        "show": "$show"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "onWatched": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "selectedBorder": "accentLine",
+        "selectedText": "fg",
+        "surface": "bg3",
+        "text": "fg",
+        "watched": "accent"
+      },
+      "type": {
+        "season": "body",
+        "synopsis": "caption",
+        "title": "title"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "row": "row",
+        "season": "chip",
+        "still": "card"
+      }
+    }
+  },
+  {
+    "type": "TrackList",
+    "label": "Track list",
+    "description": "An album's songs, an audiobook's chapters or a podcast's episodes, numbered, with their lengths.",
+    "icon": "music",
+    "category": "detail",
+    "authored": true,
+    "data": "required",
+    "accepts": [
+      "tracks"
+    ],
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "showNumbers",
+        "type": "bool",
+        "label": "Show track numbers",
+        "default": true
+      },
+      {
+        "name": "showArtist",
+        "type": "bool",
+        "label": "Show each track's artist",
+        "help": "For compilations.",
+        "default": false
+      },
+      {
+        "name": "showDuration",
+        "type": "bool",
+        "label": "Show lengths",
+        "default": true
+      },
+      {
+        "name": "discs",
+        "type": "int",
+        "label": "Discs",
+        "help": "Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with \"Disc <n>\" (its tracks' disc prop); numbers start at 1 on each."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "count",
+        "type": "int",
+        "label": "Tracks"
+      },
+      {
+        "name": "durationSec",
+        "type": "int",
+        "label": "Length in seconds"
+      }
+    ],
+    "renders": {
+      "desktop": "A table: #, Title, Artist (when shown), Length; double-click plays.",
+      "phone": "Full-width rows 56 points tall: number, title over artist, length; swipe actions are the app's own.",
+      "tv": "Under the header, the full width of the safe area, one row per track: number, title (and its credit under it), length; the playing track in token accent with a playing mark in place of its number. With discs, a \"Disc <n>\" heading before each disc's rows. Every row is a focus stop and the page scrolls to keep the focused row in view."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: list. Each track: \"Track <n>, <title>, <artist>, <minutes> minutes <seconds> seconds\".",
+    "example": {
+      "id": "tracks",
+      "component": "TrackList",
+      "source": {
+        "type": "tracks",
+        "library": "$library",
+        "artist": "$artist",
+        "album": "$album"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "playing": "accentText",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "text": "fg"
+      },
+      "type": {
+        "artist": "caption",
+        "length": "caption",
+        "number": "caption",
+        "title": "body"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "row": "row"
+      }
+    }
+  },
+  {
+    "type": "Credits",
+    "label": "Cast and crew",
+    "description": "Who is in a title and who made it: every part of it (the cast, the guest stars, then each crew department: Directing, Writing, Production, Camera, Editing, Sound, Art, Costume & Make-Up, Visual Effects ...) as a heading and one row of the same person cards, each a picture or initials over the name and the part played or the job, with Show all when there are more. Each card opens that person's page, with what they did below them.",
+    "icon": "users",
+    "category": "detail",
+    "authored": true,
+    "data": "required",
+    "accepts": [
+      "credits"
+    ],
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above the cast.",
+        "maxLength": 120
+      },
+      {
+        "name": "parts",
+        "type": "enumList",
+        "label": "Shows",
+        "help": "Which parts are shown, in this order.",
+        "default": [
+          "cast",
+          "guests",
+          "crew"
+        ],
+        "options": [
+          {
+            "value": "cast",
+            "label": "The cast"
+          },
+          {
+            "value": "guests",
+            "label": "Guest stars"
+          },
+          {
+            "value": "crew",
+            "label": "The crew"
+          }
+        ]
+      },
+      {
+        "name": "castLimit",
+        "type": "int",
+        "label": "Cast at first",
+        "help": "How many of the cast (and of the guest stars) are sent before Show all. 0 sends the device's row of cards.",
+        "default": 20,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "crewLimit",
+        "type": "int",
+        "label": "Crew at first",
+        "help": "How many people of each department are sent before Show all.",
+        "default": 6,
+        "min": 0,
+        "max": 50
+      },
+      {
+        "name": "departments",
+        "type": "enumList",
+        "label": "Departments",
+        "help": "Which crew departments are listed, in order.",
+        "default": [
+          "directing",
+          "writing",
+          "production",
+          "camera",
+          "lighting",
+          "editing",
+          "sound",
+          "art",
+          "costume",
+          "effects",
+          "crew"
+        ],
+        "options": [
+          {
+            "value": "directing",
+            "label": "Directing"
+          },
+          {
+            "value": "writing",
+            "label": "Writing"
+          },
+          {
+            "value": "production",
+            "label": "Production"
+          },
+          {
+            "value": "camera",
+            "label": "Camera"
+          },
+          {
+            "value": "lighting",
+            "label": "Lighting"
+          },
+          {
+            "value": "editing",
+            "label": "Editing"
+          },
+          {
+            "value": "sound",
+            "label": "Sound"
+          },
+          {
+            "value": "art",
+            "label": "Art"
+          },
+          {
+            "value": "costume",
+            "label": "Costume & Make-Up"
+          },
+          {
+            "value": "effects",
+            "label": "Visual Effects"
+          },
+          {
+            "value": "crew",
+            "label": "Crew"
+          }
+        ]
+      },
+      {
+        "name": "cardSize",
+        "type": "enum",
+        "label": "Card size",
+        "help": "Small, medium or large cards. A profile may choose its own.",
+        "default": "m",
+        "options": [
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          }
+        ]
+      }
+    ],
+    "rendered": [
+      {
+        "name": "card",
+        "type": "object",
+        "label": "Card box",
+        "shape": "CardBox"
+      },
+      {
+        "name": "cardStyle",
+        "type": "string",
+        "label": "Card style"
+      },
+      {
+        "name": "groups",
+        "type": "list",
+        "label": "Groups",
+        "shape": "CreditGroup"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      },
+      {
+        "name": "total",
+        "type": "int",
+        "label": "People in all"
+      }
+    ],
+    "renders": {
+      "desktop": "The title and a Show all button at its end, then each part as a heading (with how many more there are, when not all were sent, a button that asks for everyone) and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row with arrow buttons on hover.",
+      "phone": "The title with a Show all chevron, then each part as a caption-sized heading and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row that bleeds off both edges.",
+      "tablet": "As a phone with 16-point gaps.",
+      "tv": "The title at the heading size, then each part (the cast, the guest stars, then each department) as a heading and round person cards 40 points apart, the name under each and the part played or the job under that. Parts that fit side by side share a line with a thin rule between them; a part wider than the screen has its own row that scrolls sideways under focus. Left and right move along a line, across the parts on it; up and down between lines. Show all is a final card of the first row and asks props.more.url."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: region labelled by the title. Each part (the cast, the guest stars, each department) is a list labelled by its name; each card is a link labelled \"<name>, <part or job>\" that opens the person's page; the rule between parts is hidden from assistive technology. A part's \"<n> more\" is a button labelled \"Show all of <part>\". With more than 24 people, a search field labelled \"Find in the cast and crew\" filters every part by name, part or job, and a status line says how many match. A person without a photo shows their initials on token bg3, hidden from assistive technology.",
+    "example": {
+      "id": "credits",
+      "component": "Credits",
+      "source": {
+        "type": "credits",
+        "item": "$item"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "border": "border",
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "link": "accentText",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "department": "title",
+        "name": "body",
+        "part": "caption",
+        "showAll": "body",
+        "title": "heading"
+      },
+      "shape": {
+        "chip": "chip",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "portrait": "pill",
+        "scrollButton": "pill"
+      }
+    }
+  },
+  {
+    "type": "Track",
+    "label": "Track",
+    "description": "One row of a TrackList. Made by the server.",
+    "icon": "music",
+    "category": "detail",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title"
+      },
+      {
+        "name": "artist",
+        "type": "string",
+        "label": "Artist"
+      },
+      {
+        "name": "number",
+        "type": "int",
+        "label": "Number",
+        "help": "Its place on its disc."
+      },
+      {
+        "name": "durationSec",
+        "type": "int",
+        "label": "Length in seconds"
+      },
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "Item"
+      },
+      {
+        "name": "progress",
+        "type": "number",
+        "label": "Progress",
+        "help": "0 to 1."
+      },
+      {
+        "name": "disc",
+        "type": "int",
+        "label": "Disc",
+        "help": "Which disc it is on, sent only when the list holds more than one."
+      },
+      {
+        "name": "credit",
+        "type": "string",
+        "label": "Credit",
+        "help": "The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says."
+      }
+    ],
+    "a11y": "Role: button. Label as TrackList says.",
+    "tokens": {
+      "colors": {
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "playing": "accentText",
+        "pressed": "pressed",
+         "progress": "accent",
+         "progressTrack": "bg4",
+        "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "text": "fg"
+      },
+      "type": {
+        "artist": "caption",
+        "length": "caption",
+        "number": "caption",
+        "title": "body"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+         "progress": "pill",
+        "row": "row"
+      }
+    }
+  },
+  {
+    "type": "Banner",
+    "label": "Banner",
+    "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).",
+    "icon": "star",
+    "category": "media",
+    "authored": true,
+    "data": "optional",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "With a source, {title} is the item's title.",
+        "maxLength": 120
+      },
+      {
+        "name": "text",
+        "type": "text",
+        "label": "Text",
+        "help": "With a source, {title}, {subtitle} and {overview} are the item's.",
+        "maxLength": 300
+      },
+      {
+        "name": "image",
+        "type": "image",
+        "label": "Picture",
+        "help": "A picture on this server. With a source, the item's backdrop is used."
+      },
+      {
+        "name": "icon",
+        "type": "icon",
+        "label": "Icon",
+        "help": "One of the built-in icons."
+      },
+      {
+        "name": "style",
+        "type": "enum",
+        "label": "Style",
+        "default": "promo",
+        "options": [
+          {
+            "value": "promo",
+            "label": "Promo: picture behind"
+          },
+          {
+            "value": "compact",
+            "label": "Compact: picture beside"
+          }
+        ]
+      },
+      {
+        "name": "buttonLabel",
+        "type": "text",
+        "label": "Button",
+        "help": "The button's label.",
+        "maxLength": 40
+      },
+      {
+        "name": "action",
+        "type": "enum",
+        "label": "The button",
+        "help": "With a source: open the item's page, or play it.",
+        "default": "open",
+        "options": [
+          {
+            "value": "open",
+            "label": "Opens it"
+          },
+          {
+            "value": "play",
+            "label": "Plays it"
+          }
+        ]
+      },
+      {
+        "name": "to",
+        "type": "route",
+        "label": "Opens",
+        "help": "A place in the app, such as /library/3 or /page/family-night."
+      },
+      {
+        "name": "native",
+        "type": "enum",
+        "label": "Opens a screen of the app",
+        "help": "A screen the app draws itself.",
+        "options": [
+          {
+            "value": "settings",
+            "label": "Settings"
+          },
+          {
+            "value": "profiles",
+            "label": "Who's watching"
+          },
+          {
+            "value": "downloads",
+            "label": "Downloads"
+          },
+          {
+            "value": "remote",
+            "label": "Remote control"
+          },
+          {
+            "value": "nowPlaying",
+            "label": "Now playing"
+          },
+          {
+            "value": "pair",
+            "label": "Pair a device"
+          },
+          {
+            "value": "collections",
+            "label": "Collections"
+          },
+          {
+            "value": "player",
+            "label": "The player (with item)"
+          }
+        ]
+      }
+    ],
+    "rendered": [
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "The title it shows"
+      },
+      {
+        "name": "image",
+        "type": "object",
+        "label": "Picture",
+        "shape": "Picture"
+      }
+    ],
+    "renders": {
+      "desktop": "A block at most 360 points tall, picture behind a left-to-right scrim, text and button bottom-left.",
+      "phone": "A full-width 16/9 card (promo) or a 96-point row with a square picture (compact); the whole banner is the button.",
+      "tv": "A 1740 by 300 point block: the picture behind a scrim, the title at the heading size and text at the left, one button. The block is one focus stop."
+    },
+    "states": {
+      "empty": "Left out.",
+      "error": "Left out.",
+      "loading": "A grey block."
+    },
+    "a11y": "Role: button (link on the web). Label: \"<title>, <text>, <button label>\".",
+    "example": {
+      "id": "shuffle",
+      "component": "Banner",
+      "props": {
+        "title": "Can't decide?",
+        "text": "{title}",
+        "buttonLabel": "Play something",
+        "action": "play"
+      },
+      "source": {
+        "type": "random",
+        "limit": 1
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "background": "bg3",
+        "border": "border",
+        "danger": "danger",
+        "dangerTint": "dangerSoft",
+        "focus": "focus",
+        "hover": "hover",
+        "onAccent": "accentFg",
+        "onImage": "onImage",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "scrim": "scrim",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "button": "body",
+        "text": "body",
+        "title": "heading"
+      },
+      "shape": {
+        "button": "button",
+        "corner": "image",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "thumb": "card"
+      }
+    }
+  },
+  {
+    "type": "Text",
+    "label": "Text",
+    "description": "A heading or a block of text, plain or in the small Markdown subset (bold, italic, links to places in the app, lists, headings).",
+    "icon": "info",
+    "category": "text",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "text",
+        "type": "markdown",
+        "label": "Text",
+        "help": "Placeholders such as {user}, {greeting}, {server} and {library} are filled in.",
+        "required": true
+      },
+      {
+        "name": "format",
+        "type": "enum",
+        "label": "Format",
+        "default": "plain",
+        "options": [
+          {
+            "value": "plain",
+            "label": "Plain"
+          },
+          {
+            "value": "markdown",
+            "label": "Markdown"
+          }
+        ]
+      },
+      {
+        "name": "role",
+        "type": "enum",
+        "label": "Size",
+        "help": "Sizes come from the device, not from numbers.",
+        "default": "body",
+        "options": [
+          {
+            "value": "display",
+            "label": "Display"
+          },
+          {
+            "value": "pageTitle",
+            "label": "Page title"
+          },
+          {
+            "value": "heading",
+            "label": "Heading"
+          },
+          {
+            "value": "title",
+            "label": "Title"
+          },
+          {
+            "value": "body",
+            "label": "Body"
+          },
+          {
+            "value": "caption",
+            "label": "Caption"
+          }
+        ]
+      },
+      {
+        "name": "align",
+        "type": "enum",
+        "label": "Align",
+        "default": "start",
+        "options": [
+          {
+            "value": "start",
+            "label": "Start"
+          },
+          {
+            "value": "center",
+            "label": "Centre"
+          },
+          {
+            "value": "end",
+            "label": "End"
+          }
+        ]
+      },
+      {
+        "name": "maxLines",
+        "type": "int",
+        "label": "Most lines",
+        "help": "Cut with an ellipsis after this many lines. 0 doesn't cut.",
+        "min": 0,
+        "max": 20
+      }
+    ],
+    "renders": {
+      "all": "Text in token fg (caption in fg2) at layout.text[role] points, at most 70 characters wide for body text. Markdown links are drawn in token accentText and are focusable on a television only when the page has nothing else to focus."
+    },
+    "a11y": "Role: heading for pageTitle (level 1), heading (2) and title (3); otherwise text.",
+    "example": {
+      "id": "hello",
+      "component": "Text",
+      "props": {
+        "text": "{greeting}, {user}",
+        "role": "pageTitle"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "hintText": "fg3",
+        "link": "accentText",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "body": "body",
+        "caption": "caption",
+        "heading": "heading",
+        "pageTitle": "pageTitle",
+        "title": "title"
+      },
+      "shape": {
+        "code": "badge"
+      }
+    }
+  },
+  {
+    "type": "Notice",
+    "label": "Notice",
+    "description": "A message that stands out: something to know, a warning, or a nudge with one button.",
+    "icon": "info",
+    "category": "text",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "tone",
+        "type": "enum",
+        "label": "Tone",
+        "default": "info",
+        "options": [
+          {
+            "value": "info",
+            "label": "Information"
+          },
+          {
+            "value": "success",
+            "label": "Good news"
+          },
+          {
+            "value": "warning",
+            "label": "Warning"
+          },
+          {
+            "value": "danger",
+            "label": "Problem"
+          }
+        ]
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "maxLength": 120
+      },
+      {
+        "name": "text",
+        "type": "text",
+        "label": "Text",
+        "required": true,
+        "maxLength": 400
+      },
+      {
+        "name": "icon",
+        "type": "icon",
+        "label": "Icon",
+        "help": "One of the built-in icons."
+      },
+      {
+        "name": "buttonLabel",
+        "type": "text",
+        "label": "Button",
+        "maxLength": 40
+      },
+      {
+        "name": "to",
+        "type": "route",
+        "label": "Opens",
+        "help": "A place in the app, such as /library/3 or /page/family-night."
+      },
+      {
+        "name": "native",
+        "type": "enum",
+        "label": "Opens a screen of the app",
+        "help": "A screen the app draws itself.",
+        "options": [
+          {
+            "value": "settings",
+            "label": "Settings"
+          },
+          {
+            "value": "profiles",
+            "label": "Who's watching"
+          },
+          {
+            "value": "downloads",
+            "label": "Downloads"
+          },
+          {
+            "value": "remote",
+            "label": "Remote control"
+          },
+          {
+            "value": "nowPlaying",
+            "label": "Now playing"
+          },
+          {
+            "value": "pair",
+            "label": "Pair a device"
+          },
+          {
+            "value": "collections",
+            "label": "Collections"
+          },
+          {
+            "value": "player",
+            "label": "The player (with item)"
+          }
+        ]
+      },
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Opens a web page",
+        "help": "An http or https address, opened in the browser. Left out on a television.",
+        "formFactors": [
+          "phone",
+          "tablet",
+          "desktop",
+          "web"
+        ]
+      },
+      {
+        "name": "op",
+        "type": "enum",
+        "label": "Runs a command",
+        "help": "One of the catalogue's commands; the page is asked for again after it.",
+        "options": [
+          {
+            "value": "watchLater.add",
+            "label": "Watch later"
+          },
+          {
+            "value": "watchLater.remove",
+            "label": "Remove from Watch later"
+          },
+          {
+            "value": "watched.set",
+            "label": "Mark watched"
+          },
+          {
+            "value": "watched.clear",
+            "label": "Mark unwatched"
+          },
+          {
+            "value": "selectTab",
+            "label": "Choose a tab"
+          },
+          {
+            "value": "control.open",
+            "label": "Open a control"
+          },
+          {
+            "value": "wittyplay.room.create",
+            "label": "Open a room"
+          },
+          {
+            "value": "wittyplay.room.join",
+            "label": "Join a room"
+          },
+          {
+            "value": "wittyplay.room.invite",
+            "label": "Invite someone"
+          },
+          {
+            "value": "wittyplay.state.save",
+            "label": "Save state"
+          },
+          {
+            "value": "wittyplay.state.load",
+            "label": "Load state"
+          },
+          {
+            "value": "wittyplay.state.delete",
+            "label": "Delete a save state"
+          },
+          {
+            "value": "wittyplay.controller.assign",
+            "label": "Move a player"
+          },
+          {
+            "value": "wittyplay.room.leave",
+            "label": "Leave the room"
+          },
+          {
+            "value": "wittyplay.room.close",
+            "label": "Close the room"
+          },
+          {
+            "value": "wittyplay.online.set",
+            "label": "Save friends and privacy"
+          },
+          {
+            "value": "wittyplay.online.share",
+            "label": "Show friends what I play"
+          },
+          {
+            "value": "wittyplay.online.appear",
+            "label": "Appear online"
+          },
+          {
+            "value": "wittyplay.kids.friends",
+            "label": "Choose a Kids profile's friends"
+          },
+          {
+            "value": "wittyplay.screenshot.keep",
+            "label": "Keep the screenshot"
+          },
+          {
+            "value": "wittyplay.memory.delete",
+            "label": "Delete this memory"
+          },
+          {
+            "value": "collection.createSmart",
+            "label": "Make a smart playlist"
+          },
+          {
+            "value": "creator.subscribe",
+            "label": "Subscribe"
+          },
+          {
+            "value": "comment.add",
+            "label": "Write a comment"
+          },
+          {
+            "value": "comment.delete",
+            "label": "Delete a comment"
+          },
+          {
+            "value": "library.scan",
+            "label": "Scan for changes"
+          },
+          {
+            "value": "library.rescan",
+            "label": "Full rescan"
+          },
+          {
+            "value": "library.forgetMetadata",
+            "label": "Remove downloaded details"
+          },
+          {
+            "value": "libraries.forgetMetadata",
+            "label": "Remove downloaded details from every library"
+          },
+          {
+            "value": "library.create",
+            "label": "Add the library"
+          },
+          {
+            "value": "meta.match",
+            "label": "Match it"
+          },
+          {
+            "value": "meta.unmatch",
+            "label": "Take the match off"
+          },
+          {
+            "value": "collection.add",
+            "label": "Add to a list"
+          },
+          {
+            "value": "collection.remove",
+            "label": "Take off a list"
+          },
+          {
+            "value": "collection.create",
+            "label": "Make a list"
+          },
+          {
+            "value": "session.end",
+            "label": "Sign a device out"
+          },
+          {
+            "value": "sessions.endOthers",
+            "label": "Sign out the others"
+          },
+          {
+            "value": "search.forgetRecent",
+            "label": "Clear recent searches"
+          },
+          {
+            "value": "history.clear",
+            "label": "Clear my history"
+          },
+          {
+            "value": "rewind.open",
+            "label": "Rewind"
+          },
+          {
+            "value": "controller.remap",
+            "label": "Remap controls"
+          },
+          {
+            "value": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "value": "setup.skip",
+            "label": "Dismiss"
+          }
+        ]
+      },
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Command's item",
+        "help": "The item the command acts on, such as $item."
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Command's values",
+        "help": "The command's other values by name, each a text or a $variable."
+      },
+      {
+        "name": "confirm",
+        "type": "text",
+        "label": "Ask first",
+        "help": "A question the app asks before the command runs, such as Delete this memory?",
+        "maxLength": 120
+      },
+      {
+        "name": "back",
+        "type": "bool",
+        "label": "Goes back",
+        "help": "Closes the page: Back.",
+        "default": false
+      },
+      {
+        "name": "dismissLabel",
+        "type": "text",
+        "label": "Dismiss button",
+        "help": "A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}.",
+        "maxLength": 40
+      },
+      {
+        "name": "dismissOp",
+        "type": "enum",
+        "label": "Dismiss runs",
+        "help": "The command the dismiss button runs; the page is asked for again after it.",
+        "options": [
+          {
+            "value": "watchLater.add",
+            "label": "Watch later"
+          },
+          {
+            "value": "watchLater.remove",
+            "label": "Remove from Watch later"
+          },
+          {
+            "value": "watched.set",
+            "label": "Mark watched"
+          },
+          {
+            "value": "watched.clear",
+            "label": "Mark unwatched"
+          },
+          {
+            "value": "selectTab",
+            "label": "Choose a tab"
+          },
+          {
+            "value": "control.open",
+            "label": "Open a control"
+          },
+          {
+            "value": "wittyplay.room.create",
+            "label": "Open a room"
+          },
+          {
+            "value": "wittyplay.room.join",
+            "label": "Join a room"
+          },
+          {
+            "value": "wittyplay.room.invite",
+            "label": "Invite someone"
+          },
+          {
+            "value": "wittyplay.state.save",
+            "label": "Save state"
+          },
+          {
+            "value": "wittyplay.state.load",
+            "label": "Load state"
+          },
+          {
+            "value": "wittyplay.state.delete",
+            "label": "Delete a save state"
+          },
+          {
+            "value": "wittyplay.controller.assign",
+            "label": "Move a player"
+          },
+          {
+            "value": "wittyplay.room.leave",
+            "label": "Leave the room"
+          },
+          {
+            "value": "wittyplay.room.close",
+            "label": "Close the room"
+          },
+          {
+            "value": "wittyplay.online.set",
+            "label": "Save friends and privacy"
+          },
+          {
+            "value": "wittyplay.online.share",
+            "label": "Show friends what I play"
+          },
+          {
+            "value": "wittyplay.online.appear",
+            "label": "Appear online"
+          },
+          {
+            "value": "wittyplay.kids.friends",
+            "label": "Choose a Kids profile's friends"
+          },
+          {
+            "value": "wittyplay.screenshot.keep",
+            "label": "Keep the screenshot"
+          },
+          {
+            "value": "wittyplay.memory.delete",
+            "label": "Delete this memory"
+          },
+          {
+            "value": "collection.createSmart",
+            "label": "Make a smart playlist"
+          },
+          {
+            "value": "creator.subscribe",
+            "label": "Subscribe"
+          },
+          {
+            "value": "comment.add",
+            "label": "Write a comment"
+          },
+          {
+            "value": "comment.delete",
+            "label": "Delete a comment"
+          },
+          {
+            "value": "library.scan",
+            "label": "Scan for changes"
+          },
+          {
+            "value": "library.rescan",
+            "label": "Full rescan"
+          },
+          {
+            "value": "library.forgetMetadata",
+            "label": "Remove downloaded details"
+          },
+          {
+            "value": "libraries.forgetMetadata",
+            "label": "Remove downloaded details from every library"
+          },
+          {
+            "value": "library.create",
+            "label": "Add the library"
+          },
+          {
+            "value": "meta.match",
+            "label": "Match it"
+          },
+          {
+            "value": "meta.unmatch",
+            "label": "Take the match off"
+          },
+          {
+            "value": "collection.add",
+            "label": "Add to a list"
+          },
+          {
+            "value": "collection.remove",
+            "label": "Take off a list"
+          },
+          {
+            "value": "collection.create",
+            "label": "Make a list"
+          },
+          {
+            "value": "session.end",
+            "label": "Sign a device out"
+          },
+          {
+            "value": "sessions.endOthers",
+            "label": "Sign out the others"
+          },
+          {
+            "value": "search.forgetRecent",
+            "label": "Clear recent searches"
+          },
+          {
+            "value": "history.clear",
+            "label": "Clear my history"
+          },
+          {
+            "value": "rewind.open",
+            "label": "Rewind"
+          },
+          {
+            "value": "controller.remap",
+            "label": "Remap controls"
+          },
+          {
+            "value": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "value": "setup.skip",
+            "label": "Dismiss"
+          }
+        ]
+      },
+      {
+        "name": "dismissParams",
+        "type": "object",
+        "label": "Dismiss's values",
+        "help": "The dismiss command's values by name, each a text or a $variable."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "dismiss",
+        "type": "object",
+        "label": "Dismiss button",
+        "shape": "Dismiss"
+      }
+    ],
+    "renders": {
+      "all": "A rounded block in token bg2 with a 4-point bar at its leading edge in the tone's colour (accent, ok, warn, danger), the icon, title in the title size, text in body, and the button at the end (below on a phone). With dismiss, a second, quieter button beside the first (after it; below it on a phone) runs dismiss.op with dismiss.params, then the page is asked for again. It takes focus only when it has a button; on a TV each button is its own focus stop, the main one first."
+    },
+    "a11y": "Role: status (alert for warning and danger). Label: \"<title>. <text>\".",
+    "example": {
+      "id": "setup",
+      "component": "Notice",
+      "when": {
+        "admin": true,
+        "flag": "setupIncomplete"
+      },
+      "props": {
+        "tone": "info",
+        "title": "Finish setting up",
+        "text": "A few things are left to choose.",
+        "buttonLabel": "Open settings",
+        "native": "settings"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "background": "bg2",
+        "border": "border",
+        "danger": "danger",
+        "dangerTint": "dangerSoft",
+        "focus": "focus",
+        "hover": "hover",
+        "icon": "fg2",
+        "info": "accentText",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "success": "ok",
+        "surface": "bg3",
+        "text": "fg",
+        "warning": "warn"
+      },
+      "type": {
+        "button": "body",
+        "text": "body",
+        "title": "title"
+      },
+      "shape": {
+        "button": "button",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "Divider",
+    "label": "Divider",
+    "description": "A hairline between sections.",
+    "icon": "more",
+    "category": "layout",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "inset",
+        "type": "bool",
+        "label": "Inset",
+        "help": "Start the line at the content's edge rather than the screen's.",
+        "default": false
+      }
+    ],
+    "renders": {
+      "all": "A 1-point line in token border across the content width."
+    },
+    "a11y": "Role: separator; not announced.",
+    "example": {
+      "id": "rule",
+      "component": "Divider"
+    },
+    "tokens": {
+      "colors": {
+        "border": "border"
+      }
+    }
+  },
+  {
+    "type": "Spacer",
+    "label": "Space",
+    "description": "Empty space between sections.",
+    "icon": "more",
+    "category": "layout",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "size",
+        "type": "enum",
+        "label": "Size",
+        "default": "m",
+        "options": [
+          {
+            "value": "xs",
+            "label": "Extra small"
+          },
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          },
+          {
+            "value": "xl",
+            "label": "Extra large"
+          }
+        ]
+      }
+    ],
+    "renders": {
+      "all": "layout.spacing[size] points of nothing, in the direction of its container."
+    },
+    "a11y": "Hidden from assistive technology.",
+    "example": {
+      "id": "gap",
+      "component": "Spacer",
+      "props": {
+        "size": "l"
+      }
+    },
+    "tokens": {
+      "colors": {}
+    }
+  },
+  {
+    "type": "Stack",
+    "label": "Stack",
+    "description": "Sections one after another, down or across. The plain container for a custom page.",
+    "icon": "list",
+    "category": "layout",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "focus": "none",
+    "props": [
+      {
+        "name": "direction",
+        "type": "enum",
+        "label": "Direction",
+        "default": "column",
+        "options": [
+          {
+            "value": "column",
+            "label": "Down"
+          },
+          {
+            "value": "row",
+            "label": "Across"
+          }
+        ]
+      },
+      {
+        "name": "gap",
+        "type": "enum",
+        "label": "Space between",
+        "help": "The distance between the things inside.",
+        "default": "m",
+        "options": [
+          {
+            "value": "none",
+            "label": "None"
+          },
+          {
+            "value": "xs",
+            "label": "Extra small"
+          },
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          },
+          {
+            "value": "xl",
+            "label": "Extra large"
+          }
+        ]
+      },
+      {
+        "name": "align",
+        "type": "enum",
+        "label": "Align",
+        "help": "Across the stack's direction.",
+        "default": "stretch",
+        "options": [
+          {
+            "value": "start",
+            "label": "Start"
+          },
+          {
+            "value": "center",
+            "label": "Centre"
+          },
+          {
+            "value": "end",
+            "label": "End"
+          },
+          {
+            "value": "stretch",
+            "label": "Stretch"
+          }
+        ]
+      },
+      {
+        "name": "wrap",
+        "type": "bool",
+        "label": "Wrap",
+        "help": "A row that doesn't fit continues on the next line.",
+        "default": true
+      }
+    ],
+    "renders": {
+      "all": "A flex column or row with layout.spacing[gap] between children. A row of Buttons is one focus group."
+    },
+    "a11y": "No role of its own.",
+    "example": {
+      "id": "links",
+      "component": "Stack",
+      "props": {
+        "direction": "row",
+        "gap": "s"
+      },
+      "children": [
+        {
+          "id": "settings",
+          "component": "Button",
+          "props": {
+            "label": "Settings",
+            "icon": "settings",
+            "native": "settings"
+          }
+        }
+      ]
+    },
+    "tokens": {
+      "colors": {
+        "secondaryText": "fg2",
+        "text": "fg"
+      },
+      "type": {
+        "title": "heading"
+      }
+    }
+  },
+  {
+    "type": "Split",
+    "label": "Two columns",
+    "description": "Two sections side by side on a wide screen, one above the other on a narrow one.",
+    "icon": "grid",
+    "category": "layout",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "focus": "none",
+    "props": [
+      {
+        "name": "ratio",
+        "type": "enum",
+        "label": "Widths",
+        "default": "1:1",
+        "options": [
+          {
+            "value": "1:1",
+            "label": "Equal"
+          },
+          {
+            "value": "1:2",
+            "label": "Narrow then wide"
+          },
+          {
+            "value": "2:1",
+            "label": "Wide then narrow"
+          }
+        ]
+      },
+      {
+        "name": "gap",
+        "type": "enum",
+        "label": "Space between",
+        "help": "The distance between the things inside.",
+        "default": "m",
+        "options": [
+          {
+            "value": "none",
+            "label": "None"
+          },
+          {
+            "value": "xs",
+            "label": "Extra small"
+          },
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          },
+          {
+            "value": "xl",
+            "label": "Extra large"
+          }
+        ]
+      },
+      {
+        "name": "stackBelow",
+        "type": "enum",
+        "label": "One column below",
+        "help": "The window width under which the two stack.",
+        "default": "medium",
+        "options": [
+          {
+            "value": "compact",
+            "label": "600 points"
+          },
+          {
+            "value": "medium",
+            "label": "840 points"
+          },
+          {
+            "value": "expanded",
+            "label": "1200 points"
+          }
+        ]
+      }
+    ],
+    "renders": {
+      "desktop": "Side by side at or above the stackBelow breakpoint, stacked under it.",
+      "phone": "Always stacked.",
+      "tv": "Always side by side."
+    },
+    "a11y": "No role of its own.",
+    "example": {
+      "id": "two",
+      "component": "Split",
+      "props": {
+        "ratio": "2:1"
+      },
+      "children": [
+        {
+          "id": "left",
+          "component": "Text",
+          "props": {
+            "text": "About this server"
+          }
+        },
+        {
+          "id": "right",
+          "component": "Button",
+          "props": {
+            "label": "Settings",
+            "native": "settings"
+          }
+        }
+      ]
+    },
+    "tokens": {
+      "colors": {}
+    }
+  },
+  {
+    "type": "Button",
+    "label": "Button",
+    "description": "A button that opens a place in the app, one of the app's own screens, or a web page.",
+    "icon": "plus",
+    "category": "navigation",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "label",
+        "type": "text",
+        "label": "Label",
+        "required": true,
+        "maxLength": 60
+      },
+      {
+        "name": "icon",
+        "type": "icon",
+        "label": "Icon",
+        "help": "One of the built-in icons."
+      },
+      {
+        "name": "variant",
+        "type": "enum",
+        "label": "Look",
+        "default": "secondary",
+        "options": [
+          {
+            "value": "primary",
+            "label": "Primary"
+          },
+          {
+            "value": "secondary",
+            "label": "Secondary"
+          },
+          {
+            "value": "ghost",
+            "label": "Plain"
+          }
+        ]
+      },
+      {
+        "name": "to",
+        "type": "route",
+        "label": "Opens",
+        "help": "A place in the app, such as /library/3 or /page/family-night."
+      },
+      {
+        "name": "native",
+        "type": "enum",
+        "label": "Opens a screen of the app",
+        "help": "A screen the app draws itself.",
+        "options": [
+          {
+            "value": "settings",
+            "label": "Settings"
+          },
+          {
+            "value": "profiles",
+            "label": "Who's watching"
+          },
+          {
+            "value": "downloads",
+            "label": "Downloads"
+          },
+          {
+            "value": "remote",
+            "label": "Remote control"
+          },
+          {
+            "value": "nowPlaying",
+            "label": "Now playing"
+          },
+          {
+            "value": "pair",
+            "label": "Pair a device"
+          },
+          {
+            "value": "collections",
+            "label": "Collections"
+          },
+          {
+            "value": "player",
+            "label": "The player (with item)"
+          }
+        ]
+      },
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Opens a web page",
+        "help": "An http or https address, opened in the browser. Left out on a television.",
+        "formFactors": [
+          "phone",
+          "tablet",
+          "desktop",
+          "web"
+        ]
+      },
+      {
+        "name": "op",
+        "type": "enum",
+        "label": "Runs a command",
+        "help": "One of the catalogue's commands; the page is asked for again after it.",
+        "options": [
+          {
+            "value": "watchLater.add",
+            "label": "Watch later"
+          },
+          {
+            "value": "watchLater.remove",
+            "label": "Remove from Watch later"
+          },
+          {
+            "value": "watched.set",
+            "label": "Mark watched"
+          },
+          {
+            "value": "watched.clear",
+            "label": "Mark unwatched"
+          },
+          {
+            "value": "selectTab",
+            "label": "Choose a tab"
+          },
+          {
+            "value": "control.open",
+            "label": "Open a control"
+          },
+          {
+            "value": "wittyplay.room.create",
+            "label": "Open a room"
+          },
+          {
+            "value": "wittyplay.room.join",
+            "label": "Join a room"
+          },
+          {
+            "value": "wittyplay.room.invite",
+            "label": "Invite someone"
+          },
+          {
+            "value": "wittyplay.state.save",
+            "label": "Save state"
+          },
+          {
+            "value": "wittyplay.state.load",
+            "label": "Load state"
+          },
+          {
+            "value": "wittyplay.state.delete",
+            "label": "Delete a save state"
+          },
+          {
+            "value": "wittyplay.controller.assign",
+            "label": "Move a player"
+          },
+          {
+            "value": "wittyplay.room.leave",
+            "label": "Leave the room"
+          },
+          {
+            "value": "wittyplay.room.close",
+            "label": "Close the room"
+          },
+          {
+            "value": "wittyplay.online.set",
+            "label": "Save friends and privacy"
+          },
+          {
+            "value": "wittyplay.online.share",
+            "label": "Show friends what I play"
+          },
+          {
+            "value": "wittyplay.online.appear",
+            "label": "Appear online"
+          },
+          {
+            "value": "wittyplay.kids.friends",
+            "label": "Choose a Kids profile's friends"
+          },
+          {
+            "value": "wittyplay.screenshot.keep",
+            "label": "Keep the screenshot"
+          },
+          {
+            "value": "wittyplay.memory.delete",
+            "label": "Delete this memory"
+          },
+          {
+            "value": "collection.createSmart",
+            "label": "Make a smart playlist"
+          },
+          {
+            "value": "creator.subscribe",
+            "label": "Subscribe"
+          },
+          {
+            "value": "comment.add",
+            "label": "Write a comment"
+          },
+          {
+            "value": "comment.delete",
+            "label": "Delete a comment"
+          },
+          {
+            "value": "library.scan",
+            "label": "Scan for changes"
+          },
+          {
+            "value": "library.rescan",
+            "label": "Full rescan"
+          },
+          {
+            "value": "library.forgetMetadata",
+            "label": "Remove downloaded details"
+          },
+          {
+            "value": "libraries.forgetMetadata",
+            "label": "Remove downloaded details from every library"
+          },
+          {
+            "value": "library.create",
+            "label": "Add the library"
+          },
+          {
+            "value": "meta.match",
+            "label": "Match it"
+          },
+          {
+            "value": "meta.unmatch",
+            "label": "Take the match off"
+          },
+          {
+            "value": "collection.add",
+            "label": "Add to a list"
+          },
+          {
+            "value": "collection.remove",
+            "label": "Take off a list"
+          },
+          {
+            "value": "collection.create",
+            "label": "Make a list"
+          },
+          {
+            "value": "session.end",
+            "label": "Sign a device out"
+          },
+          {
+            "value": "sessions.endOthers",
+            "label": "Sign out the others"
+          },
+          {
+            "value": "search.forgetRecent",
+            "label": "Clear recent searches"
+          },
+          {
+            "value": "history.clear",
+            "label": "Clear my history"
+          },
+          {
+            "value": "rewind.open",
+            "label": "Rewind"
+          },
+          {
+            "value": "controller.remap",
+            "label": "Remap controls"
+          },
+          {
+            "value": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "value": "setup.skip",
+            "label": "Dismiss"
+          }
+        ]
+      },
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Command's item",
+        "help": "The item the command acts on, such as $item."
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Command's values",
+        "help": "The command's other values by name, each a text or a $variable."
+      },
+      {
+        "name": "confirm",
+        "type": "text",
+        "label": "Ask first",
+        "help": "A question the app asks before the command runs, such as Delete this memory?",
+        "maxLength": 120
+      },
+      {
+        "name": "back",
+        "type": "bool",
+        "label": "Goes back",
+        "help": "Closes the page: Back.",
+        "default": false
+      }
+    ],
+    "renders": {
+      "all": "The platform's own button: filled in token accent with accentFg text (primary), outlined (secondary) or text only (ghost); at least 44 points tall on touch devices, 66 on a television."
+    },
+    "a11y": "Role: button (link on the web when it navigates). Label: the label.",
+    "example": {
+      "id": "open-settings",
+      "component": "Button",
+      "props": {
+        "label": "Settings",
+        "icon": "settings",
+        "native": "settings"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "danger": "danger",
+        "dangerTint": "dangerSoft",
+        "focus": "focus",
+        "hover": "hover",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "label": "body"
+      },
+      "shape": {
+        "corner": "button",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "iconOnly": "pill"
+      }
+    }
+  },
+  {
+    "type": "Image",
+    "label": "Picture",
+    "description": "A picture from this server, optionally a link.",
+    "icon": "photo",
+    "category": "text",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "src",
+        "type": "image",
+        "label": "Picture",
+        "help": "A path on this server beginning /api/.",
+        "required": true
+      },
+      {
+        "name": "alt",
+        "type": "text",
+        "label": "Description",
+        "help": "For people who can't see the picture. Leave empty when it is decoration.",
+        "maxLength": 200
+      },
+      {
+        "name": "aspect",
+        "type": "enum",
+        "label": "Shape",
+        "default": "16/9",
+        "options": [
+          {
+            "value": "16/9",
+            "label": "Wide"
+          },
+          {
+            "value": "21/9",
+            "label": "Extra wide"
+          },
+          {
+            "value": "4/3",
+            "label": "Classic"
+          },
+          {
+            "value": "1/1",
+            "label": "Square"
+          },
+          {
+            "value": "2/3",
+            "label": "Poster"
+          }
+        ]
+      },
+      {
+        "name": "fit",
+        "type": "enum",
+        "label": "Fit",
+        "default": "cover",
+        "options": [
+          {
+            "value": "cover",
+            "label": "Fill and crop"
+          },
+          {
+            "value": "contain",
+            "label": "Show all of it"
+          }
+        ]
+      },
+      {
+        "name": "rounded",
+        "type": "bool",
+        "label": "Rounded corners",
+        "default": true
+      },
+      {
+        "name": "to",
+        "type": "route",
+        "label": "Opens",
+        "help": "A place in the app, such as /library/3 or /page/family-night."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "image",
+        "type": "object",
+        "label": "The picture",
+        "shape": "Picture"
+      }
+    ],
+    "renders": {
+      "all": "The picture at the content width (at most 960 points) in its aspect, asked for at the width in props.image. Focusable only with a to."
+    },
+    "a11y": "Role: img with alt as its label; hidden when alt is empty and it isn't a link.",
+    "example": {
+      "id": "pic",
+      "component": "Image",
+      "props": {
+        "src": "/api/collections/4/cover",
+        "alt": "Family films",
+        "aspect": "21/9"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "focus": "focus",
+        "surface": "bg3"
+      },
+      "shape": {
+        "corner": "image",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "SearchBox",
+    "label": "Search box",
+    "description": "The field people type a search into. On the search page it holds the current search; anywhere else it opens the search page.",
+    "icon": "search",
+    "category": "navigation",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "placeholder",
+        "type": "text",
+        "label": "Prompt",
+        "maxLength": 80
+      },
+      {
+        "name": "autofocus",
+        "type": "bool",
+        "label": "Start here",
+        "help": "Focus starts in the field.",
+        "default": false
+      }
+    ],
+    "rendered": [
+      {
+        "name": "query",
+        "type": "string",
+        "label": "What is searched for"
+      }
+    ],
+    "renders": {
+      "desktop": "A search field at most 560 points wide; Enter or 300 ms without a keystroke searches.",
+      "phone": "A search field under the title; typing asks for the page again with q after 300 ms without a keystroke.",
+      "tv": "The system's search field and keyboard (UISearchController on tvOS, the leanback search bar on Android TV); results appear under it as they are typed."
+    },
+    "a11y": "Role: searchbox labelled \"Search\".",
+    "example": {
+      "id": "q",
+      "component": "SearchBox",
+      "props": {
+        "placeholder": "Films, shows, music…",
+        "autofocus": true
+      }
+    },
+    "tokens": {
+      "colors": {
+        "fieldOutline": "controlLine",
+        "focus": "focus",
+        "hintText": "fg3",
+        "icon": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "text": "body"
+      },
+      "shape": {
+        "corner": "field",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "List",
+    "label": "List",
+    "description": "Rows of text with an icon or small picture, written by hand or drawn from a source.",
+    "icon": "list",
+    "category": "media",
+    "authored": true,
+    "data": "optional",
+    "container": true,
+    "children": [
+      "ListItem"
+    ],
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "headingStyle",
+        "type": "enum",
+        "label": "Heading style",
+        "help": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+        "default": "plain",
+        "options": [
+          {
+            "value": "plain",
+            "label": "Plain"
+          },
+          {
+            "value": "band",
+            "label": "Band"
+          },
+          {
+            "value": "underline",
+            "label": "Underline"
+          }
+        ]
+      },
+      {
+        "name": "dense",
+        "type": "bool",
+        "label": "Compact rows",
+        "default": false
+      },
+      {
+        "name": "focusable",
+        "type": "bool",
+        "label": "Cards without a route take focus",
+        "help": "A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+        "default": false
+      },
+      {
+        "name": "empty",
+        "type": "enum",
+        "label": "When there is nothing to show",
+        "help": "Leave the section out, or keep it with a message.",
+        "default": "hide",
+        "options": [
+          {
+            "value": "hide",
+            "label": "Leave it out"
+          },
+          {
+            "value": "message",
+            "label": "Show a message"
+          }
+        ]
+      },
+      {
+        "name": "emptyText",
+        "type": "text",
+        "label": "Message when empty",
+        "help": "Shown in place of the items when there are none.",
+        "maxLength": 200
+      }
+    ],
+    "rendered": [
+      {
+        "name": "total",
+        "type": "int",
+        "label": "Rows in all"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      }
+    ],
+    "renders": {
+      "all": "Full-width rows (56 points, 44 dense, 90 on a television): picture or icon, title over subtitle, trailing text, and a chevron when the row opens something."
+    },
+    "states": {
+      "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText in the caption style where the items would be.",
+      "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
+      "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: list labelled by the title.",
+    "example": {
+      "id": "lists",
+      "component": "List",
+      "props": {
+        "title": "Your collections"
+      },
+      "source": {
+        "type": "collections"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "border": "border",
+        "focus": "focus",
+        "hover": "hover",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "text": "fg"
+      },
+      "type": {
+        "title": "heading"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "ListItem",
+    "label": "List row",
+    "description": "One row of a List.",
+    "icon": "list",
+    "category": "media",
+    "authored": true,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "required": true,
+        "maxLength": 120
+      },
+      {
+        "name": "subtitle",
+        "type": "text",
+        "label": "Subtitle",
+        "maxLength": 160
+      },
+      {
+        "name": "icon",
+        "type": "icon",
+        "label": "Icon",
+        "help": "One of the built-in icons."
+      },
+      {
+        "name": "trailing",
+        "type": "text",
+        "label": "Text at the end",
+        "maxLength": 40
+      },
+      {
+        "name": "to",
+        "type": "route",
+        "label": "Opens",
+        "help": "A place in the app, such as /library/3 or /page/family-night."
+      },
+      {
+        "name": "native",
+        "type": "enum",
+        "label": "Opens a screen of the app",
+        "help": "A screen the app draws itself.",
+        "options": [
+          {
+            "value": "settings",
+            "label": "Settings"
+          },
+          {
+            "value": "profiles",
+            "label": "Who's watching"
+          },
+          {
+            "value": "downloads",
+            "label": "Downloads"
+          },
+          {
+            "value": "remote",
+            "label": "Remote control"
+          },
+          {
+            "value": "nowPlaying",
+            "label": "Now playing"
+          },
+          {
+            "value": "pair",
+            "label": "Pair a device"
+          },
+          {
+            "value": "collections",
+            "label": "Collections"
+          },
+          {
+            "value": "player",
+            "label": "The player (with item)"
+          }
+        ]
+      },
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Opens a web page",
+        "help": "An http or https address, opened in the browser. Left out on a television.",
+        "formFactors": [
+          "phone",
+          "tablet",
+          "desktop",
+          "web"
+        ]
+      },
+      {
+        "name": "op",
+        "type": "enum",
+        "label": "Runs a command",
+        "help": "One of the catalogue's commands; the page is asked for again after it.",
+        "options": [
+          {
+            "value": "watchLater.add",
+            "label": "Watch later"
+          },
+          {
+            "value": "watchLater.remove",
+            "label": "Remove from Watch later"
+          },
+          {
+            "value": "watched.set",
+            "label": "Mark watched"
+          },
+          {
+            "value": "watched.clear",
+            "label": "Mark unwatched"
+          },
+          {
+            "value": "selectTab",
+            "label": "Choose a tab"
+          },
+          {
+            "value": "control.open",
+            "label": "Open a control"
+          },
+          {
+            "value": "wittyplay.room.create",
+            "label": "Open a room"
+          },
+          {
+            "value": "wittyplay.room.join",
+            "label": "Join a room"
+          },
+          {
+            "value": "wittyplay.room.invite",
+            "label": "Invite someone"
+          },
+          {
+            "value": "wittyplay.state.save",
+            "label": "Save state"
+          },
+          {
+            "value": "wittyplay.state.load",
+            "label": "Load state"
+          },
+          {
+            "value": "wittyplay.state.delete",
+            "label": "Delete a save state"
+          },
+          {
+            "value": "wittyplay.controller.assign",
+            "label": "Move a player"
+          },
+          {
+            "value": "wittyplay.room.leave",
+            "label": "Leave the room"
+          },
+          {
+            "value": "wittyplay.room.close",
+            "label": "Close the room"
+          },
+          {
+            "value": "wittyplay.online.set",
+            "label": "Save friends and privacy"
+          },
+          {
+            "value": "wittyplay.online.share",
+            "label": "Show friends what I play"
+          },
+          {
+            "value": "wittyplay.online.appear",
+            "label": "Appear online"
+          },
+          {
+            "value": "wittyplay.kids.friends",
+            "label": "Choose a Kids profile's friends"
+          },
+          {
+            "value": "wittyplay.screenshot.keep",
+            "label": "Keep the screenshot"
+          },
+          {
+            "value": "wittyplay.memory.delete",
+            "label": "Delete this memory"
+          },
+          {
+            "value": "collection.createSmart",
+            "label": "Make a smart playlist"
+          },
+          {
+            "value": "creator.subscribe",
+            "label": "Subscribe"
+          },
+          {
+            "value": "comment.add",
+            "label": "Write a comment"
+          },
+          {
+            "value": "comment.delete",
+            "label": "Delete a comment"
+          },
+          {
+            "value": "library.scan",
+            "label": "Scan for changes"
+          },
+          {
+            "value": "library.rescan",
+            "label": "Full rescan"
+          },
+          {
+            "value": "library.forgetMetadata",
+            "label": "Remove downloaded details"
+          },
+          {
+            "value": "libraries.forgetMetadata",
+            "label": "Remove downloaded details from every library"
+          },
+          {
+            "value": "library.create",
+            "label": "Add the library"
+          },
+          {
+            "value": "meta.match",
+            "label": "Match it"
+          },
+          {
+            "value": "meta.unmatch",
+            "label": "Take the match off"
+          },
+          {
+            "value": "collection.add",
+            "label": "Add to a list"
+          },
+          {
+            "value": "collection.remove",
+            "label": "Take off a list"
+          },
+          {
+            "value": "collection.create",
+            "label": "Make a list"
+          },
+          {
+            "value": "session.end",
+            "label": "Sign a device out"
+          },
+          {
+            "value": "sessions.endOthers",
+            "label": "Sign out the others"
+          },
+          {
+            "value": "search.forgetRecent",
+            "label": "Clear recent searches"
+          },
+          {
+            "value": "history.clear",
+            "label": "Clear my history"
+          },
+          {
+            "value": "rewind.open",
+            "label": "Rewind"
+          },
+          {
+            "value": "controller.remap",
+            "label": "Remap controls"
+          },
+          {
+            "value": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "value": "setup.skip",
+            "label": "Dismiss"
+          }
+        ]
+      },
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Command's item",
+        "help": "The item the command acts on, such as $item."
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Command's values",
+        "help": "The command's other values by name, each a text or a $variable."
+      },
+      {
+        "name": "confirm",
+        "type": "text",
+        "label": "Ask first",
+        "help": "A question the app asks before the command runs, such as Delete this memory?",
+        "maxLength": 120
+      },
+      {
+        "name": "back",
+        "type": "bool",
+        "label": "Goes back",
+        "help": "Closes the page: Back.",
+        "default": false
+      }
+    ],
+    "rendered": [
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "Buttons",
+        "shape": "ActionButton"
+      },
+      {
+        "name": "badges",
+        "type": "stringList",
+        "label": "Badges"
+      },
+      {
+        "name": "control",
+        "type": "object",
+        "label": "Control",
+        "shape": "Control"
+      },
+      {
+        "name": "image",
+        "type": "object",
+        "label": "Picture",
+        "shape": "Picture"
+      },
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "The title"
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "label": "Its kind"
+      },
+      {
+        "name": "progress",
+        "type": "number",
+        "label": "How far through, 0 to 1"
+      },
+      {
+        "name": "number",
+        "type": "string",
+        "label": "Place",
+        "help": "Its place in a numbered row, counted on across pages."
+      }
+    ],
+    "a11y": "Role: button when it opens something, else text. Label: \"<title>, <subtitle>, <trailing>\".",
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "danger": "danger",
+        "fieldOutline": "controlLine",
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "icon": "fg2",
+        "onAccent": "accentFg",
+        "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "controlLine",
+        "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "selectedText": "fg",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "subtitle": "caption",
+        "title": "body",
+        "trailing": "caption",
+        "why": "caption"
+      },
+      "shape": {
+        "art": "thumb",
+        "corner": "row",
+        "field": "field",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "icon": "row"
+      }
+    }
+  },
+  {
+    "type": "Form",
+    "label": "Form",
+    "description": "A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves.",
+    "icon": "list",
+    "category": "structure",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "children": [
+      "List",
+      "Text",
+      "Notice",
+      "Divider",
+      "Spacer"
+    ],
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "submitLabel",
+        "type": "text",
+        "label": "Save button",
+        "maxLength": 24
+      },
+      {
+        "name": "cancelLabel",
+        "type": "text",
+        "label": "Cancel button",
+        "help": "Left out: no Cancel; Back still goes back.",
+        "maxLength": 24
+      },
+      {
+        "name": "op",
+        "type": "enum",
+        "label": "Command",
+        "help": "The command Save runs, one of the catalogue's commands.",
+        "required": true,
+        "options": [
+          {
+            "value": "watchLater.add",
+            "label": "Watch later"
+          },
+          {
+            "value": "watchLater.remove",
+            "label": "Remove from Watch later"
+          },
+          {
+            "value": "watched.set",
+            "label": "Mark watched"
+          },
+          {
+            "value": "watched.clear",
+            "label": "Mark unwatched"
+          },
+          {
+            "value": "selectTab",
+            "label": "Choose a tab"
+          },
+          {
+            "value": "control.open",
+            "label": "Open a control"
+          },
+          {
+            "value": "wittyplay.room.create",
+            "label": "Open a room"
+          },
+          {
+            "value": "wittyplay.room.join",
+            "label": "Join a room"
+          },
+          {
+            "value": "wittyplay.room.invite",
+            "label": "Invite someone"
+          },
+          {
+            "value": "wittyplay.state.save",
+            "label": "Save state"
+          },
+          {
+            "value": "wittyplay.state.load",
+            "label": "Load state"
+          },
+          {
+            "value": "wittyplay.state.delete",
+            "label": "Delete a save state"
+          },
+          {
+            "value": "wittyplay.controller.assign",
+            "label": "Move a player"
+          },
+          {
+            "value": "wittyplay.room.leave",
+            "label": "Leave the room"
+          },
+          {
+            "value": "wittyplay.room.close",
+            "label": "Close the room"
+          },
+          {
+            "value": "wittyplay.online.set",
+            "label": "Save friends and privacy"
+          },
+          {
+            "value": "wittyplay.online.share",
+            "label": "Show friends what I play"
+          },
+          {
+            "value": "wittyplay.online.appear",
+            "label": "Appear online"
+          },
+          {
+            "value": "wittyplay.kids.friends",
+            "label": "Choose a Kids profile's friends"
+          },
+          {
+            "value": "wittyplay.screenshot.keep",
+            "label": "Keep the screenshot"
+          },
+          {
+            "value": "wittyplay.memory.delete",
+            "label": "Delete this memory"
+          },
+          {
+            "value": "collection.createSmart",
+            "label": "Make a smart playlist"
+          },
+          {
+            "value": "creator.subscribe",
+            "label": "Subscribe"
+          },
+          {
+            "value": "comment.add",
+            "label": "Write a comment"
+          },
+          {
+            "value": "comment.delete",
+            "label": "Delete a comment"
+          },
+          {
+            "value": "library.scan",
+            "label": "Scan for changes"
+          },
+          {
+            "value": "library.rescan",
+            "label": "Full rescan"
+          },
+          {
+            "value": "library.forgetMetadata",
+            "label": "Remove downloaded details"
+          },
+          {
+            "value": "libraries.forgetMetadata",
+            "label": "Remove downloaded details from every library"
+          },
+          {
+            "value": "library.create",
+            "label": "Add the library"
+          },
+          {
+            "value": "meta.match",
+            "label": "Match it"
+          },
+          {
+            "value": "meta.unmatch",
+            "label": "Take the match off"
+          },
+          {
+            "value": "collection.add",
+            "label": "Add to a list"
+          },
+          {
+            "value": "collection.remove",
+            "label": "Take off a list"
+          },
+          {
+            "value": "collection.create",
+            "label": "Make a list"
+          },
+          {
+            "value": "session.end",
+            "label": "Sign a device out"
+          },
+          {
+            "value": "sessions.endOthers",
+            "label": "Sign out the others"
+          },
+          {
+            "value": "search.forgetRecent",
+            "label": "Clear recent searches"
+          },
+          {
+            "value": "history.clear",
+            "label": "Clear my history"
+          },
+          {
+            "value": "rewind.open",
+            "label": "Rewind"
+          },
+          {
+            "value": "controller.remap",
+            "label": "Remap controls"
+          },
+          {
+            "value": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "value": "setup.skip",
+            "label": "Dismiss"
+          }
+        ]
+      },
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Item",
+        "help": "The command's item, such as $item."
+      }
+    ],
+    "renders": {
+      "desktop": "The rows in a column at most 720 points wide, Save and Cancel at its foot.",
+      "phone": "The rows full width, a Save and Cancel bar fixed at the foot above the keyboard.",
+      "tv": "The rows as a list, then a Dock of Save (primary) and Cancel; Save is disabled until something has changed."
+    },
+    "states": {
+      "empty": "Left out.",
+      "error": "The error under Save, in the danger tone; the values stay as typed.",
+      "loading": "The rows as loading rows."
+    },
+    "a11y": "Role: form, labelled by the title. Each control is labelled by its row's title and described by its subtitle and why; Save announces the result politely.",
+    "example": {
+      "id": "privacy",
+      "component": "Form",
+      "props": {
+        "title": "Games",
+        "op": "wittyplay.online.set"
+      },
+      "children": [
+        {
+          "id": "rows",
+          "component": "List",
+          "source": {
+            "type": "wittyplay.privacy"
+          }
+        }
+      ]
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "border": "border",
+        "danger": "danger",
+        "dangerTint": "dangerSoft",
+        "focus": "focus",
+        "hover": "hover",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "button": "body",
+        "error": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "button": "button",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "QR",
+    "label": "QR code",
+    "description": "A QR code for a link, for a phone to scan: a room's join link, a pairing address. The value is a route of the app (/games?join=CODE) or an https address; with a source, the first item's link is the value and its title the label (a source with no link gives nothing, and the section is left out).",
+    "icon": "grid",
+    "category": "text",
+    "authored": true,
+    "data": "optional",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "value",
+        "type": "text",
+        "label": "Value",
+        "help": "A route of the app or an https address. Left out when the section has a source.",
+        "maxLength": 500
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "label": "Caption",
+        "help": "Under the code.",
+        "maxLength": 80
+      },
+      {
+        "name": "size",
+        "type": "enum",
+        "label": "Size",
+        "default": "m",
+        "options": [
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          }
+        ]
+      }
+    ],
+    "rendered": [
+      {
+        "name": "isRoute",
+        "type": "bool",
+        "label": "The code is a place in the app, not a web address"
+      }
+    ],
+    "renders": {
+      "desktop": "As a phone, with the address under the caption as selectable text.",
+      "phone": "A square of 140 points (s), 200 (m) or 280 (l), centred.",
+      "tv": "A square of 280 points (s 160, m 240, l 320) with its caption under it."
+    },
+    "states": {
+      "empty": "Left out.",
+      "error": "Left out.",
+      "loading": "A grey square."
+    },
+    "a11y": "Role: img, labelled \"<caption>: QR code for <address>\". Not focusable.",
+    "example": {
+      "id": "join",
+      "component": "QR",
+      "props": {
+        "label": "Scan to join"
+      },
+      "source": {
+        "type": "collection",
+        "collection": 1,
+        "limit": 1
+      }
+    },
+    "tokens": {
+      "colors": {
+        "secondaryText": "fg2",
+        "surface": "bg2",
+        "text": "fg"
+      },
+      "type": {
+        "text": "caption"
+      }
+    }
+  },
+  {
+    "type": "NativeView",
+    "label": "The app's own view",
+    "description": "A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
+    "icon": "plug",
+    "category": "structure",
+    "authored": true,
+    "data": "none",
+    "container": true,
+    "focus": "stop",
+    "props": [
+      {
+        "name": "view",
+        "type": "enum",
+        "label": "View",
+        "required": true,
+        "options": [
+          {
+            "value": "coverFlow",
+            "label": "Album cover flow"
+          }
+        ]
+      },
+      {
+        "name": "library",
+        "type": "library",
+        "label": "Library",
+        "help": "The library the view shows, where it shows one."
+      },
+      {
+        "name": "ownHeading",
+        "type": "bool",
+        "label": "Draws its own heading",
+        "help": "The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice.",
+        "default": false
+      }
+    ],
+    "rendered": [
+      {
+        "name": "view",
+        "type": "string",
+        "label": "The view: one of the catalogue's nativeViews, or a module's"
+      }
+    ],
+    "renders": {
+      "all": "The app's own view fills the rest of the page; nothing may follow a NativeView in a page."
+    },
+    "a11y": "Whatever the app's own view provides.",
+    "example": {
+      "id": "covers",
+      "component": "NativeView",
+      "props": {
+        "view": "coverFlow",
+        "library": "$library"
+      },
+      "children": [
+        {
+          "id": "albums",
+          "component": "Grid",
+          "props": {
+            "cardStyle": "square"
+          },
+          "source": {
+            "type": "albums",
+            "library": "$library"
+          }
+        }
+      ]
+    },
+    "tokens": {
+      "colors": {
+        "background": "bg",
+        "focus": "focus",
+        "outline": "borderStrong",
+        "secondaryText": "fg2",
+        "surface": "bg2",
+        "text": "fg"
+      },
+      "type": {
+        "text": "body"
+      },
+      "shape": {
+        "corner": "image",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "Frame",
+    "label": "Frame",
+    "description": "The app's frame around every page: the menu in its look's style, the server's name, search, You, the clock, the key legend, the status bar and the system dock. Only the app draws it, from the menu and the look (witty_screens::Frame); no page holds one.",
+    "icon": "grid",
+    "category": "structure",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "group",
+    "renders": {
+      "desktop": "The look's menu: a side menu, a rail that opens and has a library's drawer, or a bar along the top in the look's finish (tabs, a floating glass bar, a cable bar, a bevelled bar, coloured keys or a centred cross bar). Entries past what fits go under More, or the bar scrolls.",
+      "phone": "A bar of tabs floating at the foot, over the page, with More and You at its end; the server's name in a row at the top.",
+      "tablet": "As the desktop's, at the tablet's sizes.",
+      "tv": "A row of pills along the top, or a column of icons down the side that opens to show their names while it has focus; the key legend in the safe area at the foot. Back on a page goes to the menu first."
+    },
+    "a11y": "Role: navigation, labelled \"Main navigation\". Each entry is a link, the current one selected; More, a group and a library with a drawer are buttons that say whether they are open.",
+    "tokens": {
+      "colors": {
+        "background": "bg2",
+        "surface": "bg3",
+        "text": "fg2",
+        "secondaryText": "fg2",
+        "hintText": "fg3",
+        "icon": "fg2",
+        "selected": "accentSoft",
+        "selectedText": "fg",
+        "accent": "accent",
+        "onAccent": "accentFg",
+        "border": "border",
+        "outline": "borderStrong",
+        "fieldOutline": "controlLine",
+        "focus": "focus",
+        "hover": "hover",
+        "pressed": "pressed",
+        "scrim": "overlay",
+        "onImage": "onImage",
+        "name": "fg",
+        "brand": "brandAccent",
+        "danger": "danger",
+        "success": "ok",
+        "warning": "warn"
+      },
+      "type": {
+        "label": "body",
+        "name": "title",
+        "heading": "caption"
+      }
+    }
+  }
+]

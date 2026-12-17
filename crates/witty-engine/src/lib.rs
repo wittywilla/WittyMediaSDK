@@ -52,7 +52,7 @@ pub fn explain(code: &str) -> Option<&'static Code> {
 
 /// Every error code there is.
 pub fn codes() -> impl Iterator<Item = &'static Code> {
-    let all: [&[Code]; 5] = [witty_manifest::CODES, witty_hostkit::CODES, witty_host::CODES, OWN, API];
+    let all: [&[Code]; 6] = [witty_manifest::CODES, witty_hostkit::CODES, witty_host::CODES, OWN, API, witty_screens_kit::CODES];
     all.into_iter().flatten()
 }
 

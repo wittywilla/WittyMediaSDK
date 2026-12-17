@@ -1,0 +1,2480 @@
+[
+  {
+    "id": "home",
+    "kind": "home",
+    "title": "Home",
+    "icon": "home",
+    "description": "The first page: a spotlight, what you were in the middle of, what's on, what's new in each library.",
+    "sections": [
+      {
+        "id": "setup",
+        "component": "Notice",
+        "props": {
+          "buttonLabel": "Open settings",
+          "native": "settings",
+          "text": "A few things are left to choose before this server is ready for everyone.",
+          "title": "Finish setting up",
+          "tone": "info"
+        },
+        "when": {
+          "admin": true,
+          "flag": "setupIncomplete"
+        }
+      },
+      {
+        "id": "welcome",
+        "component": "Notice",
+        "props": {
+          "buttonLabel": "Open settings",
+          "native": "settings",
+          "text": "There are no libraries yet. Add one in Settings, Libraries, and what's in its folders appears here.",
+          "title": "Welcome, {user}",
+          "tone": "info"
+        },
+        "when": {
+          "flag": "librariesEmpty"
+        }
+      },
+      {
+        "id": "hero",
+        "component": "Hero",
+        "props": {
+          "title": "Featured"
+        },
+        "source": {
+          "type": "featured"
+        }
+      },
+      {
+        "id": "libraries",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "tile",
+          "seeAll": "never",
+          "title": "Your libraries"
+        },
+        "source": {
+          "type": "libraries"
+        },
+        "when": {
+          "not": {
+            "formFactor": [
+              "tv"
+            ]
+          }
+        }
+      },
+      {
+        "id": "jump",
+        "component": "Shelf",
+        "props": {
+          "title": "Jump back in"
+        },
+        "source": {
+          "media": "all",
+          "type": "continueWatching"
+        }
+      },
+      {
+        "id": "foryou",
+        "component": "Shelf",
+        "props": {
+          "subtitle": "{reason}",
+          "title": "Recommended for you"
+        },
+        "source": {
+          "limit": 20,
+          "type": "recommended"
+        }
+      },
+      {
+        "id": "nextup",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "progress",
+          "title": "Next up"
+        },
+        "source": {
+          "type": "nextUp"
+        }
+      },
+      {
+        "id": "view",
+        "component": "Shelf",
+        "props": {
+          "title": "{each}"
+        },
+        "source": {
+          "limit": 20,
+          "type": "savedView",
+          "view": "$each"
+        },
+        "repeat": {
+          "over": "pinnedViews"
+        }
+      },
+      {
+        "id": "recent",
+        "component": "Shelf",
+        "props": {
+          "seeAll": "always",
+          "title": "Recently added in {each}"
+        },
+        "source": {
+          "library": "$each",
+          "limit": 20,
+          "type": "recentlyAdded"
+        },
+        "repeat": {
+          "over": "libraries"
+        }
+      },
+      {
+        "id": "shuffle",
+        "component": "Banner",
+        "props": {
+          "action": "play",
+          "buttonLabel": "Play something",
+          "icon": "shuffle",
+          "style": "compact",
+          "text": "{title}",
+          "title": "Can't decide?"
+        },
+        "source": {
+          "limit": 1,
+          "reshuffle": "hourly",
+          "type": "random"
+        }
+      }
+    ]
+  },
+  {
+    "id": "libraries",
+    "kind": "libraries",
+    "title": "Libraries",
+    "icon": "library",
+    "sections": [
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "cardStyle": "tile",
+          "empty": "message",
+          "emptyText": "No libraries yet."
+        },
+        "source": {
+          "type": "libraries"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "library",
+    "description": "Any library without a page of its own kind: everything in it, newest first.",
+    "sections": [
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "empty": "message",
+          "emptyAction": {
+            "item": "$library",
+            "label": "Scan for changes",
+            "op": "library.scan",
+            "when": {
+              "admin": true
+            }
+          },
+          "emptyHint": "Add files to its folders; they appear after a scan.",
+          "emptyText": "Nothing has been found in this library's folders yet."
+        },
+        "source": {
+          "library": "$library",
+          "type": "recentlyAdded"
+        }
+      }
+    ]
+  },
+  {
+    "id": "manage-libraries",
+    "kind": "custom",
+    "title": "Libraries",
+    "icon": "library",
+    "description": "Administrators: the libraries with their scan state, a row opening each one's scan choices, and a form adding one. Opened at /manage/libraries, which the You page's Libraries row opens on every client.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "all",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "No libraries yet. Add one below.",
+          "focusable": true
+        },
+        "source": {
+          "type": "libraryAdmin"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "forget",
+        "component": "Button",
+        "props": {
+          "confirm": "Remove what was downloaded for every library and download it again? History, lists and locked fields stay.",
+          "icon": "history",
+          "label": "Remove downloaded details",
+          "op": "libraries.forgetMetadata",
+          "variant": "ghost"
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "add",
+        "component": "Form",
+        "props": {
+          "op": "library.create",
+          "submitLabel": "Add and scan",
+          "title": "Add a library"
+        },
+        "when": {
+          "admin": true
+        },
+        "children": [
+          {
+            "id": "fields",
+            "component": "List",
+            "source": {
+              "type": "newLibrary"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "manage-library",
+    "kind": "custom",
+    "title": "Scan the library",
+    "icon": "library",
+    "description": "Administrators: one library's scan (opened with item, usually as a layer): how far a scan has got, then Scan for changes and Full rescan. Opened at /manage/library/{item}.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Scan for changes looks only at new, changed or removed files. Full rescan reads every file and its details again from scratch. Neither times out, and the library stays usable meanwhile."
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "choices",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "That library isn't there any more.",
+          "focusable": true
+        },
+        "source": {
+          "item": "$item",
+          "type": "libraryScan"
+        },
+        "when": {
+          "admin": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "fix-matches",
+    "kind": "custom",
+    "title": "Fix matches",
+    "icon": "filter",
+    "description": "Administrators: titles that are unmatched or matched with little certainty, each opening its possible matches. Opened at /manage/matches.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "tabs",
+        "component": "Tabs",
+        "props": {
+          "default": "check",
+          "style": "segments"
+        },
+        "when": {
+          "admin": true
+        },
+        "children": [
+          {
+            "id": "check",
+            "component": "Tab",
+            "props": {
+              "label": "To check"
+            },
+            "children": [
+              {
+                "id": "queue",
+                "component": "List",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "Every title is matched."
+                },
+                "source": {
+                  "state": "attention",
+                  "type": "matchQueue"
+                }
+              }
+            ]
+          },
+          {
+            "id": "byhand",
+            "component": "Tab",
+            "props": {
+              "label": "Matched by hand"
+            },
+            "children": [
+              {
+                "id": "manual",
+                "component": "List",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "Nothing was matched by hand."
+                },
+                "source": {
+                  "state": "manual",
+                  "type": "matchQueue"
+                }
+              }
+            ]
+          },
+          {
+            "id": "left",
+            "component": "Tab",
+            "props": {
+              "label": "Left unmatched"
+            },
+            "children": [
+              {
+                "id": "none",
+                "component": "List",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "Nothing is left unmatched."
+                },
+                "source": {
+                  "state": "none",
+                  "type": "matchQueue"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "match",
+    "kind": "custom",
+    "title": "Fix the match",
+    "icon": "search",
+    "description": "Administrators: one title's possible matches (opened with item), each matching it after asking. Opened at /manage/match/{item}.",
+    "sections": [
+      {
+        "id": "not",
+        "component": "Notice",
+        "props": {
+          "text": "Only an administrator can manage this.",
+          "tone": "info"
+        },
+        "when": {
+          "admin": false
+        }
+      },
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Choose what this is. The details, artwork and people come from the one you choose."
+        },
+        "when": {
+          "admin": true
+        }
+      },
+      {
+        "id": "candidates",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "No source suggests anything for this title."
+        },
+        "source": {
+          "item": "$item",
+          "type": "matchCandidates"
+        },
+        "when": {
+          "admin": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "creators",
+    "kind": "custom",
+    "title": "Creators",
+    "icon": "users",
+    "description": "The creators of the libraries the profile can open, with a Subscribe switch. Opened at /creators.",
+    "sections": [
+      {
+        "id": "tabs",
+        "component": "Tabs",
+        "props": {
+          "default": "all",
+          "style": "segments"
+        },
+        "children": [
+          {
+            "id": "all",
+            "component": "Tab",
+            "props": {
+              "label": "Creators"
+            },
+            "children": [
+              {
+                "id": "everyone",
+                "component": "List",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "No creators yet."
+                },
+                "source": {
+                  "type": "creators"
+                }
+              }
+            ]
+          },
+          {
+            "id": "subscribed",
+            "component": "Tab",
+            "props": {
+              "label": "Subscriptions"
+            },
+            "children": [
+              {
+                "id": "mine",
+                "component": "List",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "You are not subscribed to anyone yet."
+                },
+                "source": {
+                  "subscribed": true,
+                  "type": "creators"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "creator",
+    "kind": "custom",
+    "title": "{title}",
+    "icon": "user",
+    "description": "One creator: their row with Subscribe and what they say about themselves. Opened at /creator/{item}.",
+    "sections": [
+      {
+        "id": "who",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "That creator isn't here."
+        },
+        "source": {
+          "item": "$item",
+          "type": "creators"
+        }
+      }
+    ]
+  },
+  {
+    "id": "comments",
+    "kind": "custom",
+    "title": "Comments",
+    "icon": "info",
+    "description": "What people wrote about a title (opened with item); adults may write, everyone may read. Opened at /comments/{item}.",
+    "sections": [
+      {
+        "id": "all",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "No comments yet."
+        },
+        "source": {
+          "item": "$item",
+          "type": "comments"
+        }
+      },
+      {
+        "id": "write",
+        "component": "Form",
+        "props": {
+          "item": "$item",
+          "op": "comment.add",
+          "submitLabel": "Post",
+          "title": "Write a comment"
+        },
+        "when": {
+          "not": {
+            "profileKind": [
+              "kids",
+              "guest"
+            ]
+          },
+          "can": "comments"
+        },
+        "children": [
+          {
+            "id": "text",
+            "component": "List",
+            "source": {
+              "label": "Comment",
+              "maxLength": 2000,
+              "multiline": true,
+              "name": "text",
+              "placeholder": "Say something kind",
+              "type": "formField"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readonly",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Comments are read-only for this profile."
+        },
+        "when": {
+          "profileKind": [
+            "kids",
+            "guest"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "markers",
+    "kind": "custom",
+    "title": "{title}",
+    "icon": "play",
+    "description": "Where the intro, recap, credits and breaks of a title are (opened with item). Opened at /markers/{item}.",
+    "sections": [
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Skipping markers: what Skip uses while this plays."
+        }
+      },
+      {
+        "id": "marks",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "Nothing is marked."
+        },
+        "source": {
+          "item": "$item",
+          "type": "markers"
+        }
+      },
+      {
+        "id": "pick",
+        "component": "Button",
+        "props": {
+          "icon": "play",
+          "item": "$item",
+          "label": "Pick in player",
+          "native": "player",
+          "variant": "primary"
+        }
+      }
+    ]
+  },
+  {
+    "id": "canvas",
+    "kind": "custom",
+    "title": "{title}",
+    "icon": "video",
+    "description": "Whether a title has a looping silent video behind its page (opened with item). Opened at /canvas/{item}.",
+    "sections": [
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "It plays behind this title's page, and behind an album's page and the full player."
+        }
+      },
+      {
+        "id": "state",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "Not available."
+        },
+        "source": {
+          "item": "$item",
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  {
+    "id": "smart-list",
+    "kind": "custom",
+    "title": "A smart playlist",
+    "icon": "filter",
+    "description": "A playlist that fills itself from a rule: choose the rule and save it. Opened at /smart-list.",
+    "sections": [
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "It finds what matches, whenever you open it."
+        }
+      },
+      {
+        "id": "rule",
+        "component": "Form",
+        "props": {
+          "op": "collection.createSmart",
+          "submitLabel": "Save",
+          "title": "Rules"
+        },
+        "children": [
+          {
+            "id": "fields",
+            "component": "List",
+            "source": {
+              "type": "smartRule"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "studio",
+    "kind": "custom",
+    "title": "{title}",
+    "icon": "globe",
+    "description": "studio: everything from it, opened at /studio/{name}.",
+    "sections": [
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "title": "Everything ({count})",
+          "empty": "message",
+          "emptyText": "Nothing here yet, or nothing you can open."
+        },
+        "source": {
+          "studio": "$name",
+          "type": "browse"
+        }
+      }
+    ]
+  },
+  {
+    "id": "network",
+    "kind": "custom",
+    "title": "{title}",
+    "icon": "tv",
+    "description": "network: everything from it, opened at /network/{name}.",
+    "sections": [
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "title": "Everything ({count})",
+          "empty": "message",
+          "emptyText": "Nothing here yet, or nothing you can open."
+        },
+        "source": {
+          "network": "$name",
+          "type": "browse"
+        }
+      }
+    ]
+  },
+  {
+    "id": "category",
+    "kind": "custom",
+    "title": "{title}",
+    "icon": "filter",
+    "description": "category: everything from it, opened at /category/{name}.",
+    "sections": [
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "title": "Everything ({count})",
+          "empty": "message",
+          "emptyText": "Nothing here yet, or nothing you can open."
+        },
+        "source": {
+          "genre": "$name",
+          "type": "browse"
+        }
+      }
+    ]
+  },
+  {
+    "id": "versions",
+    "kind": "custom",
+    "title": "{title}",
+    "icon": "video",
+    "description": "The files a title can play from (opened with item): choose which one plays. Opened at /versions/{item}.",
+    "sections": [
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Choose which file plays. The same title in more than one version."
+        }
+      },
+      {
+        "id": "files",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "This title has one file.",
+          "title": "Versions"
+        },
+        "source": {
+          "item": "$item",
+          "type": "versions"
+        }
+      }
+    ]
+  },
+  {
+    "id": "save-to",
+    "kind": "custom",
+    "title": "Save to a list",
+    "icon": "collection",
+    "description": "The profile's lists, each a switch for whether the title is in it (opened with item). Opened at /save-to/{item}.",
+    "sections": [
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Tick the lists {title} should be in."
+        }
+      },
+      {
+        "id": "lists",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "You have no lists yet. Make one below."
+        },
+        "source": {
+          "item": "$item",
+          "type": "listsFor"
+        }
+      },
+      {
+        "id": "new",
+        "component": "Form",
+        "props": {
+          "op": "collection.create",
+          "submitLabel": "Make the list",
+          "title": "A new list"
+        },
+        "children": [
+          {
+            "id": "name",
+            "component": "List",
+            "source": {
+              "type": "newList"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "devices",
+    "kind": "custom",
+    "title": "Your devices",
+    "icon": "devices",
+    "description": "Where this profile is signed in, with when each was last used and a Sign out. Opened at /devices.",
+    "sections": [
+      {
+        "id": "lead",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Last used, and sign out. A device you sign out has to sign in again."
+        }
+      },
+      {
+        "id": "list",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "No devices."
+        },
+        "source": {
+          "type": "devices"
+        }
+      },
+      {
+        "id": "others",
+        "component": "Button",
+        "props": {
+          "confirm": "Sign out every other device?",
+          "icon": "devices",
+          "label": "Sign out the others",
+          "op": "sessions.endOthers",
+          "variant": "secondary"
+        }
+      }
+    ]
+  },
+  {
+    "id": "year",
+    "kind": "custom",
+    "title": "Your year",
+    "icon": "chart",
+    "description": "Totals, streak, busiest day, months and top titles from the profile's own play log. Opened at /year.",
+    "sections": [
+      {
+        "id": "totals",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "Nothing watched yet this year.",
+          "title": "Totals"
+        },
+        "source": {
+          "type": "year"
+        }
+      },
+      {
+        "id": "months",
+        "component": "List",
+        "props": {
+          "dense": true,
+          "title": "Months"
+        },
+        "source": {
+          "part": "months",
+          "type": "year"
+        }
+      },
+      {
+        "id": "titles",
+        "component": "List",
+        "props": {
+          "title": "Top titles"
+        },
+        "source": {
+          "limit": 10,
+          "part": "titles",
+          "type": "year"
+        }
+      },
+      {
+        "id": "shows",
+        "component": "List",
+        "props": {
+          "title": "Top shows"
+        },
+        "source": {
+          "limit": 10,
+          "part": "shows",
+          "type": "year"
+        }
+      },
+      {
+        "id": "artists",
+        "component": "List",
+        "props": {
+          "title": "Top artists"
+        },
+        "source": {
+          "limit": 10,
+          "part": "artists",
+          "type": "year"
+        }
+      },
+      {
+        "id": "genres",
+        "component": "List",
+        "props": {
+          "dense": true,
+          "title": "Top genres"
+        },
+        "source": {
+          "limit": 10,
+          "part": "genres",
+          "type": "year"
+        }
+      },
+      {
+        "id": "clear",
+        "component": "Button",
+        "props": {
+          "confirm": "Forget everything you have watched and listened to? This cannot be undone.",
+          "icon": "history",
+          "label": "Clear my history",
+          "op": "history.clear",
+          "variant": "ghost"
+        }
+      }
+    ]
+  },
+  {
+    "id": "activity",
+    "kind": "custom",
+    "title": "Activity",
+    "icon": "plug",
+    "description": "What the server is doing (scanning, making karaoke, backing up) and what it has just done. Opened at /activity.",
+    "sections": [
+      {
+        "id": "tabs",
+        "component": "Tabs",
+        "props": {
+          "default": "now",
+          "style": "segments"
+        },
+        "children": [
+          {
+            "id": "now",
+            "component": "Tab",
+            "props": {
+              "label": "Now"
+            },
+            "children": [
+              {
+                "id": "running",
+                "component": "List",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "Nothing is running."
+                },
+                "source": {
+                  "part": "now",
+                  "type": "activity"
+                }
+              }
+            ]
+          },
+          {
+            "id": "history",
+            "component": "Tab",
+            "props": {
+              "label": "History"
+            },
+            "children": [
+              {
+                "id": "done",
+                "component": "List",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "Nothing has finished lately."
+                },
+                "source": {
+                  "part": "history",
+                  "type": "activity"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "notifications",
+    "kind": "custom",
+    "title": "Notifications",
+    "icon": "info",
+    "description": "Reminders, and for an administrator a new version. Opened at /notifications.",
+    "sections": [
+      {
+        "id": "recent",
+        "component": "List",
+        "props": {
+          "empty": "message",
+          "emptyText": "You are all caught up.",
+          "title": "Recent"
+        },
+        "source": {
+          "type": "notices"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library-movies",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "movie",
+    "description": "A library of films or shows: filters and sorting over a grid.",
+    "match": {
+      "libraryKind": "movies"
+    },
+    "sections": [
+      {
+        "id": "filters",
+        "component": "FilterBar",
+        "props": {
+          "target": "all"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "empty": "message",
+          "emptyAction": {
+            "item": "$library",
+            "label": "Scan for changes",
+            "op": "library.scan",
+            "when": {
+              "admin": true
+            }
+          },
+          "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
+          "emptyText": "Nothing to show here."
+        },
+        "source": {
+          "filterable": true,
+          "library": "$library",
+          "type": "browse"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library-shows",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "show",
+    "description": "A library of films or shows: filters and sorting over a grid.",
+    "match": {
+      "libraryKind": "shows"
+    },
+    "sections": [
+      {
+        "id": "filters",
+        "component": "FilterBar",
+        "props": {
+          "target": "all"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "empty": "message",
+          "emptyAction": {
+            "item": "$library",
+            "label": "Scan for changes",
+            "op": "library.scan",
+            "when": {
+              "admin": true
+            }
+          },
+          "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
+          "emptyText": "Nothing to show here."
+        },
+        "source": {
+          "filterable": true,
+          "library": "$library",
+          "type": "browse"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library-anime",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "show",
+    "description": "A library of films or shows: filters and sorting over a grid.",
+    "match": {
+      "libraryKind": "anime"
+    },
+    "sections": [
+      {
+        "id": "filters",
+        "component": "FilterBar",
+        "props": {
+          "target": "all"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "empty": "message",
+          "emptyAction": {
+            "item": "$library",
+            "label": "Scan for changes",
+            "op": "library.scan",
+            "when": {
+              "admin": true
+            }
+          },
+          "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
+          "emptyText": "Nothing to show here."
+        },
+        "source": {
+          "filterable": true,
+          "library": "$library",
+          "type": "browse"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library-music",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "music",
+    "match": {
+      "libraryKind": "music"
+    },
+    "scope": "wittymusic",
+    "sections": [
+      {
+        "id": "played",
+        "component": "Shelf",
+        "props": {
+          "title": "Recently played"
+        },
+        "source": {
+          "library": "$library",
+          "limit": 15,
+          "sort": "played",
+          "type": "albums"
+        }
+      },
+      {
+        "id": "views",
+        "component": "Tabs",
+        "props": {
+          "style": "segments"
+        },
+        "children": [
+          {
+            "id": "albums",
+            "component": "Tab",
+            "props": {
+              "icon": "album",
+              "label": "Albums"
+            },
+            "children": [
+              {
+                "id": "albums-grid",
+                "component": "Grid",
+                "props": {
+                  "empty": "message",
+                  "emptyText": "No albums yet."
+                },
+                "source": {
+                  "library": "$library",
+                  "sort": "added",
+                  "type": "albums"
+                }
+              }
+            ]
+          },
+          {
+            "id": "artists",
+            "component": "Tab",
+            "props": {
+              "icon": "artist",
+              "label": "Artists"
+            },
+            "children": [
+              {
+                "id": "artists-grid",
+                "component": "Grid",
+                "source": {
+                  "library": "$library",
+                  "type": "artists"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "library-audiobooks",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "audiobook",
+    "description": "Audiobooks or podcasts: what you were listening to, then every book or show.",
+    "match": {
+      "libraryKind": "audiobooks"
+    },
+    "sections": [
+      {
+        "id": "listening",
+        "component": "Shelf",
+        "props": {
+          "title": "Continue listening"
+        },
+        "source": {
+          "media": "listen",
+          "type": "continueWatching"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "cardStyle": "square",
+          "empty": "message",
+          "emptyText": "Nothing here yet."
+        },
+        "source": {
+          "library": "$library",
+          "sort": "title",
+          "type": "albums"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library-podcasts",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "podcast",
+    "description": "Audiobooks or podcasts: what you were listening to, then every book or show.",
+    "match": {
+      "libraryKind": "podcasts"
+    },
+    "sections": [
+      {
+        "id": "listening",
+        "component": "Shelf",
+        "props": {
+          "title": "Continue listening"
+        },
+        "source": {
+          "media": "listen",
+          "type": "continueWatching"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "cardStyle": "square",
+          "empty": "message",
+          "emptyText": "Nothing here yet."
+        },
+        "source": {
+          "library": "$library",
+          "sort": "title",
+          "type": "albums"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library-photos",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "photo",
+    "match": {
+      "libraryKind": "photos"
+    },
+    "sections": [
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "cardStyle": "photo",
+          "empty": "message",
+          "emptyAction": {
+            "item": "$library",
+            "label": "Scan for changes",
+            "op": "library.scan",
+            "when": {
+              "admin": true
+            }
+          },
+          "emptyHint": "Add pictures to the library's folders; they appear after a scan.",
+          "emptyText": "No photos yet.",
+          "showTitles": false
+        },
+        "source": {
+          "library": "$library",
+          "type": "recentlyAdded"
+        }
+      }
+    ]
+  },
+  {
+    "id": "library-books",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "book",
+    "description": "Books and comics: what you were reading, then the bookshelf: every book, each series and each author.",
+    "match": {
+      "libraryKind": "books"
+    },
+    "sections": [
+      {
+        "id": "reading",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "book",
+          "title": "Continue reading"
+        },
+        "source": {
+          "media": "read",
+          "type": "continueWatching"
+        }
+      },
+      {
+        "id": "shelf",
+        "component": "Tabs",
+        "props": {
+          "style": "segments"
+        },
+        "children": [
+          {
+            "id": "books",
+            "component": "Tab",
+            "props": {
+              "icon": "book",
+              "label": "Books"
+            },
+            "children": [
+              {
+                "id": "filters",
+                "component": "FilterBar",
+                "props": {
+                  "fields": [
+                    "reading",
+                    "format"
+                  ],
+                  "sorts": [
+                    "title",
+                    "added"
+                  ],
+                  "target": "all"
+                }
+              },
+              {
+                "id": "all",
+                "component": "Grid",
+                "props": {
+                  "cardStyle": "book",
+                  "empty": "message",
+                  "emptyAction": {
+                    "item": "$library",
+                    "label": "Scan for changes",
+                    "op": "library.scan",
+                    "when": {
+                      "admin": true
+                    }
+                  },
+                  "emptyHint": "Change the filters, or add books to the library's folders.",
+                  "emptyText": "No books match."
+                },
+                "source": {
+                  "filterable": true,
+                  "library": "$library",
+                  "type": "books"
+                }
+              }
+            ]
+          },
+          {
+            "id": "series",
+            "component": "Tab",
+            "props": {
+              "icon": "list",
+              "label": "Series"
+            },
+            "children": [
+              {
+                "id": "in-series",
+                "component": "Shelf",
+                "props": {
+                  "cardStyle": "book",
+                  "title": "{each}"
+                },
+                "source": {
+                  "library": "$library",
+                  "series": "$each",
+                  "type": "books"
+                },
+                "repeat": {
+                  "over": "bookSeries"
+                }
+              }
+            ]
+          },
+          {
+            "id": "authors",
+            "component": "Tab",
+            "props": {
+              "icon": "user",
+              "label": "Authors"
+            },
+            "children": [
+              {
+                "id": "by-author",
+                "component": "Shelf",
+                "props": {
+                  "cardStyle": "book",
+                  "title": "{each}"
+                },
+                "source": {
+                  "author": "$each",
+                  "library": "$library",
+                  "sort": "series",
+                  "type": "books"
+                },
+                "repeat": {
+                  "over": "bookAuthors"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "library-games",
+    "kind": "library",
+    "title": "{library}",
+    "icon": "game",
+    "match": {
+      "libraryKind": "games"
+    },
+    "scope": "wittyplay",
+    "sections": [
+      {
+        "id": "playing",
+        "component": "Shelf",
+        "props": {
+          "title": "Continue playing"
+        },
+        "source": {
+          "library": "$library",
+          "type": "continuePlaying"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "cardStyle": "game",
+          "empty": "message",
+          "emptyAction": {
+            "item": "$library",
+            "label": "Scan for changes",
+            "op": "library.scan",
+            "when": {
+              "admin": true
+            }
+          },
+          "emptyHint": "Add game files to the library's folders; they appear after a scan.",
+          "emptyText": "No games yet."
+        },
+        "source": {
+          "library": "$library",
+          "type": "recentlyAdded"
+        }
+      }
+    ]
+  },
+  {
+    "id": "detail",
+    "kind": "detail",
+    "title": "{title}",
+    "icon": "info",
+    "description": "A film, a video, a book, a game: its header, its cast and crew, and more like it.",
+    "sections": [
+      {
+        "id": "header",
+        "component": "DetailHeader"
+      },
+      {
+        "id": "credits",
+        "component": "Credits",
+        "source": {
+          "item": "$item",
+          "type": "credits"
+        }
+      },
+      {
+        "id": "similar",
+        "component": "Shelf",
+        "props": {
+          "title": "More like this"
+        },
+        "source": {
+          "item": "$item",
+          "limit": 12,
+          "type": "similar"
+        }
+      }
+    ]
+  },
+  {
+    "id": "detail-show",
+    "kind": "detail",
+    "title": "{title}",
+    "icon": "show",
+    "match": {
+      "mediaKind": "show"
+    },
+    "sections": [
+      {
+        "id": "header",
+        "component": "DetailHeader",
+        "props": {
+          "actions": [
+            "play",
+            "watchLater",
+            "share"
+          ],
+          "facts": [
+            "year",
+            "contentRating",
+            "rating",
+            "genres",
+            "count"
+          ]
+        }
+      },
+      {
+        "id": "episodes",
+        "component": "SeasonList",
+        "source": {
+          "show": "$show",
+          "type": "episodes"
+        }
+      },
+      {
+        "id": "credits",
+        "component": "Credits",
+        "source": {
+          "season": "$season",
+          "show": "$show",
+          "type": "credits"
+        }
+      },
+      {
+        "id": "similar",
+        "component": "Shelf",
+        "props": {
+          "title": "More like this"
+        },
+        "source": {
+          "item": "$show",
+          "limit": 12,
+          "type": "similar"
+        }
+      }
+    ]
+  },
+  {
+    "id": "detail-episode",
+    "kind": "detail",
+    "title": "{title}",
+    "icon": "show",
+    "match": {
+      "mediaKind": "episode"
+    },
+    "sections": [
+      {
+        "id": "header",
+        "component": "DetailHeader",
+        "props": {
+          "actions": [
+            "play",
+            "restart",
+            "watched",
+            "download",
+            "share",
+            "playOn",
+            "watchParty"
+          ],
+          "facts": [
+            "season",
+            "runtime",
+            "contentRating",
+            "year"
+          ]
+        }
+      },
+      {
+        "id": "credits",
+        "component": "Credits",
+        "source": {
+          "item": "$item",
+          "type": "credits"
+        }
+      },
+      {
+        "id": "season",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "episode",
+          "seeAll": "never",
+          "title": "More from this season"
+        },
+        "source": {
+          "season": "$season",
+          "show": "$show",
+          "type": "episodes"
+        }
+      }
+    ]
+  },
+  {
+    "id": "detail-album",
+    "kind": "detail",
+    "title": "{title}",
+    "icon": "album",
+    "match": {
+      "mediaKind": "album"
+    },
+    "scope": "wittymusic",
+    "sections": [
+      {
+        "id": "header",
+        "component": "DetailHeader",
+        "props": {
+          "actions": [
+            "play",
+            "shuffle",
+            "queue",
+            "artist",
+            "share"
+          ],
+          "facts": [
+            "artist",
+            "year",
+            "count",
+            "runtime",
+            "genres"
+          ],
+          "layout": "poster",
+          "menuAfter": 2
+        }
+      },
+      {
+        "id": "tracks",
+        "component": "TrackList",
+        "source": {
+          "album": "$album",
+          "artist": "$artist",
+          "library": "$library",
+          "type": "tracks"
+        }
+      },
+      {
+        "id": "more",
+        "component": "Shelf",
+        "props": {
+          "title": "More by this artist"
+        },
+        "source": {
+          "artist": "$artist",
+          "library": "$library",
+          "sort": "year",
+          "type": "albums"
+        }
+      }
+    ]
+  },
+  {
+    "id": "detail-artist",
+    "kind": "detail",
+    "title": "{title}",
+    "icon": "artist",
+    "description": "A music artist: their albums, newest first, and every song of theirs.",
+    "match": {
+      "mediaKind": "artist"
+    },
+    "scope": "wittymusic",
+    "sections": [
+      {
+        "id": "header",
+        "component": "DetailHeader",
+        "props": {
+          "actions": [
+            "play"
+          ],
+          "facts": [
+            "count"
+          ],
+          "layout": "poster"
+        }
+      },
+      {
+        "id": "albums",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "album",
+          "seeAll": "never",
+          "title": "Albums"
+        },
+        "source": {
+          "artist": "$artist",
+          "library": "$library",
+          "sort": "year",
+          "type": "albums"
+        }
+      },
+      {
+        "id": "tracks",
+        "component": "TrackList",
+        "props": {
+          "showNumbers": false
+        },
+        "source": {
+          "artist": "$artist",
+          "library": "$library",
+          "type": "tracks"
+        }
+      }
+    ]
+  },
+  {
+    "id": "detail-collection",
+    "kind": "detail",
+    "title": "{title}",
+    "icon": "collection",
+    "match": {
+      "mediaKind": "collection"
+    },
+    "sections": [
+      {
+        "id": "header",
+        "component": "DetailHeader",
+        "props": {
+          "actions": [
+            "share"
+          ],
+          "facts": [
+            "count"
+          ],
+          "layout": "compact"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "empty": "message",
+          "emptyText": "Nothing in this collection yet."
+        },
+        "source": {
+          "collection": "$collection",
+          "type": "collection"
+        }
+      }
+    ]
+  },
+  {
+    "id": "detail-person",
+    "kind": "detail",
+    "title": "{title}",
+    "icon": "user",
+    "description": "Someone in a title's cast or crew: their picture, dates and biography, then their titles here, a row for each part of their work.",
+    "match": {
+      "mediaKind": "person"
+    },
+    "sections": [
+      {
+        "id": "header",
+        "component": "DetailHeader",
+        "props": {
+          "actions": [],
+          "facts": [
+            "knownFor",
+            "born",
+            "died"
+          ],
+          "layout": "poster"
+        }
+      },
+      {
+        "id": "titles",
+        "component": "Shelf",
+        "props": {
+          "seeAll": "never",
+          "title": "{each}"
+        },
+        "source": {
+          "part": "$each",
+          "person": "$person",
+          "type": "filmography"
+        },
+        "repeat": {
+          "over": "personParts"
+        }
+      }
+    ]
+  },
+  {
+    "id": "search",
+    "kind": "search",
+    "title": "Search",
+    "icon": "search",
+    "sections": [
+      {
+        "id": "q",
+        "component": "SearchBox",
+        "props": {
+          "autofocus": true,
+          "placeholder": "Films, shows, music, books, games, people, channels"
+        }
+      },
+      {
+        "id": "recent",
+        "component": "List",
+        "props": {
+          "empty": "hide",
+          "title": "Recent searches"
+        },
+        "source": {
+          "type": "recentSearches"
+        },
+        "when": {
+          "not": {
+            "flag": "hasQuery"
+          }
+        }
+      },
+      {
+        "id": "forget",
+        "component": "Button",
+        "props": {
+          "icon": "history",
+          "label": "Clear recent searches",
+          "op": "search.forgetRecent",
+          "variant": "ghost"
+        },
+        "when": {
+          "flag": "hasRecentSearches"
+        }
+      },
+      {
+        "id": "idle",
+        "component": "Text",
+        "props": {
+          "role": "caption",
+          "text": "Type at least two letters to search every library you can open. A letter or two wrong still finds it; year:1999 narrows it to a year."
+        },
+        "when": {
+          "not": {
+            "flag": "hasQuery"
+          }
+        }
+      },
+      {
+        "id": "narrow",
+        "component": "FilterBar",
+        "props": {
+          "fields": [
+            "year"
+          ],
+          "showCount": false,
+          "sorts": []
+        },
+        "when": {
+          "flag": "hasQuery"
+        }
+      },
+      {
+        "id": "scope",
+        "component": "Tabs",
+        "props": {
+          "default": "all",
+          "style": "segments"
+        },
+        "when": {
+          "flag": "hasQuery"
+        },
+        "children": [
+          {
+            "id": "all",
+            "component": "Tab",
+            "props": {
+              "label": "Everything"
+            },
+            "children": [
+              {
+                "id": "found",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups"
+                }
+              }
+            ]
+          },
+          {
+            "id": "movies",
+            "component": "Tab",
+            "props": {
+              "icon": "movie",
+              "label": "Films"
+            },
+            "children": [
+              {
+                "id": "found-movies",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "films",
+                    "videos"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "shows",
+            "component": "Tab",
+            "props": {
+              "icon": "show",
+              "label": "Shows"
+            },
+            "children": [
+              {
+                "id": "found-shows",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "shows",
+                    "episodes"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "music",
+            "component": "Tab",
+            "props": {
+              "icon": "music",
+              "label": "Music"
+            },
+            "children": [
+              {
+                "id": "found-music",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "artists",
+                    "albums",
+                    "songs",
+                    "karaoke",
+                    "audiobooks",
+                    "podcasts",
+                    "radio"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "books",
+            "component": "Tab",
+            "props": {
+              "icon": "book",
+              "label": "Books"
+            },
+            "children": [
+              {
+                "id": "found-books",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "books",
+                    "comics",
+                    "audiobooks"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "games",
+            "component": "Tab",
+            "props": {
+              "icon": "game",
+              "label": "Games"
+            },
+            "children": [
+              {
+                "id": "found-games",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "games"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "photos",
+            "component": "Tab",
+            "props": {
+              "icon": "photo",
+              "label": "Photos"
+            },
+            "children": [
+              {
+                "id": "found-photos",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "photos"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "people-tab",
+            "component": "Tab",
+            "props": {
+              "icon": "users",
+              "label": "People"
+            },
+            "children": [
+              {
+                "id": "found-people",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "people"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "tv",
+            "component": "Tab",
+            "props": {
+              "icon": "live",
+              "label": "Live TV"
+            },
+            "when": {
+              "can": "liveTv"
+            },
+            "children": [
+              {
+                "id": "found-channels",
+                "component": "Shelf",
+                "props": {
+                  "seeAll": "never",
+                  "title": "{each}"
+                },
+                "source": {
+                  "filterable": true,
+                  "group": "$each",
+                  "limit": 24,
+                  "query": "$query",
+                  "type": "search"
+                },
+                "repeat": {
+                  "over": "searchGroups",
+                  "kinds": [
+                    "channels"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "music",
+    "kind": "music",
+    "title": "Music",
+    "icon": "music",
+    "scope": "wittymusic",
+    "sections": [
+      {
+        "id": "listening",
+        "component": "Shelf",
+        "props": {
+          "title": "Continue listening"
+        },
+        "source": {
+          "media": "listen",
+          "type": "continueWatching"
+        }
+      },
+      {
+        "id": "played",
+        "component": "Shelf",
+        "props": {
+          "title": "Recently played in {each}"
+        },
+        "source": {
+          "library": "$each",
+          "limit": 15,
+          "sort": "played",
+          "type": "albums"
+        },
+        "repeat": {
+          "over": "libraries",
+          "kinds": [
+            "music"
+          ]
+        }
+      },
+      {
+        "id": "added",
+        "component": "Shelf",
+        "props": {
+          "seeAll": "always",
+          "title": "Recently added in {each}",
+          "empty": "message",
+          "emptyText": "No music here yet. Add some to this library's folder and scan it."
+        },
+        "source": {
+          "library": "$each",
+          "limit": 30,
+          "sort": "added",
+          "type": "albums"
+        },
+        "repeat": {
+          "over": "libraries",
+          "kinds": [
+            "music"
+          ]
+        }
+      },
+      {
+        "id": "artists",
+        "component": "Shelf",
+        "props": {
+          "title": "Artists in {each}"
+        },
+        "source": {
+          "library": "$each",
+          "type": "artists"
+        },
+        "repeat": {
+          "over": "libraries",
+          "kinds": [
+            "music"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "photos",
+    "kind": "photos",
+    "title": "Photos",
+    "icon": "photo",
+    "sections": [
+      {
+        "id": "recent",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "photo",
+          "seeAll": "always",
+          "showTitles": false,
+          "title": "{each}",
+          "empty": "message",
+          "emptyText": "No photos here yet. Add some to this library's folder and scan it."
+        },
+        "source": {
+          "library": "$each",
+          "type": "recentlyAdded"
+        },
+        "repeat": {
+          "over": "libraries",
+          "kinds": [
+            "photos"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "books",
+    "kind": "books",
+    "title": "Books",
+    "icon": "book",
+    "sections": [
+      {
+        "id": "reading",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "book",
+          "title": "Continue reading"
+        },
+        "source": {
+          "media": "read",
+          "type": "continueWatching"
+        }
+      },
+      {
+        "id": "recent",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "book",
+          "seeAll": "always",
+          "title": "New in {each}",
+          "empty": "message",
+          "emptyText": "No books here yet. Add some to this library's folder and scan it."
+        },
+        "source": {
+          "library": "$each",
+          "type": "recentlyAdded"
+        },
+        "repeat": {
+          "over": "libraries",
+          "kinds": [
+            "books",
+            "audiobooks"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "games",
+    "kind": "games",
+    "title": "Games",
+    "icon": "game",
+    "scope": "wittyplay",
+    "sections": [
+      {
+        "id": "playing",
+        "component": "Shelf",
+        "props": {
+          "title": "Continue playing"
+        },
+        "source": {
+          "type": "continuePlaying"
+        }
+      },
+      {
+        "id": "recent",
+        "component": "Shelf",
+        "props": {
+          "cardStyle": "game",
+          "seeAll": "always",
+          "title": "{each}",
+          "empty": "message",
+          "emptyText": "No games here yet. Add some to this library's folder and scan it."
+        },
+        "source": {
+          "library": "$each",
+          "type": "recentlyAdded"
+        },
+        "repeat": {
+          "over": "libraries",
+          "kinds": [
+            "games"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "collections",
+    "kind": "collections",
+    "title": "Collections",
+    "icon": "collection",
+    "sections": [
+      {
+        "id": "later",
+        "component": "Shelf",
+        "props": {
+          "title": "Watch later"
+        },
+        "source": {
+          "type": "watchLater"
+        }
+      },
+      {
+        "id": "all",
+        "component": "Grid",
+        "props": {
+          "cardStyle": "tile",
+          "empty": "message",
+          "emptyText": "No collections yet."
+        },
+        "source": {
+          "type": "collections"
+        }
+      }
+    ]
+  }
+]

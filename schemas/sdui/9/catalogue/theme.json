@@ -1,0 +1,255 @@
+{
+  "colorRoles": [
+    {
+      "value": "background",
+      "label": "What the component fills its own area with"
+    },
+    {
+      "value": "surface",
+      "label": "A raised area inside it, and the place of a picture that hasn't loaded"
+    },
+    {
+      "value": "text",
+      "label": "Its main text"
+    },
+    {
+      "value": "secondaryText",
+      "label": "Subtitles, facts, inactive tabs"
+    },
+    {
+      "value": "hintText",
+      "label": "Numbers, placeholders, hints"
+    },
+    {
+      "value": "link",
+      "label": "Links and highlighted words: the accent as text"
+    },
+    {
+      "value": "icon",
+      "label": "Icons beside text"
+    },
+    {
+      "value": "accent",
+      "label": "Filled things that stand out: a primary button, a selected tab's underline"
+    },
+    {
+      "value": "onAccent",
+      "label": "Text and icons on accent"
+    },
+    {
+      "value": "accentHover",
+      "label": "accent while hovered or pressed"
+    },
+    {
+      "value": "selected",
+      "label": "The tint behind a selected row or chip"
+    },
+    {
+      "value": "selectedBorder",
+      "label": "The outline of a selected chip"
+    },
+    {
+      "value": "selectedText",
+      "label": "The text of a selected tab, chip or row"
+    },
+    {
+      "value": "hover",
+      "label": "The tint over a hovered row (pointer devices)"
+    },
+    {
+      "value": "pressed",
+      "label": "The tint over a pressed row"
+    },
+    {
+      "value": "border",
+      "label": "Hairlines"
+    },
+    {
+      "value": "outline",
+      "label": "Outlines of secondary buttons and chips"
+    },
+    {
+      "value": "fieldOutline",
+      "label": "Outlines of text fields and other controls: 3:1 on every surface"
+    },
+    {
+      "value": "focus",
+      "label": "The focus ring"
+    },
+    {
+      "value": "onImage",
+      "label": "Text and icons over a picture"
+    },
+    {
+      "value": "scrim",
+      "label": "The plate behind text over a picture"
+    },
+    {
+      "value": "badge",
+      "label": "A badge's fill (over a picture)"
+    },
+    {
+      "value": "badgeText",
+      "label": "A badge's text"
+    },
+    {
+      "value": "progress",
+      "label": "A progress bar's filled part"
+    },
+    {
+      "value": "progressTrack",
+      "label": "A progress bar's empty part"
+    },
+    {
+      "value": "watched",
+      "label": "The watched mark's fill"
+    },
+    {
+      "value": "onWatched",
+      "label": "The watched mark's tick"
+    },
+    {
+      "value": "playing",
+      "label": "The track or item playing now"
+    },
+    {
+      "value": "info",
+      "label": "The information tone's bar and icon"
+    },
+    {
+      "value": "success",
+      "label": "The good-news tone's bar and icon"
+    },
+    {
+      "value": "warning",
+      "label": "The warning tone's bar and icon"
+    },
+    {
+      "value": "danger",
+      "label": "The problem tone's bar, icon, and a destructive button"
+    },
+    {
+      "value": "dangerTint",
+      "label": "The tint behind a hovered destructive button"
+    },
+    {
+      "value": "brand",
+      "label": "The server's name, its coloured parts (brandParts with accent)"
+    }
+  ],
+  "colorTokens": [
+    "accent",
+    "accentFg",
+    "accentHover",
+    "accentLine",
+    "accentSoft",
+    "accentText",
+    "bg",
+    "bg2",
+    "bg3",
+    "bg4",
+    "border",
+    "borderStrong",
+    "brandAccent",
+    "controlLine",
+    "danger",
+    "dangerSoft",
+    "fg",
+    "fg2",
+    "fg3",
+    "focus",
+    "hover",
+    "ok",
+    "okSoft",
+    "onImage",
+    "overlay",
+    "pressed",
+    "scrim",
+    "warn",
+    "warnSoft"
+  ],
+  "shapeTokens": [
+    {
+      "value": "card",
+      "label": "Cards and their pictures"
+    },
+    {
+      "value": "button",
+      "label": "Buttons"
+    },
+    {
+      "value": "field",
+      "label": "Text fields, selects, search boxes"
+    },
+    {
+      "value": "row",
+      "label": "List rows"
+    },
+    {
+      "value": "thumb",
+      "label": "Small pictures in a row"
+    },
+    {
+      "value": "chip",
+      "label": "Chips and filter pills"
+    },
+    {
+      "value": "badge",
+      "label": "Badges and small labels"
+    },
+    {
+      "value": "image",
+      "label": "Pictures and banners placed on a page; the spotlight on a television"
+    },
+    {
+      "value": "sheet",
+      "label": "Menus, popovers and sheets"
+    },
+    {
+      "value": "dialog",
+      "label": "Dialogs"
+    },
+    {
+      "value": "pill",
+      "label": "Fully round whatever the size: a circle on a square picture"
+    },
+    {
+      "value": "focusWidth",
+      "label": "The focus ring's width"
+    },
+    {
+      "value": "focusOffset",
+      "label": "The gap between the focus ring and what it surrounds"
+    }
+  ],
+  "typeRoles": {
+    "badge": {
+      "family": "body",
+      "weight": "strong"
+    },
+    "body": {
+      "family": "body",
+      "weight": "body"
+    },
+    "caption": {
+      "family": "body",
+      "weight": "body"
+    },
+    "display": {
+      "family": "display",
+      "weight": "heading"
+    },
+    "heading": {
+      "family": "display",
+      "weight": "heading"
+    },
+    "pageTitle": {
+      "family": "display",
+      "weight": "heading"
+    },
+    "title": {
+      "family": "body",
+      "weight": "strong"
+    }
+  }
+}

@@ -26,10 +26,12 @@ pub struct Project {
 /// Runs every check that needs nothing built. The project is there unless the manifest itself is
 /// wrong.
 pub fn check(dir: &Path) -> (Option<Project>, Vec<Diagnostic>) {
-    let mut c = witty_manifest::check(dir, None);
+    let mut c = witty_manifest::check(dir, Some(witty_screens_kit::lint));
     c.found.extend(crate::weight::check(dir));
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.into());
-    (c.manifest.map(|manifest| Project { dir, manifest, routes: c.routes }), c.found)
+    let p = c.manifest.map(|manifest| Project { dir, manifest, routes: c.routes });
+    c.found.extend(p.iter().flat_map(Project::calls));
+    (p, c.found)
 }
 
 /// Says whether a server version is in the `server` range of the module in a folder. `Err` when
@@ -60,6 +62,27 @@ impl Project {
     /// The folder the tools keep things in, which is never part of the module.
     pub fn own(&self) -> PathBuf {
         self.dir.join(".witty")
+    }
+
+    /// The commands on its screens that call an operation its routes don't have.
+    fn calls(&self) -> Vec<Diagnostic> {
+        let Some(unknown) = crate::explain("WM1007") else { return Vec::new() };
+        let mut found = Vec::new();
+        for file in self.screens() {
+            let (Some(f), _) = witty_screens_kit::open(&self.dir, &file) else { continue };
+            let witty_screens_kit::Content::Module(mut ui) = f.content else { continue };
+            let op = |id: &str| self.routes.iter().flat_map(|d| &d.ops).find(|o| o.id == id).map(|o| (o.method.clone(), o.path.clone()));
+            for i in ui.resolve(op) {
+                let why = format!("no route has the operationId {:?}", ui.commands[i].call);
+                found.push(Diagnostic::new(unknown, why).at(&file, format!("/commands/{i}/call")).locate(&f.text));
+            }
+        }
+        found
+    }
+
+    /// Its SDUI files, as paths in its folder.
+    pub fn screens(&self) -> Vec<String> {
+        self.manifest.ui.documents.iter().flat_map(|pattern| witty_manifest::files(&self.dir, pattern)).collect()
     }
 
     /// Builds every process for this computer, and gives the program of each.

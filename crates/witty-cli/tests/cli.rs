@@ -20,7 +20,7 @@ fn json(dir: &Path, args: &[&str]) -> (i32, Value) {
 #[test]
 fn a_new_module_is_fine_from_the_start() {
     let d = tempfile::tempdir().unwrap();
-    for t in ["service", "view"] {
+    for t in ["service", "view", "screens"] {
         let (code, v) = json(d.path(), &["new", t, "-t", t, "-n", "It's \"new\""]);
         assert_eq!(code, 0, "{v}");
         assert!(v["files"].as_array().unwrap().iter().any(|f| f == "witty.json"));
@@ -30,6 +30,27 @@ fn a_new_module_is_fine_from_the_start() {
         let (code, v) = json(d.path(), &["new", t]);
         assert_eq!((code, v["diagnostics"][0]["code"].as_str()), (1, Some("WM6004")), "{v}");
     }
+}
+
+#[test]
+fn screens_are_checked_with_the_module() {
+    let d = tempfile::tempdir().unwrap();
+    json(d.path(), &["new", "hello"]);
+    let m = d.path().join("hello");
+    let at = m.join("screens.json");
+    let text = std::fs::read_to_string(&at).unwrap();
+    for (was, is, code) in [("sayHello", "sayHullo", "WM1007"), ("\"Button\"", "\"Buton\"", "SD1100"), ("primary", "loud", "SD1100")] {
+        std::fs::write(&at, text.replace(was, is)).unwrap();
+        let (exit, v) = json(&m, &["check"]);
+        assert_eq!((exit, v["diagnostics"][0]["code"].as_str()), (1, Some(code)), "{v}");
+        assert!(v["diagnostics"][0]["line"].as_u64() > Some(1), "{v}");
+    }
+    std::fs::write(&at, text).unwrap();
+    assert_eq!(json(&m, &["screens", "lint", "screens.json", "--strict"]).0, 0);
+    let (exit, svg, _) = witty(&m, &["screens", "draw", "screens.json", "--device", "tv"]);
+    assert!(exit == 0 && svg.starts_with("<svg"), "{svg}");
+    assert_eq!(witty(&m, &["explain", "SD3001"]).0, 0);
+    assert_eq!(witty(&m, &["schema", "module-ui"]).0, 0);
 }
 
 #[test]

@@ -4,6 +4,210 @@
 
 Every tool of WittySDK reports these. `witty explain <code>` prints the same.
 
+## SD1001
+
+**File can't be read.** The SDUI file named isn't there, or can't be opened.
+
+What to do: Check the path, and that the file is in the module's folder.
+
+## SD1002
+
+**Not JSON.** An SDUI file is JSON. This one stops being JSON at the place shown.
+
+What to do: Look just before the place shown for a missing comma, quote or bracket.
+
+## SD1003
+
+**Not an SDUI file.** The file is JSON, but not one of the three kinds: a module's screens file (it names a module), one page (it has sections), or a rendered document (it has a root).
+
+What to do: Start a module's file with "sdui": 9 and "module".
+
+## SD1004
+
+**Another version of SDUI.** The file is written for another version of SDUI. There is one version, and a server takes only its own.
+
+What to do: Change "sdui" to the version named, and fix what the check then finds.
+
+## SD1010
+
+**Unknown property.** The schema is closed: a property it doesn't list does nothing in any app, and is nearly always a spelling mistake.
+
+What to do: Correct the name, or take it out. `witty screens docs` lists each component's properties.
+
+## SD1011
+
+**Wrong type of value.** The value isn't of the type every app reads there, such as a number written as text.
+
+What to do: Write the value as the type named.
+
+## SD1012
+
+**Value not allowed.** The property takes one of a fixed list of values, or a number in a range, and this isn't one.
+
+What to do: Use one of the values listed in the catalogue.
+
+## SD1013
+
+**Something required is missing.** Apps can't draw this without the property named.
+
+What to do: Add the property.
+
+## SD1019
+
+**Doesn't fit the schema.** The file breaks a rule of the published JSON Schema.
+
+What to do: Compare it with the schema at the place shown.
+
+## SD1100
+
+**Refused by the catalogue.** The file fits the schema but not the catalogue's rules: a name that doesn't exist, a source on the wrong kind of page, an ID used twice. A server refuses it at install.
+
+What to do: Follow the fix given with the problem.
+
+## SD1101
+
+**Probably not what was meant.** The server takes the file, but this part of it does nothing, or not what it looks like.
+
+What to do: Follow the fix given with the problem.
+
+## SD1200
+
+**Page can't be drawn.** The page was drawn with sample data, as a server draws it, and that failed.
+
+What to do: Fix the problems reported before this one, then check again.
+
+## SD2001
+
+**Nothing to read out.** A person using VoiceOver, TalkBack or a screen reader lands on this and hears nothing, because it has no title or label.
+
+What to do: Give it a title or label.
+
+## SD2002
+
+**Picture without a description.** A picture that says something needs words for people who can't see it. A picture that is only decoration has an empty alt, written out, so the choice is clear.
+
+What to do: Set alt to what the picture shows, or to "" if it is decoration.
+
+## SD2003
+
+**Row without a name.** Rows, grids and tabs are announced by their title. Without one a person hears "list" and has to open it to find out what it is.
+
+What to do: Give the section a title.
+
+## SD2004
+
+**Colours too close to read.** Text needs a contrast of at least 4.5 to 1 with what is behind it (WCAG 2.2, level AA). These two colours of the module's theme are closer than that.
+
+What to do: Make one lighter or the other darker.
+
+## SD2005
+
+**Two buttons with one name.** Two buttons of one section have the same words and do different things, so by ear they can't be told apart.
+
+What to do: Name each for what it does.
+
+## SD2006
+
+**Title is cut short.** The title is longer than a device shows, so it ends in an ellipsis there. Translations are often a third longer still.
+
+What to do: Shorten the title, and put the rest in a subtitle or a Text section.
+
+## SD3001
+
+**Nothing to select on a television.** A television is driven by a remote, which can only go where something takes focus. This page has nothing that does, so it can't even be scrolled.
+
+What to do: Give it a button, a row with items or a list whose rows take focus (focusable).
+
+## SD3002
+
+**Broken focus order.** Focus order counts from 1 with no gap and no number twice. With either, a remote skips something or gets stuck.
+
+What to do: Number the nodes that take focus in reading order. A server does this itself: a document with this problem was made by hand.
+
+## SD3003
+
+**No single starting place.** Exactly one node is where focus starts. With none or several, each app starts somewhere else.
+
+What to do: Mark one node default.
+
+## SD3004
+
+**Web link on a television.** Televisions have no browser, so a button that opens a web address does nothing there.
+
+What to do: Show a QR section on televisions instead, or limit the section to other devices with when.
+
+## SD3005
+
+**View with nothing in its place.** A module's own view is drawn only by apps that have it. Everywhere else the NativeView shows the sections inside it, and this one has none, so people see an empty space.
+
+What to do: Put sections inside the NativeView for the apps that don't have the view.
+
+## SD3006
+
+**A remote can't get there.** From where focus starts, no press of left, right, up or down leads to this. A person with a remote can't select it.
+
+What to do: Move the section, or make its neighbours selectable.
+
+## SD3007
+
+**Module view with nothing in its place.** A module's web view is drawn only by apps that can host web views, such as a browser or a phone. A television app without a web view shows the sections inside the NativeView instead, and this one has none, so people there see an empty space.
+
+What to do: Put sections inside the NativeView for the apps that can't draw web views.
+
+## SD4001
+
+**Never shown.** The section was on no device when the page was drawn with sample data for a grown-up, a child and an administrator.
+
+What to do: Check its condition and where its component is available.
+
+## SD4002
+
+**Blank when there is nothing yet.** When every data source is empty, as on the day a module is installed, the page shows nothing at all.
+
+What to do: Give a section emptyText, or add a Notice or Text that explains how to start.
+
+## SD4003
+
+**Page is too large.** The drawn page is larger than apps accept, or close to it, so it is slow to open on a phone.
+
+What to do: Use fewer sections, or lower the limits of their sources.
+
+## SD4004
+
+**Sections left out.** The page has more sections than a device is sent, so the last ones are missing there.
+
+What to do: Split the page, or use Tabs.
+
+## SD4005
+
+**Too many pictures at once.** A slow computer or an old television has to fetch, decode and hold every picture near the window. This page asks for more than such a device keeps in memory.
+
+What to do: Use smaller cards, fewer rows near the top, or a style without pictures.
+
+## SD4006
+
+**Heavy page.** The page has more parts than a slow computer reads and draws without a pause.
+
+What to do: Lower the limits of its sources: a long row asks for the rest when someone scrolls there.
+
+## SD4007
+
+**Everything is fetched at once.** Many sections ask for their data before the page shows anything, so on a slow computer it opens late.
+
+What to do: Put what people look at first at the top. Sections past the first few are fetched when they come near.
+
+## SD4008
+
+**Refreshes too often.** The page asks the server again every few seconds. That keeps a small computer, and the server, from ever being idle.
+
+What to do: Ask less often: 30 seconds or more, or not at all.
+
+## SD5001
+
+**Renderer draws it differently.** What this build makes of the case isn't what the case says, so screens would look different from the ones that were agreed.
+
+What to do: Compare the two at the place shown. When the change is meant, write the cases again with --bless and look at the difference.
+
 ## WM1001
 
 **No manifest.** Every module has a witty.json at its root. It tells a host everything it needs to know before any of the module's code runs.
@@ -100,60 +304,6 @@ What to do: Write each as https://host or https://host:port, such as https://til
 
 What to do: Set display to "dialog" on the view, or take gives out.
 
-## WM1017
-
-**A socket route that can't be one.** A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true.
-
-What to do: Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out.
-
-## WM1018
-
-**Ports that can't be bound.** A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that.
-
-What to do: Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it.
-
-## WM1019
-
-**A native list that isn't sound.** native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable.
-
-What to do: List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run.
-
-## WM1020
-
-**A player's stream that can't be played.** A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range.
-
-What to do: Name a GET operation with x-witty-auth user or ticket, or take stream out of the player.
-
-## WM1021
-
-**A request body that is too big to take.** x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB.
-
-What to do: Give a whole number of bytes from 1 to 4294967296.
-
-## WM1022
-
-**A setup step after nothing.** A setup step says after, the id of the step it comes after, and there is no such step in extends.setup (or it is the step itself).
-
-What to do: Give the id of another entry of extends.setup, or take after out.
-
-## WM1023
-
-**A setting on a page that isn't there.** A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it.
-
-What to do: Use the id of a page listed in settingsPages, or add the page.
-
-## WM1024
-
-**An address setting that can't be one.** A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability.
-
-What to do: Make it {"type": "string", "format": "uri", "x-witty-egress": true}, for the server, and ask for network.
-
-## WM1025
-
-**A settings group that isn't a title.** A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters.
-
-What to do: Write the group's title, such as "Playback".
-
 ## WM1030
 
 **A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
@@ -201,18 +351,6 @@ What to do: Sign in. A route that must work without an account, such as a file a
 **Not for this account.** The route's x-witty-auth asks for more than this person has.
 
 What to do: Use an administrator's account, or change who the route is for.
-
-## WM2008
-
-**Ports without the home network.** A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any.
-
-What to do: Put the ports on a network.listen.lan permission, or ask for network with any.
-
-## WM2009
-
-**This address doesn't open that socket.** A view connected to a socket with an address that has run out (it works for a minute), was changed, was made for another route, module or person, or isn't one the host made.
-
-What to do: Ask the bridge for a new address with socket(), and connect at once.
 
 ## WM3000
 
@@ -376,23 +514,11 @@ What to do: Remove annotations, or keep less in them.
 
 What to do: List the format in extends.readers[].formats, or open the item with a reader that claims it.
 
-## WM4030
+## WM4020
 
-**Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.
+**That folder can't be written to.** A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\Windows or C:\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.
 
-What to do: Add the file to native.json before the package is signed, for each os and arch it is for.
-
-## WM4031
-
-**The file isn't what native.json says.** The file's size or SHA-256 differs from its entry in native.json, so it isn't the file the publisher signed for. Nothing was deleted, and the file stays in the data folder, unrunnable.
-
-What to do: Download the file again from where the publisher put it, and check that native.json has its current hash.
-
-## WM4032
-
-**Not a file of the data folder.** verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.
-
-What to do: Download into the data folder (WITTY_DATA), and pass the path from there.
+What to do: Pick a folder of its own, away from the system, the server and the libraries.
 
 ## WM5001
 
@@ -430,35 +556,11 @@ What to do: Stream large files in place of reading them whole, and bound every c
 
 What to do: Do long work in a job, and less of it at once. Raise limits.cpu only for what it truly needs.
 
-## WM5007
-
-**Too many open sockets.** The module already has as many WebSockets open as a host allows (64), so another can't be opened.
-
-What to do: Close the sockets a view no longer uses, and open one socket for many things in place of one for each.
-
-## WM5008
-
-**A socket message is too large.** A message over a socket was more than 1 MB. The host closed the socket (code 1009) and says this code in the reason.
-
-What to do: Send large things in pieces, or by an address the view fetches, not in one message.
-
-## WM5009
-
-**A socket went quiet.** Nothing came over the socket for 30 seconds, not even an answer to the host's pings, so the host closed it (code 1001).
-
-What to do: A view in a browser answers pings by itself. Check that the connection to the person is still there, and open the socket again.
-
 ## WM5010
 
 **WittyHost couldn't start.** The host that runs the module on this computer couldn't open its folder or its sockets.
 
 What to do: Read the message for what it couldn't open. witty doctor checks this computer.
-
-## WM5011
-
-**A request body is more than the route takes.** A route says how much it takes in a request body: x-witty-max-body, in bytes, at most 4 GB, and 1 MB when it says none. The request said it is longer, or it sent more than that, so the host stopped it before the module read it all.
-
-What to do: Send less, or in pieces. A module that needs bigger bodies raises x-witty-max-body on the route.
 
 ## WM6001
 

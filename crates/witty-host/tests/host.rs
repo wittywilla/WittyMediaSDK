@@ -466,12 +466,12 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
     let subscribe = json!({"events":{"subscribe":["user.deleted","library.removed"]}});
     let (_d, h) = start(json!({"events": subscribe["events"]}), |_| {});
     ask(&h, 1, "hello").await;
-    assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 6);
+    assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 7);
     h.remove_library("films").unwrap();
     wait(&h, "removed").await;
     let heard = h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed").unwrap();
     assert_eq!(heard.data["data"], json!({"library": "films", "kind": "movies"}));
-    assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 5);
+    assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 6);
     assert_eq!(ask(&h, 1, "ids=item-1,item-4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");
     assert_eq!(h.remove_library("films").unwrap_err().status, 404);
     h.stop().await;
@@ -683,7 +683,7 @@ async fn statistics_are_for_the_person_asking() {
     let full = ask(&h, admin, "stats-report").await.1;
     assert!(full["database"].is_object() && full["duplicates"].is_object() && full["peak"].is_object());
     let own = ask(&h, sam, "stats-report").await.1;
-    assert!(own["database"].is_null() && own["duplicates"].is_null() && own["libraries"].as_array().unwrap().len() == 6);
+    assert!(own["database"].is_null() && own["duplicates"].is_null() && own["libraries"].as_array().unwrap().len() == 7);
     assert!(!own["mostWatched"].as_array().unwrap().is_empty());
 
     // The owner's choice.

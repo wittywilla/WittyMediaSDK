@@ -1,0 +1,178 @@
+[
+  {
+    "kind": "home",
+    "label": "Home",
+    "description": "The first page of the app.",
+    "route": "/",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "libraries",
+    "label": "Libraries",
+    "description": "Every library the profile can open.",
+    "route": "/libraries",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "library",
+    "label": "A library",
+    "description": "One library's own page.",
+    "route": "/library/{library}",
+    "params": [
+      "library",
+      "tab",
+      "sort",
+      "desc",
+      "genre",
+      "decade",
+      "year",
+      "content",
+      "resolution",
+      "watched",
+      "studio",
+      "network",
+      "tag",
+      "service",
+      "series",
+      "kind",
+      "disc",
+      "minRating",
+      "audio",
+      "subtitle",
+      "format",
+      "reading",
+      "edition",
+      "search",
+      "seed"
+    ],
+    "variables": [
+      "$library"
+    ],
+    "match": [
+      "library",
+      "libraryKind"
+    ]
+  },
+  {
+    "kind": "detail",
+    "label": "A title",
+    "description": "The page of one film, show, episode, album, artist, book, game or collection, or of a person in the cast or crew.",
+    "route": "/item/{item}",
+    "params": [
+      "item",
+      "show",
+      "season",
+      "collection",
+      "library",
+      "artist",
+      "album",
+      "person",
+      "tab"
+    ],
+    "variables": [
+      "$item",
+      "$show",
+      "$season",
+      "$collection",
+      "$library",
+      "$artist",
+      "$album",
+      "$person"
+    ],
+    "match": [
+      "mediaKind",
+      "library",
+      "libraryKind"
+    ]
+  },
+  {
+    "kind": "search",
+    "label": "Search",
+    "description": "Search across everything.",
+    "route": "/search",
+    "params": [
+      "q",
+      "tab",
+      "year",
+      "minRating"
+    ],
+    "variables": [
+      "$query"
+    ]
+  },
+  {
+    "kind": "livetv",
+    "label": "Live TV",
+    "description": "Channels and the guide.",
+    "route": "/tv",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "music",
+    "label": "Music",
+    "description": "Every music library together.",
+    "route": "/music",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "photos",
+    "label": "Photos",
+    "description": "Every photo library together.",
+    "route": "/photos",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "books",
+    "label": "Books",
+    "description": "Books, comics and audiobooks together: the book libraries and the audiobook libraries.",
+    "route": "/books",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "games",
+    "label": "Games",
+    "description": "Every games library together.",
+    "route": "/games",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "collections",
+    "label": "Collections",
+    "description": "The profile's collections and lists.",
+    "route": "/collections",
+    "params": [
+      "tab"
+    ]
+  },
+  {
+    "kind": "custom",
+    "label": "A page of your own",
+    "description": "Any other page: a family film night, a page for one collection. It may be opened about something: a title (item), a studio, network or category (name, with of), which its sources read as $item, $name and $of; a module page in a Settings slot of people.profile is opened about a profile (item), read as $item.",
+    "route": "/page/{id}",
+    "params": [
+      "tab",
+      "item",
+      "name",
+      "of"
+    ],
+    "variables": [
+      "$item",
+      "$name",
+      "$of"
+    ]
+  }
+]
