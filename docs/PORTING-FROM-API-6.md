@@ -53,12 +53,17 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `wittymodule.Main`, the helper protocol on standard input and output, `--wms-helper` | `witty::Module::new().run()`: HTTP on a local socket. The host starts the process |
 | a helper's methods, one call at a time | `.route(...)` handlers for the module's own API, run at the same time |
 | `service` package, `X-Witty-User`, `X-Witty-Admin` | every handler gets `Cx`: who is asking, their roles, and a client for the Host API acting for them |
-| `WITTYMODULE_DATA`, `WITTYMODULE_WRITE` | `WITTY_DATA` with the `data` capability, folders picked by an admin with `files.read` |
+| `WITTYMODULE_DATA`, `WITTYMODULE_WRITE` | `WITTY_DATA` with the `data` capability; folders an admin picks are settings with `"format": "folder"` and `x-witty-access` read (`files.read`) or write (`files.write`) |
 | `WITTYMODULE_SETTINGS`, `settings.changed` | the Host API's settings, read when needed |
 | `WITTYMODULE_LOG`, `WITTYMODULE_LOG_TOPICS` | log lines on standard error, JSON or plain; the host keeps them |
 | `service.busy` | `health` answers `busy` |
 | a module's own copy of server data | the Host API's library, items and people, as the person asking |
 | the server's statistics routes (`/api/system/metrics*`) | the capability `stats.read` and `getStatsCatalog`, `getStatsNow`, `getStatsHistory`, `getStatsDrives`, `getStatsReport`, as the person asking. There is no stream: ask `getStatsNow` again every two seconds while someone is looking |
+| the server's playout, tuner and disc streams | `transcode` takes an item (with `file` and `media` for a disc), a `playout` list, a network `stream`, or one of the module's own `route`s, with a `live` window and an `output`; the answer is a session, `DELETE /v1/transcode/{session}` ends it. The real server does the media work |
+| a player's address with the server's own sign-in | a `ticket` route and `createTicket` (see [EXTENSION-POINTS.md](EXTENSION-POINTS.md)) |
+| what a profile may see, from the profile | `itemsAllowed`; `listItems` and `getItem` take `detail=true` for typed details and `watchedBy` (with `history.read`) for what a person has watched |
+| a module's own libraries and items in the server's database | held libraries: `createLibrary`, `putLibraryItems`, `putItemImage`… under `library.write`; the kind's page is the module's through screens takeover |
+| now playing, screen time and the audit page | `startSession`, `changeSession`, `endSession` (capability `sessions`, event `session.stopped`) and `addAudit`, `listAudit` (capability `audit`) |
 | a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
 | WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` builds the same object (`key`, `book`, `annotations`, `pdf`, `comic`, `epub`, `define`, `settings`, `report`...) from the view bridge's `witty.reader.*` calls, so a reader (comics, PDF, EPUB) keeps its React code; two calls of it are asynchronous, see "Readers" in [VIEWS.md](VIEWS.md) |
 

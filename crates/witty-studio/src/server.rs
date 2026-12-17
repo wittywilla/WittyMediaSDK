@@ -791,19 +791,19 @@ mod tests {
     async fn a_reader_view_is_given_its_book_and_asks_only_about_it() {
         let (_t, d) = live().await;
         let read = |item: Option<&str>, method: &str, params: Value| json!({"person": 2, "view": "read", "item": item, "method": method, "params": params});
-        let (status, p) = page_call(&d, "POST", "/api/reader/open", json!({"person": 2, "view": "read", "item": "item-9"})).await;
+        let (status, p) = page_call(&d, "POST", "/api/reader/open", json!({"person": 2, "view": "read", "item": "item-11"})).await;
         assert_eq!((status, &p["format"], &p["book"]["title"]), (200, &json!("epub"), &json!("Sample novel")), "{p}");
         assert_eq!(witty_schemas::check_reader_params(&p), []);
 
-        let (status, v) = page_call(&d, "POST", "/api/reader", read(Some("item-9"), "reader.info", json!({}))).await;
+        let (status, v) = page_call(&d, "POST", "/api/reader", read(Some("item-11"), "reader.info", json!({}))).await;
         assert_eq!((status, v["spine"].as_array().map(Vec::len)), (200, Some(2)), "{v}");
-        let (status, v) = page_call(&d, "POST", "/api/reader", read(Some("item-9"), "reader.search", json!({"q": "fog"}))).await;
+        let (status, v) = page_call(&d, "POST", "/api/reader", read(Some("item-11"), "reader.search", json!({"q": "fog"}))).await;
         assert_eq!((status, v["hits"].as_array().map(Vec::len)), (200, Some(2)), "{v}");
 
         // Not in a view that is no reader, not without an item, not for what isn't a book, and no other call.
         for (view, item, want) in [
-            ("plain", Some("item-9"), "WM4015"),
-            ("home", Some("item-9"), "WM4015"),
+            ("plain", Some("item-11"), "WM4015"),
+            ("home", Some("item-11"), "WM4015"),
             ("read", None, "WM4015"),
             ("read", Some("item-6"), "WM4019"),
         ] {
@@ -812,9 +812,12 @@ mod tests {
             assert_eq!((v["code"].as_str(), status >= 400), (Some(want), true), "{view} {item:?}: {v}");
         }
         for (ask_for, why) in [
-            (json!({"person": 9, "view": "read", "item": "item-9", "method": "reader.info"}), "nobody"),
-            (json!({"person": 2, "view": "read", "item": "item-9", "method": "image", "params": {"item": "item-9"}}), "not a reader call"),
-            (json!({"person": 2, "view": "read", "item": "item-9", "method": "reader.page", "params": {"n": "1"}}), "bad parameters"),
+            (json!({"person": 9, "view": "read", "item": "item-11", "method": "reader.info"}), "nobody"),
+            (
+                json!({"person": 2, "view": "read", "item": "item-11", "method": "image", "params": {"item": "item-11"}}),
+                "not a reader call",
+            ),
+            (json!({"person": 2, "view": "read", "item": "item-11", "method": "reader.page", "params": {"n": "1"}}), "bad parameters"),
         ] {
             assert_eq!(page_call(&d, "POST", "/api/reader", ask_for).await.0, 400, "{why}");
         }
@@ -826,11 +829,11 @@ mod tests {
     async fn the_file_of_a_book_is_served_in_parts_for_one_ticket() {
         let (_t, d) = live().await;
         let read = |item: &str, method: &str| json!({"person": 2, "view": "read", "item": item, "method": method, "params": {}});
-        let (status, v) = page_call(&d, "POST", "/api/reader", read("item-8", "reader.file")).await;
+        let (status, v) = page_call(&d, "POST", "/api/reader", read("item-10", "reader.file")).await;
         assert_eq!((status, &v["size"]), (200, &json!(605)), "{v}");
         let url = v["url"].as_str().unwrap().to_owned();
         let path = path_of(&url);
-        assert!(path.starts_with("/api/reader/item-8/file?ticket="), "{url}");
+        assert!(path.starts_with("/api/reader/item-10/file?ticket="), "{url}");
 
         // All of it, with what a viewer needs to ask for parts, and nothing that needs a cookie.
         let a = ask(&d, "GET", &path, &[]).await;
@@ -869,7 +872,7 @@ mod tests {
         }
         // Parts need the ticket just the same.
         let range = [("range", "bytes=0-4")];
-        assert_eq!(ask(&d, "GET", "/api/reader/item-8/file", &range).await.status(), 404);
+        assert_eq!(ask(&d, "GET", "/api/reader/item-10/file", &range).await.status(), 404);
         assert_eq!(ask(&d, "GET", &format!("{path}x"), &range).await.status(), 404, "a ticket that was changed");
         assert_eq!(ask(&d, "GET", &path, &[("host", "evil.example.com")]).await.status(), 421);
     }
@@ -894,11 +897,11 @@ mod tests {
                 path_of(v["url"].as_str().unwrap_or_else(|| panic!("{v}")))
             }
         };
-        let page = ask_for("item-7", "reader.page", json!({"n": 1})).await;
-        let chapter = ask_for("item-9", "reader.chapter", json!({"path": "text/two.xhtml"})).await;
-        let file = ask_for("item-8", "reader.file", json!({})).await;
-        assert!(page.starts_with("/api/reader/item-7/page/1?ticket="), "{page}");
-        assert!(chapter.starts_with("/api/reader/item-9/chapter?path=text%2Ftwo.xhtml&ticket="), "{chapter}");
+        let page = ask_for("item-9", "reader.page", json!({"n": 1})).await;
+        let chapter = ask_for("item-11", "reader.chapter", json!({"path": "text/two.xhtml"})).await;
+        let file = ask_for("item-10", "reader.file", json!({})).await;
+        assert!(page.starts_with("/api/reader/item-9/page/1?ticket="), "{page}");
+        assert!(chapter.starts_with("/api/reader/item-11/chapter?path=text%2Ftwo.xhtml&ticket="), "{chapter}");
 
         let a = ask(&d, "GET", &page, &[]).await;
         assert_eq!((a.status().as_u16(), a.headers()[header::CONTENT_TYPE].to_str().unwrap()), (200, "image/svg+xml"));
@@ -912,25 +915,25 @@ mod tests {
 
         // Another item, page or chapter, another kind of address, none, or one that ran out: nothing.
         let (t_page, t_chapter, t_file) = (ticket_of(&page), ticket_of(&chapter), ticket_of(&file));
-        let ran_out = host.reader_url_lasting("http://127.0.0.1:1", &sam, "item-7", &witty_host::Asset::Page(1), std::time::Duration::ZERO);
+        let ran_out = host.reader_url_lasting("http://127.0.0.1:1", &sam, "item-9", &witty_host::Asset::Page(1), std::time::Duration::ZERO);
         for uri in [
-            format!("/api/reader/item-8/page/1?ticket={t_page}"),
-            format!("/api/reader/item-7/page/2?ticket={t_page}"),
-            format!("/api/reader/item-7/page/1?ticket={t_chapter}"),
-            format!("/api/reader/item-7/file?ticket={t_page}"),
-            format!("/api/reader/item-8/file?ticket={t_chapter}"),
-            format!("/api/reader/item-9/chapter?path=text%2Fone.xhtml&ticket={t_chapter}"),
-            format!("/api/reader/item-9/chapter?ticket={t_chapter}"),
-            format!("/api/reader/item-7/file?ticket={t_file}"),
-            "/api/reader/item-7/page/1".to_owned(),
+            format!("/api/reader/item-10/page/1?ticket={t_page}"),
+            format!("/api/reader/item-9/page/2?ticket={t_page}"),
+            format!("/api/reader/item-9/page/1?ticket={t_chapter}"),
+            format!("/api/reader/item-9/file?ticket={t_page}"),
+            format!("/api/reader/item-10/file?ticket={t_chapter}"),
+            format!("/api/reader/item-11/chapter?path=text%2Fone.xhtml&ticket={t_chapter}"),
+            format!("/api/reader/item-11/chapter?ticket={t_chapter}"),
+            format!("/api/reader/item-9/file?ticket={t_file}"),
+            "/api/reader/item-9/page/1".to_owned(),
             path_of(&ran_out),
         ] {
             assert_eq!(ask(&d, "GET", &uri, &[]).await.status(), 404, "{uri}");
         }
-        assert_eq!(ask(&d, "GET", &format!("/api/items/item-7/image?ticket={t_page}"), &[]).await.status(), 404, "not a picture's either");
-        assert!(ask(&d, "GET", "/api/reader/item-7/page/x?ticket=a", &[]).await.status().is_client_error());
+        assert_eq!(ask(&d, "GET", &format!("/api/items/item-9/image?ticket={t_page}"), &[]).await.status(), 404, "not a picture's either");
+        assert!(ask(&d, "GET", "/api/reader/item-9/page/x?ticket=a", &[]).await.status().is_client_error());
         assert_eq!(
-            ask(&d, "GET", &format!("/api/reader/item-7/page/1?ticket={t_page}"), &[("host", "evil.example.com")]).await.status(),
+            ask(&d, "GET", &format!("/api/reader/item-9/page/1?ticket={t_page}"), &[("host", "evil.example.com")]).await.status(),
             421
         );
     }

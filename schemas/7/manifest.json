@@ -1059,7 +1059,7 @@
           "$ref": "#/$defs/semver"
         },
         "contract": {
-          "description": "The feature's OpenAPI 3.1 document in the package.",
+          "description": "The feature's contract in the package, in the form of feature.json: its calls with the JSON Schema of each request and answer, with examples, and its events. The module must answer every call.",
           "$ref": "#/$defs/path"
         },
         "process": {

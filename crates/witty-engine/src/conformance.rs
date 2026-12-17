@@ -195,6 +195,7 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "checks.run" "Every check answers, whether it finds something or not" checks
         "scan.identify" "A module that identifies files answers for one with its endings" identify
         "scan.facets" "A module with facets fills in every one" facets
+        "features.answer" "A module that provides a feature answers every call of its contract" features
         "events.once" "An event that comes twice is fine" events
         "lifecycle.switch" "It can be turned off and on" switch
         "lifecycle.backup" "It can be backed up and restored" backup
@@ -310,7 +311,7 @@ impl Run<'_> {
             }
         }
         if auth(op) == Auth::Ticket {
-            query.push(format!("ticket={}", self.h.ticket(&op.id)));
+            query.push(format!("ticket={}", self.h.ticket(&path)));
         }
         if !query.is_empty() {
             path = format!("{path}?{}", query.join("&"));
@@ -467,9 +468,57 @@ impl Run<'_> {
             match tokio::time::timeout(within, c.scan_identify(&file)).await {
                 Err(_) => bad.push(format!("a file ending {ext} wasn't answered after {within:?}")),
                 Ok(Err(p)) => bad.push(format!("a file ending {ext}: {p}")),
-                Ok(Ok(_)) => {}
+                Ok(Ok(a)) => {
+                    // Files claimed for the item must stay in the folder of the file.
+                    if let Err(p) = witty_host::sibling_files(&file.path, &a.files) {
+                        bad.push(format!("a file ending {ext} claims files that don't fit: {p}"));
+                    }
+                }
             }
             self.measure();
+        }
+        wrong(bad)
+    }
+
+    async fn features(&mut self) -> Checked {
+        if self.p.manifest.provides.is_empty() {
+            return skip("the module provides no shared feature");
+        }
+        let mut bad = vec![];
+        for f in self.p.manifest.provides.clone() {
+            let contract = std::fs::read_to_string(self.p.dir.join(&f.contract)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+            let Some(contract) = contract else {
+                bad.push(format!("{}: the contract can't be read", f.name));
+                continue;
+            };
+            let l = match self.h.process(&f.process)?.acquire().await {
+                Ok(l) => l,
+                Err(e) => {
+                    bad.push(format!("{}: {e}", f.name));
+                    continue;
+                }
+            };
+            let c = l.client(&self.h.asked(None, &f.process, Duration::from_secs(30)))?;
+            for call in contract["calls"].as_array().into_iter().flatten() {
+                let name = call["name"].as_str().unwrap_or_default();
+                let Some(answer_schema) = witty_schemas::compile(&call["response"]).ok() else { continue };
+                for (n, e) in call["examples"].as_array().into_iter().flatten().enumerate() {
+                    let within = Duration::from_secs(30);
+                    match tokio::time::timeout(within, c.answer_feature(&f.name, name, &e["request"])).await {
+                        Err(_) => bad.push(format!("{}.{name} example {n} wasn't answered after {within:?}", f.name)),
+                        Ok(Err(p)) => bad.push(format!("{}.{name} example {n}: {p}", f.name)),
+                        Ok(Ok(a)) => {
+                            if let Some(m) = witty_schemas::mismatches(&answer_schema, &a).first() {
+                                bad.push(format!(
+                                    "{}.{name} example {n}: the answer doesn't fit the contract at {}: {}",
+                                    f.name, m.pointer, m.message
+                                ));
+                            }
+                        }
+                    }
+                    self.measure();
+                }
+            }
         }
         wrong(bad)
     }

@@ -100,6 +100,12 @@ What to do: Write each as https://host or https://host:port, such as https://til
 
 What to do: Set display to "dialog" on the view, or take gives out.
 
+## WM1030
+
+**A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
+
+What to do: Make it {"type": "string", "format": "folder", "x-witty-access": "read" or "write"}, without x-witty-scope person, and ask for files.read or files.write.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -192,7 +198,7 @@ What to do: Check the path and method, or add the operation to the document.
 
 ## WM3010
 
-**Bad API document.** A routes document or a feature's contract isn't an OpenAPI 3.1 document the tools can read, so no client can be made from it.
+**Bad API document.** A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it.
 
 What to do: Correct what the message names. The routes of a module made with witty new show the form.
 
@@ -237,6 +243,42 @@ What to do: Call it from a route a person called, and ask the owner to let that 
 **The item has no motion clip.** A view asked the bridge's image for kind motion, the short video of a live photo, and the item has none. The host answers with this instead of an address that would fail when the view used it.
 
 What to do: Ask only for items that have a clip (a live photo's item says so), and show the still picture when the answer is this error.
+
+## WM4009
+
+**The module doesn't hold it.** A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.
+
+What to do: Make the library with createLibrary and change that one.
+
+## WM4010
+
+**A path leaves its folder.** A path that is meant to be inside a folder, such as an item's file, a slate in the data folder or a file to write there, has a leading slash, a drive, a backslash or .. in it.
+
+What to do: Use a relative path with / between names, such as BDMV/PLAYLIST/00001.mpls.
+
+## WM4011
+
+**The host won't take in that stream.** transcode takes a network stream only from an http or https address the module may reach: a host its network permission lists, or any host if it asks for that. localhost and addresses on this network need network.listen.lan or network for any host. An address with a name and password in it is refused.
+
+What to do: List the stream's host in the network permission, or ask for network.listen.lan.
+
+## WM4012
+
+**Screen time is used up.** startSession is refused because the person has no screen time left today.
+
+What to do: Tell the person, and let them ask an administrator for more time.
+
+## WM4013
+
+**That kind of play is off.** startSession is refused because the person's profile has this kind (game, video, music or read) turned off.
+
+What to do: Don't offer that kind to this person.
+
+## WM4014
+
+**The person is signed out.** startSession is refused because the person is signed out, so nobody is playing for them.
+
+What to do: Start the session when the person is signed in again.
 
 ## WM4015
 

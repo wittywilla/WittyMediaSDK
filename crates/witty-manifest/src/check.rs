@@ -37,10 +37,11 @@ codes! {
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
+    WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
-    WM3010 "Bad API document" "A routes document or a feature's contract isn't an OpenAPI 3.1 document the tools can read, so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
+    WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
     WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
     WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
@@ -262,6 +263,27 @@ impl Checker<'_> {
         }
     }
 
+    /// A provided feature's contract: the file is a contract in the form of schemas/7/feature.json,
+    /// for this feature and this version.
+    fn contract(&mut self, p: &crate::Provide, at: &str) {
+        let Some(path) = self.path(&p.contract, &format!("{at}/contract"), false) else { return };
+        let read = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
+        let doc = match read {
+            Ok(d) => d,
+            Err(e) => return self.bad_in(&WM3010, &p.contract, "", e),
+        };
+        for m in witty_schemas::check_feature(&doc) {
+            self.bad_in(&WM3010, &p.contract, &m.pointer, m.message);
+        }
+        for (what, said, has) in [("name", &p.name, &doc["name"]), ("version", &p.version, &doc["version"])] {
+            if has.as_str().is_some_and(|h| h != said) {
+                self.bad_in(&WM3010, &p.contract, &format!("/{what}"), format!("provides says {said} but the contract is for {has}"));
+            }
+        }
+    }
+
     fn routes(&mut self) -> Option<Doc> {
         if self.m.routes.is_empty() {
             return None;
@@ -394,7 +416,7 @@ impl Checker<'_> {
     fn features(&mut self) {
         for (i, p) in self.m.provides.iter().enumerate() {
             let at = pointer!["provides", i];
-            self.document(&p.contract, &format!("{at}/contract"));
+            self.contract(p, &at);
             self.process(&p.process, &at);
             self.needs("features.provide", &at, "offering a shared feature");
         }
@@ -455,6 +477,21 @@ impl Checker<'_> {
         let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         for (k, p) in schema["properties"].as_object().into_iter().flatten() {
             let at = pointer!["properties", k];
+            if p["format"] == "folder" {
+                let access = p.get("x-witty-access").map_or(Some("read"), Value::as_str);
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                match access {
+                    Some(a @ ("read" | "write")) if p["type"] == "string" && !person => {
+                        self.needs(&format!("files.{a}"), "/settings", &format!("the folder setting {k}"));
+                    }
+                    _ => self.bad_in(
+                        &WM1030,
+                        &file,
+                        &at,
+                        format!("{k}: a folder setting is a string the server sets, with x-witty-access read or write"),
+                    ),
+                }
+            }
             match p.get(witty_schemas::SCOPE) {
                 None => continue,
                 Some(Value::String(s)) if s == "server" => continue,
@@ -622,6 +659,18 @@ mod tests {
             assert_eq!(codes(d.path()), want, "{schema}");
         }
         let required = json!({"type":"object","required":["a"],"properties":{"a":{"x-witty-scope":"person"}}});
+        // A folder an administrator picks: read or write, the server's, and asked for.
+        for (props, want) in [
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-access":"write"}}), vec!["WM2002 /settings"]),
+            (json!({"dvr":{"type":"string","format":"folder"}}), vec!["WM2002 /settings"]),
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-access":"all"}}), vec!["WM1030 /properties/dvr"]),
+            (json!({"dvr":{"type":"integer","format":"folder"}}), vec!["WM1030 /properties/dvr"]),
+            (json!({"dvr":{"type":"string","format":"folder","x-witty-scope":"person"}}), vec!["WM1030 /properties/dvr"]),
+        ] {
+            let schema = json!({"type":"object","properties":props});
+            std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+            assert_eq!(codes(d.path()), want, "{schema}");
+        }
         std::fs::write(d.path().join("settings.json"), required.to_string()).unwrap();
         assert_eq!(codes(d.path()), ["WM1014 /properties/a"]);
     }
@@ -655,6 +704,59 @@ mod tests {
             let d = module(views(images.clone()));
             assert_eq!(codes(d.path()), want, "{images}");
         }
+    }
+
+    #[test]
+    fn a_route_says_user_admin_or_ticket_and_nothing_else() {
+        for (auth, want) in [
+            ("user", vec![]),
+            ("admin", vec![]),
+            ("ticket", vec![]),
+            ("public", vec!["WM3011 /paths/~1hello/get"]),
+            ("adult", vec!["WM3011 /paths/~1hello/get"]),
+            ("", vec!["WM3011 /paths/~1hello/get"]),
+            ("User", vec!["WM3011 /paths/~1hello/get"]),
+        ] {
+            let d = module(json!({}));
+            std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""x-witty-auth":"user""#, &format!(r#""x-witty-auth":"{auth}""#)))
+                .unwrap();
+            assert_eq!(codes(d.path()), want, "{auth:?}");
+        }
+    }
+
+    #[test]
+    fn a_provided_feature_has_a_contract_that_fits() {
+        let provides = json!({"provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
+            "permissions":[{"capability":"features.provide","why":"Offers the echo."}]});
+        let with = |contract: &str| {
+            let d = module(provides.clone());
+            std::fs::write(d.path().join("echo.json"), contract).unwrap();
+            d
+        };
+        assert_eq!(codes(with(witty_schemas::EXAMPLE_FEATURE).path()), Vec::<String>::new());
+        let good: Value = serde_json::from_str(witty_schemas::EXAMPLE_FEATURE).unwrap();
+        let changed = |f: &dyn Fn(&mut Value)| {
+            let mut v = good.clone();
+            f(&mut v);
+            v.to_string()
+        };
+        for (what, text, want) in [
+            ("another name", changed(&|v| v["name"] = json!("example.other")), "WM3010 /name"),
+            ("another version", changed(&|v| v["version"] = json!("2.0.0")), "WM3010 /version"),
+            ("no examples", changed(&|v| v["calls"][0]["examples"] = json!([])), "WM3010 /calls/0/examples"),
+            (
+                "an example that doesn't fit",
+                changed(&|v| v["calls"][0]["examples"][0]["response"] = json!({"text": 1})),
+                "WM3010 /calls/0/examples/0/response/text",
+            ),
+            ("a document of routes", r#"{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{}}"#.to_owned(), "WM3010 "),
+            ("not JSON", "{".to_owned(), "WM3010 "),
+        ] {
+            let found = codes(with(&text).path());
+            assert!(found.iter().any(|f| f.starts_with(want)), "{what}: {found:?}");
+        }
+        let d = module(provides.clone());
+        assert_eq!(codes(d.path()), ["WM1004 /provides/0/contract"], "a contract that isn't there");
     }
 
     #[test]

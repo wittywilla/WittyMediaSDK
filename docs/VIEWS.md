@@ -85,6 +85,12 @@ Which module answers WittyMediaServer's **Browse folders** button is the one who
 
 WittyStudio shows what a dialog closed with, under the view, and says when a host would refuse it (too big, or not the shape its `gives` needs).
 
+## A held library's page
+
+A library a module holds (`createLibrary`, capability `library.write`) has its kind's page made by
+the module, not by the server: the module takes the kind page over with a screens takeover, and the
+page's view uses the bridge's `image` for the pictures it set with `putItemImage`.
+
 ## Readers
 
 A reader is a view that opens a book. The manifest says which formats it reads, and the app opens it when a person opens a book of one of them:

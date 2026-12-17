@@ -257,9 +257,9 @@ try {
     assert.deepEqual(bookOptions, ['No book (a plain view)', 'Sample comic (cbz)', 'Sample paper (pdf)', 'Sample novel (epub)'])
 
     // An EPUB: chapters are fetched, and read into a frame of the view's own.
-    await choose('Open as a reader for', 'item-9')
+    await choose('Open as a reader for', 'item-11')
     const epub = await inView(/Reading Sample novel/)
-    assert.equal(await run('JSON.stringify([host.format, host.epub.info.spine.length, host.key])', epub), '["epub",2,"item-9"]')
+    assert.equal(await run('JSON.stringify([host.format, host.epub.info.spine.length, host.key])', epub), '["epub",2,"item-11"]')
     const chapter = JSON.parse(await run(`(async () => {
       const html = await host.epub.chapterHtml('text/one.xhtml')
       // The chapter goes into the view's own document, in a shadow root so that its styles stay its own.
@@ -281,7 +281,7 @@ try {
     })()`, epub))
     assert.equal(chapter.heading, 'The harbour lantern')
     const url = await run("host.epub.chapterUrl('text/two.xhtml')", epub)
-    assert.match(url, /\/api\/reader\/item-9\/chapter\?path=text%2Ftwo\.xhtml&ticket=/)
+    assert.match(url, /\/api\/reader\/item-11\/chapter\?path=text%2Ftwo\.xhtml&ticket=/)
     // The address as a frame's own source isn't allowed by the view's rules, which is why the text is fetched.
     assert.equal(await run(`(async () => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(url)}; await new Promise((ok) => { f.onload = ok; f.onerror = ok; document.body.append(f); setTimeout(ok, 1500) }); try { return f.contentDocument?.body?.textContent?.includes('long way') ? 'read' : 'empty' } catch { return 'blocked' } })()`, epub).then((v) => v !== 'read'), true, 'a frame can\'t load the chapter by address')
     assert.equal(await run("fetch('http://localhost:9/x').then(() => 'reached', () => 'refused')", epub), 'refused', 'fetch reaches the readers\' addresses only')
@@ -292,23 +292,23 @@ try {
     await run("host.report('warn', 'a chapter could not be loaded', { page: '2' }); host.saveProgress(1.5, 2); host.settings.save('x', { theme: 'sepia' })", epub)
 
     // A comic: pages load as pictures, and only the page the address was made for.
-    await choose('Open as a reader for', 'item-7')
+    await choose('Open as a reader for', 'item-9')
     const comic = await inView(/Reading Sample comic/)
     assert.equal(await run('host.comic.pages', comic), 5)
     const page2 = await run('host.comic.pageUrl(2)', comic)
     const loads2 = (src) => run(`new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = ${JSON.stringify(src)} })`, comic)
     assert.equal(await loads2(page2), 800, 'a page loads as a picture')
     assert.equal(await loads2(page2.replace('/page/2', '/page/3')), 0, 'not another page')
-    assert.equal(await loads2(page2.replace('item-7', 'item-8')), 0, 'nor another book')
+    assert.equal(await loads2(page2.replace('item-9', 'item-10')), 0, 'nor another book')
     assert.equal(await run("host.comic.pageUrl(9).then(() => 'answered', (e) => e.problem?.code)", comic), 'WM4001')
     assert.equal(await run("host.settings.get('x').theme", comic), 'sepia', 'the reader settings follow the person to another reader')
 
     // A PDF: its file is read in parts, and the view may read how long it is.
-    await choose('Open as a reader for', 'item-8')
+    await choose('Open as a reader for', 'item-10')
     const pdf = await inView(/Reading Sample paper/)
     const part = await run(`fetch(host.pdf.url, { headers: { Range: 'bytes=0-4' } }).then(async (r) => JSON.stringify([r.status, r.headers.get('content-range'), await r.text()]))`, pdf)
     assert.equal(part, '[206,"bytes 0-4/605","%PDF-"]', 'a viewer asks for a part of the file')
-    assert.equal(await run("fetch(host.pdf.url.replace('item-8', 'item-9')).then((r) => (r.ok ? 'served' : 'refused'), () => 'refused')", pdf), 'refused', 'the address is for this book')
+    assert.equal(await run("fetch(host.pdf.url.replace('item-10', 'item-11')).then((r) => (r.ok ? 'served' : 'refused'), () => 'refused')", pdf), 'refused', 'the address is for this book')
     await shot('reader')
   } finally {
     writeFileSync(join(resolve(module), 'witty.json'), original)

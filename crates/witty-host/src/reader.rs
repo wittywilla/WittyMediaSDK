@@ -45,9 +45,9 @@ pub struct Book {
 
 /// The books: one of each format.
 pub const BOOKS: [Book; 3] = [
-    Book { item: "item-7", format: "cbz", title: "Sample comic", author: "A. Nobody", file: "sample-comic.cbz" },
-    Book { item: "item-8", format: "pdf", title: "Sample paper", author: "B. Nobody", file: "sample-paper.pdf" },
-    Book { item: "item-9", format: "epub", title: "Sample novel", author: "C. Nobody", file: "sample-novel.epub" },
+    Book { item: "item-9", format: "cbz", title: "Sample comic", author: "A. Nobody", file: "sample-comic.cbz" },
+    Book { item: "item-10", format: "pdf", title: "Sample paper", author: "B. Nobody", file: "sample-paper.pdf" },
+    Book { item: "item-11", format: "epub", title: "Sample novel", author: "C. Nobody", file: "sample-novel.epub" },
 ];
 
 /// How many pages the comic has.
