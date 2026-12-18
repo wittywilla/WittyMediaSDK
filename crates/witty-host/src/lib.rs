@@ -846,13 +846,13 @@ impl WittyHost {
 
     /// The recordings going on, by session.
     pub fn recordings(&self) -> Vec<String> {
-        self.state().recordings.iter().cloned().collect()
+        self.state().recordings.keys().cloned().collect()
     }
 
     /// Ends a recording as the server would (the stream ended: done; or encrypted, unreachable,
     /// disk, refused), and tells the module with transcode.ended. False if there is no such recording.
     pub fn end_recording(&self, session: &str, reason: &str) -> bool {
-        let ended = self.state().recordings.remove(session);
+        let ended = self.state().recordings.remove(session).is_some();
         if ended {
             self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
         }
@@ -869,7 +869,8 @@ impl WittyHost {
     /// `feature`: the route and the bytes. Nothing when there is no such
     /// session, or it has ended, which ends the read.
     pub fn session_feature_read(&self, session: &str) -> Option<FeatureRead> {
-        self.state().streams.get(session).and_then(|s| s.feature.clone())
+        let s = self.state();
+        s.streams.get(session).and_then(|s| s.feature.clone()).or_else(|| s.recordings.get(session).cloned().flatten())
     }
 
     /// The disc titles a transcode session plays, as asked (the request's, then each playout

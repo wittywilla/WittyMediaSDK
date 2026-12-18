@@ -1444,6 +1444,34 @@ async fn wait_for(h: &WittyHost, key: &str, tries: usize) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_recording_from_a_feature_goes_to_a_folder_and_on_at_its_end() {
+    let handler: witty_host::FeatureHandler = std::sync::Arc::new(|_, _| Ok(json!({"rain": true})));
+    let more = json!({"settings": "settings.json", "uses": [{"name": "example.weather", "range": ">=1.0.0"}]});
+    let route = vec![0x47, 9, 8, 7];
+    let (_d, h) = start(&with_files(), more, |o| {
+        *o = o.clone().provide("example.weather", weather(), handler).provide_route("example.weather", "/stream/1", route.clone());
+    });
+    h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let picked = elsewhere.path().join("dvr");
+    h.set_settings(BTreeMap::from([("dvrFolder".to_owned(), json!(picked.to_string_lossy()))])).unwrap();
+    let rec = |append: bool| {
+        tr(
+            json!({"feature": {"name": "example.weather", "route": "/stream/1"}, "output": {"format": "mpegts", "to": "folder:dvrFolder/show.ts", "append": append}}),
+        )
+    };
+    let one = c.transcode(&rec(false)).await.unwrap();
+    assert_eq!(one.url, "folder:dvrFolder/show.ts");
+    c.end_transcode(one.session.as_ref().unwrap()).await.unwrap();
+    assert_eq!(std::fs::read(picked.join("show.ts")).unwrap(), route);
+    let two = c.transcode(&rec(true)).await.unwrap();
+    assert_eq!(std::fs::read(picked.join("show.ts")).unwrap(), [route.clone(), route.clone()].concat(), "it went on at the end");
+    c.end_transcode(two.session.as_ref().unwrap()).await.unwrap();
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_recording_can_go_on_at_the_end_of_its_file() {
     let (_d, h) = start(&with_files(), json!({"settings": "settings.json"}), |_| {});
     h.process("").unwrap().acquire().await.unwrap();
@@ -1932,6 +1960,22 @@ async fn a_transcode_reads_a_feature_providers_route() {
     assert_eq!(refused(c.transcode(&feature("Bad Name", "/stream/3")).await), (400, "WM3002".into()));
     assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "feature": {"name": "example.weather", "route": "/stream/3"}}))).await).0, 400);
     assert!(serde_json::from_value::<TranscodeRequest>(json!({"profile": "auto", "feature": {"name": "example.weather"}})).is_err());
+
+    // A recording reads it too: what it writes is what the route gave, and append goes on at its end.
+    let rec = |to: &str, append: bool| {
+        tr(
+            json!({"feature": {"name": "example.weather", "route": "/stream/3"}, "output": {"format": "mpegts", "to": to, "append": append}}),
+        )
+    };
+    let one = c.transcode(&rec("data:rec/a.ts", false)).await.unwrap();
+    let session = one.session.unwrap();
+    assert_eq!(h.session_feature_read(&session).map(|r| r.route), Some("/stream/3".into()));
+    assert_eq!(std::fs::read(h.data().join("rec/a.ts")).unwrap(), route);
+    c.end_transcode(&session).await.unwrap();
+    let live = tr(
+        json!({"feature": {"name": "example.weather", "route": "/stream/3"}, "live": {"window": 60}, "output": {"format": "mpegts", "to": "data:b.ts"}}),
+    );
+    assert_eq!(refused(c.transcode(&live).await), (400, "WM3002".into()), "a recording isn't live");
 
     // A route marked host is read through the feature source, and is not there for a person or a ticket.
     assert!(c.transcode(&feature("example.weather", "/feed")).await.is_ok());

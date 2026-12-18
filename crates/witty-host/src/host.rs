@@ -75,9 +75,9 @@ pub struct State {
     pub(crate) file: Option<PathBuf>,
     #[serde(skip)]
     pub schema: Option<Value>,
-    /// Recordings going on, by session.
+    /// Recordings going on, by session, with the feature route each reads, if it does.
     #[serde(skip)]
-    pub recordings: std::collections::BTreeSet<String>,
+    pub recordings: BTreeMap<String, Option<transcode::FeatureRead>>,
     /// The items the module's scan hook identified.
     #[serde(skip)]
     pub identified: std::collections::BTreeSet<String>,
@@ -817,15 +817,21 @@ impl HostApi for Api {
             }
             transcode::Made::Recording { to, file, append } => {
                 // witty-host records nothing real: it makes the file, or goes on at the end of the
-                // one that is there, and the session stays until ended.
+                // one that is there, and the session stays until ended. A feature route's bytes are
+                // what it writes, so a test sees what was read.
+                let bytes: &[u8] = match &feature {
+                    Some(f) => &f.bytes,
+                    None if append => b"made up, more of the recording",
+                    None => b"made up, not a recording",
+                };
                 let made = if append {
                     use std::io::Write;
-                    std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| f.write_all(b"made up, more of the recording"))
+                    std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| f.write_all(bytes))
                 } else {
-                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not a recording"))
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, bytes))
                 };
                 made.map_err(|_| Problem::new(507, "WM3004", "Something went wrong", "the recording can't be written (disk)"))?;
-                s.recordings.insert(id.clone());
+                s.recordings.insert(id.clone(), feature);
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
             transcode::Made::Session { live, titles, hls } => {
@@ -840,7 +846,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let mut s = h.state();
         s.end_idle(Instant::now());
-        if s.recordings.remove(&session) {
+        if s.recordings.remove(&session).is_some() {
             drop(s);
             h.send(witty_api::host::events::TRANSCODE_ENDED, serde_json::json!({"session": session, "reason": "stopped"}));
             return Ok(());
@@ -1145,7 +1151,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let mut s = h.state();
         s.end_idle(Instant::now());
-        if s.recordings.contains(&session) {
+        if s.recordings.contains_key(&session) {
             return Err(Problem::mismatch("a recording has no picture size or bitrate to change"));
         }
         let stream = s.streams.get_mut(&session).ok_or_else(|| missing("session", &session))?;
