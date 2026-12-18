@@ -464,7 +464,12 @@
     "EnumOption": {
       "description": "One choice of a property, a filter or a control.",
       "type": "object",
-      "properties": {"value": {"description": "What is kept.", "type": "string"}, "label": {"description": "What is shown.", "type": "string"}},
+      "properties": {
+        "value": {"description": "What is kept.", "type": "string"},
+        "label": {"description": "What is shown.", "type": "string"},
+        "hint": {"description": "A line under it, saying more.", "type": "string"},
+        "disabled": {"description": "It can't be chosen now.", "type": "boolean"}
+      },
       "additionalProperties": false,
       "required": ["value", "label"]
     },
@@ -506,7 +511,11 @@
         "description": {"description": "What it does.", "type": "string"},
         "body": {"description": "The request's body, with the same placeholders inside strings.", "type": "string"},
         "params": {"description": "Its parameters.", "type": "array", "items": {"$ref": "#/$defs/CommandParam"}},
-        "module": {"description": "The module it belongs to.", "type": "string"}
+        "module": {"description": "The module it belongs to.", "type": "string"},
+        "pending": {
+          "description": "The server has no route for it yet: the shape is agreed and the path is where it will be. A call answers 404 until the route lands.",
+          "type": "boolean"
+        }
       },
       "additionalProperties": false,
       "required": ["op", "label"]

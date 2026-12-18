@@ -371,9 +371,7 @@ fn list_len(doc: &Document) -> usize {
 
 /// A settings page of controls, as a server or a module sends it.
 fn settings_page() -> Document {
-    let row = |id: &str, title: &str, control: serde_json::Value, order: u32| {
-        serde_json::json!({"type": "ListItem", "id": id, "props": {"title": title, "control": control}, "focus": {"order": order}})
-    };
+    let row = |id: &str, title: &str, control: serde_json::Value, order: u32| serde_json::json!({"type": "ListItem", "id": id, "props": {"title": title, "control": control}, "focus": {"order": order}});
     let doc = serde_json::json!({
         "version": witty_screens::VERSION,
         "page": {"id": "remote", "kind": "custom", "title": "Remote access"},

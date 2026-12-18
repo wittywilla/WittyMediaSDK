@@ -54,7 +54,7 @@ export interface NodeBase {
   id: string;
   /** What is in it, in display order. */
   children?: Node[];
-  /** What activating it does. */
+  /** What activating it does. Boxed: a node keeps its size small whether it has one or not. */
   action?: Action;
   /** Its place in the focus order. */
   focus?: Focus;
@@ -123,12 +123,16 @@ export interface Action {
   url?: string;
   /** The command. */
   op?: string;
-  /** More values, by kind: {"resume": true} for play. */
+  /** More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
   params?: Record<string, unknown>;
   /** "layer" shows the place over the screen. */
   as?: string;
   /** A question asked before it is carried out. */
   confirm?: string;
+  /** password or passwordAndCode: the person's password, and their sign-in code, are asked for first and sent as `params.confirm` {password, code}. */
+  reauth?: string;
+  /** What someone must type before it can be carried out, such as the server's name. */
+  phrase?: string;
 }
 
 /** A node's place in the focus order. */
@@ -1536,6 +1540,10 @@ export interface EnumOption {
   value: string;
   /** What is shown. */
   label: string;
+  /** A line under it, saying more. */
+  hint?: string;
+  /** It can't be chosen now. */
+  disabled?: boolean;
 }
 
 /** One required value as an app is told it. */
@@ -1548,6 +1556,26 @@ export interface RequiredPart {
   by?: string;
   /** When, RFC 3339. */
   at?: string;
+}
+
+/** What a command answers. An app does what it says, in this order: shows `errors` by their controls and stops there; sets controls (`set`); swaps nodes (`replace`); asks for the page or sections again (`refresh`); runs `go`; closes the layer (`close`); shows `message`. */
+export interface Answer {
+  /** What is wrong, by the name of the control it is about. */
+  errors?: Record<string, string>;
+  /** Values for the controls of the page under it, by name: a picker's choice. */
+  set?: Record<string, unknown>;
+  /** Nodes that take the place of the page's nodes with the same IDs. */
+  replace?: Node[];
+  /** true: the whole page again; a list of section IDs: those again. */
+  refresh?: unknown;
+  /** What to do next: a follow-up form, as a layer. */
+  go?: Action;
+  /** Closes the layer it was asked from. */
+  close?: boolean;
+  /** A short note shown for a moment: "Saved". */
+  message?: string;
+  /** The note's tone: info, success, warning or error. */
+  tone?: string;
 }
 
 /** What one profile changed about one page for itself. */

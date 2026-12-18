@@ -602,7 +602,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "narrow", "title": "Filter and sort", "empty": true}, {"id": "scope", "title": "Tabs"}],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-6b2b0978906842f9d5786b05b88a4b8a\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-450d8149eab95ae2d2f6e4786ae8c0d7\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},

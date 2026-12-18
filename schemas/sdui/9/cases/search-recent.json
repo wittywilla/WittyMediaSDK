@@ -321,7 +321,7 @@
         ],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-20e5b19df25711487ce479f90456a6ee\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-e1195659ee3fb4a3afe5f311e29e4379\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},

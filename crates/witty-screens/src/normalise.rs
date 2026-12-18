@@ -616,7 +616,10 @@ fn control(c: &Props, enabled: bool) -> String {
     };
     let held = match kind {
         "switch" | "check" | "radio" => if value.and_then(Value::as_bool).unwrap_or(false) { "on" } else { "off" }.to_owned(),
-        _ if secret => if c.flag("hasValue", false) || value.is_some_and(|v| v.as_str().is_none_or(|s| !s.is_empty())) { "set" } else { "empty" }.to_owned(),
+        _ if secret => {
+            if c.flag("hasValue", false) || value.is_some_and(|v| v.as_str().is_none_or(|s| !s.is_empty())) { "set" } else { "empty" }
+                .to_owned()
+        }
         _ => words(value),
     };
     let mut parts = vec![kind, c.text("input"), c.text("option"), &held, c.text("unit")];

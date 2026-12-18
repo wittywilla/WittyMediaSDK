@@ -83,7 +83,10 @@
         "id": {"description": "Unique in the document, and the same each time the page is rendered.", "type": "string"},
         "props": {"description": "Its properties, worked out.", "type": "object", "additionalProperties": true},
         "children": {"description": "What is in it, in display order.", "type": "array", "items": {"$ref": "#/$defs/Node"}},
-        "action": {"description": "What activating it does.", "anyOf": [{"$ref": "#/$defs/Action"}, {"type": "null"}]},
+        "action": {
+          "description": "What activating it does. Boxed: a node keeps its size small whether it has one or not.",
+          "anyOf": [{"$ref": "#/$defs/Action"}, {"type": "null"}]
+        },
         "focus": {"description": "Its place in the focus order.", "anyOf": [{"$ref": "#/$defs/Focus"}, {"type": "null"}]},
         "state": {
           "description": "\"\" when ready; \"deferred\" (ask props.more.url for its items as it nears the screen), \"empty\" or \"error\".",
@@ -188,9 +191,18 @@
         "item": {"description": "The title to play, or to act on.", "type": "string"},
         "url": {"description": "The web address (external).", "type": "string"},
         "op": {"description": "The command.", "type": "string"},
-        "params": {"description": "More values, by kind: {\"resume\": true} for play.", "type": "object", "additionalProperties": true},
+        "params": {
+          "description": "More values, by kind: {\"resume\": true} for play; {\"text\"} for copy; {\"filename\"} for download; {\"name\", \"accept\", \"maxMb\"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`).",
+          "type": "object",
+          "additionalProperties": true
+        },
         "as": {"description": "\"layer\" shows the place over the screen.", "type": "string"},
-        "confirm": {"description": "A question asked before it is carried out.", "type": "string"}
+        "confirm": {"description": "A question asked before it is carried out.", "type": "string"},
+        "reauth": {
+          "description": "password or passwordAndCode: the person's password, and their sign-in code, are asked for first and sent as `params.confirm` {password, code}.",
+          "type": "string"
+        },
+        "phrase": {"description": "What someone must type before it can be carried out, such as the server's name.", "type": "string"}
       },
       "additionalProperties": false,
       "required": ["type"]

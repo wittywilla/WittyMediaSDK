@@ -2126,7 +2126,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "recent", "title": "Recent searches", "empty": true}, {"id": "idle", "title": "Text"}],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-ab6151353cf8e76382725976d3abfa30\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-3d6cceb09d2086a391813db062452ee4\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},

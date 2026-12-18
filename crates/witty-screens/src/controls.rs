@@ -29,9 +29,7 @@ fn truthy(v: &Value) -> bool {
 pub fn value_of(rows: &[Node], name: &str) -> Value {
     let named: Vec<&Props> = rows.iter().filter_map(control).filter(|c| c.text("name") == name).collect();
     match named.first().map(|c| c.text("type")) {
-        Some("check") => Value::Array(
-            named.iter().filter(|c| c.flag("value", false)).map(|c| Value::from(c.text("option"))).collect(),
-        ),
+        Some("check") => Value::Array(named.iter().filter(|c| c.flag("value", false)).map(|c| Value::from(c.text("option"))).collect()),
         Some("radio") => named.iter().find(|c| c.flag("value", false)).map_or(Value::Null, |c| c.text("option").into()),
         Some(_) => named[0].get("value").cloned().unwrap_or(Value::Null),
         None => Value::Null,

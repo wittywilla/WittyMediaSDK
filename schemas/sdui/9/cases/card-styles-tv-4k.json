@@ -1275,7 +1275,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-4c174f50e38558d1823822d586105dc3\"",
+        "etag": "W/\"sha256-fafc13ffeac5f304c51689998505a685\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

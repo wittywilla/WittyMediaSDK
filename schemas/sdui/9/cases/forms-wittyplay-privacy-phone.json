@@ -1645,7 +1645,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-6d433425b5431cf3f18ccc503abb7ea4\"",
+        "etag": "W/\"sha256-15cabc0244be2b212e36c83b85bdeff4\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -1678,49 +1678,54 @@
           "id": "rows:sharePlaying",
           "type": "ListItem",
           "depth": 3,
-          "role": "text",
+          "role": "switch",
           "label": "Show friends what I’m playing, Friends see “Playing Star Tide”.",
           "text": {"subtitle": "Friends see “Playing Star Tide”.", "title": "Show friends what I’m playing"},
-          "lines": {"subtitle": 1, "title": 1}
+          "lines": {"subtitle": 1, "title": 1},
+          "control": "switch on"
         },
         {
           "id": "rows:appearOnline",
           "type": "ListItem",
           "depth": 3,
-          "role": "text",
+          "role": "switch",
           "label": "Appear online",
           "text": {"title": "Appear online"},
-          "lines": {"title": 1}
+          "lines": {"title": 1},
+          "control": "switch off disabled"
         },
         {"id": "kids", "type": "List", "depth": 1, "role": "list", "label": "Approved friends", "text": {"title": "Approved friends"}, "cards": 3},
         {
           "id": "kids:profile-1",
           "type": "ListItem",
           "depth": 2,
-          "role": "button",
+          "role": "switch",
           "label": "Robin, Approved",
           "text": {"title": "Robin", "trailing": "Approved"},
           "lines": {"title": 1},
+          "control": "switch on",
           "action": "command wittyplay.kids.friends 7"
         },
         {
           "id": "kids:profile-2",
           "type": "ListItem",
           "depth": 2,
-          "role": "button",
+          "role": "switch",
           "label": "Sam, Approved",
           "text": {"title": "Sam", "trailing": "Approved"},
           "lines": {"title": 1},
+          "control": "switch on",
           "action": "command wittyplay.kids.friends 7"
         },
         {
           "id": "kids:profile-3",
           "type": "ListItem",
           "depth": 2,
-          "role": "button",
+          "role": "switch",
           "label": "Gran, Not approved",
           "text": {"title": "Gran", "trailing": "Not approved"},
           "lines": {"title": 1},
+          "control": "switch off",
           "action": "command wittyplay.kids.friends 7"
         },
         {
