@@ -498,6 +498,53 @@
         }
       }
     },
+    "/v1/ui/commands/{command}": {
+      "post": {
+        "operationId": "uiCommand",
+        "summary": "Runs an app's page command the module owns.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "ui"
+        ],
+        "parameters": [
+          {
+            "name": "command",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The module's own name for the command, without the `<module>:` prefix."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "The host forwards a command the app posted, with the module's prefix removed: the app's `<module>:<name>` is `name` here. The answer says what the app shows next, or `{\"refresh\": true}`. A form with wrong fields answers 200 with `errors` (field name to message), which keeps the form open. A Problem is only for a failure. A command the module doesn't have is 404 WM4001, and the app gets that 404."
+      }
+    },
     "/v1/features/{name}/{call}": {
       "post": {
         "operationId": "answerFeature",
@@ -822,7 +869,7 @@
               "type": "string"
             },
             "maxItems": 64,
-            "description": "Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own."
+            "description": "Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own. A name is matched as readScanFile matches a sibling: the exact name first, then the one file in that folder whose name differs only in ASCII case, so a module passes the name as its sheet spells it; the item lists the file's real name. A name that matches no file, or two, is left out."
           }
         },
         "additionalProperties": false,
@@ -912,6 +959,40 @@
         "required": [
           "items"
         ]
+      },
+      "CommandRequest": {
+        "type": "object",
+        "properties": {
+          "screen": {
+            "type": "string",
+            "description": "The page's id."
+          },
+          "section": {
+            "type": "string",
+            "description": "The page's section the command came from."
+          },
+          "item": {
+            "type": "string",
+            "description": "The item it was about, exactly as the app sent it."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "The action's params."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "screen"
+        ],
+        "description": "A page command an app posted (SDUI wire version 9)."
+      },
+      "CommandAnswer": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "The SDUI Answer (wire version 9): what the app shows, sets, replaces, refreshes, opens or closes. Its fields: `errors` (a form's field name to message; the form stays open), `set`, `replace`, `refresh`, `go`, `close`, `message`, `tone`. `{\"refresh\": true}` when there is nothing more to say."
       },
       "FeatureCall": {
         "description": "The call's own body, defined by the feature's contract."

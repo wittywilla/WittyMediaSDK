@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use witty_api::{
     Problem,
@@ -43,6 +43,15 @@ pub struct State {
     /// The disc detail a test gave to items, by item id.
     #[serde(skip)]
     discs: BTreeMap<String, ItemDisc>,
+    /// The files the host sent to the module's scanIdentify, newest last.
+    #[serde(skip)]
+    sent: Vec<Sent>,
+    /// The files a test put beside the sent ones ([`WittyHost::scan_folder_file`](crate::WittyHost::scan_folder_file)).
+    #[serde(skip)]
+    beside: Vec<Sent>,
+    /// How far a test moved the clock on ([`WittyHost::advance`](crate::WittyHost::advance)).
+    #[serde(skip)]
+    skew: Duration,
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
@@ -75,9 +84,9 @@ pub struct State {
     pub(crate) file: Option<PathBuf>,
     #[serde(skip)]
     pub schema: Option<Value>,
-    /// Recordings going on, by session.
+    /// Recordings going on, by session, with the feature route each reads, if it does.
     #[serde(skip)]
-    pub recordings: std::collections::BTreeSet<String>,
+    pub recordings: BTreeMap<String, Option<transcode::FeatureRead>>,
     /// The items the module's scan hook identified.
     #[serde(skip)]
     pub identified: std::collections::BTreeSet<String>,
@@ -98,6 +107,21 @@ pub struct State {
     /// not the busyness of a server.
     #[serde(skip)]
     pub playing: u32,
+}
+
+/// How long after scanIdentify sent a file the module may read it: ten minutes.
+pub const SCAN_READ_FOR: Duration = Duration::from_secs(600);
+
+/// The most readScanFile gives in one call: 1 MiB.
+pub const SCAN_READ_MOST: usize = 1 << 20;
+
+/// A file the host sent to the module's scanIdentify.
+#[derive(Debug)]
+pub struct Sent {
+    library: String,
+    path: String,
+    at: Instant,
+    bytes: Vec<u8>,
 }
 
 /// The most wakes a module may have.
@@ -252,6 +276,65 @@ impl State {
     /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
     pub fn file_bytes(&self, item: &str, path: &str) -> Vec<u8> {
         self.given.get(&(item.to_owned(), path.to_owned())).cloned().unwrap_or_else(sample)
+    }
+
+    /// The time the host goes by for how long ago a file was sent: the real time, and what a test added.
+    pub fn now(&self) -> Instant {
+        Instant::now() + self.skew
+    }
+
+    /// Moves the clock on.
+    pub fn advance(&mut self, by: Duration) {
+        self.skew += by;
+    }
+
+    /// Records a file the host sends to scanIdentify: the module may read it for ten minutes.
+    pub fn send_scan_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+        let now = self.now();
+        self.sent.retain(|f| now.saturating_duration_since(f.at) <= SCAN_READ_FOR && !(f.library == library && f.path == path));
+        self.sent.push(Sent { library: library.into(), path: path.into(), at: now, bytes });
+    }
+
+    /// Registers a file that sits in a library without being sent to scanIdentify, such as the data
+    /// file a sheet names. A module may read it as a sibling of a file that was sent.
+    pub fn add_scan_folder_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+        self.beside.retain(|f| !(f.library == library && f.path == path));
+        self.beside.push(Sent { library: library.into(), path: path.into(), at: self.now(), bytes });
+    }
+
+    /// The bytes of a file a module may read: a file of a library that was sent to scanIdentify within
+    /// [`SCAN_READ_FOR`], or a file directly in the same folder as such a file, found by its name. The
+    /// path is compared as text against what was sent, never looked up on a disk, and a name with a
+    /// folder, `..`, `.` or `\\` in it is never a sibling.
+    pub fn scan_file(&self, library: &str, path: &str) -> Option<&[u8]> {
+        let now = self.now();
+        let fresh = |f: &&Sent| f.library == library && now.saturating_duration_since(f.at) <= SCAN_READ_FOR;
+        if let Some(f) = self.sent.iter().rev().filter(fresh).find(|f| f.path == path) {
+            return Some(&f.bytes);
+        }
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let plain = |t: &str| !t.is_empty() && t != "." && t != ".." && !t.contains('\\');
+        if !plain(name) || !(folder.is_empty() || folder.split('/').all(plain)) {
+            return None;
+        }
+        fn split(p: &str) -> (&str, &str) {
+            p.rsplit_once('/').unwrap_or(("", p))
+        }
+        let beside = |p: &str| split(p).0 == folder;
+        if !self.sent.iter().filter(fresh).any(|f| beside(&f.path)) {
+            return None;
+        }
+        let here: Vec<&Sent> = self.beside.iter().filter(|f| f.library == library && beside(&f.path)).collect();
+        if let Some(f) = here.iter().find(|f| f.path == path) {
+            return Some(&f.bytes);
+        }
+        // A sheet made on another system may name FILM.BIN for film.bin: the one file whose name
+        // differs only in ASCII case, and none when two do.
+        let mut like = here.iter().filter(|f| split(&f.path).1.eq_ignore_ascii_case(name));
+        match (like.next(), like.next()) {
+            (Some(f), None) => Some(&f.bytes),
+            _ => None,
+        }
     }
 
     /// Writes what is kept, in one step, so a crash leaves the old file or the new one.
@@ -790,6 +873,28 @@ impl HostApi for Api {
         Ok(ranged(&headers, bytes))
     }
 
+    async fn read_scan_file(&self, _: Claims, _: HeaderMap, q: ReadScanFileParams) -> Result<Response, Problem> {
+        // bytes=a-b or bytes=a-, and nothing else: no suffix, no several ranges.
+        let bad = || Problem::mismatch("Range is bytes=a-b or bytes=a-");
+        let (from, to) = q.range.strip_prefix("bytes=").and_then(|r| r.split_once('-')).ok_or_else(bad)?;
+        let from: usize = from.parse().map_err(|_| bad())?;
+        let to: Option<usize> = if to.is_empty() { None } else { Some(to.parse().map_err(|_| bad())?) };
+        if to.is_some_and(|t| t < from) {
+            return Err(bad());
+        }
+        let h = self.0.get().ok_or_else(gone)?;
+        let s = h.state();
+        let all = s.scan_file(&q.library, &q.path).ok_or_else(|| missing("file", &q.path))?;
+        let len = all.len();
+        if from >= len {
+            return Err(Problem::new(416, "WM3002", "The request doesn't match the contract", format!("the file has {len} bytes")));
+        }
+        let last = to.map_or(len - 1, |t| t.min(len - 1)).min(from + SCAN_READ_MOST - 1);
+        let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
+        let range = (header::CONTENT_RANGE, format!("bytes {from}-{last}/{len}"));
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], all[from..=last].to_vec()).into_response())
+    }
+
     async fn get_picture(&self, _: Claims, _: HeaderMap, id: String) -> Result<Response, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let (kind, bytes) = h.state().picture(&id).ok_or_else(|| missing("picture", &id))?;
@@ -817,15 +922,21 @@ impl HostApi for Api {
             }
             transcode::Made::Recording { to, file, append } => {
                 // witty-host records nothing real: it makes the file, or goes on at the end of the
-                // one that is there, and the session stays until ended.
+                // one that is there, and the session stays until ended. A feature route's bytes are
+                // what it writes, so a test sees what was read.
+                let bytes: &[u8] = match &feature {
+                    Some(f) => &f.bytes,
+                    None if append => b"made up, more of the recording",
+                    None => b"made up, not a recording",
+                };
                 let made = if append {
                     use std::io::Write;
-                    std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| f.write_all(b"made up, more of the recording"))
+                    std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| f.write_all(bytes))
                 } else {
-                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not a recording"))
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, bytes))
                 };
                 made.map_err(|_| Problem::new(507, "WM3004", "Something went wrong", "the recording can't be written (disk)"))?;
-                s.recordings.insert(id.clone());
+                s.recordings.insert(id.clone(), feature);
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
             transcode::Made::Session { live, titles, hls } => {
@@ -840,7 +951,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let mut s = h.state();
         s.end_idle(Instant::now());
-        if s.recordings.remove(&session) {
+        if s.recordings.remove(&session).is_some() {
             drop(s);
             h.send(witty_api::host::events::TRANSCODE_ENDED, serde_json::json!({"session": session, "reason": "stopped"}));
             return Ok(());
@@ -1145,7 +1256,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let mut s = h.state();
         s.end_idle(Instant::now());
-        if s.recordings.contains(&session) {
+        if s.recordings.contains_key(&session) {
             return Err(Problem::mismatch("a recording has no picture size or bitrate to change"));
         }
         let stream = s.streams.get_mut(&session).ok_or_else(|| missing("session", &session))?;

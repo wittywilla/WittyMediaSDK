@@ -17,7 +17,7 @@ use witty::{
     Cx, Module, Problem,
     host::{
         AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams,
-        PlayChange, PlayStart, ReadItemFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
+        PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
@@ -51,6 +51,13 @@ async fn child() {
             }
             let text = v["text"].as_str().unwrap_or_default().to_owned();
             Ok::<_, Problem>(json!({"text": text, "length": text.len()}))
+        })
+        .identify(|cx: Cx, f| async move {
+            // Reads the first four bytes of the file it is asked about, and names it by them.
+            let q = ReadScanFileParams { library: f.library, path: f.path, range: "bytes=0-3".into() };
+            let part = cx.host().read_scan_file(&q, HeaderMap::new()).await?;
+            let bytes = to_bytes(part.into_body(), 16).await.unwrap_or_default();
+            Ok(witty::module::Identified { claim: true, title: Some(String::from_utf8_lossy(&bytes).into_owned()), ..Default::default() })
         })
         .event("session.stopped", |cx: Cx, e| async move {
             cx.host().put_store("stopped", &Default::default(), &StorePut { value: e.data }).await.map(drop)
@@ -1444,6 +1451,34 @@ async fn wait_for(h: &WittyHost, key: &str, tries: usize) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_recording_from_a_feature_goes_to_a_folder_and_on_at_its_end() {
+    let handler: witty_host::FeatureHandler = std::sync::Arc::new(|_, _| Ok(json!({"rain": true})));
+    let more = json!({"settings": "settings.json", "uses": [{"name": "example.weather", "range": ">=1.0.0"}]});
+    let route = vec![0x47, 9, 8, 7];
+    let (_d, h) = start(&with_files(), more, |o| {
+        *o = o.clone().provide("example.weather", weather(), handler).provide_route("example.weather", "/stream/1", route.clone());
+    });
+    h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let picked = elsewhere.path().join("dvr");
+    h.set_settings(BTreeMap::from([("dvrFolder".to_owned(), json!(picked.to_string_lossy()))])).unwrap();
+    let rec = |append: bool| {
+        tr(
+            json!({"feature": {"name": "example.weather", "route": "/stream/1"}, "output": {"format": "mpegts", "to": "folder:dvrFolder/show.ts", "append": append}}),
+        )
+    };
+    let one = c.transcode(&rec(false)).await.unwrap();
+    assert_eq!(one.url, "folder:dvrFolder/show.ts");
+    c.end_transcode(one.session.as_ref().unwrap()).await.unwrap();
+    assert_eq!(std::fs::read(picked.join("show.ts")).unwrap(), route);
+    let two = c.transcode(&rec(true)).await.unwrap();
+    assert_eq!(std::fs::read(picked.join("show.ts")).unwrap(), [route.clone(), route.clone()].concat(), "it went on at the end");
+    c.end_transcode(two.session.as_ref().unwrap()).await.unwrap();
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_recording_can_go_on_at_the_end_of_its_file() {
     let (_d, h) = start(&with_files(), json!({"settings": "settings.json"}), |_| {});
     h.process("").unwrap().acquire().await.unwrap();
@@ -1933,6 +1968,22 @@ async fn a_transcode_reads_a_feature_providers_route() {
     assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "feature": {"name": "example.weather", "route": "/stream/3"}}))).await).0, 400);
     assert!(serde_json::from_value::<TranscodeRequest>(json!({"profile": "auto", "feature": {"name": "example.weather"}})).is_err());
 
+    // A recording reads it too: what it writes is what the route gave, and append goes on at its end.
+    let rec = |to: &str, append: bool| {
+        tr(
+            json!({"feature": {"name": "example.weather", "route": "/stream/3"}, "output": {"format": "mpegts", "to": to, "append": append}}),
+        )
+    };
+    let one = c.transcode(&rec("data:rec/a.ts", false)).await.unwrap();
+    let session = one.session.unwrap();
+    assert_eq!(h.session_feature_read(&session).map(|r| r.route), Some("/stream/3".into()));
+    assert_eq!(std::fs::read(h.data().join("rec/a.ts")).unwrap(), [0x47, 1, 2, 3]);
+    c.end_transcode(&session).await.unwrap();
+    let live = tr(
+        json!({"feature": {"name": "example.weather", "route": "/stream/3"}, "live": {"window": 60}, "output": {"format": "mpegts", "to": "data:b.ts"}}),
+    );
+    assert_eq!(refused(c.transcode(&live).await), (400, "WM3002".into()), "a recording isn't live");
+
     // A route marked host is read through the feature source, and is not there for a person or a ticket.
     assert!(c.transcode(&feature("example.weather", "/feed")).await.is_ok());
     let get = |uri: &str| Request::builder().uri(uri.to_owned()).body(Body::empty()).unwrap();
@@ -1943,5 +1994,130 @@ async fn a_transcode_reads_a_feature_providers_route() {
         let p = h.request(who.as_ref(), get(&uri)).await.unwrap_err();
         assert_eq!((p.status, p.code.as_str()), (404, "WM3007"), "{uri}");
     }
+    h.stop().await;
+}
+
+fn scan_read(library: &str, path: &str, range: &str) -> ReadScanFileParams {
+    ReadScanFileParams { library: library.into(), path: path.into(), range: range.into() }
+}
+
+async fn scan_part(c: &witty::host::HostClient, q: &ReadScanFileParams) -> Result<(u16, String, Vec<u8>), Problem> {
+    let r = c.read_scan_file(q, HeaderMap::new()).await?;
+    let at = r.headers().get(header::CONTENT_RANGE).map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+    Ok((r.status().as_u16(), at, to_bytes(r.into_body(), 4 << 20).await.unwrap().to_vec()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_reads_by_range_only_the_files_it_was_asked_about() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let big: Vec<u8> = (0..(3 << 20)).map(|i| (i % 251) as u8).collect();
+    let small = b"RIFF0123456789".to_vec();
+    // The module reads the file it is asked about while it identifies it.
+    let named = h.scan_identify("games", "games", &[("a/small.bin", &small), ("big.bin", &big)]).await.unwrap();
+    assert_eq!(named[0].title.as_deref(), Some("RIFF"));
+
+    let (status, at, bytes) = scan_part(&c, &scan_read("games", "a/small.bin", "bytes=4-7")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.as_slice()), (206, "bytes 4-7/14", &b"0123"[..]));
+    let (status, at, bytes) = scan_part(&c, &scan_read("games", "a/small.bin", "bytes=10-")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.as_slice()), (206, "bytes 10-13/14", &b"6789"[..]));
+    // An end past the file's end is cut to it.
+    let (_, at, bytes) = scan_part(&c, &scan_read("games", "a/small.bin", "bytes=12-99")).await.unwrap();
+    assert_eq!((at.as_str(), bytes.len()), ("bytes 12-13/14", 2));
+
+    // A longer range is cut to 1 MiB, and Content-Range says what was given.
+    let (status, at, bytes) = scan_part(&c, &scan_read("games", "big.bin", "bytes=5-")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.len()), (206, "bytes 5-1048580/3145728", 1 << 20));
+    assert_eq!(bytes, big[5..5 + (1 << 20)]);
+    let (_, at, bytes) = scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3145727")).await.unwrap();
+    assert_eq!((at.as_str(), bytes.len()), ("bytes 0-1048575/3145728", 1 << 20));
+
+    // No Range, a Range that can't be read and a range past the end are refused.
+    let no_range = c.read_scan_file(&scan_read("games", "a/small.bin", ""), HeaderMap::new()).await;
+    assert_eq!(refused(no_range), (400, "WM3002".into()));
+    for bad in ["bytes=-4", "bytes=0-1,3-4", "bytes=5-2", "items=0-1", "bytes=a-b", "0-1"] {
+        assert_eq!(refused(scan_part(&c, &scan_read("games", "a/small.bin", bad)).await), (400, "WM3002".into()), "{bad}");
+    }
+    assert_eq!(refused(scan_part(&c, &scan_read("games", "a/small.bin", "bytes=14-")).await), (416, "WM3002".into()));
+    // A request with the header missing altogether, not just empty.
+    let call = c.0.call(&witty::host::READ_SCAN_FILE, &[]).query("library", "games").query("path", "big.bin");
+    assert_eq!(refused(call.stream(None::<&()>).await), (400, "WM3002".into()));
+
+    // Nothing else is there: a path never sent, one that only looks like one, another library.
+    for (library, path) in [
+        ("games", "never.bin"),
+        ("games", "a/../big.bin"),
+        ("games", "/big.bin"),
+        ("games", "a/small.bin/"),
+        ("other", "big.bin"),
+        ("", ""),
+    ] {
+        let r = scan_part(&c, &scan_read(library, path, "bytes=0-3")).await;
+        assert_eq!(refused(r), (404, "WM4001".into()), "{library:?} {path:?}");
+    }
+
+    // Ten minutes after it was sent, a file can't be read; one sent again can.
+    h.advance(Duration::from_secs(580));
+    assert_eq!(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await.unwrap().0, 206);
+    h.advance(Duration::from_secs(40));
+    assert_eq!(refused(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await), (404, "WM4001".into()));
+    h.scan_identify("games", "games", &[("big.bin", &big)]).await.unwrap();
+    assert_eq!(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await.unwrap().0, 206);
+    assert_eq!(refused(scan_part(&c, &scan_read("games", "a/small.bin", "bytes=0-3")).await), (404, "WM4001".into()));
+
+    // It needs media.read.
+    let without = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(scan_part(&without, &scan_read("games", "big.bin", "bytes=0-3")).await), (403, "WM2003".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_reads_the_files_beside_a_sheet_it_was_asked_about() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let part = |path: &str| scan_read("discs", path, "bytes=0-3");
+    h.scan_folder_file("discs", "game/disc.bin", b"DATA0123");
+    h.scan_folder_file("discs", "game/sub/deep.bin", b"DEEP");
+    h.scan_folder_file("discs", "other/disc.bin", b"OTHR");
+    h.scan_folder_file("discs", "top.bin", b"TOP!");
+    // Nothing is readable before a sheet is sent.
+    assert_eq!(refused(scan_part(&c, &part("game/disc.bin")).await), (404, "WM4001".into()));
+
+    h.scan_identify("discs", "discs", &[("game/disc.cue", b"FILE disc.bin")]).await.unwrap();
+    let (status, at, bytes) = scan_part(&c, &part("game/disc.bin")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.as_slice()), (206, "bytes 0-3/8", &b"DATA"[..]));
+    // A subfolder, a way out, another folder, a library that isn't the sheet's, a name that isn't plain.
+    for (library, path) in [
+        ("discs", "game/sub/deep.bin"),
+        ("discs", "game/../other/disc.bin"),
+        ("discs", "other/disc.bin"),
+        ("discs", "../game/disc.bin"),
+        ("discs", "top.bin"),
+        ("discs", "game/missing.bin"),
+        ("discs", "game/"),
+        ("discs", "game/.."),
+        ("discs", "game\\disc.bin"),
+        ("elsewhere", "game/disc.bin"),
+    ] {
+        let r = scan_part(&c, &scan_read(library, path, "bytes=0-3")).await;
+        assert_eq!(refused(r), (404, "WM4001".into()), "{library:?} {path:?}");
+    }
+
+    // The window is the sent file's: a sibling is readable until it ends, and not after.
+    h.advance(Duration::from_secs(580));
+    assert_eq!(scan_part(&c, &part("game/disc.bin")).await.unwrap().0, 206);
+    h.advance(Duration::from_secs(40));
+    assert_eq!(refused(scan_part(&c, &part("game/disc.bin")).await), (404, "WM4001".into()));
+    // Sending another file of the folder opens it again.
+    h.scan_identify("discs", "discs", &[("game/other.cue", b"x")]).await.unwrap();
+    assert_eq!(scan_part(&c, &part("game/disc.bin")).await.unwrap().0, 206);
+
+    // A name in another case finds the one file it can mean, and none when two differ only so.
+    assert_eq!(scan_part(&c, &part("game/DISC.BIN")).await.unwrap().2, b"DATA");
+    h.scan_folder_file("discs", "game/Twin.bin", b"ONE!");
+    h.scan_folder_file("discs", "game/TWIN.bin", b"TWO!");
+    assert_eq!(scan_part(&c, &part("game/Twin.bin")).await.unwrap().2, b"ONE!", "the exact name first");
+    assert_eq!(refused(scan_part(&c, &part("game/twin.BIN")).await), (404, "WM4001".into()), "two could be meant");
+    assert_eq!(refused(scan_part(&c, &part("GAME/disc.bin")).await), (404, "WM4001".into()), "only the name, not the folder");
     h.stop().await;
 }

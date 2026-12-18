@@ -170,7 +170,14 @@ struct Run<'a> {
 
 /// Tries a module, from programs built before. `told` hears of each test as it ends.
 pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut (dyn FnMut(&Test) + Send)) -> Result<Results, Problem> {
-    let h = p.run(programs, |o| o.adjust = |policy| policy.idle = None)?;
+    // No idle stop, and no health visits of the host's own: the checks ask for health themselves,
+    // and a visit inside the quiet window would be counted as the module's work.
+    let h = p.run(programs, |o| {
+        o.adjust = |policy| {
+            policy.idle = None;
+            policy.health = Duration::from_secs(24 * 60 * 60);
+        }
+    })?;
     let doc = std::fs::read_to_string(p.dir.join(&p.manifest.routes)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let mut r = Run { p, h, doc, used: BTreeMap::new() };
     let mut tests = Vec::new();
@@ -218,7 +225,9 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
     })
 }
 
-const QUIET: Duration = Duration::from_secs(3);
+/// How long the idle check watches. Windows counts processor time in ticks of about 15.6 ms, so
+/// one tick here is 0.3%, well under the 1% a process may use.
+const QUIET: Duration = Duration::from_secs(5);
 
 impl Run<'_> {
     fn measure(&mut self) {

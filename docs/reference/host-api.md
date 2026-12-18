@@ -157,6 +157,22 @@ Needs the capability `media.read`.
 
 Answers 200: a stream of bytes.
 
+## readScanFile
+
+`GET /v1/scan/files`
+
+Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+
+Needs the capability `media.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `library` | query | yes | The library, as scanIdentify gave it (Identify.library). |
+| `path` | query | yes | The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front. A name beside it with no exact match finds the one file whose name differs only in ASCII case. |
+| `Range` | header | yes | The bytes wanted: bytes=a-b or bytes=a-. |
+
+Answers 206: a stream of bytes.
+
 ## getPicture
 
 `GET /v1/pictures/{id}`

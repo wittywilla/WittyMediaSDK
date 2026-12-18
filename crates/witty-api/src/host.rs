@@ -1771,7 +1771,7 @@ pub struct RouteSource {
 /// What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeOutput {
-    /// jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream source, to a file.
+    /// jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream or feature source, to a file.
     pub format: TranscodeOutputFormat,
     /// Hertz, 8000 to 192000.
     #[serde(rename = "sampleRate", default, skip_serializing_if = "Option::is_none")]
@@ -2153,6 +2153,17 @@ pub struct ReadItemFileParams {
     pub path: Option<String>,
 }
 
+/// What a call of `readScanFile` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReadScanFileParams {
+    /// The library, as scanIdentify gave it (Identify.library).
+    pub library: String,
+    /// The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front. A name beside it with no exact match finds the one file whose name differs only in ASCII case.
+    pub path: String,
+    /// The bytes wanted: bytes=a-b or bytes=a-.
+    pub range: String,
+}
+
 /// What a call of `listStore` may say beyond its path.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListStoreParams {
@@ -2228,6 +2239,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &DELETE_ITEM,
     &SET_PLAY_ROUTE,
     &READ_ITEM_FILE,
+    &READ_SCAN_FILE,
     &GET_PICTURE,
     &TRANSCODE,
     &GET_SETTINGS,
@@ -2399,6 +2411,16 @@ pub const READ_ITEM_FILE: Operation = Operation {
     capability: "media.read",
     since: "7.0",
     status: 200,
+};
+
+/// GET /v1/scan/files
+pub const READ_SCAN_FILE: Operation = Operation {
+    id: "readScanFile",
+    method: "GET",
+    path: "/v1/scan/files",
+    capability: "media.read",
+    since: "7.0",
+    status: 206,
 };
 
 /// GET /v1/pictures/{id}
@@ -3085,6 +3107,17 @@ impl HostClient {
         rt_call.stream(None::<&()>).await
     }
 
+    /// Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+    ///
+    /// Needs the capability `media.read`.
+    pub async fn read_scan_file(&self, q: &ReadScanFileParams, headers: HeaderMap) -> Result<Response, Problem> {
+        let mut rt_call = self.0.call(&READ_SCAN_FILE, &[]).headers(headers);
+        rt_call = rt_call.query("library", &q.library.to_string());
+        rt_call = rt_call.query("path", &q.path.to_string());
+        rt_call = rt_call.header("Range", &q.range.to_string());
+        rt_call.stream(None::<&()>).await
+    }
+
     /// A picture the host keeps, by its id.
     ///
     /// Needs the capability `library.read`.
@@ -3603,6 +3636,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("readItemFile")) }
     }
 
+    /// Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+    ///
+    /// Needs the capability `media.read`.
+    fn read_scan_file(&self, ctx: Self::Ctx, headers: HeaderMap, q: ReadScanFileParams) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, q,);
+        async { Err(Problem::not_answered("readScanFile")) }
+    }
+
     /// A picture the host keeps, by its id.
     ///
     /// Needs the capability `library.read`.
@@ -4004,30 +4045,44 @@ pub trait HostApi: Send + Sync + 'static {
 pub fn router<A, G>(api: Arc<A>, guard: G) -> Router
 where
     A: HostApi,
-    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Clone + Send + Sync + 'static,
+    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,
 {
-    Router::new()
-        .route(HELLO.path, rt::on(&HELLO, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&HELLO, &api.hello(ctx).await?)
-        }))
-        .route(RENEW_TOKEN.path, rt::on(&RENEW_TOKEN, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&RENEW_TOKEN, &api.renew_token(ctx).await?)
-        }))
-        .route(GRANTS.path, rt::on(&GRANTS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GRANTS, &api.grants(ctx).await?)
-        }))
-        .route(LIST_LIBRARIES.path, rt::on(&LIST_LIBRARIES, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_LIBRARIES, &api.list_libraries(ctx).await?)
-        }))
-        .route(CREATE_LIBRARY.path, rt::on(&CREATE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&CREATE_LIBRARY, &api.create_library(ctx, body).await?)
-        }))
-        .route(RESCAN_LIBRARY.path, rt::on(&RESCAN_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+    let guard: rt::Guard<A::Ctx> = Arc::new(guard);
+    rt::router(vec![
+        rt::on(&HELLO, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&HELLO, &api.hello(ctx).await?)
+            }))
+        }),
+        rt::on(&RENEW_TOKEN, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&RENEW_TOKEN, &api.renew_token(ctx).await?)
+            }))
+        }),
+        rt::on(&GRANTS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GRANTS, &api.grants(ctx).await?)
+            }))
+        }),
+        rt::on(&LIST_LIBRARIES, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_LIBRARIES, &api.list_libraries(ctx).await?)
+            }))
+        }),
+        rt::on(&CREATE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&CREATE_LIBRARY, &api.create_library(ctx, body).await?)
+            }))
+        }),
+        rt::on(&RESCAN_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            rt::json(&RESCAN_LIBRARY, &api.rescan_library(ctx, id).await?)
-        }))
-        .route(LIST_ITEMS.path, rt::on(&LIST_ITEMS, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&RESCAN_LIBRARY, &api.rescan_library(ctx, id).await?)
+            }))
+        }),
+        rt::on(&LIST_ITEMS, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListItemsParams {
                 library: rt_call.query("library")?,
                 kind: rt_call.query("kind")?,
@@ -4038,289 +4093,441 @@ where
                 detail: rt_call.query("detail")?,
                 watched_by: rt_call.query("watchedBy")?,
             };
-            rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
-        }))
-        .route(GET_ITEM.path, rt::on(&GET_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_ITEM, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
             let q = GetItemParams {
                 detail: rt_call.query("detail")?,
                 watched_by: rt_call.query("watchedBy")?,
             };
-            rt::json(&GET_ITEM, &api.get_item(ctx, id, q).await?)
-        }))
-        .route(UPDATE_ITEM.path, rt::on(&UPDATE_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_ITEM, &api.get_item(ctx, id, q).await?)
+            }))
+        }),
+        rt::on(&UPDATE_ITEM, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
-            rt::json(&UPDATE_ITEM, &api.update_item(ctx, id, body).await?)
-        }))
-        .route(DELETE_ITEM.path, rt::on(&DELETE_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&UPDATE_ITEM, &api.update_item(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&DELETE_ITEM, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            api.delete_item(ctx, id).await?;
-            rt::empty(&DELETE_ITEM)
-        }))
-        .route(SET_PLAY_ROUTE.path, rt::on(&SET_PLAY_ROUTE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.delete_item(ctx, id).await?;
+                rt::empty(&DELETE_ITEM)
+            }))
+        }),
+        rt::on(&SET_PLAY_ROUTE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
-            api.set_play_route(ctx, id, body).await?;
-            rt::empty(&SET_PLAY_ROUTE)
-        }))
-        .route(READ_ITEM_FILE.path, rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.set_play_route(ctx, id, body).await?;
+                rt::empty(&SET_PLAY_ROUTE)
+            }))
+        }),
+        rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
             let index = rt_call.path(1, "index")?;
             let q = ReadItemFileParams {
                 path: rt_call.query("path")?,
             };
-            api.read_item_file(ctx, rt_call.headers(), id, index, q).await
-        }))
-        .route(GET_PICTURE.path, rt::on(&GET_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_item_file(ctx, headers, id, index, q).await
+            }))
+        }),
+        rt::on(&READ_SCAN_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let q = ReadScanFileParams {
+                library: rt_call.query("library")?.ok_or_else(|| Problem::missing("library"))?,
+                path: rt_call.query("path")?.ok_or_else(|| Problem::missing("path"))?,
+                range: rt_call.header("Range")?.ok_or_else(|| Problem::missing("Range"))?,
+            };
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_scan_file(ctx, headers, q).await
+            }))
+        }),
+        rt::on(&GET_PICTURE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            api.get_picture(ctx, rt_call.headers(), id).await
-        }))
-        .route(TRANSCODE.path, rt::on(&TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&TRANSCODE, &api.transcode(ctx, body).await?)
-        }))
-        .route(GET_SETTINGS.path, rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
-        }))
-        .route(PUT_SETTINGS.path, rt::on(&PUT_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.put_settings(ctx, body).await?;
-            rt::empty(&PUT_SETTINGS)
-        }))
-        .route(PUT_MY_SETTINGS.path, rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.put_my_settings(ctx, body).await?;
-            rt::empty(&PUT_MY_SETTINGS)
-        }))
-        .route(GET_SECRET.path, rt::on(&GET_SECRET, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.get_picture(ctx, headers, id).await
+            }))
+        }),
+        rt::on(&TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&TRANSCODE, &api.transcode(ctx, body).await?)
+            }))
+        }),
+        rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
+            }))
+        }),
+        rt::on(&PUT_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_settings(ctx, body).await?;
+                rt::empty(&PUT_SETTINGS)
+            }))
+        }),
+        rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_my_settings(ctx, body).await?;
+                rt::empty(&PUT_MY_SETTINGS)
+            }))
+        }),
+        rt::on(&GET_SECRET, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
-            rt::json(&GET_SECRET, &api.get_secret(ctx, name).await?)
-        }))
-        .route(LIST_STORE.path, rt::on(&LIST_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_SECRET, &api.get_secret(ctx, name).await?)
+            }))
+        }),
+        rt::on(&LIST_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListStoreParams {
                 prefix: rt_call.query("prefix")?,
                 cursor: rt_call.query("cursor")?,
             };
-            rt::json(&LIST_STORE, &api.list_store(ctx, q).await?)
-        }))
-        .route(GET_STORE.path, rt::on(&GET_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_STORE, &api.list_store(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            rt::json(&GET_STORE, &api.get_store(ctx, key).await?)
-        }))
-        .route(PUT_STORE.path, rt::on(&PUT_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STORE, &api.get_store(ctx, key).await?)
+            }))
+        }),
+        rt::on(&PUT_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
             let q = PutStoreParams {
                 if_match: rt_call.header("If-Match")?,
             };
-            let body = rt_call.body().await?;
-            rt::json(&PUT_STORE, &api.put_store(ctx, key, q, body).await?)
-        }))
-        .route(DELETE_STORE.path, rt::on(&DELETE_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&PUT_STORE, &api.put_store(ctx, key, q, body).await?)
+            }))
+        }),
+        rt::on(&DELETE_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            api.delete_store(ctx, key).await?;
-            rt::empty(&DELETE_STORE)
-        }))
-        .route(NOTIFY.path, rt::on(&NOTIFY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.notify(ctx, body).await?;
-            rt::empty(&NOTIFY)
-        }))
-        .route(JOB_PROGRESS.path, rt::on(&JOB_PROGRESS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.job_progress(ctx, body).await?;
-            rt::empty(&JOB_PROGRESS)
-        }))
-        .route(LIST_USERS.path, rt::on(&LIST_USERS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_USERS, &api.list_users(ctx).await?)
-        }))
-        .route(GET_FEATURE.path, rt::on(&GET_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.delete_store(ctx, key).await?;
+                rt::empty(&DELETE_STORE)
+            }))
+        }),
+        rt::on(&NOTIFY, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.notify(ctx, body).await?;
+                rt::empty(&NOTIFY)
+            }))
+        }),
+        rt::on(&JOB_PROGRESS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.job_progress(ctx, body).await?;
+                rt::empty(&JOB_PROGRESS)
+            }))
+        }),
+        rt::on(&LIST_USERS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_USERS, &api.list_users(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_FEATURE, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
-            rt::json(&GET_FEATURE, &api.get_feature(ctx, name).await?)
-        }))
-        .route(CALL_FEATURE.path, rt::on(&CALL_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_FEATURE, &api.get_feature(ctx, name).await?)
+            }))
+        }),
+        rt::on(&CALL_FEATURE, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
             let call = rt_call.path(1, "call")?;
-            let body = rt_call.body().await?;
-            rt::json(&CALL_FEATURE, &api.call_feature(ctx, name, call, body).await?)
-        }))
-        .route(EMIT_EVENT.path, rt::on(&EMIT_EVENT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.emit_event(ctx, body).await?;
-            rt::empty(&EMIT_EVENT)
-        }))
-        .route(LIST_TOOLS.path, rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
-        }))
-        .route(FIND_LIBRARY.path, rt::on(&FIND_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&CALL_FEATURE, &api.call_feature(ctx, name, call, body).await?)
+            }))
+        }),
+        rt::on(&EMIT_EVENT, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.emit_event(ctx, body).await?;
+                rt::empty(&EMIT_EVENT)
+            }))
+        }),
+        rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
+            }))
+        }),
+        rt::on(&FIND_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
-            rt::json(&FIND_LIBRARY, &api.find_library(ctx, name).await?)
-        }))
-        .route(LIST_PLACES.path, rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_PLACES, &api.list_places(ctx).await?)
-        }))
-        .route(LIST_FOLDER.path, rt::on(&LIST_FOLDER, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&FIND_LIBRARY, &api.find_library(ctx, name).await?)
+            }))
+        }),
+        rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_PLACES, &api.list_places(ctx).await?)
+            }))
+        }),
+        rt::on(&LIST_FOLDER, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListFolderParams {
                 path: rt_call.query("path")?.ok_or_else(|| Problem::missing("path"))?,
                 show_hidden: rt_call.query("showHidden")?,
                 limit: rt_call.query("limit")?,
                 offset: rt_call.query("offset")?,
             };
-            rt::json(&LIST_FOLDER, &api.list_folder(ctx, q).await?)
-        }))
-        .route(GET_STATS_CATALOG.path, rt::on(&GET_STATS_CATALOG, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_STATS_CATALOG, &api.get_stats_catalog(ctx).await?)
-        }))
-        .route(GET_STATS_NOW.path, rt::on(&GET_STATS_NOW, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_FOLDER, &api.list_folder(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_CATALOG, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_CATALOG, &api.get_stats_catalog(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_NOW, &api, &guard, |api, ctx, rt_call: Call| {
             let q = GetStatsNowParams {
                 sections: rt_call.query("sections")?,
             };
-            rt::json(&GET_STATS_NOW, &api.get_stats_now(ctx, q).await?)
-        }))
-        .route(PUT_HISTORY.path, rt::on(&PUT_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_NOW, &api.get_stats_now(ctx, q).await?)
+            }))
+        }),
+        rt::on(&PUT_HISTORY, &api, &guard, |api, ctx, rt_call: Call| {
             let item = rt_call.path(0, "item")?;
-            let body = rt_call.body().await?;
-            api.put_history(ctx, item, body).await?;
-            rt::empty(&PUT_HISTORY)
-        }))
-        .route(GET_STATS_HISTORY.path, rt::on(&GET_STATS_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_history(ctx, item, body).await?;
+                rt::empty(&PUT_HISTORY)
+            }))
+        }),
+        rt::on(&GET_STATS_HISTORY, &api, &guard, |api, ctx, rt_call: Call| {
             let q = GetStatsHistoryParams {
                 range: rt_call.query("range")?.ok_or_else(|| Problem::missing("range"))?,
                 series: rt_call.query("series")?,
             };
-            rt::json(&GET_STATS_HISTORY, &api.get_stats_history(ctx, q).await?)
-        }))
-        .route(GET_STATS_DRIVES.path, rt::on(&GET_STATS_DRIVES, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_STATS_DRIVES, &api.get_stats_drives(ctx).await?)
-        }))
-        .route(GET_STATS_REPORT.path, rt::on(&GET_STATS_REPORT, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_STATS_REPORT, &api.get_stats_report(ctx).await?)
-        }))
-        .route(END_TRANSCODE.path, rt::on(&END_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_HISTORY, &api.get_stats_history(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_DRIVES, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_DRIVES, &api.get_stats_drives(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_REPORT, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_REPORT, &api.get_stats_report(ctx).await?)
+            }))
+        }),
+        rt::on(&END_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {
             let session = rt_call.path(0, "session")?;
-            api.end_transcode(ctx, session).await?;
-            rt::empty(&END_TRANSCODE)
-        }))
-        .route(CHANGE_TRANSCODE.path, rt::on(&CHANGE_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.end_transcode(ctx, session).await?;
+                rt::empty(&END_TRANSCODE)
+            }))
+        }),
+        rt::on(&CHANGE_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {
             let session = rt_call.path(0, "session")?;
-            let body = rt_call.body().await?;
-            api.change_transcode(ctx, session, body).await?;
-            rt::empty(&CHANGE_TRANSCODE)
-        }))
-        .route(CREATE_TICKET.path, rt::on(&CREATE_TICKET, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&CREATE_TICKET, &api.create_ticket(ctx, body).await?)
-        }))
-        .route(ITEMS_ALLOWED.path, rt::on(&ITEMS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&ITEMS_ALLOWED, &api.items_allowed(ctx, body).await?)
-        }))
-        .route(RENAME_LIBRARY.path, rt::on(&RENAME_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.change_transcode(ctx, session, body).await?;
+                rt::empty(&CHANGE_TRANSCODE)
+            }))
+        }),
+        rt::on(&CREATE_TICKET, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&CREATE_TICKET, &api.create_ticket(ctx, body).await?)
+            }))
+        }),
+        rt::on(&ITEMS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&ITEMS_ALLOWED, &api.items_allowed(ctx, body).await?)
+            }))
+        }),
+        rt::on(&RENAME_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
-            rt::json(&RENAME_LIBRARY, &api.rename_library(ctx, id, body).await?)
-        }))
-        .route(DELETE_LIBRARY.path, rt::on(&DELETE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&RENAME_LIBRARY, &api.rename_library(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&DELETE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            api.delete_library(ctx, id).await?;
-            rt::empty(&DELETE_LIBRARY)
-        }))
-        .route(PUT_LIBRARY_ITEMS.path, rt::on(&PUT_LIBRARY_ITEMS, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.delete_library(ctx, id).await?;
+                rt::empty(&DELETE_LIBRARY)
+            }))
+        }),
+        rt::on(&PUT_LIBRARY_ITEMS, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
-            rt::json(&PUT_LIBRARY_ITEMS, &api.put_library_items(ctx, id, body).await?)
-        }))
-        .route(PUT_ITEM_PICTURE.path, rt::on(&PUT_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&PUT_LIBRARY_ITEMS, &api.put_library_items(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&PUT_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
             let kind = rt_call.path(1, "kind")?;
-            let (headers, data) = rt_call.raw(2097152).await?;
-            rt::json(&PUT_ITEM_PICTURE, &api.put_item_picture(ctx, headers, id, kind, data).await?)
-        }))
-        .route(DELETE_ITEM_PICTURE.path, rt::on(&DELETE_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_raw = rt_call.raw(2097152);
+            Ok(Box::pin(async move {
+                let (headers, data) = rt_raw.await?;
+                rt::json(&PUT_ITEM_PICTURE, &api.put_item_picture(ctx, headers, id, kind, data).await?)
+            }))
+        }),
+        rt::on(&DELETE_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
             let kind = rt_call.path(1, "kind")?;
-            api.delete_item_picture(ctx, id, kind).await?;
-            rt::empty(&DELETE_ITEM_PICTURE)
-        }))
-        .route(START_SESSION.path, rt::on(&START_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&START_SESSION, &api.start_session(ctx, body).await?)
-        }))
-        .route(CHANGE_SESSION.path, rt::on(&CHANGE_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.delete_item_picture(ctx, id, kind).await?;
+                rt::empty(&DELETE_ITEM_PICTURE)
+            }))
+        }),
+        rt::on(&START_SESSION, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&START_SESSION, &api.start_session(ctx, body).await?)
+            }))
+        }),
+        rt::on(&CHANGE_SESSION, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
-            api.change_session(ctx, id, body).await?;
-            rt::empty(&CHANGE_SESSION)
-        }))
-        .route(END_SESSION.path, rt::on(&END_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.change_session(ctx, id, body).await?;
+                rt::empty(&CHANGE_SESSION)
+            }))
+        }),
+        rt::on(&END_SESSION, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            api.end_session(ctx, id).await?;
-            rt::empty(&END_SESSION)
-        }))
-        .route(ADD_AUDIT.path, rt::on(&ADD_AUDIT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.add_audit(ctx, body).await?;
-            rt::empty(&ADD_AUDIT)
-        }))
-        .route(LIST_AUDIT.path, rt::on(&LIST_AUDIT, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.end_session(ctx, id).await?;
+                rt::empty(&END_SESSION)
+            }))
+        }),
+        rt::on(&ADD_AUDIT, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.add_audit(ctx, body).await?;
+                rt::empty(&ADD_AUDIT)
+            }))
+        }),
+        rt::on(&LIST_AUDIT, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListAuditParams {
                 limit: rt_call.query("limit")?,
                 cursor: rt_call.query("cursor")?,
             };
-            rt::json(&LIST_AUDIT, &api.list_audit(ctx, q).await?)
-        }))
-        .route(VERIFY_NATIVE.path, rt::on(&VERIFY_NATIVE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&VERIFY_NATIVE, &api.verify_native(ctx, body).await?)
-        }))
-        .route(REMOVE_NATIVE.path, rt::on(&REMOVE_NATIVE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_AUDIT, &api.list_audit(ctx, q).await?)
+            }))
+        }),
+        rt::on(&VERIFY_NATIVE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&VERIFY_NATIVE, &api.verify_native(ctx, body).await?)
+            }))
+        }),
+        rt::on(&REMOVE_NATIVE, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
-            api.remove_native(ctx, name).await?;
-            rt::empty(&REMOVE_NATIVE)
-        }))
-        .route(PUT_WAKE.path, rt::on(&PUT_WAKE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.remove_native(ctx, name).await?;
+                rt::empty(&REMOVE_NATIVE)
+            }))
+        }),
+        rt::on(&PUT_WAKE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            let body = rt_call.body().await?;
-            api.put_wake(ctx, key, body).await?;
-            rt::empty(&PUT_WAKE)
-        }))
-        .route(DELETE_WAKE.path, rt::on(&DELETE_WAKE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_wake(ctx, key, body).await?;
+                rt::empty(&PUT_WAKE)
+            }))
+        }),
+        rt::on(&DELETE_WAKE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            api.delete_wake(ctx, key).await?;
-            rt::empty(&DELETE_WAKE)
-        }))
-        .route(GET_ACTIVITY.path, rt::on(&GET_ACTIVITY, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_ACTIVITY, &api.get_activity(ctx).await?)
-        }))
-        .route(PUT_ACTIVITY.path, rt::on(&PUT_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.delete_wake(ctx, key).await?;
+                rt::empty(&DELETE_WAKE)
+            }))
+        }),
+        rt::on(&GET_ACTIVITY, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_ACTIVITY, &api.get_activity(ctx).await?)
+            }))
+        }),
+        rt::on(&PUT_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            let body = rt_call.body().await?;
-            api.put_activity(ctx, key, body).await?;
-            rt::empty(&PUT_ACTIVITY)
-        }))
-        .route(DELETE_ACTIVITY.path, rt::on(&DELETE_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_activity(ctx, key, body).await?;
+                rt::empty(&PUT_ACTIVITY)
+            }))
+        }),
+        rt::on(&DELETE_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            api.delete_activity(ctx, key).await?;
-            rt::empty(&DELETE_ACTIVITY)
-        }))
-        .route(GET_FOLDER_SPACE.path, rt::on(&GET_FOLDER_SPACE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.delete_activity(ctx, key).await?;
+                rt::empty(&DELETE_ACTIVITY)
+            }))
+        }),
+        rt::on(&GET_FOLDER_SPACE, &api, &guard, |api, ctx, rt_call: Call| {
             let setting = rt_call.path(0, "setting")?;
-            rt::json(&GET_FOLDER_SPACE, &api.get_folder_space(ctx, setting).await?)
-        }))
-        .route(RATINGS_ALLOWED.path, rt::on(&RATINGS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&RATINGS_ALLOWED, &api.ratings_allowed(ctx, body).await?)
-        }))
-        .route(GET_SERVER.path, rt::on(&GET_SERVER, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_SERVER, &api.get_server(ctx).await?)
-        }))
-        .route(OPEN_SOCKET.path, rt::on(&OPEN_SOCKET, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_FOLDER_SPACE, &api.get_folder_space(ctx, setting).await?)
+            }))
+        }),
+        rt::on(&RATINGS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&RATINGS_ALLOWED, &api.ratings_allowed(ctx, body).await?)
+            }))
+        }),
+        rt::on(&GET_SERVER, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_SERVER, &api.get_server(ctx).await?)
+            }))
+        }),
+        rt::on(&OPEN_SOCKET, &api, &guard, |api, ctx, rt_call: Call| {
             let operation_id = rt_call.path(0, "operationId")?;
             let q = OpenSocketParams {
                 witty_socket: rt_call.header("witty-socket")?,
             };
-            let upgrade = rt_call.upgrade().await?;
-            api.open_socket(ctx, operation_id, q, upgrade).await
-        }))
-        .fallback(rt::unknown)
+            let rt_upgrade = rt_call.upgrade();
+            Ok(Box::pin(async move {
+                let upgrade = rt_upgrade.await?;
+                api.open_socket(ctx, operation_id, q, upgrade).await
+            }))
+        }),
+    ])
 }

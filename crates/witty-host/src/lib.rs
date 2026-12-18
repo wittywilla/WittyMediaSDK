@@ -846,13 +846,13 @@ impl WittyHost {
 
     /// The recordings going on, by session.
     pub fn recordings(&self) -> Vec<String> {
-        self.state().recordings.iter().cloned().collect()
+        self.state().recordings.keys().cloned().collect()
     }
 
     /// Ends a recording as the server would (the stream ended: done; or encrypted, unreachable,
     /// disk, refused), and tells the module with transcode.ended. False if there is no such recording.
     pub fn end_recording(&self, session: &str, reason: &str) -> bool {
-        let ended = self.state().recordings.remove(session);
+        let ended = self.state().recordings.remove(session).is_some();
         if ended {
             self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
         }
@@ -869,7 +869,8 @@ impl WittyHost {
     /// `feature`: the route and the bytes. Nothing when there is no such
     /// session, or it has ended, which ends the read.
     pub fn session_feature_read(&self, session: &str) -> Option<FeatureRead> {
-        self.state().streams.get(session).and_then(|s| s.feature.clone())
+        let s = self.state();
+        s.streams.get(session).and_then(|s| s.feature.clone()).or_else(|| s.recordings.get(session).cloned().flatten())
     }
 
     /// The disc titles a transcode session plays, as asked (the request's, then each playout
@@ -1158,6 +1159,52 @@ impl WittyHost {
         let name = self.0.o.manifest.main().unwrap_or("main");
         let l = self.process("")?.acquire().await?;
         l.client(&self.asked(person, name, Duration::from_secs(30)))?.ui_source(id, r).await
+    }
+
+    /// Asks the module whether each file belongs to it, as a server does in a scan: one scanIdentify
+    /// call per `(path, bytes)` of `files`, in order, in `library` of `kind`. For ten minutes after
+    /// each call the module may read that path's bytes with `readScanFile`, and the files that [`scan_folder_file`](Self::scan_folder_file) put directly beside it.
+    /// The first call that fails ends it with its problem.
+    pub async fn scan_identify(&self, library: &str, kind: &str, files: &[(&str, &[u8])]) -> Result<Vec<module::Identified>, Problem> {
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let l = self.process("")?.acquire().await?;
+        let c = l.client(&self.asked(None, name, Duration::from_secs(30)))?;
+        let mut found = vec![];
+        for (path, bytes) in files {
+            // Recorded before the call: the module reads the file while it identifies it.
+            self.state().send_scan_file(library, path, bytes.to_vec());
+            let file = module::Identify {
+                library: library.into(),
+                kind: kind.into(),
+                path: (*path).into(),
+                size: Some(bytes.len() as i64),
+                ..Default::default()
+            };
+            found.push(c.scan_identify(&file).await?);
+        }
+        Ok(found)
+    }
+
+    /// Puts a file in a library's folder without sending it to scanIdentify, as the data file a sheet
+    /// names lies beside the sheet. A module may read it with `readScanFile` while a file in the same
+    /// folder, sent by [`scan_identify`](Self::scan_identify), is within its ten minutes, and by its
+    /// path only: `path` is relative to the library, with `/` between folders.
+    pub fn scan_folder_file(&self, library: &str, path: &str, bytes: &[u8]) {
+        self.state().add_scan_folder_file(library, path, bytes.to_vec());
+    }
+
+    /// Moves the clock the host goes by on, so a test needn't wait: for how long ago a file was sent
+    /// to scanIdentify, which ends a module's right to read it after ten minutes.
+    pub fn advance(&self, by: Duration) {
+        self.state().advance(by);
+    }
+
+    /// Forwards an app's page command to the module that owns it, as a person. `name` is the
+    /// command without the `<module>:` prefix. A command the module doesn't have is 404 WM4001.
+    pub async fn command(&self, person: Option<&Person>, name: &str, r: &module::CommandRequest) -> Result<module::CommandAnswer, Problem> {
+        let main = self.0.o.manifest.main().unwrap_or("main");
+        let l = self.process("")?.acquire().await?;
+        l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await
     }
 
     /// Sends an event to the module, if it subscribes to it. It is delivered soon, and again later

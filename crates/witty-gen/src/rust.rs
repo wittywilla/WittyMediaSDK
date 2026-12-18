@@ -21,7 +21,7 @@ fn ident(s: &str) -> String {
 /// A path parameter's name, kept apart from the generated code's own.
 fn arg(s: &str) -> String {
     let n = ident(s);
-    if ["api", "ctx", "q", "body", "headers", "rt_call"].contains(&n.as_str()) { n + "_" } else { n }
+    if ["api", "ctx", "q", "body", "headers", "rt_call", "rt_body", "rt_raw", "rt_upgrade"].contains(&n.as_str()) { n + "_" } else { n }
 }
 
 fn docs(out: &mut String, indent: &str, text: &str) {
@@ -282,22 +282,26 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
     );
     put!(
         out,
-        "pub fn router<A, G>(api: Arc<A>, guard: G) -> Router\nwhere\n    A: {api},\n    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Clone + Send + Sync + 'static,\n{{"
+        "pub fn router<A, G>(api: Arc<A>, guard: G) -> Router\nwhere\n    A: {api},\n    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,\n{{"
     );
-    put!(out, "    Router::new()");
+    put!(out, "    let guard: rt::Guard<A::Ctx> = Arc::new(guard);\n    rt::router(vec![");
     for op in &d.ops {
+        // Read before the future: the parameters, then what the future awaits. The future holds
+        // only what the call needs.
         let mut given = vec!["ctx".to_owned()];
         let mut read = String::new();
-        if op.stream && !op.websocket() {
-            given.push("rt_call.headers()".into());
-        }
-        if op.raw_body {
+        let mut wait = String::new();
+        // Every header, given second; read last, since it takes the call.
+        let all_headers = op.stream && !op.websocket() && !op.raw_body;
+        if all_headers || op.raw_body {
             given.push("headers".into());
         }
         let name = |p: &Param| ident(&p.name);
+        let mut reads_call = false;
         for (i, p) in op.in_path().enumerate() {
             put!(read, "            let {} = rt_call.path({i}, {:?})?;", arg(&p.name), p.name);
             given.push(arg(&p.name));
+            reads_call = true;
         }
         if op.others().next().is_some() {
             put!(read, "            let q = {}Params {{", pascal(&op.id));
@@ -308,36 +312,40 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
             }
             put!(read, "            }};");
             given.push("q".into());
+            reads_call = true;
+        }
+        if all_headers {
+            put!(read, "            let headers = rt_call.headers();");
         }
         if op.body.is_some() {
-            put!(read, "            let body = rt_call.body().await?;");
+            put!(read, "            let rt_body = rt_call.bytes();");
+            put!(wait, "                let body = rt::decode(&rt_body.await?)?;");
             given.push("body".into());
         }
         if op.raw_body {
-            put!(read, "            let (headers, data) = rt_call.raw({}).await?;", op.max_body.unwrap_or_default());
+            put!(read, "            let rt_raw = rt_call.raw({});", op.max_body.unwrap_or_default());
+            put!(wait, "                let (headers, data) = rt_raw.await?;");
             given.push("data".into());
         }
         if op.websocket() {
-            put!(read, "            let upgrade = rt_call.upgrade().await?;");
+            put!(read, "            let rt_upgrade = rt_call.upgrade();");
+            put!(wait, "                let upgrade = rt_upgrade.await?;");
             given.push("upgrade".into());
         }
+        let uses_call = reads_call || op.body.is_some() || op.raw_body || op.websocket() || op.stream;
         let run = format!("api.{}({}).await", ident(&op.id), given.join(", "));
-        let uses_call = !read.is_empty() || op.stream;
-        put!(
-            out,
-            "        .route({}.path, rt::on(&{}, &api, &guard, |api, ctx, {}: Call| async move {{",
-            konst(op),
-            konst(op),
-            if uses_call { "rt_call" } else { "_" }
-        );
+        put!(out, "        rt::on(&{}, &api, &guard, |api, ctx, {}: Call| {{", konst(op), if uses_call { "rt_call" } else { "_" });
         out.push_str(&read);
+        put!(out, "            Ok(Box::pin(async move {{");
+        out.push_str(&wait);
         if op.stream || op.websocket() {
-            put!(out, "            {run}\n        }}))");
+            put!(out, "                {run}");
         } else if op.answer.is_some() {
-            put!(out, "            rt::json(&{}, &{run}?)\n        }}))", konst(op));
+            put!(out, "                rt::json(&{}, &{run}?)", konst(op));
         } else {
-            put!(out, "            {run}?;\n            rt::empty(&{})\n        }}))", konst(op));
+            put!(out, "                {run}?;\n                rt::empty(&{})", konst(op));
         }
+        put!(out, "            }}))\n        }}),");
     }
-    put!(out, "        .fallback(rt::unknown)\n}}");
+    put!(out, "    ])\n}}");
 }

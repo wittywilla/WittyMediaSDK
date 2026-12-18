@@ -5,6 +5,8 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
+- A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.
   - **SDUI 9.** One version number for the schemas, the catalogue and every document. Unknown fields are refused.
   - **One layout engine.** `Stage` places everything on a page, so every app that uses it draws the same thing.
@@ -13,6 +15,9 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - **A `screens` template** for a module with no program.
   - A module's command names an operation with `call`, in place of a method and a path.
   - A module's `theme` can be left out, and has no `scope`: it is always the module's ID.
+- **`readScanFile`** (capability `media.read`): a module that identifies scanned files reads their bytes with `Range`, at most 1 MiB a call, and only a file the host sent to its `scanIdentify` in the last 10 minutes (anything else is 404 with WM4001). `witty-host` gets `scan_identify` and `advance` to test it.
+- **Module API `uiCommand`** (`POST /v1/ui/commands/{command}`, since 7.0): the host forwards an app's page command to the module that owns it and gets an SDUI Answer back (`errors` keeps a form open). Rust: `Module::command` and `WittyHost::command`. An unknown command is 404 WM4001.
+- **`readScanFile` also reads siblings:** a plain file directly in the same folder as a path sent to `scanIdentify` (the data file a disc sheet names), by its name, within that sent file's 10 minutes; no subfolder, no `..`. `witty-host` gets `scan_folder_file` to put one there.
 - **Host API for recordings:**
   - `putWake` and `deleteWake` (capability `jobs`, at most 64): the host starts the module at a time and sends the event `wake.due`. A wake that came due while the host was off fires at its start.
   - `putActivity` and `deleteActivity` (capability `jobs`, at most 16): what the module is doing, on the host's Tasks page, until its process stops.
