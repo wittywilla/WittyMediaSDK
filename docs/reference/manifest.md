@@ -202,7 +202,7 @@ What happens when a person picks an entry: a call to one of the module's operati
 | `players` | list of object | no |  |
 | `readers` | list of object | no |  |
 | `setup` | list of object | no |  |
-| `visualizer` | object | no | Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings. |
+| `visualizer` | object | no | Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings, and applies its flash guard. |
 
 In `menus`:
 
@@ -296,9 +296,10 @@ In `visualizer`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `effects` | [path](#path) | no |  |
-| `library` | [path](#path) | no |  |
+| `library` | [path](#path) | no | The shader library: a file, or a folder with one file per shading language (`lib.wgsl`, `lib.glsl`); an app takes the one for its renderer by its extension. |
 | `transitions` | [path](#path) | no |  |
 | `palettes` | [path](#path) | no |  |
+| `guard` | [path](#path) | no | The flash guard: a JSON file with the photosensitivity limits every app must apply to this module's effects (how often and how much the picture may flash). An app that can't apply it doesn't show the effects. |
 
 ## declares
 

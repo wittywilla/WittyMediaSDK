@@ -145,6 +145,24 @@ impl Frame {
         Ok(json(&at.map(|a| serde_json::json!({"card": a.card, "view": a.view}))))
     }
 
+    /// Where the page's dock goes, `width` by `height` (the window's width for a bar; for a
+    /// column at the side, `sideDockWidth()`), as JSON `{"x","y","w","h"}`, or `null` when the
+    /// look hides it.
+    #[wasm_bindgen(js_name = dockAt)]
+    pub fn dock_at(&self, doc: &str, width: f32, height: f32) -> Result<String, JsError> {
+        let doc = document(doc)?;
+        Ok(json(&self.laid().dock_at(doc.as_ref(), width, height)))
+    }
+
+    /// How wide a dock at the side is, for a page laid out as `doc` says: a column three bar
+    /// heights wide. Whether the dock is at the side is the shell's `placements.dock.position`.
+    #[wasm_bindgen(js_name = sideDockWidth)]
+    pub fn side_dock_width(&self, doc: &str) -> Result<f32, JsError> {
+        let doc = document(doc)?;
+        let layout = doc.and_then(|d| d.layout).unwrap_or_else(|| witty_screens::profile_for("web", ""));
+        Ok(witty_screens::side_dock_width(&layout))
+    }
+
     /// The frame as `witty screens test --layouts` compares it: a `NormalisedFrame`.
     pub fn normalise(&self, state: &str, doc: &str) -> Result<String, JsError> {
         let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);

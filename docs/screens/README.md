@@ -182,6 +182,10 @@ const ctx = new OffscreenCanvas(1, 1).getContext('2d');
 const measure = (text, size, weight) => { ctx.font = `${weight} ${size}px Inter`; return ctx.measureText(text).width; };
 const frame = new Frame(menu, shell, window, theme, server, measure); // each as JSON text
 const scene = JSON.parse(frame.scene(state, doc)); // paint its pieces, wire its stops and access
+const corner = JSON.parse(frame.cornerAt(state, doc)); // {card, view} or null: draw the view in view
+// The page's dock: a bar the window's width, or a column sideDockWidth(doc) wide when the shell's
+// placements.dock.position is "side"; dockAt says where it goes.
+const dock = JSON.parse(frame.dockAt(doc, width, height)); // {x, y, w, h} or null
 ```
 
 Load `crates/witty-screens-assets/fonts/Inter.woff2` as the web font before the first frame, with
