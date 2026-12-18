@@ -58,10 +58,18 @@ const FRESH: Duration = Duration::from_millis(250);
 /// Measures a program and everything it started.
 pub fn of(pid: u32) -> Usage {
     static LAST: Mutex<Option<Looked>> = Mutex::new(None);
+    let t0 = Instant::now();
     let mut last = LAST.lock().expect("never held over a panic");
+    if t0.elapsed() > Duration::from_secs(1) {
+        eprintln!("DIAG usage lock waited {:?} on {:?}", t0.elapsed(), std::thread::current().id());
+    }
     if last.as_ref().is_none_or(|l| l.at.elapsed() > FRESH) {
         let mut s = System::new();
+        let t1 = Instant::now();
         s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory().with_cpu().without_tasks());
+        if t1.elapsed() > Duration::from_secs(1) {
+            eprintln!("DIAG sysinfo refresh took {:?}", t1.elapsed());
+        }
         // On Windows this is the memory committed to it. Elsewhere it is the address space, which says nothing.
         let seen = |p: &sysinfo::Process| if cfg!(windows) { p.virtual_memory() } else { p.memory() };
         let read = |p: &sysinfo::Process| {

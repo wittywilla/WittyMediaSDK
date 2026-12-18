@@ -1667,12 +1667,56 @@ async fn first_call_stress() {
             }
         });
     }
+    // Heartbeats: one on this runtime, one on a runtime of its own, both watched by a thread.
+    let beat = Arc::new(std::sync::Mutex::new((std::time::Instant::now(), std::time::Instant::now())));
+    {
+        let b = beat.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                b.lock().unwrap().0 = std::time::Instant::now();
+            }
+        });
+        let b = beat.clone();
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    b.lock().unwrap().1 = std::time::Instant::now();
+                }
+            })
+        });
+        let b = beat.clone();
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let mut stalled = (false, false);
+            while !stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(200));
+                let (a, o) = *b.lock().unwrap();
+                let now = (a.elapsed() > Duration::from_secs(2), o.elapsed() > Duration::from_secs(2));
+                if now != stalled {
+                    eprintln!(
+                        "DIAG {} stalled: main runtime {} ({:?}), own runtime {} ({:?})",
+                        jiff::Timestamp::now(),
+                        now.0,
+                        a.elapsed(),
+                        now.1,
+                        o.elapsed()
+                    );
+                    stalled = now;
+                }
+            }
+        });
+    }
+    let limits = std::env::var("WITTY_FIRST_CALL_NOLIMITS").is_err();
+    let more = if limits { json!({}) } else { json!({"processes":{"main":{},"bdj":{"run":"on-demand","permissions":[]}}}) };
     let mut slow = 0;
     for round in 0..runs {
         let mut all = vec![];
         for i in 0..wide {
+            let more = more.clone();
             all.push(tokio::spawn(async move {
-                let (_d, h) = start(json!({}), |_| {});
+                let (_d, h) = start(more, |_| {});
                 let t = std::time::Instant::now();
                 let route = tokio::time::timeout(Duration::from_secs(70), ask(&h, 1, "settings")).await;
                 let route_took = t.elapsed();

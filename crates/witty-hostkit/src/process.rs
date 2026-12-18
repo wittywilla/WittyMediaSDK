@@ -393,10 +393,18 @@ impl Process {
         cmd.process_group(0);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let t0 = Instant::now();
         let mut child = cmd.spawn().map_err(|e| format!("{program}: {e}"))?;
+        if t0.elapsed() > Duration::from_secs(1) {
+            eprintln!("DIAG spawn took {:?}", t0.elapsed());
+        }
         let pid = child.id().ok_or("it ended at once")?;
+        let t0 = Instant::now();
         #[cfg(windows)]
         let job = contain(&child);
+        if t0.elapsed() > Duration::from_secs(1) {
+            eprintln!("DIAG contain took {:?}", t0.elapsed());
+        }
 
         for out in [child.stdout.take().map(boxed), child.stderr.take().map(boxed)].into_iter().flatten() {
             tokio::spawn(lines(out, c.log.clone()));
