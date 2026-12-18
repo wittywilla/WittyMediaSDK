@@ -15,7 +15,6 @@ use crate::{
     SETTINGS_SLOTS, Section, SettingRow, VERSION, module_of, valid_module_id,
 };
 use regex_lite::Regex;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;

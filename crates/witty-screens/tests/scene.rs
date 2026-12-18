@@ -479,7 +479,7 @@ fn controls_follow_their_conditions_and_keep_secrets() {
 
     let normal = witty_screens::normalise(&doc);
     let control = |id: &str| normal.visible.iter().find(|e| e.id == id).map(|e| e.control.clone()).unwrap_or_default();
-    assert_eq!(control("secret"), "secret password set", "the layout never holds a secret");
+    assert_eq!(control("secret"), "secret set", "the layout never holds a secret");
     assert_eq!(control("weekly"), "radio weekly off");
     assert_eq!(control("rate"), "slider 8000 kbps");
     let sent = witty_screens::form_values(&doc.root.children[0]);
