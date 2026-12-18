@@ -328,6 +328,11 @@ impl Run<'_> {
         let (mut bad, mut tried) = (vec![], 0);
         let mut not = vec![];
         for op in routes.all() {
+            // A file to send can't be made up: a route that needs one is left to the module's own tests.
+            if op.raw_body && op.body_required {
+                not.push(format!("{} needs a file as its body, so it isn't tried", op.id));
+                continue;
+            }
             let example =
                 self.doc["paths"][&op.path][op.method.to_lowercase()]["requestBody"]["content"]["application/json"]["example"].clone();
             let body = match (&op.body, example) {
