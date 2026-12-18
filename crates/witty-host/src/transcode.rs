@@ -442,8 +442,8 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         return Err(mismatch("jpeg and png are one picture: ask with still"));
     }
     let record = b.output.as_ref().is_some_and(|o| o.format == F::Mpegts);
-    if record && (b.stream.is_none() || b.live.is_some()) {
-        return Err(mismatch("mpegts records a stream source to a file: give stream, and not live"));
+    if record && ((b.stream.is_none() && b.feature.is_none()) || b.live.is_some()) {
+        return Err(mismatch("mpegts records a stream or feature source to a file: give stream or feature, and not live"));
     }
     let mut to_data = None;
     let append = b.output.as_ref().is_some_and(|o| o.append == Some(true));

@@ -6086,7 +6086,7 @@
               "png",
               "mpegts"
             ],
-            "description": "jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream source, to a file."
+            "description": "jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream or feature source, to a file."
           },
           "sampleRate": {
             "type": "integer",

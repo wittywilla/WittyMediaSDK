@@ -312,7 +312,8 @@ The Host API's `transcode` takes one more source besides `item`, `input`, `route
   input. A route marked `x-witty-auth: "host"` is allowed (that is what it is for), and so are routes
   of other kinds. There is no ticket to pass.
 - Ending the session (or its idle end) ends the read. It goes with `live` and the HLS or file
-  outputs like `route`, not with `still` or a recording.
+  outputs like `route`, and records like `stream`: an `mpegts` output to `data:` or
+  `folder:<setting>/…`, with `append`, and not with `live`. It never goes with `still`.
 
 WittyHost: `Options::provide_route(feature, route, bytes)` fakes the provider's route (the feature
 has to be faked with `provide` too), and `WittyHost::session_feature_read(session)` gives the
