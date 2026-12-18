@@ -559,6 +559,17 @@ pub struct Access<'d> {
     /// It has a value between two ends, as a slider has: read out as `text`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<Box<Range>>,
+    /// A field's kind of text, `field.input`: text, number, url, search, email, password, pin,
+    /// time or date. The keyboard an app shows follows it: a number pad for a pin or a number.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub input: &'d str,
+    /// A password or a pin: masked. An app draws dots as it is typed, never speaks or shows what
+    /// is typed, and says it as "password, 6 characters" (`input`, then how many).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
+    /// A secret the page lets someone show while typing it: the app offers Show and Hide.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reveal: bool,
 }
 
 /// A value between two ends, for a screen reader.

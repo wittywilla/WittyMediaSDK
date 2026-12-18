@@ -417,6 +417,9 @@ impl<'d> Pen<'_, 'd> {
             checked: None,
             mixed: false,
             disabled: false,
+            input: "",
+            secret: false,
+            reveal: false,
             range: None,
         });
         Some(out.access.len() - 1)
@@ -1113,13 +1116,21 @@ impl<'d> Pen<'_, 'd> {
         if let Some(c) = control {
             // What the control is, and for one that is on or off whether it is.
             let kind = c.text("type");
-            let label = join(&[p.text("title"), p.text("subtitle"), error]);
+            let secret = kind == "field" && matches!(c.text("input"), "password" | "pin");
+            // A stored secret is said as set; its value never is.
+            let set = secret && (c.flag("hasValue", false) || !c.text("value").is_empty());
+            let label = join(&[p.text("title"), p.text("subtitle"), if set { "Set" } else { "" }, error]);
             if let Some(i) = self.say("control", control_role(kind), &label, r, None, None)
                 && let Some(o) = self.out.as_mut()
             {
                 let a = &mut o.access[i];
                 a.checked = matches!(kind, "switch" | "check" | "radio").then(|| c.flag("value", false));
                 a.disabled = !on;
+                if kind == "field" {
+                    a.input = c.text("input");
+                    a.secret = secret;
+                    a.reveal = secret && c.flag("reveal", false);
+                }
                 if kind == "slider" {
                     let (min, max) = (c.num("min").unwrap_or(0.0), c.num("max").unwrap_or(100.0));
                     let now = c.num("value").unwrap_or(min).clamp(min.min(max), max.max(min));

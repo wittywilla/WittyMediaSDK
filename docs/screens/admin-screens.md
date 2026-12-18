@@ -33,6 +33,11 @@ still saves every named control in one command.
   (`current-password`, `new-password`, `one-time-code`).
 - **A stored secret** (`hasValue: true`, with no `value`) shows as set ("••••••••", read as "Set").
   It sends nothing unless someone types a new one, so a secret never comes back from the server.
+- **Masking.** A `password` or `pin` is drawn as eight dots whatever its length, and its
+  accessibility entry has `secret: true` and `input`. While it is typed, an app draws a dot a
+  character, says it as "password, 6 characters" (never the characters), and shows a number pad for
+  a `pin` (and a `number`). `reveal: true` lets someone show it while typing, with a Show/Hide
+  button the app draws in its text box; without it, there is none.
 - **`unit`** follows a field's or slider's number: "kbps", "minutes".
 - **Checks**, made by the app as someone types and again by the server on save: `required`,
   `pattern` (a regular expression always matched against the whole text, with `patternHint` saying

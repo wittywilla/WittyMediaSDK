@@ -1560,6 +1560,9 @@ impl<'s> Brush<'_, 's> {
             checked: None,
             mixed: false,
             disabled: false,
+            input: "",
+            secret: false,
+            reveal: false,
             range: None,
         });
         self.out.access.len() - 1

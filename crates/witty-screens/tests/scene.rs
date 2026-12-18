@@ -413,7 +413,7 @@ fn settings_page() -> Document {
         "root": {"type": "Page", "id": "page", "children": [{"type": "List", "id": "rows", "children": [
             row("on", "Remote access", serde_json::json!({"type": "switch", "name": "remote", "value": false}), 1),
             row("port", "Port", serde_json::json!({"type": "field", "name": "port", "input": "number", "value": 8096, "showIf": {"name": "remote"}}), 2),
-            row("secret", "Password", serde_json::json!({"type": "field", "name": "password", "input": "password", "hasValue": true}), 3),
+            row("secret", "Password", serde_json::json!({"type": "field", "name": "password", "input": "password", "hasValue": true, "reveal": true}), 3),
             row("daily", "Every day", serde_json::json!({"type": "radio", "name": "when", "option": "daily", "value": true}), 4),
             row("weekly", "Every week", serde_json::json!({"type": "radio", "name": "when", "option": "weekly", "value": false}), 5),
             row("media", "Media", serde_json::json!({"type": "check", "name": "parts", "option": "media", "value": false}), 6),
@@ -440,6 +440,11 @@ fn controls_follow_their_conditions_and_keep_secrets() {
     assert!(said("on").is_some_and(|a| !a.disabled));
     let rate = said("rate").and_then(|a| a.range).expect("a slider has a range");
     assert_eq!((rate.min, rate.max, rate.now, rate.text.as_str()), (0.0, 40000.0, 8000.0, "8000 kbps"));
+    let secret = said("secret").expect("the password is said");
+    assert_eq!((secret.input, secret.secret, secret.reveal), ("password", true, true), "a password is masked, and may be shown");
+    assert_eq!(secret.label, "Password, Set", "a stored secret is said as set, never as itself");
+    let port = said("port").expect("the port is said");
+    assert_eq!((port.input, port.secret), ("number", false), "a number field asks for a number pad");
     let scene = |doc: &Document| {
         let s = Stage::new(doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
         let stops: Vec<(String, String)> = s.stops.iter().map(|t| (t.node.to_owned(), t.part.to_owned())).collect();
