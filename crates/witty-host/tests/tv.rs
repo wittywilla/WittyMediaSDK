@@ -65,6 +65,7 @@ async fn child() {
                 .put_store("weather", &Default::default(), &StorePut { value: json!({"event": e.data, "forecast": forecast}) })
                 .await
                 .map(drop)
+        })
         .event("example.echo.echoed", |cx: Cx, e| async move {
             cx.host().put_store("echoed", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         })
@@ -1640,6 +1641,8 @@ async fn a_provided_feature_answers_the_module_and_sends_its_events() {
     }
     let seen = seen.expect("the delivery was recorded");
     assert_eq!(seen.data["data"], json!({"city": "Sampleton"}));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_streams_limits_change_at_the_next_segment() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
@@ -1681,10 +1684,8 @@ async fn a_running_streams_limits_change_at_the_next_segment() {
     assert_eq!(refused(c.change_transcode(rec.session.as_ref().unwrap(), &limits(Some(720), None)).await), (400, "WM3002".into()));
     let audio = c.transcode(&tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "aac"}}))).await.unwrap();
     assert_eq!(refused(c.change_transcode(audio.session.as_ref().unwrap(), &limits(None, Some(500))).await).0, 400);
-    let file = c
-        .transcode(&tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "aac", "to": "data:a.aac"}})))
-        .await
-        .unwrap();
+    let file =
+        c.transcode(&tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "aac", "to": "data:a.aac"}}))).await.unwrap();
     assert!(file.session.is_none(), "a file has no session to change");
     // An ended session is gone; the capability is transcode.
     c.end_transcode(&one).await.unwrap();
