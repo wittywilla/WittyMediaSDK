@@ -516,7 +516,7 @@ mod tests {
             (good.replacen(r#""schema":{"type":"string"}"#, r##""schema":{"$ref":"#/components/schemas/A"}"##, 1), "a parameter is"),
             (good.replacen(r#""operationId""#, r#""x-witty-raw":true,"operationId""#, 1), "x-witty-raw"),
             (
-                good.replacen(r#""operationId""#, r#""requestBody":{"required":true,"content":{"image/png":{}}},"operationId""#, 1),
+                good.replacen(r#""operationId""#, r#""x-witty-max-body":1000,"requestBody":{"required":true,"content":{"image/png":{}}},"operationId""#, 1),
                 "isn't JSON",
             ),
         ] {
