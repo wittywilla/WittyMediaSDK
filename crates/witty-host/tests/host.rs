@@ -481,7 +481,15 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 7);
     h.remove_library("101").unwrap();
     wait(&h, "removed").await;
-    let heard = h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed").unwrap();
+    // The record of a delivery is made just after the module answers.
+    let find = || h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed");
+    for _ in 0..250 {
+        if find().is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let heard = find().unwrap();
     assert_eq!(heard.data["data"], json!({"library": "101", "kind": "movies"}));
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 6);
     assert_eq!(ask(&h, 1, "ids=1,4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");

@@ -202,6 +202,17 @@ The server's job runner owns the schedule:
 
 In Go, answer jobs with `service.Config.Jobs`, a map from job id to function.
 
+### Resting while people watch
+
+A long background check (a crawl, a damage scan of a disc library) should not take the drive or the
+processor from playback. Read `getActivity` (`GET /v1/activity`, no capability) once at start: it
+answers `{playing}`, the number of active play sessions on the server. Then subscribe to the event
+`activity.changed` (`"events": {"subscribe": ["activity.changed"]}`, also no capability), whose data
+is `{playing}` too. The host sends it only when the count goes from 0 to more than 0 or from more than
+0 to 0, so a module that rests while `playing > 0` and carries on at 0 costs nothing when idle. It
+says how many, never who or what. In `witty-host`, `Options::playing(n)` sets the starting count and
+`WittyHost::set_playing(n)` changes it; the host counts only what a test sets, not its own sessions.
+
 ## API routes
 
 `witty.json` `routes`, an OpenAPI 3.1 document. The server mounts each route at

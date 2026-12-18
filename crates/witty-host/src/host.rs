@@ -90,6 +90,12 @@ pub struct State {
     /// What the module's processes show on the Tasks page (putActivity), by key.
     #[serde(skip)]
     pub activities: BTreeMap<String, Activity>,
+    /// How many play sessions are active on the server, as a test says ([`Options::playing`],
+    /// [`WittyHost::set_playing`](crate::WittyHost::set_playing)). The host doesn't add up its own
+    /// `plays` or `streams`: those are single sessions a test starts to try the module's calls,
+    /// not the busyness of a server.
+    #[serde(skip)]
+    pub playing: u32,
 }
 
 /// The most wakes a module may have.
@@ -182,6 +188,7 @@ impl State {
             s.give(f);
         }
         s.discs = o.discs.iter().cloned().collect();
+        s.playing = o.playing;
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
@@ -531,6 +538,10 @@ fn page<T: Clone>(all: &[T], cursor: Option<&str>, limit: i64) -> Result<(Vec<T>
 
 impl HostApi for Api {
     type Ctx = Claims;
+
+    async fn get_activity(&self, _: Claims) -> Result<PlayingNow, Problem> {
+        Ok(PlayingNow { playing: i64::from(self.0.get().ok_or_else(gone)?.state().playing) })
+    }
 
     async fn hello(&self, c: Claims) -> Result<HostInfo, Problem> {
         Ok(HostInfo {

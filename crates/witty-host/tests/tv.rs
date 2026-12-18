@@ -69,6 +69,10 @@ async fn child() {
         .event("example.echo.echoed", |cx: Cx, e| async move {
             cx.host().put_store("echoed", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         })
+        .event("activity.changed", |cx: Cx, e| async move {
+            let key = format!("activity-{}", e.data["playing"]);
+            cx.host().put_store(&key, &Default::default(), &StorePut { value: e.data }).await.map(drop)
+        })
         .event("wake.due", |cx: Cx, e| async move {
             let key = format!("woke-{}", e.data["key"].as_str().unwrap_or_default());
             let process = std::env::var(witty::env::PROCESS).unwrap_or_default();
@@ -94,7 +98,7 @@ fn start(permissions: &[Value], more: Value, change: impl FnOnce(&mut Options)) 
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "permissions": permissions,
         "provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
-        "events":{"subscribe":["session.stopped","transcode.ended","wake.due"]}});
+        "events":{"subscribe":["session.stopped","transcode.ended","wake.due","activity.changed"]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let settings = json!({"type":"object","properties":{"dvrFolder":{"type":"string","format":"folder","x-witty-access":"write","default":""},
         "photos":{"type":"string","format":"folder"},"nickname":{"type":"string","default":""}}});
@@ -1800,4 +1804,39 @@ async fn delivered(h: &WittyHost, kind: &str, n: usize) -> Vec<Value> {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     seen()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn activity_is_asked_once_and_changes_are_told_only_between_nobody_and_somebody() {
+    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().playing(2));
+    // The module is running, as one that rests its job while people watch is.
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+    // No capability is needed to ask.
+    let c = h.client_with(None, &[]);
+    assert_eq!(c.get_activity().await.unwrap().playing, 2);
+    h.set_playing(5);
+    assert_eq!(c.get_activity().await.unwrap().playing, 5, "more than 0 to more than 0 tells nothing");
+    let told = || -> Vec<Value> {
+        h.record().since(0).into_iter().filter(|e| e.data["type"] == "activity.changed").map(|e| e.data["data"].clone()).collect()
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(told().is_empty(), "{:?}", h.record().since(0));
+    h.set_playing(0);
+    wait(&h, "activity-0").await;
+    h.set_playing(0);
+    h.set_playing(1);
+    wait(&h, "activity-1").await;
+    h.set_playing(2);
+    h.set_playing(3);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(c.get_activity().await.unwrap().playing, 3);
+    h.set_playing(0);
+    for _ in 0..250 {
+        if told().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(told(), [json!({"playing": 0}), json!({"playing": 1}), json!({"playing": 0})]);
+    h.stop().await;
 }

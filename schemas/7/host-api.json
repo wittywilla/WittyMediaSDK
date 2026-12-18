@@ -2062,6 +2062,32 @@
         }
       }
     },
+    "/v1/activity": {
+      "get": {
+        "operationId": "getActivity",
+        "summary": "How many play sessions are active on the server now.",
+        "description": "Read once at start, then follow the event activity.changed. A module with a long background job (a crawl, a damage scan) rests it while this is above 0, so playback keeps the drives and the processor. Needs no capability: it says how many, never who or what.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayingNow"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/activities/{key}": {
       "put": {
         "operationId": "putActivity",
@@ -2669,6 +2695,40 @@
                     "properties": {
                       "data": {
                         "$ref": "#/components/schemas/WakeDue"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "activity.changed": {
+      "post": {
+        "operationId": "on_activity_changed",
+        "summary": "The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "activity.changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/PlayingNow"
                       }
                     }
                   }
@@ -6287,6 +6347,21 @@
           "version"
         ],
         "description": "Who the server is and where people reach it."
+      },
+      "PlayingNow": {
+        "type": "object",
+        "properties": {
+          "playing": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The number of active play sessions on the server."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "playing"
+        ],
+        "description": "How busy playback is."
       }
     },
     "responses": {

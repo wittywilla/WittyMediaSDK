@@ -755,8 +755,14 @@ One row of a TrackList. Made by the server.
 | `progress` | number | 0 to 1. |
 | `disc` | int | Which disc it is on, sent only when the list holds more than one. |
 | `credit` | string | The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says. |
+| `playing` | bool | It is the one playing: a playing mark where its number is. |
+| `note` | string | A short result after its length: "Done", "40%", "3 bad sectors". |
+| `checked` | bool | Sent, true or false, for a track with a tick box at its start, which is a stop of its own. |
+| `toggle` | action | What pressing the tick box does, or Space while it has the focus. |
+| `tickLabel` | string | What the tick box is read as, such as "Copy track 3, Title". Else "Select track 3, Title". |
+| `rename` | action | What F2 does while the row has the focus. |
 
-**Accessibility.** Role: button. Label as TrackList says.
+**Accessibility.** Role: button. Label: "Track <number>, <title>, <artist>, <length in words>, <note>"; the one playing is the current one. Its tick box: role checkbox, ticked or not, read as tickLabel.
 
 
 ## Banner

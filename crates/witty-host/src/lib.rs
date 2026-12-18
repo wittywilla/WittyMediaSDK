@@ -238,6 +238,8 @@ pub struct Options {
     pub discs: Vec<(String, witty_api::host::ItemDisc)>,
     /// Shared features other modules provide, made by [`provide`](Self::provide).
     pub provided: Vec<Provided>,
+    /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
+    pub playing: u32,
 }
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
@@ -298,6 +300,7 @@ impl Options {
             routes_by: vec![],
             discs: vec![],
             provided: vec![],
+            playing: 0,
         }
     }
 
@@ -354,6 +357,14 @@ impl Options {
     pub fn provide(mut self, feature: &str, contract: serde_json::Value, handler: FeatureHandler) -> Self {
         self.provided.retain(|p| p.feature != feature);
         self.provided.push(Provided { feature: feature.into(), contract, handler });
+        self
+    }
+
+    /// Starts with this many play sessions active on the server, which `getActivity` then answers
+    /// (see [`WittyHost::set_playing`]).
+    #[must_use]
+    pub fn playing(mut self, n: u32) -> Self {
+        self.playing = n;
         self
     }
 
@@ -805,6 +816,22 @@ impl WittyHost {
     /// when it stops or crashes.
     pub fn activities(&self) -> Vec<Activity> {
         self.state().activities.values().cloned().collect()
+    }
+
+    /// How many play sessions are active on the server, as `getActivity` answers. This is the
+    /// number a test gives, not a count of the host's own `plays` or `streams`.
+    pub fn playing(&self) -> u32 {
+        self.state().playing
+    }
+
+    /// Changes how many play sessions are active on the server. When that crosses between none and
+    /// some (0 to more, or more to 0) the event `activity.changed` is sent with the new count, as
+    /// the server does; any other change sends nothing.
+    pub fn set_playing(&self, n: u32) {
+        let before = std::mem::replace(&mut self.state().playing, n);
+        if (before == 0) != (n == 0) {
+            self.send(api::events::ACTIVITY_CHANGED, json!({"playing": n}));
+        }
     }
 
     /// The wakes the module has set, by key.
