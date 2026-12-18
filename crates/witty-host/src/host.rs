@@ -72,7 +72,7 @@ pub struct State {
     #[serde(skip)]
     pub stats: crate::stats::Stats,
     #[serde(skip)]
-    file: Option<PathBuf>,
+    pub(crate) file: Option<PathBuf>,
     #[serde(skip)]
     pub schema: Option<Value>,
     /// Recordings going on, by session.
