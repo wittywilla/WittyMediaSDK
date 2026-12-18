@@ -16,6 +16,14 @@
     "menu": true
   },
   {
+    "screen": "signOut",
+    "label": "Sign out",
+    "description": "Signs this device out. The app draws it: it asks first, then posts session.end with no session, and goes where the Answer says (the sign-in page).",
+    "route": "/sign-out",
+    "icon": "signout",
+    "menu": true
+  },
+  {
     "screen": "downloads",
     "label": "Downloads",
     "description": "What is kept on this device.",

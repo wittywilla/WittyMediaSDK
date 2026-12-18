@@ -276,10 +276,10 @@ that can't be kept, as `errors` by control name, with the form left open); a
 failure is a Problem, and a command not carried out yet answers 501. No app knows a command's
 route.
 
-The catalogue's `method`, `path`, `body` and `params` are the server's own map
-from a command to its route, which it fills from the request: the item in place
-of `{item}` (escaped in the path, inside a string in the body), each param in
-place of `{name}`, an `int`, `bool`, `ints` or `object` param as its JSON value.
+The server runs each of its own commands with a handler of its own, and passes a
+module's to that module, which answers the Answer. The catalogue says only what
+each takes: its `params`, an `int`, `bool`, `ints` or `object` param as its JSON
+value.
 `rewind.open` and `controller.remap` are never posted: the game player opens its
 own panels.
 
@@ -586,7 +586,8 @@ device:
   { "id": "search", "label": "Search", "icon": "search", "kind": "page", "page": "search", "route": "/search", "placement": "primary" },
   { "id": "lib-1", "label": "Films", "icon": "movie", "kind": "page", "page": "library", "params": { "library": "1" }, "route": "/library/1", "placement": "more" },
   { "id": "you", "label": "You", "icon": "user", "kind": "native", "screen": "profiles", "route": "/you", "placement": "primary" },
-  { "id": "settings", "label": "Settings", "icon": "settings", "kind": "native", "screen": "settings", "route": "/settings", "placement": "more" } ] }
+  { "id": "settings", "label": "Settings", "icon": "settings", "kind": "native", "screen": "settings", "route": "/settings", "placement": "more" },
+  { "id": "sign-out", "label": "Sign out", "icon": "signout", "kind": "native", "screen": "signOut", "route": "/sign-out", "placement": "more" } ] }
 ```
 
 - `placement` says where each entry sits: `primary` in the bar itself (a
@@ -3812,6 +3813,7 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 | `settings` | The app's own Settings. Always in the navigation; never an SDUI page. | `/settings` | menu |
 | `guide` | The guide's grid of channels and times. | `/tv/guide` | menu |
 | `profiles` | The profile's own page and the profile switcher. | `/you` | menu |
+| `signOut` | Signs this device out. The app draws it: it asks first, then posts session.end with no session, and goes where the Answer says (the sign-in page). | `/sign-out` | menu |
 | `downloads` | What is kept on this device. | `/downloads` | menu |
 | `remote` | Remote control of another device. | `/remote` | menu |
 | `nowPlaying` | The music player. | `/now-playing` | menu |
@@ -3828,51 +3830,51 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 
 ### Commands
 
-| `op` | What it does | Request |
+| `op` | What it does | Params |
 |---|---|---|
-| `watchLater.add` | Adds the title to the profile's Watch later list. | `POST /api/v2/collections/watch-later/items` with `{"items":["{item}"]}` (not served yet in 0.10) |
-| `watchLater.remove` | Takes the title off the profile's Watch later list. | `DELETE /api/v2/collections/watch-later/items` with `{"items":["{item}"]}` (not served yet in 0.10) |
-| `watched.set` | Marks the title watched; for a show, every episode. | `POST /api/v2/items/{item}/watched` (not served yet in 0.10) |
-| `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. | `DELETE /api/v2/items/{item}/watched` (not served yet in 0.10) |
-| `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. |  |
-| `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. |  |
-| `wittyplay:room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. | `POST /api/v2/modules/wittyplay/play/{item}/room` with `{"open":true}` |
-| `wittyplay:room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). | `POST /api/v2/modules/wittyplay/play/join` with `{"room":"{item}","code":"{code}"}`; `code` (string) |
-| `wittyplay:room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. | `POST /api/v2/modules/wittyplay/play/{item}/invite` |
-| `wittyplay:state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. | `POST /api/v2/modules/wittyplay/play/{item}/action` with `{"type":"save","slot":"{slot}"}`; `slot` (int, required) |
-| `wittyplay:state.load` | WittyPlay: loads params.slot into the game being played (item: its session). | `POST /api/v2/modules/wittyplay/play/{item}/action` with `{"type":"load","slot":"{slot}"}`; `slot` (int, required) |
-| `wittyplay:state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). | `DELETE /api/v2/modules/wittyplay/games/{item}/saves/{slot}`; `slot` (int, required) |
-| `wittyplay:controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. | `PUT /api/v2/modules/wittyplay/play/{item}/seats/{user}` with `{"seat":"{seat}"}`; `user` (string, required); `seat` (int, required) |
-| `wittyplay:room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. | `DELETE /api/v2/modules/wittyplay/play/{item}/seats/{user}`; `user` (string, required) |
-| `wittyplay:room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. | `POST /api/v2/modules/wittyplay/play/{item}/room` with `{"open":false}` |
-| `wittyplay:online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). | `PUT /api/v2/modules/wittyplay/games/online/me` with `{"sharePlaying":"{sharePlaying}","appearOnline":"{appearOnline}"}`; `sharePlaying` (bool, required); `appearOnline` (bool, required) |
-| `wittyplay:online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. | `PUT /api/v2/modules/wittyplay/games/online/me` with `{"sharePlaying":"{value}"}`; `value` (bool, required) |
-| `wittyplay:online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. | `PUT /api/v2/modules/wittyplay/games/online/me` with `{"appearOnline":"{value}"}`; `value` (bool, required) |
-| `wittyplay:kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. | `PUT /api/v2/modules/wittyplay/games/online/kids/{item}` with `{"friends":"{friends}"}`; `friends` (ints, required) |
-| `wittyplay:screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. | `POST /api/v2/modules/wittyplay/play/{item}/screenshot` |
-| `wittyplay:memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). | `DELETE /api/v2/modules/wittyplay/games/{item}/shots/{name}`; `name` (string, required) |
-| `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. | `POST /api/v2/collections` with `{"name":"{name}","kind":"smart","rule":"{rule}"}`; `name` (string, required); `rule` (object, required) (not served yet in 0.10) |
-| `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). | `PUT /api/v2/creators/{item}/subscribe` with `{"on":"{on}"}`; `on` (bool, required) (not served yet in 0.10) |
-| `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. | `POST /api/v2/items/{item}/comments` with `{"body":"{text}"}`; `text` (string, required) (not served yet in 0.10) |
-| `comment.delete` | Deletes a comment (item: its ID): its writer's, or any as an administrator. | `DELETE /api/v2/comments/{item}` (not served yet in 0.10) |
-| `library.scan` | Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts. | `POST /api/v2/libraries/{item}/scan` with `{"mode":"changes"}` |
-| `library.rescan` | Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm). | `POST /api/v2/libraries/{item}/scan` with `{"mode":"full"}` |
-| `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. | `POST /api/v2/libraries/{item}/forget-metadata` with `{"files":true,"details":true,"rescan":true}` (not served yet in 0.10) |
-| `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. | `POST /api/v2/libraries/forget-metadata` with `{"files":true,"details":true,"rescan":true}` (not served yet in 0.10) |
-| `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. | `POST /api/v2/libraries` with `{"name":"{name}","type":"{type}","paths":["{path}"]}`; `name` (string, required); `type` (string, required); `path` (string, required) |
-| `meta.match` | Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source. | `POST /api/v2/meta/{target}/{title}/match` with `{"source":"{source}","id":"{ref}"}`; `target` (string, required); `title` (string, required); `source` (string, required); `ref` (string, required) (not served yet in 0.10) |
-| `meta.unmatch` | Administrators: leaves the title params.target params.title unmatched; scans don't look it up again. | `DELETE /api/v2/meta/{target}/{title}/match`; `target` (string, required); `title` (string, required) (not served yet in 0.10) |
-| `collection.add` | Puts the title (item) in the profile's list params.collection. | `POST /api/v2/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) (not served yet in 0.10) |
-| `collection.remove` | Takes the title (item) off the profile's list params.collection. | `DELETE /api/v2/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) (not served yet in 0.10) |
-| `collection.create` | Makes a list of the profile's own, named params.name. | `POST /api/v2/collections` with `{"name":"{name}","kind":"manual"}`; `name` (string, required) (not served yet in 0.10) |
-| `session.end` | Signs out the device params.session. | `DELETE /api/v2/sessions/{session}`; `session` (string, required) |
-| `sessions.endOthers` | Signs out every device of the profile but this one. | `DELETE /api/v2/sessions` (not served yet in 0.10) |
-| `search.forgetRecent` | Forgets the profile's recent searches. | `DELETE /api/v2/search/recent` (not served yet in 0.10) |
-| `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. | `DELETE /api/v2/me/history` (not served yet in 0.10) |
-| `rewind.open` | Client-handled, in the game player: opens the player's rewind panel. No request. |  |
-| `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. |  |
-| `refresh` | Asks for the page again. |  |
-| `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. | `POST /api/v2/setup/module-steps/skip` with `{"module":"{module}","step":"{step}"}`; `module` (string, required); `step` (string, required) (not served yet in 0.10) |
+| `watchLater.add` | Adds the title to the profile's Watch later list. | — (not served yet in 0.10) |
+| `watchLater.remove` | Takes the title off the profile's Watch later list. | — (not served yet in 0.10) |
+| `watched.set` | Marks the title watched; for a show, every episode. | — (not served yet in 0.10) |
+| `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. | — (not served yet in 0.10) |
+| `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. | — |
+| `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. | — |
+| `wittyplay:room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. | — |
+| `wittyplay:room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). | `code` (string) |
+| `wittyplay:room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. | — |
+| `wittyplay:state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. | `slot` (int, required) |
+| `wittyplay:state.load` | WittyPlay: loads params.slot into the game being played (item: its session). | `slot` (int, required) |
+| `wittyplay:state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). | `slot` (int, required) |
+| `wittyplay:controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. | `user` (string, required); `seat` (int, required) |
+| `wittyplay:room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. | `user` (string, required) |
+| `wittyplay:room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. | — |
+| `wittyplay:online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). | `sharePlaying` (bool, required); `appearOnline` (bool, required) |
+| `wittyplay:online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. | `value` (bool, required) |
+| `wittyplay:online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. | `value` (bool, required) |
+| `wittyplay:kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. | `friends` (ints, required) |
+| `wittyplay:screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. | — |
+| `wittyplay:memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). | `name` (string, required) |
+| `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. | `name` (string, required); `rule` (object, required) (not served yet in 0.10) |
+| `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). | `on` (bool, required) (not served yet in 0.10) |
+| `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. | `text` (string, required) (not served yet in 0.10) |
+| `comment.delete` | Deletes a comment (item: its ID): its writer's, or any as an administrator. | — (not served yet in 0.10) |
+| `library.scan` | Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts. | — |
+| `library.rescan` | Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm). | — |
+| `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. | — (not served yet in 0.10) |
+| `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. | — (not served yet in 0.10) |
+| `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. | `name` (string, required); `type` (string, required); `path` (string, required) |
+| `meta.match` | Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source. | `target` (string, required); `title` (string, required); `source` (string, required); `ref` (string, required) (not served yet in 0.10) |
+| `meta.unmatch` | Administrators: leaves the title params.target params.title unmatched; scans don't look it up again. | `target` (string, required); `title` (string, required) (not served yet in 0.10) |
+| `collection.add` | Puts the title (item) in the profile's list params.collection. | `collection` (string, required) (not served yet in 0.10) |
+| `collection.remove` | Takes the title (item) off the profile's list params.collection. | `collection` (string, required) (not served yet in 0.10) |
+| `collection.create` | Makes a list of the profile's own, named params.name. | `name` (string, required) (not served yet in 0.10) |
+| `session.end` | Signs out the device params.session, or this one when it is left out; signing this one out answers {go: "/"}. | `session` (string) |
+| `sessions.endOthers` | Signs out every device of the profile but this one. | — (not served yet in 0.10) |
+| `search.forgetRecent` | Forgets the profile's recent searches. | — (not served yet in 0.10) |
+| `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. | — (not served yet in 0.10) |
+| `rewind.open` | Client-handled, in the game player: opens the player's rewind panel. No request. | — |
+| `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. | — |
+| `refresh` | Asks for the page again. | — |
+| `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. | `module` (string, required); `step` (string, required) (not served yet in 0.10) |
 
 ### Experiences
 

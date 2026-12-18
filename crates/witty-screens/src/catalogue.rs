@@ -245,22 +245,24 @@ wire! {
         label: String,
         ;
         /// In a module's file: the operationId of the module's own route it calls, in place of a
-        /// method and a path. A server fills those in from the module's routes document.
+        /// method and a path. A server fills those in from the module's routes document. The
+        /// catalogue's own commands have none of call, method, path or body: the server runs each
+        /// with a handler of its own.
         call: String,
-        /// The request's method.
+        /// In a module's file: the request's method.
         method: String,
-        /// The request's path, with {item} and {param} placeholders.
+        /// In a module's file: the request's path, with {item} and {param} placeholders.
         path: String,
         /// What it does.
         description: String,
-        /// The request's body, with the same placeholders inside strings.
+        /// In a module's file: the request's body, with the same placeholders inside strings.
         body: String,
         /// Its parameters.
         params: Vec<CommandParam>,
         /// The module it belongs to.
         module: String,
-        /// The server has no route for it yet: the shape is agreed and the path is where it will
-        /// be. A call answers 404 until the route lands.
+        /// The server doesn't carry it out yet: the shape is agreed, and posting it answers 501
+        /// until it does.
         pending: bool,
     }
 }
