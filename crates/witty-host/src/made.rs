@@ -18,13 +18,13 @@ pub const FILE_SIZE: i64 = 64 << 10;
 pub fn libraries() -> Vec<Library> {
     let one = |id: &str, name: &str, kind: &str| Library { id: id.into(), name: name.into(), kind: kind.into() };
     [
-        ("films", "Films", "movies"),
-        ("songs", "Songs", "music"),
-        ("pictures", "Pictures", "photos"),
-        ("shelf", "Shelf", "books"),
-        ("discs", "Discs", "discs"),
-        ("breaks", "Breaks", "commercials"),
-        ("shows", "Shows", "shows"),
+        ("101", "Films", "movies"),
+        ("102", "Songs", "music"),
+        ("103", "Pictures", "photos"),
+        ("104", "Shelf", "books"),
+        ("105", "Discs", "discs"),
+        ("106", "Breaks", "commercials"),
+        ("107", "Shows", "shows"),
     ]
     .map(|(id, name, kind)| one(id, name, kind))
     .into()
@@ -37,26 +37,26 @@ fn file(i: i64, name: &str, path: &str) -> ItemFile {
 /// The folder each made-up library reads from. The host never lets a write folder be one of
 /// these, or inside or around one.
 pub const LIBRARY_FOLDERS: [(&str, &str); 7] = [
-    ("films", "/media/films"),
-    ("songs", "/media/songs"),
-    ("pictures", "/media/pictures"),
-    ("shelf", "/media/shelf"),
-    ("discs", "/media/discs"),
-    ("breaks", "/media/breaks"),
-    ("shows", "/media/shows"),
+    ("101", "/media/films"),
+    ("102", "/media/songs"),
+    ("103", "/media/pictures"),
+    ("104", "/media/shelf"),
+    ("105", "/media/discs"),
+    ("106", "/media/breaks"),
+    ("107", "/media/shows"),
 ];
 
-/// The id of the made-up show the episode (item-12) is of.
+/// The id of the made-up show the episode (item 12) is of.
 pub const SHOW: &str = "show-1";
 
-/// The items: three films, a song, a picture, a book, a disc that is a folder (item-7), a
-/// commercial (item-8), the readers' comic, paper and novel (item-9 to item-11) and a double
-/// episode of a show (item-12).
+/// The items: three films, a song, a picture, a book, a disc that is a folder (item 7), a
+/// commercial (item 8), the readers' comic, paper and novel (items 9 to 11) and a double
+/// episode of a show (item 12).
 pub fn items() -> Vec<Item> {
     let one = |n: usize, library: &str, kind: &str, title: &str| {
         let name = format!("sample-{n}.bin");
         Item {
-            id: format!("item-{n}"),
+            id: n.to_string(),
             library: library.into(),
             kind: kind.into(),
             title: title.into(),
@@ -66,31 +66,31 @@ pub fn items() -> Vec<Item> {
             ..Default::default()
         }
     };
-    let mut disc = one(7, "discs", "disc", "Sample disc");
+    let mut disc = one(7, "105", "disc", "Sample disc");
     disc.files = vec![
         file(0, "00001.mpls", "BDMV/PLAYLIST/00001.mpls"),
         file(1, "00001.m2ts", "BDMV/STREAM/00001.m2ts"),
         file(2, "index.bdmv", "BDMV/index.bdmv"),
     ];
     vec![
-        one(1, "films", "movie", "Sample film one"),
-        one(2, "films", "movie", "Sample film two"),
-        one(3, "films", "movie", "A much longer sample title, to see how a page copes with one that doesn't fit"),
-        one(4, "songs", "track", "Sample song"),
-        one(5, "pictures", "photo", "Sample picture"),
-        one(6, "shelf", "book", "Sample book"),
+        one(1, "101", "movie", "Sample film one"),
+        one(2, "101", "movie", "Sample film two"),
+        one(3, "101", "movie", "A much longer sample title, to see how a page copes with one that doesn't fit"),
+        one(4, "102", "track", "Sample song"),
+        one(5, "103", "photo", "Sample picture"),
+        one(6, "104", "book", "Sample book"),
         disc,
-        one(8, "breaks", "commercial", "Sample break"),
+        one(8, "106", "commercial", "Sample break"),
     ]
     .into_iter()
-    // The readers' books: a comic, a paper and a novel (item-9 to item-11).
+    // The readers' books: a comic, a paper and a novel (items 9 to 11).
     .chain(crate::BOOKS.iter().map(|b| {
-        let n = b.item.trim_start_matches("item-").parse().unwrap_or_default();
-        let mut i = one(n, "shelf", "book", b.title);
+        let n = b.item.parse().unwrap_or_default();
+        let mut i = one(n, "104", "book", b.title);
         i.files = vec![file(0, b.file, b.file)];
         i
     }))
-    .chain([one(12, "shows", "episode", "Sample episode")])
+    .chain([one(12, "107", "episode", "Sample episode")])
     .collect()
 }
 
@@ -113,9 +113,9 @@ pub fn kind_off(person: i64, kind: &str) -> bool {
     person == 3 && kind == "game"
 }
 
-/// What is known about a made-up item: the youngest age is raised for item-2 and item-3.
+/// What is known about a made-up item: the youngest age is raised for item 2 and item 3.
 pub fn detail(item: &Item) -> ItemDetail {
-    let n: i64 = item.id.strip_prefix("item-").and_then(|n| n.parse().ok()).unwrap_or(0);
+    let n: i64 = item.id.parse().unwrap_or(0);
     let mut d = ItemDetail { year: item.year, ..Default::default() };
     if n == 0 {
         return d;
@@ -205,13 +205,13 @@ pub fn parental_off(person: i64, position: usize) -> bool {
     }
 }
 
-/// What a made-up person has watched: Sam finished item-1 and is partway into item-2.
+/// What a made-up person has watched: Sam finished item 1 and is partway into item 2.
 pub fn watched(person: i64, item: &str) -> ItemWatched {
     let one = |done, position, at| ItemWatched { person, done, position, at };
     let at = "2026-12-01T20:00:00Z".parse::<Timestamp>().ok();
     match (person, item) {
-        (2, "item-1") => one(true, None, at),
-        (2, "item-2") => one(false, Some(1200.0), at),
+        (2, "1") => one(true, None, at),
+        (2, "2") => one(false, Some(1200.0), at),
         _ => one(false, None, None),
     }
 }

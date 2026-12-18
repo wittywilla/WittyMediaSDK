@@ -1276,8 +1276,9 @@
       }
     },
     "eventType": {
+      "description": "An event's type: dotted words, where a word after the first may have hyphens, as a shared feature's event does (example.weather.rain-started).",
       "type": "string",
-      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*){1,4}$"
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*){1,4}$"
     },
     "events": {
       "type": "object",

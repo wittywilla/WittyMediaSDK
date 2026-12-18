@@ -130,9 +130,11 @@ export async function connect({ timeout = 10000 } = {}) {
   return {
     /**
      * Who is looking (`person`: `{ id, name, profile?, admin }`), in which language and theme, and
-     * what opened the view. A view opened by an `extends.actions` entry that runs it is given
+     * what opened the view. `device` is what it runs on: "tv", "phone", "tablet", "desktop" or
+     * "web"; "tv" means the app runs as the 10-foot UI, which a remote's keys drive, so draw big
+     * targets and move focus with the arrow keys. A view opened by an `extends.actions` entry that runs it is given
      * `params.item` (for `on: "item"`) or `params.library` (`on: "library"`).
-     * @type {{ api: string, module: string, view: string, person: Person, platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
+     * @type {{ api: string, module: string, view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
      */
     hello,
     /**
@@ -236,6 +238,15 @@ export async function connect({ timeout = 10000 } = {}) {
      */
     image: (item, { kind, width } = {}) =>
       ask('image', { item, ...(kind && { kind }), ...(width !== undefined && { width: Math.min(4096, Math.max(1, Math.round(width))) }) }),
+    /**
+     * Opens the host's own chooser for a picture, where the person searches, uploads or chooses
+     * none. Answers `{ ref }` for a logo of the host, `{ none: true }` when they chose none, or
+     * `null` when they cancelled. `kind` is only "logo" for now, and `query` (at most 100
+     * characters) is what the search starts with.
+     * @param {{ kind: 'logo', query?: string }} opts
+     * @returns {Promise<{ ref: string } | { none: true } | null>}
+     */
+    pickImage: ({ kind, query }) => ask('pickImage', { kind, ...(query !== undefined && { query }) }),
     /** Asks for a height, for a view inside another page. */
     resize: (height) => ask('resize', { height: Math.round(height) }),
     /**

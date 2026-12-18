@@ -58,6 +58,14 @@ async fn child() {
         .event("transcode.ended", |cx: Cx, e| async move {
             cx.host().put_store("ended", &Default::default(), &StorePut { value: e.data }).await.map(drop)
         })
+        .event("example.weather.rain-started", |cx: Cx, e| async move {
+            // Asks the feature that the event is about, and keeps both.
+            let forecast = cx.host().call_feature("example.weather", "forecast", &json!({"city": "Sampleton"})).await?;
+            cx.host()
+                .put_store("weather", &Default::default(), &StorePut { value: json!({"event": e.data, "forecast": forecast}) })
+                .await
+                .map(drop)
+        })
         .event("wake.due", |cx: Cx, e| async move {
             let key = format!("woke-{}", e.data["key"].as_str().unwrap_or_default());
             let process = std::env::var(witty::env::PROCESS).unwrap_or_default();
@@ -163,11 +171,11 @@ fn sam() -> witty::module::Person {
 async fn items_carry_details_and_what_a_person_watched() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let plain = c.get_item("item-2", &GetItemParams::default()).await.unwrap();
+    let plain = c.get_item("2", &GetItemParams::default()).await.unwrap();
     assert!(plain.detail.is_none() && plain.watched.is_empty(), "details and history are only given when asked for");
     let all = c.list_items(&ListItemsParams { detail: Some(true), ..Default::default() }).await.unwrap();
     assert!(all.items.iter().all(|i| i.detail.is_some()));
-    let film = c.get_item("item-2", &GetItemParams { detail: Some(true), watched_by: Some("2".into()) }).await.unwrap();
+    let film = c.get_item("2", &GetItemParams { detail: Some(true), watched_by: Some("2".into()) }).await.unwrap();
     let d = film.detail.unwrap();
     assert_eq!((d.min_age, d.certificate.as_deref(), d.show.is_none()), (Some(12), Some("PG-13"), true));
     assert_eq!(d.collections[0].id, "collection-0");
@@ -175,15 +183,15 @@ async fn items_carry_details_and_what_a_person_watched() {
     assert_eq!((d.brand.as_deref(), d.studio.as_deref()), (Some("Sample Brand"), Some("Sample Studio")));
     assert!(d.genres.len() == 1 && d.runtime.is_some() && d.markers.is_some_and(|m| m.intro.is_some() && m.credits.is_some()));
     assert_eq!((film.watched[0].person, film.watched[0].done, film.watched[0].position), (2, false, Some(1200.0)));
-    let done = c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await.unwrap();
+    let done = c.get_item("1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await.unwrap();
     assert_eq!(done.watched.iter().map(|w| w.done).collect::<Vec<_>>(), [true]);
-    let disc = c.get_item("item-7", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
+    let disc = c.get_item("7", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
     let d = disc.detail.unwrap();
     assert_eq!(d.source, Some(witty::host::ItemDetailSource::DiscFolder));
     let disc = d.disc.unwrap();
     assert_eq!((disc.main_title, disc.chapters, disc.encrypted, disc.titles.len()), (Some(1), Some(12), false, 2));
     assert_eq!(disc.titles[0].index, 1);
-    let ep = c.get_item("item-12", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
+    let ep = c.get_item("12", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
     assert!(ep.updated_at.is_some());
     let d = ep.detail.unwrap();
     let show = d.show.unwrap();
@@ -193,35 +201,30 @@ async fn items_carry_details_and_what_a_person_watched() {
         ("Sample show", Some("TV-14"), "Sample collection 1", "show-1")
     );
     // Many people at once, in the order asked, each once.
-    let two = c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("3,2,3".into()) }).await.unwrap();
+    let two = c.get_item("1", &GetItemParams { detail: None, watched_by: Some("3,2,3".into()) }).await.unwrap();
     assert_eq!(two.watched.iter().map(|w| (w.person, w.done)).collect::<Vec<_>>(), [(3, false), (2, true)]);
     let many = (1..=51).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
-    assert_eq!(refused(c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some(many) }).await).0, 400);
-    assert_eq!(refused(c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("2,99".into()) }).await).0, 404);
-    let listed = c
-        .list_items(&ListItemsParams { ids: Some("item-1,item-2".into()), watched_by: Some("2".into()), ..Default::default() })
-        .await
-        .unwrap();
+    assert_eq!(refused(c.get_item("1", &GetItemParams { detail: None, watched_by: Some(many) }).await).0, 400);
+    assert_eq!(refused(c.get_item("1", &GetItemParams { detail: None, watched_by: Some("2,99".into()) }).await).0, 404);
+    let listed =
+        c.list_items(&ListItemsParams { ids: Some("1,2".into()), watched_by: Some("2".into()), ..Default::default() }).await.unwrap();
     assert_eq!(listed.items.iter().map(|i| i.watched[0].done).collect::<Vec<_>>(), [true, false]);
 
     // What a person watched is for modules that ask for history.read, and for known people.
     let without = h.client_with(None, &caps(&["library.read"]));
-    assert_eq!(
-        refused(without.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await),
-        (403, "WM2003".into())
-    );
+    assert_eq!(refused(without.get_item("1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await), (403, "WM2003".into()));
     assert_eq!(
         refused(without.list_items(&ListItemsParams { watched_by: Some("2".into()), ..Default::default() }).await),
         (403, "WM2003".into())
     );
-    assert!(without.get_item("item-1", &GetItemParams { detail: Some(true), watched_by: None }).await.is_ok(), "details need no more");
-    assert_eq!(refused(c.get_item("item-1", &GetItemParams { detail: None, watched_by: Some("99".into()) }).await).0, 404);
-    assert_eq!(refused(h.client_with(None, &[]).get_item("item-1", &GetItemParams::default()).await), (403, "WM2003".into()));
+    assert!(without.get_item("1", &GetItemParams { detail: Some(true), watched_by: None }).await.is_ok(), "details need no more");
+    assert_eq!(refused(c.get_item("1", &GetItemParams { detail: None, watched_by: Some("99".into()) }).await).0, 404);
+    assert_eq!(refused(h.client_with(None, &[]).get_item("1", &GetItemParams::default()).await), (403, "WM2003".into()));
 
     // The commercials kind is a library kind like any other.
     let libs = c.list_libraries().await.unwrap().libraries;
     assert!(libs.iter().any(|l| l.kind == "commercials"));
-    let breaks = c.list_items(&ListItemsParams { library: Some("breaks".into()), ..Default::default() }).await.unwrap();
+    let breaks = c.list_items(&ListItemsParams { library: Some("106".into()), ..Default::default() }).await.unwrap();
     assert_eq!(breaks.items.len(), 1);
     h.stop().await;
 }
@@ -230,17 +233,14 @@ async fn items_carry_details_and_what_a_person_watched() {
 async fn a_disc_item_lists_its_files_by_path() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let disc = c.get_item("item-7", &GetItemParams::default()).await.unwrap();
+    let disc = c.get_item("7", &GetItemParams::default()).await.unwrap();
     let paths: Vec<&str> = disc.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["BDMV/PLAYLIST/00001.mpls", "BDMV/STREAM/00001.m2ts", "BDMV/index.bdmv"]);
-    assert!(
-        c.get_item("item-1", &GetItemParams::default()).await.unwrap().files[0].path.ends_with(".bin"),
-        "a single file's path is its name"
-    );
+    assert!(c.get_item("1", &GetItemParams::default()).await.unwrap().files[0].path.ends_with(".bin"), "a single file's path is its name");
     let read = |path: Option<&str>, index: i64| {
         let c = c.clone();
         let q = ReadItemFileParams { path: path.map(Into::into) };
-        async move { c.read_item_file("item-7", index, &q, HeaderMap::new()).await }
+        async move { c.read_item_file("7", index, &q, HeaderMap::new()).await }
     };
     assert_eq!(read(None, 1).await.unwrap().status(), 200);
     let r = read(Some("BDMV/STREAM/00001.m2ts"), 0).await.unwrap();
@@ -250,7 +250,7 @@ async fn a_disc_item_lists_its_files_by_path() {
     assert_eq!(refused(read(None, 99).await).0, 404);
     assert_eq!(refused(read(Some("BDMV/nothing.bin"), 0).await).0, 404);
     for escape in [
-        "../item-1/sample-1.bin",
+        "../1/sample-1.bin",
         "/etc/passwd",
         "BDMV/../../x",
         "BDMV/../index.bdmv",
@@ -264,7 +264,7 @@ async fn a_disc_item_lists_its_files_by_path() {
     }
     let mut range = HeaderMap::new();
     range.insert(header::RANGE, "bytes=0-9".parse().unwrap());
-    let part = c.read_item_file("item-7", 0, &ReadItemFileParams { path: Some("BDMV/index.bdmv".into()) }, range).await.unwrap();
+    let part = c.read_item_file("7", 0, &ReadItemFileParams { path: Some("BDMV/index.bdmv".into()) }, range).await.unwrap();
     assert_eq!(part.status(), 206);
     h.stop().await;
 }
@@ -341,41 +341,41 @@ async fn item_files_serve_the_bytes_a_test_gives() {
     .map(|(p, b)| (p.to_owned(), b))
     .into();
     let (_d, h) = start(&everything(), json!({}), |o| {
-        *o = o.clone().item_files("disc-protected", "discs", "disc", "Sample protected disc", files.clone()).item_files(
-            "item-1",
-            "films",
+        *o = o.clone().item_files("21", "105", "disc", "Sample protected disc", files.clone()).item_files(
+            "1",
+            "101",
             "movie",
             "Ignored",
             vec![("one.bin".into(), b"abc".to_vec())],
         );
     });
     let c = h.client(None);
-    let item = c.get_item("disc-protected", &GetItemParams::default()).await.unwrap();
+    let item = c.get_item("21", &GetItemParams::default()).await.unwrap();
     assert_eq!((item.title.as_str(), item.kind.as_str(), item.files.len()), ("Sample protected disc", "disc", 4));
     assert_eq!(
         (item.files[3].path.as_str(), item.files[3].name.as_str(), item.files[3].size),
         ("AACS/Unit_Key_RO.inf", "Unit_Key_RO.inf", 4)
     );
-    assert!(c.list_libraries().await.unwrap().libraries.iter().any(|l| l.id == "discs"));
+    assert!(c.list_libraries().await.unwrap().libraries.iter().any(|l| l.id == "105"));
     let body = |r: witty::web::Response| async move { to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec() };
     // By index, and by path, which wins.
-    let r = c.read_item_file("disc-protected", 3, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
+    let r = c.read_item_file("21", 3, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
     assert_eq!(body(r).await, b"keys");
     let q = ReadItemFileParams { path: Some("BDMV/PLAYLIST/00001.mpls".into()) };
-    let r = c.read_item_file("disc-protected", 3, &q, HeaderMap::new()).await.unwrap();
+    let r = c.read_item_file("21", 3, &q, HeaderMap::new()).await.unwrap();
     assert_eq!(body(r).await, b"MPLS0200 playlist");
     let mut range = HeaderMap::new();
     range.insert(header::RANGE, "bytes=250-259".parse().unwrap());
     let q = ReadItemFileParams { path: Some("BDMV/STREAM/00001.m2ts".into()) };
-    let r = c.read_item_file("disc-protected", 0, &q, range).await.unwrap();
+    let r = c.read_item_file("21", 0, &q, range).await.unwrap();
     assert_eq!(r.status(), 206);
     assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 250-259/3000");
     assert_eq!(body(r).await, (250..260).map(|n| n as u8).collect::<Vec<_>>());
     // A file that isn't there is 404, and an item that is replaced keeps its title and gets the files.
-    assert_eq!(refused(c.read_item_file("disc-protected", 9, &ReadItemFileParams::default(), HeaderMap::new()).await).0, 404);
-    let one = c.get_item("item-1", &GetItemParams::default()).await.unwrap();
+    assert_eq!(refused(c.read_item_file("21", 9, &ReadItemFileParams::default(), HeaderMap::new()).await).0, 404);
+    let one = c.get_item("1", &GetItemParams::default()).await.unwrap();
     assert_eq!((one.title.as_str(), one.files.len()), ("Sample film one", 1));
-    let r = c.read_item_file("item-1", 0, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
+    let r = c.read_item_file("1", 0, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
     assert_eq!(body(r).await, b"abc");
     h.stop().await;
 }
@@ -387,15 +387,17 @@ async fn transcode_checks_what_it_is_given() {
     std::fs::write(h.data().join("slate.png"), b"png").unwrap();
 
     // The shapes.
-    let one = c.transcode(&tr(json!({"item": "item-1", "start": 5}))).await.unwrap();
+    let one = c.transcode(&tr(json!({"item": "1", "start": 5}))).await.unwrap();
     let session = one.session.clone().unwrap();
     assert_eq!(one.url, format!("/api/streams/{session}/index.m3u8"));
     let playout = c
-        .transcode(&tr(json!({"playout": [{"item": "item-1", "file": 0, "from": 10, "to": 20}, {"slate": "slate.png", "seconds": 5}, {"item": "item-2"}]})))
+        .transcode(&tr(
+            json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": "slate.png", "seconds": 5}, {"item": "2"}]}),
+        ))
         .await
         .unwrap();
     assert!(playout.session.is_some());
-    let live = c.transcode(&tr(json!({"item": "item-1", "live": {"window": 21600, "startOver": true}}))).await.unwrap();
+    let live = c.transcode(&tr(json!({"item": "1", "live": {"window": 21600, "startOver": true}}))).await.unwrap();
     assert!(h.playlist(live.session.as_ref().unwrap()).unwrap().lines().all(|l| l != "#EXT-X-ENDLIST"), "a live playlist never ends");
     assert!(h.playlist(&session).unwrap().contains("#EXT-X-ENDLIST") && h.playlist(&session).unwrap().contains("segment-2.ts"));
     assert_eq!(h.segment(&session, 0).unwrap()[0], 0x47);
@@ -404,8 +406,8 @@ async fn transcode_checks_what_it_is_given() {
     // Exactly one source.
     for bad in [
         json!({}),
-        json!({"item": "item-1", "input": "a.wav"}),
-        json!({"item": "item-1", "playout": [{"item": "item-2"}]}),
+        json!({"item": "1", "input": "a.wav"}),
+        json!({"item": "1", "playout": [{"item": "2"}]}),
         json!({"file": 0, "input": "a.wav"}),
     ] {
         assert_eq!(refused(c.transcode(&tr(bad.clone())).await), (400, "WM3002".into()), "{bad}");
@@ -413,22 +415,22 @@ async fn transcode_checks_what_it_is_given() {
     assert_eq!(refused(c.transcode(&tr(json!({"item": "nope"}))).await).0, 404);
 
     // Which file of an item.
-    assert!(c.transcode(&tr(json!({"item": "item-7", "file": 1}))).await.is_ok());
-    assert!(c.transcode(&tr(json!({"item": "item-7", "file": "BDMV/STREAM/00001.m2ts"}))).await.is_ok());
-    assert_eq!(refused(c.transcode(&tr(json!({"item": "item-7", "file": 9}))).await).0, 404);
-    assert_eq!(refused(c.transcode(&tr(json!({"item": "item-7", "file": "../x"}))).await), (400, "WM4010".into()));
-    assert_eq!(refused(c.transcode(&tr(json!({"item": "item-7", "file": true}))).await).0, 400);
+    assert!(c.transcode(&tr(json!({"item": "7", "file": 1}))).await.is_ok());
+    assert!(c.transcode(&tr(json!({"item": "7", "file": "BDMV/STREAM/00001.m2ts"}))).await.is_ok());
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "7", "file": 9}))).await).0, 404);
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "7", "file": "../x"}))).await), (400, "WM4010".into()));
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "7", "file": true}))).await).0, 400);
 
     // A playout list.
-    let many: Vec<Value> = (0..2001).map(|_| json!({"item": "item-1"})).collect();
+    let many: Vec<Value> = (0..2001).map(|_| json!({"item": "1"})).collect();
     assert!(c.transcode(&tr(json!({"playout": many[..2000]}))).await.is_ok());
     assert_eq!(refused(c.transcode(&tr(json!({"playout": many}))).await).0, 400);
     for bad in [
-        json!([{"item": "item-1", "slate": "slate.png"}]),
+        json!([{"item": "1", "slate": "slate.png"}]),
         json!([{}]),
-        json!([{"item": "item-1", "seconds": 4}]),
-        json!([{"item": "item-1", "from": 20, "to": 10}]),
-        json!([{"item": "item-1", "from": -1}]),
+        json!([{"item": "1", "seconds": 4}]),
+        json!([{"item": "1", "from": 20, "to": 10}]),
+        json!([{"item": "1", "from": -1}]),
         json!([{"slate": "slate.png"}]),
         json!([{"slate": "slate.png", "seconds": 0}]),
         json!([{"slate": "slate.png", "seconds": 3601}]),
@@ -442,13 +444,13 @@ async fn transcode_checks_what_it_is_given() {
 
     // A live window.
     for bad in [0, 21601] {
-        assert_eq!(refused(c.transcode(&tr(json!({"item": "item-1", "live": {"window": bad}}))).await).0, 400, "{bad}");
+        assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "live": {"window": bad}}))).await).0, 400, "{bad}");
     }
 
     // A picture of a moment is no session.
-    let still = c.transcode(&tr(json!({"item": "item-1", "still": true}))).await.unwrap();
+    let still = c.transcode(&tr(json!({"item": "1", "still": true}))).await.unwrap();
     assert!(still.session.is_none() && still.url.starts_with("/api/stills/"));
-    assert_eq!(refused(c.transcode(&tr(json!({"item": "item-1", "still": true, "live": {"window": 60}}))).await).0, 400);
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "still": true, "live": {"window": 60}}))).await).0, 400);
     assert_eq!(refused(c.transcode(&tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "still": true}))).await).0, 400);
 
     // The module's own routes.
@@ -522,7 +524,7 @@ async fn a_disc_is_played_from_ranges_of_its_files() {
         "extents": extents, "segments": [{"bytes": 100, "startSec": 0, "durationSec": 1, "basePts": -1}], "audio": 4352, "durationSec": 1})
     };
     let ask = |media: Value, more: Value| {
-        let mut b = json!({"item": "item-7", "media": media, "audio": "0x1100", "subtitle": "0x1200", "aspect": "16:9", "maxHeight": 576,
+        let mut b = json!({"item": "7", "media": media, "audio": "0x1100", "subtitle": "0x1200", "aspect": "16:9", "maxHeight": 576,
             "angle": 1, "deinterlace": true, "lowPower": true});
         b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         tr(b)
@@ -552,14 +554,14 @@ async fn a_disc_is_played_from_ranges_of_its_files() {
     assert_eq!(refused(c.transcode(&ask(named(json!(["BDMV/STREAM/other.m2ts"])), json!({}))).await).0, 404, "not a file of the item");
     assert_eq!(refused(c.transcode(&ask(named(json!(["../x"])), json!({}))).await), (400, "WM4010".into()));
     // Media goes with an item, and the disc's choices go with media.
-    assert_eq!(refused(c.transcode(&tr(json!({"item": "item-7", "media": media(json!([[0, 0, 1]])), "file": 0}))).await).0, 400);
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "7", "media": media(json!([[0, 0, 1]])), "file": 0}))).await).0, 400);
     assert_eq!(refused(c.transcode(&tr(json!({"input": "a.wav", "media": media(json!([[0, 0, 1]]))}))).await).0, 400);
     for more in [json!({"audio": "0x80"}), json!({"subtitle": "0x21"}), json!({"aspect": "16:9"}), json!({"angle": 1})] {
-        let mut b = json!({"item": "item-7"});
+        let mut b = json!({"item": "7"});
         b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         assert_eq!(refused(c.transcode(&tr(b)).await).0, 400, "{more}");
     }
-    assert!(c.transcode(&tr(json!({"item": "item-7", "maxHeight": 480, "deinterlace": true, "lowPower": true}))).await.is_ok());
+    assert!(c.transcode(&tr(json!({"item": "7", "maxHeight": 480, "deinterlace": true, "lowPower": true}))).await.is_ok());
     assert_eq!(refused(c.transcode(&ask(media(json!([[0, 0, 1]])), json!({"aspect": "21:9"}))).await).0, 400);
     h.stop().await;
 }
@@ -569,7 +571,7 @@ async fn audio_is_made_to_a_stream_or_a_file_of_the_data_folder() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     let out = |o: Value, more: Value| {
-        let mut b = json!({"item": "item-4", "profile": "audio-file", "output": o});
+        let mut b = json!({"item": "4", "profile": "audio-file", "output": o});
         b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         tr(b)
     };
@@ -584,22 +586,22 @@ async fn audio_is_made_to_a_stream_or_a_file_of_the_data_folder() {
     assert!(h.data().join("rips/track-1.flac").is_file(), "written when done");
     assert!(c.transcode(&out(json!({"format": "wav", "bits": 32}), json!({}))).await.unwrap().session.is_some());
     assert!(c.transcode(&out(json!({"format": "opus", "channels": 8, "sampleRate": 8000, "to": "stream"}), json!({}))).await.is_ok());
-    assert!(c.transcode(&tr(json!({"item": "item-1", "output": {"format": "hls"}}))).await.is_ok());
-    assert!(c.transcode(&tr(json!({"item": "item-1", "profile": "video-hls", "output": {"format": "hls", "to": "stream"}}))).await.is_ok());
+    assert!(c.transcode(&tr(json!({"item": "1", "output": {"format": "hls"}}))).await.is_ok());
+    assert!(c.transcode(&tr(json!({"item": "1", "profile": "video-hls", "output": {"format": "hls", "to": "stream"}}))).await.is_ok());
     for (what, bad) in [
         ("bits of flac", out(json!({"format": "flac", "bits": 32}), json!({}))),
         ("bits of wav", out(json!({"format": "wav", "bits": 8}), json!({}))),
         ("bits of aac", out(json!({"format": "aac", "bits": 16}), json!({}))),
         ("rate", out(json!({"format": "aac", "sampleRate": 7999}), json!({}))),
         ("channels", out(json!({"format": "aac", "channels": 9}), json!({}))),
-        ("hls with a rate", tr(json!({"item": "item-4", "output": {"format": "hls", "sampleRate": 44100}}))),
-        ("hls to a file", tr(json!({"item": "item-4", "output": {"format": "hls", "to": "data:a.m3u8"}}))),
-        ("audio with an hls profile", tr(json!({"item": "item-4", "profile": "audio-hls", "output": {"format": "aac"}}))),
-        ("hls with a file profile", tr(json!({"item": "item-4", "profile": "audio-file", "output": {"format": "hls"}}))),
+        ("hls with a rate", tr(json!({"item": "4", "output": {"format": "hls", "sampleRate": 44100}}))),
+        ("hls to a file", tr(json!({"item": "4", "output": {"format": "hls", "to": "data:a.m3u8"}}))),
+        ("audio with an hls profile", tr(json!({"item": "4", "profile": "audio-hls", "output": {"format": "aac"}}))),
+        ("hls with a file profile", tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "hls"}}))),
         ("a live file", out(json!({"format": "aac", "to": "data:a.aac"}), json!({"live": {"window": 60}}))),
         ("a still with an output", out(json!({"format": "aac"}), json!({"still": true}))),
-        ("a picture that isn't a still", tr(json!({"item": "item-1", "output": {"format": "jpeg", "to": "data:a.jpg"}}))),
-        ("a picture with a rate", tr(json!({"item": "item-1", "still": true, "output": {"format": "png", "sampleRate": 44100}}))),
+        ("a picture that isn't a still", tr(json!({"item": "1", "output": {"format": "jpeg", "to": "data:a.jpg"}}))),
+        ("a picture with a rate", tr(json!({"item": "1", "still": true, "output": {"format": "png", "sampleRate": 44100}}))),
         ("a destination", out(json!({"format": "aac", "to": "somewhere"}), json!({}))),
     ] {
         assert_eq!(refused(c.transcode(&bad).await).0, 400, "{what}");
@@ -609,12 +611,14 @@ async fn audio_is_made_to_a_stream_or_a_file_of_the_data_folder() {
     }
     // One picture of a frame, written for the module to serve itself (a chapter's picture).
     let pic = c
-        .transcode(&tr(json!({"item": "item-1", "still": true, "start": 12.5, "maxHeight": 180, "output": {"format": "jpeg", "to": "data:thumbs/1-3.jpg"}})))
+        .transcode(&tr(
+            json!({"item": "1", "still": true, "start": 12.5, "maxHeight": 180, "output": {"format": "jpeg", "to": "data:thumbs/1-3.jpg"}}),
+        ))
         .await
         .unwrap();
     assert_eq!((pic.session, pic.url.as_str()), (None, "data:thumbs/1-3.jpg"));
     assert!(h.data().join("thumbs/1-3.jpg").is_file());
-    let at_host = c.transcode(&tr(json!({"item": "item-1", "still": true, "output": {"format": "png"}}))).await.unwrap();
+    let at_host = c.transcode(&tr(json!({"item": "1", "still": true, "output": {"format": "png"}}))).await.unwrap();
     assert!(at_host.session.is_none() && at_host.url.starts_with("/api/stills/"));
     // Writing to the data folder takes the data capability.
     let no_data = h.client_with(None, &caps(&["transcode", "library.read"]));
@@ -627,8 +631,8 @@ async fn audio_is_made_to_a_stream_or_a_file_of_the_data_folder() {
 async fn a_session_ends_when_asked_or_when_nobody_wants_it() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let first = c.transcode(&tr(json!({"item": "item-1"}))).await.unwrap().session.unwrap();
-    let second = c.transcode(&tr(json!({"item": "item-2"}))).await.unwrap().session.unwrap();
+    let first = c.transcode(&tr(json!({"item": "1"}))).await.unwrap().session.unwrap();
+    let second = c.transcode(&tr(json!({"item": "2"}))).await.unwrap().session.unwrap();
     assert_eq!(h.sessions().len(), 2);
     c.end_transcode(&first).await.unwrap();
     assert_eq!(refused(c.end_transcode(&first).await).0, 404, "it ended");
@@ -760,15 +764,15 @@ async fn a_route_streams_and_answers_range_as_it_is() {
 async fn a_persons_limits_decide_which_items_are_allowed() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let ids: Vec<String> = ["item-1", "item-2", "item-3", "nope", "item-4"].map(Into::into).into();
+    let ids: Vec<String> = ["1", "2", "3", "nope", "4"].map(Into::into).into();
     let allowed = |person| {
         let (c, items) = (c.clone(), ids.clone());
         async move { c.items_allowed(&AllowedRequest { person, items }).await.unwrap().allowed }
     };
     assert_eq!(allowed(1).await, [true, true, true, false, true], "an administrator has no ceiling");
-    assert_eq!(allowed(2).await, [true, true, false, false, true], "Sam is under 13: item-2 is from 12, item-3 from 16");
+    assert_eq!(allowed(2).await, [true, true, false, false, true], "Sam is under 13: item 2 is from 12, item 3 from 16");
     assert_eq!(allowed(3).await, [true, true, false, false, true], "Robin is under 16");
-    let many = |n: usize| AllowedRequest { person: 2, items: vec!["item-1".into(); n] };
+    let many = |n: usize| AllowedRequest { person: 2, items: vec!["1".into(); n] };
     assert_eq!(c.items_allowed(&many(500)).await.unwrap().allowed.len(), 500);
     assert_eq!(refused(c.items_allowed(&many(501)).await), (400, "WM3002".into()));
     assert!(c.items_allowed(&many(0)).await.unwrap().allowed.is_empty());
@@ -807,9 +811,9 @@ async fn a_module_holds_the_libraries_it_makes_and_only_those() {
     let renamed = c.rename_library(&lib.id, &LibraryRename { name: "TV".into() }).await.unwrap();
     assert_eq!(renamed.name, "TV");
     assert_eq!(refused(c.rename_library(&lib.id, &LibraryRename { name: String::new() }).await).0, 400);
-    assert_eq!(refused(c.rename_library("films", &LibraryRename { name: "X".into() }).await), (403, "WM4009".into()));
-    assert_eq!(refused(c.delete_library("films").await), (403, "WM4009".into()));
-    assert_eq!(refused(c.put_library_items("films", &vec![entry("a://1", "A")]).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.rename_library("101", &LibraryRename { name: "X".into() }).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.delete_library("101").await), (403, "WM4009".into()));
+    assert_eq!(refused(c.put_library_items("101", &vec![entry("a://1", "A")]).await), (403, "WM4009".into()));
     assert_eq!(refused(c.rename_library("nope", &LibraryRename { name: "X".into() }).await).0, 404);
     assert_eq!(refused(c.delete_library("nope").await).0, 404);
     assert_eq!(refused(c.put_library_items("nope", &vec![]).await).0, 404);
@@ -876,10 +880,10 @@ async fn a_module_holds_the_libraries_it_makes_and_only_those() {
 
     // Items and pictures: only in a held library.
     let id = items(&lib.id).await[0].id.clone();
-    assert_eq!(refused(c.delete_item("item-1").await), (403, "WM4009".into()));
+    assert_eq!(refused(c.delete_item("1").await), (403, "WM4009".into()));
     assert_eq!(refused(c.delete_item("nope").await).0, 404);
-    assert_eq!(refused(c.put_item_image("item-1", "primary", "image/png", png(10)).await), (403, "WM4009".into()));
-    assert_eq!(refused(c.delete_item_image("item-1", "primary").await), (403, "WM4009".into()));
+    assert_eq!(refused(c.put_item_image("1", "primary", "image/png", png(10)).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.delete_item_image("1", "primary").await), (403, "WM4009".into()));
     c.put_item_image(&id, "primary", "image/png", png(10)).await.unwrap();
     assert_eq!(c.get_item(&id, &GetItemParams::default()).await.unwrap().poster, Some(format!("items/{id}/primary")));
     let got = c.get_image(&format!("items/{id}/primary"), HeaderMap::new()).await.unwrap();
@@ -970,7 +974,7 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     h.process("").unwrap().acquire().await.unwrap();
     let c = h.client(None);
-    let s = c.start_session(&PlayStart { item: Some("item-1".into()), ..start_play("video", 2) }).await.unwrap();
+    let s = c.start_session(&PlayStart { item: Some("1".into()), ..start_play("video", 2) }).await.unwrap();
     assert!(!s.session.is_empty());
     c.change_session(&s.session, &PlayChange { position: Some(30.5), state: None }).await.unwrap();
     c.change_session(&s.session, &serde_json::from_value(json!({"state": "paused"})).unwrap()).await.unwrap();
@@ -1112,13 +1116,20 @@ async fn a_stream_is_recorded_to_a_file_until_it_ends() {
     let ended = |h: &WittyHost| {
         h.record().since(0).into_iter().filter(|e| e.data["type"] == "transcode.ended").map(|e| e.data["data"].clone()).collect::<Vec<_>>()
     };
+    // The record of the delivery is made just after the module answered.
+    for _ in 0..250 {
+        if !ended(&h).is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(ended(&h), [json!({"session": one.session, "reason": "stopped"})]);
     assert!(h.end_recording(two.session.as_ref().unwrap(), "done"));
     assert!(!h.end_recording(two.session.as_ref().unwrap(), "done"), "once");
     assert!(h.recordings().is_empty());
     for (what, bad) in [
         ("to a stream", rec("stream")),
-        ("not a stream source", tr(json!({"item": "item-1", "output": {"format": "mpegts", "to": "data:a.ts"}}))),
+        ("not a stream source", tr(json!({"item": "1", "output": {"format": "mpegts", "to": "data:a.ts"}}))),
         (
             "live",
             tr(
@@ -1136,7 +1147,7 @@ async fn a_stream_is_recorded_to_a_file_until_it_ends() {
         ),
         (
             "audio to a folder",
-            tr(json!({"item": "item-4", "profile": "audio-file", "output": {"format": "aac", "to": "folder:dvrFolder/a.aac"}})),
+            tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "aac", "to": "folder:dvrFolder/a.aac"}})),
         ),
     ] {
         assert_eq!(refused(c.transcode(&bad).await).0, 400, "{what}");
@@ -1165,17 +1176,17 @@ async fn a_route_another_process_answers_starts_it_on_the_call() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_play_route_is_the_modules_own_on_its_own_items() {
     use witty::host::PlayRoute;
-    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().identified(&["item-7"]));
+    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().identified(&["7"]));
     let c = h.client(None);
     let route = |r: &str| PlayRoute { route: r.into() };
     let shown = async |id: &str| c.get_item(id, &GetItemParams::default()).await.unwrap().play_route;
     // An identified item, from one of the server's libraries.
-    c.set_play_route("item-7", &route("/play/disc/test/7?mode=title")).await.unwrap();
-    assert_eq!(shown("item-7").await.as_deref(), Some("/play/disc/test/7?mode=title"));
+    c.set_play_route("7", &route("/play/disc/test/7?mode=title")).await.unwrap();
+    assert_eq!(shown("7").await.as_deref(), Some("/play/disc/test/7?mode=title"));
     let listed = c.list_items(&ListItemsParams::default()).await.unwrap().items;
-    assert_eq!(listed.iter().find(|i| i.id == "item-7").unwrap().play_route.as_deref(), Some("/play/disc/test/7?mode=title"));
-    c.set_play_route("item-7", &route("")).await.unwrap();
-    assert_eq!(shown("item-7").await, None, "an empty route clears it");
+    assert_eq!(listed.iter().find(|i| i.id == "7").unwrap().play_route.as_deref(), Some("/play/disc/test/7?mode=title"));
+    c.set_play_route("7", &route("")).await.unwrap();
+    assert_eq!(shown("7").await, None, "an empty route clears it");
     // A held item.
     let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
     c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
@@ -1183,7 +1194,7 @@ async fn a_play_route_is_the_modules_own_on_its_own_items() {
     c.set_play_route(&held, &route("/play/channel/test/one")).await.unwrap();
     assert_eq!(shown(&held).await.as_deref(), Some("/play/channel/test/one"));
     // Anything else.
-    assert_eq!(refused(c.set_play_route("item-1", &route("/play/disc/test/1")).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.set_play_route("1", &route("/play/disc/test/1")).await), (403, "WM4009".into()));
     assert_eq!(refused(c.set_play_route("nope", &route("/play/disc/test/1")).await).0, 404);
     for bad in [
         "/play/disc/other/7",
@@ -1199,9 +1210,9 @@ async fn a_play_route_is_the_modules_own_on_its_own_items() {
         "/play/disc/test/a\\b",
         &format!("/play/disc/test/{}", "a".repeat(500)),
     ] {
-        assert_eq!(refused(c.set_play_route("item-7", &route(bad)).await), (400, "WM3002".into()), "{bad}");
+        assert_eq!(refused(c.set_play_route("7", &route(bad)).await), (400, "WM3002".into()), "{bad}");
     }
-    assert_eq!(shown("item-7").await, None, "a refused route changes nothing");
+    assert_eq!(shown("7").await, None, "a refused route changes nothing");
     h.stop().await;
 }
 
@@ -1217,24 +1228,24 @@ async fn history_is_recorded_for_a_person_and_shows_as_watched() {
             i.watched.iter().map(|w| (w.person, w.done, w.position)).collect::<Vec<_>>()
         }
     };
-    assert_eq!(watched("item-3", "2,3").await, [(2, false, None), (3, false, None)]);
-    c.put_history("item-3", &put(2, Some(90.5), None)).await.unwrap();
-    assert_eq!(watched("item-3", "2,3").await, [(2, false, Some(90.5)), (3, false, None)], "only that person's");
+    assert_eq!(watched("3", "2,3").await, [(2, false, None), (3, false, None)]);
+    c.put_history("3", &put(2, Some(90.5), None)).await.unwrap();
+    assert_eq!(watched("3", "2,3").await, [(2, false, Some(90.5)), (3, false, None)], "only that person's");
     // What is left out stays: done is set and the position is kept.
-    c.put_history("item-3", &put(2, None, Some(true))).await.unwrap();
-    assert_eq!(watched("item-3", "2").await, [(2, true, Some(90.5))]);
+    c.put_history("3", &put(2, None, Some(true))).await.unwrap();
+    assert_eq!(watched("3", "2").await, [(2, true, Some(90.5))]);
     // It writes over what was made up.
-    c.put_history("item-1", &put(2, None, Some(false))).await.unwrap();
-    assert_eq!(watched("item-1", "2").await, [(2, false, None)]);
+    c.put_history("1", &put(2, None, Some(false))).await.unwrap();
+    assert_eq!(watched("1", "2").await, [(2, false, None)]);
 
-    assert_eq!(refused(c.put_history("item-3", &put(2, None, None)).await).0, 400);
-    assert_eq!(refused(c.put_history("item-3", &put(2, Some(-1.0), None)).await).0, 400);
+    assert_eq!(refused(c.put_history("3", &put(2, None, None)).await).0, 400);
+    assert_eq!(refused(c.put_history("3", &put(2, Some(-1.0), None)).await).0, 400);
     assert_eq!(refused(c.put_history("no-such-item", &put(2, Some(1.0), None)).await).0, 404);
-    assert_eq!(refused(c.put_history("item-3", &put(99, Some(1.0), None)).await).0, 404);
+    assert_eq!(refused(c.put_history("3", &put(99, Some(1.0), None)).await).0, 404);
     // A module that may only read history can't write it.
     let reads = h.client_with(None, &caps(&["history.read", "library.read"]));
-    assert_eq!(refused(reads.put_history("item-3", &put(2, Some(5.0), None)).await), (403, "WM2003".into()));
-    assert_eq!(watched("item-3", "2").await, [(2, true, Some(90.5))]);
+    assert_eq!(refused(reads.put_history("3", &put(2, Some(5.0), None)).await), (403, "WM2003".into()));
+    assert_eq!(watched("3", "2").await, [(2, true, Some(90.5))]);
     h.stop().await;
 }
 
@@ -1243,31 +1254,30 @@ async fn history_is_recorded_for_a_person_and_shows_as_watched() {
 async fn a_describing_module_leaves_another_modules_play_route() {
     use witty::host::PlayRoute;
     let (_d, h) = start(&everything(), json!({}), |o| {
-        *o = o
-            .clone()
-            .described(&["item-7", "item-8"])
-            .identified(&["item-9"])
-            .play_route_by("item-8", "other", "/play/disc/other/8")
-            .play_route_by("item-9", "other", "/play/disc/other/9");
+        *o = o.clone().described(&["7", "8"]).identified(&["9"]).play_route_by("8", "other", "/play/disc/other/8").play_route_by(
+            "9",
+            "other",
+            "/play/disc/other/9",
+        );
     });
     let c = h.client(None);
     let route = |r: &str| PlayRoute { route: r.into() };
     let shown = async |id: &str| c.get_item(id, &GetItemParams::default()).await.unwrap().play_route;
     // None there: the describer may set it, and change and clear its own.
-    c.set_play_route("item-7", &route("/play/disc/test/7")).await.unwrap();
-    c.set_play_route("item-7", &route("/play/disc/test/7?mode=menu")).await.unwrap();
-    assert_eq!(shown("item-7").await.as_deref(), Some("/play/disc/test/7?mode=menu"));
-    c.set_play_route("item-7", &route("")).await.unwrap();
-    assert_eq!(shown("item-7").await, None);
+    c.set_play_route("7", &route("/play/disc/test/7")).await.unwrap();
+    c.set_play_route("7", &route("/play/disc/test/7?mode=menu")).await.unwrap();
+    assert_eq!(shown("7").await.as_deref(), Some("/play/disc/test/7?mode=menu"));
+    c.set_play_route("7", &route("")).await.unwrap();
+    assert_eq!(shown("7").await, None);
     // Another module's: refused, naming it, and left as it was.
-    let p = c.set_play_route("item-8", &route("/play/disc/test/8")).await.unwrap_err();
+    let p = c.set_play_route("8", &route("/play/disc/test/8")).await.unwrap_err();
     assert_eq!((p.status, p.code.as_str()), (403, "WM4009"));
     assert!(p.detail.contains("other"), "{}", p.detail);
-    assert_eq!(refused(c.set_play_route("item-8", &route("")).await), (403, "WM4009".into()), "nor cleared");
-    assert_eq!(shown("item-8").await.as_deref(), Some("/play/disc/other/8"));
+    assert_eq!(refused(c.set_play_route("8", &route("")).await), (403, "WM4009".into()), "nor cleared");
+    assert_eq!(shown("8").await.as_deref(), Some("/play/disc/other/8"));
     // The module that identified an item replaces anyone's.
-    c.set_play_route("item-9", &route("/play/disc/test/9")).await.unwrap();
-    assert_eq!(shown("item-9").await.as_deref(), Some("/play/disc/test/9"));
+    c.set_play_route("9", &route("/play/disc/test/9")).await.unwrap();
+    assert_eq!(shown("9").await.as_deref(), Some("/play/disc/test/9"));
     h.stop().await;
 }
 
@@ -1400,9 +1410,7 @@ async fn a_recording_can_go_on_at_the_end_of_its_file() {
         ("to a stream", rec("stream", json!(true))),
         (
             "audio",
-            tr(
-                json!({"item": "item-4", "profile": "audio-file", "output": {"format": "aac", "to": "folder:dvrFolder/a.aac", "append": true}}),
-            ),
+            tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "aac", "to": "folder:dvrFolder/a.aac", "append": true}})),
         ),
         ("a playlist", tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "output": {"format": "hls", "append": true}}))),
     ] {
@@ -1441,14 +1449,14 @@ async fn the_space_of_a_folders_volume_is_the_computers_own() {
 async fn a_disc_title_is_one_the_disc_has() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let disc = |title: Value| tr(json!({"item": "item-7", "title": title}));
+    let disc = |title: Value| tr(json!({"item": "7", "title": title}));
     let one = c.transcode(&disc(json!(2))).await.unwrap();
     assert_eq!(h.session_titles(one.session.as_ref().unwrap()), Some(vec![2]));
     // Without one, the session has none.
-    let plain = c.transcode(&tr(json!({"item": "item-7"}))).await.unwrap();
+    let plain = c.transcode(&tr(json!({"item": "7"}))).await.unwrap();
     assert_eq!(h.session_titles(plain.session.as_ref().unwrap()), Some(vec![]));
     // In a playout list, each entry has its own, or none.
-    let list = tr(json!({"playout": [{"item": "item-7", "title": 1}, {"item": "item-1"}, {"item": "item-7", "title": 2}]}));
+    let list = tr(json!({"playout": [{"item": "7", "title": 1}, {"item": "1"}, {"item": "7", "title": 2}]}));
     let two = c.transcode(&list).await.unwrap();
     assert_eq!(h.session_titles(two.session.as_ref().unwrap()), Some(vec![1, 2]));
     // A title the disc doesn't have, none at all, a title of something that is no disc, or of no item.
@@ -1456,10 +1464,10 @@ async fn a_disc_title_is_one_the_disc_has() {
         ("no such title", disc(json!(3))),
         ("title 0", disc(json!(0))),
         ("negative", disc(json!(-1))),
-        ("an item with no disc detail", tr(json!({"item": "item-1", "title": 1}))),
+        ("an item with no disc detail", tr(json!({"item": "1", "title": 1}))),
         ("a title of a stream", tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "title": 1}))),
-        ("no such title in a playout list", tr(json!({"playout": [{"item": "item-7", "title": 9}]}))),
-        ("a title of a non-disc in a playout list", tr(json!({"playout": [{"item": "item-1", "title": 1}]}))),
+        ("no such title in a playout list", tr(json!({"playout": [{"item": "7", "title": 9}]}))),
+        ("a title of a non-disc in a playout list", tr(json!({"playout": [{"item": "1", "title": 1}]}))),
     ] {
         assert_eq!(refused(c.transcode(&bad).await), (400, "WM3002".into()), "{what}");
     }
@@ -1528,5 +1536,91 @@ async fn what_a_process_shows_on_the_tasks_page_goes_when_it_stops() {
     assert_eq!(h.activities().len(), 1);
     h.processes()["main"].stop().await;
     assert!(h.activities().is_empty());
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disc_given_to_an_item_checks_its_titles() {
+    let files = vec![("BDMV/index.bdmv".to_owned(), b"INDX0200".to_vec()), ("BDMV/STREAM/00001.m2ts".to_owned(), vec![1; 100])];
+    let (_d, h) = start(&everything(), json!({}), |o| {
+        *o = o
+            .clone()
+            .item_files("21", "105", "disc", "Sample added disc", files)
+            .disc("21", &[(1, 5400.0), (3, 600.0)], true)
+            // A made-up item gets one too.
+            .disc("1", &[(2, 90.0)], false);
+    });
+    let c = h.client(None);
+    let detail = |id: &str| {
+        let (c, id) = (c.clone(), id.to_owned());
+        async move { c.get_item(&id, &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap().detail.unwrap().disc.unwrap() }
+    };
+    let d = detail("21").await;
+    assert_eq!(
+        (d.encrypted, d.main_title, d.titles.iter().map(|t| (t.index, t.duration)).collect::<Vec<_>>()),
+        (true, Some(1), vec![(1, 5400.0), (3, 600.0)])
+    );
+    assert_eq!(detail("1").await.titles.len(), 1);
+    let one = c.transcode(&tr(json!({"item": "21", "title": 3}))).await.unwrap();
+    assert_eq!(h.session_titles(one.session.as_ref().unwrap()), Some(vec![3]));
+    let list = c.transcode(&tr(json!({"playout": [{"item": "21", "title": 1}, {"item": "1", "title": 2}]}))).await.unwrap();
+    assert_eq!(h.session_titles(list.session.as_ref().unwrap()), Some(vec![1, 2]));
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "21", "title": 2}))).await).0, 400, "the disc has no title 2");
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "2", "title": 1}))).await).0, 400, "a film has no disc detail");
+    h.stop().await;
+}
+
+fn weather() -> Value {
+    json!({"name": "example.weather", "version": "1.0.0",
+        "calls": [{"name": "forecast",
+            "request": {"type": "object", "required": ["city"], "additionalProperties": false, "properties": {"city": {"type": "string"}}},
+            "response": {"type": "object", "required": ["rain"], "additionalProperties": false, "properties": {"rain": {"type": "boolean"}}},
+            "examples": [{"request": {"city": "A"}, "response": {"rain": true}}]}],
+        "events": [{"type": "rain-started", "data": {"type": "object", "required": ["city"], "properties": {"city": {"type": "string"}}}}]})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provided_feature_answers_the_module_and_sends_its_events() {
+    assert_eq!(witty_schemas::check_feature(&weather()), []);
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let log = asked.clone();
+    let handler: witty_host::FeatureHandler = std::sync::Arc::new(move |call, request| {
+        log.lock().unwrap().push((call.to_owned(), request.clone()));
+        match request["city"].as_str() {
+            Some("Sampleton") => Ok(json!({"rain": true})),
+            Some("Wrong") => Ok(json!({"rain": "yes"})),
+            _ => Err(Problem::new(404, "WM3001", "Not found", "no such city")),
+        }
+    });
+    let more =
+        json!({"uses": [{"name": "example.weather", "range": ">=1.0.0"}], "events": {"subscribe": ["example.weather.rain-started"]}});
+    let (_d, h) = start(&everything(), more, |o| *o = o.clone().provide("example.weather", weather(), handler));
+    let c = h.client(None);
+    let f = c.get_feature("example.weather").await.unwrap();
+    assert_eq!((f.version.as_str(), f.provider.as_str()), ("1.0.0", witty_host::FAKE_PROVIDER));
+    assert_eq!(c.call_feature("example.weather", "forecast", &json!({"city": "Sampleton"})).await.unwrap(), json!({"rain": true}));
+    assert_eq!(refused(c.call_feature("example.weather", "forecast", &json!({"city": 1})).await).0, 400, "a request that doesn't fit");
+    assert_eq!(refused(c.call_feature("example.weather", "nope", &json!({})).await).0, 404);
+    assert_eq!(refused(c.call_feature("example.weather", "forecast", &json!({"city": "Wrong"})).await), (502, "WM3006".into()));
+    assert_eq!(refused(c.call_feature("example.weather", "forecast", &json!({"city": "Nowhere"})).await).0, 404, "the handler's problem");
+    assert_eq!(asked.lock().unwrap().len(), 3, "the bad request never got to it");
+    // The event goes to the module, which asks the feature in turn.
+    h.process("").unwrap().acquire().await.unwrap();
+    assert!(h.emit("example.weather", "snow", json!({"city": "X"})).is_err(), "not in the contract");
+    assert!(h.emit("example.weather", "rain-started", json!({"city": 1})).is_err(), "not the event's shape");
+    assert!(h.emit("example.other", "rain-started", json!({})).is_err(), "not a provided feature");
+    h.emit("example.weather", "rain-started", json!({"city": "Sampleton"})).unwrap();
+    wait(&h, "weather").await;
+    // The record of the delivery is made just after the module answered.
+    let mut seen = None;
+    for _ in 0..250 {
+        seen = h.record().since(0).into_iter().find(|e| e.data["type"] == "example.weather.rain-started");
+        if seen.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let seen = seen.expect("the delivery was recorded");
+    assert_eq!(seen.data["data"], json!({"city": "Sampleton"}));
     h.stop().await;
 }

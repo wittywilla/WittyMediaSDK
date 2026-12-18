@@ -45,9 +45,9 @@ pub struct Book {
 
 /// The books: one of each format.
 pub const BOOKS: [Book; 3] = [
-    Book { item: "item-9", format: "cbz", title: "Sample comic", author: "A. Nobody", file: "sample-comic.cbz" },
-    Book { item: "item-10", format: "pdf", title: "Sample paper", author: "B. Nobody", file: "sample-paper.pdf" },
-    Book { item: "item-11", format: "epub", title: "Sample novel", author: "C. Nobody", file: "sample-novel.epub" },
+    Book { item: "9", format: "cbz", title: "Sample comic", author: "A. Nobody", file: "sample-comic.cbz" },
+    Book { item: "10", format: "pdf", title: "Sample paper", author: "B. Nobody", file: "sample-paper.pdf" },
+    Book { item: "11", format: "epub", title: "Sample novel", author: "C. Nobody", file: "sample-novel.epub" },
 ];
 
 /// How many pages the comic has.
@@ -430,8 +430,7 @@ impl WittyHost {
     pub fn reader_open(&self, person: &Person, view: &str, item: &str) -> Result<Value, Problem> {
         let b = self.reader_of(view, Some(item))?;
         let start = self.0.o.readers.progress(person.id, item).map_or(0.0, |p| p.0);
-        let mut book =
-            json!({"title": b.title, "author": b.author, "year": 2000 + b.item.trim_start_matches("item-").parse::<i64>().unwrap_or(0)});
+        let mut book = json!({"title": b.title, "author": b.author, "year": 2000 + b.item.parse::<i64>().unwrap_or(0)});
         if b.format == "pdf" {
             book["year"] = Value::Null;
         }

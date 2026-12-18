@@ -375,7 +375,9 @@ A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,3}$`.
 
 ## eventType
 
-A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,4}$`.
+An event's type: dotted words, where a word after the first may have hyphens, as a shared feature's event does (example.weather.rain-started).
+
+A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9-]*){1,4}$`.
 
 ## events
 
