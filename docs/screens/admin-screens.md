@@ -141,6 +141,12 @@ closed. A 422 Problem whose `errors` names controls is shown as `Answer.errors` 
 - **Filters from a module source**: a `FilterBar` whose `target` is a section fed by a module
   source takes its filters from the facets the source declares (group, country, language), not a
   library's. A choice is sent as the source's parameter of the same name through the section route.
+  A source in the SDUI module file declares them:
+  `"facets": [{"param": "group", "label": "Group", "options": [{"value": "news", "label": "News"}]}]`,
+  where `param` is one of the source's query parameters. Options that come from data name a source
+  instead: `"options": {"source": "wittytuner.groups"}`. A SearchBox aimed at the source uses
+  `{"param": "q"}` the same way. Where a source is answered by an api.json route, `witty check`
+  confirms each `param` is a query parameter of that route.
 
 ## Not added
 
