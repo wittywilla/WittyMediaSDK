@@ -43,11 +43,11 @@ for c in witty-hostkit witty-host; do
   fi
 done
 
-# Each of these is in the tree once.
+# Each of these is in the tree once: one version of it.
 for c in witty-hostkit witty-host; do
-  found="$(cargo tree --locked -e normal -p "$c" -d --prefix none | sed 's/ (\*)$//' | sort -u | grep -E '^(rand|rand_core|sha1|tungstenite|flate2|miniz_oxide) ' || true)"
+  found="$(cargo tree --locked -e normal -p "$c" --prefix none | sed 's/ (\*)$//; s/ (proc-macro)$//' | sort -u | awk '{n[$1]++} END {for (k in n) if (n[k] > 1) print k}' | grep -E '^(rand|rand_core|sha1|tungstenite|flate2|miniz_oxide)$' || true)"
   if [ -n "$found" ]; then
-    echo "::error::$c links two copies of one of these:"
+    echo "::error::$c links two versions of one of these:"
     printf '%s\n' "$found"
     fail=1
   fi
