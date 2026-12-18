@@ -416,11 +416,15 @@ the response: its body is the bytes, and its `Content-Range` says which were giv
   (a suffix range, several ranges, an end before the start), is 400 with WM3002; a start at or past
   the end of the file is 416.
 - **Only what the module was asked about**: a path the host sent to this module's `scanIdentify` in the
-  last 10 minutes, in that library. Anything else (an unknown library, a path never sent, one sent more
+  last 10 minutes, in that library. Also a plain file directly in the same folder as such a path, found by its name
+  (the `.bin` a `.cue` names, the `.img` and `.sub` beside a `.ccd`): give `path` with the sent file's folder in
+  front. A file in a subfolder, `..` and another folder's file are refused, and the window is the sent file's: a
+  sibling of a file sent 11 minutes ago is 404. Anything else (an unknown library, a path never sent, one sent more
   than 10 minutes ago, `..`) is 404 with WM4001, so the answer tells a module nothing about what
   else is on the server.
 - `witty-host` has `h.scan_identify(library, kind, &[(path, bytes)])`, which asks the module as the
-  server does and lets it read those files, and `h.advance(duration)`, which moves the clock on to try
+  server does and lets it read those files, `h.scan_folder_file(library, path, bytes)`, which puts a file beside them
+  without sending it, and `h.advance(duration)`, which moves the clock on to try
   the 10 minutes.
 
 ## Shared features

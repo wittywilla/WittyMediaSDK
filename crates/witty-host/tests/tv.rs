@@ -2070,3 +2070,46 @@ async fn a_module_reads_by_range_only_the_files_it_was_asked_about() {
     assert_eq!(refused(scan_part(&without, &scan_read("games", "big.bin", "bytes=0-3")).await), (403, "WM2003".into()));
     h.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_reads_the_files_beside_a_sheet_it_was_asked_about() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let part = |path: &str| scan_read("discs", path, "bytes=0-3");
+    h.scan_folder_file("discs", "game/disc.bin", b"DATA0123");
+    h.scan_folder_file("discs", "game/sub/deep.bin", b"DEEP");
+    h.scan_folder_file("discs", "other/disc.bin", b"OTHR");
+    h.scan_folder_file("discs", "top.bin", b"TOP!");
+    // Nothing is readable before a sheet is sent.
+    assert_eq!(refused(scan_part(&c, &part("game/disc.bin")).await), (404, "WM4001".into()));
+
+    h.scan_identify("discs", "discs", &[("game/disc.cue", b"FILE disc.bin")]).await.unwrap();
+    let (status, at, bytes) = scan_part(&c, &part("game/disc.bin")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.as_slice()), (206, "bytes 0-3/8", &b"DATA"[..]));
+    // A subfolder, a way out, another folder, a library that isn't the sheet's, a name that isn't plain.
+    for (library, path) in [
+        ("discs", "game/sub/deep.bin"),
+        ("discs", "game/../other/disc.bin"),
+        ("discs", "other/disc.bin"),
+        ("discs", "../game/disc.bin"),
+        ("discs", "top.bin"),
+        ("discs", "game/missing.bin"),
+        ("discs", "game/"),
+        ("discs", "game/.."),
+        ("discs", "game\\disc.bin"),
+        ("elsewhere", "game/disc.bin"),
+    ] {
+        let r = scan_part(&c, &scan_read(library, path, "bytes=0-3")).await;
+        assert_eq!(refused(r), (404, "WM4001".into()), "{library:?} {path:?}");
+    }
+
+    // The window is the sent file's: a sibling is readable until it ends, and not after.
+    h.advance(Duration::from_secs(580));
+    assert_eq!(scan_part(&c, &part("game/disc.bin")).await.unwrap().0, 206);
+    h.advance(Duration::from_secs(40));
+    assert_eq!(refused(scan_part(&c, &part("game/disc.bin")).await), (404, "WM4001".into()));
+    // Sending another file of the folder opens it again.
+    h.scan_identify("discs", "discs", &[("game/other.cue", b"x")]).await.unwrap();
+    assert_eq!(scan_part(&c, &part("game/disc.bin")).await.unwrap().0, 206);
+    h.stop().await;
+}

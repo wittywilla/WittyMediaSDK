@@ -46,6 +46,9 @@ pub struct State {
     /// The files the host sent to the module's scanIdentify, newest last.
     #[serde(skip)]
     sent: Vec<Sent>,
+    /// The files a test put beside the sent ones ([`WittyHost::scan_folder_file`](crate::WittyHost::scan_folder_file)).
+    #[serde(skip)]
+    beside: Vec<Sent>,
     /// How far a test moved the clock on ([`WittyHost::advance`](crate::WittyHost::advance)).
     #[serde(skip)]
     skew: Duration,
@@ -292,12 +295,36 @@ impl State {
         self.sent.push(Sent { library: library.into(), path: path.into(), at: now, bytes });
     }
 
-    /// The bytes of a file of a library that was sent to scanIdentify within [`SCAN_READ_FOR`].
-    /// The path is compared as it was sent, never looked up on a disk.
+    /// Registers a file that sits in a library without being sent to scanIdentify, such as the data
+    /// file a sheet names. A module may read it as a sibling of a file that was sent.
+    pub fn add_scan_folder_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+        self.beside.retain(|f| !(f.library == library && f.path == path));
+        self.beside.push(Sent { library: library.into(), path: path.into(), at: self.now(), bytes });
+    }
+
+    /// The bytes of a file a module may read: a file of a library that was sent to scanIdentify within
+    /// [`SCAN_READ_FOR`], or a file directly in the same folder as such a file, found by its name. The
+    /// path is compared as text against what was sent, never looked up on a disk, and a name with a
+    /// folder, `..`, `.` or `\\` in it is never a sibling.
     pub fn scan_file(&self, library: &str, path: &str) -> Option<&[u8]> {
         let now = self.now();
-        let f = self.sent.iter().rev().find(|f| f.library == library && f.path == path)?;
-        (now.saturating_duration_since(f.at) <= SCAN_READ_FOR).then_some(f.bytes.as_slice())
+        let fresh = |f: &&Sent| f.library == library && now.saturating_duration_since(f.at) <= SCAN_READ_FOR;
+        if let Some(f) = self.sent.iter().rev().filter(fresh).find(|f| f.path == path) {
+            return Some(&f.bytes);
+        }
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let plain = |t: &str| !t.is_empty() && t != "." && t != ".." && !t.contains('\\');
+        if !plain(name) || !(folder.is_empty() || folder.split('/').all(plain)) {
+            return None;
+        }
+        let beside = |p: &str| p.rsplit_once('/').map_or("", |(d, _)| d) == folder;
+        self.sent
+            .iter()
+            .filter(fresh)
+            .any(|f| beside(&f.path))
+            .then(|| self.beside.iter().find(|f| f.library == library && f.path == path))
+            .flatten()
+            .map(|f| f.bytes.as_slice())
     }
 
     /// Writes what is kept, in one step, so a crash leaves the old file or the new one.

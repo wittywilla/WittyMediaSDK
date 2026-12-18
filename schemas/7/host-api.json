@@ -518,7 +518,7 @@
       "get": {
         "operationId": "readScanFile",
         "summary": "Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.",
-        "description": "Only a path the host sent to this module's scanIdentify in the last 10 minutes can be read, and only in this library; anything else is 404 with WM4001, so a module can't learn what else exists. Range is required: bytes=a-b or bytes=a-. The answer is 206 with Content-Range, and gives at most 1 MiB; a longer range is cut to 1 MiB, and Content-Range says what was given. A call with no Range, or one that can't be read (a suffix range, several ranges, or an end before the start), is 400 with WM3002; a start at or past the end of the file is 416.",
+        "description": "Only a path the host sent to this module's scanIdentify in the last 10 minutes can be read, and only in this library, or a plain file directly in the same folder as such a path (the data file a sheet names), found by its name: not in a subfolder, with no .., / or \\ beyond the folder, and only within the 10 minutes of the file sent from that folder. Anything else is 404 with WM4001, so a module can't learn what else exists. Range is required: bytes=a-b or bytes=a-. The answer is 206 with Content-Range, and gives at most 1 MiB; a longer range is cut to 1 MiB, and Content-Range says what was given. A call with no Range, or one that can't be read (a suffix range, several ranges, or an end before the start), is 400 with WM3002; a start at or past the end of the file is 416.",
         "x-witty-since": "7.0",
         "tags": [
           "scan"
@@ -540,7 +540,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "The file, as scanIdentify gave it (Identify.path).",
+            "description": "The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front.",
             "required": true
           },
           {
