@@ -22,6 +22,7 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `network` | high | Make outbound connections: only to the hosts it lists, unless it asks for any host. | 7.0 |
 | `network.listen.lan` | high | Listen for connections from this network, for casting or discovery. | 7.0 |
 | `programs` | high | Start the programs it lists, from the host's tools or its own package. | 7.0 |
+| `libraries` | high | Load the shared libraries it lists that are installed on this machine, such as a disc library. | 7.0 |
 | `devices` | high | Open the device classes it lists, such as a tuner or a graphics card. | 7.0 |
 | `files.read` | high | Read folders an administrator picks at install, and ask how much space their volume has. | 7.0 |
 | `files.write` | high | Write in folders an administrator picks for its settings, such as where recordings go. | 7.0 |

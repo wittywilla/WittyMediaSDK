@@ -793,6 +793,35 @@ mod tests {
     }
 
     #[test]
+    fn the_libraries_permission_lists_names_and_nothing_else_does() {
+        let why = "Because it needs to.";
+        let with = |cap: &str, more: Value| {
+            let mut p = json!({"capability": cap, "why": why, "optional": true});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            json!({"permissions": [p]})
+        };
+        for (more, ok) in [
+            (with("libraries", json!({"libraries": ["libbluray"]})), true),
+            (with("libraries", json!({"libraries": ["libbluray", "libaacs", "libbdplus"]})), true),
+            (with("libraries", json!({})), false),
+            (with("libraries", json!({"libraries": []})), false),
+            (with("libraries", json!({"libraries": ["Lib/bluray"]})), false),
+            (with("libraries", json!({"libraries": ["libbluray.so"]})), true),
+            (with("libraries", json!({"libraries": ["../libbluray"]})), false),
+            (with("libraries", json!({"libraries": ["a", "a"]})), false),
+            (with("notify", json!({"libraries": ["libbluray"]})), false),
+        ] {
+            let found = codes(module(more.clone()).path());
+            assert_eq!(found.is_empty(), ok, "{more}: {found:?}");
+            assert!(found.iter().all(|c| c.starts_with("WM1003")), "{found:?}");
+        }
+        let mut m = with("libraries", json!({"libraries": ["libbluray"]}));
+        m["processes"] = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}},
+            "bdj": {"optIn": "libraries", "permissions": ["libraries"], "limits": {"memory": "32MB", "cpu": 0.5}}});
+        assert!(codes(module(m).path()).is_empty(), "a process can run on the libraries permission");
+    }
+
+    #[test]
     fn the_table_is_sound() {
         witty_diag::check_codes(CODES).unwrap();
     }

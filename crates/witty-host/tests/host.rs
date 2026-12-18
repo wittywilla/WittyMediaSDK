@@ -37,6 +37,8 @@ async fn child() {
         };
         Ok(Json(match what.as_str() {
             "grants" => json!(h.grants().await?),
+            "device" => json!(cx.device()),
+            w if w.starts_with("find-") => json!(cx.host_as_module().find_library(&w[5..]).await?),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
@@ -210,9 +212,26 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
         )
     );
-    let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
-    let all =
-        ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse", "stats.read"];
+    let ask = |c: &str| {
+        let mut p = json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets" || c == "libraries"});
+        if c == "libraries" {
+            p["libraries"] = json!(["libbluray", "libgone"]);
+        }
+        p
+    };
+    let all = [
+        "library.read",
+        "library.write",
+        "users.read",
+        "store",
+        "notify",
+        "jobs",
+        "events.emit",
+        "secrets",
+        "files.browse",
+        "stats.read",
+        "libraries",
+    ];
     let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
@@ -1004,6 +1023,49 @@ async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
     s.send("hi").await.unwrap();
     assert!(s.recv().await.is_some());
     drop(s);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_library_is_found_where_it_is_installed() {
+    let (_d, h) = start(json!({}), |o| {
+        o.libraries.insert("libbluray".into(), "/usr/lib/libbluray.so.2".into());
+    });
+    assert_eq!(ask(&h, 1, "find-libbluray").await.1, json!({"path": "/usr/lib/libbluray.so.2"}));
+    let (n, v) = ask(&h, 1, "find-libgone").await;
+    assert_eq!((n, v["code"].as_str()), (404, Some("WM4024")), "listed, but not installed");
+    let (n, v) = ask(&h, 1, "find-libother").await;
+    assert_eq!((n, v["code"].as_str()), (403, Some("WM2003")), "not listed");
+    h.stop().await;
+    let (_d, h) = start(json!({}), |o| {
+        o.libraries.insert("libbluray".into(), "/usr/lib/libbluray.so.2".into());
+        o.refuse = vec!["libraries".into()];
+    });
+    let (n, v) = ask(&h, 1, "find-libbluray").await;
+    assert_eq!((n, v["code"].as_str()), (403, Some("WM2003")), "refused");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_that_runs_on_libraries_stays_stopped_when_they_are_refused() {
+    let processes = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"optIn": "libraries", "permissions": ["libraries"], "limits": {"memory": "400MB", "cpu": 0.5}}}});
+    let (_d, h) = start(processes, |o| o.refuse = vec!["libraries".into()]);
+    let p = h.process("bdj").unwrap().acquire().await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_handler_sees_the_device_of_the_app_behind_the_call() {
+    use witty_api::module::{DeviceKind, DevicePlatform};
+    let (_d, h) = start(json!({}), |_| {});
+    assert_eq!(ask(&h, 1, "device").await.1, json!(null), "no app, no device");
+    h.stop().await;
+    let (_d, h) =
+        start(json!({}), |o| o.device = Some(witty_api::module::Device { kind: DeviceKind::Tv, platform: DevicePlatform::AndroidTv }));
+    assert_eq!(ask(&h, 1, "device").await.1, json!({"kind": "tv", "platform": "androidtv"}));
     h.stop().await;
 }
 

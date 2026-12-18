@@ -52,6 +52,9 @@ pub struct Grant {
     /// programs
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub programs: Vec<String>,
+    /// libraries
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub libraries: Vec<String>,
     /// devices
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<String>,
@@ -433,6 +436,13 @@ pub struct Tool {
 pub struct Tools {
     /// tools
     pub tools: Vec<Tool>,
+}
+
+/// FoundLibrary
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FoundLibrary {
+    /// The absolute path of the installed runtime file.
+    pub path: String,
 }
 
 /// ScanFinished
@@ -2193,6 +2203,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &CALL_FEATURE,
     &EMIT_EVENT,
     &LIST_TOOLS,
+    &FIND_LIBRARY,
     &LIST_PLACES,
     &LIST_FOLDER,
     &GET_STATS_CATALOG,
@@ -2514,6 +2525,16 @@ pub const LIST_TOOLS: Operation = Operation {
     method: "GET",
     path: "/v1/tools",
     capability: "programs",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/system-libraries/{name}
+pub const FIND_LIBRARY: Operation = Operation {
+    id: "findLibrary",
+    method: "GET",
+    path: "/v1/system-libraries/{name}",
+    capability: "libraries",
     since: "7.0",
     status: 200,
 };
@@ -3161,6 +3182,14 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Where a shared library the module listed in its libraries permission is installed on this machine.
+    ///
+    /// Needs the capability `libraries`.
+    pub async fn find_library(&self, name: &str) -> Result<FoundLibrary, Problem> {
+        let rt_call = self.0.call(&FIND_LIBRARY, &[name]);
+        rt_call.json(None::<&()>).await
+    }
+
     /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
     ///
     /// Needs the capability `files.browse`.
@@ -3662,6 +3691,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listTools")) }
     }
 
+    /// Where a shared library the module listed in its libraries permission is installed on this machine.
+    ///
+    /// Needs the capability `libraries`.
+    fn find_library(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Result<FoundLibrary, Problem>> + Send {
+        let _ = (ctx, name,);
+        async { Err(Problem::not_answered("findLibrary")) }
+    }
+
     /// The drives and usual folders of the server's computer, to start browsing from. Only for an administrator's call: anyone else gets 403 (WM4004).
     ///
     /// Needs the capability `files.browse`.
@@ -4072,6 +4109,10 @@ where
         }))
         .route(LIST_TOOLS.path, rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
+        }))
+        .route(FIND_LIBRARY.path, rt::on(&FIND_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let name = rt_call.path(0, "name")?;
+            rt::json(&FIND_LIBRARY, &api.find_library(ctx, name).await?)
         }))
         .route(LIST_PLACES.path, rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&LIST_PLACES, &api.list_places(ctx).await?)

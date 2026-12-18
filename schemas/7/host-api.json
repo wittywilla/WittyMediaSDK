@@ -1095,6 +1095,44 @@
         }
       }
     },
+    "/v1/system-libraries/{name}": {
+      "get": {
+        "operationId": "findLibrary",
+        "summary": "Where a shared library the module listed in its libraries permission is installed on this machine.",
+        "description": "Answers the absolute path of the installed library file, to pass to your loader; never build library paths yourself. The host looks only in the system's library locations, and never takes a path from the module. A name that isn't in the module's granted libraries permission is refused with 403 and WM2003. A listed library that isn't installed is 404 with WM4024.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "x-witty-capability": "libraries",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The library's name, as the permission lists it, such as libbluray.",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundLibrary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/files/places": {
       "get": {
         "operationId": "listPlaces",
@@ -2860,6 +2898,12 @@
               "type": "string"
             }
           },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "devices": {
             "type": "array",
             "items": {
@@ -3555,6 +3599,19 @@
         "additionalProperties": false,
         "required": [
           "tools"
+        ]
+      },
+      "FoundLibrary": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "The absolute path of the installed runtime file.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
         ]
       },
       "ScanFinished": {

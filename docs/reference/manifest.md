@@ -123,6 +123,7 @@ A value of the type: string.
 | `hosts` | list of string | no | For network: every host name reached. *.example.com allows its subdomains. |
 | `any` | `true` | no | For network: any host. Shown in red at consent. |
 | `programs` | list of string | no | For programs: the programs it starts, from the host's tools ("tool:ffmpeg") or in the package (a path). |
+| `libraries` | list of string | no | For libraries: the shared libraries it may load from the system's library folders, by the name people know it by ("libbluray"): no extension and no path. |
 | `devices` | list of string | no | For devices: device classes. |
 | `features` | list of [featureName](#featurename) | no | For features.provide and features.use: the feature names. |
 | `ports` | list of object | no | For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port. |
