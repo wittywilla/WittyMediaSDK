@@ -271,7 +271,23 @@ impl std::fmt::Debug for Opened {
 /// Opens the module's side: the HTTP/1.1 upgrade of `/socket/{operation}` over its local socket,
 /// asked for the person. The process is kept from being stopped for being idle for as long as the
 /// result lives.
-pub async fn open(lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Wanted, limits: &Limits) -> Result<Opened, Problem> {
+pub async fn open(mut lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Wanted, limits: &Limits) -> Result<Opened, Problem> {
+    // A process that just went away may still count as running for a moment, until its supervisor
+    // sees it: its socket is gone then (at once on Windows), so ask again for one that runs.
+    let mut tries = 0;
+    let stream = loop {
+        match lease.http().connect().await {
+            Ok(s) => break s,
+            Err(e) if tries >= 20 => return Err(Problem::unreachable(e)),
+            Err(_) => {
+                tries += 1;
+                let p = lease.process().clone();
+                drop(lease);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                lease = p.acquire().await?;
+            }
+        }
+    };
     let info = witty::Opened { operation: op.id.clone(), path: w.path.clone(), query: w.query.clone() };
     use ws::client::IntoClientRequest;
     let mut request: Request<()> = format!("ws://witty/socket/{}", witty_api::rt::escape(&op.id))
@@ -282,7 +298,6 @@ pub async fn open(lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Wanted, 
         headers::SOCKET,
         HeaderValue::from_str(&info.header()).map_err(|_| Problem::mismatch("the socket's header can't hold it"))?,
     );
-    let stream = lease.http().connect().await.map_err(Problem::unreachable)?;
     let config =
         ws::protocol::WebSocketConfig::default().max_message_size(Some(limits.message * 2)).max_frame_size(Some(limits.message * 2));
     let (module, _) = tokio_tungstenite::client_async_with_config(request, stream, Some(config)).await.map_err(|e| {

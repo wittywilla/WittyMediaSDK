@@ -214,6 +214,11 @@ impl Drop for Lease {
 }
 
 impl Lease {
+    /// The process it is a lease of.
+    pub fn process(&self) -> &Process {
+        &self.process
+    }
+
     /// The connection to the process.
     pub fn http(&self) -> &Http {
         &self.life.http

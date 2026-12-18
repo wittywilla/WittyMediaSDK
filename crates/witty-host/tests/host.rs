@@ -1050,6 +1050,7 @@ async fn only_a_plain_file_of_the_data_folder_can_be_verified() {
         std::os::unix::fs::symlink(outside.path().join("core"), h.data().join("link")).unwrap();
         std::os::unix::fs::symlink(outside.path(), h.data().join("folder")).unwrap();
     }
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut bad = vec![
         "../core".to_owned(),
         "dir/../../core".into(),
