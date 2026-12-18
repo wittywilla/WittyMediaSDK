@@ -276,8 +276,9 @@ impl HostSockets for HostClient {
         if !(opened.path.is_empty() && opened.query.is_empty()) {
             call = call.header(headers::SOCKET, &opened.header());
         }
-        let (stream, request) = call.upgrade().await?;
-        let request = request.into_client_request().map_err(|e| Problem::mismatch(e.to_string()))?;
+        let (stream, uri, more) = call.upgrade().await?;
+        let mut request = uri.into_client_request().map_err(|e| Problem::mismatch(e.to_string()))?;
+        request.headers_mut().extend(more);
         let config = ws::protocol::WebSocketConfig::default().max_message_size(Some(MAX_MESSAGE * 2)).max_frame_size(Some(MAX_MESSAGE * 2));
         let handshake = tokio_tungstenite::client_async_with_config(request, stream, Some(config));
         let (socket, _) = match tokio::time::timeout(OPENING, handshake).await {

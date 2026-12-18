@@ -835,7 +835,7 @@ impl WittyHost {
         target: Option<&str>,
     ) -> Result<sockets::Opened, Problem> {
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
-        let op = routes.named(operation).ok_or_else(|| Problem::not_answered(operation))?;
+        let op = routes.named(operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", operation.to_owned()))?;
         if !sockets::is_socket(op) {
             return Err(Problem::mismatch(format!("{} isn't a socket: its route doesn't say x-witty-socket, or isn't GET", op.id)));
         }
@@ -927,6 +927,11 @@ impl WittyHost {
             "ms": start.elapsed().as_millis() as u64, "problem": answer.as_ref().err().map(ToString::to_string)});
         self.0.record.add(Kind::RouteCall, "", d);
         answer
+    }
+
+    /// What the module's sockets are held to.
+    pub fn socket_limits(&self) -> &SocketLimits {
+        self.0.sockets.limits()
     }
 
     /// How many sockets the module has open.

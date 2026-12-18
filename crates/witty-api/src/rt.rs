@@ -335,18 +335,14 @@ impl Outgoing<'_> {
         }))
     }
 
-    /// Opens a connection of its own to the host for a WebSocket's upgrade, and makes the request
-    /// that asks for it: a `ws://` address, and the headers of the call with who makes it. The
-    /// caller does the handshake with it.
-    pub async fn upgrade(self) -> Result<(socket::Stream, Request<()>), Problem> {
+    /// Opens a connection of its own to the host for a WebSocket's upgrade, and gives it with the
+    /// `ws://` address and the headers of the call, with who makes it. The caller does the handshake.
+    pub async fn upgrade(self) -> Result<(socket::Stream, String, HeaderMap), Problem> {
         let mut headers = self.headers?;
         headers.extend(self.caller.auth.headers(self.op).await?);
         let uri = format!("ws{}", self.uri.strip_prefix("http").unwrap_or(&self.uri));
-        let mut r = Request::new(());
-        *r.uri_mut() = uri.parse().map_err(|_| Problem::mismatch(format!("{uri} isn't an address")))?;
-        *r.headers_mut() = headers;
         let stream = self.caller.http.connect().await.map_err(Problem::unreachable)?;
-        Ok((stream, r))
+        Ok((stream, uri, headers))
     }
 
     async fn whole<B: Serialize>(self, body: Option<&B>) -> Result<Vec<u8>, Problem> {
