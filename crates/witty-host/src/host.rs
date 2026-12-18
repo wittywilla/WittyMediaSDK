@@ -770,7 +770,7 @@ impl HostApi for Api {
         let made = transcode::check(&s, h.manifest(), routes, h.data(), &c, &b)?;
         let id = format!("stream-{}", &witty_hostkit::secret()[..8]);
         match made {
-            transcode::Made::Still => Ok(TranscodeStream { session: None, url: format!("/api/stills/{id}.jpg") }),
+            transcode::Made::Still => Ok(TranscodeStream { session: None, url: format!("/api/v2/stills/{id}.jpg") }),
             transcode::Made::Data(path) => {
                 drop(s);
                 let file = h.data().join(&path);
@@ -795,7 +795,7 @@ impl HostApi for Api {
             transcode::Made::Session { live, titles, hls } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
                 s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits });
-                Ok(TranscodeStream { url: format!("/api/streams/{id}/index.m3u8"), session: Some(id) })
+                Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id) })
             }
         }
     }

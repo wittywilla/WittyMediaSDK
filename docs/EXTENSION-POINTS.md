@@ -204,8 +204,12 @@ In Go, answer jobs with `service.Config.Jobs`, a map from job id to function.
 
 ## API routes
 
-`integration.json` `http`, unchanged from module API 5. The server mounts each route at
-`/api/v2/modules/<id>/…`. Before the module hears of a request, the server checks:
+`witty.json` `routes`, an OpenAPI 3.1 document. The server mounts each route at
+`/api/v2/modules/<id>/<path>`. The server answers two paths there itself, so a route can't start
+with them (`witty check` says WM1032): `files/`, the files `witty.json` declares (`extends.*` files and
+asset folders, such as a module's own pictures), and `settings/`, the module's settings pages.
+A playback the host starts for a module is at `/api/v2/playbacks/<session>/index.m3u8`, and a still
+at `/api/v2/stills/<id>.jpg`. Before the module hears of a request, the server checks:
 
 - who may call it (`auth`);
 - the profile's feature and screen time;
@@ -381,7 +385,7 @@ directly.
   there, at what version and from which module. An optional feature that isn't there is
   `host.ErrNoFeature`.
 - **Everyone can see it.** Administrators see every feature in use and who offers it at
-  `GET /api/v2/modules/features`, and the store shows each module's `provides` and `uses`.
+  `GET /api/v2/features`, and the store shows each module's `provides` and `uses`.
 
 ### The contract of a shared feature
 

@@ -49,6 +49,7 @@ codes! {
     WM1026 "A feature event the module doesn't use" "A subscription to <feature>.<type>, such as tv.tuner.channels-changed, is an event of a shared feature: its provider emits the type its contract lists, and the host delivers it to the modules that use the feature. The module neither lists the feature in uses nor provides it, so the host would never send it." "Add the feature to uses (and the permission features.use), or take the subscription out. A module that provides the feature may subscribe to its own events."
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
+    WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either." "Give the route another path."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -391,6 +392,11 @@ impl Checker<'_> {
         let d = self.document(file, "/routes")?;
         self.process("", "/routes");
         for op in &d.ops {
+            let first = op.path.trim_start_matches('/').split('/').next().unwrap_or_default();
+            if ["files", "settings"].contains(&first) {
+                let at = pointer!["paths", op.path];
+                self.bad_in(&WM1032, file, &at, format!("{}: the server answers {first}/ itself", op.id));
+            }
             // A route another process answers, such as one that needs much more memory now and then.
             if let Some(name) = op.ext.get("x-witty-process") {
                 let at = format!("{}/x-witty-process", pointer!["paths", op.path, op.method.to_lowercase()]);
@@ -1053,6 +1059,21 @@ mod tests {
         ] {
             std::fs::write(d.path().join("api.json"), route).unwrap();
             assert_eq!(codes(d.path()), want);
+        }
+    }
+
+    #[test]
+    fn a_route_keeps_out_of_the_servers_own_paths() {
+        let d = module(json!({}));
+        for (path, want) in [
+            ("/files", vec!["WM1032 /paths/~1files"]),
+            ("/files/{name}", vec!["WM1032 /paths/~1files~1{name}"]),
+            ("/settings/main", vec!["WM1032 /paths/~1settings~1main"]),
+            ("/filesystem", vec![]),
+            ("/my/files", vec![]),
+        ] {
+            std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""/hello""#, &format!("{path:?}"))).unwrap();
+            assert_eq!(codes(d.path()), want, "{path}");
         }
     }
 

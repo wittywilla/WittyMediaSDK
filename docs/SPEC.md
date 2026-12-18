@@ -506,7 +506,7 @@ The server trusts nothing in an item: it keeps an item only with an `id` (at mos
 `kind` the source's `yields` lists and a non-blank `title`; it drops items the profile may not see;
 keeps routes only within the app, pictures only on this server under `/api/`, and `playId` and
 `nextId` only for library items the profile may play. A module's own pictures are served from
-`/api/v2/sdui/modules/<id>/images/<name>` (`sdui.ImagePath`).
+`/api/v2/modules/<id>/files/<path>` (`sdui.ImagePath`).
 
 **Writing it.** In Go: `sdui.New`, the `Add…` helpers, `sdui.WriteFile` and a golden test with
 `sdui/sduitest`. For a web bundle: `kit/sdui/` (copied into the module at `sdui/kit/` by

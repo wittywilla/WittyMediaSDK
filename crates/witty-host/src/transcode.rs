@@ -510,7 +510,7 @@ pub fn check_limits(b: &TranscodeLimits) -> Result<(), Problem> {
 pub fn playlist(session: &str, live: bool) -> String {
     let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n");
     for n in 0..SEGMENTS {
-        out += &format!("#EXTINF:1.0,\n/api/streams/{session}/segment-{n}.ts\n");
+        out += &format!("#EXTINF:1.0,\n/api/v2/playbacks/{session}/segment-{n}.ts\n");
     }
     if !live {
         out += "#EXT-X-ENDLIST\n";

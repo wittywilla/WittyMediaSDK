@@ -392,7 +392,7 @@ async fn transcode_checks_what_it_is_given() {
     // The shapes.
     let one = c.transcode(&tr(json!({"item": "1", "start": 5}))).await.unwrap();
     let session = one.session.clone().unwrap();
-    assert_eq!(one.url, format!("/api/streams/{session}/index.m3u8"));
+    assert_eq!(one.url, format!("/api/v2/playbacks/{session}/index.m3u8"));
     let playout = c
         .transcode(&tr(json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": {"text": "Back soon", "image": "slate.png", "next": {"title": "Late news", "image": "items/1/primary", "at": "2026-12-17T21:00:00Z"}}, "seconds": 5}, {"item": "2"}]})))
         .await
@@ -468,7 +468,7 @@ async fn transcode_checks_what_it_is_given() {
 
     // A picture of a moment is no session.
     let still = c.transcode(&tr(json!({"item": "1", "still": true}))).await.unwrap();
-    assert!(still.session.is_none() && still.url.starts_with("/api/stills/"));
+    assert!(still.session.is_none() && still.url.starts_with("/api/v2/stills/"));
     assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "still": true, "live": {"window": 60}}))).await).0, 400);
     assert_eq!(refused(c.transcode(&tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "still": true}))).await).0, 400);
 
@@ -638,7 +638,7 @@ async fn audio_is_made_to_a_stream_or_a_file_of_the_data_folder() {
     assert_eq!((pic.session, pic.url.as_str()), (None, "data:thumbs/1-3.jpg"));
     assert!(h.data().join("thumbs/1-3.jpg").is_file());
     let at_host = c.transcode(&tr(json!({"item": "1", "still": true, "output": {"format": "png"}}))).await.unwrap();
-    assert!(at_host.session.is_none() && at_host.url.starts_with("/api/stills/"));
+    assert!(at_host.session.is_none() && at_host.url.starts_with("/api/v2/stills/"));
     // Writing to the data folder takes the data capability.
     let no_data = h.client_with(None, &caps(&["transcode", "library.read"]));
     assert_eq!(refused(no_data.transcode(&out(json!({"format": "aac", "to": "data:a.aac"}), json!({}))).await), (403, "WM2003".into()));
