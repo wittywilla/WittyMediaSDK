@@ -69,7 +69,7 @@ fn named(dir: &Path, m: &Manifest) -> BTreeSet<String> {
     }
     out.extend(m.ui.documents.iter().flat_map(|p| witty_manifest::files(dir, p)));
     if let Some(v) = &m.extends.visualizer {
-        for p in [&v.effects, &v.library, &v.transitions, &v.palettes].into_iter().filter(|p| !p.is_empty()) {
+        for p in [&v.effects, &v.library, &v.transitions, &v.palettes, &v.guard].into_iter().filter(|p| !p.is_empty()) {
             let pattern = if dir.join(p).is_dir() { format!("{}/**", p.trim_end_matches('/')) } else { p.clone() };
             out.extend(witty_manifest::files(dir, &pattern));
         }

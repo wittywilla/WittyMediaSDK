@@ -515,7 +515,7 @@ impl Checker<'_> {
             }
         }
         if let Some(v) = &e.visualizer {
-            for (k, name) in [("effects", &v.effects), ("library", &v.library), ("transitions", &v.transitions), ("palettes", &v.palettes)]
+            for (k, name) in [("effects", &v.effects), ("library", &v.library), ("transitions", &v.transitions), ("palettes", &v.palettes), ("guard", &v.guard)]
             {
                 if !name.is_empty() {
                     let folder = self.dir.join(name).is_dir();
@@ -950,14 +950,20 @@ mod tests {
 
     #[test]
     fn the_visualizer_files_are_in_the_package() {
-        let d = module(json!({"extends":{"visualizer":{"effects":"viz/effects.json","library":"viz","palettes":"viz/palettes.json"}}}));
+        let d = module(json!({"extends":{"visualizer":{"effects":"viz/effects.json","library":"viz","palettes":"viz/palettes.json","guard":"viz/guard.json"}}}));
         assert_eq!(
             codes(d.path()),
-            ["WM1004 /extends/visualizer/effects", "WM1004 /extends/visualizer/library", "WM1004 /extends/visualizer/palettes"]
+            [
+                "WM1004 /extends/visualizer/effects",
+                "WM1004 /extends/visualizer/library",
+                "WM1004 /extends/visualizer/palettes",
+                "WM1004 /extends/visualizer/guard"
+            ]
         );
         std::fs::create_dir_all(d.path().join("viz")).unwrap();
         std::fs::write(d.path().join("viz/effects.json"), "{}").unwrap();
         std::fs::write(d.path().join("viz/palettes.json"), "{}").unwrap();
+        std::fs::write(d.path().join("viz/guard.json"), "{}").unwrap();
         assert_eq!(codes(d.path()), Vec::<String>::new());
         let escape = module(json!({"extends":{"visualizer":{"effects":"../x.json"}}}));
         assert!(codes(escape.path()).iter().all(|c| c == "WM1003 /extends/visualizer/effects"));
