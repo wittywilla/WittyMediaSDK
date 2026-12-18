@@ -110,6 +110,9 @@ let scene = stage.scene(&view, &mut measure);
    `Window` you lay out in: `text_scale`, `bold_text`, `high_contrast` and `reduce_motion`. The layout
    measures and draws with them, so no app changes weights, colours or rings in its own painting.
 7. Draw a module's own view in the rectangle of its `View` piece. Never run its code in your process.
+8. Controls, actions and what a command answers are in [admin-screens.md](admin-screens.md). An app
+   works out conditions with `witty_screens::shown` and `enabled` (the stage already draws by them),
+   sends a Form's values from `form_values`, and does what an `Answer` says, in its order.
 
 `Stage::dock` is the bar at the bottom, or the sheet that takes its place.
 

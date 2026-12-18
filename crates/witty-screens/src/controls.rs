@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Controls as every app works them out alike: whether a row's conditions hold, and what a Form
+//! sends. A condition names another control in the same List (or the same Form, for a Form's own
+//! rows): the rows it is one of.
+
+use crate::{Node, Props, PropsExt};
+use serde_json::{Map, Value};
+
+fn control(n: &Node) -> Option<&Props> {
+    n.props.object("control")
+}
+
+/// A value counts as set when it isn't empty, false or 0.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.is_empty(),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::Array(l) => !l.is_empty(),
+        Value::Object(m) => !m.is_empty(),
+        Value::Null => false,
+    }
+}
+
+/// The value the control `name` has among `rows`: for checks that share it, the list of what is
+/// chosen; for radios, the one chosen; else its own value.
+pub fn value_of(rows: &[Node], name: &str) -> Value {
+    let named: Vec<&Props> = rows.iter().filter_map(control).filter(|c| c.text("name") == name).collect();
+    match named.first().map(|c| c.text("type")) {
+        Some("check") => Value::Array(
+            named.iter().filter(|c| c.flag("value", false)).map(|c| Value::from(c.text("option"))).collect(),
+        ),
+        Some("radio") => named.iter().find(|c| c.flag("value", false)).map_or(Value::Null, |c| c.text("option").into()),
+        Some(_) => named[0].get("value").cloned().unwrap_or(Value::Null),
+        None => Value::Null,
+    }
+}
+
+/// Whether a condition holds among `rows`. None always holds.
+fn holds(cond: Option<&Props>, rows: &[Node]) -> bool {
+    let Some(c) = cond else { return true };
+    let v = value_of(rows, c.text("name"));
+    let yes = match c.get("equals") {
+        // A list holds a value when the value is one of it: a check's choice.
+        Some(want) => match &v {
+            Value::Array(l) if !want.is_array() => l.contains(want),
+            _ => &v == want,
+        },
+        None => truthy(&v),
+    };
+    yes != c.flag("not", false)
+}
+
+/// Whether a row shows: its control's `showIf` holds among the rows it is one of. A row with no
+/// control always shows.
+pub fn shown(n: &Node, rows: &[Node]) -> bool {
+    control(n).is_none_or(|c| holds(c.object("showIf"), rows))
+}
+
+/// Whether a row's control can be changed now: it isn't disabled and its `enabledIf` holds.
+pub fn enabled(n: &Node, rows: &[Node]) -> bool {
+    control(n).is_some_and(|c| !c.flag("disabled", false) && holds(c.object("enabledIf"), rows))
+}
+
+/// What a Form sends when it is saved: every named control of a row that shows, by name. Checks
+/// that share a name send the list of what is chosen, radios the one chosen. A stored secret
+/// sends nothing unless a new one was typed.
+pub fn form_values(form: &Node) -> Props {
+    fn walk(rows: &[Node], out: &mut Map<String, Value>) {
+        for n in rows {
+            if !shown(n, rows) {
+                continue;
+            }
+            if let Some(c) = control(n).filter(|c| !c.text("name").is_empty()) {
+                let name = c.text("name");
+                let secret = matches!(c.text("input"), "password" | "pin");
+                match c.text("type") {
+                    "check" | "radio" => {
+                        out.entry(name.to_owned()).or_insert_with(|| value_of(rows, name));
+                    }
+                    _ if secret && c.get("value").is_none_or(|v| !truthy(v)) => {}
+                    _ => {
+                        out.insert(name.into(), c.get("value").cloned().unwrap_or(Value::Null));
+                    }
+                }
+            }
+            walk(&n.children, out);
+        }
+    }
+    let mut out = Map::new();
+    walk(&form.children, &mut out);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn row(control: Value) -> Node {
+        Node { component: "ListItem".into(), props: json!({"control": control}).as_object().unwrap().clone(), ..Node::default() }
+    }
+
+    #[test]
+    fn conditions_follow_the_values_of_the_rows_around_them() {
+        let mut rows = vec![
+            row(json!({"type": "switch", "name": "remote", "value": false})),
+            row(json!({"type": "field", "name": "port", "value": 8096, "showIf": {"name": "remote"}})),
+            row(json!({"type": "check", "name": "parts", "option": "media", "value": true})),
+            row(json!({"type": "check", "name": "parts", "option": "users", "value": false})),
+            row(json!({"type": "field", "name": "key", "enabledIf": {"name": "parts", "equals": "users"}})),
+            row(json!({"type": "field", "name": "note", "showIf": {"name": "parts", "equals": "media", "not": true}})),
+        ];
+        assert!(!shown(&rows[1], &rows), "the port waits for remote access");
+        assert!(!enabled(&rows[4], &rows), "the key waits for users to be ticked");
+        assert!(!shown(&rows[5], &rows));
+        rows[0].props.insert("control".into(), json!({"type": "switch", "name": "remote", "value": true}));
+        rows[3].props.insert("control".into(), json!({"type": "check", "name": "parts", "option": "users", "value": true}));
+        assert!(shown(&rows[1], &rows));
+        assert!(enabled(&rows[4], &rows));
+        assert_eq!(value_of(&rows, "parts"), json!(["media", "users"]));
+    }
+
+    #[test]
+    fn a_form_sends_what_shows_and_never_an_untouched_secret() {
+        let form = Node {
+            component: "Form".into(),
+            children: vec![
+                row(json!({"type": "switch", "name": "remote", "value": false})),
+                row(json!({"type": "field", "name": "port", "value": 8096, "showIf": {"name": "remote"}})),
+                row(json!({"type": "field", "name": "password", "input": "password", "hasValue": true})),
+                row(json!({"type": "field", "name": "pin", "input": "pin", "value": "1234"})),
+                row(json!({"type": "radio", "name": "when", "option": "daily", "value": false})),
+                row(json!({"type": "radio", "name": "when", "option": "weekly", "value": true})),
+            ],
+            ..Node::default()
+        };
+        let sent = form_values(&form);
+        assert_eq!(Value::Object(sent), json!({"remote": false, "pin": "1234", "when": "weekly"}));
+    }
+}

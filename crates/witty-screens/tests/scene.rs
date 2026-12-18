@@ -368,3 +368,76 @@ fn list_len(doc: &Document) -> usize {
     let mut root = doc.root.clone();
     track_list(&mut root).map_or(0, |l| l.children.len())
 }
+
+/// A settings page of controls, as a server or a module sends it.
+fn settings_page() -> Document {
+    let row = |id: &str, title: &str, control: serde_json::Value, order: u32| {
+        serde_json::json!({"type": "ListItem", "id": id, "props": {"title": title, "control": control}, "focus": {"order": order}})
+    };
+    let doc = serde_json::json!({
+        "version": witty_screens::VERSION,
+        "page": {"id": "remote", "kind": "custom", "title": "Remote access"},
+        "root": {"type": "Page", "id": "page", "children": [{"type": "List", "id": "rows", "children": [
+            row("on", "Remote access", serde_json::json!({"type": "switch", "name": "remote", "value": false}), 1),
+            row("port", "Port", serde_json::json!({"type": "field", "name": "port", "input": "number", "value": 8096, "showIf": {"name": "remote"}}), 2),
+            row("secret", "Password", serde_json::json!({"type": "field", "name": "password", "input": "password", "hasValue": true}), 3),
+            row("daily", "Every day", serde_json::json!({"type": "radio", "name": "when", "option": "daily", "value": true}), 4),
+            row("weekly", "Every week", serde_json::json!({"type": "radio", "name": "when", "option": "weekly", "value": false}), 5),
+            row("media", "Media", serde_json::json!({"type": "check", "name": "parts", "option": "media", "value": false}), 6),
+            row("key", "Key", serde_json::json!({"type": "field", "name": "key", "enabledIf": {"name": "parts"}, "error": "Give a key"}), 7),
+            row("folder", "Folder", serde_json::json!({"type": "path", "name": "folder", "pick": "folder", "value": "/srv/media",
+                "browse": {"type": "navigate", "to": "/pick/folder?for=folder", "as": "layer"}}), 8),
+            row("colour", "Accent", serde_json::json!({"type": "colour", "name": "accent", "value": "#3366ff"}), 9),
+            row("rate", "Quality", serde_json::json!({"type": "slider", "name": "rate", "min": 0, "max": 40000, "value": 8000, "unit": "kbps"}), 10),
+        ]}]}
+    });
+    serde_json::from_value(doc).expect("the settings page reads")
+}
+
+/// Controls draw alike everywhere: a row whose condition doesn't hold isn't drawn, one that can't
+/// be changed is no stop, a secret is never drawn, checks and radios say whether they are chosen,
+/// a path's Browse is a stop of its own, and an error is drawn and read.
+#[test]
+fn controls_follow_their_conditions_and_keep_secrets() {
+    let mut doc = settings_page();
+    let window = Window::new(1440.0, 900.0);
+    let scene = |doc: &Document| {
+        let s = Stage::new(doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+        let stops: Vec<(String, String)> = s.stops.iter().map(|t| (t.node.to_owned(), t.part.to_owned())).collect();
+        let access: Vec<(String, String, String, Option<bool>)> =
+            s.access.iter().map(|a| (a.node.to_owned(), a.role.clone(), a.label.clone(), a.checked)).collect();
+        let texts: Vec<String> =
+            s.pieces.iter().filter_map(|p| if let Paint::Text { text, .. } = &p.paint { Some(text.to_string()) } else { None }).collect();
+        (stops, access, texts)
+    };
+    let (stops, access, texts) = scene(&doc);
+    let has_stop = |node: &str, part: &str| stops.iter().any(|(n, p)| n == node && p == part);
+    assert!(!access.iter().any(|a| a.0 == "port"), "the port waits for remote access");
+    assert!(has_stop("on", "") && !has_stop("key", ""), "a control that can't be changed is no stop");
+    assert!(has_stop("folder", "browse"), "Browse is a stop of its own");
+    assert!(texts.iter().any(|t| t.chars().all(|c| c == '\u{2022}') && !t.is_empty()), "a stored secret shows as dots");
+    assert!(texts.iter().any(|t| t == "Give a key"), "the error is drawn");
+    assert!(texts.iter().any(|t| t == "8000 kbps"), "the slider says its value");
+    let checked = |node: &str, role: &str| access.iter().find(|a| a.0 == node && a.1 == role).map(|a| a.3);
+    assert_eq!(checked("daily", "radio"), Some(Some(true)));
+    assert_eq!(checked("weekly", "radio"), Some(Some(false)));
+    assert_eq!(checked("media", "checkbox"), Some(Some(false)));
+    assert!(access.iter().any(|a| a.0 == "key" && a.2.ends_with("Give a key")), "the error is read");
+
+    // Turning remote access on shows the port; ticking a part lets the key be changed.
+    let rows = &mut doc.root.children[0].children;
+    rows[0].props.insert("control".into(), serde_json::json!({"type": "switch", "name": "remote", "value": true}));
+    rows[5].props.insert("control".into(), serde_json::json!({"type": "check", "name": "parts", "option": "media", "value": true}));
+    let (stops, access, _) = scene(&doc);
+    assert!(access.iter().any(|a| a.0 == "port"));
+    assert!(stops.iter().any(|(n, p)| n == "key" && p.is_empty()));
+
+    let normal = witty_screens::normalise(&doc);
+    let control = |id: &str| normal.visible.iter().find(|e| e.id == id).map(|e| e.control.clone()).unwrap_or_default();
+    assert_eq!(control("secret"), "field password set", "the layout never holds a secret");
+    assert_eq!(control("weekly"), "radio weekly off");
+    assert_eq!(control("rate"), "slider 8000 kbps");
+    let sent = witty_screens::form_values(&doc.root.children[0]);
+    assert_eq!(sent.get("when"), Some(&serde_json::json!("daily")));
+    assert!(!sent.contains_key("password"), "an untouched secret is not sent");
+}

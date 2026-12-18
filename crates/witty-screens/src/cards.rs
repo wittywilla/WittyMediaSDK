@@ -129,12 +129,33 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
 }
 
 /// A control as a node carries it: of a type the catalogue knows, a switch always on or off.
+/// A control as an app is sent it, or none when it can't be drawn. A secret's value never leaves
+/// the server: it says only that one is stored.
 pub(crate) fn clean_control(c: Option<&Control>) -> Option<Control> {
-    let mut c = c.filter(|c| matches!(c.kind.as_str(), "switch" | "select" | "field" | "slider"))?.clone();
-    if c.kind == "switch" && !c.value.as_ref().is_some_and(Value::is_boolean) {
-        c.value = Some(false.into());
+    let kinds = ["switch", "select", "field", "slider", "check", "radio", "path", "colour"];
+    let mut c = c.filter(|c| kinds.contains(&c.kind.as_str()))?.clone();
+    match c.kind.as_str() {
+        "switch" | "check" | "radio" if !c.value.as_ref().is_some_and(Value::is_boolean) => c.value = Some(false.into()),
+        // A check or a radio stands for a value, and is one of a named choice.
+        "check" | "radio" if c.option.is_empty() || c.name.is_empty() => return None,
+        "colour" if !c.value.as_ref().and_then(Value::as_str).is_some_and(is_colour) => {
+            c.value = c.allow_empty.then(|| "".into());
+        }
+        _ => {}
+    }
+    if matches!(c.input.as_str(), "password" | "pin") {
+        let stored = c.value.take().is_some_and(|v| v.as_str().is_none_or(|s| !s.is_empty()));
+        c.has_value |= stored;
+    }
+    if !c.kind.eq("path") {
+        (c.browse, c.pick, c.root, c.multiple) = (None, String::new(), String::new(), false);
     }
     Some(c)
+}
+
+/// `#rrggbb`.
+fn is_colour(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Renderer<'_> {

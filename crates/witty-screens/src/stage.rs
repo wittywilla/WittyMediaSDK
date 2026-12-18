@@ -11,7 +11,8 @@
 //! ten does.
 
 use crate::catalogue::{card_style, catalogue};
-use crate::normalise::{Normaliser, clock, objects, plain_text, tick_label};
+use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
+use serde_json::Value;
 use crate::scene::{
     Access, Align, Colour, Family, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When, Window,
 };
@@ -195,6 +196,11 @@ fn text_of<'d>(p: &'d Props, key: &str) -> Cow<'d, str> {
 
 fn action_of<'d>(p: &'d Props) -> Option<Cow<'d, Action>> {
     action_in(p, "action")
+}
+
+/// Words joined by spaces, the empty ones left out: "40 kbps".
+fn join_words(words: &[&str]) -> String {
+    words.iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join(" ")
 }
 
 fn action_in<'d>(p: &'d Props, key: &str) -> Option<Cow<'d, Action>> {
@@ -590,7 +596,7 @@ impl<'d> Pen<'_, 'd> {
         match n.component.as_str() {
             "Shelf" | "Carousel" | "Grid" => self.collection(n, r),
             "List" | "NumberedRow" => self.list(n, r),
-            "ListItem" => self.row(n, None, r, false, true),
+            "ListItem" => self.row(n, parent, r, false, true),
             "TrackList" => self.tracks(n, r),
             "Hero" => self.hero(n, r),
             "DetailHeader" => self.header(n, r),
@@ -984,29 +990,34 @@ impl<'d> Pen<'_, 'd> {
         top + self.rows(n, &n.children, at, self.row_height(n.props.flag("dense", false)))
     }
 
-    /// Rows of one height, under each other.
+    /// Rows of one height, under each other: those whose conditions hold.
     fn rows(&mut self, n: &'d Node, rows: &'d [Node], r: Rect, h: f32) -> f32 {
+        let shown: Vec<&'d Node> = rows.iter().filter(|c| crate::shown(c, rows)).collect();
         if self.drawing() {
-            for (i, c) in rows.iter().enumerate() {
+            for (i, c) in shown.iter().enumerate() {
                 let y = r.y + i as f32 * h;
                 if self.near(y, h) {
-                    self.one_card_row(c, n, Rect::new(r.x, y, r.w, h), [i + 1, rows.len()]);
+                    self.one_card_row(c, n, Rect::new(r.x, y, r.w, h), [i + 1, shown.len()]);
                 }
             }
-            if self.near(r.y + rows.len() as f32 * h, 1.0) {
+            if self.near(r.y + shown.len() as f32 * h, 1.0) {
                 self.want(&n.props);
             }
         }
-        rows.len() as f32 * h
+        shown.len() as f32 * h
     }
 
     /// One row: a tick box, a number, a picture or an icon, its words, and what stands at its end.
     /// `list` is the list it is one of, whose settings a track follows.
-    fn row(&mut self, n: &'d Node, list: Option<&'d Node>, r: Rect, dense: bool, pictured: bool) -> f32 {
+    fn row(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect, dense: bool, pictured: bool) -> f32 {
         let p = &n.props;
         let none = Props::new();
         let track = n.component == "Track";
-        let list = if track { list.map_or(&none, |l| &l.props) } else { &none };
+        let list = if track { parent.map_or(&none, |l| &l.props) } else { &none };
+        // A control's conditions name the other controls of the rows it is one of.
+        let rows = parent.map_or(std::slice::from_ref(n), |l| l.children.as_slice());
+        let control = p.object("control");
+        let on = control.is_none() || crate::enabled(n, rows);
         let r = Rect { h: if r.h > 0.0 { r.h } else { self.row_height(dense) }, ..r };
         if !self.drawing() {
             return r.h;
@@ -1016,8 +1027,11 @@ impl<'d> Pen<'_, 'd> {
         let (body, small) = (self.style("body").line, self.style("caption").line);
         let (mut x, mut end) = (r.x + pad, r.x + r.w - pad);
         let middle = |h: f32| r.y + (r.h - h) / 2.0;
-        if let Some(on) = p.get("checked").and_then(serde_json::Value::as_bool).filter(|_| track) {
-            x += self.tick(n, on, x, r) + pad;
+        if let Some(set) = p.get("checked").and_then(Value::as_bool).filter(|_| track) {
+            x += self.tick(n, set, x, r) + pad;
+        }
+        if let Some(c) = control.filter(|c| matches!(c.text("type"), "check" | "radio")) {
+            x += self.mark(c.text("type") == "radio", c.flag("value", false), on, x, r) + pad;
         }
         let number = if track && !list.flag("showNumbers", true) { String::new() } else { p.id("number") };
         // The track that is playing has a mark where its number is.
@@ -1040,8 +1054,8 @@ impl<'d> Pen<'_, 'd> {
             self.icon(p.text("icon"), Rect::new(x, middle(body), body, body), "icon");
             x += body + pad;
         }
-        if let Some(c) = p.object("control") {
-            end -= self.control(c, end, r) + pad;
+        if let Some(c) = control.filter(|c| !matches!(c.text("type"), "check" | "radio")) {
+            end -= self.control(c, on, end, r) + pad;
         }
         let length = p.num("durationSec").filter(|_| !track || list.flag("showDuration", true)).map(|d| clock(d as i64));
         let trailing = length.map_or_else(|| text_of(p, "trailing"), Cow::Owned);
@@ -1065,11 +1079,13 @@ impl<'d> Pen<'_, 'd> {
             self.button(b, Rect::new(end - w, middle(h), w, h));
             end -= w + pad;
         }
+        // What is wrong with a control takes the place of the line under the title.
+        let error = control.map_or("", |c| c.text("error"));
         let under = if track {
             // A song's own artist when it isn't the album's, whatever showArtist says.
             p.text(if list.flag("showArtist", false) { "artist" } else { "credit" })
         } else {
-            [p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("")
+            [error, p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("")
         };
         let mut words = Rect::new(x, 0.0, (end - x).max(1.0), 0.0);
         let tall = body + if under.is_empty() { 0.0 } else { small };
@@ -1079,13 +1095,23 @@ impl<'d> Pen<'_, 'd> {
         let style = self.style("caption");
         let about_lines = if about.is_empty() { 0 } else { self.measure.measure(about, &style, words.w, room).lines };
         words.y = middle(tall + small * about_lines as f32);
-        words.y += self.text(text_of(p, "title"), "body", "text", words, 1, Align::Start);
-        words.y += self.text(under, "caption", "secondaryText", words, 1, Align::Start);
+        words.y += self.text(text_of(p, "title"), "body", if on { "text" } else { "hintText" }, words, 1, Align::Start);
+        words.y += self.text(under, "caption", if error.is_empty() { "secondaryText" } else { "danger" }, words, 1, Align::Start);
         self.text(about, "caption", "secondaryText", words, room, Align::Start);
         if let Some(f) = p.num("progress") {
             self.bar(f, Rect::new(x, r.y + r.h - 5.0, (end - x).max(1.0), 3.0));
         }
-        if n.focus.is_some() || n.action.is_some() {
+        if let Some(c) = control {
+            // What the control is, and for one that is on or off whether it is.
+            let kind = c.text("type");
+            let label = join(&[p.text("title"), p.text("subtitle"), error]);
+            if let Some(i) = self.say("control", control_role(kind), &label, r, None, None)
+                && let Some(o) = self.out.as_mut()
+            {
+                o.access[i].checked = matches!(kind, "switch" | "check" | "radio").then(|| c.flag("value", false));
+            }
+        }
+        if (n.focus.is_some() && on) || n.action.is_some() {
             self.stop("", r, corner, n.action.as_ref().map(Cow::Borrowed));
             if let Some(s) = self.out.as_mut().and_then(|o| o.stops.last_mut()).filter(|_| track) {
                 s.rename = action_in(p, "rename").map(|a| Box::new(a.into_owned()));
@@ -1097,19 +1123,11 @@ impl<'d> Pen<'_, 'd> {
     /// A track's tick box, at `x`: a stop of its own, which toggles it. Answers its width.
     fn tick(&mut self, n: &'d Node, on: bool, x: f32, r: Rect) -> f32 {
         let p = &n.props;
-        let side = (self.style("body").line * 1.1).round();
+        let before = std::mem::replace(&mut self.part, "tick");
+        let side = self.mark(false, on, true, x, r);
+        self.part = before;
         let at = Rect::new(x, r.y + (r.h - side) / 2.0, side, side);
         let corner = self.theme.corner("field").min(side / 4.0);
-        let before = std::mem::replace(&mut self.part, "tick");
-        if on {
-            let fill = self.role("accent");
-            self.fill(at, fill, corner);
-            self.icon("check", at.inset(side * 0.12), "onAccent");
-        } else {
-            let edge = self.role("fieldOutline");
-            self.line(at, edge, corner);
-        }
-        self.part = before;
         if let Some(i) = self.say("tick", "checkbox", &tick_label(p), at, None, None)
             && let Some(o) = self.out.as_mut()
         {
@@ -1120,41 +1138,112 @@ impl<'d> Pen<'_, 'd> {
         side
     }
 
-    /// A row's control, which ends at `end`. Answers its width.
-    fn control(&mut self, c: &'d Props, end: f32, r: Rect) -> f32 {
+    /// A row's control, which ends at `end`: dimmed when it can't be changed now. Answers its width.
+    fn control(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
         let line = self.style("body").line;
         let middle = |h: f32| r.y + (r.h - h) / 2.0;
-        if c.text("type") == "switch" {
-            let (w, h) = (line * 2.0, line * 1.15);
-            let (at, on) = (Rect::new(end - w, middle(h), w, h), c.flag("value", false));
-            if on {
-                let fill = self.role("accent");
-                self.fill(at, fill, h / 2.0);
-            } else {
-                let edge = self.role("fieldOutline");
-                self.line(at, edge, h / 2.0);
+        let ink = if on { "text" } else { "hintText" };
+        match c.text("type") {
+            "switch" => {
+                let (w, h) = (line * 2.0, line * 1.15);
+                let (at, set) = (Rect::new(end - w, middle(h), w, h), c.flag("value", false));
+                if set {
+                    let fill = self.role(if on { "accent" } else { "fieldOutline" });
+                    self.fill(at, fill, h / 2.0);
+                } else {
+                    let edge = self.role("fieldOutline");
+                    self.line(at, edge, h / 2.0);
+                }
+                let knob = self.role(if set { "onAccent" } else { "fieldOutline" });
+                let side = h - 6.0;
+                self.fill(Rect::new(if set { at.x + w - side - 3.0 } else { at.x + 3.0 }, at.y + 3.0, side, side), knob, side / 2.0);
+                w
             }
-            let knob = self.role(if on { "onAccent" } else { "fieldOutline" });
-            let side = h - 6.0;
-            self.fill(Rect::new(if on { at.x + w - side - 3.0 } else { at.x + 3.0 }, at.y + 3.0, side, side), knob, side / 2.0);
-            return w;
+            "slider" => {
+                let (lo, hi) = (c.num("min").unwrap_or(0.0), c.num("max").unwrap_or(100.0));
+                let v = c.num("value").unwrap_or(lo).clamp(lo.min(hi), hi.max(lo));
+                let shown = join_words(&[&crate::wire::number(v).to_string(), c.text("unit")]);
+                let words = self.wide(&shown, "caption");
+                let w = (line * 6.0).min(r.w * 0.3);
+                let track = Rect::new(end - w, middle(4.0), w, 4.0);
+                let (full, empty) = (self.role(if on { "accent" } else { "fieldOutline" }), self.role("fieldOutline"));
+                let f = if hi > lo { ((v - lo) / (hi - lo)) as f32 } else { 0.0 };
+                self.fill(track, empty, 2.0);
+                self.fill(Rect { w: (w * f).round(), ..track }, full, 2.0);
+                let knob = line * 0.9;
+                self.fill(Rect::new(track.x + w * f - knob / 2.0, middle(knob), knob, knob), full, knob / 2.0);
+                let pad = self.space("s");
+                self.text(shown, "caption", "secondaryText", Rect::new(end - w - pad - words, middle(self.style("caption").line), words, 0.0), 1, Align::End);
+                w + pad + words
+            }
+            "colour" => {
+                let value = c.text("value");
+                let swatch = line * 1.2;
+                let shown = if value.is_empty() { Cow::Borrowed("None") } else { Cow::Borrowed(value) };
+                let words = self.wide(&shown, "body");
+                let at = Rect::new(end - swatch, middle(swatch), swatch, swatch);
+                let edge = self.role("fieldOutline");
+                match Colour::parse(value) {
+                    Some(fill) => self.put(at, When::Always, Paint::Box { fill, line: edge, thick: 1.0, corner: self.theme.corner("field") }),
+                    None => self.line(at, edge, self.theme.corner("field")),
+                }
+                let pad = self.space("s");
+                self.text(shown, "body", ink, Rect::new(at.x - pad - words, middle(line), words, 0.0), 1, Align::End);
+                swatch + pad + words
+            }
+            kind => {
+                // A select, a field or a path: a box with what it holds, and for a path Browse.
+                let browse = if kind == "path" { self.browse(c, on, end, r) } else { 0.0 };
+                let end = end - browse;
+                let value = c.id("value");
+                let secret = matches!(c.text("input"), "password" | "pin");
+                let shown = if kind == "select" {
+                    objects(c, "options").find(|o| o.id("value") == value).map_or(Cow::Owned(value), |o| text_of(o, "label"))
+                } else if secret {
+                    // A secret is never shown: dots say that one is stored, or typed.
+                    if c.flag("hasValue", false) || !value.is_empty() { Cow::Borrowed("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}") } else { Cow::Borrowed("") }
+                } else if let Some(l) = c.get("value").and_then(Value::as_array) {
+                    Cow::Owned(l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                } else {
+                    Cow::Owned(join_words(&[&value, c.text("unit")]))
+                };
+                let (w, h) = ((r.w * 0.4).min(280.0), (line + 12.0).min(r.h));
+                let at = Rect::new(end - w, middle(h), w, h);
+                let edge = self.role(if c.text("error").is_empty() { "fieldOutline" } else { "danger" });
+                self.line(at, edge, self.theme.corner("field"));
+                let empty = shown.is_empty();
+                let shown = if empty { text_of(c, "placeholder") } else { shown };
+                self.text(shown, "body", if empty { "hintText" } else { ink }, Rect::new(at.x + 10.0, middle(line), w - 20.0, 0.0), 1, Align::Start);
+                w + browse
+            }
         }
-        let value = c.id("value");
-        let shown = objects(c, "options").find(|o| o.id("value") == value).map_or(Cow::Owned(value), |o| text_of(o, "label"));
-        let (w, h) = ((r.w * 0.4).min(280.0), (line + 12.0).min(r.h));
-        let (at, edge) = (Rect::new(end - w, middle(h), w, h), self.role("fieldOutline"));
-        self.line(at, edge, self.theme.corner("field"));
-        let empty = shown.is_empty();
-        let shown = if empty { text_of(c, "placeholder") } else { shown };
-        self.text(
-            shown,
-            "body",
-            if empty { "hintText" } else { "text" },
-            Rect::new(at.x + 10.0, middle(line), w - 20.0, 0.0),
-            1,
-            Align::Start,
-        );
-        w
+    }
+
+    /// A path's Browse button, a stop of its own, ending at `end`. Answers its width and the gap.
+    fn browse(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
+        let b = Press { part: "browse", label: "Browse".into(), icon: "folder", style: Style::Secondary, action: action_in(c, "browse").filter(|_| on) };
+        let (w, h) = (self.button_width(&b), self.button_height().min(r.h));
+        self.button(b, Rect::new(end - w, r.y + (r.h - h) / 2.0, w, h));
+        w + self.space("s")
+    }
+
+    /// A check's box or a radio's circle at `x`, ticked or filled when `set`. Answers its width.
+    fn mark(&mut self, radio: bool, set: bool, on: bool, x: f32, r: Rect) -> f32 {
+        let side = (self.style("body").line * 1.1).round();
+        let at = Rect::new(x, r.y + (r.h - side) / 2.0, side, side);
+        let corner = if radio { side / 2.0 } else { self.theme.corner("field").min(side / 4.0) };
+        let (fill, edge) = (self.role(if on { "accent" } else { "fieldOutline" }), self.role("fieldOutline"));
+        if set && !radio {
+            self.fill(at, fill, corner);
+            self.icon("check", at.inset(side * 0.12), "onAccent");
+        } else {
+            self.line(at, if set { fill } else { edge }, corner);
+            if set {
+                let dot = at.inset(side * 0.28);
+                self.fill(dot, fill, dot.w / 2.0);
+            }
+        }
+        side
     }
 
     fn tracks(&mut self, n: &'d Node, r: Rect) -> f32 {
@@ -1693,7 +1782,7 @@ impl<'d> Pen<'_, 'd> {
         let p = &n.props;
         let r = if self.touch() || self.tv() { r } else { Rect { w: r.w.min(720.0), ..r } };
         let mut y = r.y + self.heading(p, r);
-        for c in &n.children {
+        for c in n.children.iter().filter(|c| crate::shown(c, &n.children)) {
             y += self.node(c, Some(n), Rect { y, h: 0.0, ..r });
         }
         let mut list = vec![Press {

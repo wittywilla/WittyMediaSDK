@@ -121,7 +121,7 @@ impl ExperiencePolicy {
             .experiences
             .iter()
             .filter(|e| self.allows(&e.id))
-            .map(|e| EnumOption { value: e.id.clone(), label: e.name.clone() })
+            .map(|e| EnumOption { value: e.id.clone(), label: e.name.clone(), ..EnumOption::default() })
             .collect()
     }
 

@@ -306,7 +306,7 @@ impl ModuleSet {
             let id = format!("{module}.{name}");
             if !self.has_view(&id) {
                 let label = if title.is_empty() { name } else { title };
-                self.views.push(EnumOption { value: id, label: label.to_owned() });
+                self.views.push(EnumOption { value: id, label: label.to_owned(), ..EnumOption::default() });
             }
         }
         self

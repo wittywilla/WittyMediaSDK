@@ -17,6 +17,10 @@ wire! {
         /// What is shown.
         label: String,
         ;
+        /// A line under it, saying more.
+        hint: String,
+        /// It can't be chosen now.
+        disabled: bool,
     }
 }
 
@@ -464,6 +468,58 @@ wire! {
         present: String,
         /// A question asked before it is carried out.
         confirm: String,
+        /// password or passwordAndCode: the person's password, and their sign-in code, are asked
+        /// for first and sent as `params.confirm` {password, code}.
+        reauth: String,
+        /// What someone must type before it can be carried out, such as the server's name.
+        phrase: String,
+        /// What copy puts on the clipboard.
+        text: String,
+        /// What download saves the file as.
+        filename: String,
+        /// The files upload takes, such as ".zip".
+        accept: String,
+        /// The largest file upload takes, in megabytes.
+        max_mb: i64,
+    }
+}
+
+wire! {
+    /// A condition between controls: the control named, in the same List or Form, has the value
+    /// `equals`, or without it any value that isn't empty, false or 0. `not` turns it round.
+    Condition {
+        /// The control's name.
+        name: String,
+        ;
+        /// The value it must have.
+        equals: Option<Value>,
+        /// It must not.
+        not: bool,
+    }
+}
+
+wire! {
+    /// What a command answers. An app does what it says, in this order: shows `errors` by their
+    /// controls and stops there; sets controls (`set`); swaps nodes (`replace`); asks for the page
+    /// or sections again (`refresh`); runs `go`; closes the layer (`close`); shows `message`.
+    Answer {
+        ;
+        /// What is wrong, by the name of the control it is about.
+        errors: BTreeMap<String, String>,
+        /// Values for the controls of the page under it, by name: a picker's choice.
+        set: BTreeMap<String, Value>,
+        /// Nodes that take the place of the page's nodes with the same IDs.
+        replace: Vec<Node>,
+        /// true: the whole page again; a list of section IDs: those again.
+        refresh: Option<Value>,
+        /// What to do next: a follow-up form, as a layer.
+        go: Option<Action>,
+        /// Closes the layer it was asked from.
+        close: bool,
+        /// A short note shown for a moment: "Saved".
+        message: String,
+        /// The note's tone: info, success, warning or error.
+        tone: String,
     }
 }
 
@@ -701,24 +757,26 @@ wire! {
 wire! {
     /// A control drawn in a list row.
     Control {
-        /// switch, select, field or slider.
+        /// switch, select, field, slider, check, radio, path or colour.
         #[serde(rename = "type")]
         kind: String,
         ;
-        /// Its name in a Form.
+        /// Its name in a Form. Checks and radios that share a name are one choice.
         name: String,
-        /// True or false, a text or a number.
+        /// True or false, a text or a number; for a path that takes more than one, a list.
         value: Option<Value>,
         /// A select's choices.
         options: Vec<EnumOption>,
-        /// A slider's least.
-        #[serde(serialize_with = "crate::wire::whole")]
-        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
-        min: f64,
-        /// A slider's most.
-        #[serde(serialize_with = "crate::wire::whole")]
-        #[cfg_attr(feature = "schema", schemars(with = "f64"))]
-        max: f64,
+        /// What a check or a radio stands for: the value its name has when it is chosen.
+        option: String,
+        /// A slider's least, or a number field's.
+        #[serde(serialize_with = "crate::wire::whole_or_none")]
+        #[cfg_attr(feature = "schema", schemars(with = "Option<f64>"))]
+        min: Option<f64>,
+        /// A slider's most, or a number field's.
+        #[serde(serialize_with = "crate::wire::whole_or_none")]
+        #[cfg_attr(feature = "schema", schemars(with = "Option<f64>"))]
+        max: Option<f64>,
         /// A slider's step.
         #[serde(serialize_with = "crate::wire::whole")]
         #[cfg_attr(feature = "schema", schemars(with = "f64"))]
@@ -731,8 +789,43 @@ wire! {
         max_length: i64,
         /// Whether a field has more than one line.
         multiline: bool,
-        /// What a field takes: text, number, url or search.
+        /// What a field takes: text, number, url, search, email, password, pin, time (HH:MM) or
+        /// date (YYYY-MM-DD). A password or a pin is masked.
         input: String,
+        /// The platform's hint for filling it in: current-password, new-password, one-time-code.
+        autocomplete: String,
+        /// A secret is stored: it shows as set and sends nothing unless a new one is typed. A
+        /// secret's value is never sent to an app.
+        has_value: bool,
+        /// It must have a value.
+        required: bool,
+        /// A regular expression the whole of a field's text must match.
+        pattern: String,
+        /// The pattern in words, shown when it isn't matched.
+        pattern_hint: String,
+        /// The fewest characters of a field.
+        min_length: i64,
+        /// Another control whose value this one must have: "type it again".
+        matches: String,
+        /// What is wrong with it now. The server sets it; an app sets it when a check fails.
+        error: String,
+        /// A path's: folder or file.
+        pick: String,
+        /// Where a path's picker starts.
+        root: String,
+        /// A path's: the server's picker screen, shown as a layer. Choosing answers `set`.
+        browse: Option<Action>,
+        /// A path's: more than one may be chosen.
+        multiple: bool,
+        /// A colour's: it may be left empty, for none.
+        allow_empty: bool,
+        /// Its row shows only while this holds.
+        show_if: Option<Condition>,
+        /// It can be changed only while this holds.
+        enabled_if: Option<Condition>,
+        /// A command run as soon as it changes, with `params.name` and `params.value`. On failure it
+        /// goes back to what it was.
+        save: Option<Action>,
         /// Drawn dimmed and left out of focus.
         disabled: bool,
         /// Why it is.

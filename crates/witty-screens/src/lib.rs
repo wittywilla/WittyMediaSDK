@@ -18,6 +18,7 @@ pub mod canned;
 mod cards;
 pub mod catalogue;
 mod condition;
+mod controls;
 mod diff;
 mod experience;
 mod focus;
@@ -43,6 +44,7 @@ mod validate;
 
 pub use cards::{format_runtime, remaining};
 pub use condition::evaluate;
+pub use controls::{enabled, form_values, shown, value_of};
 pub use diff::{DiffError, Patch, PatchOp, apply, diff, etag};
 pub use experience::{Experience, Placement, Region, RegionPlacements, Shell, merge_placements, shell_for};
 pub use focus::focusable;

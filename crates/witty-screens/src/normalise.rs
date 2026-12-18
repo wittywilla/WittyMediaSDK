@@ -111,6 +111,9 @@ wire! {
         rename: String,
         /// It is the one playing, and has the playing mark.
         playing: bool,
+        /// Its row's control, what it holds and how it stands: "switch on", "field password set",
+        /// "radio weekly on", "slider 40 kbps disabled". A secret's value is never in it.
+        control: String,
         /// What its buttons say, the primary one with a "*".
         buttons: Vec<String>,
         /// What activating it does: "navigate /item/3", "command watched.set 3".
@@ -186,7 +189,7 @@ pub fn plain_text(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn join(parts: &[&str]) -> String {
+pub(crate) fn join(parts: &[&str]) -> String {
     parts.iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(", ")
 }
 
@@ -296,7 +299,8 @@ impl Element {
 impl Normaliser<'_> {
     fn walk(&self, n: &Node, depth: usize, parent: Option<&Node>, out: &mut Vec<Element>) {
         out.push(self.element(n, depth, parent));
-        n.children.iter().for_each(|c| self.walk(c, depth + 1, Some(n), out));
+        // A row whose condition doesn't hold isn't drawn.
+        n.children.iter().filter(|c| crate::shown(c, &n.children)).for_each(|c| self.walk(c, depth + 1, Some(n), out));
     }
 
     fn text_size(&self, role: &str) -> i64 {
@@ -459,10 +463,20 @@ impl Normaliser<'_> {
                 e.says("query", p.text("query"));
             }
             "ListItem" => {
-                let parts = [title, p.text("subtitle"), p.text("trailing")];
-                e.named(if n.action.is_some() { "button" } else { "text" }, &join(&parts));
+                let c = p.object("control");
+                let error = c.map_or("", |c| c.text("error"));
+                let role = match c.map(|c| control_role(c.text("type"))) {
+                    Some(role) => role,
+                    None if n.action.is_some() => "button",
+                    None => "text",
+                };
+                e.named(role, &join(&[title, p.text("subtitle"), p.text("trailing"), error]));
                 for part in ["title", "subtitle", "trailing"] {
                     e.says(part, p.text(part));
+                }
+                e.says("error", error);
+                if let Some(c) = c {
+                    e.control = control(c, crate::enabled(n, parent.map_or(std::slice::from_ref(n), |l| &l.children)));
                 }
                 e.at_most("title", 1);
                 e.at_most("subtitle", 1);
@@ -575,6 +589,44 @@ fn track(e: &mut Element, p: &Props, parent: Option<&Node>) {
         e.tick = tick_label(p);
         e.toggle = action("toggle");
     }
+}
+
+/// What assistive technology is told a row with a control is.
+pub(crate) fn control_role(kind: &str) -> &'static str {
+    match kind {
+        "switch" => "switch",
+        "check" => "checkbox",
+        "radio" => "radio",
+        "select" => "combobox",
+        "slider" => "slider",
+        _ => "textbox",
+    }
+}
+
+/// A row's control in words, for the normalised layout.
+fn control(c: &Props, enabled: bool) -> String {
+    let kind = c.text("type");
+    let secret = matches!(c.text("input"), "password" | "pin");
+    let value = c.get("value");
+    let words = |v: Option<&Value>| match v {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(l)) => l.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned)).collect::<Vec<_>>().join(", "),
+        Some(Value::Null) | None => String::new(),
+        Some(v) => v.to_string(),
+    };
+    let held = match kind {
+        "switch" | "check" | "radio" => if value.and_then(Value::as_bool).unwrap_or(false) { "on" } else { "off" }.to_owned(),
+        _ if secret => if c.flag("hasValue", false) || value.is_some_and(|v| v.as_str().is_none_or(|s| !s.is_empty())) { "set" } else { "empty" }.to_owned(),
+        _ => words(value),
+    };
+    let mut parts = vec![kind, c.text("input"), c.text("option"), &held, c.text("unit")];
+    if c.flag("required", false) {
+        parts.push("required");
+    }
+    if !enabled {
+        parts.push("disabled");
+    }
+    parts.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// What a track's tick box is read as: its own `tickLabel`, else "Select track 3, Title".

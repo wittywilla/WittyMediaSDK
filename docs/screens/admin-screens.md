@@ -1,0 +1,129 @@
+# What SDUI 9 adds so settings, health, backup, logs and connect are screens
+
+The web app on the Rust server is a thin SDUI 9 renderer, like the client, and its old hand-built
+pages go. What those pages did is said here once, so every app draws it the same way and every
+module can use it. The gap list it answers is in the coordinator's notes
+(`sdui9-gaps-from-web.md`, 2026-12-18).
+
+The rule throughout: **the server decides, the app draws.** An app never works out what a page
+means. It draws controls, sends what a person enters, and draws the server's answer. The few
+exceptions, where the app must act without a round trip, are named below: conditions between
+controls, filtering a list as someone types, a countdown, and a live log.
+
+## Controls
+
+A `Control` stays the one thing a row carries (`ListItem.control`). It gains kinds and fields; a Form
+still saves every named control in one command.
+
+| `type` | What it is | Its `value` |
+|---|---|---|
+| `switch` | on or off | bool |
+| `select` | one of `options`, in a menu | string |
+| `check` | a tick box at the row's start; rows whose checks share a `name` are one choice of many | bool (the Form sends the chosen `option`s as a list) |
+| `radio` | a round button at the row's start; rows whose radios share a `name` are one choice of one | bool (the Form sends the chosen `option`) |
+| `field` | typed text; `input` says what kind | string or number |
+| `slider` | a number between `min` and `max` | number |
+| `path` | a folder or file on the server: a field with **Browse** | string, or string list when `multiple` |
+| `colour` | `#rrggbb`, with a swatch; `allowEmpty` keeps "none" | string |
+| `list` | rows of the same few fields, each removable, and **Add** | list of objects, by the `item` controls' names |
+
+- **`field.input`**: `text`, `number`, `url`, `search`, `email`, `password`, `pin`, `time` (`HH:MM`),
+  `date` (`YYYY-MM-DD`). `password` and `pin` are masked. `autocomplete` passes the platform hint
+  (`current-password`, `new-password`, `one-time-code`).
+- **A stored secret** (`hasValue: true`, with no `value`) shows as set ("••••••••", read as "Set").
+  It sends nothing unless someone types a new one, so a secret never comes back from the server.
+- **`unit`** follows a field's or slider's number: "kbps", "minutes".
+- **Checks**, made by the app as someone types and again by the server on save: `required`,
+  `pattern` (a whole-match regular expression, with `patternHint` saying it in words), `min`/`max`
+  for numbers, `minLength`/`maxLength`, and `matches` (another control's name: "the passwords
+  match"). `error` is the message a control shows now. The server sets it when it answers
+  (`errors`, below). The app sets it for a failed check, with the catalogue's words.
+- **Choices with hints** are rows: each option is a row whose `check` or `radio` stands for its
+  `option`, with the hint as the row's subtitle and `disabled` on the control. Every row of a list
+  is the same height, so a group of choices fits a list the way any other row does.
+- **`options`** of a select gain `hint` and `disabled`.
+- **Conditions**: `showIf` and `enabledIf` are `{name, equals?, not?}`. `name` is another control in
+  the same Form. Without `equals` the condition is that control's value being truthy. The app
+  works this out as values change, with no round trip. `showIf` hides the whole row, and a hidden
+  control's value isn't sent.
+- **Save on change**: `save` is an action (a command) run as soon as the value changes, with
+  `params.value` (and `params.name`). A row saved this way needs no Save button. If it fails, the
+  control goes back to its old value and the answer's message shows.
+- **`path`**: **Browse** opens the server's own picker screen as a layer (`pick` is `folder` or
+  `file`, `root` is where it starts). Choosing in it answers `set` (below) to the control that opened
+  it. Typing a path works too.
+- **`list`**: `item` is the list of controls each entry has; `min` and `max` bound how many there are.
+
+## Actions
+
+`Action.type` gains three kinds, and every action gains confirmation by password or phrase.
+
+- **`copy`**: puts `text` on the clipboard and says "Copied".
+- **`download`**: saves `url` (on the server, signed in) as `filename`. `external` only opens a page;
+  this saves a file.
+- **`upload`**: asks for a file (`accept`, such as `.zip`; `maxMb`), then sends it with the
+  command `op` and its `params`, showing how far it has got.
+- **`confirm`** stays the yes/no question. Next to it:
+  - `reauth: password | passwordAndCode`: before running, the app asks for the person's password,
+    and their sign-in code for `passwordAndCode`, and sends them as
+    `params.confirm = {password, code}`. The server says which kind, because only it knows whether
+    the account has a second factor.
+  - `phrase`: the text someone must type before the button works ("type the server's name").
+
+## What a command answers
+
+A command answers an `Answer`, and the app does what it says, in this order:
+
+- `errors: {name: message}`: each named control shows its message, and nothing else happens.
+- `set: {name: value}`: sets controls of the page under it. This is how a picker gives its choice back.
+- `replace: [Node]`: swaps the page's nodes that have the same IDs. This draws a test's result inline,
+  and turns a wizard's step into the next one.
+- `refresh: true`, or a list of section IDs: asks the server for the page, or those sections, again.
+- `go`: an action to run next, such as a follow-up form as a layer (pairing, approving a device, a
+  backup's next step).
+- `close: true`: closes the layer it came from.
+- `message` and `tone`: a short note ("Saved", "Could not save"), shown for a moment.
+
+## Live sections
+
+- **`Node.live`**: `{everySec, topic}`. While the section is on screen, the app asks for it again every
+  `everySec` seconds, or when the server's event `topic` fires. It stops while the app is hidden.
+  A job's progress is a live section whose server-sent nodes change: a `Progress`, then a result,
+  with buttons the server disables while it runs. The app keeps no job state of its own.
+
+## New components
+
+- **`Progress`**: `value` and `max` (or neither, for "working"), `label`, `phase` ("Copying 3 of 9"),
+  and `tone` once it is done or failed.
+- **`Code`**: preformatted `text` with a `label`. `copyable` gives it a Copy button. `hidden` keeps it
+  covered until someone chooses Show (recovery codes).
+- **`Table`**: `columns` (`key`, `label`, `align`, `sortable`) and `rows` (`cells` by key, and an
+  optional `action`). `sort` is the column and direction it is in. Sorting asks again with
+  `sort=<key>` and `dir`.
+- **`LogView`**: a live tail of the server's log event `topic`, with `level` (the least level shown),
+  `follow`, pause, and a filter typed on the page. The app keeps the last `keep` lines (500 by
+  default).
+- **`Countdown`**: counts down to `until` (Unix seconds) as "4:59", then runs `expired`, an action.
+- **Rows that open**: a `ListItem` with children shows them under it when it is opened (`expanded`
+  says whether it starts open), like a duplicate's versions.
+- **`SearchBox.target`**: the ID of a List the box filters as someone types, by its rows' title and
+  subtitle, with no round trip.
+
+## Not added
+
+- **The layout editor's drag and drop (`Arranger`)**: for now, a `select` for each region does the
+  same job. Dragging comes back as its own design if the editor needs it.
+- **A wizard container (`Steps`)**: an answer's `replace` and `go` already step a page along.
+- **A live preview of a look**: the editor shows the look's own `View`.
+
+## Order
+
+1. Controls: the new kinds (`list` waits for step 3), inputs, secrets, checks, conditions and save
+   on change. Actions:
+   `copy`, `download`, `upload`, `reauth`, `phrase`. And `Answer`.
+2. `live`, `Progress`, `Code`, `Countdown`, and `SearchBox.target`.
+3. `Table`, `LogView`, rows that open, the `list` control, and `path`'s picker screen in the
+   server's own screens.
+
+Each step lands with the catalogue, the JSON Schemas, validation, the normalised layout (which the
+web is held to), the stage's drawing (which the client and WittyMediaPlayer paint) and tests.

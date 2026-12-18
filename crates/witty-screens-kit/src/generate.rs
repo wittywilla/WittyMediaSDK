@@ -55,6 +55,7 @@ pub fn schemas() -> &'static [(&'static str, Value)] {
             ("settings", settings()),
             ("summary", summary()),
             ("catalogue", schema::<Catalogue>("catalogue", "Everything there is to make pages with")),
+            ("answer", schema::<witty_screens::Answer>("answer", "What a command answers an app")),
         ]
     });
     &ALL
@@ -311,6 +312,7 @@ pub fn typescript() -> String {
         ("Patch", schema::<witty_screens::Patch>("patch", "One change to a page an app has")),
         ("SectionItems", schema::<witty_screens::SectionItems>("section-items", "A page of one section's items")),
         ("Menu", schema::<witty_screens::Menu>("menu", "The main menu as an app is sent it")),
+        ("Answer", schema_of("answer").expect("there is an answer schema").clone()),
         ("Personal", schema::<witty_screens::Personal>("personal", "What one profile changed about one page or the menu")),
         ("NormalisedFrame", schema::<witty_screens::NormalisedFrame>("frame-layout", "A frame as another renderer must lay it out")),
     ] {

@@ -281,7 +281,7 @@ impl Resolver for Sample<'_> {
         if let Some(m) = self.mock.filter(|m| !m.facets.is_empty()) {
             return m.facets(library, fields);
         }
-        let option = |v: &str, l: &str| EnumOption { value: v.into(), label: l.into() };
+        let option = |v: &str, l: &str| EnumOption { value: v.into(), label: l.into(), ..EnumOption::default() };
         let label = |f: &str| f[..1].to_uppercase() + &f[1..];
         let facet = |f: &String| Facet { id: f.clone(), label: label(f), options: vec![option("a", "Drama"), option("b", "Family")] };
         Ok(fields.iter().filter(|f| !f.is_empty()).map(facet).collect())
