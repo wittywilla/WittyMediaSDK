@@ -42,7 +42,7 @@
               "title": "Pip",
               "subtitle": "Playing Star Tide",
               "images": {"square": "/api/profiles/profile-2/avatar"},
-              "route": "/profile/2",
+              "route": "/page/wittyplay-room?with=2",
               "badges": ["Playing"],
               "scope": "wittyplay"
             },
@@ -70,7 +70,15 @@
               "badges": ["P1"],
               "scope": "wittyplay"
             },
-            {"id": "player-2", "kind": "person", "title": "Pip", "subtitle": "Player 2", "route": "/profile/2", "badges": ["P2"], "scope": "wittyplay"},
+            {
+              "id": "player-2",
+              "kind": "person",
+              "title": "Pip",
+              "subtitle": "Player 2",
+              "route": "/page/wittyplay-room?with=2",
+              "badges": ["P2"],
+              "scope": "wittyplay"
+            },
             {"id": "player-3", "kind": "person", "title": "Waiting…", "subtitle": "Free", "badges": ["Free"], "scope": "wittyplay"}
           ]
         }
@@ -1466,7 +1474,7 @@
                   "badges": ["Playing"],
                   "image": {"url": "/api/profiles/profile-2/avatar?w=240", "width": 240, "height": 240, "aspect": "1/1", "kind": "square"}
                 },
-                "action": {"type": "navigate", "to": "/profile/2"},
+                "action": {"type": "navigate", "to": "/page/wittyplay-room?with=2"},
                 "focus": {"order": 1, "group": "friends", "default": true},
                 "scope": "wittyplay",
                 "tokens": {"accent": "#7F46B8"}
@@ -1543,7 +1551,7 @@
                   "subtitle": "Player 2",
                   "badges": ["P2"]
                 },
-                "action": {"type": "navigate", "to": "/profile/2"},
+                "action": {"type": "navigate", "to": "/page/wittyplay-room?with=2"},
                 "focus": {"order": 2, "group": "room"},
                 "scope": "wittyplay",
                 "tokens": {"accent": "#7F46B8"}
@@ -1630,7 +1638,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-71c89f9d423008f08fe4114e9f4055e8\"",
+        "etag": "W/\"sha256-4710baad19f8ded648670bd313ce4498\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -1664,7 +1672,7 @@
           "lines": {"subtitle": 1, "title": 1},
           "image": "square 240",
           "shows": ["title", "subtitle", "badges"],
-          "action": "navigate /profile/2",
+          "action": "navigate /page/wittyplay-room?with=2",
           "scope": "wittyplay"
         },
         {
@@ -1726,7 +1734,7 @@
           "text": {"badges": "P2", "subtitle": "Player 2", "title": "Pip"},
           "lines": {"subtitle": 1, "title": 1},
           "shows": ["title", "subtitle", "badges"],
-          "action": "navigate /profile/2",
+          "action": "navigate /page/wittyplay-room?with=2",
           "scope": "wittyplay"
         },
         {
