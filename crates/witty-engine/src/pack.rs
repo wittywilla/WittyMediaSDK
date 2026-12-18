@@ -154,7 +154,7 @@ pub fn sign(package: &Path, key: &Path) -> Result<String> {
     let mut z = ZipWriter::new(File::create(&new).map_err(io(&new))?);
     for i in 0..from.len() {
         let f = from.by_index_raw(i).map_err(bad)?;
-        if f.name() != SIGNATURE {
+        if f.name().map_err(bad)? != SIGNATURE {
             z.raw_copy_file(f).map_err(bad)?;
         }
     }
@@ -180,7 +180,7 @@ mod tests {
             let mut f = z.by_index(i).unwrap();
             let mut b = vec![];
             std::io::Read::read_to_end(&mut f, &mut b).unwrap();
-            (f.name().to_owned(), b)
+            (f.name().unwrap().into_owned(), b)
         };
         (0..).take(ZipArchive::new(File::open(p).unwrap()).unwrap().len()).map(one).collect()
     }

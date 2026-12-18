@@ -85,9 +85,10 @@ impl Package {
         }
         for i in 0..p.zip.len() {
             let f = p.zip.by_index_raw(i).map_err(|e| bad(e.to_string()))?;
-            let known = p.digests.contains_key(f.name()) || [DIGESTS, SIGNATURE].contains(&f.name());
+            let name = f.name().map_err(|e| bad(e.to_string()))?;
+            let known = p.digests.contains_key(name.as_ref()) || [DIGESTS, SIGNATURE].contains(&name.as_ref());
             if !known || !f.is_file() || f.is_symlink() {
-                return Err(bad(format!("{:?} isn't a file the package lists", f.name())));
+                return Err(bad(format!("{name:?} isn't a file the package lists")));
             }
         }
         Ok(p)

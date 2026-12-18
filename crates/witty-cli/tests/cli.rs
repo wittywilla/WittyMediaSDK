@@ -380,7 +380,7 @@ fn names(package: &Path) -> Vec<String> {
             // The name and what it holds, so a changed file counts as another one.
             format!(
                 "{} {:x}",
-                f.name(),
+                f.name().unwrap(),
                 bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
             )
         })
