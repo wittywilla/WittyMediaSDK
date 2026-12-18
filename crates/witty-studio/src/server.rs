@@ -60,8 +60,11 @@ struct Door {
     editors: Mutex<BTreeMap<PathBuf, Router>>,
     /// What views keep with `storage`, by person, module and view. Studio is one device, and keeps it
     /// in memory: it is gone when Studio stops.
-    storage: Mutex<BTreeMap<(i64, String, String), BTreeMap<String, Value>>>,
+    storage: Mutex<Kept>,
 }
+
+/// What views keep: by person, module and view, then by key.
+type Kept = BTreeMap<(i64, String, String), BTreeMap<String, Value>>;
 
 /// The scripts of the host kit (`kit/view/`), embedded when Studio is built.
 mod kit {
