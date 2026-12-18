@@ -128,7 +128,7 @@
   "qr-room-phone": {"height": 630, "pieces": 8, "stops": 0, "digest": "0d03414213f42fa7"},
   "search-idle": {"height": 634, "pieces": 7, "stops": 1, "digest": "ef0775dab161903c"},
   "search-recent": {"height": 422, "pieces": 24, "stops": 4, "digest": "6dcd3eb0e05d3446"},
-  "search-results": {"height": 1698, "pieces": 79, "stops": 17, "digest": "bf384298dde57381"},
+  "search-results": {"height": 1698, "pieces": 79, "stops": 17, "digest": "27c290b7807da33d"},
   "statistics-phone": {"height": 1185, "pieces": 44, "stops": 8, "digest": "ba1c51f971884444"},
   "statistics-tv-admin": {"height": 3529, "pieces": 44, "stops": 8, "digest": "08e27e04f03a45d7"},
   "wittydvd-disc-page-tv": {"height": 3523, "pieces": 81, "stops": 14, "digest": "9f2965c5f1442c16"},
@@ -137,5 +137,5 @@
   "wittyplay-online-focus-tv": {"height": 1419, "pieces": 50, "stops": 7, "digest": "168925bc91a82c15"},
   "wittyplay-online-home-tv": {"height": 1072, "pieces": 50, "stops": 10, "digest": "a1f3eca152002838"},
   "wittyplay-online-tv": {"height": 2292, "pieces": 77, "stops": 8, "digest": "9f250619488e97a6"},
-  "wittyplay-people-tv": {"height": 1286, "pieces": 39, "stops": 2, "digest": "0169b63ef5545d45"}
+  "wittyplay-people-tv": {"height": 1286, "pieces": 39, "stops": 2, "digest": "9ec91afcbc62ec95"}
 }

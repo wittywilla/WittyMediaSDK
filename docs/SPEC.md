@@ -264,8 +264,8 @@ for it **and** the server's list allows it for that module.
 
 | Permission | Opens | Official modules a server allows it today |
 |---|---|---|
-| `network` | Sockets | WittyTuner, WittyPlay, WittyCouch, WittyRigs |
-| `programs` | Starting other programs, such as FFmpeg or its own `programs`; `PATH` in its environment; no memory limit | WittyTuner, WittyPlay, WittyCouch, WittyRigs, WittyBluray |
+| `network` | Network access, only through the host's egress proxy and only to the names in `network.hosts` | WittyTuner, WittyPlay, WittyCouch, WittyRigs |
+| `programs` | Starting the programs it lists, such as FFmpeg; `PATH` in its environment. Children keep the module's box and limits | WittyTuner, WittyPlay, WittyCouch, WittyRigs, WittyBluray |
 | `devices` | This machine's devices: capture cards, tuners, graphics | WittyTuner, WittyPlay |
 | `data` | Writing in a folder of its own, named in `WITTYMODULE_DATA`, and those in `WITTYMODULE_WRITE` | WittyBluray, WittyPlay, WittyCouch, WittyRigs |
 
@@ -274,15 +274,28 @@ A fork, a module from another store, and a module installed with a trust overrid
 explicitly when agreeing to the override ([section 22](#22-overrides)). A permission a server doesn't
 know means the version can't run there, and it is shown with that reason.
 
-Every program runs with a small environment (`GOMEMLIMIT` of 256 MiB, `GOMAXPROCS` of 2), reads
-wherever media is, and is boxed in by what each system offers: on Linux a launcher with no new
-privileges, an address-space limit, Landlock for writes, a seccomp filter on 64-bit systems and
-namespaces where allowed; on Windows a low-integrity token and a job with a 512 MB limit; on macOS
-`sandbox-exec` with a profile written by the server; on FreeBSD resource limits an ordinary account
-can give up for good, and a jail as root. A module asking for `programs`, `devices` or `data` can't
-have namespaces or Windows' low integrity. The server reports the result as `sandbox.level`: `full`,
-`partial`, `limited` or `unconfined`. WittyMediaServer's `docs/MODULE-STORE.md`, "What limits a
-module", has the table for each system; the server's code is the authority.
+Every program runs inside an OS sandbox that the host starts in front of it. The sandbox limits itself
+and then becomes the program, so the program's children inherit the same box. What it allows follows
+the permissions:
+
+- **Network:** none, unless the module has `network`. With it, traffic goes only through the host's
+  egress proxy, which allows only the names in `network.hosts`. Listening on the home network needs
+  `network.listen.lan` with its ports; how Linux hands those ports to a module in an empty network
+  namespace is still to be designed.
+- **Files:** the package is read-only; the data and runtime folders are read-write; folders the
+  administrator picks are read-only.
+- **Child programs:** only the ones listed in `programs`.
+- **Limits:** set by each system.
+
+The table for each system, and what each one can and cannot enforce, is in
+[docs/SANDBOX.md](SANDBOX.md). Where a system lacks a layer, the host says so in its admin screens and
+in `witty doctor`.
+
+**Built and designed.** Only the egress proxy is built. The rest of the sandbox is designed and not
+yet built. A module that starts children of its own (for example with Linux user, network and IPC
+namespaces) should keep confining them, as defence in depth. The SDK's `module-ci` workflow allows
+unprivileged user namespaces on Linux and sets `WITTY_REQUIRE_NAMESPACES=1`, so such a test fails,
+rather than skips, when namespaces are refused.
 
 Rules every module follows whatever it is given: no reaching into the server except through this
 contract; heavy parts load only when used; untrusted files (books, PDFs, disc menus) stay boxed in,
@@ -769,8 +782,8 @@ and key (`wittymodule keygen`). Choosing one replaces that module on a server, a
 treats it as that module.
 
 - Its key is trusted for that one module, and it never updates by itself.
-- It gets **no permissions** and the **strict sandbox**: on Linux no sockets and no changing what's in
-  files, and it doesn't run where that can't be applied (Landlock ABI 3, kernel 6.2, 64-bit).
+- It gets **no permissions** and the **strict sandbox**: no network, the package read-only, writes only
+  in its own data folder, and no child programs. It doesn't run where the sandbox can't be applied in full.
 - No forks where nothing can box them in: a server refuses them on systems without a sandbox for other
   publishers, and whenever `WMS_NO_MODULE_FORKS=1` is set, from the form or a store.
 - **WittyTuner can't be replaced**: nothing outside it could tell whether a fork still refused
@@ -791,7 +804,7 @@ authority (WittyMediaServer `internal/modules`, behind the feature `module-overr
 | `local-file` | Installed from an uploaded file rather than a catalogue | 2 |
 | `custom` | A module ID this server doesn't know | 3 |
 | `untrusted-key` | Validly signed, by a key not trusted for this module (its fingerprint is shown) | 3 |
-| `weak-sandbox` | Another publisher's module on macOS, where `sandbox-exec` is the only box: it must start inside it, strictly, with no fallback | 3 |
+| `weak-sandbox` | Another publisher's module on macOS, where the Seatbelt profile is the only box: it must start inside it, strictly, with no fallback | 3 |
 | `unsigned` | No signature at all | 4 |
 
 **Never overridable**, refused with the reason: a module API other than the server's (6); a version made for an older server than this one;

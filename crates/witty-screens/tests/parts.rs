@@ -550,3 +550,18 @@ fn a_module_asks_for_a_colour_a_folder_and_a_device_s_own_setting() {
     let paths: Vec<_> = issues.iter().filter(|i| i.severity == witty_screens::Severity::Error).map(|i| i.path.as_str()).collect();
     assert_eq!(paths, ["/settings/0/groups/0/rows/2/kind", "/settings/1/groups/0/rows/0/scope"], "{issues:?}");
 }
+
+/// An item goes only where there is a page: an address no route opens leaves its card with no
+/// link, and one that opens a page keeps it.
+#[test]
+fn an_item_links_only_to_a_page_there_is() {
+    let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/sdui/9/cases/home-phone.json");
+    let mut case: Case = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let source = case.input.data.sources.iter_mut().find(|s| s.items.len() >= 2).expect("a source with items");
+    source.items[0].route = "/nowhere/7".into();
+    source.items[1].route = "/item/7".into();
+    let doc = case.input.run().expect("it renders").document.expect("a document");
+    let text = serde_json::to_string(&doc).unwrap();
+    assert!(!text.contains("/nowhere/7"), "a dead address is dropped");
+    assert!(text.contains("\"/item/7\""), "a page's address stays");
+}

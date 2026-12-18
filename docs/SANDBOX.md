@@ -2,6 +2,40 @@
 
 This is for the people who write a host's sandbox (WittyMediaServer's `witty-sandbox`). `witty-host` does the host's half of what is below with no sandbox, so it can be tested.
 
+## Built and designed
+
+- **Built:** the egress proxy (`witty-hostkit`, `egress`). Each module has its own, on a port of this computer, with a secret. It refuses names that aren't in `network.hosts`, and a listed name that leads to this computer or the home network. It can't tell apart sites that share an address behind one name. Each connection shows in WittyStudio. It also takes connections from a listener it is handed (`Egress::serve`), such as a Unix socket or a named pipe.
+- **Designed, not built:** the rest of the sandbox, in the `witty-sandbox` crate, which the server owns. Everything else in this file is the design.
+
+## The OS sandbox, per system
+
+A launcher limits itself and then becomes the module's program, so children inherit everything. The supervisor starts it in front of the module's command. One policy is compiled from the granted capabilities.
+
+| | Linux | macOS | Windows | FreeBSD |
+|---|---|---|---|---|
+| Filesystem | Landlock (kernel 5.13+): read the package, read-write the data and runtime folders, read picked folders. Falls back to a mount namespace | Seatbelt profile generated per process (`sandbox_init` with a compiled profile) | AppContainer with ACLs on the package, data and runtime folders | None |
+| Network | Network namespace with no interfaces unless `network`. With it, traffic goes through the egress proxy, which allows only the listed host names | Seatbelt denies `network*` except the host socket. With `network`, outbound only, through the proxy (`HTTPS_PROXY`), with a Seatbelt rule for the proxy's port | AppContainer without `internetClient` unless `network`. With it, the proxy | None |
+| Child programs | seccomp allowlist; `execve` only with `programs` | Seatbelt `process-exec` only for listed programs | Job object: no child processes unless `programs` | None |
+| Limits | cgroups v2 | rlimits and a watchdog | Job object limits | Resource limits only, for an ordinary account; a jail when run as root |
+| Devices | Only the device nodes granted | IOKit rules for the granted classes | Device interface ACLs | None |
+
+FreeBSD has no filesystem, network or program box, so it is one of the systems where a server refuses modules from other publishers ([SPEC section 22](SPEC.md#22-overrides)).
+
+**Hostname allowlisting** can't be done by an OS sandbox, which sees addresses. The egress proxy is how `network.hosts` is enforced on every system, not only shown. SDKs set the proxy for their HTTP clients; the sandbox makes the proxy the only route out.
+
+The plan, not yet tried: on Linux the module runs in an empty network namespace, where the launcher leads a loopback port to the proxy's Unix socket. On Windows the sandbox makes the pipe, open to the module's container, and the SDK's HTTP client uses it. The address is in `WITTY_EGRESS_SOCKET`, set only there; the secret stays in the proxy variables. Only macOS can allow the proxy's port and nothing else; Landlock on Linux allows a port on every computer, and an AppContainer on Windows reaches no port of its own computer.
+
+Where a platform lacks a layer (Landlock on an old kernel), the host says so in its admin screens and in `witty doctor`, and treats `high`-risk modules as needing a second confirmation there.
+
+## Not in the design
+
+- IPC isolation. A module that needs it confines its own children (see below).
+- A separate user per module.
+
+## Modules that confine their own children
+
+A module that starts children may confine them itself, for example with Linux user, network and IPC namespaces. Keep doing so, as defence in depth. The SDK's `module-ci` workflow allows unprivileged user namespaces on Linux and sets `WITTY_REQUIRE_NAMESPACES=1`, so a test that needs namespaces fails, rather than skips, when they are refused.
+
 ## Ports on the home network
 
 A module that reaches the home network (`network.listen.lan`, or `network` with `any`) may list the ports it binds, on the permission:

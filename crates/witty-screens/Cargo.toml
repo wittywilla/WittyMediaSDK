@@ -28,3 +28,19 @@ jiff.workspace = true
 
 [dev-dependencies]
 stats_alloc = "0.1"
+
+[[test]]
+name = "budget"
+required-features = ["scene"]
+
+[[test]]
+name = "frame"
+required-features = ["scene"]
+
+[[test]]
+name = "frame_budget"
+required-features = ["scene"]
+
+[[test]]
+name = "scene"
+required-features = ["scene"]

@@ -1020,6 +1020,13 @@ impl<'a> Renderer<'a> {
             res.more = true;
         }
         res.more &= most == 0 || offset + res.items.len() < most;
+        // An item goes only where there is a page: an address no route opens (a module's that
+        // isn't in use, or a mistake) leaves it with no link rather than a dead one.
+        if let Some(ui) = self.ctx.ui {
+            for it in res.items.iter_mut().filter(|it| it.route.starts_with('/') && ui.route(&it.route).is_none()) {
+                it.route.clear();
+            }
+        }
         Ok((res, req.source))
     }
 
