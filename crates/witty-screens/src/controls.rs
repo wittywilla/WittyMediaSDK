@@ -140,4 +140,22 @@ mod tests {
         let sent = form_values(&form);
         assert_eq!(Value::Object(sent), json!({"remote": false, "pin": "1234", "when": "weekly"}));
     }
+
+    #[test]
+    fn only_a_pattern_both_languages_read_alike_reaches_an_app() {
+        use crate::cards::portable;
+        assert!(portable("[0-9]{4,6}") && portable("") && portable(r"[a-z]+(\.[a-z]+)*"));
+        assert!(!portable("(?=.*[0-9]).{8,}"), "no lookahead");
+        assert!(!portable(r"(a)\1"), "no backreference");
+        assert!(!portable("(unclosed"), "it compiles");
+    }
+
+    #[test]
+    fn a_download_is_of_the_same_server() {
+        use crate::Action;
+        use crate::cards::sound;
+        let download = |url: &str| Action { kind: "download".into(), url: url.into(), ..Action::default() };
+        assert!(sound(&download("/api/v2/logs/today")));
+        assert!(!sound(&download("https://example.com/x")) && !sound(&download("//example.com/x")));
+    }
 }

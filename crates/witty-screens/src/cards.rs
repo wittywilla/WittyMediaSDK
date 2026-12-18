@@ -119,7 +119,8 @@ fn programme(p: &Programme, limit: usize) -> Value {
 
 /// An item's buttons as a node carries them: at most four, each with a label and an action.
 pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
-    let mut out: Vec<ItemAction> = list.iter().filter(|a| a.action.is_some() && !a.label.is_empty()).take(4).cloned().collect();
+    let mut out: Vec<ItemAction> =
+        list.iter().filter(|a| a.action.as_ref().is_some_and(sound) && !a.label.is_empty()).take(4).cloned().collect();
     for a in &mut out {
         if !matches!(a.glyph.as_str(), "a" | "b" | "x" | "y") {
             a.glyph.clear();
@@ -128,16 +129,36 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
     out
 }
 
-/// A control as a node carries it: of a type the catalogue knows, a switch always on or off.
+/// Whether an app can carry an action out: a download is of a path on the same server, never a
+/// full address (that is what `external` is for).
+pub(crate) fn sound(a: &Action) -> bool {
+    a.kind != "download" || (a.url.starts_with('/') && !a.url.starts_with("//"))
+}
+
+/// Whether a field's pattern reads alike in Rust and in JavaScript: no lookaround and no
+/// backreferences, and it compiles. It is always matched against the whole text.
+pub(crate) fn portable(pattern: &str) -> bool {
+    let b = pattern.as_bytes();
+    let backreference = b.windows(2).any(|w| w[0] == b'\\' && ((w[1].is_ascii_digit() && w[1] != b'0') || w[1] == b'k'));
+    let lookaround = ["(?=", "(?!", "(?<=", "(?<!"].iter().any(|l| pattern.contains(l));
+    !backreference && !lookaround && regex_lite::Regex::new(&format!("^(?:{pattern})$")).is_ok()
+}
+
 /// A control as an app is sent it, or none when it can't be drawn. A secret's value never leaves
 /// the server: it says only that one is stored.
 pub(crate) fn clean_control(c: Option<&Control>) -> Option<Control> {
     let kinds = ["switch", "select", "field", "slider", "check", "radio", "path", "colour"];
     let mut c = c.filter(|c| kinds.contains(&c.kind.as_str()))?.clone();
+    // A check or a radio stands for a value, and is one of a named choice.
+    if matches!(c.kind.as_str(), "check" | "radio") && (c.option.is_empty() || c.name.is_empty()) {
+        return None;
+    }
+    if !portable(&c.pattern) {
+        c.pattern.clear();
+    }
+    c.save = c.save.filter(sound);
     match c.kind.as_str() {
         "switch" | "check" | "radio" if !c.value.as_ref().is_some_and(Value::is_boolean) => c.value = Some(false.into()),
-        // A check or a radio stands for a value, and is one of a named choice.
-        "check" | "radio" if c.option.is_empty() || c.name.is_empty() => return None,
         "colour" if !c.value.as_ref().and_then(Value::as_str).is_some_and(is_colour) => {
             c.value = c.allow_empty.then(|| "".into());
         }

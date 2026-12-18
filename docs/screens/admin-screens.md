@@ -28,13 +28,16 @@ still saves every named control in one command.
 | `list` | rows of the same few fields, each removable, and **Add** | list of objects, by the `item` controls' names |
 
 - **`field.input`**: `text`, `number`, `url`, `search`, `email`, `password`, `pin`, `time` (`HH:MM`),
-  `date` (`YYYY-MM-DD`). `password` and `pin` are masked. `autocomplete` passes the platform hint
+  `date` (`YYYY-MM-DD`). A time or a date is in the server's time zone, the one its schedules run
+  in, whatever the viewer's is. `password` and `pin` are masked. `autocomplete` passes the platform hint
   (`current-password`, `new-password`, `one-time-code`).
 - **A stored secret** (`hasValue: true`, with no `value`) shows as set ("••••••••", read as "Set").
   It sends nothing unless someone types a new one, so a secret never comes back from the server.
 - **`unit`** follows a field's or slider's number: "kbps", "minutes".
 - **Checks**, made by the app as someone types and again by the server on save: `required`,
-  `pattern` (a whole-match regular expression, with `patternHint` saying it in words), `min`/`max`
+  `pattern` (a regular expression always matched against the whole text, with `patternHint` saying
+  it in words; only what Rust's and JavaScript's expressions read alike: no lookaround and no
+  backreferences, so a pattern that uses them is dropped before an app sees it), `min`/`max`
   for numbers, `minLength`/`maxLength`, and `matches` (another control's name: "the passwords
   match"). `error` is the message a control shows now. The server sets it when it answers
   (`errors`, below). The app sets it for a failed check, with the catalogue's words.
@@ -58,11 +61,14 @@ still saves every named control in one command.
 
 `Action.type` gains three kinds, and every action gains confirmation by password or phrase.
 
-- **`copy`**: puts `text` on the clipboard and says "Copied".
-- **`download`**: saves `url` (on the server, signed in) as `filename`. `external` only opens a page;
-  this saves a file.
-- **`upload`**: asks for a file (`accept`, such as `.zip`; `maxMb`), then sends it with the
-  command `op` and its `params`, showing how far it has got.
+- **`copy`**: puts `text` on the clipboard and says "Copied". Where the platform's clipboard can't
+  be reached (a browser on a plain http address), the app shows the text selected and says
+  "Press Ctrl+C" (Cmd+C on a Mac). Every app does the same.
+- **`download`**: saves `url` as `filename`, signed in. `url` is a path on the same server
+  (`/api/v2/...`), never a full address: `external` opens pages elsewhere. This saves a file.
+- **`upload`**: asks for a file (`accept`, such as `.zip`; `maxMb`), sends its bytes as they are to
+  the server's uploads route, showing how far it has got, and gets back an upload ID. Then it runs
+  the command `op` with its `params` and `params.upload` set to that ID. Commands stay JSON.
 - **`confirm`** stays the yes/no question. Next to it:
   - `reauth: password | passwordAndCode`: before running, the app asks for the person's password,
     and their sign-in code for `passwordAndCode`, and sends them as
@@ -79,6 +85,7 @@ A command answers an `Answer`, and the app does what it says, in this order:
 - `replace: [Node]`: swaps the page's nodes that have the same IDs. This draws a test's result inline,
   and turns a wizard's step into the next one.
 - `refresh: true`, or a list of section IDs: asks the server for the page, or those sections, again.
+  A section is asked for by the server's section route with no cursor.
 - `go`: an action to run next, such as a follow-up form as a layer (pairing, approving a device, a
   backup's next step).
 - `close: true`: closes the layer it came from.
@@ -87,7 +94,9 @@ A command answers an `Answer`, and the app does what it says, in this order:
 ## Live sections
 
 - **`Node.live`**: `{everySec, topic}`. While the section is on screen, the app asks for it again every
-  `everySec` seconds, or when the server's event `topic` fires. It stops while the app is hidden.
+  `everySec` seconds, or when an event of kind `topic` comes. `topic` is one of the event kinds the
+  server's event stream carries, a fixed list in the schema, so a misspelt one fails to load rather
+  than never firing. It stops while the app is hidden.
   A job's progress is a live section whose server-sent nodes change: a `Progress`, then a result,
   with buttons the server disables while it runs. The app keeps no job state of its own.
 
@@ -98,12 +107,14 @@ A command answers an `Answer`, and the app does what it says, in this order:
 - **`Code`**: preformatted `text` with a `label`. `copyable` gives it a Copy button. `hidden` keeps it
   covered until someone chooses Show (recovery codes).
 - **`Table`**: `columns` (`key`, `label`, `align`, `sortable`) and `rows` (`cells` by key, and an
-  optional `action`). `sort` is the column and direction it is in. Sorting asks again with
-  `sort=<key>` and `dir`.
+  optional `action`). `sort` is the column and direction it is in. Sorting asks for that section
+  again by the section route with `sort=<key>` and `dir=asc|desc`, not the whole page.
 - **`LogView`**: a live tail of the server's log event `topic`, with `level` (the least level shown),
   `follow`, pause, and a filter typed on the page. The app keeps the last `keep` lines (500 by
   default).
-- **`Countdown`**: counts down to `until` (Unix seconds) as "4:59", then runs `expired`, an action.
+- **`Countdown`**: counts down `seconds` (what was left when the page was made) from when the page
+  arrives, as "4:59", then runs `expired`, an action. Not a clock time: a device's clock is often
+  minutes out.
 - **Rows that open**: a `ListItem` with children shows them under it when it is opened (`expanded`
   says whether it starts open), like a duplicate's versions.
 - **`SearchBox.target`**: the ID of a List the box filters as someone types, by its rows' title and
