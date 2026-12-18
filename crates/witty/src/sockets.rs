@@ -4,7 +4,7 @@
 //! WebSockets from a view to the module: a route of the routes document that says
 //! `"x-witty-socket": true`, answered by [`Module::socket`](crate::Module::socket).
 
-use crate::{Cx, Problem, headers};
+use crate::{Cx, HostClient, Problem, headers};
 use axum::{
     extract::{
         Path, State,
@@ -15,7 +15,8 @@ use axum::{
 };
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, collections::HashMap, future::Future, pin::Pin, sync::Arc};
+use std::{collections::BTreeMap, collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Duration};
+use witty_api::host::OPEN_SOCKET;
 use tokio::sync::{mpsc, oneshot, watch};
 
 /// The most one message may hold, in bytes. A host holds it to the same.
@@ -41,9 +42,13 @@ impl Opened {
         BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(self).expect("it is JSON"))
     }
 
+    /// Reads the text of the header.
+    pub fn parse(header: &str) -> Option<Self> {
+        serde_json::from_slice(&BASE64_URL_SAFE_NO_PAD.decode(header).ok()?).ok()
+    }
+
     fn read(h: &HeaderMap) -> Option<Self> {
-        let v = h.get(headers::SOCKET)?.to_str().ok()?;
-        serde_json::from_slice(&BASE64_URL_SAFE_NO_PAD.decode(v).ok()?).ok()
+        Self::parse(h.get(headers::SOCKET)?.to_str().ok()?)
     }
 }
 
@@ -93,7 +98,9 @@ fn closed() -> Problem {
     Problem::new(499, "WM3005", "The socket is closed", "the view closed it, or the host did")
 }
 
-/// A socket a view opened. The handler gets it, and the socket closes when the handler returns.
+/// A socket: one a view opened, which a handler of [`Module::socket`](crate::Module::socket) gets
+/// and which closes when the handler returns, or one this process opened to another process of
+/// the module with [`HostSockets::socket`], which closes when the last end of it is dropped.
 #[derive(Debug)]
 pub struct Socket {
     opened: Opened,
@@ -225,4 +232,121 @@ async fn pump(
         }
     };
     let _ = ws.send(last).await;
+}
+
+// ---- A socket to another process of the module
+
+/// How long the host has to answer the opening of a socket.
+const OPENING: Duration = Duration::from_secs(30);
+
+/// How long the host has to answer a Close.
+const CLOSING: Duration = Duration::from_secs(3);
+
+/// Opens a socket from this process to another of the module's processes, through the host.
+pub trait HostSockets {
+    /// Opens a socket to the route `operation` of the module's routes document: one that says
+    /// `x-witty-socket`, and that another process answers (`x-witty-process`; the main process
+    /// when it says none). The host starts that process when it isn't running, and keeps it from
+    /// being stopped for being idle while the socket is open. `path` is what stands in the route's
+    /// path, and `query` its query, as for a view's socket. The other process hears it as it hears
+    /// a view's: in the handler of [`Module::socket`](crate::Module::socket).
+    ///
+    /// It is for the module's own processes: a socket to the calling process itself is refused
+    /// (400, WM3002), and so is a route that isn't a socket (400, WM3002). A process that won't
+    /// open it is 502 and WM3005. The socket is held to the limits of a view's: messages of at most
+    /// [`MAX_MESSAGE`], 64 open at once, closed after 30 quiet seconds.
+    fn socket(
+        &self,
+        operation: &str,
+        path: &[(&str, &str)],
+        query: &[(&str, &str)],
+    ) -> impl Future<Output = Result<Socket, Problem>> + Send;
+}
+
+impl HostSockets for HostClient {
+    async fn socket(&self, operation: &str, path: &[(&str, &str)], query: &[(&str, &str)]) -> Result<Socket, Problem> {
+        use tokio_tungstenite::tungstenite as ws;
+        use ws::client::IntoClientRequest;
+        let opened = Opened {
+            operation: operation.to_owned(),
+            path: path.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(),
+            query: query.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(),
+        };
+        let mut call = self.0.call(&OPEN_SOCKET, &[operation]);
+        if !(opened.path.is_empty() && opened.query.is_empty()) {
+            call = call.header(headers::SOCKET, &opened.header());
+        }
+        let (stream, request) = call.upgrade().await?;
+        let request = request.into_client_request().map_err(|e| Problem::mismatch(e.to_string()))?;
+        let config = ws::protocol::WebSocketConfig::default().max_message_size(Some(MAX_MESSAGE * 2)).max_frame_size(Some(MAX_MESSAGE * 2));
+        let handshake = tokio_tungstenite::client_async_with_config(request, stream, Some(config));
+        let (socket, _) = match tokio::time::timeout(OPENING, handshake).await {
+            Err(_) => return Err(Problem::unreachable(format!("the host took more than {OPENING:?} to open {operation}"))),
+            Ok(Err(ws::Error::Http(r))) => {
+                let status = r.status().as_u16();
+                let given = r.body().as_deref().and_then(|b| serde_json::from_slice::<Problem>(b).ok());
+                return Err(given.map_or_else(
+                    || Problem::new(status, "WM3000", "The other side failed without saying why", format!("{operation}: {status}")),
+                    |p| Problem { status, ..p },
+                ));
+            }
+            Ok(Err(e)) => return Err(Problem::unreachable(e)),
+            Ok(Ok(a)) => a,
+        };
+        let (into, from) = mpsc::channel(16);
+        let (to, out) = mpsc::channel(16);
+        tokio::spawn(carry(socket, into, out));
+        Ok(Socket { opened, from, to: Sender(to) })
+    }
+}
+
+/// Carries messages between the connection to the host and the [`Socket`] until either is done,
+/// then closes with the closing handshake.
+async fn carry(
+    mut ws: tokio_tungstenite::WebSocketStream<witty_api::socket::Stream>,
+    into: mpsc::Sender<Message>,
+    mut out: mpsc::Receiver<Message>,
+) {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message as Frame;
+    loop {
+        tokio::select! {
+            f = ws.next() => match f {
+                Some(Ok(Frame::Text(t))) => {
+                    if into.send(Message::Text(t.as_str().to_owned())).await.is_err() {
+                        break;
+                    }
+                }
+                Some(Ok(Frame::Binary(b))) => {
+                    if into.send(Message::Binary(b.to_vec())).await.is_err() {
+                        break;
+                    }
+                }
+                // A ping is answered with the next thing written: write it now.
+                Some(Ok(Frame::Ping(_))) => {
+                    if ws.flush().await.is_err() {
+                        return;
+                    }
+                }
+                Some(Ok(Frame::Pong(_) | Frame::Frame(_))) => {}
+                _ => return, // closed by the other end, or broken
+            },
+            m = out.recv() => match m {
+                Some(m) => {
+                    let f = match m {
+                        Message::Text(t) => Frame::text(t),
+                        Message::Binary(b) => Frame::binary(b),
+                    };
+                    if ws.send(f).await.is_err() {
+                        return;
+                    }
+                }
+                None => break,
+            },
+        }
+    }
+    // Ours to end: say so, and wait a little for the host's own Close before the connection goes.
+    if ws.close(None).await.is_ok() {
+        let _ = tokio::time::timeout(CLOSING, async { while ws.next().await.is_some_and(|f| f.is_ok()) {} }).await;
+    }
 }
