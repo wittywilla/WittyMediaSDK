@@ -719,10 +719,8 @@ type Client = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
 
 /// What a host's own web server does for a socket: the address is `/api/socket/{operation}`.
 async fn web(h: &WittyHost) -> String {
-    use axum::{
-        extract::{Query, ws::WebSocketUpgrade},
-        response::Response,
-    };
+    use axum::{extract::ws::WebSocketUpgrade, response::Response};
+    use witty::web::Query;
     let h = h.clone();
     let app = Router::new().route(
         "/api/socket/{op}",
