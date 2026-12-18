@@ -370,6 +370,12 @@ What to do: Add the feature to uses (and the permission features.use), or take t
 
 What to do: Make it {"type": "string", "format": "folder", "x-witty-access": "read" or "write"}, without x-witty-scope person, and ask for files.read or files.write.
 
+## WM1031
+
+**A process that waits for a permission it can't wait for.** A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always.
+
+What to do: Name an optional permission of the module, list it in the process's permissions, and take run: always off.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

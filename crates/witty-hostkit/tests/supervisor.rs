@@ -82,6 +82,7 @@ fn run(how: &str, always: bool, change: impl FnOnce(&mut Policy)) -> Run {
         socket: witty::socket::address(dir.path(), "main"),
         host: witty::socket::address(dir.path(), "host"),
         always,
+        unless: None,
         policy,
         token: Arc::new(|| ("t".into(), Timestamp::now() + Duration::from_secs(900))),
         log: Arc::new(move |line| l.lock().unwrap().push(line)),

@@ -462,6 +462,7 @@ impl WittyHost {
                 env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
             }
             let capabilities = granted(&o, name);
+            let unless = Some(p.opt_in.clone()).filter(|c| !c.is_empty() && !capabilities.contains(c));
             if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
@@ -481,6 +482,7 @@ impl WittyHost {
                 socket: socket::address(run.path(), name),
                 host: at.clone(),
                 always: p.run == "always",
+                unless,
                 policy,
                 token: Arc::new(move || s.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line| log.0.log(&log.1, &line)),

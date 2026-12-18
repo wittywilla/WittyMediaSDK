@@ -48,6 +48,7 @@ codes! {
     WM1025 "A settings group that isn't a title" "A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters." "Write the group's title, such as \"Playback\"."
     WM1026 "A feature event the module doesn't use" "A subscription to <feature>.<type>, such as tv.tuner.channels-changed, is an event of a shared feature: its provider emits the type its contract lists, and the host delivers it to the modules that use the feature. The module neither lists the feature in uses nor provides it, so the host would never send it." "Add the feature to uses (and the permission features.use), or take the subscription out. A module that provides the feature may subscribe to its own events."
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
+    WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -238,6 +239,21 @@ impl Checker<'_> {
                     format!("the process {name} asks for {c}, which the module doesn't"),
                 );
             }
+            if p.opt_in.is_empty() {
+                continue;
+            }
+            let at = pointer!["processes", name, "optIn"];
+            let c = &p.opt_in;
+            let why = if !self.m.permission(c).is_some_and(|q| q.optional) {
+                format!("the process {name} runs only with {c}, which isn't an optional permission of the module")
+            } else if !self.m.capabilities(name).contains(c) {
+                format!("the process {name} runs only with {c}, and has to list it in its own permissions")
+            } else if p.run == "always" {
+                format!("the process {name} always runs, so it can't wait for an administrator to grant {c}")
+            } else {
+                continue;
+            };
+            self.bad(&WM1031, &at, why);
         }
     }
 
@@ -757,6 +773,15 @@ mod tests {
         d
     }
 
+    /// A manifest whose main process says `optIn`, with `notify` declared (optional or not).
+    fn opt_in(name: &str, optional: bool, own: Option<&[&str]>, run: &str) -> Value {
+        let mut p = json!({"run": run, "optIn": name, "limits": {"memory": "32MB", "cpu": 0.5}});
+        if let Some(own) = own {
+            p["permissions"] = json!(own);
+        }
+        json!({"permissions": [{"capability": "notify", "why": "Because it needs to.", "optional": optional}], "processes": {"main": p}})
+    }
+
     fn codes(d: &Path) -> Vec<String> {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()
     }
@@ -815,6 +840,12 @@ mod tests {
                 json!({"processes":{"main":{"permissions":["notify"],"limits":{"memory":"32MB","cpu":0.5}}}}),
                 vec!["WM2004 /processes/main/permissions/0"],
             ),
+            (opt_in("notify", true, Some(&["notify"]), "on-demand"), vec![]),
+            (opt_in("notify", true, None, "on-demand"), vec![]),
+            (opt_in("store", true, Some(&["notify"]), "on-demand"), vec!["WM1031 /processes/main/optIn"]),
+            (opt_in("notify", false, Some(&["notify"]), "on-demand"), vec!["WM1031 /processes/main/optIn"]),
+            (opt_in("notify", true, Some(&[]), "on-demand"), vec!["WM1031 /processes/main/optIn"]),
+            (opt_in("notify", true, Some(&["notify"]), "always"), vec!["WM1031 /processes/main/optIn"]),
             (
                 json!({"permissions":[{"capability":"notify","why":why},{"capability":"notify","why":why}]}),
                 vec!["WM2005 /permissions/1/capability"],

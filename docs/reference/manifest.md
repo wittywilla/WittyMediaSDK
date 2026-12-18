@@ -145,6 +145,7 @@ In `ports`:
 | `idleStop` | [duration](#duration) | no |  |
 | `startTimeout` | [duration](#duration) | no |  |
 | `permissions` | list of [name](#name) | no | Capabilities this process gets, a subset of the module's. Defaults to all of them. A parser of untrusted files should list none. |
+| `optIn` | [name](#name) | no | The name of one of the module's optional permissions. This process runs only when an administrator has granted that permission. The host never starts it otherwise, and the low-end budget doesn't count it. |
 | `limits` | object | yes | What the process may use. A host measures it and holds it to this, with everything it starts. |
 
 In `limits`:

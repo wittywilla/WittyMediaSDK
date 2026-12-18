@@ -593,6 +593,10 @@
             "$ref": "https://schemas.wittymediaserver.com/module/7/capabilities.json#/$defs/name"
           }
         },
+        "optIn": {
+          "description": "The name of one of the module's optional permissions. This process runs only when an administrator has granted that permission. The host never starts it otherwise, and the low-end budget doesn't count it.",
+          "$ref": "https://schemas.wittymediaserver.com/module/7/capabilities.json#/$defs/name"
+        },
         "limits": {
           "description": "What the process may use. A host measures it and holds it to this, with everything it starts.",
           "type": "object",
