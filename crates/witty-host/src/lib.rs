@@ -1191,6 +1191,14 @@ impl WittyHost {
         self.state().advance(by);
     }
 
+    /// Forwards an app's page command to the module that owns it, as a person. `name` is the
+    /// command without the `<module>:` prefix. A command the module doesn't have is 404 WM4001.
+    pub async fn command(&self, person: Option<&Person>, name: &str, r: &module::CommandRequest) -> Result<module::CommandAnswer, Problem> {
+        let main = self.0.o.manifest.main().unwrap_or("main");
+        let l = self.process("")?.acquire().await?;
+        l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await
+    }
+
     /// Sends an event to the module, if it subscribes to it. It is delivered soon, and again later
     /// if that fails.
     pub fn send(&self, kind: &str, data: Value) -> module::Event {

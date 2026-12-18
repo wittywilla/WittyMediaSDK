@@ -52,6 +52,7 @@ pub struct Module {
     jobs: HashMap<String, Handler<JobRun, ()>>,
     checks: HashMap<String, Handler<(), CheckResult>>,
     sources: HashMap<String, Handler<SourceRequest, SourceAnswer>>,
+    commands: HashMap<String, Handler<CommandRequest, CommandAnswer>>,
     events: HashMap<String, Handler<Event, ()>>,
     features: HashMap<String, Handler<Value, Value>>,
     identify: Option<Handler<Identify, Identified>>,
@@ -132,6 +133,10 @@ impl Module {
         job in jobs: JobRun => ();
         /// Gives an SDUI source its data.
         source in sources: SourceRequest => SourceAnswer;
+        /// Runs an app's page command, named without the module's prefix, and answers what the app
+        /// shows next (an SDUI Answer: `{"refresh": true}` for nothing more). A form's wrong fields
+        /// are `errors` in the Answer, which keeps the form open; a failure is a `Problem`.
+        command in commands: CommandRequest => CommandAnswer;
         /// Handles an event. One that fails is sent again later, so it may come more than once.
         event in events: Event => ();
     }
@@ -370,6 +375,14 @@ impl ModuleApi for Answers {
     }
     async fn run_check(&self, cx: Cx, check: String) -> Result<CheckResult, Problem> {
         needed(self.m.checks.get(&check), &format!("the check {check}"), cx, ()).await
+    }
+    async fn ui_command(&self, cx: Cx, command: String, body: CommandRequest) -> Result<CommandAnswer, Problem> {
+        let h = self
+            .m
+            .commands
+            .get(&command)
+            .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("this module has no command {command:?}")))?;
+        h(cx, body).await
     }
     async fn ui_source(&self, cx: Cx, source: String, body: SourceRequest) -> Result<SourceAnswer, Problem> {
         needed(self.m.sources.get(&source), &format!("the source {source}"), cx, body).await
