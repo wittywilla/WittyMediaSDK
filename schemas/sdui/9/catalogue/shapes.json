@@ -428,6 +428,25 @@
         "help": "A field's kind of text; a secret's kind: password (the default) or pin."
       },
       {
+        "name": "autocomplete",
+        "type": "enum",
+        "label": "Fill-in hint: current-password, new-password or one-time-code",
+        "options": [
+          {
+            "value": "current-password",
+            "label": "current-password"
+          },
+          {
+            "value": "new-password",
+            "label": "new-password"
+          },
+          {
+            "value": "one-time-code",
+            "label": "one-time-code"
+          }
+        ]
+      },
+      {
         "name": "hasValue",
         "type": "bool",
         "label": "A secret is stored"
