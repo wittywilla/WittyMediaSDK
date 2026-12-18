@@ -309,6 +309,41 @@ fn what_a_person_asks_of_their_system_reaches_the_layout() {
     assert!(!plain.still && scene(&Window { reduce_motion: true, ..window.clone() }).still);
 }
 
+/// A list's own tick box stands for its tracks: mixed while some are ticked, ticked when all are,
+/// a stop that runs the list's action, and nothing when no track has a box.
+#[test]
+fn a_track_list_ticks_all_its_tracks() {
+    let (mut doc, window) = one("detail-album");
+    let list = track_list(&mut doc.root).expect("the album lists its tracks");
+    let id = list.id.clone();
+    list.props.insert("tickAll".into(), serde_json::json!({"type": "command", "op": "app.cd.tickall"}));
+    list.props.insert("tickAllLabel".into(), "Copy every track".into());
+    for (i, t) in list.children.iter_mut().enumerate() {
+        t.props.insert("checked".into(), (i == 0).into());
+        t.props.insert("toggle".into(), serde_json::json!({"type": "command", "op": "app.cd.toggle", "item": (i + 1).to_string()}));
+    }
+    let said = |doc: &Document| {
+        let s = Stage::new(doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+        let stop = s.stops.iter().find(|t| t.node == id && t.part == "tickAll").and_then(|t| t.action.as_ref().map(|a| a.op.clone()));
+        let entry = s.access.iter().find(|a| a.node == id && a.part == "tickAll").map(|a| (a.label.clone(), a.checked, a.mixed));
+        (stop, entry)
+    };
+    let (stop, entry) = said(&doc);
+    assert_eq!(stop.as_deref(), Some("app.cd.tickall"), "the box is a stop");
+    assert_eq!(entry, Some(("Copy every track".into(), Some(false), true)), "some ticked is mixed");
+    let normal = witty_screens::normalise(&doc);
+    let e = normal.visible.iter().find(|e| e.id == id).unwrap();
+    assert_eq!((e.checked, e.mixed, e.tick.as_str()), (Some(false), true, "Copy every track"));
+
+    let list = track_list(&mut doc.root).unwrap();
+    list.children.iter_mut().for_each(|t| _ = t.props.insert("checked".into(), true.into()));
+    assert_eq!(said(&doc).1.map(|e| (e.1, e.2)), Some((Some(true), false)), "all ticked is ticked");
+
+    let list = track_list(&mut doc.root).unwrap();
+    list.children.iter_mut().for_each(|t| _ = t.props.remove("toggle"));
+    assert_eq!(said(&doc), (None, None), "no track has a box, so neither has the list");
+}
+
 fn track_list(n: &mut Node) -> Option<&mut Node> {
     if n.component == "TrackList" {
         return Some(n);

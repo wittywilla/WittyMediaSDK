@@ -415,6 +415,7 @@ impl<'d> Pen<'_, 'd> {
             selected: false,
             expanded: None,
             checked: None,
+            mixed: false,
             disabled: false,
             range: None,
         });
@@ -1292,6 +1293,54 @@ impl<'d> Pen<'_, 'd> {
 
     fn tracks(&mut self, n: &'d Node, r: Rect) -> f32 {
         let h = self.row_height(!self.touch());
+        let head = self.tick_all(n, r, h);
+        head + self.track_rows(n, Rect { y: r.y + head, ..r }, h)
+    }
+
+    /// A list's own tick box, above its tracks: ticked when every track with a tick box is,
+    /// mixed when some are. A row of its own, and a stop that runs the list's `tickAll`.
+    fn tick_all(&mut self, n: &'d Node, r: Rect, h: f32) -> f32 {
+        let Some(action) = action_in(&n.props, "tickAll") else { return 0.0 };
+        let ticks: Vec<bool> = n
+            .children
+            .iter()
+            .filter(|t| t.props.contains_key("toggle"))
+            .filter_map(|t| t.props.get("checked").and_then(Value::as_bool))
+            .collect();
+        if ticks.is_empty() || !self.drawing() {
+            return if ticks.is_empty() { 0.0 } else { h };
+        }
+        let (all, some) = (ticks.iter().all(|t| *t), ticks.iter().any(|t| *t));
+        let mixed = some && !all;
+        let before = std::mem::replace(&mut self.node, n);
+        let pad = self.space("s");
+        let row = Rect::new(r.x, r.y, r.w, h);
+        let (x, corner) = (r.x + pad, self.theme.corner("row"));
+        self.tints(row, corner);
+        let side = self.mark(false, all, true, x, row);
+        let at = Rect::new(x, row.y + (h - side) / 2.0, side, side);
+        if mixed {
+            // A bar across a filled box: some, not all.
+            let box_corner = self.theme.corner("field").min(side / 4.0);
+            self.fill(at, self.role("accent"), box_corner);
+            let bar = (side * 0.12).max(2.0).round();
+            self.fill(Rect::new(at.x + side * 0.22, at.y + (side - bar) / 2.0, side * 0.56, bar), self.role("onAccent"), bar / 2.0);
+        }
+        let label = n.props.text_or("tickAllLabel", "Select every track");
+        let words = Rect { x: at.x + side + pad, w: (r.w - side - 3.0 * pad).max(0.0), ..row };
+        self.text(Cow::Borrowed(label), "body", "text", Rect { y: row.y + (h - self.style("body").line) / 2.0, ..words }, 1, Align::Start);
+        if let Some(i) = self.say("tickAll", "checkbox", label, row, None, None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].checked = Some(all);
+            o.access[i].mixed = mixed;
+        }
+        self.stop("tickAll", row, corner, Some(action));
+        self.node = before;
+        h
+    }
+
+    fn track_rows(&mut self, n: &'d Node, r: Rect, h: f32) -> f32 {
         if n.props.int("discs", 0) < 2 {
             return self.rows(n, &n.children, r, h);
         }

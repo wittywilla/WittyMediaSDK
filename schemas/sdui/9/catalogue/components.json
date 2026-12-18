@@ -2951,6 +2951,18 @@
         "type": "int",
         "label": "Discs",
         "help": "Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with \"Disc <n>\" (its tracks' disc prop); numbers start at 1 on each."
+      },
+      {
+        "name": "tickAll",
+        "type": "action",
+        "label": "Tick-all box's action",
+        "help": "A tick box above the tracks, for all of them: ticked when every track with a tick box is, mixed when some are. Pressing it runs this; the app decides what it does (tick every track, or none when all are)."
+      },
+      {
+        "name": "tickAllLabel",
+        "type": "string",
+        "label": "Tick-all box's label",
+        "help": "What the list's tick box says and is read as, such as \"Copy every track\". Else \"Select every track\"."
       }
     ],
     "rendered": [
@@ -2976,7 +2988,7 @@
       "error": "The heading and one line, \"Couldn't load this\", with a Retry button that asks props.more.url again.",
       "loading": "Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion."
     },
-    "a11y": "Role: list. Each track: \"Track <n>, <title>, <artist>, <minutes> minutes <seconds> seconds\".",
+    "a11y": "Role: list. Each track: \"Track <n>, <title>, <artist>, <minutes> minutes <seconds> seconds\". With tickAll, a row above them is a checkbox, read as its tickAllLabel: checked when every track with a tick box is, mixed (aria-checked=\"mixed\") when some are.",
     "example": {
       "id": "tracks",
       "component": "TrackList",
@@ -2989,10 +3001,13 @@
     },
     "tokens": {
       "colors": {
+        "accent": "accent",
         "border": "border",
+        "fieldOutline": "controlLine",
         "focus": "focus",
         "hintText": "fg3",
         "hover": "hover",
+        "onAccent": "accentFg",
         "playing": "accentText",
         "pressed": "pressed",
         "secondaryText": "fg2",

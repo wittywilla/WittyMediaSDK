@@ -103,6 +103,8 @@ wire! {
         progress: Option<i64>,
         /// It has a tick box, and whether it is ticked.
         checked: Option<bool>,
+        /// Its tick box stands for several, some of them ticked.
+        mixed: bool,
         /// What its tick box is read as.
         tick: String,
         /// What its tick box does, as `action` says it.
@@ -412,6 +414,20 @@ impl Normaliser<'_> {
             "TrackList" => {
                 e.named("list", "Tracks");
                 e.cards = held;
+                // The list's own tick box: ticked when every track with one is, mixed when some are.
+                let ticks: Vec<bool> = n
+                    .children
+                    .iter()
+                    .filter(|t| t.props.contains_key("toggle"))
+                    .filter_map(|t| t.props.get("checked").and_then(Value::as_bool))
+                    .collect();
+                if p.contains_key("tickAll") && !ticks.is_empty() {
+                    let all = ticks.iter().all(|t| *t);
+                    e.checked = Some(all);
+                    e.mixed = !all && ticks.iter().any(|t| *t);
+                    e.tick = p.text_or("tickAllLabel", "Select every track").into();
+                    e.toggle = describe(p.get("tickAll").and_then(|v| Action::deserialize(v).ok()).as_ref());
+                }
             }
             "Credits" => self.credits(&mut e, n),
             "Track" => track(&mut e, p, parent),

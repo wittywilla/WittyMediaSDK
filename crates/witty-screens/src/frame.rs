@@ -1528,6 +1528,7 @@ impl<'s> Brush<'_, 's> {
             selected,
             expanded,
             checked: None,
+            mixed: false,
             disabled: false,
             range: None,
         });

@@ -549,6 +549,10 @@ pub struct Access<'d> {
     /// It is a tick box, and whether it is ticked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checked: Option<bool>,
+    /// A tick box for several, some of which are ticked: said as mixed (`aria-checked="mixed"`),
+    /// with `checked` false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mixed: bool,
     /// It can't be used now: said as dimmed, and not acted on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
