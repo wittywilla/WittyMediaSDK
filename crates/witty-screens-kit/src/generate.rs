@@ -22,6 +22,7 @@ pub fn files() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = schemas().iter().map(|(name, s)| (format!("{at}/{name}.json"), to_readable(s))).collect();
     out.push((format!("{at}/text.json"), to_readable(&crate::text::texts())));
     out.push(("bindings/typescript/screens.ts".into(), typescript()));
+    out.push(("crates/witty-screens-assets/src/cases.rs".into(), cases_list()));
     out.extend(crate::reference::pages().into_iter().map(|(name, text)| (format!("docs/screens/reference/{name}"), text)));
     out
 }
@@ -417,4 +418,24 @@ fn kind(v: &Value) -> String {
         }
         _ => "unknown".to_owned(),
     }
+}
+
+/// witty-screens-assets' list of the golden cases, so an app gets them with no build script.
+fn cases_list() -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../schemas/sdui/{VERSION}/cases"));
+    let mut ids: Vec<String> = std::fs::read_dir(&dir)
+        .map(|d| d.filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".json").map(str::to_owned)).collect())
+        .unwrap_or_default();
+    ids.sort();
+    let mut out = String::from(
+        "// SPDX-License-Identifier: AGPL-3.0-or-later\n// Copyright (C) 2026 WittyWilla and contributors\n\n\
+         // Written by `witty screens gen`: don't edit it.\n\n\
+         /// Every golden case, as its ID and its text, in order of ID.\n\
+         pub const CASES: &[(&str, &str)] = &[\n",
+    );
+    for id in ids {
+        let _ = writeln!(out, "    ({id:?}, include_str!(\"../../../schemas/sdui/{VERSION}/cases/{id}.json\")),");
+    }
+    out.push_str("];\n");
+    out
 }
