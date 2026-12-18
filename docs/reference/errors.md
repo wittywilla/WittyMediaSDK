@@ -358,6 +358,12 @@ What to do: Make it {"type": "string", "format": "uri", "x-witty-egress": true},
 
 What to do: Write the group's title, such as "Playback".
 
+## WM1026
+
+**A feature event the module doesn't use.** A subscription to &lt;feature>.&lt;type>, such as tv.tuner.channels-changed, is an event of a shared feature: its provider emits the type its contract lists, and the host delivers it to the modules that use the feature. The module neither lists the feature in uses nor provides it, so the host would never send it.
+
+What to do: Add the feature to uses (and the permission features.use), or take the subscription out. A module that provides the feature may subscribe to its own events.
+
 ## WM1030
 
 **A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.

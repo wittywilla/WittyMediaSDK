@@ -401,6 +401,23 @@ copy it; a small one for tests is [`schemas/7/features/example.echo.json`](../sc
 - **WittyHost** checks `callFeature` against it: a call the contract doesn't have is 404, a request
   that doesn't fit is 400, and an answer that doesn't fit is 502 (WM3006).
 
+### Events of a feature
+
+A feature's contract lists the `events` its provider sends, each with a `type` (lowercase words
+joined by hyphens, such as `channels-changed`) and the JSON Schema of its `data`.
+
+- **The provider emits the contract's `type`**, with `emitEvent` (`events.emit`): `{"type": "channels-changed", "data": {…}}`.
+  It needs no `events.emit` entry in its manifest, because the contract is the declaration. The host
+  checks the data against the contract. A type the contract doesn't have is refused with 400.
+- **The host delivers it as `<feature>.<type>`**, such as `tv.tuner.channels-changed`, to every module
+  that subscribes to that name in `events.subscribe`, and to the provider itself if it subscribes.
+  A feature's name has two to four parts and a type one, so the name tells which is which. A
+  module's own events are `<module>.<type>`, and the host's are in the Host API's webhooks.
+- **A module subscribes only to features it uses.** `witty check` refuses a subscription to
+  `<feature>.<type>` when the feature is neither in the module's `uses` nor in its `provides`
+  (WM1026). Each part of an event name is lowercase letters, digits and hyphens, and starts with a
+  letter. WittyHost records the event with its qualified type.
+
 ## How every app draws them
 
 The server resolves the extension points for each person, so an app holds no code for any one

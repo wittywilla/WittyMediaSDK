@@ -178,6 +178,11 @@ pub fn feature_call<'a>(contract: &'a Value, call: &str) -> Option<(&'a Value, &
     Some((&c["request"], &c["response"]))
 }
 
+/// The JSON Schema of the data of an event a feature's contract lists, by its type.
+pub fn feature_event<'a>(contract: &'a Value, r#type: &str) -> Option<&'a Value> {
+    contract["events"].as_array()?.iter().find(|e| e["type"] == r#type).map(|e| &e["data"])
+}
+
 /// Checks a catalogue.
 pub fn check_catalog(doc: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(CATALOG));

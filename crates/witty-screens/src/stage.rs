@@ -11,7 +11,7 @@
 //! ten does.
 
 use crate::catalogue::{card_style, catalogue};
-use crate::normalise::{Normaliser, clock, objects, plain_text};
+use crate::normalise::{Normaliser, clock, objects, plain_text, tick_label};
 use crate::scene::{
     Access, Align, Colour, Family, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When, Window,
 };
@@ -194,7 +194,11 @@ fn text_of<'d>(p: &'d Props, key: &str) -> Cow<'d, str> {
 }
 
 fn action_of<'d>(p: &'d Props) -> Option<Cow<'d, Action>> {
-    Action::deserialize(p.get("action")?).ok().map(Cow::Owned)
+    action_in(p, "action")
+}
+
+fn action_in<'d>(p: &'d Props, key: &str) -> Option<Cow<'d, Action>> {
+    Action::deserialize(p.get(key)?).ok().map(Cow::Owned)
 }
 
 impl<'d> Pen<'_, 'd> {
@@ -366,7 +370,7 @@ impl<'d> Pen<'_, 'd> {
         self.part = before;
         let (rect, scroller, n) = (self.turned(rect), self.scroller, self.node);
         if let Some(out) = &mut self.out {
-            out.stops.push(Stop { node: &n.id, part, rect, scroller, focus: n.focus.as_ref(), action });
+            out.stops.push(Stop { node: &n.id, part, rect, scroller, focus: n.focus.as_ref(), action, rename: None });
         }
     }
 
@@ -403,6 +407,7 @@ impl<'d> Pen<'_, 'd> {
             progress,
             selected: false,
             expanded: None,
+            checked: None,
         });
         Some(out.access.len() - 1)
     }
@@ -585,7 +590,7 @@ impl<'d> Pen<'_, 'd> {
         match n.component.as_str() {
             "Shelf" | "Carousel" | "Grid" => self.collection(n, r),
             "List" | "NumberedRow" => self.list(n, r),
-            "ListItem" => self.row(n, r, false, true),
+            "ListItem" => self.row(n, None, r, false, true),
             "TrackList" => self.tracks(n, r),
             "Hero" => self.hero(n, r),
             "DetailHeader" => self.header(n, r),
@@ -891,7 +896,7 @@ impl<'d> Pen<'_, 'd> {
         if c.component == "Card" {
             self.card(c, r, titles);
         } else {
-            self.row(c, r, false, true);
+            self.row(c, Some(parent), r, false, true);
         }
         (self.node, self.inside) = before;
     }
@@ -995,9 +1000,13 @@ impl<'d> Pen<'_, 'd> {
         rows.len() as f32 * h
     }
 
-    /// One row: a number, a picture or an icon, its words, and what stands at its end.
-    fn row(&mut self, n: &'d Node, r: Rect, dense: bool, pictured: bool) -> f32 {
+    /// One row: a tick box, a number, a picture or an icon, its words, and what stands at its end.
+    /// `list` is the list it is one of, whose settings a track follows.
+    fn row(&mut self, n: &'d Node, list: Option<&'d Node>, r: Rect, dense: bool, pictured: bool) -> f32 {
         let p = &n.props;
+        let none = Props::new();
+        let track = n.component == "Track";
+        let list = if track { list.map_or(&none, |l| &l.props) } else { &none };
         let r = Rect { h: if r.h > 0.0 { r.h } else { self.row_height(dense) }, ..r };
         if !self.drawing() {
             return r.h;
@@ -1007,10 +1016,19 @@ impl<'d> Pen<'_, 'd> {
         let (body, small) = (self.style("body").line, self.style("caption").line);
         let (mut x, mut end) = (r.x + pad, r.x + r.w - pad);
         let middle = |h: f32| r.y + (r.h - h) / 2.0;
-        let number = p.id("number");
-        if !number.is_empty() {
+        if let Some(on) = p.get("checked").and_then(serde_json::Value::as_bool).filter(|_| track) {
+            x += self.tick(n, on, x, r) + pad;
+        }
+        let number = if track && !list.flag("showNumbers", true) { String::new() } else { p.id("number") };
+        // The track that is playing has a mark where its number is.
+        let playing = track && p.flag("playing", false);
+        if playing || !number.is_empty() {
             let w = (body * 1.6).round();
-            self.text(number, "title", "hintText", Rect::new(x, middle(self.style("title").line), w, 0.0), 1, Align::Centre);
+            if playing {
+                self.icon("play", Rect::new(x + (w - body) / 2.0, middle(body), body, body), "playing");
+            } else {
+                self.text(number, "title", "hintText", Rect::new(x, middle(self.style("title").line), w, 0.0), 1, Align::Centre);
+            }
             x += w + pad;
         }
         if let Some(m) = p.object("image").filter(|_| pictured) {
@@ -1025,12 +1043,15 @@ impl<'d> Pen<'_, 'd> {
         if let Some(c) = p.object("control") {
             end -= self.control(c, end, r) + pad;
         }
-        let length = p.num("durationSec").map(|d| clock(d as i64));
+        let length = p.num("durationSec").filter(|_| !track || list.flag("showDuration", true)).map(|d| clock(d as i64));
         let trailing = length.map_or_else(|| text_of(p, "trailing"), Cow::Owned);
-        if !trailing.is_empty() {
-            let w = self.wide(&trailing, "caption").min(r.w / 2.0);
-            self.text(trailing, "caption", "secondaryText", Rect::new(end - w, middle(small), w, 0.0), 1, Align::End);
-            end -= w + pad;
+        // A track's note, a short result such as "Done", stands before its length.
+        for words in [trailing, if track { text_of(p, "note") } else { Cow::Borrowed("") }] {
+            if !words.is_empty() {
+                let w = self.wide(&words, "caption").min(r.w / 3.0);
+                self.text(words, "caption", "secondaryText", Rect::new(end - w, middle(small), w, 0.0), 1, Align::End);
+                end -= w + pad;
+            }
         }
         for a in objects(p, "actions") {
             let b = Press {
@@ -1044,7 +1065,12 @@ impl<'d> Pen<'_, 'd> {
             self.button(b, Rect::new(end - w, middle(h), w, h));
             end -= w + pad;
         }
-        let under = [p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("");
+        let under = if track {
+            // A song's own artist when it isn't the album's, whatever showArtist says.
+            p.text(if list.flag("showArtist", false) { "artist" } else { "credit" })
+        } else {
+            [p.text("subtitle"), p.text("credit")].into_iter().find(|s| !s.is_empty()).unwrap_or("")
+        };
         let mut words = Rect::new(x, 0.0, (end - x).max(1.0), 0.0);
         let tall = body + if under.is_empty() { 0.0 } else { small };
         // What the row has room for of an episode's synopsis.
@@ -1061,8 +1087,37 @@ impl<'d> Pen<'_, 'd> {
         }
         if n.focus.is_some() || n.action.is_some() {
             self.stop("", r, corner, n.action.as_ref().map(Cow::Borrowed));
+            if let Some(s) = self.out.as_mut().and_then(|o| o.stops.last_mut()).filter(|_| track) {
+                s.rename = action_in(p, "rename").map(|a| Box::new(a.into_owned()));
+            }
         }
         r.h
+    }
+
+    /// A track's tick box, at `x`: a stop of its own, which toggles it. Answers its width.
+    fn tick(&mut self, n: &'d Node, on: bool, x: f32, r: Rect) -> f32 {
+        let p = &n.props;
+        let side = (self.style("body").line * 1.1).round();
+        let at = Rect::new(x, r.y + (r.h - side) / 2.0, side, side);
+        let corner = self.theme.corner("field").min(side / 4.0);
+        let before = std::mem::replace(&mut self.part, "tick");
+        if on {
+            let fill = self.role("accent");
+            self.fill(at, fill, corner);
+            self.icon("check", at.inset(side * 0.12), "onAccent");
+        } else {
+            let edge = self.role("fieldOutline");
+            self.line(at, edge, corner);
+        }
+        self.part = before;
+        if let Some(i) = self.say("tick", "checkbox", &tick_label(p), at, None, None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].checked = Some(on);
+        }
+        // As tall as the row, so it is as easy to press as the row is.
+        self.stop("tick", Rect::new(at.x - 4.0, r.y, side + 8.0, r.h), corner, action_in(p, "toggle"));
+        side
     }
 
     /// A row's control, which ends at `end`. Answers its width.
@@ -1428,9 +1483,14 @@ impl<'d> Pen<'_, 'd> {
         let before = (self.node, self.inside);
         self.node = c;
         let e = Normaliser { l: self.l, page: "" }.element(c, 0, Some(parent));
-        // One of a list, so a reader says which of how many; what it does is its stop's.
-        self.say("", "listitem", &e.label, r, Some(place), e.progress);
-        self.row(c, r, true, parent.props.flag("playlistPictures", true));
+        // One of a list, so a reader says which of how many; what it does is its stop's. The track
+        // that is playing is the current one.
+        if let Some(i) = self.say("", "listitem", &e.label, r, Some(place), e.progress)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].selected = e.playing;
+        }
+        self.row(c, Some(parent), r, true, parent.props.flag("playlistPictures", true));
         (self.node, self.inside) = before;
     }
 

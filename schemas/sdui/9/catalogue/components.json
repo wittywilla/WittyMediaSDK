@@ -3297,14 +3297,53 @@
         "type": "string",
         "label": "Credit",
         "help": "The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says."
+      },
+      {
+        "name": "playing",
+        "type": "bool",
+        "label": "Playing",
+        "help": "It is the one playing: a playing mark where its number is."
+      },
+      {
+        "name": "note",
+        "type": "string",
+        "label": "Note",
+        "help": "A short result after its length: \"Done\", \"40%\", \"3 bad sectors\"."
+      },
+      {
+        "name": "checked",
+        "type": "bool",
+        "label": "Ticked",
+        "help": "Sent, true or false, for a track with a tick box at its start, which is a stop of its own."
+      },
+      {
+        "name": "toggle",
+        "type": "action",
+        "label": "Tick box's action",
+        "help": "What pressing the tick box does, or Space while it has the focus."
+      },
+      {
+        "name": "tickLabel",
+        "type": "string",
+        "label": "Tick box's label",
+        "help": "What the tick box is read as, such as \"Copy track 3, Title\". Else \"Select track 3, Title\"."
+      },
+      {
+        "name": "rename",
+        "type": "action",
+        "label": "Rename",
+        "help": "What F2 does while the row has the focus."
       }
     ],
-    "a11y": "Role: button. Label as TrackList says.",
+    "a11y": "Role: button. Label: \"Track <number>, <title>, <artist>, <length in words>, <note>\"; the one playing is the current one. Its tick box: role checkbox, ticked or not, read as tickLabel.",
     "tokens": {
       "colors": {
+        "accent": "accent",
+        "fieldOutline": "controlLine",
         "focus": "focus",
         "hintText": "fg3",
         "hover": "hover",
+        "onAccent": "accentFg",
         "playing": "accentText",
         "pressed": "pressed",
          "progress": "accent",
