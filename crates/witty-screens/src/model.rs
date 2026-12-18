@@ -432,8 +432,8 @@ wire! {
         props: Props,
         /// What is in it, in display order.
         children: Vec<Node>,
-        /// What activating it does.
-        action: Option<Action>,
+        /// What activating it does. Boxed: a node keeps its size small whether it has one or not.
+        action: Option<Box<Action>>,
         /// Its place in the focus order.
         focus: Option<Focus>,
         /// "" when ready; "deferred" (ask props.more.url for its items as it nears the screen),

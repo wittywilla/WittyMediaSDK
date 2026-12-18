@@ -316,7 +316,7 @@ impl Normaliser<'_> {
             role: "none".into(),
             state: n.state.clone(),
             scope: n.scope.clone(),
-            action: describe(n.action.as_ref()),
+            action: describe(n.action.as_deref()),
             ..Element::default()
         };
         let held = Some(n.children.len());

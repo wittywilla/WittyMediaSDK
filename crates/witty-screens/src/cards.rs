@@ -143,6 +143,9 @@ pub(crate) fn sound(a: &Action) -> bool {
 /// Whether a field's pattern reads alike in Rust and in JavaScript: no lookaround and no
 /// backreferences, and it compiles. It is always matched against the whole text.
 pub(crate) fn portable(pattern: &str) -> bool {
+    if pattern.is_empty() {
+        return true;
+    }
     let b = pattern.as_bytes();
     let backreference = b.windows(2).any(|w| w[0] == b'\\' && ((w[1].is_ascii_digit() && w[1] != b'0') || w[1] == b'k'));
     let lookaround = ["(?=", "(?!", "(?<=", "(?<!"].iter().any(|l| pattern.contains(l));
@@ -287,7 +290,7 @@ impl Renderer<'_> {
         if !it.play_id.is_empty() && it.can.iter().any(|c| c == "play") {
             set("playId", it.play_id.clone().into());
         }
-        n.action = it.action.clone().or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route)));
+        n.action = it.action.clone().or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route))).map(Box::new);
         self.scope(&mut n, &it.scope);
         n
     }

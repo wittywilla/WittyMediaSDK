@@ -827,7 +827,7 @@ impl<'a> Renderer<'a> {
                 fill!("title");
                 if let Some(a) = self.link(p).filter(|_| !p.text("buttonLabel").is_empty()) {
                     copy(&mut n.props, p, &["buttonLabel"]);
-                    n.action = Some(a);
+                    n.action = Some(Box::new(a));
                 }
                 if !p.text("dismissLabel").is_empty() && !p.text("dismissOp").is_empty() {
                     let mut d = json!({"label": p.text("dismissLabel"), "op": p.text("dismissOp")});
@@ -841,13 +841,13 @@ impl<'a> Renderer<'a> {
             "Button" => {
                 n.props.insert("label".into(), self.fill(p.text("label"), each, None).into());
                 copy(&mut n.props, p, &["icon", "variant"]);
-                n.action = self.link(p);
+                n.action = self.link(p).map(Box::new);
                 n.action.is_some()
             }
             "ListItem" => {
                 n.props.insert("title".into(), self.fill(p.text("title"), each, None).into());
                 copy(&mut n.props, p, &["subtitle", "icon", "trailing"]);
-                n.action = self.link(p);
+                n.action = self.link(p).map(Box::new);
                 true
             }
             "Image" => {
@@ -858,7 +858,7 @@ impl<'a> Renderer<'a> {
                 copy(&mut n.props, p, &["alt", "fit", "rounded"]);
                 n.props.insert("aspect".into(), aspect.into());
                 n.props.insert("image".into(), self.picture(src, self.l.canvas.width.clamp(430, 960), aspect, "image"));
-                n.action = self.link(p);
+                n.action = self.link(p).map(Box::new);
                 true
             }
             "SearchBox" => {
@@ -866,7 +866,7 @@ impl<'a> Renderer<'a> {
                 if !self.ctx.var("query").is_empty() {
                     n.props.insert("query".into(), self.ctx.var("query").into());
                 }
-                n.action = Some(Action::navigate("/search"));
+                n.action = Some(Box::new(Action::navigate("/search")));
                 true
             }
             "Divider" => {
@@ -882,7 +882,7 @@ impl<'a> Renderer<'a> {
                 fill!("title");
                 n.props.insert("submitLabel".into(), p.text_or("submitLabel", "Save").into());
                 copy(&mut n.props, p, &["cancelLabel"]);
-                n.action = Some(Action::command(p.text("op"), self.resolve(&p.id("item"), each)));
+                n.action = Some(Box::new(Action::command(p.text("op"), self.resolve(&p.id("item"), each))));
                 self.children(n, at, depth)? && !p.text("op").is_empty()
             }
             "Stack" | "Split" | "Tab" => {
@@ -1311,7 +1311,8 @@ impl<'a> Renderer<'a> {
             Item { action: Some(a), .. } => Some(a.clone()),
             Item { route, .. } if !route.is_empty() => Some(Action::navigate(route)),
             _ => it.play_action(false),
-        };
+        }
+        .map(Box::new);
         n
     }
 
@@ -1373,7 +1374,7 @@ impl<'a> Renderer<'a> {
             }
             set_buttons(&mut c, buttons);
             if !it.route.is_empty() {
-                c.action = Some(Action::navigate(&it.route));
+                c.action = Some(Box::new(Action::navigate(&it.route)));
             }
             n.children.push(c);
         }
@@ -1482,7 +1483,7 @@ impl<'a> Renderer<'a> {
             n.props.insert("progress".into(), round3(it.progress));
         }
         if let Some(a) = it.play_action(false) {
-            n.action = Some(a);
+            n.action = Some(Box::new(a));
         }
         n
     }
@@ -1493,7 +1494,7 @@ impl<'a> Renderer<'a> {
         let (mut title, mut text, mut image) = (p.text("title").to_owned(), p.text("text").to_owned(), p.text("image").to_owned());
         copy(&mut n.props, p, &["icon"]);
         n.props.insert("style".into(), p.text_or("style", "promo").into());
-        n.action = self.link(p);
+        n.action = self.link(p).map(Box::new);
         if !s.source_type().is_empty() {
             let found = or_missing(self.ask(&s.source, at.each.as_ref(), 0, 1))?.ok().and_then(|(res, _)| res.items.into_iter().next());
             let Some(it) = found else { return Ok(false) };
@@ -1508,7 +1509,7 @@ impl<'a> Renderer<'a> {
             n.props.insert("itemId".into(), it.id.clone().into());
             if n.action.is_none() {
                 let play = p.text("action") == "play" && it.playable() && it.can.iter().any(|c| c == "play");
-                n.action = if play { it.play_action(true) } else { (!it.route.is_empty()).then(|| Action::navigate(&it.route)) };
+                n.action = if play { it.play_action(true) } else { (!it.route.is_empty()).then(|| Action::navigate(&it.route)) }.map(Box::new);
             }
         }
         let title = self.fill(&title, at.each.as_ref(), Some(&s.source));
@@ -1591,7 +1592,7 @@ impl<'a> Renderer<'a> {
             let mut tab = Node { component: "Tab".into(), id: self.unique_id(&t.id), ..Node::default() };
             tab.props.insert("label".into(), self.fill(t.sec.props.text("label"), at.each.as_ref(), None).into());
             copy(&mut tab.props, &t.sec.props, &["icon"]);
-            tab.action = Some(Action::command("selectTab", "").with("tab", t.id.clone()));
+            tab.action = Some(Box::new(Action::command("selectTab", "").with("tab", t.id.clone())));
             if t.id == selected {
                 tab.props.insert("selected".into(), true.into());
                 t.each.clone_from(&at.each);
@@ -1710,7 +1711,7 @@ impl<'a> Renderer<'a> {
                     component: "Button".into(),
                     id: self.unique_id(&format!("{}:{key}", d.id)),
                     props: object(json!({"label": label, "icon": icon, "variant": "secondary"})),
-                    action: Some(Action::command("control.open", "").with("control", key.clone()).with("target", target.clone())),
+                    action: Some(Box::new(Action::command("control.open", "").with("control", key.clone()).with("target", target.clone()))),
                     ..Node::default()
                 });
             }

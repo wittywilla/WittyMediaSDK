@@ -635,7 +635,7 @@ impl<'d> Pen<'_, 'd> {
                 let corner = if p.flag("rounded", true) { self.theme.corner("image") } else { 0.0 };
                 self.picture(p, "image", box_, corner, p.text("fit") != "contain");
                 if n.action.is_some() {
-                    self.stop("", box_, corner, n.action.as_ref().map(Cow::Borrowed));
+                    self.stop("", box_, corner, n.action.as_deref().map(Cow::Borrowed));
                 }
                 box_.h
             }
@@ -661,7 +661,7 @@ impl<'d> Pen<'_, 'd> {
             label: text_of(&n.props, "label"),
             icon: n.props.text("icon"),
             style,
-            action: n.action.as_ref().map(Cow::Borrowed),
+            action: n.action.as_deref().map(Cow::Borrowed),
         }
     }
 
@@ -738,7 +738,7 @@ impl<'d> Pen<'_, 'd> {
                 label: text_of(p, "title"),
                 icon: "",
                 style: Style::Secondary,
-                action: n.action.as_ref().map(Cow::Borrowed),
+                action: n.action.as_deref().map(Cow::Borrowed),
             };
             return self.button(b, r);
         }
@@ -780,7 +780,7 @@ impl<'d> Pen<'_, 'd> {
             }
         }
         if n.focus.is_some() {
-            self.stop("", pic, corner, n.action.as_ref().map(Cow::Borrowed));
+            self.stop("", pic, corner, n.action.as_deref().map(Cow::Borrowed));
         }
     }
 
@@ -1114,7 +1114,7 @@ impl<'d> Pen<'_, 'd> {
             }
         }
         if (n.focus.is_some() && on) || n.action.is_some() {
-            self.stop("", r, corner, n.action.as_ref().map(Cow::Borrowed));
+            self.stop("", r, corner, n.action.as_deref().map(Cow::Borrowed));
             if let Some(s) = self.out.as_mut().and_then(|o| o.stops.last_mut()).filter(|_| track) {
                 s.rename = action_in(p, "rename").map(|a| Box::new(a.into_owned()));
             }
@@ -1452,7 +1452,7 @@ impl<'d> Pen<'_, 'd> {
             let accent = self.role("accent");
             self.fill(Rect::new(r.x, r.y + r.h - 3.0, r.w, 3.0), accent, 1.5);
         }
-        self.stop("", r, corner, t.action.as_ref().map(Cow::Borrowed));
+        self.stop("", r, corner, t.action.as_deref().map(Cow::Borrowed));
         self.node = before;
     }
 
@@ -1682,7 +1682,7 @@ impl<'d> Pen<'_, 'd> {
         let mut at = Rect::new(r.x + pad, (r.y + h - pad - foot - words).max(r.y + pad / 2.0), w, 0.0);
         at.y += self.text(text_of(p, "title"), "heading", ink("text"), at, 1, Align::Start);
         self.text(text_of(p, "text"), "body", ink("secondaryText"), at, if small { 1 } else { 2 }, Align::Start);
-        self.stop("", box_, corner, n.action.as_ref().map(Cow::Borrowed));
+        self.stop("", box_, corner, n.action.as_deref().map(Cow::Borrowed));
         if let Some(label) = button {
             // The whole banner is the button; this shows what it says.
             let b = Press { part: "", label, icon: "", style: Style::Primary, action: None };
@@ -1739,7 +1739,7 @@ impl<'d> Pen<'_, 'd> {
                 label: text_of(p, "buttonLabel"),
                 icon: "",
                 style: Style::Primary,
-                action: n.action.as_ref().map(Cow::Borrowed),
+                action: n.action.as_deref().map(Cow::Borrowed),
             });
         }
         if let Some(d) = p.object("dismiss") {
@@ -1792,7 +1792,7 @@ impl<'d> Pen<'_, 'd> {
             label: p.text_or("submitLabel", "Save").into(),
             icon: "",
             style: Style::Primary,
-            action: n.action.as_ref().map(Cow::Borrowed),
+            action: n.action.as_deref().map(Cow::Borrowed),
         }];
         if !p.text("cancelLabel").is_empty() {
             let back = Action { kind: "back".into(), ..Action::default() };
