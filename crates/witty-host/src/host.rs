@@ -1250,11 +1250,18 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let listed = h.manifest().permission("libraries").is_some_and(|p| p.libraries.contains(&name));
         if !listed || !c.capabilities.iter().any(|x| x == "libraries") {
-            return Err(Problem::new(403, "WM2003", "Capability not granted", format!("{name} isn't a library the module lists, or it was refused")));
+            return Err(Problem::new(
+                403,
+                "WM2003",
+                "Capability not granted",
+                format!("{name} isn't a library the module lists, or it was refused"),
+            ));
         }
-        h.0.o.libraries.get(&name).map(|path| FoundLibrary { path: path.clone() }).ok_or_else(|| {
-            Problem::new(404, "WM4024", "Library not installed", format!("{name} isn't installed on this machine"))
-        })
+        h.0.o
+            .libraries
+            .get(&name)
+            .map(|path| FoundLibrary { path: path.clone() })
+            .ok_or_else(|| Problem::new(404, "WM4024", "Library not installed", format!("{name} isn't installed on this machine")))
     }
 
     async fn list_tools(&self, _: Claims) -> Result<Tools, Problem> {

@@ -1063,7 +1063,8 @@ async fn a_route_handler_sees_the_device_of_the_app_behind_the_call() {
     let (_d, h) = start(json!({}), |_| {});
     assert_eq!(ask(&h, 1, "device").await.1, json!(null), "no app, no device");
     h.stop().await;
-    let (_d, h) = start(json!({}), |o| o.device = Some(witty_api::module::Device { kind: DeviceKind::Tv, platform: DevicePlatform::AndroidTv }));
+    let (_d, h) =
+        start(json!({}), |o| o.device = Some(witty_api::module::Device { kind: DeviceKind::Tv, platform: DevicePlatform::AndroidTv }));
     assert_eq!(ask(&h, 1, "device").await.1, json!({"kind": "tv", "platform": "android-tv"}));
     h.stop().await;
 }
