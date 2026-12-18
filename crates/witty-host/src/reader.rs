@@ -8,7 +8,6 @@
 
 use crate::{Kind, WittyHost};
 use axum::{body::Body, http::Request};
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
@@ -17,7 +16,7 @@ use std::{
 };
 use witty_api::{Problem, module::Person};
 use witty_hostkit::{routes, token::Claims};
-use witty_schemas::{MAX_ANNOTATIONS, MAX_SEARCH_HITS};
+use witty_schemas::MAX_SEARCH_HITS;
 
 /// How long the address of a page or a chapter is good for.
 pub const LASTS: Duration = Duration::from_secs(10 * 60);
@@ -74,19 +73,6 @@ const CHAPTERS: [(&str, &str, &str); 2] = [
         r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Two</title></head><body><h1>The long way home</h1><p>By morning the fog had gone. She walked the long way home, past the quiet boats.</p><p>The lantern would keep until evening.</p></body></html>"#,
     ),
 ];
-
-/// What the test dictionary knows.
-fn dictionary(word: &str) -> Vec<Value> {
-    let one = |word: &str, phonetic: &str, part: &str, meaning: &str, example: &str| json!({"word": word, "phonetic": phonetic, "meanings": [{"partOfSpeech": part, "definitions": [{"definition": meaning, "example": example}]}]});
-    match word.trim().to_lowercase().as_str() {
-        "lantern" => {
-            vec![one("lantern", "/ˈlæn.tən/", "noun", "A case with a light inside, to carry or hang.", "The keeper lit the lantern.")]
-        }
-        "harbour" => vec![one("harbour", "/ˈhɑː.bə/", "noun", "A place where boats may shelter.", "Fog came in over the harbour.")],
-        "fog" => vec![one("fog", "/fɒɡ/", "noun", "Cloud at ground level, which makes it hard to see.", "By morning the fog had gone.")],
-        _ => vec![],
-    }
-}
 
 /// A book of the library, if the item is one.
 pub fn book(item: &str) -> Option<&'static Book> {
@@ -250,23 +236,6 @@ fn clean_attributes(s: &str) -> String {
     out
 }
 
-/// One annotation, as the host keeps it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Ann {
-    id: i64,
-    kind: String,
-    chapter: i64,
-    pos: f64,
-    quote: String,
-    prefix: String,
-    suffix: String,
-    color: String,
-    note: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    data: Option<String>,
-    created: i64,
-}
-
 /// A line a reader reported, kept by the host.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
@@ -282,45 +251,24 @@ pub struct Report {
 
 #[derive(Debug)]
 struct Shared {
-    annotations: BTreeMap<(i64, String), Vec<Ann>>,
-    next: i64,
     progress: BTreeMap<(i64, String), (f64, f64)>,
-    settings: BTreeMap<i64, Value>,
     reports: Vec<Report>,
-    dictionary: bool,
 }
 
-/// What readers keep, for every person: annotations and where each stopped (per person and book),
-/// and reader settings (per person). A real server keeps these once, for every reader module; so
-/// hosts started with clones of the same `Readers` share them, as two reader modules on one server
-/// do, and a host started with its own has them to itself.
+/// What readers keep, for every person: where each stopped (per person and book) and what they
+/// reported. Annotations, bookmarks, reader settings and definitions are the reader module's own
+/// data, kept by its own routes. Hosts started with clones of the same `Readers` share what is
+/// kept, and a host started with its own has it to itself.
 #[derive(Debug, Clone)]
 pub struct Readers(Arc<Mutex<Shared>>);
 
 impl Default for Readers {
     fn default() -> Self {
-        Self::new(true)
+        Self(Arc::new(Mutex::new(Shared { progress: BTreeMap::new(), reports: vec![] })))
     }
 }
 
 impl Readers {
-    /// Nothing is kept yet. Without a dictionary, `reader.define` is answered with WM4017.
-    pub fn new(dictionary: bool) -> Self {
-        Self(Arc::new(Mutex::new(Shared {
-            annotations: BTreeMap::new(),
-            next: 1,
-            progress: BTreeMap::new(),
-            settings: BTreeMap::new(),
-            reports: vec![],
-            dictionary,
-        })))
-    }
-
-    /// Readers with no dictionary.
-    pub fn without_dictionary() -> Self {
-        Self::new(false)
-    }
-
     fn get(&self) -> MutexGuard<'_, Shared> {
         self.0.lock().expect("never held over a panic")
     }
@@ -328,16 +276,6 @@ impl Readers {
     /// Where a person stopped in a book: the position and the total they last saved.
     pub fn progress(&self, person: i64, item: &str) -> Option<(f64, f64)> {
         self.get().progress.get(&(person, item.to_owned())).copied()
-    }
-
-    /// How many annotations a person has in a book.
-    pub fn annotations(&self, person: i64, item: &str) -> usize {
-        self.get().annotations.get(&(person, item.to_owned())).map_or(0, Vec::len)
-    }
-
-    /// The reader settings a person saved.
-    pub fn settings(&self, person: i64) -> Value {
-        self.get().settings.get(&person).cloned().unwrap_or_else(|| json!({}))
     }
 
     /// What readers reported, oldest first.
@@ -370,8 +308,6 @@ impl Asset {
 
 const CODE_NOT_READER: &str = "WM4015";
 const CODE_KIND: &str = "WM4016";
-const CODE_NO_DICTIONARY: &str = "WM4017";
-const CODE_LIMIT: &str = "WM4018";
 const CODE_NOT_CLAIMED: &str = "WM4019";
 
 fn gone(what: &str) -> Problem {
@@ -519,7 +455,7 @@ impl WittyHost {
 
     /// Whether the module takes books of this format apart: a reader entry with `book: true`
     /// that lists the format. Then it answers info, page, chapter and search; the host keeps the
-    /// file, annotations, progress, settings and define.
+    /// file, progress and report.
     pub fn takes_books(&self, format: &str) -> bool {
         self.0.o.manifest.extends.readers.iter().any(|r| r.book && r.formats.iter().any(|f| f.eq_ignore_ascii_case(format)))
     }
@@ -688,78 +624,8 @@ impl WittyHost {
                 }
                 Ok(json!({"hits": hits}))
             }
-            "reader.annotations.list" => {
-                let list = r.get().annotations.get(&key).cloned().unwrap_or_default();
-                Ok(json!({"annotations": list}))
-            }
-            "reader.annotations.add" => {
-                let mut s = r.get();
-                if s.annotations.get(&key).map_or(0, Vec::len) >= MAX_ANNOTATIONS {
-                    return Err(Problem::new(
-                        413,
-                        CODE_LIMIT,
-                        "A reader's limit",
-                        format!("a person may have {MAX_ANNOTATIONS} annotations in one book"),
-                    )
-                    .fix("Remove some annotations first."));
-                }
-                let a = &p["annotation"];
-                let text = |k: &str| a[k].as_str().unwrap_or_default().to_owned();
-                let ann = Ann {
-                    id: s.next,
-                    kind: text("kind"),
-                    chapter: a["chapter"].as_i64().unwrap_or_default(),
-                    pos: a["pos"].as_f64().unwrap_or_default(),
-                    quote: text("quote"),
-                    prefix: text("prefix"),
-                    suffix: text("suffix"),
-                    color: text("color"),
-                    note: text("note"),
-                    data: a["data"].as_str().map(str::to_owned),
-                    created: jiff::Timestamp::now().as_millisecond(),
-                };
-                s.next += 1;
-                s.annotations.entry(key).or_default().push(ann.clone());
-                Ok(json!({"annotation": ann}))
-            }
-            "reader.annotations.update" => {
-                let id = p["id"].as_i64().unwrap_or_default();
-                let mut s = r.get();
-                let ann = s
-                    .annotations
-                    .get_mut(&key)
-                    .and_then(|l| l.iter_mut().find(|a| a.id == id))
-                    .ok_or_else(|| gone(&format!("annotation {id}")))?;
-                let mut v = serde_json::to_value(&*ann).expect("it is JSON");
-                v.as_object_mut().expect("an object").extend(p["patch"].as_object().cloned().unwrap_or_default());
-                *ann = serde_json::from_value(v).map_err(|e| Problem::mismatch(e.to_string()))?;
-                Ok(json!({}))
-            }
-            "reader.annotations.remove" => {
-                let id = p["id"].as_i64().unwrap_or_default();
-                let mut s = r.get();
-                let list = s
-                    .annotations
-                    .get_mut(&key)
-                    .filter(|l| l.iter().any(|a| a.id == id))
-                    .ok_or_else(|| gone(&format!("annotation {id}")))?;
-                list.retain(|a| a.id != id);
-                Ok(json!({}))
-            }
             "reader.progress" => {
                 r.get().progress.insert(key, (p["position"].as_f64().unwrap_or_default(), p["total"].as_f64().unwrap_or_default()));
-                Ok(json!({}))
-            }
-            "reader.define" => {
-                if !r.get().dictionary {
-                    return Err(Problem::new(404, CODE_NO_DICTIONARY, "No dictionary", "this host has no dictionary to define words from")
-                        .fix("Hide the define button when the call is answered with this code."));
-                }
-                Ok(json!({"definitions": dictionary(p["word"].as_str().unwrap_or_default())}))
-            }
-            "reader.settings.get" => Ok(json!({"values": r.settings(person.id)})),
-            "reader.settings.save" => {
-                r.get().settings.insert(person.id, p["values"].clone());
                 Ok(json!({}))
             }
             _ => {

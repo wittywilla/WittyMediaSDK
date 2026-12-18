@@ -318,7 +318,7 @@ const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length
 const given = {}
 // The book each reader view is opened for in Studio (view name to item id), when it is opened as a reader.
 const reading = {}
-const READER_CALLS = ['info', 'page', 'file', 'chapter', 'search', 'annotations.list', 'annotations.add', 'annotations.update', 'annotations.remove', 'progress', 'define', 'settings.get', 'settings.save', 'report'].map((m) => `reader.${m}`)
+const READER_CALLS = ['info', 'page', 'file', 'chapter', 'search', 'progress', 'report'].map((m) => `reader.${m}`)
 let closed = null
 // The last file a view asked to save, which Studio downloads itself: a view's frame can't.
 const MAX_SAVE = 64 * 1024 * 1024

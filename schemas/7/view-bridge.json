@@ -18,7 +18,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "theme", "resize", "image", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "theme", "resize", "image", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.progress", "reader.report"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -41,14 +41,9 @@
         { "if": { "properties": { "method": { "const": "reader.page" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerPageParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.chapter" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerChapterParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.search" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerSearchParams" } } } },
-        { "if": { "properties": { "method": { "const": "reader.annotations.add" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerAnnotationAddParams" } } } },
-        { "if": { "properties": { "method": { "const": "reader.annotations.update" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerAnnotationUpdateParams" } } } },
-        { "if": { "properties": { "method": { "const": "reader.annotations.remove" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerAnnotationRemoveParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.progress" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerProgressParams" } } } },
-        { "if": { "properties": { "method": { "const": "reader.define" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerDefineParams" } } } },
-        { "if": { "properties": { "method": { "const": "reader.settings.save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerSettingsSaveParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.report" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerReportParams" } } } },
-        { "if": { "properties": { "method": { "enum": ["reader.info", "reader.file", "reader.annotations.list", "reader.settings.get", "storage.keys", "settings.get"] } }, "required": ["method"] }, "then": { "properties": { "params": { "type": "object", "maxProperties": 0 } } } }
+        { "if": { "properties": { "method": { "enum": ["reader.info", "reader.file", "storage.keys", "settings.get"] } }, "required": ["method"] }, "then": { "properties": { "params": { "type": "object", "maxProperties": 0 } } } }
       ]
     },
     "success": {
@@ -398,89 +393,6 @@
       "properties": { "q": { "type": "string", "minLength": 1, "maxLength": 200 } },
       "additionalProperties": false
     },
-    "annotationFields": {
-      "description": "The fields an annotation's schemas share, so that each says them once.",
-      "type": "object",
-      "properties": {
-        "chapter": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "A chapter in an EPUB, a page in a PDF or a comic." },
-        "pos": { "type": "number", "description": "Where in it." },
-        "quote": { "type": "string", "maxLength": 4000 },
-        "prefix": { "type": "string", "maxLength": 500 },
-        "suffix": { "type": "string", "maxLength": 500 },
-        "color": { "type": "string", "maxLength": 32 },
-        "note": { "type": "string", "maxLength": 20000 },
-        "data": { "type": "string", "x-witty-max-bytes": 262144, "description": "Ink: at most 256 KB written out." }
-      }
-    },
-    "annotation": {
-      "description": "A bookmark, highlight or ink stroke: WittyInk's Ann.",
-      "type": "object",
-      "required": ["id", "kind", "chapter", "pos", "quote", "prefix", "suffix", "color", "note", "created"],
-      "properties": {
-        "id": { "type": "integer", "minimum": 1 },
-        "kind": { "enum": ["bookmark", "highlight", "ink"] },
-        "chapter": { "$ref": "#/$defs/annotationFields/properties/chapter" },
-        "pos": { "$ref": "#/$defs/annotationFields/properties/pos" },
-        "quote": { "$ref": "#/$defs/annotationFields/properties/quote" },
-        "prefix": { "$ref": "#/$defs/annotationFields/properties/prefix" },
-        "suffix": { "$ref": "#/$defs/annotationFields/properties/suffix" },
-        "color": { "$ref": "#/$defs/annotationFields/properties/color" },
-        "note": { "$ref": "#/$defs/annotationFields/properties/note" },
-        "data": { "$ref": "#/$defs/annotationFields/properties/data" },
-        "created": { "type": "integer", "minimum": 0, "description": "When, in milliseconds since 1970." }
-      },
-      "additionalProperties": false
-    },
-    "annotationNew": {
-      "description": "What a reader gives for a new annotation. The host makes the id and the time; what is left out is empty (chapter and pos 0).",
-      "type": "object",
-      "required": ["kind"],
-      "properties": {
-        "kind": { "enum": ["bookmark", "highlight", "ink"] },
-        "chapter": { "$ref": "#/$defs/annotationFields/properties/chapter" },
-        "pos": { "$ref": "#/$defs/annotationFields/properties/pos" },
-        "quote": { "$ref": "#/$defs/annotationFields/properties/quote" },
-        "prefix": { "$ref": "#/$defs/annotationFields/properties/prefix" },
-        "suffix": { "$ref": "#/$defs/annotationFields/properties/suffix" },
-        "color": { "$ref": "#/$defs/annotationFields/properties/color" },
-        "note": { "$ref": "#/$defs/annotationFields/properties/note" },
-        "data": { "$ref": "#/$defs/annotationFields/properties/data" }
-      },
-      "additionalProperties": false
-    },
-    "annotationPatch": {
-      "description": "What changes in an annotation. Its id, kind and time can't.",
-      "type": "object",
-      "properties": {
-        "chapter": { "$ref": "#/$defs/annotationFields/properties/chapter" },
-        "pos": { "$ref": "#/$defs/annotationFields/properties/pos" },
-        "quote": { "$ref": "#/$defs/annotationFields/properties/quote" },
-        "prefix": { "$ref": "#/$defs/annotationFields/properties/prefix" },
-        "suffix": { "$ref": "#/$defs/annotationFields/properties/suffix" },
-        "color": { "$ref": "#/$defs/annotationFields/properties/color" },
-        "note": { "$ref": "#/$defs/annotationFields/properties/note" },
-        "data": { "$ref": "#/$defs/annotationFields/properties/data" }
-      },
-      "additionalProperties": false
-    },
-    "readerAnnotationAddParams": {
-      "type": "object",
-      "required": ["annotation"],
-      "properties": { "annotation": { "$ref": "#/$defs/annotationNew" } },
-      "additionalProperties": false
-    },
-    "readerAnnotationUpdateParams": {
-      "type": "object",
-      "required": ["id", "patch"],
-      "properties": { "id": { "type": "integer", "minimum": 1 }, "patch": { "$ref": "#/$defs/annotationPatch" } },
-      "additionalProperties": false
-    },
-    "readerAnnotationRemoveParams": {
-      "type": "object",
-      "required": ["id"],
-      "properties": { "id": { "type": "integer", "minimum": 1 } },
-      "additionalProperties": false
-    },
     "readerProgressParams": {
       "description": "Saves where the person is. The view debounces: a host keeps every call.",
       "type": "object",
@@ -489,19 +401,6 @@
         "position": { "type": "number", "minimum": 0, "description": "The chapter or page, plus how far into it as a fraction." },
         "total": { "type": "number", "minimum": 0, "description": "How many chapters or pages there are." }
       },
-      "additionalProperties": false
-    },
-    "readerDefineParams": {
-      "type": "object",
-      "required": ["word"],
-      "properties": { "word": { "type": "string", "minLength": 1, "maxLength": 100 } },
-      "additionalProperties": false
-    },
-    "readerSettingsSaveParams": {
-      "description": "The reader settings shared by every reader module, for this person: at most 16 KB written out.",
-      "type": "object",
-      "required": ["values"],
-      "properties": { "values": { "type": "object", "x-witty-max-bytes": 16384 } },
       "additionalProperties": false
     },
     "readerReportParams": {
@@ -545,55 +444,6 @@
       "type": "object",
       "required": ["hits"],
       "properties": { "hits": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/searchHit" } } },
-      "additionalProperties": false
-    },
-    "readerAnnotationsResult": {
-      "type": "object",
-      "required": ["annotations"],
-      "properties": { "annotations": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/annotation" } } },
-      "additionalProperties": false
-    },
-    "readerAnnotationResult": {
-      "type": "object",
-      "required": ["annotation"],
-      "properties": { "annotation": { "$ref": "#/$defs/annotation" } },
-      "additionalProperties": false
-    },
-    "readerDefineResult": {
-      "description": "Definitions, as the free dictionary format: WittyInk's Definition.",
-      "type": "object",
-      "required": ["definitions"],
-      "properties": {
-        "definitions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "word": { "type": "string" },
-              "phonetic": { "type": "string" },
-              "meanings": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["partOfSpeech", "definitions"],
-                  "properties": {
-                    "partOfSpeech": { "type": "string" },
-                    "definitions": { "type": "array", "items": { "type": "object", "required": ["definition"], "properties": { "definition": { "type": "string" }, "example": { "type": "string" } }, "additionalProperties": false } }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            },
-            "additionalProperties": false
-          }
-        }
-      },
-      "additionalProperties": false
-    },
-    "readerSettingsResult": {
-      "type": "object",
-      "required": ["values"],
-      "properties": { "values": { "type": "object", "x-witty-max-bytes": 16384 } },
       "additionalProperties": false
     },
     "themeTokens": {

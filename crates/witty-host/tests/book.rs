@@ -130,7 +130,8 @@ async fn a_module_that_takes_books_apart_answers_info_pages_chapters_and_search(
     assert_eq!((hits.len(), hits[0]["quote"].as_str(), hits[0]["snippet"].as_str()), (200, Some("lantern"), Some("11 lantern")));
 
     // What the host keeps stays the host's, and a format the module doesn't list isn't asked.
-    assert_eq!(ask("11", "reader.settings.get", json!({})).await.unwrap(), json!({"values": {}}));
+    assert_eq!(ask("11", "reader.progress", json!({"position": 1.5, "total": 2})).await.unwrap(), json!({}));
+    assert_eq!(h.readers().progress(2, "11"), Some((1.5, 2.0)));
     assert_eq!(ask("10", "reader.info", json!({})).await.unwrap_err().code, "WM4019");
     h.stop().await;
 }

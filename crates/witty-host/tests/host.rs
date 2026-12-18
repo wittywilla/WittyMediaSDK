@@ -1447,32 +1447,10 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
         assert_eq!(call(&h, 1, "read", Some(item), method, params).unwrap_err().code, "WM4016", "{item} {method}");
     }
 
-    // The rest: progress, annotations, settings, the dictionary, a report.
+    // The rest: progress and a report.
     ok("11", "reader.progress", json!({"position": 1.5, "total": 2}));
     assert_eq!(h.reader_open(&sam, "read", "11").unwrap()["start"], 1.5, "it starts where the person stopped");
     assert_eq!(h.readers().progress(2, "11"), Some((1.5, 2.0)));
-    let a = ok(
-        "11",
-        "reader.annotations.add",
-        json!({"annotation": {"kind": "highlight", "chapter": 1, "pos": 0.3, "quote": "the fog", "color": "yellow"}}),
-    );
-    let id = a["annotation"]["id"].as_i64().unwrap();
-    assert_eq!((a["annotation"]["note"].as_str(), a["annotation"]["prefix"].as_str()), (Some(""), Some("")), "what is left out is empty");
-    ok("11", "reader.annotations.update", json!({"id": id, "patch": {"note": "mine", "color": "green"}}));
-    let list = ok("11", "reader.annotations.list", json!({}))["annotations"].clone();
-    assert_eq!(
-        (list[0]["note"].as_str(), list[0]["color"].as_str(), list[0]["quote"].as_str()),
-        (Some("mine"), Some("green"), Some("the fog"))
-    );
-    ok("11", "reader.annotations.remove", json!({"id": id}));
-    assert_eq!(ok("11", "reader.annotations.list", json!({}))["annotations"], json!([]));
-    assert_eq!(call(&h, 1, "read", Some("11"), "reader.annotations.remove", json!({"id": id})).unwrap_err().status, 404);
-    assert_eq!(ok("11", "reader.settings.get", json!({})), json!({"values": {}}));
-    ok("11", "reader.settings.save", json!({"values": {"font": "serif", "size": 18}}));
-    assert_eq!(ok("11", "reader.settings.get", json!({}))["values"]["size"], 18);
-    let d = ok("11", "reader.define", json!({"word": "Lantern"}));
-    assert!(d["definitions"][0]["meanings"][0]["definitions"][0]["definition"].as_str().unwrap().contains("light"), "{d}");
-    assert_eq!(ok("11", "reader.define", json!({"word": "zebra"})), json!({"definitions": []}));
     ok("11", "reader.report", json!({"level": "warn", "message": "a chapter could not be loaded", "detail": {"page": "2"}}));
     let reports = h.readers().reports();
     assert_eq!(
@@ -1495,12 +1473,7 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
         "reader.page" => json!({"n": 0}),
         "reader.chapter" => json!({"path": "text/one.xhtml"}),
         "reader.search" => json!({"q": "a"}),
-        "reader.annotations.add" => json!({"annotation": {"kind": "bookmark"}}),
-        "reader.annotations.update" => json!({"id": 1, "patch": {}}),
-        "reader.annotations.remove" => json!({"id": 1}),
         "reader.progress" => json!({"position": 0, "total": 1}),
-        "reader.define" => json!({"word": "a"}),
-        "reader.settings.save" => json!({"values": {}}),
         "reader.report" => json!({"level": "info", "message": "a"}),
         _ => json!({}),
     };
@@ -1524,7 +1497,7 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
 
     // Not even with a good method and bad parameters.
     for (m, bad) in
-        [("reader.page", json!({"n": -1})), ("reader.progress", json!({"position": "a", "total": 1})), ("reader.define", json!({}))]
+        [("reader.page", json!({"n": -1})), ("reader.progress", json!({"position": "a", "total": 1})), ("reader.search", json!({}))]
     {
         assert_eq!(call(&h, 1, "read", Some("9"), m, bad).unwrap_err().status, 400, "{m}");
     }
@@ -1544,48 +1517,8 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn annotations_have_limits_and_belong_to_one_person_and_book() {
+async fn progress_belongs_to_one_person_and_book() {
     let (_d, h) = reader_module("reader", &["cbz", "pdf", "epub"], &Readers::default());
-    let add = |person, item, a: Value| call(&h, person, "read", Some(item), "reader.annotations.add", json!({"annotation": a}));
-    let list = |person, item| {
-        call(&h, person, "read", Some(item), "reader.annotations.list", json!({})).unwrap()["annotations"].as_array().unwrap().len()
-    };
-
-    // Ink is at most 256 KB.
-    let ink = |n: usize| json!({"kind": "ink", "data": "x".repeat(n)});
-    assert!(add(1, "10", ink(256 * 1024 - 2)).is_ok(), "the ink and its quotes are 256 KB");
-    assert_eq!(add(1, "10", ink(256 * 1024 - 1)).unwrap_err().status, 400);
-    let id = call(&h, 1, "read", Some("10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
-    let patch = json!({"id": id, "patch": {"data": "x".repeat(256 * 1024 + 1)}});
-    assert_eq!(call(&h, 1, "read", Some("10"), "reader.annotations.update", patch).unwrap_err().status, 400);
-    assert_eq!(list(1, "10"), 1, "a refused call changes nothing");
-
-    // 10,000 in a book, for one person; other people and books have their own.
-    for _ in 1..10_000 {
-        add(1, "10", json!({"kind": "bookmark"})).unwrap();
-    }
-    assert_eq!(list(1, "10"), 10_000);
-    let over = add(1, "10", json!({"kind": "bookmark"})).unwrap_err();
-    assert_eq!((over.status, over.code.as_str()), (413, "WM4018"));
-    assert_eq!(list(1, "10"), 10_000);
-    assert!(add(1, "11", json!({"kind": "bookmark"})).is_ok(), "another book");
-    assert!(add(2, "10", json!({"kind": "bookmark"})).is_ok(), "another person");
-    let first = call(&h, 1, "read", Some("10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
-    call(&h, 1, "read", Some("10"), "reader.annotations.remove", json!({"id": first})).unwrap();
-    assert!(add(1, "10", json!({"kind": "bookmark"})).is_ok(), "room again");
-
-    // What one person keeps, another can't see, change or remove.
-    assert_eq!((list(1, "11"), list(2, "11"), list(2, "10")), (1, 0, 1));
-    let mine = call(&h, 1, "read", Some("11"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
-    for (m, p) in
-        [("reader.annotations.remove", json!({"id": mine})), ("reader.annotations.update", json!({"id": mine, "patch": {"note": "x"}}))]
-    {
-        assert_eq!(call(&h, 2, "read", Some("11"), m, p).unwrap_err().status, 404, "{m}");
-    }
-    assert_eq!(list(1, "11"), 1);
-    let id_in_other_book = call(&h, 1, "read", Some("10"), "reader.annotations.list", json!({})).unwrap()["annotations"][1]["id"].clone();
-    assert_eq!(call(&h, 1, "read", Some("11"), "reader.annotations.remove", json!({"id": id_in_other_book})).unwrap_err().status, 404);
-
     // Where each person stopped is theirs, and a book's.
     call(&h, 1, "read", Some("10"), "reader.progress", json!({"position": 0, "total": 1})).unwrap();
     call(&h, 1, "read", Some("11"), "reader.progress", json!({"position": 1.25, "total": 2})).unwrap();
@@ -1598,50 +1531,6 @@ async fn annotations_have_limits_and_belong_to_one_person_and_book() {
     let start = |p: usize| h.reader_open(&people()[p], "read", "11").unwrap()["start"].clone();
     assert_eq!((start(1), start(2), start(0)), (json!(1.25), json!(0.5), json!(0.0)));
     h.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn reader_settings_are_shared_by_every_reader_module() {
-    let shared = Readers::default();
-    let (_a, one) = reader_module("one", &["cbz"], &shared);
-    let (_b, two) = reader_module("two", &["pdf"], &shared);
-    let (_c, alone) = reader_module("alone", &["pdf"], &Readers::default());
-    let get =
-        |h: &WittyHost, person, item| call(h, person, "read", Some(item), "reader.settings.get", json!({})).unwrap()["values"].clone();
-    call(&one, 1, "read", Some("9"), "reader.settings.save", json!({"values": {"font": "serif", "theme": "dark"}})).unwrap();
-    assert_eq!(get(&two, 1, "10"), json!({"font": "serif", "theme": "dark"}), "the other reader module sees it");
-    assert_eq!(get(&two, 2, "10"), json!({}), "it is the person's");
-    call(&two, 1, "read", Some("10"), "reader.settings.save", json!({"values": {"font": "sans"}})).unwrap();
-    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
-    assert_eq!(get(&alone, 1, "10"), json!({}), "a host that doesn't share has its own");
-
-    // At most 16 KB, and a refused save keeps what was there.
-    let big = json!({"values": {"x": "y".repeat(16 * 1024)}});
-    assert_eq!(call(&one, 1, "read", Some("9"), "reader.settings.save", big).unwrap_err().status, 400);
-    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
-    let edge = json!({"values": {"x": "y".repeat(16 * 1024 - 8)}});
-    assert!(call(&one, 1, "read", Some("9"), "reader.settings.save", edge).is_ok());
-
-    // Annotations and where people stopped are shared too: one server, one set.
-    call(&one, 1, "read", Some("9"), "reader.annotations.add", json!({"annotation": {"kind": "bookmark", "chapter": 3}})).unwrap();
-    assert_eq!(shared.annotations(2, "9"), 1);
-    one.stop().await;
-    two.stop().await;
-    alone.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_dictionary_is_missing_when_a_host_has_none() {
-    let (_a, with) = reader_module("with", &["epub"], &Readers::default());
-    let (_b, without) = reader_module("without", &["epub"], &Readers::without_dictionary());
-    let define = |h: &WittyHost| call(h, 1, "read", Some("11"), "reader.define", json!({"word": "fog"}));
-    assert_eq!(define(&with).unwrap()["definitions"][0]["word"], "fog");
-    let e = define(&without).unwrap_err();
-    assert_eq!((e.status, e.code.as_str()), (404, "WM4017"));
-    // Nothing else is missing with it.
-    assert!(call(&without, 1, "read", Some("11"), "reader.search", json!({"q": "fog"})).is_ok());
-    with.stop().await;
-    without.stop().await;
 }
 
 /// The first call of a process started on demand is answered at once, with several hosts starting

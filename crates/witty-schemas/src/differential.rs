@@ -225,7 +225,6 @@ fn the_other_json_schemas_are_read_the_same() {
 #[test]
 fn the_view_bridge_is_read_the_same() {
     let pair = Pair::new("view-bridge", &parse(VIEW_BRIDGE));
-    let ann = json!({"kind":"highlight","chapter":2,"pos":0.4,"quote":"a made-up line","prefix":"before ","suffix":" after","color":"#ffd54f","note":"mine"});
     let say = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":7,"method":method,"params":params});
     let docs = [
         json!({"jsonrpc":"2.0","id":1,"method":"hello"}),
@@ -241,12 +240,7 @@ fn the_view_bridge_is_read_the_same() {
         say("reader.page", json!({"n":0})),
         say("reader.chapter", json!({"path":"OEBPS/one.xhtml"})),
         say("reader.search", json!({"q":"lantern"})),
-        say("reader.annotations.add", json!({"annotation":ann})),
-        say("reader.annotations.update", json!({"id":3,"patch":{"note":"changed","color":"red"}})),
-        say("reader.annotations.remove", json!({"id":3})),
         say("reader.progress", json!({"position":2.5,"total":12})),
-        say("reader.define", json!({"word":"lantern"})),
-        say("reader.settings.save", json!({"values":{"font":"serif","size":18,"theme":{"bg":"#fff"}}})),
         say("reader.report", json!({"level":"error","message":"a","detail":{"stack":"Failed to fetch","page":"3"}})),
     ];
     for d in &docs {

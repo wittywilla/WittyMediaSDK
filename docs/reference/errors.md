@@ -586,18 +586,6 @@ What to do: Name the view in extends.readers with the formats it reads, and open
 
 What to do: Ask reader.info what the book has, or look at the format in the view's hello params.
 
-## WM4017
-
-**The host has no dictionary.** A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.
-
-What to do: Leave the define button out of the reader when the call is answered with this code.
-
-## WM4018
-
-**A reader's limit.** A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.
-
-What to do: Remove annotations, or keep less in them.
-
 ## WM4019
 
 **Not a book this reader reads.** A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.

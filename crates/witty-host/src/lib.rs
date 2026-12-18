@@ -142,18 +142,6 @@ pub const CODES: &[Code] = &[
         fix: "Ask reader.info what the book has, or look at the format in the view's hello params.",
     },
     Code {
-        code: "WM4017",
-        title: "The host has no dictionary",
-        explain: "A reader view called reader.define, and the host has no dictionary service to look words up in. A host that has none says so with this, and a word it doesn't know gets an empty list instead.",
-        fix: "Leave the define button out of the reader when the call is answered with this code.",
-    },
-    Code {
-        code: "WM4018",
-        title: "A reader's limit",
-        explain: "A person may have at most 10,000 annotations in one book, an annotation's ink is at most 256 KB, and the reader settings are at most 16 KB. A call that would go over is refused and changes nothing.",
-        fix: "Remove annotations, or keep less in them.",
-    },
-    Code {
         code: "WM4019",
         title: "Not a book this reader reads",
         explain: "A reader view was opened for an item that isn't a book, or whose format the reader's entry in extends.readers doesn't list, so the host has nothing for it to read.",
@@ -235,7 +223,7 @@ pub struct Options {
     pub adjust: fn(&mut Policy),
     /// What its sockets are held to. The defaults are a real host's; tests shorten them.
     pub sockets: SocketLimits,
-    /// What reader views keep: annotations, where people stopped and the reader settings. Hosts
+    /// What reader views keep: where people stopped and what they reported. Hosts
     /// started with clones of the same one share them, as two reader modules on one server do.
     pub readers: Readers,
     /// Items whose files have real bytes, made by [`item_files`](Self::item_files).

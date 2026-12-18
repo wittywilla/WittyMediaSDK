@@ -26,7 +26,7 @@ const witty = await connect()
 | `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
 | `witty.media(operation, { path, query })` | The address of audio or video one of the module's routes streams, below. |
 | `witty.on(name, fn)` | Hears `theme.changed`, `visibility`, `settings` and `message`; answers `back` and `control`, below. |
-| `witty.reader.*` | The calls of a reader view: the book's pages, file and chapters, search, annotations, progress, definitions, settings and a log line. See "Readers", below. |
+| `witty.reader.*` | The calls of a reader view: the book's pages, file and chapters, search, progress and a log line. Annotations, settings and definitions are the reader module's own routes, called with `witty.call`. See "Readers", below. |
 
 ## Saving a file the view made
 
@@ -243,7 +243,7 @@ For an item whose format the entry lists, the module answers the book half of th
 | --- | --- | --- |
 | `reader.info`, `reader.search` | the module | The host asks `readerInfo` and `readerSearch` and gives the view the JSON as it is. |
 | `reader.page`, `reader.chapter` | the module | The view is given a signed address as ever; when it opens it, the host asks `readerPage` or `readerChapter` and passes the body on with its `Content-Type`. |
-| `reader.file`, `reader.annotations.*`, `reader.progress`, `reader.settings.*`, `reader.define`, `reader.report` | the host | A module has no part in them. |
+| `reader.file`, `reader.progress`, `reader.report` | the host | A module has no part in them. |
 
 With no `book: true` entry for the item's format, the host answers all of them itself.
 
@@ -284,15 +284,19 @@ They are only for a reader view, and only about its own item. In any other view,
 | `witty.reader.file()` | `{ url, size }`: the book's bytes, for pdf.js. A signed address good for an hour that answers range requests (`206` with `Content-Range`, `Accept-Ranges: bytes`, and CORS that lets the view read them). |
 | `witty.reader.chapter(path)` | `{ url }`: an EPUB chapter's HTML, which the host has made safe, good for 10 minutes. See "Loading a chapter". |
 | `witty.reader.search(q)` | `{ hits }`: at most 200 of `{ chapter, snippet, quote, prefix }`. |
-| `witty.reader.annotations.list()` | `{ annotations }`: this person's in this book. |
-| `witty.reader.annotations.add(annotation)` | `{ annotation }`: a bookmark, highlight or ink stroke (WittyInk's `Ann`); the host makes its `id` and `created`. |
-| `witty.reader.annotations.update(id, patch)`, `.remove(id)` | `{}`. An id that isn't this person's, in this book, is a 404. |
 | `witty.reader.progress(position, total)` | `{}`: where the person is. The host keeps every call, so the view debounces. |
-| `witty.reader.define(word)` | `{ definitions }`, in the free dictionary format (`Definition`). A host with no dictionary answers `WM4017`, so leave the button out; a word it doesn't know gets `[]`. |
-| `witty.reader.settings.get()`, `.save(values)` | `{ values }`, `{}`: the reader settings of this person, **shared by every reader module** (not one set per module), at most 16 KB written out. `save` replaces what was kept. |
 | `witty.reader.report(level, message, detail)` | `{}`: a line for the host's log. `level` is `error`, `warn` or `info`; `message` is at most 200 characters and fixed text, such as "a chapter could not be loaded": **never book text, never an address** (it has a ticket in it). `detail` is `{ stack?, page? }`. |
 
-Limits: at most 10,000 annotations per person and book, and an annotation's `data` (ink) at most 256 KB written out. A call that would go over is `WM4018` (too many) or refused by the bridge (too big), and changes nothing.
+Annotations, bookmarks, the reader settings and dictionary lookups are not bridge calls: they are the reader module's own data, and the view calls the module's person routes with `witty.call` (the module declares them in its routes document, `x-witty-auth: "user"`):
+
+| Operation | Route | What |
+| --- | --- | --- |
+| list, add | `GET`, `POST /reader/{item}/annotations` | This person's annotations in the book (a bookmark, highlight or ink stroke), and a new one. |
+| update, remove | `PUT`, `DELETE /reader/{item}/annotations/{id}` | One of them. An id that isn't this person's, in this book, is a 404. |
+| get, save | `GET`, `PUT /reader/settings` | The reader settings of this person. |
+| define | `GET /reader/define?word=` | The definitions of a word. |
+
+The module keeps the limits: at most 10,000 annotations per person and book, an annotation's `data` (ink) at most 256 KB written out, and the reader settings at most 16 KB written out. A call that would go over is refused, and changes nothing.
 
 ### The view's content rules
 
@@ -339,4 +343,4 @@ const host = await readerHost(await connect())
 - `settings.get` answers at once, from what the kit read when it was made. `settings.save(module, values)` merges. The `module` argument isn't used: the settings are shared.
 - `define` is only there when the host has a dictionary.
 
-`witty dev` and WittyStudio run a made-up library of one book of each format (a comic of five pictures drawn by code, a PDF of a few hundred bytes, an EPUB of two chapters), and the Views page has a list, "Open as a reader for", for a view that `extends.readers` names. Annotations, progress, settings and reports are kept for the people of the test host, so a reader can be tried all the way. The test host's chapter sanitiser is a few lines for its own made-up chapters; a real host's is stricter.
+`witty dev` and WittyStudio run a made-up library of one book of each format (a comic of five pictures drawn by code, a PDF of a few hundred bytes, an EPUB of two chapters), and the Views page has a list, "Open as a reader for", for a view that `extends.readers` names. Progress and reports are kept for the people of the test host; annotations and settings are the module's own. The test host's chapter sanitiser is a few lines for its own made-up chapters; a real host's is stricter.
