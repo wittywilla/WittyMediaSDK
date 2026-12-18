@@ -29,7 +29,7 @@ On every push to `main` and every pull request, on Linux, macOS and Windows:
    `witty.json` still says that version. A tag never moves, so what changed would never reach anyone. `*.md`, `docs/`
    and `.github/` don't count. Raise the version with `witty bump`.
 
-CI and release build with the module's `rust-toolchain.toml` when it has one, else with the SDK's own Rust (1.95), so
+CI and release build with the module's `rust-toolchain.toml` when it has one, else with the SDK's own Rust (1.96), so
 a lint that only a newer Rust knows never fails a module that passes at home. Set another with `with: rust: "<version>"`
 in the caller of `module-ci.yml`.
 

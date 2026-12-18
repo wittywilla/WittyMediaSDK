@@ -8,7 +8,7 @@
 //! Measuring and painting come from one [`Laid`] text: what [`TextMeasure`] answers is the size of
 //! exactly what [`Text::layout`] gives an app to paint, ellipsis and all.
 //!
-//! The apps bring their own letters (Inter, under the SIL Open Font License: `fonts/OFL.txt`), so
+//! The apps bring their own letters (Inter, under the SIL Open Font License, from witty-screens-assets), so
 //! text is the same width on every platform. The system's fonts are only for scripts Inter lacks.
 
 use std::collections::HashMap;
@@ -24,8 +24,8 @@ pub const FAMILY: &str = "Inter";
 
 /// The fonts, as files an app loads: name, then bytes. Inter with a weight axis from 100 to 900, its
 /// optical size held at 14, so text is measured at the weight it is drawn with, whatever that is. A
-/// browser loads the same font as `fonts/Inter.woff2`.
-pub const FONTS: [(&str, &[u8]); 1] = [("Inter.ttf", include_bytes!("../fonts/Inter.ttf"))];
+/// browser loads the same font as witty-screens-assets' `fonts/Inter.woff2`.
+pub const FONTS: [(&str, &[u8]); 1] = [("Inter.ttf", witty_screens_assets::INTER)];
 
 /// Texts kept before the oldest half goes. A busy screen has a few hundred.
 const KEEP: usize = 2048;

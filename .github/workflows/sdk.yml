@@ -27,8 +27,8 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: |
-          rustup toolchain install 1.95 --profile minimal --component clippy,rustfmt
-          rustup default 1.95
+          rustup toolchain install 1.96 --profile minimal --component clippy,rustfmt
+          rustup default 1.96
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -45,8 +45,8 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: |
-          rustup toolchain install 1.95 --profile minimal
-          rustup default 1.95
+          rustup toolchain install 1.96 --profile minimal
+          rustup default 1.96
       - name: Screens cost no more than a small computer can spare
         run: cargo test --release --locked -p witty-screens --test budget -- --nocapture
       - name: The golden cases pass, and what is generated is up to date

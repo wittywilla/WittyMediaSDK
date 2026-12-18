@@ -37,7 +37,7 @@ jobs:
             rustup show active-toolchain || rustup toolchain install
             rustup component add clippy rustfmt
           else
-            RUST="${RUST:-1.95}"
+            RUST="${RUST:-1.96}"
             rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
             rustup default "$RUST"
           fi

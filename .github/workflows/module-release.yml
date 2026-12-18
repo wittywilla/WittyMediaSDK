@@ -96,8 +96,8 @@ jobs:
           if [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; then
             rustup show active-toolchain || rustup toolchain install
           else
-            rustup toolchain install 1.95 --profile minimal
-            rustup default 1.95
+            rustup toolchain install 1.96 --profile minimal
+            rustup default 1.96
           fi
       # Linux packages are static (musl): dependencies that compile C (ring, aws-lc) need musl-gcc.
       - name: A C compiler for musl
