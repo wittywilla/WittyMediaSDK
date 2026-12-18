@@ -108,3 +108,4 @@ What a `command` action can run.
 | `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. |
 | `refresh` | Asks for the page again. |
 | `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. |
+| `setup.done` | Administrators: marks a module's setup step finished (params.module, params.step), as a wizard's Finish does, so "Finish setting up" leaves Home. |

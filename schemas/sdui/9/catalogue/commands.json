@@ -560,5 +560,27 @@
         "required": true
       }
     ]
+  },
+  {
+    "op": "setup.done",
+    "label": "Done",
+    "description": "Administrators: marks a module's setup step finished (params.module, params.step), as a wizard's Finish does, so \"Finish setting up\" leaves Home; skip only puts it off.",
+    "method": "POST",
+    "path": "/api/setup/module-steps/done",
+    "body": "{\"module\":\"{module}\",\"step\":\"{step}\"}",
+    "params": [
+      {
+        "name": "module",
+        "type": "string",
+        "label": "Module",
+        "required": true
+      },
+      {
+        "name": "step",
+        "type": "string",
+        "label": "Step",
+        "required": true
+      }
+    ]
   }
 ]

@@ -96,6 +96,17 @@ A command answers an `Answer`, and the app does what it says, in this order:
 - `close: true`: closes the layer it came from.
 - `message` and `tone`: a short note ("Saved", "Could not save"), shown for a moment.
 
+A command that answers with no body (204) is treated as `{refresh: true}`: the app asks for the page
+again, as it always has. A command that answers an `Answer` gets only what the Answer says, so a
+wizard that wants the page again says `refresh: true`.
+
+A command that fails answers a Problem (`application/problem+json`: `title`, `detail`, `code`,
+`fix`), and nothing on the page changes. The app shows it where the command came from: in a form or
+a layer, as a banner at its top in the "danger" tone, `title` as its heading, `detail` under it and
+`fix` as a second line ("What to do: ..."); anywhere else, as the short note, `title` alone, with the
+whole Problem read out to a screen reader. The banner stays until the next command or until it is
+closed. A 422 Problem whose `errors` names controls is shown as `Answer.errors` instead.
+
 ## Live sections
 
 - **`Node.live`**: `{everySec, topic}`. While the section is on screen, the app asks for it again every
@@ -124,7 +135,12 @@ A command answers an `Answer`, and the app does what it says, in this order:
 - **Rows that open**: a `ListItem` with children shows them under it when it is opened (`expanded`
   says whether it starts open), like a duplicate's versions.
 - **`SearchBox.target`**: the ID of a List the box filters as someone types, by its rows' title and
-  subtitle, with no round trip.
+  subtitle, with no round trip. A target that is a section fed by a module source instead sends what
+  was typed as the source's `query` parameter, through the section route, once typing pauses; the
+  global search opens only from a SearchBox with no target.
+- **Filters from a module source**: a `FilterBar` whose `target` is a section fed by a module
+  source takes its filters from the facets the source declares (group, country, language), not a
+  library's. A choice is sent as the source's parameter of the same name through the section route.
 
 ## Not added
 
@@ -138,7 +154,7 @@ A command answers an `Answer`, and the app does what it says, in this order:
 1. Controls: the new kinds (`list` waits for step 3), inputs, secrets, checks, conditions and save
    on change. Actions:
    `copy`, `download`, `upload`, `reauth`, `phrase`. And `Answer`.
-2. `live`, `Progress`, `Code`, `Countdown`, and `SearchBox.target`.
+2. `live`, `Progress`, `Code`, `Countdown`, `SearchBox.target`, and filters from a module source.
 3. `Table`, `LogView`, rows that open, the `list` control, and `path`'s picker screen in the
    server's own screens.
 
