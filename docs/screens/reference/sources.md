@@ -400,6 +400,16 @@ Gives: video.
 | `item` (required) | ref | $item on a page opened about a title. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
+## watchOptions
+
+Where a title can be streamed, rented or bought in the server's region: each a row with the service's name and logo, stream, rent or buy, its price when there is one, and a link that opens the service.
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item on a film's page, $show on a show's. |
+
 ## listsFor
 
 The profile's own lists (Watch later and the lists it made), each a switch row: on when the title is in it, and flipping it adds or takes the title out.

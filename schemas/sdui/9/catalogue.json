@@ -278,20 +278,23 @@
       "description": "One command and the request that carries it out.",
       "type": "object",
       "properties": {
-        "op": {"description": "Its name: watched.set, or `<module>.<name>`.", "type": "string"},
-        "label": {"description": "What a button for it says.", "type": "string"},
-        "call": {
-          "description": "In a module's file: the operationId of the module's own route it calls, in place of a method and a path. A server fills those in from the module's routes document.",
+        "op": {
+          "description": "Its name: watched.set, or `<module>:<name>` for a module's. An app posts it to `/api/v2/commands/{op}`.",
           "type": "string"
         },
-        "method": {"description": "The request's method.", "type": "string"},
-        "path": {"description": "The request's path, with {item} and {param} placeholders.", "type": "string"},
+        "label": {"description": "What a button for it says.", "type": "string"},
+        "call": {
+          "description": "In a module's file: the operationId of the module's own route it calls, in place of a method and a path. A server fills those in from the module's routes document. With no call or path: the module's uiCommand (`POST /v1/ui/commands/{name}`), given `{screen, section?, item?, params?}` and answering an Answer. The catalogue's own commands have none of call, method, path or body: the server runs each with a handler of its own.",
+          "type": "string"
+        },
+        "method": {"description": "In a module's file: the request's method.", "type": "string"},
+        "path": {"description": "In a module's file: the request's path, with {item} and {param} placeholders.", "type": "string"},
         "description": {"description": "What it does.", "type": "string"},
-        "body": {"description": "The request's body, with the same placeholders inside strings.", "type": "string"},
+        "body": {"description": "In a module's file: the request's body, with the same placeholders inside strings.", "type": "string"},
         "params": {"description": "Its parameters.", "type": "array", "items": {"$ref": "#/$defs/CommandParam"}},
         "module": {"description": "The module it belongs to.", "type": "string"},
         "pending": {
-          "description": "The server has no route for it yet: the shape is agreed and the path is where it will be. A call answers 404 until the route lands.",
+          "description": "The server doesn't carry it out yet: the shape is agreed, and posting it answers 501 until it does.",
           "type": "boolean"
         }
       },
@@ -1283,6 +1286,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1595,6 +1599,14 @@
         "discs": {
           "type": "integer",
           "description": "Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with \"Disc <n>\" (its tracks' disc prop); numbers start at 1 on each."
+        },
+        "tickAll": {
+          "$ref": "#/$defs/Action",
+          "description": "A tick box above the tracks, for all of them: ticked when every track with a tick box is, mixed when some are. Pressing it runs this; the app decides what it does (tick every track, or none when all are)."
+        },
+        "tickAllLabel": {
+          "type": "string",
+          "description": "What the list's tick box says and is read as, such as \"Copy every track\". Else \"Select every track\"."
         }
       },
       "additionalProperties": false
@@ -1698,6 +1710,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1794,6 +1807,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -2032,6 +2046,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -2224,6 +2239,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -3796,6 +3812,38 @@
       "additionalProperties": false,
       "required": ["item"]
     },
+    "WatchOptionsSource": {
+      "description": "Where a title can be streamed, rented or bought in the server's region: each a row with the service's name and logo, stream, rent or buy, its price when there is one, and a link that opens the service.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item on a film's page, $show on a show's."},
+        "type": {"const": "watchOptions"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item"]
+    },
     "ListsForSource": {
       "description": "The profile's own lists (Watch later and the lists it made), each a switch row: on when the title is in it, and flipping it adds or takes the title out.",
       "type": "object",
@@ -4527,6 +4575,7 @@
         {"if": {"properties": {"type": {"const": "tracks"}}}, "then": {"$ref": "#/$defs/TracksSource"}},
         {"if": {"properties": {"type": {"const": "similar"}}}, "then": {"$ref": "#/$defs/SimilarSource"}},
         {"if": {"properties": {"type": {"const": "versions"}}}, "then": {"$ref": "#/$defs/VersionsSource"}},
+        {"if": {"properties": {"type": {"const": "watchOptions"}}}, "then": {"$ref": "#/$defs/WatchOptionsSource"}},
         {"if": {"properties": {"type": {"const": "listsFor"}}}, "then": {"$ref": "#/$defs/ListsForSource"}},
         {"if": {"properties": {"type": {"const": "newList"}}}, "then": {"$ref": "#/$defs/NewListSource"}},
         {"if": {"properties": {"type": {"const": "devices"}}}, "then": {"$ref": "#/$defs/DevicesSource"}},

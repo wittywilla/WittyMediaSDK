@@ -1645,7 +1645,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-15cabc0244be2b212e36c83b85bdeff4\"",
+        "etag": "W/\"sha256-20411e5f134b50caee042907ef894750\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -1671,7 +1671,7 @@
           "text": {"title": "Friends and what you play"},
           "cards": 1,
           "buttons": ["*Save", "Cancel"],
-          "action": "command wittyplay.online.set"
+          "action": "command wittyplay:online.set"
         },
         {"id": "rows", "type": "List", "depth": 2, "role": "list", "label": "Games-privacy", "cards": 2},
         {
@@ -1704,7 +1704,7 @@
           "text": {"title": "Robin", "trailing": "Approved"},
           "lines": {"title": 1},
           "control": "switch on",
-          "action": "command wittyplay.kids.friends 7"
+          "action": "command wittyplay:kids.friends 7"
         },
         {
           "id": "kids:profile-2",
@@ -1715,7 +1715,7 @@
           "text": {"title": "Sam", "trailing": "Approved"},
           "lines": {"title": 1},
           "control": "switch on",
-          "action": "command wittyplay.kids.friends 7"
+          "action": "command wittyplay:kids.friends 7"
         },
         {
           "id": "kids:profile-3",
@@ -1726,7 +1726,7 @@
           "text": {"title": "Gran", "trailing": "Not approved"},
           "lines": {"title": 1},
           "control": "switch off",
-          "action": "command wittyplay.kids.friends 7"
+          "action": "command wittyplay:kids.friends 7"
         },
         {
           "id": "memory",
@@ -1736,7 +1736,7 @@
           "label": "Delete this memory",
           "text": {"title": "Delete this memory"},
           "lines": {"title": 1},
-          "action": "command wittyplay.memory.delete 7"
+          "action": "command wittyplay:memory.delete 7"
         }
       ],
       "focus": {

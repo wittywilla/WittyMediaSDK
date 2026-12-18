@@ -1,9 +1,9 @@
 {
   "aero-desktop-long-name": {
     "insets": [72, 0, 0, 0],
-    "pieces": 81,
-    "stops": 11,
-    "digest": "d7df79ee9ac3846f",
+    "pieces": 86,
+    "stops": 12,
+    "digest": "66da7b4ed6aa34db",
     "layout": {
       "insets": [72, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [16, 8, 1408, 64]}],
@@ -17,53 +17,55 @@
           "label": "The Riverside Family Media Library and Archive of Old Recordings"
         },
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 3, "role": "link", "label": "Search"},
-        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
-        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "frame.more", "group": "nav", "order": 10, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "frame.more", "group": "nav", "order": 11, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
   "cable-desktop-scroll": {
     "insets": [64, 0, 0, 0],
-    "pieces": 109,
-    "stops": 18,
-    "digest": "e3a3f4ed003fca8d",
+    "pieces": 113,
+    "stops": 19,
+    "digest": "f7dadb320de29fcd",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 3, "role": "link", "label": "Search"},
-        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home"},
-        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music", "selected": true},
-        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "lib-6", "group": "nav", "order": 10, "role": "link", "label": "Games"},
-        {"node": "lib-7", "group": "nav", "order": 11, "role": "link", "label": "Family Videos"},
-        {"node": "lib-8", "group": "nav", "order": 12, "role": "link", "label": "Documentaries"},
-        {"node": "lib-9", "group": "nav", "order": 13, "role": "link", "label": "Podcasts"},
-        {"node": "lib-10", "group": "nav", "order": 14, "role": "link", "label": "Audiobooks"},
-        {"node": "lib-11", "group": "nav", "order": 15, "role": "link", "label": "Comics"},
-        {"node": "lib-12", "group": "nav", "order": 16, "role": "link", "label": "Concerts"},
-        {"node": "collections", "group": "nav", "order": 17, "role": "link", "label": "Collections"}
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home"},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music", "selected": true},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 11, "role": "link", "label": "Games"},
+        {"node": "lib-7", "group": "nav", "order": 12, "role": "link", "label": "Family Videos"},
+        {"node": "lib-8", "group": "nav", "order": 13, "role": "link", "label": "Documentaries"},
+        {"node": "lib-9", "group": "nav", "order": 14, "role": "link", "label": "Podcasts"},
+        {"node": "lib-10", "group": "nav", "order": 15, "role": "link", "label": "Audiobooks"},
+        {"node": "lib-11", "group": "nav", "order": 16, "role": "link", "label": "Comics"},
+        {"node": "lib-12", "group": "nav", "order": 17, "role": "link", "label": "Concerts"},
+        {"node": "collections", "group": "nav", "order": 18, "role": "link", "label": "Collections"}
       ]
     }
   },
   "classic-desktop": {
     "insets": [0, 0, 0, 240],
-    "pieces": 69,
-    "stops": 12,
-    "digest": "1359c48c1c118b83",
+    "pieces": 74,
+    "stops": 13,
+    "digest": "b61e011cfa14ee81",
     "layout": {
       "insets": [0, 0, 0, 240],
       "parts": [{"id": "nav", "rect": [0, 0, 240, 900]}],
@@ -79,15 +81,16 @@
         {"node": "collections", "group": "nav", "order": 8, "role": "link", "label": "Collections"},
         {"node": "search", "group": "nav", "order": 9, "role": "link", "label": "Search"},
         {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"}
+        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 12, "role": "link", "label": "Sign out"}
       ]
     }
   },
   "classic-desktop-end-status": {
     "insets": [0, 240, 106, 0],
-    "pieces": 97,
-    "stops": 15,
-    "digest": "39447c5ab14614aa",
+    "pieces": 102,
+    "stops": 16,
+    "digest": "9a61eb54e30b6f83",
     "layout": {
       "insets": [0, 240, 106, 0],
       "parts": [{"id": "statusBar", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [1200, 52, 240, 848]}, {"id": "systemDock", "rect": [630, 810, 180, 74]}],
@@ -104,6 +107,7 @@
         {"node": "search", "group": "nav", "order": 9, "role": "link", "label": "Search"},
         {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
         {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 12, "role": "link", "label": "Sign out"},
         {"node": "home", "group": "systemDock", "order": 1, "role": "link", "label": "Home", "selected": true},
         {"node": "games", "group": "systemDock", "order": 2, "role": "link", "label": "Games"},
         {"node": "settings", "group": "systemDock", "order": 3, "role": "link", "label": "Settings"}
@@ -112,9 +116,9 @@
   },
   "classic-desktop-side-dock": {
     "insets": [0, 192, 0, 240],
-    "pieces": 69,
-    "stops": 12,
-    "digest": "a51e1be45993baa7",
+    "pieces": 74,
+    "stops": 13,
+    "digest": "f6cbafdd92ca5647",
     "layout": {
       "insets": [0, 192, 0, 240],
       "parts": [{"id": "nav", "rect": [0, 0, 240, 900]}, {"id": "dock", "rect": [1248, 0, 192, 900]}],
@@ -130,15 +134,16 @@
         {"node": "collections", "group": "nav", "order": 8, "role": "link", "label": "Collections"},
         {"node": "search", "group": "nav", "order": 9, "role": "link", "label": "Search"},
         {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"}
+        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 12, "role": "link", "label": "Sign out"}
       ]
     }
   },
   "classic-tablet-rtl": {
     "insets": [24, 220, 20, 0],
-    "pieces": 69,
-    "stops": 12,
-    "digest": "278158489a02c43d",
+    "pieces": 74,
+    "stops": 13,
+    "digest": "2ed5e73e4e2f1b5d",
     "layout": {
       "insets": [24, 220, 20, 0],
       "parts": [{"id": "nav", "rect": [600, 0, 220, 1180]}],
@@ -154,15 +159,16 @@
         {"node": "lib-6", "group": "nav", "order": 8, "role": "link", "label": "Games"},
         {"node": "collections", "group": "nav", "order": 9, "role": "link", "label": "Collections"},
         {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"}
+        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 12, "role": "link", "label": "Sign out"}
       ]
     }
   },
   "compact-desktop-grouped": {
     "insets": [0, 0, 0, 80],
-    "pieces": 61,
-    "stops": 12,
-    "digest": "ff2e6e25fa171997",
+    "pieces": 65,
+    "stops": 13,
+    "digest": "29807d0f6f482494",
     "layout": {
       "insets": [0, 0, 0, 80],
       "parts": [{"id": "nav", "rect": [0, 0, 80, 900]}],
@@ -178,39 +184,41 @@
         {"node": "lib-6", "group": "nav", "order": 8, "role": "link", "label": "Games"},
         {"node": "search", "group": "nav", "order": 9, "role": "link", "label": "Search"},
         {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"}
+        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 12, "role": "link", "label": "Sign out"}
       ]
     }
   },
   "crossbar-desktop": {
     "insets": [124, 0, 0, 0],
-    "pieces": 58,
-    "stops": 12,
-    "digest": "c4d3b7566d7ac02f",
+    "pieces": 62,
+    "stops": 13,
+    "digest": "7fb83498cbe019ed",
     "layout": {
       "insets": [124, 0, 0, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 1440, 52]}, {"id": "nav", "rect": [0, 52, 1440, 72]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 3, "role": "link", "label": "Search"},
-        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
-        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "lib-6", "group": "nav", "order": 10, "role": "link", "label": "Games"},
-        {"node": "collections", "group": "nav", "order": 11, "role": "link", "label": "Collections"}
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 11, "role": "link", "label": "Games"},
+        {"node": "collections", "group": "nav", "order": 12, "role": "link", "label": "Collections"}
       ]
     }
   },
   "dashboard-tv-closed": {
     "insets": [60, 90, 60, 250],
-    "pieces": 32,
-    "stops": 6,
-    "digest": "2982c389a98ecf2a",
+    "pieces": 36,
+    "stops": 7,
+    "digest": "51ed95f5428769fd",
     "layout": {
       "insets": [60, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -220,61 +228,94 @@
         {"node": "all-libraries", "group": "nav", "order": 3, "role": "link", "label": "Libraries"},
         {"node": "collections", "group": "nav", "order": 4, "role": "link", "label": "Collections"},
         {"node": "you", "group": "nav", "order": 5, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 6, "role": "link", "label": "Settings"}
+        {"node": "settings", "group": "nav", "order": 6, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 7, "role": "link", "label": "Sign out"}
       ]
     }
   },
   "lumen-desktop-grouped": {
     "insets": [64, 0, 0, 0],
-    "pieces": 78,
-    "stops": 14,
-    "digest": "9b6397b64268d846",
+    "pieces": 82,
+    "stops": 15,
+    "digest": "89459b86f674aa79",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 3, "role": "link", "label": "Search"},
-        {"node": "Pages", "group": "nav", "order": 4, "part": "group", "role": "button", "label": "Pages", "selected": true, "expanded": true},
-        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "lib-6", "group": "nav", "order": 10, "role": "link", "label": "Games"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "Pages", "group": "nav", "order": 5, "part": "group", "role": "button", "label": "Pages", "selected": true, "expanded": true},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 11, "role": "link", "label": "Games"},
         {"node": "home", "group": "nav.group", "order": 1, "role": "link", "label": "Home"},
         {"node": "search", "group": "nav.group", "order": 2, "role": "link", "label": "Search"},
         {"node": "collections", "group": "nav.group", "order": 3, "role": "link", "label": "Collections", "selected": true}
       ]
     }
   },
+  "lumen-desktop-long-name": {
+    "insets": [64, 0, 0, 0],
+    "pieces": 80,
+    "stops": 11,
+    "digest": "0e6c3aaf2d547312",
+    "layout": {
+      "insets": [64, 0, 0, 0],
+      "parts": [{"id": "nav", "rect": [0, 0, 1280, 64]}],
+      "entries": [
+        {
+          "node": "frame.brand",
+          "group": "brand",
+          "order": 1,
+          "part": "brand",
+          "role": "link",
+          "label": "The Riverside Family Media Library and Archive of Old Recordings"
+        },
+        {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "frame.more", "group": "nav", "order": 10, "part": "more", "role": "button", "label": "More", "expanded": false}
+      ]
+    }
+  },
   "lumen-desktop-more": {
     "insets": [64, 0, 0, 0],
-    "pieces": 104,
-    "stops": 19,
-    "digest": "f8295f191a56fa80",
+    "pieces": 108,
+    "stops": 20,
+    "digest": "3978dbea842debad",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 3, "role": "link", "label": "Search"},
-        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home"},
-        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "lib-6", "group": "nav", "order": 10, "role": "link", "label": "Games"},
-        {"node": "lib-7", "group": "nav", "order": 11, "role": "link", "label": "Family Videos"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home"},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 11, "role": "link", "label": "Games"},
+        {"node": "lib-7", "group": "nav", "order": 12, "role": "link", "label": "Family Videos"},
         {
           "node": "frame.more",
           "group": "nav",
-          "order": 12,
+          "order": 13,
           "part": "more",
           "role": "button",
           "label": "More: the page open is here",
@@ -292,20 +333,21 @@
   },
   "lumen-headset": {
     "insets": [100, 48, 128, 48],
-    "pieces": 44,
-    "stops": 7,
-    "digest": "8abb638554759705",
+    "pieces": 49,
+    "stops": 8,
+    "digest": "50f8e7d294f24484",
     "layout": {
       "insets": [100, 48, 128, 48],
-      "parts": [{"id": "brand", "rect": [0, 0, 1280, 100]}, {"id": "nav", "rect": [205, 604, 870, 72]}],
+      "parts": [{"id": "brand", "rect": [0, 0, 1280, 100]}, {"id": "nav", "rect": [130, 604, 1020, 72]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home", "selected": true},
         {"node": "search", "group": "nav", "order": 2, "role": "link", "label": "Search"},
         {"node": "collections", "group": "nav", "order": 3, "role": "link", "label": "Collections"},
         {"node": "settings", "group": "nav", "order": 4, "role": "link", "label": "Settings"},
-        {"node": "you", "group": "nav", "order": 5, "role": "link", "label": "You"},
-        {"node": "frame.more", "group": "nav", "order": 6, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "sign-out", "group": "nav", "order": 5, "role": "link", "label": "Sign out"},
+        {"node": "you", "group": "nav", "order": 6, "role": "link", "label": "You"},
+        {"node": "frame.more", "group": "nav", "order": 7, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
@@ -328,9 +370,9 @@
   },
   "lumen-phone-more": {
     "insets": [107, 0, 106, 0],
-    "pieces": 76,
-    "stops": 13,
-    "digest": "8ec0cdde0e24e77d",
+    "pieces": 81,
+    "stops": 14,
+    "digest": "904ed945c13f9a0a",
     "layout": {
       "insets": [107, 0, 106, 0],
       "parts": [{"id": "brand", "rect": [0, 0, 390, 107]}, {"id": "nav", "rect": [16, 746, 358, 56]}],
@@ -356,7 +398,8 @@
         {"node": "lib-5", "group": "nav.more", "order": 5, "role": "link", "label": "Books"},
         {"node": "lib-6", "group": "nav.more", "order": 6, "role": "link", "label": "Games"},
         {"node": "collections", "group": "nav.more", "order": 7, "role": "link", "label": "Collections"},
-        {"node": "settings", "group": "nav.more", "order": 8, "role": "link", "label": "Settings"}
+        {"node": "settings", "group": "nav.more", "order": 8, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav.more", "order": 9, "role": "link", "label": "Sign out"}
       ]
     }
   },
@@ -364,71 +407,73 @@
     "insets": [148, 90, 60, 90],
     "pieces": 33,
     "stops": 5,
-    "digest": "5742c832f5a10237",
+    "digest": "601abc4d8e47d64f",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
       "entries": [
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "home", "group": "nav", "order": 3, "role": "link", "label": "Home", "selected": true},
-        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
         {"node": "frame.more", "group": "nav", "order": 5, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
   "lumen-tv-rtl-more": {
     "insets": [148, 90, 60, 90],
-    "pieces": 70,
-    "stops": 12,
-    "digest": "d22e378a5c56baf1",
+    "pieces": 75,
+    "stops": 13,
+    "digest": "48c6003bda1f848f",
     "layout": {
       "insets": [148, 90, 60, 90],
       "parts": [{"id": "nav", "rect": [0, 0, 1920, 148]}, {"id": "legend", "rect": [90, 1031, 870, 39]}],
       "entries": [
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "home", "group": "nav", "order": 3, "role": "link", "label": "Home", "selected": true},
-        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
         {"node": "frame.more", "group": "nav", "order": 5, "part": "more", "role": "button", "label": "More", "expanded": true},
-        {"node": "all-libraries", "group": "nav.more", "order": 1, "role": "link", "label": "Libraries"},
-        {"node": "collections", "group": "nav.more", "order": 2, "role": "link", "label": "Collections"},
-        {"node": "lib-7", "group": "nav.more", "order": 3, "role": "link", "label": "Family Videos"},
-        {"node": "lib-8", "group": "nav.more", "order": 4, "role": "link", "label": "Documentaries"},
-        {"node": "lib-9", "group": "nav.more", "order": 5, "role": "link", "label": "Podcasts"},
-        {"node": "lib-10", "group": "nav.more", "order": 6, "role": "link", "label": "Audiobooks"},
-        {"node": "lib-11", "group": "nav.more", "order": 7, "role": "link", "label": "Comics"}
+        {"node": "search", "group": "nav.more", "order": 1, "role": "link", "label": "Search"},
+        {"node": "all-libraries", "group": "nav.more", "order": 2, "role": "link", "label": "Libraries"},
+        {"node": "collections", "group": "nav.more", "order": 3, "role": "link", "label": "Collections"},
+        {"node": "lib-7", "group": "nav.more", "order": 4, "role": "link", "label": "Family Videos"},
+        {"node": "lib-8", "group": "nav.more", "order": 5, "role": "link", "label": "Documentaries"},
+        {"node": "lib-9", "group": "nav.more", "order": 6, "role": "link", "label": "Podcasts"},
+        {"node": "lib-10", "group": "nav.more", "order": 7, "role": "link", "label": "Audiobooks"},
+        {"node": "lib-11", "group": "nav.more", "order": 8, "role": "link", "label": "Comics"}
       ]
     }
   },
   "paper-desktop-search-top": {
     "insets": [64, 0, 0, 0],
-    "pieces": 64,
-    "stops": 11,
-    "digest": "149e9c93dd8cf55b",
+    "pieces": 68,
+    "stops": 12,
+    "digest": "e8fecdc060d493f8",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
         {"node": "search", "group": "search", "order": 1, "role": "link", "label": "Search"},
-        {"node": "home", "group": "nav", "order": 3, "role": "link", "label": "Home", "selected": true},
-        {"node": "lib-1", "group": "nav", "order": 4, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 5, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 6, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 7, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 8, "role": "link", "label": "Books"},
-        {"node": "frame.more", "group": "nav", "order": 9, "part": "more", "role": "button", "label": "More", "expanded": false}
+        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
+        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
+        {"node": "frame.more", "group": "nav", "order": 10, "part": "more", "role": "button", "label": "More", "expanded": false}
       ]
     }
   },
   "paper-phone": {
     "insets": [99, 0, 34, 0],
-    "pieces": 22,
+    "pieces": 23,
     "stops": 3,
-    "digest": "1a3cede1d6892d69",
+    "digest": "63182d8158f59adf",
     "layout": {
       "insets": [99, 0, 34, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 390, 99]}],
@@ -441,9 +486,9 @@
   },
   "rail-desktop-closed": {
     "insets": [0, 0, 0, 76],
-    "pieces": 81,
-    "stops": 16,
-    "digest": "97c2e2f99123303a",
+    "pieces": 85,
+    "stops": 17,
+    "digest": "72680f9c4bc78125",
     "layout": {
       "insets": [0, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
@@ -460,6 +505,7 @@
         {"node": "search", "group": "nav", "order": 9, "role": "link", "label": "Search"},
         {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
         {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 12, "role": "link", "label": "Sign out"},
         {"node": "recent", "group": "nav.drawer", "order": 1, "part": "view", "role": "link", "label": "Recently added"},
         {"node": "rating", "group": "nav.drawer", "order": 2, "part": "view", "role": "link", "label": "Top rated"},
         {"node": "newest", "group": "nav.drawer", "order": 3, "part": "view", "role": "link", "label": "Newest releases"},
@@ -469,9 +515,9 @@
   },
   "rail-desktop-drawer": {
     "insets": [0, 0, 0, 76],
-    "pieces": 104,
-    "stops": 16,
-    "digest": "60bfbb863b1908c8",
+    "pieces": 109,
+    "stops": 17,
+    "digest": "503279a68a05d324",
     "layout": {
       "insets": [0, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
@@ -488,6 +534,7 @@
         {"node": "search", "group": "nav", "order": 9, "role": "link", "label": "Search"},
         {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
         {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 12, "role": "link", "label": "Sign out"},
         {"node": "recent", "group": "nav.drawer", "order": 1, "part": "view", "role": "link", "label": "Recently added", "selected": true},
         {"node": "rating", "group": "nav.drawer", "order": 2, "part": "view", "role": "link", "label": "Top rated"},
         {"node": "newest", "group": "nav.drawer", "order": 3, "part": "view", "role": "link", "label": "Newest releases"},
@@ -497,9 +544,9 @@
   },
   "rail-tv-open": {
     "insets": [60, 90, 60, 250],
-    "pieces": 87,
-    "stops": 13,
-    "digest": "a575bdc528386fce",
+    "pieces": 92,
+    "stops": 14,
+    "digest": "50b5c35938677954",
     "layout": {
       "insets": [60, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],
@@ -513,6 +560,7 @@
         {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music", "expanded": false},
         {"node": "you", "group": "nav", "order": 8, "role": "link", "label": "You"},
         {"node": "settings", "group": "nav", "order": 9, "role": "link", "label": "Settings"},
+        {"node": "sign-out", "group": "nav", "order": 10, "role": "link", "label": "Sign out"},
         {"node": "recent", "group": "nav.drawer", "order": 1, "part": "view", "role": "link", "label": "Recently added"},
         {"node": "rating", "group": "nav.drawer", "order": 2, "part": "view", "role": "link", "label": "Top rated"},
         {"node": "newest", "group": "nav.drawer", "order": 3, "part": "view", "role": "link", "label": "Newest releases"},
@@ -522,49 +570,51 @@
   },
   "retro-desktop": {
     "insets": [48, 0, 0, 0],
-    "pieces": 66,
-    "stops": 12,
-    "digest": "3ecd79bb82d0e425",
+    "pieces": 70,
+    "stops": 13,
+    "digest": "718c76f793cd64a9",
     "layout": {
       "insets": [48, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 48]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 3, "role": "link", "label": "Search", "selected": true},
-        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home"},
-        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "lib-6", "group": "nav", "order": 10, "role": "link", "label": "Games"},
-        {"node": "collections", "group": "nav", "order": 11, "role": "link", "label": "Collections"}
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search", "selected": true},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home"},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 11, "role": "link", "label": "Games"},
+        {"node": "collections", "group": "nav", "order": 12, "role": "link", "label": "Collections"}
       ]
     }
   },
   "satellite-desktop": {
     "insets": [64, 0, 0, 0],
-    "pieces": 80,
-    "stops": 12,
-    "digest": "e13fa18ea1c785c9",
+    "pieces": 84,
+    "stops": 13,
+    "digest": "018307554bfddaf5",
     "layout": {
       "insets": [64, 0, 0, 0],
       "parts": [{"id": "nav", "rect": [0, 0, 1440, 64]}],
       "entries": [
         {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Hilltop Media"},
         {"node": "you", "group": "nav", "order": 1, "role": "link", "label": "You"},
-        {"node": "settings", "group": "nav", "order": 2, "role": "link", "label": "Settings"},
-        {"node": "search", "group": "nav", "order": 3, "role": "link", "label": "Search"},
-        {"node": "home", "group": "nav", "order": 4, "role": "link", "label": "Home", "selected": true},
-        {"node": "lib-1", "group": "nav", "order": 5, "role": "link", "label": "Films"},
-        {"node": "lib-2", "group": "nav", "order": 6, "role": "link", "label": "Shows"},
-        {"node": "lib-3", "group": "nav", "order": 7, "role": "link", "label": "Music"},
-        {"node": "lib-4", "group": "nav", "order": 8, "role": "link", "label": "Photos"},
-        {"node": "lib-5", "group": "nav", "order": 9, "role": "link", "label": "Books"},
-        {"node": "lib-6", "group": "nav", "order": 10, "role": "link", "label": "Games"},
-        {"node": "collections", "group": "nav", "order": 11, "role": "link", "label": "Collections"}
+        {"node": "sign-out", "group": "nav", "order": 2, "role": "link", "label": "Sign out"},
+        {"node": "settings", "group": "nav", "order": 3, "role": "link", "label": "Settings"},
+        {"node": "search", "group": "nav", "order": 4, "role": "link", "label": "Search"},
+        {"node": "home", "group": "nav", "order": 5, "role": "link", "label": "Home", "selected": true},
+        {"node": "lib-1", "group": "nav", "order": 6, "role": "link", "label": "Films"},
+        {"node": "lib-2", "group": "nav", "order": 7, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 8, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 9, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 10, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 11, "role": "link", "label": "Games"},
+        {"node": "collections", "group": "nav", "order": 12, "role": "link", "label": "Collections"}
       ]
     }
   },

@@ -80,6 +80,7 @@ pub const CASES: &[(&str, &str)] = &[
     ("exp-stage-desktop", include_str!("../../../schemas/sdui/9/cases/exp-stage-desktop.json")),
     ("exp-stage-phone", include_str!("../../../schemas/sdui/9/cases/exp-stage-phone.json")),
     ("exp-stage-tv", include_str!("../../../schemas/sdui/9/cases/exp-stage-tv.json")),
+    ("forms-secret-phone", include_str!("../../../schemas/sdui/9/cases/forms-secret-phone.json")),
     ("forms-wittyplay-privacy-phone", include_str!("../../../schemas/sdui/9/cases/forms-wittyplay-privacy-phone.json")),
     ("fullscreen-page-tv", include_str!("../../../schemas/sdui/9/cases/fullscreen-page-tv.json")),
     ("home-admin-setup", include_str!("../../../schemas/sdui/9/cases/home-admin-setup.json")),

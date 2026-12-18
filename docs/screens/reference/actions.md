@@ -16,7 +16,7 @@ Opens a route of the app; as layer, over the current screen.
 
 ## play
 
-Plays a title; params.resume, params.shuffle.
+Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is.
 
 | Name | Type | What it does |
 |---|---|---|
@@ -65,6 +65,8 @@ What a `command` action can run.
 
 | Command | What it does |
 |---|---|
+| `queue.next` | Puts the title (item) in this session's play queue right after the one playing. |
+| `queue.add` | Adds the title (item) to the end of this session's play queue. |
 | `watchLater.add` | Adds the title to the profile's Watch later list. |
 | `watchLater.remove` | Takes the title off the profile's Watch later list. |
 | `watched.set` | Marks the title watched; for a show, every episode. |
@@ -100,7 +102,7 @@ What a `command` action can run.
 | `collection.add` | Puts the title (item) in the profile's list params.collection. |
 | `collection.remove` | Takes the title (item) off the profile's list params.collection. |
 | `collection.create` | Makes a list of the profile's own, named params.name. |
-| `session.end` | Signs out the device params.session. |
+| `session.end` | Signs out the device params.session, or this one when it is left out; signing this one out answers {go: "/"}. |
 | `sessions.endOthers` | Signs out every device of the profile but this one. |
 | `search.forgetRecent` | Forgets the profile's recent searches. |
 | `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. |
@@ -109,3 +111,4 @@ What a `command` action can run.
 | `refresh` | Asks for the page again. |
 | `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. |
 | `setup.done` | Administrators: marks a module's setup step finished (params.module, params.step), as a wizard's Finish does, so "Finish setting up" leaves Home; skip only puts it off. |
+| `settings.save` | Saves values of a module's settings page (params.module, params.page): params.values, {name: value}, at params.scope, profile (the person's own, for settings the module declares person-scoped) or server (administrators). A control's save on change sends its own {name: value} as params.values. |

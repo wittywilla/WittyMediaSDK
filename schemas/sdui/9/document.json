@@ -791,6 +791,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -882,6 +883,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1174,6 +1176,14 @@
           "type": "integer",
           "description": "Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with \"Disc <n>\" (its tracks' disc prop); numbers start at 1 on each."
         },
+        "tickAll": {
+          "$ref": "#/$defs/Action",
+          "description": "A tick box above the tracks, for all of them: ticked when every track with a tick box is, mixed when some are. Pressing it runs this; the app decides what it does (tick every track, or none when all are)."
+        },
+        "tickAllLabel": {
+          "type": "string",
+          "description": "What the list's tick box says and is read as, such as \"Copy every track\". Else \"Select every track\"."
+        },
         "count": {"type": "integer", "description": "Tracks"},
         "durationSec": {"type": "integer", "description": "Length in seconds"}
       },
@@ -1313,6 +1323,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1410,6 +1421,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1649,6 +1661,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1845,6 +1858,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -2138,10 +2152,10 @@
       "required": ["action", "label"]
     },
     "Control": {
-      "description": "The control a list row carries: a switch, a select, a field or a slider.",
+      "description": "The control a list row carries: a switch, a select, a field, a secret (a password or a pin, always masked), a slider, a check, a radio, a path or a colour.",
       "type": "object",
       "properties": {
-        "type": {"type": "string", "enum": ["switch", "select", "field", "slider"], "description": "Kind"},
+        "type": {"type": "string", "enum": ["switch", "select", "field", "secret", "slider", "check", "radio", "path", "colour"], "description": "Kind"},
         "name": {"type": "string", "description": "Name inside its Form"},
         "value": {"description": "Value: bool, string or number by kind"},
         "options": {"type": "array", "items": {"$ref": "#/$defs/Option"}, "description": "A select's choices"},
@@ -2152,7 +2166,13 @@
         "placeholder": {"type": "string", "description": "Field placeholder"},
         "maxLength": {"type": "integer", "description": "Field length"},
         "multiline": {"type": "boolean", "description": "Field takes lines"},
-        "input": {"type": "string", "enum": ["text", "number", "url", "search"], "description": "Field input"},
+        "input": {
+          "type": "string",
+          "enum": ["text", "number", "url", "search", "email", "time", "date", "password", "pin"],
+          "description": "A field's kind of text; a secret's kind: password (the default) or pin."
+        },
+        "hasValue": {"type": "boolean", "description": "A secret is stored"},
+        "reveal": {"type": "boolean", "description": "A secret may be shown while typed"},
         "disabled": {"type": "boolean", "description": "Dimmed and out of focus"},
         "why": {"type": "string", "description": "Why it is disabled"}
       },
@@ -2224,6 +2244,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",

@@ -625,6 +625,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -937,6 +938,14 @@
         "discs": {
           "type": "integer",
           "description": "Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with \"Disc <n>\" (its tracks' disc prop); numbers start at 1 on each."
+        },
+        "tickAll": {
+          "$ref": "#/$defs/Action",
+          "description": "A tick box above the tracks, for all of them: ticked when every track with a tick box is, mixed when some are. Pressing it runs this; the app decides what it does (tick every track, or none when all are)."
+        },
+        "tickAllLabel": {
+          "type": "string",
+          "description": "What the list's tick box says and is read as, such as \"Copy every track\". Else \"Select every track\"."
         }
       },
       "additionalProperties": false
@@ -1040,6 +1049,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1136,6 +1146,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1374,6 +1385,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -1566,6 +1578,7 @@
             "share",
             "show",
             "shuffle",
+            "signout",
             "sort",
             "sparkles",
             "star",
@@ -3138,6 +3151,38 @@
       "additionalProperties": false,
       "required": ["item"]
     },
+    "WatchOptionsSource": {
+      "description": "Where a title can be streamed, rented or bought in the server's region: each a row with the service's name and logo, stream, rent or buy, its price when there is one, and a link that opens the service.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item on a film's page, $show on a show's."},
+        "type": {"const": "watchOptions"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item"]
+    },
     "ListsForSource": {
       "description": "The profile's own lists (Watch later and the lists it made), each a switch row: on when the title is in it, and flipping it adds or takes the title out.",
       "type": "object",
@@ -3869,6 +3914,7 @@
         {"if": {"properties": {"type": {"const": "tracks"}}}, "then": {"$ref": "#/$defs/TracksSource"}},
         {"if": {"properties": {"type": {"const": "similar"}}}, "then": {"$ref": "#/$defs/SimilarSource"}},
         {"if": {"properties": {"type": {"const": "versions"}}}, "then": {"$ref": "#/$defs/VersionsSource"}},
+        {"if": {"properties": {"type": {"const": "watchOptions"}}}, "then": {"$ref": "#/$defs/WatchOptionsSource"}},
         {"if": {"properties": {"type": {"const": "listsFor"}}}, "then": {"$ref": "#/$defs/ListsForSource"}},
         {"if": {"properties": {"type": {"const": "newList"}}}, "then": {"$ref": "#/$defs/NewListSource"}},
         {"if": {"properties": {"type": {"const": "devices"}}}, "then": {"$ref": "#/$defs/DevicesSource"}},
