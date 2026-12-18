@@ -1258,6 +1258,22 @@ impl<'d> Frame<'d> {
 
     /// The page's insets, read from the left: top, end, bottom, start.
     fn page_insets(&self, doc: Option<&Document>) -> [f32; 4] {
+        let mut ins = self.frame_insets(doc);
+        if self.side_dock(doc) {
+            ins[1] += crate::stage::side_dock_width(&self.l);
+        }
+        ins
+    }
+
+    /// Whether the page has a dock that is a column at the end edge.
+    fn side_dock(&self, doc: Option<&Document>) -> bool {
+        self.dock == Some("side")
+            && self.l.dock.placement == "bottom"
+            && doc.is_some_and(|d| d.root.children.iter().any(|n| n.component == "Dock" && !n.children.is_empty()))
+    }
+
+    /// The insets of the frame's own parts, without the page's dock: top, end, bottom, start.
+    fn frame_insets(&self, doc: Option<&Document>) -> [f32; 4] {
         let g = self.geom_for(doc);
         let mut ins = g.insets;
         if let Some(r) = self.system_rect(doc, g) {
@@ -1278,7 +1294,7 @@ impl<'d> Frame<'d> {
         let g = self.geom_for(doc);
         let [_, end, bottom, _] = self.page_insets(doc);
         let mut floor = h - bottom;
-        if state.dock > 0.0 && self.dock.is_some_and(|d| d != "top") {
+        if state.dock > 0.0 && self.dock == Some("bottom") {
             floor = floor.min(g.foot - state.dock);
         }
         let share = if self.tv {
@@ -1296,10 +1312,16 @@ impl<'d> Frame<'d> {
     }
 
     /// The regions of the frame and where they are on the screen: statusBar, brand (the row at
-    /// the top), nav, search (when it floats), legend. A region that isn't drawn isn't here.
+    /// the top), nav, search (when it floats), legend, dock (the column a dock at the side has). A region that isn't drawn isn't here.
     pub fn parts(&self, doc: Option<&Document>) -> Vec<(&'static str, Rect)> {
         let g = self.geom_for(doc);
         let mut out: Vec<_> = g.parts.iter().map(|(n, r)| (*n, self.turned(*r))).collect();
+        if self.side_dock(doc) {
+            // The column the page leaves for its dock, between the bars.
+            let [top, end, _, _] = self.frame_insets(doc);
+            let w = crate::stage::side_dock_width(&self.l);
+            out.push(("dock", self.turned(Rect::new(self.window.width - end - w, top, w, g.foot - top))));
+        }
         if let Some(r) = self.system_rect(doc, g) {
             out.push(("systemDock", self.turned(r)));
         }
@@ -1340,12 +1362,17 @@ impl<'d> Frame<'d> {
         current.or_else(|| scene.towards(from, self.edge()?, view)).or_else(|| (!scene.stops.is_empty()).then_some(0))
     }
 
-    /// Where the page's dock goes, `height` points high (a [`crate::DockScene`]'s): at the foot,
-    /// above a bar there, or under the bar at the top, as the dock's region says. `None`: the
-    /// dock is hidden.
-    pub fn dock_at(&self, doc: Option<&Document>, height: f32) -> Option<Rect> {
+    /// Where the page's dock goes, as big as its [`crate::DockScene`] says: at the foot, above a
+    /// bar there; under the bar at the top; or a column at the end edge, in the room the page
+    /// leaves it, centred between the bars, as the dock's region says. `None`: the dock is hidden.
+    pub fn dock_at(&self, doc: Option<&Document>, width: f32, height: f32) -> Option<Rect> {
         let g = self.geom_for(doc);
         let at = self.dock?;
+        if at == "side" {
+            let [top, end, _, _] = self.frame_insets(doc);
+            let y = (top + (g.foot - top - height) / 2.0).max(top);
+            return Some(self.turned(Rect::new(self.window.width - end - width, y, width, height)));
+        }
         let y = if at == "top" { g.insets[0] } else { g.foot - height };
         Some(Rect::new(0.0, y, self.window.width, height))
     }

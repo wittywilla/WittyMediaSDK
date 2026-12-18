@@ -155,6 +155,13 @@ async fn child() {
             s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             Ok(())
         })
+        .socket("peer", |_, mut s| async move {
+            let me = std::env::var(witty::env::PROCESS).unwrap_or_default();
+            while let Some(Message::Text(t)) = s.recv().await {
+                s.send(format!("{me} heard {t} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
+            }
+            Ok(())
+        })
         .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
         .check("up", |_| async {
@@ -184,13 +191,18 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
         op("file", "ticket", ""),
         op("echo", "user", r#""x-witty-socket":true,"#),
         op("room", "user", r#""x-witty-socket":true,"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#),
         op("flood", "ticket", r#""x-witty-socket":true,"#),
+        op(
+            "peer",
+            "user",
+            r#""x-witty-socket":true,"x-witty-process":"bdj","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#
+        ),
         op("clip", "user", ""),
         op(
             "upload",
@@ -204,7 +216,8 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
     let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
-        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
+        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}},
+            "bdj":{"run":"on-demand","limits":{"memory":"400MB","cpu":0.5},"permissions":[]}},
         "permissions": all.map(ask),
         "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
@@ -235,7 +248,10 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
     let c = witty_manifest::check(dir.path(), None);
     assert!(c.found.is_empty(), "{}", c.found.iter().map(Diagnostic::to_string).collect::<String>());
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let commands = BTreeMap::from([("main".to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into())]);
+    let commands = ["main", "bdj"]
+        .map(|n| (n.to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into()))
+        .into_iter()
+        .collect::<BTreeMap<String, Vec<String>>>();
     let mut o = Options::new(dir.path(), c.manifest.unwrap(), c.routes, commands);
     change(&mut o);
     (dir, WittyHost::start(o).unwrap())
@@ -925,6 +941,45 @@ async fn a_socket_that_goes_quiet_is_closed() {
     let (n, why) = code(next(&mut c).await);
     assert_eq!(n, 1001);
     assert!(why.starts_with("WM5009"), "{why}");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_opens_a_socket_to_another_process_of_the_module() {
+    use witty::HostSockets;
+    let (_d, h) = start(json!({}), |o| o.adjust = |p| p.idle = Some(Duration::from_millis(300)));
+    let c = h.client(None);
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    let mut s = c.socket("peer", &[("id", "a b")], &[("x", "1")]).await.unwrap();
+    assert_eq!((s.operation(), s.path("id"), s.query("x")), ("peer", Some("a b"), Some("1")));
+    s.send("hi").await.unwrap();
+    assert_eq!(s.recv().await, Some(Message::Text("bdj heard hi id=Some(\"a b\") x=Some(\"1\")".into())));
+    s.send("again").await.unwrap();
+    assert!(matches!(s.recv().await, Some(Message::Text(t)) if t.starts_with("bdj heard again")), "both ways, more than once");
+    assert_eq!(h.open_sockets(), 1);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Running, "an open socket keeps it from an idle stop");
+    s.send("still").await.unwrap();
+    assert!(s.recv().await.is_some());
+    drop(s);
+    for _ in 0..100 {
+        if h.processes()["bdj"].state() == witty_hostkit::process::State::Stopped {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped, "closed, it is idle like any other");
+    assert_eq!(h.open_sockets(), 0);
+
+    // Refusals: the caller's own process, a route that isn't a socket, one nobody has, a missing path name.
+    let code = |r: Result<witty::Socket, Problem>| {
+        let p = r.unwrap_err();
+        (p.status, p.code)
+    };
+    assert_eq!(code(c.socket("echo", &[], &[]).await), (400, "WM3002".into()), "main to main");
+    assert_eq!(code(c.socket("ask", &[("what", "x")], &[]).await), (400, "WM3002".into()), "not a socket");
+    assert_eq!(code(c.socket("nope", &[], &[]).await).0, 404);
+    assert_eq!(code(c.socket("peer", &[], &[]).await), (400, "WM3002".into()), "id is missing");
     h.stop().await;
 }
 

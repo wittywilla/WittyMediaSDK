@@ -46,6 +46,7 @@ pub use condition::evaluate;
 pub use diff::{DiffError, Patch, PatchOp, apply, diff, etag};
 pub use experience::{Experience, Placement, Region, RegionPlacements, Shell, merge_placements, shell_for};
 pub use focus::focusable;
+#[cfg(feature = "scene")]
 pub use frame::{
     CornerAt, Frame, FrameCorner, FrameState, NameColour, NamePart, NormalisedEntry, NormalisedFrame, NormalisedPart, ServerName,
 };
@@ -59,11 +60,10 @@ pub use props::{Props, PropsExt};
 pub use render::{
     Each, RenderContext, RenderError, Resolver, SectionItems, SourceError, SourceRequest, SourceResult, render, render_section,
 };
-#[cfg(feature = "scene")]
 pub use route::{Found, RouteSpec};
 pub use settings::*;
 #[cfg(feature = "scene")]
-pub use stage::{DockScene, Stage};
+pub use stage::{DockScene, Stage, side_dock_width};
 pub use summary::*;
 pub use topshelf::*;
 pub use validate::*;

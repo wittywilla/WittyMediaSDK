@@ -470,20 +470,6 @@ Needs the capability `transcode`.
 
 Answers 204: nothing.
 
-## changeTranscode
-
-`PATCH /v1/transcode/{session}`
-
-Lower or raise the limits of a running stream.
-
-Needs the capability `transcode`.
-
-| Parameter | In | Required | |
-| --- | --- | --- | --- |
-| `session` | path | yes |  |
-
-Takes `TranscodeLimits`. Answers 204: nothing.
-
 ## createTicket
 
 `POST /v1/tickets`
@@ -731,23 +717,18 @@ Needs the capability `files.read` or `files.write`.
 
 Answers 200: `FolderSpace`.
 
-## ratingsAllowed
+## openSocket
 
-`POST /v1/ratings/allowed`
+`GET /v1/sockets/{operationId}`
 
-Whether a person's profile limits allow each rating.
+Open a two-way WebSocket from this process to another process of the module.
 
-Needs the capability `users.read`.
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `operationId` | path | yes | The route's operationId. |
+| `witty-socket` | header | no | What stands in the route's path and its query, as base64url JSON. |
 
-Takes `RatingsAllowedRequest`. Answers 200: `RatingsAllowed`.
-
-## getServer
-
-`GET /v1/server`
-
-The server's address, name and version.
-
-Answers 200: `ServerInfo`.
+Answers 101: nothing.
 
 ## Events
 

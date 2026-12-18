@@ -335,6 +335,16 @@ impl Outgoing<'_> {
         }))
     }
 
+    /// Opens a connection of its own to the host for a WebSocket's upgrade, and gives it with the
+    /// `ws://` address and the headers of the call, with who makes it. The caller does the handshake.
+    pub async fn upgrade(self) -> Result<(socket::Stream, String, HeaderMap), Problem> {
+        let mut headers = self.headers?;
+        headers.extend(self.caller.auth.headers(self.op).await?);
+        let uri = format!("ws{}", self.uri.strip_prefix("http").unwrap_or(&self.uri));
+        let stream = self.caller.http.connect().await.map_err(Problem::unreachable)?;
+        Ok((stream, uri, headers))
+    }
+
     async fn whole<B: Serialize>(self, body: Option<&B>) -> Result<Vec<u8>, Problem> {
         let (op, time) = (self.op, self.caller.time);
         let all = async { read(self.stream(body).await?.into_body(), MAX_BODY).await };
@@ -416,6 +426,15 @@ impl Call {
     pub async fn raw(self, most: usize) -> Result<(HeaderMap, Vec<u8>), Problem> {
         let data = read(self.body, most).await?;
         Ok((self.parts.headers, data))
+    }
+
+    /// The WebSocket upgrade the call asks for.
+    pub async fn upgrade(self) -> Result<axum::extract::ws::WebSocketUpgrade, Problem> {
+        use axum::extract::FromRequestParts;
+        let mut parts = self.parts;
+        axum::extract::ws::WebSocketUpgrade::from_request_parts(&mut parts, &())
+            .await
+            .map_err(|e| Problem::mismatch(format!("this call opens a WebSocket: {e}")))
     }
 
     /// The body.

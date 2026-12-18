@@ -479,7 +479,6 @@
                         "type": "Card",
                         "id": "found-channels:lib-1",
                         "props": {"style": "poster", "shape": "poster", "title": "Channel A", "itemId": "lib-1", "kind": "channel"},
-                        "action": {"type": "navigate", "to": "/tv/watch/lib-1"},
                         "focus": {"order": 17, "group": "found-channels"},
                         "scope": "wittytv"
                       }
@@ -603,7 +602,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "narrow", "title": "Filter and sort", "empty": true}, {"id": "scope", "title": "Tabs"}],
         "url": "/api/v1/sdui/pages/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-765574a08b657cdde5e20f24ef8b37dc\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-6b2b0978906842f9d5786b05b88a4b8a\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
@@ -763,7 +762,6 @@
           "text": {"title": "Channel A"},
           "lines": {"title": 1},
           "shows": ["title"],
-          "action": "navigate /tv/watch/lib-1",
           "scope": "wittytv"
         },
         {

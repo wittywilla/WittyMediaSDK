@@ -830,6 +830,52 @@ impl WittyHost {
         opened
     }
 
+    /// Opens a socket from one process of the module to another, for the Host API's `openSocket`:
+    /// `from` is the calling process and `person` who it acts for, if it does. The route that
+    /// answers `operation` must say `x-witty-socket`, and run in another process than `from`.
+    /// `target` is the `witty-socket` header: what stands in its path and query. Join the result to
+    /// the caller's connection with [`sockets::Opened::relay`].
+    pub async fn open_process_socket(
+        &self,
+        from: &str,
+        person: Option<&Person>,
+        operation: &str,
+        target: Option<&str>,
+    ) -> Result<sockets::Opened, Problem> {
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = routes.named(operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", operation.to_owned()))?;
+        if !sockets::is_socket(op) {
+            return Err(Problem::mismatch(format!("{} isn't a socket: its route doesn't say x-witty-socket, or isn't GET", op.id)));
+        }
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        if name == from {
+            return Err(Problem::mismatch(format!(
+                "{} is answered by the process {from}, which is the one that asked: a socket joins two processes",
+                op.id
+            )));
+        }
+        let target = match target {
+            None => witty::Opened::default(),
+            Some(t) => witty::Opened::parse(t)
+                .ok_or_else(|| Problem::mismatch("the witty-socket header isn't base64url JSON of the route's path and query"))?,
+        };
+        let w = SocketWanted { view: String::new(), operation: op.id.clone(), path: target.path, query: target.query };
+        let address = sockets::Sockets::address(op, &w)?; // refuses what can't be a call of it
+        let slot = self.0.sockets.slot()?;
+        let lease = self.process(name)?.acquire().await?;
+        let mut asked = self.asked(person, name, Duration::from_secs(30));
+        asked.context.deadline = None; // it lasts as long as the module keeps it open
+        let d = json!({"method": "GET", "path": address, "socket": true, "from": from, "for": person.map(|p| &p.name)});
+        let opened = sockets::open(lease, slot, &asked, op, &w, self.0.sockets.limits()).await;
+        let mut d = d;
+        d["problem"] = json!(opened.as_ref().err().map(ToString::to_string));
+        self.0.record.add(Kind::RouteCall, "", d);
+        opened
+    }
+
     /// Answers a browser's request to open a socket, as a host's route for it does: a signed
     /// address's ticket, the route it was made for, and the person it is known to be from (when it
     /// is). The caller serves it at `/api/socket/{operation}`.
@@ -893,6 +939,11 @@ impl WittyHost {
             "ms": start.elapsed().as_millis() as u64, "problem": answer.as_ref().err().map(ToString::to_string)});
         self.0.record.add(Kind::RouteCall, "", d);
         answer
+    }
+
+    /// What the module's sockets are held to.
+    pub fn socket_limits(&self) -> &SocketLimits {
+        self.0.sockets.limits()
     }
 
     /// How many sockets the module has open.
