@@ -402,7 +402,7 @@
               ],
               "total": 15,
               "more": {
-                "url": "/api/v1/sdui/pages/detail-episode/sections/credits/items?cursor=0&item=1205&season=2&show=1",
+                "url": "/api/v2/screens/detail-episode/sections/credits/items?cursor=0&item=1205&season=2&show=1",
                 "label": "Show all"
               }
             },

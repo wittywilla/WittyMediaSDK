@@ -1625,7 +1625,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "played", "title": "Recently played"}, {"id": "views", "title": "Tabs"}],
-        "url": "/api/v1/sdui/pages/library-music/personal"
+        "url": "/api/v2/screens/library-music/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

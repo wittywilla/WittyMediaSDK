@@ -1325,21 +1325,21 @@
             "op": "wittyplay.core.install",
             "label": "Install the core",
             "method": "POST",
-            "path": "/api/modules/wittyplay/gaming/cores/{item}/install",
+            "path": "/api/v2/modules/wittyplay/gaming/cores/{item}/install",
             "description": "Cores & emulators, administrators: downloads a console's core (item: its ID) from the libretro build server, or downloads it again to update it."
           },
           {
             "op": "wittyplay.core.remove",
             "label": "Remove the core",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/gaming/cores/{item}",
+            "path": "/api/v2/modules/wittyplay/gaming/cores/{item}",
             "description": "Cores & emulators, administrators: removes a core this server installed (item: its ID)."
           },
           {
             "op": "wittyplay.console.core",
             "label": "Choose the console's core",
             "method": "PUT",
-            "path": "/api/modules/wittyplay/gaming/consoles/{item}/core",
+            "path": "/api/v2/modules/wittyplay/gaming/consoles/{item}/core",
             "description": "Cores & emulators, administrators: the core a console (item: its ID) plays on unless a game has its own; params.value is an installed core's ID, empty for automatic. A select row adds value.",
             "body": "{\"core\":\"{value}\"}",
             "params": [{"name": "value", "type": "string", "label": "Core"}]
@@ -1348,7 +1348,7 @@
             "op": "wittyplay.emulator.install",
             "label": "Accept the licence and install",
             "method": "POST",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}/install",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: installs or updates a standalone emulator (item: its ID) in the background; params.license is the licence the row named, which must be the emulator's.",
             "body": "{\"license\":\"{license}\"}",
             "params": [{"name": "license", "type": "string", "label": "Licence accepted", "required": true}]
@@ -1357,21 +1357,21 @@
             "op": "wittyplay.emulator.cancel",
             "label": "Stop installing",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}/install",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: stops a standalone emulator's download (item: its ID)."
           },
           {
             "op": "wittyplay.emulator.remove",
             "label": "Remove the emulator",
             "method": "DELETE",
-            "path": "/api/modules/wittyplay/docker/emulators/{item}",
+            "path": "/api/v2/modules/wittyplay/docker/emulators/{item}",
             "description": "Cores & emulators, administrators: uninstalls a standalone emulator (item: its ID). Saves stay."
           },
           {
             "op": "wittyplay.setup.done",
             "label": "Finish setting up",
             "method": "POST",
-            "path": "/api/modules/wittyplay/setup/games",
+            "path": "/api/v2/modules/wittyplay/setup/games",
             "description": "Administrators: WittyPlay's first-run step is done, so the server stops showing \"Finish setting up WittyPlay\".",
             "body": "{\"skip\":false}"
           },
@@ -1379,7 +1379,7 @@
             "op": "wittyplay.setup.later",
             "label": "Do this later",
             "method": "POST",
-            "path": "/api/modules/wittyplay/setup/games",
+            "path": "/api/v2/modules/wittyplay/setup/games",
             "description": "Administrators: WittyPlay's first-run step is put off; everything in it is in WittyPlay's Settings.",
             "body": "{\"skip\":true}"
           }
@@ -1634,7 +1634,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "friends", "title": "Friends"}, {"id": "room", "title": "Your room"}],
-        "url": "/api/v1/sdui/pages/play/personal"
+        "url": "/api/v2/screens/play/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

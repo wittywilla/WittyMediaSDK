@@ -1432,7 +1432,7 @@
               "card": {"width": 524, "shape": "landscape", "height": 295, "aspect": "16/9"},
               "columns": 3,
               "total": 120,
-              "more": {"url": "/api/v1/sdui/pages/library-movies/sections/all/items?cursor=36&library=1"}
+              "more": {"url": "/api/v2/screens/library-movies/sections/all/items?cursor=36&library=1"}
             },
             "children": [
               {
@@ -2083,7 +2083,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "filters", "title": "Filter and sort"}, {"id": "all", "title": "Grid"}, {"id": "dock", "title": "Dock", "locked": true}],
-        "url": "/api/v1/sdui/pages/library-movies/personal"
+        "url": "/api/v2/screens/library-movies/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

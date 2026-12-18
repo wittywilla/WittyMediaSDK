@@ -143,7 +143,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "row", "title": "Odd"}],
-        "url": "/api/v1/sdui/pages/odd/personal"
+        "url": "/api/v2/screens/odd/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

@@ -1185,13 +1185,13 @@
                   "number": 1,
                   "title": "Season 1",
                   "count": 8,
-                  "url": "/api/v1/sdui/pages/detail-show/sections/episodes/items?cursor=0&season=1&show=1"
+                  "url": "/api/v2/screens/detail-show/sections/episodes/items?cursor=0&season=1&show=1"
                 },
                 {
                   "number": 2,
                   "title": "Season 2",
                   "count": 40,
-                  "url": "/api/v1/sdui/pages/detail-show/sections/episodes/items?cursor=0&season=2&show=1",
+                  "url": "/api/v2/screens/detail-show/sections/episodes/items?cursor=0&season=2&show=1",
                   "unwatched": 36,
                   "selected": true
                 }
@@ -1979,7 +1979,7 @@
                 {"id": "art", "label": "Art", "role": "crew", "total": 8, "shown": 6}
               ],
               "total": 14,
-              "more": {"url": "/api/v1/sdui/pages/detail-show/sections/credits/items?cursor=0&show=1", "label": "Show all"}
+              "more": {"url": "/api/v2/screens/detail-show/sections/credits/items?cursor=0&show=1", "label": "Show all"}
             },
             "children": [
               {
@@ -2324,7 +2324,7 @@
           {"id": "credits", "title": "Cast and crew"},
           {"id": "similar", "title": "More like this"}
         ],
-        "url": "/api/v1/sdui/pages/detail-show/personal"
+        "url": "/api/v2/screens/detail-show/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
@@ -3366,14 +3366,14 @@
                 "number": 1,
                 "title": "Season 1",
                 "count": 8,
-                "url": "/api/v1/sdui/pages/detail-show/sections/episodes/items?cursor=0&season=1&show=1",
+                "url": "/api/v2/screens/detail-show/sections/episodes/items?cursor=0&season=1&show=1",
                 "selected": true
               },
               {
                 "number": 2,
                 "title": "Season 2",
                 "count": 40,
-                "url": "/api/v1/sdui/pages/detail-show/sections/episodes/items?cursor=0&season=2&show=1",
+                "url": "/api/v2/screens/detail-show/sections/episodes/items?cursor=0&season=2&show=1",
                 "unwatched": 36
               }
             ],

@@ -1448,7 +1448,7 @@ impl Validator<'_> {
                     format!("{:?} is not a method a command may use", c.method),
                 );
             }
-            let routes = format!("/api/modules/{m}/");
+            let routes = format!("/api/v2/modules/{m}/");
             let good = |p: &str| p.starts_with(&routes) && !p.contains("..") && !p.contains(['?', '#', '\\', ' ']) && p.len() <= 300;
             if !called && !good(&c.path) {
                 let fix = format!("Name one of the module's operations in call, or give a path under {routes}.");

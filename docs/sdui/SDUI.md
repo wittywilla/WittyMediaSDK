@@ -152,11 +152,11 @@ are in [`pkg/sdui/conformance/fixtures`](../pkg/sdui/conformance/fixtures/index.
     { "type": "Shelf", "id": "recent-2", "state": "deferred",
       "props": { "title": "Recently added in Shows", "cardStyle": "poster", "cardSize": "m",
                  "card": { "width": 250, "height": 375, "aspect": "2/3", "shape": "poster" },
-                 "more": { "url": "/api/v1/sdui/pages/home/sections/recent-2/items?cursor=0" } } }
+                 "more": { "url": "/api/v2/screens/home/sections/recent-2/items?cursor=0" } } }
   ] },
   "personal": { "editable": true, "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
                 "sections": [ { "id": "hero", "title": "Featured" }, { "id": "jump", "title": "Jump back in" } ],
-                "url": "/api/v1/sdui/pages/home/personal" },
+                "url": "/api/v2/screens/home/personal" },
   "meta": { "etag": "W/\"sha256-…\"", "generatedAt": "2026-11-11T19:30:00Z", "source": "config", "configRevision": 7, "ttlSeconds": 60 }
 }
 ```
@@ -402,7 +402,7 @@ The answer is a `SectionItems`:
 ```json
 { "version": 1, "section": "all",
   "items": [ { "type": "Card", "id": "all:161", "props": { "…": "…" } } ],
-  "next": "/api/v1/sdui/pages/library-movies/sections/all/items?cursor=96&library=1" }
+  "next": "/api/v2/screens/library-movies/sections/all/items?cursor=96&library=1" }
 ```
 
 Append `items` to the section's children; ask `next` in turn; no `next`
@@ -622,7 +622,7 @@ everything it needs to offer "Customise" without knowing the page:
                 { "id": "hero", "title": "Featured", "hidden": true },
                 { "id": "onnow", "title": "On TV now", "empty": true },
                 { "id": "setup", "title": "Notice", "locked": true } ],
-  "density": "compact", "url": "/api/v1/sdui/pages/home/personal" }
+  "density": "compact", "url": "/api/v2/screens/home/personal" }
 ```
 
 `sections` are the page's top-level sections in the profile's order, hidden
@@ -3827,21 +3827,21 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 | `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. | `DELETE /api/v1/items/{item}/progress` |
 | `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. |  |
 | `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. |  |
-| `wittyplay.room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. | `POST /api/modules/wittyplay/play/{item}/room` with `{"open":true}` |
-| `wittyplay.room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). | `POST /api/modules/wittyplay/play/join` with `{"room":"{item}","code":"{code}"}`; `code` (string) |
-| `wittyplay.room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. | `POST /api/modules/wittyplay/play/{item}/invite` |
-| `wittyplay.state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. | `POST /api/modules/wittyplay/play/{item}/action` with `{"type":"save","slot":"{slot}"}`; `slot` (int, required) |
-| `wittyplay.state.load` | WittyPlay: loads params.slot into the game being played (item: its session). | `POST /api/modules/wittyplay/play/{item}/action` with `{"type":"load","slot":"{slot}"}`; `slot` (int, required) |
-| `wittyplay.state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). | `DELETE /api/modules/wittyplay/games/{item}/saves/{slot}`; `slot` (int, required) |
-| `wittyplay.controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. | `PUT /api/modules/wittyplay/play/{item}/seats/{user}` with `{"seat":"{seat}"}`; `user` (string, required); `seat` (int, required) |
-| `wittyplay.room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. | `DELETE /api/modules/wittyplay/play/{item}/seats/{user}`; `user` (string, required) |
-| `wittyplay.room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. | `POST /api/modules/wittyplay/play/{item}/room` with `{"open":false}` |
-| `wittyplay.online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). | `PUT /api/modules/wittyplay/games/online/me` with `{"sharePlaying":"{sharePlaying}","appearOnline":"{appearOnline}"}`; `sharePlaying` (bool, required); `appearOnline` (bool, required) |
-| `wittyplay.online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. | `PUT /api/modules/wittyplay/games/online/me` with `{"sharePlaying":"{value}"}`; `value` (bool, required) |
-| `wittyplay.online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. | `PUT /api/modules/wittyplay/games/online/me` with `{"appearOnline":"{value}"}`; `value` (bool, required) |
-| `wittyplay.kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. | `PUT /api/modules/wittyplay/games/online/kids/{item}` with `{"friends":"{friends}"}`; `friends` (ints, required) |
-| `wittyplay.screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. | `POST /api/modules/wittyplay/play/{item}/screenshot` |
-| `wittyplay.memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). | `DELETE /api/modules/wittyplay/games/{item}/shots/{name}`; `name` (string, required) |
+| `wittyplay.room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. | `POST /api/v2/modules/wittyplay/play/{item}/room` with `{"open":true}` |
+| `wittyplay.room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). | `POST /api/v2/modules/wittyplay/play/join` with `{"room":"{item}","code":"{code}"}`; `code` (string) |
+| `wittyplay.room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. | `POST /api/v2/modules/wittyplay/play/{item}/invite` |
+| `wittyplay.state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. | `POST /api/v2/modules/wittyplay/play/{item}/action` with `{"type":"save","slot":"{slot}"}`; `slot` (int, required) |
+| `wittyplay.state.load` | WittyPlay: loads params.slot into the game being played (item: its session). | `POST /api/v2/modules/wittyplay/play/{item}/action` with `{"type":"load","slot":"{slot}"}`; `slot` (int, required) |
+| `wittyplay.state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). | `DELETE /api/v2/modules/wittyplay/games/{item}/saves/{slot}`; `slot` (int, required) |
+| `wittyplay.controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. | `PUT /api/v2/modules/wittyplay/play/{item}/seats/{user}` with `{"seat":"{seat}"}`; `user` (string, required); `seat` (int, required) |
+| `wittyplay.room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. | `DELETE /api/v2/modules/wittyplay/play/{item}/seats/{user}`; `user` (string, required) |
+| `wittyplay.room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. | `POST /api/v2/modules/wittyplay/play/{item}/room` with `{"open":false}` |
+| `wittyplay.online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). | `PUT /api/v2/modules/wittyplay/games/online/me` with `{"sharePlaying":"{sharePlaying}","appearOnline":"{appearOnline}"}`; `sharePlaying` (bool, required); `appearOnline` (bool, required) |
+| `wittyplay.online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. | `PUT /api/v2/modules/wittyplay/games/online/me` with `{"sharePlaying":"{value}"}`; `value` (bool, required) |
+| `wittyplay.online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. | `PUT /api/v2/modules/wittyplay/games/online/me` with `{"appearOnline":"{value}"}`; `value` (bool, required) |
+| `wittyplay.kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. | `PUT /api/v2/modules/wittyplay/games/online/kids/{item}` with `{"friends":"{friends}"}`; `friends` (ints, required) |
+| `wittyplay.screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. | `POST /api/v2/modules/wittyplay/play/{item}/screenshot` |
+| `wittyplay.memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). | `DELETE /api/v2/modules/wittyplay/games/{item}/shots/{name}`; `name` (string, required) |
 | `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. | `POST /api/collections` with `{"name":"{name}","kind":"smart","rule":"{rule}"}`; `name` (string, required); `rule` (object, required) |
 | `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). | `PUT /api/creators/{item}/subscribe` with `{"on":"{on}"}`; `on` (bool, required) |
 | `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. | `POST /api/items/{item}/comments` with `{"body":"{text}"}`; `text` (string, required) |

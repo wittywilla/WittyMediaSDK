@@ -284,7 +284,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "header", "title": "Title header"}, {"id": "all", "title": ""}],
-        "url": "/api/v1/sdui/pages/detail-collection/personal"
+        "url": "/api/v2/screens/detail-collection/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

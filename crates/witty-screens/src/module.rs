@@ -239,7 +239,7 @@ impl ModuleUi {
         for (i, c) in self.commands.iter_mut().enumerate().filter(|(_, c)| !c.call.is_empty()) {
             match find(&c.call) {
                 Some((method, path)) => {
-                    (c.method, c.path) = (method, format!("/api/modules/{}{path}", self.module));
+                    (c.method, c.path) = (method, format!("/api/v2/modules/{}{path}", self.module));
                     c.call.clear();
                 }
                 None => missing.push(i),
@@ -274,7 +274,7 @@ impl ModuleSet {
                 let own = || SourceSpec { category: "module".into(), module: m.clone(), ..x.clone() };
                 s.sources.entry(x.kind.clone()).or_insert_with(own);
             }
-            let routes = format!("/api/modules/{m}/");
+            let routes = format!("/api/v2/modules/{m}/");
             for c in ui.commands.iter().filter(|c| module_of(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty())) {
                 s.commands.entry(c.op.clone()).or_insert_with(|| CommandSpec { module: m.clone(), ..c.clone() });
             }

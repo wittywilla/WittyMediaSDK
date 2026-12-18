@@ -701,7 +701,7 @@
           {"id": "credits", "title": "Cast and crew", "empty": true},
           {"id": "similar", "title": "More like this", "empty": true}
         ],
-        "url": "/api/v1/sdui/pages/detail/personal"
+        "url": "/api/v2/screens/detail/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

@@ -227,7 +227,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "hero", "title": "Featured"}],
-        "url": "/api/v1/sdui/pages/spotlight/personal"
+        "url": "/api/v2/screens/spotlight/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

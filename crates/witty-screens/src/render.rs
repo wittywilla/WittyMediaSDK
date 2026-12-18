@@ -198,7 +198,7 @@ impl Default for RenderContext<'_> {
             ui: None,
             experience: None,
             placements: RegionPlacements::new(),
-            base_path: "/api/v1/sdui".into(),
+            base_path: "/api/v2".into(),
             source: String::new(),
             config_revision: 0,
         }
@@ -550,7 +550,7 @@ impl<'a> Renderer<'a> {
         }
         let mut info = PersonalInfo {
             editable: ctx.can_personalise,
-            url: format!("{}/pages/{}/personal", ctx.base_path, self.page.id),
+            url: format!("{}/screens/{}/personal", ctx.base_path, self.page.id),
             ..PersonalInfo::default()
         };
         // Live TV is the guide from edge to edge: nothing on it is the profile's to move.
@@ -656,7 +656,7 @@ impl<'a> Renderer<'a> {
         q.extend(extra.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
         q.insert("cursor".into(), offset.to_string());
         let q: Vec<_> = q.iter().map(|(k, v)| format!("{}={}", query_escape(k), query_escape(v))).collect();
-        format!("{}/pages/{}/sections/{}/items?{}", self.ctx.base_path, self.page.id, path_escape(id), q.join("&"))
+        format!("{}/screens/{}/sections/{}/items?{}", self.ctx.base_path, self.page.id, path_escape(id), q.join("&"))
     }
 
     /// Fills in the placeholders of a written text. One that isn't known stays as it is.

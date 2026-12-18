@@ -314,7 +314,7 @@ fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str
             .map(String::from)
             .collect(),
         sections,
-        url: "/api/v1/sdui/navigation/personal".into(),
+        url: "/api/v2/menu/personal".into(),
         ..PersonalInfo::default()
     }
 }

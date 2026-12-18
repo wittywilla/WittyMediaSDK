@@ -317,7 +317,7 @@
                 {"id": "art", "label": "Art", "role": "crew", "total": 8, "shown": 6}
               ],
               "total": 15,
-              "more": {"url": "/api/v1/sdui/pages/detail/sections/credits/items?cursor=0&item=103", "label": "Show all"}
+              "more": {"url": "/api/v2/screens/detail/sections/credits/items?cursor=0&item=103", "label": "Show all"}
             },
             "children": [
               {

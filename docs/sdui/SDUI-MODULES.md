@@ -420,12 +420,12 @@ television.
 
 ## Commands
 
-A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>.<name>` and carried out by a request to the module's own routes, under `/api/modules/<module>/`; the server lists them in its catalogue (`GET /api/v1/sdui/catalog`) beside its own, so every app runs them exactly as it runs the server's, with nothing to update.
+A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>.<name>` and carried out by a request to the module's own routes, under `/api/v2/modules/<module>/`; the server lists them in its catalogue (`GET /api/v1/sdui/catalog`) beside its own, so every app runs them exactly as it runs the server's, with nothing to update.
 
 ```json
 "commands": [
   {"op": "wittyplay.core.install", "label": "Install the core", "description": "Downloads a console's core.",
-   "method": "POST", "path": "/api/modules/wittyplay/gaming/cores/{item}/install"}
+   "method": "POST", "path": "/api/v2/modules/wittyplay/gaming/cores/{item}/install"}
 ]
 ```
 
@@ -434,7 +434,7 @@ A module's pages and items run commands: the server's own (a row's switch, Watch
 | `op` | `<module>.<name>`, not one of the server's own |
 | `label`, `description` | Words for the editor and assistive technology |
 | `method` | `GET`, `POST`, `PUT`, `PATCH` or `DELETE` |
-| `path` | One of the module's own routes, under `/api/modules/<module>/`; `{item}` and `{param}` are filled in, URL-escaped |
+| `path` | One of the module's own routes, under `/api/v2/modules/<module>/`; `{item}` and `{param}` are filled in, URL-escaped |
 | `body` | Optional JSON, with `{item}` and each `{param}` inside a string (an `int` parameter's quotes go) |
 | `params` | The values besides the item: `name`, `type` (`string`, `int`, `bool`, `ints`, `object`), `label`, `required` |
 

@@ -319,7 +319,7 @@
           {"id": "forget", "title": "Button"},
           {"id": "idle", "title": "Text"}
         ],
-        "url": "/api/v1/sdui/pages/search/personal"
+        "url": "/api/v2/screens/search/personal"
       },
       "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-20e5b19df25711487ce479f90456a6ee\"", "source": "builtin"}
     },

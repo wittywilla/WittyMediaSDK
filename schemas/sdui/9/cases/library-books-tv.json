@@ -530,7 +530,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "reading", "title": "Continue reading"}, {"id": "shelf", "title": "Tabs"}, {"id": "dock", "title": "Dock", "locked": true}],
-        "url": "/api/v1/sdui/pages/library-books/personal"
+        "url": "/api/v2/screens/library-books/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

@@ -206,7 +206,7 @@
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
         "sections": [{"id": "row", "title": "By studio"}],
-        "url": "/api/v1/sdui/pages/mapped/personal"
+        "url": "/api/v2/screens/mapped/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",

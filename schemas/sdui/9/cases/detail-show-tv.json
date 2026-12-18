@@ -1180,13 +1180,13 @@
                   "number": 1,
                   "title": "Season 1",
                   "count": 8,
-                  "url": "/api/v1/sdui/pages/detail-show/sections/episodes/items?cursor=0&season=1&show=1"
+                  "url": "/api/v2/screens/detail-show/sections/episodes/items?cursor=0&season=1&show=1"
                 },
                 {
                   "number": 2,
                   "title": "Season 2",
                   "count": 40,
-                  "url": "/api/v1/sdui/pages/detail-show/sections/episodes/items?cursor=0&season=2&show=1",
+                  "url": "/api/v2/screens/detail-show/sections/episodes/items?cursor=0&season=2&show=1",
                   "unwatched": 36,
                   "selected": true
                 }
@@ -1194,7 +1194,7 @@
               "style": "cards",
               "title": "Episodes",
               "card": {"width": 420, "height": 236, "aspect": "16/9", "shape": "landscape"},
-              "more": {"url": "/api/v1/sdui/pages/detail-show/sections/episodes/items?cursor=30&season=2&show=1"}
+              "more": {"url": "/api/v2/screens/detail-show/sections/episodes/items?cursor=30&season=2&show=1"}
             },
             "children": [
               {
@@ -1785,7 +1785,7 @@
                 {"id": "art", "label": "Art", "role": "crew", "total": 8, "shown": 6}
               ],
               "total": 14,
-              "more": {"url": "/api/v1/sdui/pages/detail-show/sections/credits/items?cursor=0&show=1", "label": "Show all"}
+              "more": {"url": "/api/v2/screens/detail-show/sections/credits/items?cursor=0&show=1", "label": "Show all"}
             },
             "children": [
               {

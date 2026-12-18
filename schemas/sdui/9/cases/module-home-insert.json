@@ -714,7 +714,7 @@
           {"id": "nextup", "title": "Next up", "empty": true},
           {"id": "shuffle", "title": "Can't decide?", "empty": true}
         ],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-13T19:30:00Z",

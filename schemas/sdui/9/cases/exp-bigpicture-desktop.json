@@ -2977,7 +2977,7 @@
               "cardStyle": "album",
               "cardSize": "l",
               "card": {"width": 250, "shape": "square", "height": 250, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-3/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/recent-3/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -2989,7 +2989,7 @@
               "cardStyle": "photo",
               "cardSize": "l",
               "card": {"width": 250, "shape": "square", "height": 250, "aspect": "1/1"},
-              "more": {"url": "/api/v1/sdui/pages/home/sections/recent-4/items?cursor=0"}
+              "more": {"url": "/api/v2/screens/home/sections/recent-4/items?cursor=0"}
             },
             "state": "deferred"
           },
@@ -3092,7 +3092,7 @@
           {"id": "recent-4", "title": "Recently added in Photos"},
           {"id": "shuffle", "title": "Can't decide?"}
         ],
-        "url": "/api/v1/sdui/pages/home/personal"
+        "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
