@@ -72,8 +72,8 @@ async fn child() {
             "hello" => json!(h.hello().await?),
             "items" => json!(h.list_items(&ListItemsParams { limit: Some(2), ..Default::default() }).await?),
             "users" => json!(h.list_users().await?),
-            "change" => json!(h.update_item("item-1", &patch).await?),
-            "change-as-module" => json!(cx.host_as_module().update_item("item-1", &patch).await?),
+            "change" => json!(h.update_item("1", &patch).await?),
+            "change-as-module" => json!(cx.host_as_module().update_item("1", &patch).await?),
             "settings" => json!(h.get_settings().await?),
             "mine-set" => json!(h.put_my_settings(&mine(json!({"volume": 9}))).await?),
             "mine-clear" => json!(h.put_my_settings(&mine(json!({"volume": null}))).await?),
@@ -155,6 +155,13 @@ async fn child() {
             s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             Ok(())
         })
+        .socket("peer", |_, mut s| async move {
+            let me = std::env::var(witty::env::PROCESS).unwrap_or_default();
+            while let Some(Message::Text(t)) = s.recv().await {
+                s.send(format!("{me} heard {t} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
+            }
+            Ok(())
+        })
         .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
         .check("up", |_| async {
@@ -184,13 +191,18 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
         op("file", "ticket", ""),
         op("echo", "user", r#""x-witty-socket":true,"#),
         op("room", "user", r#""x-witty-socket":true,"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#),
         op("flood", "ticket", r#""x-witty-socket":true,"#),
+        op(
+            "peer",
+            "user",
+            r#""x-witty-socket":true,"x-witty-process":"bdj","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#
+        ),
         op("clip", "user", ""),
         op(
             "upload",
@@ -204,7 +216,8 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
     let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
-        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
+        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}},
+            "bdj":{"run":"on-demand","limits":{"memory":"400MB","cpu":0.5},"permissions":[]}},
         "permissions": all.map(ask),
         "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
@@ -235,7 +248,10 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
     let c = witty_manifest::check(dir.path(), None);
     assert!(c.found.is_empty(), "{}", c.found.iter().map(Diagnostic::to_string).collect::<String>());
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let commands = BTreeMap::from([("main".to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into())]);
+    let commands = ["main", "bdj"]
+        .map(|n| (n.to_owned(), [&exe, "--exact", "child", "--nocapture"].map(Into::into).into()))
+        .into_iter()
+        .collect::<BTreeMap<String, Vec<String>>>();
     let mut o = Options::new(dir.path(), c.manifest.unwrap(), c.routes, commands);
     change(&mut o);
     (dir, WittyHost::start(o).unwrap())
@@ -446,17 +462,13 @@ fn names(v: &Value) -> Vec<&str> {
 async fn items_can_be_asked_for_by_id() {
     let (_d, h) = start(json!({}), |_| {});
     let ids = |v: &Value| v["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
-    let (status, v) = ask(&h, 1, "ids=item-3,item-1,nope,item-5").await;
-    assert_eq!(
-        (status, ids(&v)),
-        (200, ["item-3", "item-1", "item-5"].map(String::from).to_vec()),
-        "in the order asked, unknown ones left out"
-    );
+    let (status, v) = ask(&h, 1, "ids=3,1,nope,5").await;
+    assert_eq!((status, ids(&v)), (200, ["3", "1", "5"].map(String::from).to_vec()), "in the order asked, unknown ones left out");
     assert_eq!(ids(&ask(&h, 1, "ids=nope").await.1), Vec::<String>::new());
-    assert_eq!(ids(&ask(&h, 1, "ids=item-1,item-1").await.1).len(), 2, "what is asked twice comes twice");
-    let many = (0..501).map(|i| format!("item-{i}")).collect::<Vec<_>>().join(",");
+    assert_eq!(ids(&ask(&h, 1, "ids=1,1").await.1).len(), 2, "what is asked twice comes twice");
+    let many = (0..501).map(|i| format!("{i}")).collect::<Vec<_>>().join(",");
     assert_eq!(ask(&h, 1, &format!("ids={many}")).await.0, 400, "at most 500");
-    let ok = (0..500).map(|i| format!("item-{i}")).collect::<Vec<_>>().join(",");
+    let ok = (0..500).map(|i| format!("{i}")).collect::<Vec<_>>().join(",");
     assert_eq!(ask(&h, 1, &format!("ids={ok}")).await.0, 200);
     h.stop().await;
 }
@@ -467,13 +479,13 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
     let (_d, h) = start(json!({"events": subscribe["events"]}), |_| {});
     ask(&h, 1, "hello").await;
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 7);
-    h.remove_library("films").unwrap();
+    h.remove_library("101").unwrap();
     wait(&h, "removed").await;
     let heard = h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed").unwrap();
-    assert_eq!(heard.data["data"], json!({"library": "films", "kind": "movies"}));
+    assert_eq!(heard.data["data"], json!({"library": "101", "kind": "movies"}));
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 6);
-    assert_eq!(ask(&h, 1, "ids=item-1,item-4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");
-    assert_eq!(h.remove_library("films").unwrap_err().status, 404);
+    assert_eq!(ask(&h, 1, "ids=1,4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");
+    assert_eq!(h.remove_library("101").unwrap_err().status, 404);
     h.stop().await;
 }
 
@@ -481,23 +493,23 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
 async fn a_picture_address_serves_one_item_for_ten_minutes() {
     let (_d, h) = start(json!({}), |_| {});
     let sam = people()[1].clone();
-    let url = h.image_url("http://127.0.0.1:1", &sam, "item-1", "primary", Some(300)).unwrap();
+    let url = h.image_url("http://127.0.0.1:1", &sam, "1", "primary", Some(300)).unwrap();
     let ticket = url.split("ticket=").nth(1).unwrap();
-    assert!(url.starts_with("http://127.0.0.1:1/api/items/item-1/image?ticket="));
-    let (kind, bytes) = h.picture("item-1", ticket).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:1/api/items/1/image?ticket="));
+    let (kind, bytes) = h.picture("1", ticket).unwrap();
     let svg = String::from_utf8(bytes).unwrap();
     assert!(
         kind == "image/svg+xml" && svg.contains("Sample film one") && svg.contains("for Sam") && svg.contains("width=\"300\""),
         "{svg}"
     );
-    assert!(h.picture("item-2", ticket).is_err(), "another item");
-    assert!(h.picture("item-1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let gone = h.image_url_lasting("http://h", &sam, "item-1", "thumb", None, Duration::ZERO).unwrap();
-    assert!(h.picture("item-1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
-    assert!(h.image_url("http://h", &sam, "item-1", "logo", Some(400)).is_ok(), "the bridge's image takes logo");
+    assert!(h.picture("2", ticket).is_err(), "another item");
+    assert!(h.picture("1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
+    let gone = h.image_url_lasting("http://h", &sam, "1", "thumb", None, Duration::ZERO).unwrap();
+    assert!(h.picture("1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
+    assert!(h.image_url("http://h", &sam, "1", "logo", Some(400)).is_ok(), "the bridge's image takes logo");
     assert_eq!(h.image_url("http://h", &sam, "nope", "primary", None).unwrap_err().status, 404);
-    assert_eq!(h.image_url("http://h", &sam, "item-1", "huge", None).unwrap_err().status, 400);
-    assert_eq!(h.image_url("http://h", &sam, "item-1", "primary", Some(4097)).unwrap_err().status, 400);
+    assert_eq!(h.image_url("http://h", &sam, "1", "huge", None).unwrap_err().status, 400);
+    assert_eq!(h.image_url("http://h", &sam, "1", "primary", Some(4097)).unwrap_err().status, 400);
     h.stop().await;
 }
 
@@ -505,20 +517,20 @@ async fn a_picture_address_serves_one_item_for_ten_minutes() {
 async fn a_motion_address_serves_the_clip_of_one_item_for_ten_minutes() {
     let (_d, h) = start(json!({}), |_| {});
     let sam = people()[1].clone();
-    let url = h.motion_url("http://127.0.0.1:1", &sam, "item-5").unwrap();
+    let url = h.motion_url("http://127.0.0.1:1", &sam, "5").unwrap();
     let ticket = url.split("ticket=").nth(1).unwrap();
-    assert!(url.starts_with("http://127.0.0.1:1/api/items/item-5/motion?ticket="));
-    let (kind, bytes) = h.motion("item-5", ticket).unwrap();
+    assert!(url.starts_with("http://127.0.0.1:1/api/items/5/motion?ticket="));
+    let (kind, bytes) = h.motion("5", ticket).unwrap();
     assert_eq!(kind, "video/mp4");
     assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
-    assert!(h.motion("item-1", ticket).is_err(), "another item");
-    assert!(h.motion("item-5", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let picture = h.image_url("http://h", &sam, "item-5", "primary", None).unwrap();
-    assert!(h.motion("item-5", picture.split("ticket=").nth(1).unwrap()).is_err(), "a picture's address isn't a clip's");
-    assert!(h.picture("item-5", ticket).is_err(), "nor the other way round");
-    let gone = h.motion_url_lasting("http://h", &sam, "item-5", Duration::ZERO).unwrap();
-    assert!(h.motion("item-5", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
-    let none = h.motion_url("http://h", &sam, "item-1").unwrap_err();
+    assert!(h.motion("1", ticket).is_err(), "another item");
+    assert!(h.motion("5", &format!("{ticket}x")).is_err(), "a ticket that was changed");
+    let picture = h.image_url("http://h", &sam, "5", "primary", None).unwrap();
+    assert!(h.motion("5", picture.split("ticket=").nth(1).unwrap()).is_err(), "a picture's address isn't a clip's");
+    assert!(h.picture("5", ticket).is_err(), "nor the other way round");
+    let gone = h.motion_url_lasting("http://h", &sam, "5", Duration::ZERO).unwrap();
+    assert!(h.motion("5", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
+    let none = h.motion_url("http://h", &sam, "1").unwrap_err();
     assert_eq!((none.status, none.code.as_str()), (404, "WM4008"), "an item with no clip");
     assert_eq!(h.motion_url("http://h", &sam, "nope").unwrap_err().status, 404);
     h.stop().await;
@@ -928,6 +940,45 @@ async fn a_socket_that_goes_quiet_is_closed() {
     h.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_opens_a_socket_to_another_process_of_the_module() {
+    use witty::HostSockets;
+    let (_d, h) = start(json!({}), |o| o.adjust = |p| p.idle = Some(Duration::from_millis(300)));
+    let c = h.client(None);
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    let mut s = c.socket("peer", &[("id", "a b")], &[("x", "1")]).await.unwrap();
+    assert_eq!((s.operation(), s.path("id"), s.query("x")), ("peer", Some("a b"), Some("1")));
+    s.send("hi").await.unwrap();
+    assert_eq!(s.recv().await, Some(Message::Text("bdj heard hi id=Some(\"a b\") x=Some(\"1\")".into())));
+    s.send("again").await.unwrap();
+    assert!(matches!(s.recv().await, Some(Message::Text(t)) if t.starts_with("bdj heard again")), "both ways, more than once");
+    assert_eq!(h.open_sockets(), 1);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Running, "an open socket keeps it from an idle stop");
+    s.send("still").await.unwrap();
+    assert!(s.recv().await.is_some());
+    drop(s);
+    for _ in 0..100 {
+        if h.processes()["bdj"].state() == witty_hostkit::process::State::Stopped {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped, "closed, it is idle like any other");
+    assert_eq!(h.open_sockets(), 0);
+
+    // Refusals: the caller's own process, a route that isn't a socket, one nobody has, a missing path name.
+    let code = |r: Result<witty::Socket, Problem>| {
+        let p = r.unwrap_err();
+        (p.status, p.code)
+    };
+    assert_eq!(code(c.socket("echo", &[], &[]).await), (400, "WM3002".into()), "main to main");
+    assert_eq!(code(c.socket("ask", &[("what", "x")], &[]).await), (400, "WM3002".into()), "not a socket");
+    assert_eq!(code(c.socket("nope", &[], &[]).await).0, 404);
+    assert_eq!(code(c.socket("peer", &[], &[]).await), (400, "WM3002".into()), "id is missing");
+    h.stop().await;
+}
+
 // ---- ports and native code
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1240,94 +1291,94 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
     };
 
     // What the view is given when it opens.
-    for (item, format) in [("item-9", "cbz"), ("item-10", "pdf"), ("item-11", "epub")] {
+    for (item, format) in [("9", "cbz"), ("10", "pdf"), ("11", "epub")] {
         let params = h.reader_open(&sam, "read", item).unwrap();
         assert_eq!(witty_schemas::check_reader_params(&params), [], "{params}");
         assert_eq!((params["item"].as_str(), params["format"].as_str(), params["start"].as_f64()), (Some(item), Some(format), Some(0.0)));
         assert!(params["book"]["title"].as_str().unwrap().starts_with("Sample"), "{params}");
     }
-    assert_eq!(h.reader_open(&sam, "read", "item-9").unwrap()["reading"], "ltr");
-    assert!(h.reader_open(&sam, "read", "item-11").unwrap().get("reading").is_none(), "only comics have a way of reading");
+    assert_eq!(h.reader_open(&sam, "read", "9").unwrap()["reading"], "ltr");
+    assert!(h.reader_open(&sam, "read", "11").unwrap().get("reading").is_none(), "only comics have a way of reading");
 
     // A comic: five pages drawn by code, each its own address.
-    assert_eq!(ok("item-9", "reader.info", json!({})), json!({"pages": 5}));
-    let url = ok("item-9", "reader.page", json!({"n": 2}))["url"].as_str().unwrap().to_owned();
-    assert!(url.starts_with("http://127.0.0.1:1/api/reader/item-9/page/2?ticket="), "{url}");
-    let (kind, bytes) = h.reader_page("item-9", 2, ticket(&url)).unwrap();
+    assert_eq!(ok("9", "reader.info", json!({})), json!({"pages": 5}));
+    let url = ok("9", "reader.page", json!({"n": 2}))["url"].as_str().unwrap().to_owned();
+    assert!(url.starts_with("http://127.0.0.1:1/api/reader/9/page/2?ticket="), "{url}");
+    let (kind, bytes) = h.reader_page("9", 2, ticket(&url)).unwrap();
     assert!(kind == "image/svg+xml" && String::from_utf8(bytes).unwrap().contains("<title>Page 3</title>"));
-    assert!(h.reader_page("item-9", 3, ticket(&url)).is_err(), "the address is for page 2 only");
-    assert_eq!(call(&h, 1, "read", Some("item-9"), "reader.page", json!({"n": 5})).unwrap_err().code, "WM4001");
+    assert!(h.reader_page("9", 3, ticket(&url)).is_err(), "the address is for page 2 only");
+    assert_eq!(call(&h, 1, "read", Some("9"), "reader.page", json!({"n": 5})).unwrap_err().code, "WM4001");
 
     // A PDF: the bytes of a small, valid file.
-    let file = ok("item-10", "reader.file", json!({}));
+    let file = ok("10", "reader.file", json!({}));
     assert_eq!(file["size"], 605, "its size");
-    let (kind, bytes) = h.reader_file("item-10", ticket(file["url"].as_str().unwrap())).unwrap();
+    let (kind, bytes) = h.reader_file("10", ticket(file["url"].as_str().unwrap())).unwrap();
     assert!(kind == "application/pdf" && bytes.starts_with(b"%PDF-") && bytes.len() == 605 && bytes.ends_with(b"%%EOF\n"));
-    assert!(h.reader_file("item-9", ticket(file["url"].as_str().unwrap())).is_err(), "another item");
+    assert!(h.reader_file("9", ticket(file["url"].as_str().unwrap())).is_err(), "another item");
 
     // An EPUB: a spine, a chapter without what runs code, and a search.
-    let info = ok("item-11", "reader.info", json!({}));
+    let info = ok("11", "reader.info", json!({}));
     assert_eq!(info["spine"], json!(["text/one.xhtml", "text/two.xhtml"]));
     assert_eq!(info["toc"][1], json!({"title": "The long way home", "href": "text/two.xhtml"}));
     assert!(info["words"].as_array().unwrap().iter().all(|w| w.as_u64().unwrap() > 10), "{info}");
-    let url = ok("item-11", "reader.chapter", json!({"path": "text/one.xhtml"}))["url"].as_str().unwrap().to_owned();
-    assert!(url.starts_with("http://127.0.0.1:1/api/reader/item-11/chapter?path=text%2Fone.xhtml&ticket="), "{url}");
-    let (kind, bytes) = h.reader_chapter("item-11", "text/one.xhtml", ticket(&url)).unwrap();
+    let url = ok("11", "reader.chapter", json!({"path": "text/one.xhtml"}))["url"].as_str().unwrap().to_owned();
+    assert!(url.starts_with("http://127.0.0.1:1/api/reader/11/chapter?path=text%2Fone.xhtml&ticket="), "{url}");
+    let (kind, bytes) = h.reader_chapter("11", "text/one.xhtml", ticket(&url)).unwrap();
     let html = String::from_utf8(bytes).unwrap();
     assert_eq!(kind, "text/html; charset=utf-8");
     assert!(html.contains("The keeper lit the lantern"), "{html}");
     for gone in ["script", "steal", "onclick", "onload", "iframe", "javascript:", "example.com"] {
         assert!(!html.contains(gone), "{gone} in {html}");
     }
-    assert!(h.reader_chapter("item-11", "text/two.xhtml", ticket(&url)).is_err(), "the address is for one chapter");
-    assert_eq!(call(&h, 1, "read", Some("item-11"), "reader.chapter", json!({"path": "../etc/passwd"})).unwrap_err().code, "WM4001");
-    let hits = ok("item-11", "reader.search", json!({"q": "LANTERN"}))["hits"].as_array().unwrap().clone();
+    assert!(h.reader_chapter("11", "text/two.xhtml", ticket(&url)).is_err(), "the address is for one chapter");
+    assert_eq!(call(&h, 1, "read", Some("11"), "reader.chapter", json!({"path": "../etc/passwd"})).unwrap_err().code, "WM4001");
+    let hits = ok("11", "reader.search", json!({"q": "LANTERN"}))["hits"].as_array().unwrap().clone();
     assert_eq!(hits.iter().map(|x| x["chapter"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 0, 0, 1], "{hits:?}");
     assert_eq!(hits[0]["quote"], "lantern");
     assert!(hits[1]["snippet"].as_str().unwrap().contains("lit the lantern at dusk"), "{hits:?}");
     assert!(hits.iter().all(|x| !x["snippet"].as_str().unwrap().contains("margin")), "a style isn't text: {hits:?}");
-    assert_eq!(ok("item-11", "reader.search", json!({"q": "zebra"}))["hits"], json!([]));
-    let ran_out = h.reader_url_lasting(BASE, &sam, "item-11", &Asset::File, Duration::ZERO);
-    assert!(h.reader_file("item-11", ticket(&ran_out)).is_err(), "an address that ran out");
+    assert_eq!(ok("11", "reader.search", json!({"q": "zebra"}))["hits"], json!([]));
+    let ran_out = h.reader_url_lasting(BASE, &sam, "11", &Asset::File, Duration::ZERO);
+    assert!(h.reader_file("11", ticket(&ran_out)).is_err(), "an address that ran out");
 
     // Pictures of one format aren't there for another.
     for (item, method, params) in [
-        ("item-10", "reader.page", json!({"n": 0})),
-        ("item-11", "reader.page", json!({"n": 0})),
-        ("item-9", "reader.file", json!({})),
-        ("item-9", "reader.chapter", json!({"path": "a"})),
-        ("item-10", "reader.search", json!({"q": "a"})),
+        ("10", "reader.page", json!({"n": 0})),
+        ("11", "reader.page", json!({"n": 0})),
+        ("9", "reader.file", json!({})),
+        ("9", "reader.chapter", json!({"path": "a"})),
+        ("10", "reader.search", json!({"q": "a"})),
     ] {
         assert_eq!(call(&h, 1, "read", Some(item), method, params).unwrap_err().code, "WM4016", "{item} {method}");
     }
 
     // The rest: progress, annotations, settings, the dictionary, a report.
-    ok("item-11", "reader.progress", json!({"position": 1.5, "total": 2}));
-    assert_eq!(h.reader_open(&sam, "read", "item-11").unwrap()["start"], 1.5, "it starts where the person stopped");
-    assert_eq!(h.readers().progress(2, "item-11"), Some((1.5, 2.0)));
+    ok("11", "reader.progress", json!({"position": 1.5, "total": 2}));
+    assert_eq!(h.reader_open(&sam, "read", "11").unwrap()["start"], 1.5, "it starts where the person stopped");
+    assert_eq!(h.readers().progress(2, "11"), Some((1.5, 2.0)));
     let a = ok(
-        "item-11",
+        "11",
         "reader.annotations.add",
         json!({"annotation": {"kind": "highlight", "chapter": 1, "pos": 0.3, "quote": "the fog", "color": "yellow"}}),
     );
     let id = a["annotation"]["id"].as_i64().unwrap();
     assert_eq!((a["annotation"]["note"].as_str(), a["annotation"]["prefix"].as_str()), (Some(""), Some("")), "what is left out is empty");
-    ok("item-11", "reader.annotations.update", json!({"id": id, "patch": {"note": "mine", "color": "green"}}));
-    let list = ok("item-11", "reader.annotations.list", json!({}))["annotations"].clone();
+    ok("11", "reader.annotations.update", json!({"id": id, "patch": {"note": "mine", "color": "green"}}));
+    let list = ok("11", "reader.annotations.list", json!({}))["annotations"].clone();
     assert_eq!(
         (list[0]["note"].as_str(), list[0]["color"].as_str(), list[0]["quote"].as_str()),
         (Some("mine"), Some("green"), Some("the fog"))
     );
-    ok("item-11", "reader.annotations.remove", json!({"id": id}));
-    assert_eq!(ok("item-11", "reader.annotations.list", json!({}))["annotations"], json!([]));
-    assert_eq!(call(&h, 1, "read", Some("item-11"), "reader.annotations.remove", json!({"id": id})).unwrap_err().status, 404);
-    assert_eq!(ok("item-11", "reader.settings.get", json!({})), json!({"values": {}}));
-    ok("item-11", "reader.settings.save", json!({"values": {"font": "serif", "size": 18}}));
-    assert_eq!(ok("item-11", "reader.settings.get", json!({}))["values"]["size"], 18);
-    let d = ok("item-11", "reader.define", json!({"word": "Lantern"}));
+    ok("11", "reader.annotations.remove", json!({"id": id}));
+    assert_eq!(ok("11", "reader.annotations.list", json!({}))["annotations"], json!([]));
+    assert_eq!(call(&h, 1, "read", Some("11"), "reader.annotations.remove", json!({"id": id})).unwrap_err().status, 404);
+    assert_eq!(ok("11", "reader.settings.get", json!({})), json!({"values": {}}));
+    ok("11", "reader.settings.save", json!({"values": {"font": "serif", "size": 18}}));
+    assert_eq!(ok("11", "reader.settings.get", json!({}))["values"]["size"], 18);
+    let d = ok("11", "reader.define", json!({"word": "Lantern"}));
     assert!(d["definitions"][0]["meanings"][0]["definitions"][0]["definition"].as_str().unwrap().contains("light"), "{d}");
-    assert_eq!(ok("item-11", "reader.define", json!({"word": "zebra"})), json!({"definitions": []}));
-    ok("item-11", "reader.report", json!({"level": "warn", "message": "a chapter could not be loaded", "detail": {"page": "2"}}));
+    assert_eq!(ok("11", "reader.define", json!({"word": "zebra"})), json!({"definitions": []}));
+    ok("11", "reader.report", json!({"level": "warn", "message": "a chapter could not be loaded", "detail": {"page": "2"}}));
     let reports = h.readers().reports();
     assert_eq!(
         (reports[0].level.as_str(), reports[0].message.as_str(), &reports[0].detail),
@@ -1360,44 +1411,40 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
     };
     for m in witty_schemas::READER_METHODS {
         // A view that no extends.readers names, however it was opened.
-        let e = call(&h, 1, "plain", Some("item-9"), m, params(m)).unwrap_err();
+        let e = call(&h, 1, "plain", Some("9"), m, params(m)).unwrap_err();
         assert_eq!((e.status, e.code.as_str()), (403, "WM4015"), "{m} in a view that isn't a reader");
-        let e = call(&h, 1, "nope", Some("item-9"), m, params(m)).unwrap_err();
+        let e = call(&h, 1, "nope", Some("9"), m, params(m)).unwrap_err();
         assert_eq!(e.code, "WM4015", "{m} in a view the module doesn't have");
         // A reader view that wasn't opened for an item.
         let e = call(&h, 1, "read", None, m, params(m)).unwrap_err();
         assert_eq!(e.code, "WM4015", "{m} with no item");
         // An item the view doesn't read, an item that isn't a book and one that isn't there.
-        assert_eq!(
-            call(&h, 1, "read", Some("item-11"), m, params(m)).unwrap_err().code,
-            "WM4019",
-            "{m} for an EPUB the view doesn't claim"
-        );
-        assert_eq!(call(&h, 1, "read", Some("item-6"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an item that isn't a book");
+        assert_eq!(call(&h, 1, "read", Some("11"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an EPUB the view doesn't claim");
+        assert_eq!(call(&h, 1, "read", Some("6"), m, params(m)).unwrap_err().code, "WM4019", "{m} for an item that isn't a book");
         assert_eq!(call(&h, 1, "read", Some("nope"), m, params(m)).unwrap_err().code, "WM4001", "{m} for no item");
     }
-    assert_eq!(h.reader_open(&sam, "plain", "item-9").unwrap_err().code, "WM4015");
-    assert_eq!(h.reader_open(&sam, "read", "item-11").unwrap_err().code, "WM4019");
-    assert!(call(&h, 1, "read", Some("item-9"), "reader.thing", json!({})).is_err());
+    assert_eq!(h.reader_open(&sam, "plain", "9").unwrap_err().code, "WM4015");
+    assert_eq!(h.reader_open(&sam, "read", "11").unwrap_err().code, "WM4019");
+    assert!(call(&h, 1, "read", Some("9"), "reader.thing", json!({})).is_err());
 
     // Not even with a good method and bad parameters.
     for (m, bad) in
         [("reader.page", json!({"n": -1})), ("reader.progress", json!({"position": "a", "total": 1})), ("reader.define", json!({}))]
     {
-        assert_eq!(call(&h, 1, "read", Some("item-9"), m, bad).unwrap_err().status, 400, "{m}");
+        assert_eq!(call(&h, 1, "read", Some("9"), m, bad).unwrap_err().status, 400, "{m}");
     }
 
     // An address made for one book doesn't serve another, however it is asked for.
-    let page = h.reader_url_lasting(BASE, &sam, "item-9", &Asset::Page(0), std::time::Duration::from_secs(60));
-    let file = h.reader_url_lasting(BASE, &sam, "item-10", &Asset::File, std::time::Duration::from_secs(60));
-    assert!(h.reader_page("item-9", 0, ticket(&page)).is_ok());
-    assert!(h.reader_page("item-10", 0, ticket(&page)).is_err());
-    assert!(h.reader_file("item-10", ticket(&page)).is_err(), "a page's address isn't a file's");
-    assert!(h.reader_file("item-9", ticket(&file)).is_err());
-    assert!(h.reader_file("item-10", ticket(&file)).is_ok());
-    assert!(h.reader_file("item-10", &format!("{}x", ticket(&file))).is_err(), "a ticket that was changed");
-    let image = h.image_url(BASE, &sam, "item-10", "primary", None).unwrap();
-    assert!(h.reader_file("item-10", ticket(&image)).is_err(), "a picture's address isn't a file's");
+    let page = h.reader_url_lasting(BASE, &sam, "9", &Asset::Page(0), std::time::Duration::from_secs(60));
+    let file = h.reader_url_lasting(BASE, &sam, "10", &Asset::File, std::time::Duration::from_secs(60));
+    assert!(h.reader_page("9", 0, ticket(&page)).is_ok());
+    assert!(h.reader_page("10", 0, ticket(&page)).is_err());
+    assert!(h.reader_file("10", ticket(&page)).is_err(), "a page's address isn't a file's");
+    assert!(h.reader_file("9", ticket(&file)).is_err());
+    assert!(h.reader_file("10", ticket(&file)).is_ok());
+    assert!(h.reader_file("10", &format!("{}x", ticket(&file))).is_err(), "a ticket that was changed");
+    let image = h.image_url(BASE, &sam, "10", "primary", None).unwrap();
+    assert!(h.reader_file("10", ticket(&image)).is_err(), "a picture's address isn't a file's");
     h.stop().await;
 }
 
@@ -1411,50 +1458,49 @@ async fn annotations_have_limits_and_belong_to_one_person_and_book() {
 
     // Ink is at most 256 KB.
     let ink = |n: usize| json!({"kind": "ink", "data": "x".repeat(n)});
-    assert!(add(1, "item-10", ink(256 * 1024 - 2)).is_ok(), "the ink and its quotes are 256 KB");
-    assert_eq!(add(1, "item-10", ink(256 * 1024 - 1)).unwrap_err().status, 400);
-    let id = call(&h, 1, "read", Some("item-10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
+    assert!(add(1, "10", ink(256 * 1024 - 2)).is_ok(), "the ink and its quotes are 256 KB");
+    assert_eq!(add(1, "10", ink(256 * 1024 - 1)).unwrap_err().status, 400);
+    let id = call(&h, 1, "read", Some("10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
     let patch = json!({"id": id, "patch": {"data": "x".repeat(256 * 1024 + 1)}});
-    assert_eq!(call(&h, 1, "read", Some("item-10"), "reader.annotations.update", patch).unwrap_err().status, 400);
-    assert_eq!(list(1, "item-10"), 1, "a refused call changes nothing");
+    assert_eq!(call(&h, 1, "read", Some("10"), "reader.annotations.update", patch).unwrap_err().status, 400);
+    assert_eq!(list(1, "10"), 1, "a refused call changes nothing");
 
     // 10,000 in a book, for one person; other people and books have their own.
     for _ in 1..10_000 {
-        add(1, "item-10", json!({"kind": "bookmark"})).unwrap();
+        add(1, "10", json!({"kind": "bookmark"})).unwrap();
     }
-    assert_eq!(list(1, "item-10"), 10_000);
-    let over = add(1, "item-10", json!({"kind": "bookmark"})).unwrap_err();
+    assert_eq!(list(1, "10"), 10_000);
+    let over = add(1, "10", json!({"kind": "bookmark"})).unwrap_err();
     assert_eq!((over.status, over.code.as_str()), (413, "WM4018"));
-    assert_eq!(list(1, "item-10"), 10_000);
-    assert!(add(1, "item-11", json!({"kind": "bookmark"})).is_ok(), "another book");
-    assert!(add(2, "item-10", json!({"kind": "bookmark"})).is_ok(), "another person");
-    let first = call(&h, 1, "read", Some("item-10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
-    call(&h, 1, "read", Some("item-10"), "reader.annotations.remove", json!({"id": first})).unwrap();
-    assert!(add(1, "item-10", json!({"kind": "bookmark"})).is_ok(), "room again");
+    assert_eq!(list(1, "10"), 10_000);
+    assert!(add(1, "11", json!({"kind": "bookmark"})).is_ok(), "another book");
+    assert!(add(2, "10", json!({"kind": "bookmark"})).is_ok(), "another person");
+    let first = call(&h, 1, "read", Some("10"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
+    call(&h, 1, "read", Some("10"), "reader.annotations.remove", json!({"id": first})).unwrap();
+    assert!(add(1, "10", json!({"kind": "bookmark"})).is_ok(), "room again");
 
     // What one person keeps, another can't see, change or remove.
-    assert_eq!((list(1, "item-11"), list(2, "item-11"), list(2, "item-10")), (1, 0, 1));
-    let mine = call(&h, 1, "read", Some("item-11"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
+    assert_eq!((list(1, "11"), list(2, "11"), list(2, "10")), (1, 0, 1));
+    let mine = call(&h, 1, "read", Some("11"), "reader.annotations.list", json!({})).unwrap()["annotations"][0]["id"].clone();
     for (m, p) in
         [("reader.annotations.remove", json!({"id": mine})), ("reader.annotations.update", json!({"id": mine, "patch": {"note": "x"}}))]
     {
-        assert_eq!(call(&h, 2, "read", Some("item-11"), m, p).unwrap_err().status, 404, "{m}");
+        assert_eq!(call(&h, 2, "read", Some("11"), m, p).unwrap_err().status, 404, "{m}");
     }
-    assert_eq!(list(1, "item-11"), 1);
-    let id_in_other_book =
-        call(&h, 1, "read", Some("item-10"), "reader.annotations.list", json!({})).unwrap()["annotations"][1]["id"].clone();
-    assert_eq!(call(&h, 1, "read", Some("item-11"), "reader.annotations.remove", json!({"id": id_in_other_book})).unwrap_err().status, 404);
+    assert_eq!(list(1, "11"), 1);
+    let id_in_other_book = call(&h, 1, "read", Some("10"), "reader.annotations.list", json!({})).unwrap()["annotations"][1]["id"].clone();
+    assert_eq!(call(&h, 1, "read", Some("11"), "reader.annotations.remove", json!({"id": id_in_other_book})).unwrap_err().status, 404);
 
     // Where each person stopped is theirs, and a book's.
-    call(&h, 1, "read", Some("item-10"), "reader.progress", json!({"position": 0, "total": 1})).unwrap();
-    call(&h, 1, "read", Some("item-11"), "reader.progress", json!({"position": 1.25, "total": 2})).unwrap();
-    call(&h, 2, "read", Some("item-11"), "reader.progress", json!({"position": 0.5, "total": 2})).unwrap();
+    call(&h, 1, "read", Some("10"), "reader.progress", json!({"position": 0, "total": 1})).unwrap();
+    call(&h, 1, "read", Some("11"), "reader.progress", json!({"position": 1.25, "total": 2})).unwrap();
+    call(&h, 2, "read", Some("11"), "reader.progress", json!({"position": 0.5, "total": 2})).unwrap();
     let r = h.readers();
     assert_eq!(
-        (r.progress(2, "item-11"), r.progress(3, "item-11"), r.progress(4, "item-11"), r.progress(2, "item-10")),
+        (r.progress(2, "11"), r.progress(3, "11"), r.progress(4, "11"), r.progress(2, "10")),
         (Some((1.25, 2.0)), Some((0.5, 2.0)), None, Some((0.0, 1.0)))
     );
-    let start = |p: usize| h.reader_open(&people()[p], "read", "item-11").unwrap()["start"].clone();
+    let start = |p: usize| h.reader_open(&people()[p], "read", "11").unwrap()["start"].clone();
     assert_eq!((start(1), start(2), start(0)), (json!(1.25), json!(0.5), json!(0.0)));
     h.stop().await;
 }
@@ -1467,23 +1513,23 @@ async fn reader_settings_are_shared_by_every_reader_module() {
     let (_c, alone) = reader_module("alone", &["pdf"], &Readers::default());
     let get =
         |h: &WittyHost, person, item| call(h, person, "read", Some(item), "reader.settings.get", json!({})).unwrap()["values"].clone();
-    call(&one, 1, "read", Some("item-9"), "reader.settings.save", json!({"values": {"font": "serif", "theme": "dark"}})).unwrap();
-    assert_eq!(get(&two, 1, "item-10"), json!({"font": "serif", "theme": "dark"}), "the other reader module sees it");
-    assert_eq!(get(&two, 2, "item-10"), json!({}), "it is the person's");
-    call(&two, 1, "read", Some("item-10"), "reader.settings.save", json!({"values": {"font": "sans"}})).unwrap();
-    assert_eq!(get(&one, 1, "item-9"), json!({"font": "sans"}));
-    assert_eq!(get(&alone, 1, "item-10"), json!({}), "a host that doesn't share has its own");
+    call(&one, 1, "read", Some("9"), "reader.settings.save", json!({"values": {"font": "serif", "theme": "dark"}})).unwrap();
+    assert_eq!(get(&two, 1, "10"), json!({"font": "serif", "theme": "dark"}), "the other reader module sees it");
+    assert_eq!(get(&two, 2, "10"), json!({}), "it is the person's");
+    call(&two, 1, "read", Some("10"), "reader.settings.save", json!({"values": {"font": "sans"}})).unwrap();
+    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
+    assert_eq!(get(&alone, 1, "10"), json!({}), "a host that doesn't share has its own");
 
     // At most 16 KB, and a refused save keeps what was there.
     let big = json!({"values": {"x": "y".repeat(16 * 1024)}});
-    assert_eq!(call(&one, 1, "read", Some("item-9"), "reader.settings.save", big).unwrap_err().status, 400);
-    assert_eq!(get(&one, 1, "item-9"), json!({"font": "sans"}));
+    assert_eq!(call(&one, 1, "read", Some("9"), "reader.settings.save", big).unwrap_err().status, 400);
+    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
     let edge = json!({"values": {"x": "y".repeat(16 * 1024 - 8)}});
-    assert!(call(&one, 1, "read", Some("item-9"), "reader.settings.save", edge).is_ok());
+    assert!(call(&one, 1, "read", Some("9"), "reader.settings.save", edge).is_ok());
 
     // Annotations and where people stopped are shared too: one server, one set.
-    call(&one, 1, "read", Some("item-9"), "reader.annotations.add", json!({"annotation": {"kind": "bookmark", "chapter": 3}})).unwrap();
-    assert_eq!(shared.annotations(2, "item-9"), 1);
+    call(&one, 1, "read", Some("9"), "reader.annotations.add", json!({"annotation": {"kind": "bookmark", "chapter": 3}})).unwrap();
+    assert_eq!(shared.annotations(2, "9"), 1);
     one.stop().await;
     two.stop().await;
     alone.stop().await;
@@ -1493,12 +1539,12 @@ async fn reader_settings_are_shared_by_every_reader_module() {
 async fn the_dictionary_is_missing_when_a_host_has_none() {
     let (_a, with) = reader_module("with", &["epub"], &Readers::default());
     let (_b, without) = reader_module("without", &["epub"], &Readers::without_dictionary());
-    let define = |h: &WittyHost| call(h, 1, "read", Some("item-11"), "reader.define", json!({"word": "fog"}));
+    let define = |h: &WittyHost| call(h, 1, "read", Some("11"), "reader.define", json!({"word": "fog"}));
     assert_eq!(define(&with).unwrap()["definitions"][0]["word"], "fog");
     let e = define(&without).unwrap_err();
     assert_eq!((e.status, e.code.as_str()), (404, "WM4017"));
     // Nothing else is missing with it.
-    assert!(call(&without, 1, "read", Some("item-11"), "reader.search", json!({"q": "fog"})).is_ok());
+    assert!(call(&without, 1, "read", Some("11"), "reader.search", json!({"q": "fog"})).is_ok());
     with.stop().await;
     without.stop().await;
 }

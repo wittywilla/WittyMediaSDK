@@ -2074,6 +2074,13 @@ pub struct ListAuditParams {
     pub cursor: Option<String>,
 }
 
+/// What a call of `openSocket` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OpenSocketParams {
+    /// What stands in the route's path and its query, as base64url JSON.
+    pub witty_socket: Option<String>,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &HELLO,
@@ -2133,6 +2140,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &PUT_ACTIVITY,
     &DELETE_ACTIVITY,
     &GET_FOLDER_SPACE,
+    &OPEN_SOCKET,
 ];
 
 /// GET /v1/hello
@@ -2703,6 +2711,16 @@ pub const GET_FOLDER_SPACE: Operation = Operation {
     capability: "files.read|files.write",
     since: "7.0",
     status: 200,
+};
+
+/// GET /v1/sockets/{operationId}
+pub const OPEN_SOCKET: Operation = Operation {
+    id: "openSocket",
+    method: "GET",
+    path: "/v1/sockets/{operationId}",
+    capability: "",
+    since: "7.0",
+    status: 101,
 };
 
 /// The events a host sends to the modules that subscribe to them.
@@ -3710,6 +3728,12 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("getFolderSpace")) }
     }
 
+    /// Open a two-way WebSocket from this process to another process of the module.
+    fn open_socket(&self, ctx: Self::Ctx, operation_id: String, q: OpenSocketParams, upgrade: axum::extract::ws::WebSocketUpgrade) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, operation_id, q, upgrade,);
+        async { Err(Problem::not_answered("openSocket")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -4007,6 +4031,14 @@ where
         .route(GET_FOLDER_SPACE.path, rt::on(&GET_FOLDER_SPACE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let setting = rt_call.path(0, "setting")?;
             rt::json(&GET_FOLDER_SPACE, &api.get_folder_space(ctx, setting).await?)
+        }))
+        .route(OPEN_SOCKET.path, rt::on(&OPEN_SOCKET, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let operation_id = rt_call.path(0, "operationId")?;
+            let q = OpenSocketParams {
+                witty_socket: rt_call.header("witty-socket")?,
+            };
+            let upgrade = rt_call.upgrade().await?;
+            api.open_socket(ctx, operation_id, q, upgrade).await
         }))
         .fallback(rt::unknown)
 }

@@ -414,6 +414,10 @@ impl FrameCase {
         if let (Some(d), Some(r)) = (&mut doc, &self.regions) {
             d.regions = Some(r.clone());
         }
+        // The page is in the frame's look, as a server sends it.
+        if let Some(l) = doc.as_mut().and_then(|d| d.layout.as_mut()) {
+            l.shell = Some(self.shell());
+        }
         Ok(doc)
     }
 

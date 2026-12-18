@@ -11,6 +11,9 @@ use witty_api::{
     host::{Item, Library, LibraryEntry, LibraryItemId, LibraryNew},
 };
 
+/// The number the first library or item the module makes gets: above every made-up id.
+pub const FIRST_HELD: u64 = 1000;
+
 /// The most items a held library has.
 pub const MOST_ITEMS: usize = 20_000;
 
@@ -97,6 +100,13 @@ impl State {
         }
     }
 
+    /// Gives the next number for a library or an item the module makes. Numbers start above
+    /// every made-up library and item, so they never meet one.
+    fn take_id(&mut self) -> u64 {
+        self.next_id = self.next_id.max(FIRST_HELD - 1) + 1;
+        self.next_id
+    }
+
     /// Makes a library, which the module then holds.
     pub fn create_library(&mut self, b: &LibraryNew) -> Result<Library, Problem> {
         let name = b.name.trim();
@@ -105,8 +115,7 @@ impl State {
                 "a library has a name of 1 to 100 characters and a kind of lowercase letters, digits and dashes",
             ));
         }
-        self.next_id += 1;
-        let library = Library { id: format!("held-{}", self.next_id), name: name.into(), kind: b.kind.clone() };
+        let library = Library { id: self.take_id().to_string(), name: name.into(), kind: b.kind.clone() };
         self.held.push(Held { library: library.clone(), items: vec![] });
         self.save()?;
         Ok(library)
@@ -157,15 +166,13 @@ impl State {
                 return Err(bad(&format!("the field {k} isn't named {module}.<name>")));
             }
         }
-        let mut next = self.next_id;
         let library = self.held[at].library.id.clone();
         let mut old: BTreeMap<String, HeldItem> = self.held[at].items.drain(..).map(|i| (i.path.clone(), i)).collect();
         let mut ids = vec![];
         for e in entries {
             let mut held = old.remove(&e.path).unwrap_or_else(|| {
-                next += 1;
                 let item = Item {
-                    id: format!("{library}-{next}"),
+                    id: self.take_id().to_string(),
                     library: library.clone(),
                     added: Some(jiff::Timestamp::now()),
                     ..Default::default()
@@ -179,7 +186,6 @@ impl State {
             ids.push(LibraryItemId { path: e.path.clone(), id: held.item.id.clone() });
             self.held[at].items.push(held);
         }
-        self.next_id = next;
         self.save()?;
         Ok(ids)
     }

@@ -215,9 +215,6 @@ impl Module {
 
     /// Answers the host until it says stop. Its result is the program's.
     pub async fn run(self) -> ExitCode {
-        let level = tracing_subscriber::EnvFilter::try_from_env("WITTY_LOG").unwrap_or_else(|_| "info".into());
-        // A program with a subscriber of its own keeps it.
-        let _ = tracing_subscriber::fmt().json().flatten_event(true).with_env_filter(level).with_writer(std::io::stderr).try_init();
         let (Ok(host), Ok(at)) = (std::env::var(env::HOST_SOCKET), std::env::var(env::MODULE_SOCKET)) else {
             eprintln!("This is a WittyMediaServer module, and a host starts it. To run it here, use: witty dev");
             return ExitCode::from(2);
@@ -225,7 +222,8 @@ impl Module {
         match self.serve(&host, &at, input()).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                tracing::error!("the module stopped: {e}");
+                // One JSON line on stderr, which is where the host reads a module's log.
+                eprintln!("{}", serde_json::json!({"level": "ERROR", "message": format!("the module stopped: {e}")}));
                 ExitCode::FAILURE
             }
         }

@@ -138,7 +138,7 @@ object! {
     /// A note on a settings page.
     Note { label: String, text: String, }
     /// Files for the apps' visualizer.
-    Visualizer { effects: String, library: String, transitions: String, palettes: String, }
+    Visualizer { effects: String, library: String, transitions: String, palettes: String, guard: String, }
     /// Facts a host reads without running anything.
     Declares {
         library_kinds: Vec<Named>,

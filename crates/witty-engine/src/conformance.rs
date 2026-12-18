@@ -17,7 +17,7 @@ use std::{
 };
 use witty_api::{Problem, module::JobRunWhy};
 use witty_diag::Diagnostic;
-use witty_gen::{Kind, Op, Place};
+use witty_doc::{Kind, Op, Place};
 use witty_host::{WittyHost, people};
 use witty_hostkit::{
     process::{Asked, State},
@@ -328,6 +328,11 @@ impl Run<'_> {
         let (mut bad, mut tried) = (vec![], 0);
         let mut not = vec![];
         for op in routes.all() {
+            // A file to send can't be made up: a route that needs one is left to the module's own tests.
+            if op.raw_body && op.body_required {
+                not.push(format!("{} needs a file as its body, so it isn't tried", op.id));
+                continue;
+            }
             let example =
                 self.doc["paths"][&op.path][op.method.to_lowercase()]["requestBody"]["content"]["application/json"]["example"].clone();
             let body = match (&op.body, example) {
@@ -538,7 +543,7 @@ impl Run<'_> {
         };
         let c = self.scanner(&scan.process).await?;
         let item = witty_api::module::Describe {
-            item: "item-1".into(),
+            item: "1".into(),
             library: "test".into(),
             kind: scan.library_kinds.first().cloned().unwrap_or_default(),
         };
@@ -555,12 +560,12 @@ impl Run<'_> {
     /// Made-up data for one of the host's events.
     fn data(kind: &str) -> Value {
         match kind {
-            "library.scan.finished" => json!({"library": "films", "added": 1}),
-            "library.removed" => json!({"library": "films", "kind": "movies"}),
+            "library.scan.finished" => json!({"library": "101", "added": 1}),
+            "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": 999}),
             "settings.changed" => json!({"keys": []}),
-            k if k.starts_with("playback.") => json!({"item": "item-1", "user": 2, "position": 1.0}),
-            _ => json!({"item": "item-1", "library": "films", "kind": "movie"}),
+            k if k.starts_with("playback.") => json!({"item": "1", "user": 2, "position": 1.0}),
+            _ => json!({"item": "1", "library": "101", "kind": "movie"}),
         }
     }
 

@@ -19,13 +19,13 @@ text = ["dep:witty-screens-text"]
 axum = { workspace = true, features = ["http1","tokio","json","query"] }
 clap.workspace = true
 notify.workspace = true
-regex.workspace = true
+regex-lite.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal","io-util"] }
 tokio-stream.workspace = true
-jiff.workspace = true
+jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 witty-diag.workspace = true
 witty-hostkit.workspace = true
 witty-manifest.workspace = true

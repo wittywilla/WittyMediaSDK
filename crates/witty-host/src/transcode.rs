@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 use witty_api::{Problem, host::TranscodeRequest, host::TranscodeRequestProfile as Profile};
-use witty_gen::Op;
+use witty_doc::Op;
 use witty_hostkit::token::Claims;
 use witty_manifest::Manifest;
 
@@ -160,7 +160,7 @@ fn disc_title(s: &State, item: &str, title: i64, what: &str) -> Result<(), Probl
         return Err(mismatch(format!("{what} starts at 1")));
     }
     let i = s.item(item).ok_or_else(|| gone("item", item))?;
-    let Some(disc) = crate::made::detail(i).disc else {
+    let Some(disc) = s.detail(i).disc else {
         return Err(mismatch(format!("{what}: the item {item:?} has no disc detail, so it has no titles")));
     };
     if disc.titles.iter().any(|t| t.index == title) {

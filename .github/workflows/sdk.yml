@@ -32,6 +32,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: The server and a module link nothing that was left out
+        if: runner.os == 'Linux'
+        run: scripts/check-lean.sh
       - name: A new module, from witty new to a package
         uses: ./.github/actions/new-module
 

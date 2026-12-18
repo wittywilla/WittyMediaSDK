@@ -3,8 +3,9 @@
 
 //! Writing Rust.
 
-use crate::{Doc, Kind, Op, Param, Place, Schema, pascal, snake};
+use crate::{pascal, snake};
 use std::fmt::Write;
+use witty_doc::{Doc, Kind, Op, Param, Place, Schema};
 
 macro_rules! put {
     ($out:expr, $($arg:tt)*) => { writeln!($out, $($arg)*).expect("a String takes everything") };
@@ -184,7 +185,7 @@ fn docs_of(out: &mut String, op: &Op) {
 
 fn calls(out: &mut String, d: &Doc, client: &str) {
     put!(out, "/// Calls the {}.\n#[derive(Debug, Clone)]\npub struct {client}(pub Caller);\n\nimpl {client} {{", d.title);
-    for op in &d.ops {
+    for op in d.ops.iter().filter(|op| !op.websocket()) {
         let mut args = String::from("&self");
         for p in op.in_path() {
             let t = scalar(&p.kind);
@@ -251,12 +252,15 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
     for op in &d.ops {
         docs_of(out, op);
         let mut args = vec![("ctx".to_owned(), "Self::Ctx".to_owned())];
-        if op.stream || op.raw_body {
+        if (op.stream || op.raw_body) && !op.websocket() {
             args.push(("headers".into(), "HeaderMap".into()));
         }
         args.extend(op.in_path().map(|p| (arg(&p.name), scalar(&p.kind).to_owned())));
         if op.others().next().is_some() {
             args.push(("q".into(), pascal(&op.id) + "Params"));
+        }
+        if op.websocket() {
+            args.push(("upgrade".into(), "axum::extract::ws::WebSocketUpgrade".into()));
         }
         if let Some(b) = &op.body {
             args.push(("body".into(), b.clone()));
@@ -264,7 +268,7 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
         if op.raw_body {
             args.push(("data".into(), "Vec<u8>".into()));
         }
-        let answer = if op.stream { "Response" } else { op.answer.as_deref().unwrap_or("()") };
+        let answer = if op.stream || op.websocket() { "Response" } else { op.answer.as_deref().unwrap_or("()") };
         let typed: Vec<String> = args.iter().map(|(n, t)| format!("{n}: {t}")).collect();
         let names: Vec<&str> = args.iter().map(|(n, _)| n.as_str()).collect();
         put!(out, "    fn {}(&self, {}) -> impl Future<Output = Result<{answer}, Problem>> + Send {{", ident(&op.id), typed.join(", "));
@@ -284,7 +288,7 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
     for op in &d.ops {
         let mut given = vec!["ctx".to_owned()];
         let mut read = String::new();
-        if op.stream {
+        if op.stream && !op.websocket() {
             given.push("rt_call.headers()".into());
         }
         if op.raw_body {
@@ -313,6 +317,10 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
             put!(read, "            let (headers, data) = rt_call.raw({}).await?;", op.max_body.unwrap_or_default());
             given.push("data".into());
         }
+        if op.websocket() {
+            put!(read, "            let upgrade = rt_call.upgrade().await?;");
+            given.push("upgrade".into());
+        }
         let run = format!("api.{}({}).await", ident(&op.id), given.join(", "));
         let uses_call = !read.is_empty() || op.stream;
         put!(
@@ -323,7 +331,7 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
             if uses_call { "rt_call" } else { "_" }
         );
         out.push_str(&read);
-        if op.stream {
+        if op.stream || op.websocket() {
             put!(out, "            {run}\n        }}))");
         } else if op.answer.is_some() {
             put!(out, "            rt::json(&{}, &{run}?)\n        }}))", konst(op));

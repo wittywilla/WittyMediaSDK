@@ -272,6 +272,11 @@ pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
     mismatches(&V, message)
 }
 
+/// Checks the answer to `pickImage`: `{ref}`, `{none: true}` or null.
+pub fn check_pick_image_result(result: &Value) -> Vec<Mismatch> {
+    ref_to("pickImageResult", result)
+}
+
 /// Checks what `hello` carries as `params` when a reader view is opened for an item: the item,
 /// its format, the saved place and the book's facts.
 pub fn check_reader_params(params: &Value) -> Vec<Mismatch> {
@@ -621,9 +626,9 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"result":null}),
             json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
             json!({"jsonrpc":"2.0","method":"visibility","params":{}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1"}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"motion"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumb","width":4096}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"motion"}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"live"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip"}}),
@@ -687,14 +692,16 @@ mod tests {
             call("navigate", json!({"view":"detail"})),
             call("navigate", json!({"view":"detail","params":{"id":"4","n":2,"on":true}})),
             call("navigate", json!({"page":"home","params":{}})),
-            call("play", json!({"item":"item-1"})),
-            call("play", json!({"item":"item-1","at":12.5,"mini":true})),
+            call("play", json!({"item":"1"})),
+            call("play", json!({"item":"1","at":12.5,"mini":true})),
             call("play", json!({"stream":"https://example.com/live.m3u8","mini":false})),
             call("cast", json!({})),
             json!({"jsonrpc":"2.0","id":9,"method":"cast"}),
-            call("cast", json!({"item":"item-1"})),
+            call("cast", json!({"item":"1"})),
             call("cast", json!({"view":"player","params":{"a":1}})),
-            call("image", json!({"item":"item-1","kind":"logo"})),
+            call("image", json!({"item":"1","kind":"logo"})),
+            call("pickImage", json!({"kind":"logo"})),
+            call("pickImage", json!({"kind":"logo","query":"x".repeat(100)})),
             call("storage.get", json!({"key":"k"})),
             call("storage.get", json!({"key":"k".repeat(128)})),
             call("storage.set", json!({"key":"k","value":{"a":[1,2,null]}})),
@@ -723,7 +730,7 @@ mod tests {
             call("save", json!({"name":"a.bin","type":"application/octet-stream","data":7})),
             call("navigate", json!({})),
             call("navigate", json!({"view":"a","page":"b"})),
-            call("navigate", json!({"item":"item-1"})),
+            call("navigate", json!({"item":"1"})),
             call("navigate", json!({"view":"../a"})),
             call("navigate", json!({"view":"a","params":{"x":[1]}})),
             call("navigate", json!({"view":"a","params":{"x":null}})),
@@ -763,8 +770,46 @@ mod tests {
     }
 
     #[test]
+    fn a_view_picks_an_image_with_the_hosts_chooser() {
+        let call = |params: Value| json!({"jsonrpc":"2.0","id":9,"method":"pickImage","params":params});
+        for bad in [
+            json!({}),
+            json!({"kind":"poster"}),
+            json!({"kind":"logo","query":"x".repeat(101)}),
+            json!({"kind":"logo","query":3}),
+            json!({"kind":"logo","more":1}),
+        ] {
+            assert_ne!(check_bridge(&call(bad.clone())), [], "{bad:.60}");
+        }
+        assert_ne!(check_bridge(&json!({"jsonrpc":"2.0","id":9,"method":"pickImage"})), [], "params are required");
+        for fine in [Value::Null, json!({"ref":"logo-1"}), json!({"none":true})] {
+            assert_eq!(check_pick_image_result(&fine), [], "{fine}");
+        }
+        for bad in [json!({}), json!({"none":false}), json!({"ref":""}), json!({"ref":"a","none":true}), json!("a"), json!({"url":"x"})] {
+            assert_ne!(check_pick_image_result(&bad), [], "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_hello_answer_says_what_the_view_runs_on() {
+        let hello = |device: Value| {
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":1,"name":"A","admin":true},"theme":{"mode":"light","tokens":serde_json::from_str::<Value>(TOKENS).unwrap()},"locale":"en"});
+            if !device.is_null() {
+                v["device"] = device;
+            }
+            v
+        };
+        for d in ["tv", "phone", "tablet", "desktop", "web"] {
+            assert_eq!(check_hello_result(&hello(json!(d))), [], "{d}");
+        }
+        for bad in [Value::Null, json!("watch"), json!("")] {
+            assert_ne!(check_hello_result(&hello(bad.clone())), [], "{bad}");
+        }
+    }
+
+    #[test]
     fn the_theme_has_exactly_the_tokens_every_host_gives() {
-        let hello = |tokens: Value| json!({"api":"7.0","module":"m","view":"v","person":{"id":1,"name":"A","admin":true},"theme":{"mode":"light","tokens":tokens},"locale":"en"});
+        let hello = |tokens: Value| json!({"api":"7.0","module":"m","view":"v","person":{"id":1,"name":"A","admin":true},"device":"desktop","theme":{"mode":"light","tokens":tokens},"locale":"en"});
         let fine: Value = serde_json::from_str(TOKENS).unwrap();
         assert_eq!(check_hello_result(&hello(fine.clone())), []);
         for k in fine.as_object().unwrap().keys() {
@@ -862,16 +907,16 @@ mod tests {
         }
         for (method, params) in [
             ("reader.thing", Value::Null),
-            ("reader.info", json!({"item":"item-2"})),
-            ("reader.file", json!({"item":"item-2"})),
-            ("reader.annotations.list", json!({"item":"item-2"})),
+            ("reader.info", json!({"item":"2"})),
+            ("reader.file", json!({"item":"2"})),
+            ("reader.annotations.list", json!({"item":"2"})),
             ("reader.settings.get", json!({"module":"other"})),
             ("reader.page", Value::Null),
             ("reader.page", json!({})),
             ("reader.page", json!({"n":-1})),
             ("reader.page", json!({"n":1.5})),
             ("reader.page", json!({"n":"3"})),
-            ("reader.page", json!({"n":0,"item":"item-2"})),
+            ("reader.page", json!({"n":0,"item":"2"})),
             ("reader.chapter", json!({"path":""})),
             ("reader.chapter", json!({"path":"x".repeat(1001)})),
             ("reader.chapter", json!({"path":"a.xhtml","url":"https://example.com"})),
@@ -923,7 +968,8 @@ mod tests {
 
     #[test]
     fn a_reader_view_is_opened_with_its_book() {
-        let fine = json!({"item":"item-11","format":"epub","start":2.25,"key":"item-11","book":{"title":"A made-up novel","author":"Nobody","year":null}});
+        let fine =
+            json!({"item":"11","format":"epub","start":2.25,"key":"11","book":{"title":"A made-up novel","author":"Nobody","year":null}});
         assert_eq!(check_reader_params(&fine), []);
         let mut comic = fine.clone();
         comic["format"] = json!("cbz");
@@ -965,14 +1011,14 @@ mod tests {
 
     #[test]
     fn what_a_reader_call_answers_has_a_shape() {
-        let url = json!({"url":"http://127.0.0.1:8080/api/reader/item-9/page/0?ticket=t"});
+        let url = json!({"url":"http://127.0.0.1:8080/api/reader/9/page/0?ticket=t"});
         let ann = json!({"id":1,"kind":"highlight","chapter":0,"pos":0.5,"quote":"q","prefix":"p","suffix":"s","color":"c","note":"n","created":1});
         for (method, answer) in [
             ("reader.info", json!({"pages":5})),
             ("reader.info", json!({"spine":["a.xhtml"],"toc":[{"title":"One","href":"a.xhtml"}],"words":[10]})),
             ("reader.page", url.clone()),
             ("reader.chapter", url.clone()),
-            ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/item-10/file?ticket=t","size":412})),
+            ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
             ("reader.search", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
             ("reader.annotations.list", json!({"annotations":[ann.clone()]})),
             ("reader.annotations.add", json!({"annotation":ann})),
@@ -1014,7 +1060,7 @@ mod tests {
     #[test]
     fn the_hello_answer_carries_what_opened_the_view() {
         let hello = |params: Value| {
-            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":2,"name":"Sam","profile":"Sam","admin":true},"theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en"});
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":2,"name":"Sam","profile":"Sam","admin":true},"device":"tv","theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en"});
             if !params.is_null() {
                 v["params"] = params;
             }

@@ -29,9 +29,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio_tungstenite::{WebSocketStream, tungstenite as ws};
-use witty::headers;
+use witty_api::wire::headers;
 use witty_api::{Problem, module::Person};
-use witty_gen::Op;
+use witty_doc::Op;
 
 /// How long the address a view is given works for connecting. An open connection lasts on.
 pub const CONNECT: Duration = Duration::from_secs(60);
@@ -56,7 +56,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { message: witty::MAX_MESSAGE, open: 64, idle: Duration::from_secs(30), connect: CONNECT }
+        Self { message: witty_api::wire::MAX_MESSAGE, open: 64, idle: Duration::from_secs(30), connect: CONNECT }
     }
 }
 
@@ -140,11 +140,11 @@ impl Sockets {
     /// names filled in, so the route that answers can be found as for any call.
     pub fn address(op: &Op, w: &Wanted) -> Result<String, Problem> {
         let mut path = op.path.clone();
-        for p in op.params.iter().filter(|p| p.place == witty_gen::Place::Path) {
+        for p in op.params.iter().filter(|p| p.place == witty_doc::Place::Path) {
             let v = w.path.get(&p.name).ok_or_else(|| Problem::mismatch(format!("path.{} is missing", p.name)))?;
             path = path.replace(&format!("{{{}}}", p.name), &witty_api::rt::escape(v));
         }
-        if let Some(extra) = w.path.keys().find(|k| !op.params.iter().any(|p| p.place == witty_gen::Place::Path && &p.name == *k)) {
+        if let Some(extra) = w.path.keys().find(|k| !op.params.iter().any(|p| p.place == witty_doc::Place::Path && &p.name == *k)) {
             return Err(Problem::mismatch(format!("{} has no path parameter {extra}", op.id)));
         }
         let query: Vec<String> =
@@ -288,7 +288,7 @@ pub async fn open(mut lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Want
             }
         }
     };
-    let info = witty::Opened { operation: op.id.clone(), path: w.path.clone(), query: w.query.clone() };
+    let info = witty_api::wire::Opened { operation: op.id.clone(), path: w.path.clone(), query: w.query.clone() };
     use ws::client::IntoClientRequest;
     let mut request: Request<()> = format!("ws://witty/socket/{}", witty_api::rt::escape(&op.id))
         .into_client_request()

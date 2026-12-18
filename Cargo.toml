@@ -19,6 +19,7 @@ all = { level = "warn", priority = -1 }
 [workspace.dependencies]
 witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
 witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
+witty-doc = { path = "crates/witty-doc", version = "0.10.0-alpha" }
 witty-gen = { path = "crates/witty-gen", version = "0.10.0-alpha" }
 witty-screens = { path = "crates/witty-screens", version = "0.10.0-alpha" }
 witty-screens-text = { path = "crates/witty-screens-text", version = "0.10.0-alpha" }
@@ -32,10 +33,10 @@ witty-engine = { path = "crates/witty-engine", version = "0.10.0-alpha" }
 witty-studio = { path = "crates/witty-studio", version = "0.10.0-alpha" }
 witty-host = { path = "crates/witty-host", version = "0.10.0-alpha" }
 
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 jsonschema = { version = "0.66", default-features = false }
-regex = "1"
+regex-lite = { version = "0.1", default-features = false, features = ["std", "string"] }
 schemars = { version = "1.2", features = ["preserve_order", "jiff02"] }
 thiserror = "2"
 sha2 = "0.10"
@@ -45,14 +46,12 @@ hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 http-body-util = "0.1"
 percent-encoding = "2"
-jiff = { version = "0.2", features = ["serde"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 tower = { version = "0.5", features = ["util"] }
 tempfile = "3"
-base64 = "0.22"
+base64 = { version = "0.22", default-features = false, features = ["std"] }
 subtle = "2"
 tower-http = { version = "0.6", features = ["catch-panic"] }
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 hmac = "0.12"
 getrandom = "0.3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }

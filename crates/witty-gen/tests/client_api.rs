@@ -7,7 +7,8 @@
 #![allow(clippy::unwrap_used)]
 
 use serde_json::{Value, json};
-use witty_gen::{Doc, client_api};
+use witty_doc::Doc;
+use witty_gen::client_api;
 
 fn committed(name: &str) -> String {
     let path = format!("{}/tests/client_api/{name}", env!("CARGO_MANIFEST_DIR"));

@@ -18,7 +18,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "theme", "resize", "image", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "theme", "resize", "image", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -33,6 +33,7 @@
         { "if": { "properties": { "method": { "const": "notify" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/notifyParams" } } } },
         { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } },
         { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } },
+        { "if": { "properties": { "method": { "const": "pickImage" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/pickImageParams" } } } },
         { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } },
         { "if": { "properties": { "method": { "const": "save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/saveParams" } } } },
         { "if": { "properties": { "method": { "const": "socket" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/socketParams" } } } },
@@ -120,13 +121,14 @@
     },
     "helloResult": {
       "type": "object",
-      "required": ["api", "module", "view", "person", "theme", "locale"],
+      "required": ["api", "module", "view", "person", "device", "theme", "locale"],
       "properties": {
         "api": { "type": "string" },
         "module": { "type": "string" },
         "view": { "type": "string" },
         "params": { "type": "object", "description": "What opened the view: an item, a library, a run's arguments. At most 16 KB of JSON. A view opened by an extends.actions entry with run: {view} is given {item} (the entry is on: item) or {library} (on: library): the id of what the person acted on.", "x-witty-max-bytes": 16384 },
         "person": { "type": "object", "description": "Who is looking: the person's id, name and profile (the profile's name, when it has one), and whether they administer the server.", "required": ["id", "name", "admin"], "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "profile": { "type": "string" }, "admin": { "type": "boolean" } }, "additionalProperties": false },
+        "device": { "enum": ["tv", "phone", "tablet", "desktop", "web"], "description": "What the view runs on. tv means the app runs as the 10-foot UI, which a remote's keys drive: big targets, focus that moves with the arrow keys, no pointer." },
         "platform": { "enum": ["web", "ios", "tvos", "macos", "android", "androidtv", "windows", "linux"] },
         "theme": { "$ref": "#/$defs/theme" },
         "locale": { "type": "string" }
@@ -296,6 +298,24 @@
       "required": ["url"],
       "properties": { "url": { "type": "string", "format": "uri", "pattern": "^https?://" } },
       "additionalProperties": false
+    },
+    "pickImageParams": {
+      "description": "Opens the host's own chooser for a picture, where the person searches, uploads or chooses none. The host answers with pickImageResult. kind is only \"logo\" for now.",
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["logo"] },
+        "query": { "type": "string", "maxLength": 100, "description": "What the chooser starts its search with." }
+      },
+      "additionalProperties": false
+    },
+    "pickImageResult": {
+      "description": "What the person chose: {ref} for a logo of the host; {none: true} when they chose none; or null when they cancelled.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "required": ["ref"], "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 } }, "additionalProperties": false },
+        { "type": "object", "required": ["none"], "properties": { "none": { "const": true } }, "additionalProperties": false }
+      ]
     },
     "socketParams": {
       "description": "Asks for a WebSocket to one of the module's own routes, a GET route that says x-witty-socket in the routes document. The host answers with socketResult, for the person looking.",

@@ -717,6 +717,19 @@ Needs the capability `files.read` or `files.write`.
 
 Answers 200: `FolderSpace`.
 
+## openSocket
+
+`GET /v1/sockets/{operationId}`
+
+Open a two-way WebSocket from this process to another process of the module.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `operationId` | path | yes | The route's operationId. |
+| `witty-socket` | header | no | What stands in the route's path and its query, as base64url JSON. |
+
+Answers 101: nothing.
+
 ## Events
 
 | Event | Data | |

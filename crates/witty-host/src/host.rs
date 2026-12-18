@@ -40,6 +40,9 @@ pub struct State {
     /// The server's own folders: where it keeps what the module has, and the module's package.
     #[serde(skip)]
     pub own: Vec<PathBuf>,
+    /// The disc detail a test gave to items, by item id.
+    #[serde(skip)]
+    discs: BTreeMap<String, ItemDisc>,
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
@@ -178,6 +181,7 @@ impl State {
         for f in &o.item_files {
             s.give(f);
         }
+        s.discs = o.discs.iter().cloned().collect();
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
@@ -224,6 +228,15 @@ impl State {
             files,
             ..Default::default()
         });
+    }
+
+    /// What is known about an item: the made-up detail, with the disc a test gave it.
+    pub fn detail(&self, item: &Item) -> ItemDetail {
+        let mut d = made::detail(item);
+        if let Some(disc) = self.discs.get(&item.id) {
+            d.disc = Some(disc.clone());
+        }
+        d
     }
 
     /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
@@ -372,7 +385,7 @@ impl State {
         let mut i = item.clone();
         i.play_route = self.play_routes.get(&item.id).map(|r| r.route.clone());
         if detail {
-            i.detail = Some(made::detail(item));
+            i.detail = Some(self.detail(item));
         }
         i.watched = watched_by.iter().map(|p| self.watched(*p, &item.id)).collect();
         i
@@ -688,7 +701,7 @@ impl HostApi for Api {
         let ceiling = made::ceiling(b.person);
         let ok = |id: &String| {
             s.item(id).is_some_and(|i| {
-                let min = made::detail(i).min_age;
+                let min = s.detail(i).min_age;
                 ceiling.is_none_or(|c| min.is_none_or(|m| m <= c))
             })
         };
@@ -1080,6 +1093,10 @@ impl HostApi for Api {
 
     async fn get_feature(&self, _: Claims, name: String) -> Result<Feature, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
+        if let Some(p) = h.0.o.provided.iter().find(|p| p.feature == name) {
+            let version = p.contract["version"].as_str().unwrap_or("1.0.0").to_owned();
+            return Ok(Feature { name, version, provider: crate::FAKE_PROVIDER.into() });
+        }
         let m = h.manifest();
         let f = m.provides.iter().find(|p| p.name == name).ok_or_else(|| missing("shared feature here", &name))?;
         Ok(Feature { name, version: f.version.clone(), provider: m.id.clone() })
@@ -1087,11 +1104,18 @@ impl HostApi for Api {
 
     async fn call_feature(&self, c: Claims, name: String, call: String, b: FeatureCall) -> Result<FeatureAnswer, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let f = h.manifest().provides.iter().find(|p| p.name == name).ok_or_else(|| missing("shared feature here", &name))?;
-        // The contract says which calls there are, and what a request and an answer look like.
-        let text = std::fs::read_to_string(h.0.o.dir.join(Path::new(&f.contract)))
-            .map_err(|e| Problem::mismatch(format!("{}: {e}", f.contract)))?;
-        let contract: Value = serde_json::from_str(&text).map_err(|e| Problem::mismatch(format!("{}: {e}", f.contract)))?;
+        let fake = h.0.o.provided.iter().find(|p| p.feature == name);
+        let (contract, process) = match fake {
+            Some(p) => (p.contract.clone(), None),
+            None => {
+                let f = h.manifest().provides.iter().find(|p| p.name == name).ok_or_else(|| missing("shared feature here", &name))?;
+                // The contract says which calls there are, and what a request and an answer look like.
+                let text = std::fs::read_to_string(h.0.o.dir.join(Path::new(&f.contract)))
+                    .map_err(|e| Problem::mismatch(format!("{}: {e}", f.contract)))?;
+                let contract: Value = serde_json::from_str(&text).map_err(|e| Problem::mismatch(format!("{}: {e}", f.contract)))?;
+                (contract, Some(f.process.clone()))
+            }
+        };
         let (request, response) =
             witty_schemas::feature_call(&contract, &call).ok_or_else(|| missing(&format!("call of the feature {name}"), &call))?;
         let check = |schema: &Value, v: &Value| -> Result<Option<String>, Problem> {
@@ -1101,9 +1125,15 @@ impl HostApi for Api {
         if let Some(m) = check(request, &b)? {
             return Err(Problem::mismatch(format!("the request of {name}.{call} doesn't match its contract at {m}")));
         }
-        let l = h.process(&f.process)?.acquire().await?;
-        let asked = h.asked(c.person.as_ref(), &f.process, std::time::Duration::from_secs(30));
-        let answer = l.client(&asked)?.answer_feature(&name, &call, &b).await?;
+        let answer = match (fake, process) {
+            (Some(p), _) => (p.handler)(&call, b)?,
+            (None, process) => {
+                let process = process.unwrap_or_default();
+                let l = h.process(&process)?.acquire().await?;
+                let asked = h.asked(c.person.as_ref(), &process, std::time::Duration::from_secs(30));
+                l.client(&asked)?.answer_feature(&name, &call, &b).await?
+            }
+        };
         if let Some(m) = check(response, &answer)? {
             return Err(Problem::new(502, "WM3006", "The answer doesn't match the contract", format!("{name}.{call} at {m}")));
         }
@@ -1126,6 +1156,18 @@ impl HostApi for Api {
         let e = module::Event { source: m.id.clone(), ..Default::default() };
         h.queue(module::Event { id: witty_hostkit::secret()[..16].into(), r#type: kind, time: jiff::Timestamp::now(), data: b.data, ..e });
         Ok(())
+    }
+
+    async fn open_socket(
+        &self,
+        c: Claims,
+        operation_id: String,
+        q: OpenSocketParams,
+        upgrade: axum::extract::ws::WebSocketUpgrade,
+    ) -> Result<Response, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let opened = h.open_process_socket(&c.process, c.person.as_ref(), &operation_id, q.witty_socket.as_deref()).await?;
+        Ok(witty_hostkit::socket::hold(upgrade, h.socket_limits()).on_upgrade(|other| opened.relay(other)))
     }
 
     async fn list_tools(&self, _: Claims) -> Result<Tools, Problem> {
