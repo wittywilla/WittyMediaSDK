@@ -1633,6 +1633,8 @@ async fn a_provided_feature_answers_the_module_and_sends_its_events() {
 async fn activity_is_asked_once_and_changes_are_told_only_between_nobody_and_somebody() {
     // No capability is needed to ask.
     let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().playing(2));
+    // The module is running, as one that rests its job while people watch is.
+    let _running = h.process("").unwrap().acquire().await.unwrap();
     let c = h.client_with(None, &[]);
     assert_eq!(c.get_activity().await.unwrap().playing, 2);
     h.set_playing(5);
