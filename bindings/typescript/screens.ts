@@ -821,6 +821,18 @@ export interface TrackProps {
   disc?: number;
   /** The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says. */
   credit?: string;
+  /** It is the one playing: a playing mark where its number is. */
+  playing?: boolean;
+  /** A short result after its length: "Done", "40%", "3 bad sectors". */
+  note?: string;
+  /** Sent, true or false, for a track with a tick box at its start, which is a stop of its own. */
+  checked?: boolean;
+  /** What pressing the tick box does, or Space while it has the focus. */
+  toggle?: Action;
+  /** What the tick box is read as, such as "Copy track 3, Title". Else "Select track 3, Title". */
+  tickLabel?: string;
+  /** What F2 does while the row has the focus. */
+  rename?: Action;
 }
 
 /** One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick). */

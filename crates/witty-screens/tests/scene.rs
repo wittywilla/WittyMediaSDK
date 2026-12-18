@@ -359,7 +359,9 @@ fn a_track_can_be_ticked_renamed_and_marked_playing() {
     assert!(item.selected, "the one playing is the current one");
     assert!(s.pieces.iter().any(|p| p.node == first && matches!(&p.paint, Paint::Text { text, .. } if text == "Done, checked")));
     assert!(s.pieces.iter().any(|p| p.node == first && matches!(&p.paint, Paint::Icon { name, .. } if *name == "play")));
-    assert!(s.pieces.iter().any(|p| p.node == first && p.part == "tick" && matches!(&p.paint, Paint::Icon { name, .. } if *name == "check")));
+    assert!(
+        s.pieces.iter().any(|p| p.node == first && p.part == "tick" && matches!(&p.paint, Paint::Icon { name, .. } if *name == "check"))
+    );
 }
 
 fn list_len(doc: &Document) -> usize {
