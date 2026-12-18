@@ -1024,8 +1024,8 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     h.spend_screen_time(3, 1800.0);
     wait(&h, "stopped").await;
     assert!(!h.plays().iter().any(|p| p.0 == robin.session), "the server ended it");
-    let heard = h.record().since(0).into_iter().find(|e| e.data["type"] == "session.stopped").unwrap();
-    assert_eq!(heard.data["data"], json!({"session": robin.session, "reason": "screen-time"}));
+    let heard = delivered(&h, "session.stopped", 1).await;
+    assert_eq!(heard[0], json!({"session": robin.session, "reason": "screen-time"}));
     assert_eq!(refused(c.start_session(&start_play("music", 3)).await), (403, "WM4012".into()));
     assert!(c.start_session(&start_play("music", 2)).await.is_ok(), "others are fine");
 
@@ -1359,8 +1359,7 @@ async fn a_wake_starts_the_module_and_says_so() {
     wait(&h, "woke-via-java").await;
     assert!(h.wakes().is_empty());
     assert_eq!(h.processes()["java"].state(), ProcessState::Running, "the process the wake names was started");
-    let heard: Vec<Value> =
-        h.record().since(0).into_iter().filter(|e| e.data["type"] == "wake.due").map(|e| e.data["data"].clone()).collect();
+    let heard = delivered(&h, "wake.due", 2).await;
     assert_eq!(heard, [json!({"key": "start-recording", "at": at + 5}), json!({"key": "via-java", "at": at + 10})]);
     h.stop().await;
 }
@@ -1788,4 +1787,17 @@ async fn a_feature_event_is_delivered_as_feature_and_type() {
     assert_eq!(refused(c.emit_event(&emit("echoed", json!({"length": "x"}))).await), (400, "WM3002".into()));
     assert_eq!(refused(c.emit_event(&emit("nope", json!({}))).await), (400, "WM3002".into()));
     h.stop().await;
+}
+
+/// The data of the events of one type the host has recorded delivering, once there are at least
+/// `n`: the record gets its row just after the module answered, so a test waits for it.
+async fn delivered(h: &WittyHost, kind: &str, n: usize) -> Vec<Value> {
+    let seen = || h.record().since(0).into_iter().filter(|e| e.data["type"] == kind).map(|e| e.data["data"].clone()).collect::<Vec<_>>();
+    for _ in 0..250 {
+        if seen().len() >= n {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    seen()
 }
