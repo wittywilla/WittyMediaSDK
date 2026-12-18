@@ -69,6 +69,8 @@ still saves every named control in one command.
 - **`upload`**: asks for a file (`accept`, such as `.zip`; `maxMb`), sends its bytes as they are to
   the server's uploads route, showing how far it has got, and gets back an upload ID. Then it runs
   the command `op` with its `params` and `params.upload` set to that ID. Commands stay JSON.
+  The server holds the file to the action's own `maxMb` (413 when it is larger), and the ID is the
+  uploader's alone, used once, for an hour.
 - **`confirm`** stays the yes/no question. Next to it:
   - `reauth: password | passwordAndCode`: before running, the app asks for the person's password,
     and their sign-in code for `passwordAndCode`, and sends them as
@@ -108,7 +110,8 @@ A command answers an `Answer`, and the app does what it says, in this order:
   covered until someone chooses Show (recovery codes).
 - **`Table`**: `columns` (`key`, `label`, `align`, `sortable`) and `rows` (`cells` by key, and an
   optional `action`). `sort` is the column and direction it is in. Sorting asks for that section
-  again by the section route with `sort=<key>` and `dir=asc|desc`, not the whole page.
+  again by the section route with `sort=<key>` and `dir=asc|desc`, not the whole page. Only a
+  column marked `sortable` can be asked for (422 otherwise).
 - **`LogView`**: a live tail of the server's log event `topic`, with `level` (the least level shown),
   `follow`, pause, and a filter typed on the page. The app keeps the last `keep` lines (500 by
   default).
