@@ -1158,6 +1158,18 @@ impl HostApi for Api {
         Ok(())
     }
 
+    async fn open_socket(
+        &self,
+        c: Claims,
+        operation_id: String,
+        q: OpenSocketParams,
+        upgrade: axum::extract::ws::WebSocketUpgrade,
+    ) -> Result<Response, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let opened = h.open_process_socket(&c.process, c.person.as_ref(), &operation_id, q.witty_socket.as_deref()).await?;
+        Ok(witty_hostkit::socket::hold(upgrade, h.socket_limits()).on_upgrade(|other| opened.relay(other)))
+    }
+
     async fn list_tools(&self, _: Claims) -> Result<Tools, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let asked = h.manifest().permission("programs").map(|p| p.programs.clone()).unwrap_or_default();

@@ -63,7 +63,7 @@ pub use render::{
 pub use route::{Found, RouteSpec};
 pub use settings::*;
 #[cfg(feature = "scene")]
-pub use stage::{DockScene, Stage};
+pub use stage::{DockScene, Stage, side_dock_width};
 pub use summary::*;
 pub use topshelf::*;
 pub use validate::*;

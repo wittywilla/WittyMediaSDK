@@ -110,6 +110,30 @@
       ]
     }
   },
+  "classic-desktop-side-dock": {
+    "insets": [0, 192, 0, 240],
+    "pieces": 69,
+    "stops": 12,
+    "digest": "a51e1be45993baa7",
+    "layout": {
+      "insets": [0, 192, 0, 240],
+      "parts": [{"id": "nav", "rect": [0, 0, 240, 900]}, {"id": "dock", "rect": [1248, 0, 192, 900]}],
+      "entries": [
+        {"node": "frame.brand", "group": "brand", "order": 1, "part": "brand", "role": "link", "label": "Riverside Home"},
+        {"node": "home", "group": "nav", "order": 1, "role": "link", "label": "Home"},
+        {"node": "lib-1", "group": "nav", "order": 2, "role": "link", "label": "Films", "selected": true},
+        {"node": "lib-2", "group": "nav", "order": 3, "role": "link", "label": "Shows"},
+        {"node": "lib-3", "group": "nav", "order": 4, "role": "link", "label": "Music"},
+        {"node": "lib-4", "group": "nav", "order": 5, "role": "link", "label": "Photos"},
+        {"node": "lib-5", "group": "nav", "order": 6, "role": "link", "label": "Books"},
+        {"node": "lib-6", "group": "nav", "order": 7, "role": "link", "label": "Games"},
+        {"node": "collections", "group": "nav", "order": 8, "role": "link", "label": "Collections"},
+        {"node": "search", "group": "nav", "order": 9, "role": "link", "label": "Search"},
+        {"node": "you", "group": "nav", "order": 10, "role": "link", "label": "You"},
+        {"node": "settings", "group": "nav", "order": 11, "role": "link", "label": "Settings"}
+      ]
+    }
+  },
   "classic-tablet-rtl": {
     "insets": [24, 220, 20, 0],
     "pieces": 69,
