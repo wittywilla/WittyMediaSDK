@@ -1683,16 +1683,10 @@
             "name": "kind",
             "in": "path",
             "schema": {
-              "type": "string",
-              "enum": [
-                "poster",
-                "backdrop",
-                "logo",
-                "thumbnail"
-              ]
+              "type": "string"
             },
             "required": true,
-            "description": "poster, backdrop, logo or thumbnail."
+            "description": "poster, backdrop, logo or thumbnail. Any other is refused with 400."
           }
         ],
         "requestBody": {
@@ -1743,16 +1737,10 @@
             "name": "kind",
             "in": "path",
             "schema": {
-              "type": "string",
-              "enum": [
-                "poster",
-                "backdrop",
-                "logo",
-                "thumbnail"
-              ]
+              "type": "string"
             },
             "required": true,
-            "description": "poster, backdrop, logo or thumbnail."
+            "description": "poster, backdrop, logo or thumbnail. Any other is refused with 400."
           }
         ],
         "responses": {
