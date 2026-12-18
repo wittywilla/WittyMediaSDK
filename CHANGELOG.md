@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.
   - **SDUI 9.** One version number for the schemas, the catalogue and every document. Unknown fields are refused.
   - **One layout engine.** `Stage` places everything on a page, so every app that uses it draws the same thing.
