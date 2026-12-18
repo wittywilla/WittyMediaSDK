@@ -2111,5 +2111,13 @@ async fn a_module_reads_the_files_beside_a_sheet_it_was_asked_about() {
     // Sending another file of the folder opens it again.
     h.scan_identify("discs", "discs", &[("game/other.cue", b"x")]).await.unwrap();
     assert_eq!(scan_part(&c, &part("game/disc.bin")).await.unwrap().0, 206);
+
+    // A name in another case finds the one file it can mean, and none when two differ only so.
+    assert_eq!(scan_part(&c, &part("game/DISC.BIN")).await.unwrap().2, b"DATA");
+    h.scan_folder_file("discs", "game/Twin.bin", b"ONE!");
+    h.scan_folder_file("discs", "game/TWIN.bin", b"TWO!");
+    assert_eq!(scan_part(&c, &part("game/Twin.bin")).await.unwrap().2, b"ONE!", "the exact name first");
+    assert_eq!(refused(scan_part(&c, &part("game/twin.BIN")).await), (404, "WM4001".into()), "two could be meant");
+    assert_eq!(refused(scan_part(&c, &part("GAME/disc.bin")).await), (404, "WM4001".into()), "only the name, not the folder");
     h.stop().await;
 }

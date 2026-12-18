@@ -540,7 +540,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front.",
+            "description": "The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front. A name beside it with no exact match finds the one file whose name differs only in ASCII case.",
             "required": true
           },
           {

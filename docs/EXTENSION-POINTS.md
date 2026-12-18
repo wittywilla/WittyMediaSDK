@@ -120,8 +120,11 @@ Entries go after the host's own entries, in order of module id and then file ord
 ## Page commands
 
 An app posts every command of a page to the server: `POST /api/v2/commands/{op}` with
-`{screen, section?, item?, params?}`. A module's operations are `<module>:<name>`. The server strips
-the prefix and calls the module's Module API operation `uiCommand`, `POST /v1/ui/commands/{command}`
+`{screen, section?, item?, params?}`. A module's command is `<module>:<name>` (`wittyplay:room.create`): the colon
+tells it from the server's own commands, which are bare and may hold dots (`library.rescan`). It is
+declared in its screens.json `commands` with no `call` and no `path` (one with `call` goes to that route
+instead), and `witty check` refuses a module's command without its `<module>:` prefix. The server strips
+`<module>:` and calls the module's Module API operation `uiCommand`, `POST /v1/ui/commands/{command}`
 (since 7.0), like `uiSource` does for a source. In Rust a module registers one with
 `Module::command("name", handler)`, and the host calls `WittyHost::command(person, name, &request)`.
 
@@ -419,7 +422,7 @@ the response: its body is the bytes, and its `Content-Range` says which were giv
   last 10 minutes, in that library. Also a plain file directly in the same folder as such a path, found by its name
   (the `.bin` a `.cue` names, the `.img` and `.sub` beside a `.ccd`): give `path` with the sent file's folder in
   front. A file in a subfolder, `..` and another folder's file are refused, and the window is the sent file's: a
-  sibling of a file sent 11 minutes ago is 404. Anything else (an unknown library, a path never sent, one sent more
+  sibling of a file sent 11 minutes ago is 404. A name with no exact match finds the one file beside it whose name differs only in ASCII case (`FILM.BIN` for `film.bin`), and none when two do. A claim's `Identified.files` is matched the same way: list the names as the sheet spells them, and the item gets the real names. Anything else (an unknown library, a path never sent, one sent more
   than 10 minutes ago, `..`) is 404 with WM4001, so the answer tells a module nothing about what
   else is on the server.
 - `witty-host` has `h.scan_identify(library, kind, &[(path, bytes)])`, which asks the module as the
