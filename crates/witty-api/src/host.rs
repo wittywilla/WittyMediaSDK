@@ -410,7 +410,7 @@ pub struct Event {
 /// EmitEvent
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct EmitEvent {
-    /// One of the module's declared emit types, without the module prefix.
+    /// One of the module's declared emit types, without the module prefix; or the type of an event in the contract of a feature the module provides. The host delivers the first as \<module>.\<type>, and the second as \<feature>.\<type>, such as tv.tuner.channels-changed, to the modules that subscribe to it.
     pub r#type: String,
     /// Any JSON value.
     pub data: Value,
