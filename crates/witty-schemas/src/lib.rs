@@ -272,6 +272,11 @@ pub fn check_bridge(message: &Value) -> Vec<Mismatch> {
     mismatches(&V, message)
 }
 
+/// Checks the answer to `pickImage`: `{ref}`, `{none: true}` or null.
+pub fn check_pick_image_result(result: &Value) -> Vec<Mismatch> {
+    ref_to("pickImageResult", result)
+}
+
 /// Checks what `hello` carries as `params` when a reader view is opened for an item: the item,
 /// its format, the saved place and the book's facts.
 pub fn check_reader_params(params: &Value) -> Vec<Mismatch> {
@@ -695,6 +700,8 @@ mod tests {
             call("cast", json!({"item":"1"})),
             call("cast", json!({"view":"player","params":{"a":1}})),
             call("image", json!({"item":"1","kind":"logo"})),
+            call("pickImage", json!({"kind":"logo"})),
+            call("pickImage", json!({"kind":"logo","query":"x".repeat(100)})),
             call("storage.get", json!({"key":"k"})),
             call("storage.get", json!({"key":"k".repeat(128)})),
             call("storage.set", json!({"key":"k","value":{"a":[1,2,null]}})),
@@ -763,8 +770,46 @@ mod tests {
     }
 
     #[test]
+    fn a_view_picks_an_image_with_the_hosts_chooser() {
+        let call = |params: Value| json!({"jsonrpc":"2.0","id":9,"method":"pickImage","params":params});
+        for bad in [
+            json!({}),
+            json!({"kind":"poster"}),
+            json!({"kind":"logo","query":"x".repeat(101)}),
+            json!({"kind":"logo","query":3}),
+            json!({"kind":"logo","more":1}),
+        ] {
+            assert_ne!(check_bridge(&call(bad.clone())), [], "{bad:.60}");
+        }
+        assert_ne!(check_bridge(&json!({"jsonrpc":"2.0","id":9,"method":"pickImage"})), [], "params are required");
+        for fine in [Value::Null, json!({"ref":"logo-1"}), json!({"none":true})] {
+            assert_eq!(check_pick_image_result(&fine), [], "{fine}");
+        }
+        for bad in [json!({}), json!({"none":false}), json!({"ref":""}), json!({"ref":"a","none":true}), json!("a"), json!({"url":"x"})] {
+            assert_ne!(check_pick_image_result(&bad), [], "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_hello_answer_says_what_the_view_runs_on() {
+        let hello = |device: Value| {
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":1,"name":"A","admin":true},"theme":{"mode":"light","tokens":serde_json::from_str::<Value>(TOKENS).unwrap()},"locale":"en"});
+            if !device.is_null() {
+                v["device"] = device;
+            }
+            v
+        };
+        for d in ["tv", "phone", "tablet", "desktop", "web"] {
+            assert_eq!(check_hello_result(&hello(json!(d))), [], "{d}");
+        }
+        for bad in [Value::Null, json!("watch"), json!("")] {
+            assert_ne!(check_hello_result(&hello(bad.clone())), [], "{bad}");
+        }
+    }
+
+    #[test]
     fn the_theme_has_exactly_the_tokens_every_host_gives() {
-        let hello = |tokens: Value| json!({"api":"7.0","module":"m","view":"v","person":{"id":1,"name":"A","admin":true},"theme":{"mode":"light","tokens":tokens},"locale":"en"});
+        let hello = |tokens: Value| json!({"api":"7.0","module":"m","view":"v","person":{"id":1,"name":"A","admin":true},"device":"desktop","theme":{"mode":"light","tokens":tokens},"locale":"en"});
         let fine: Value = serde_json::from_str(TOKENS).unwrap();
         assert_eq!(check_hello_result(&hello(fine.clone())), []);
         for k in fine.as_object().unwrap().keys() {
@@ -1015,7 +1060,7 @@ mod tests {
     #[test]
     fn the_hello_answer_carries_what_opened_the_view() {
         let hello = |params: Value| {
-            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":2,"name":"Sam","profile":"Sam","admin":true},"theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en"});
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":2,"name":"Sam","profile":"Sam","admin":true},"device":"tv","theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en"});
             if !params.is_null() {
                 v["params"] = params;
             }

@@ -26,7 +26,7 @@ async function bridge(answer = () => ({})) {
     if (m.method === undefined) return toHost.push(m)
     asked.push({ method: m.method, params: m.params })
     const done = (x) => port2.postMessage({ jsonrpc: '2.0', id: m.id, ...x })
-    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: 2, name: 'Sam', profile: 'Sam', admin: false }, theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
+    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: 2, name: 'Sam', profile: 'Sam', admin: false }, device: 'phone', theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
     Promise.resolve()
       .then(() => answer(m.method, m.params ?? {}))
       .then((result) => done({ result }), (e) => done({ error: { code: -32000, message: e.message, data: e.problem } }))
@@ -185,5 +185,17 @@ test('call answers an ArrayBuffer as it is given', async () => {
   const b = await bridge(() => new Uint8Array([137, 80, 78, 71]).buffer)
   const got = await b.witty.call('logo')
   assert.ok(got instanceof ArrayBuffer && got.byteLength === 4)
+  b.close()
+})
+
+test('hello says what the view runs on, and pickImage asks the host for a logo', async () => {
+  const answers = [{ ref: 'logo-1' }, { none: true }, null]
+  const b = await bridge((m) => (m === 'pickImage' ? answers.shift() : {}))
+  const w = b.witty
+  assert.equal(w.hello.device, 'phone')
+  assert.deepEqual(await w.pickImage({ kind: 'logo', query: 'sample' }), { ref: 'logo-1' })
+  assert.deepEqual(await w.pickImage({ kind: 'logo' }), { none: true })
+  assert.equal(await w.pickImage({ kind: 'logo' }), null, 'cancelled')
+  assert.deepEqual(b.asked.filter((a) => a.method === 'pickImage').map((a) => a.params), [{ kind: 'logo', query: 'sample' }, { kind: 'logo' }, { kind: 'logo' }])
   b.close()
 })

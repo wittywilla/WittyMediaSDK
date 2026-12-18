@@ -9,7 +9,7 @@ const witty = await connect()
 
 | Method | What it does |
 | --- | --- |
-| `witty.hello` | Who is looking (`person`: `{ id, name, profile?, admin }`), the theme, the language and what opened the view. |
+| `witty.hello` | Who is looking (`person`: `{ id, name, profile?, admin }`), what it runs on (`device`, below), the theme, the language and what opened the view. |
 | `witty.params` | What the page that placed the view gave it, from `hello`: an object of at most 16 KB, `{}` when nothing was given. |
 | `witty.call(operation, { path, query, body })` | Calls one of the module's own routes, as the person. Answers JSON, or an `ArrayBuffer` for a route that answers an image, audio, video or `application/octet-stream`; see "Bytes in an answer". |
 | `witty.navigate({ view \| page, params? })` | Opens another view of the module, or a page of the app, below. |
@@ -19,6 +19,7 @@ const witty = await connect()
 | `witty.resize(height)` | For a view inside another page. |
 | `witty.close(result)` | Closes the view. A view that gives something closes with its result, below. |
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
+| `witty.pickImage({ kind: "logo", query? })` | Opens the host's logo chooser, below. |
 | `witty.save({ name, type, data })` | Saves a file the view made, below. |
 | `witty.storage.get/set/remove/keys` | What the view keeps on this device, below. |
 | `witty.settings.get/save`, `witty.on('settings', fn)` | The person's own settings of the module, below. |
@@ -161,6 +162,14 @@ img.src = (await witty.image(item.id, { kind: 'thumb', width: 200 })).url
 ```
 
 `witty dev` answers with made-up pictures of its test library, and its view frame has the same rules.
+
+## Choosing a picture
+
+`await witty.pickImage({ kind: "logo", query })` opens the host's own chooser, where the person searches, uploads or chooses none. It answers `{ ref }` for a logo of the host, `{ none: true }` when they chose none, and `null` when they cancelled, so check for `null` first. `kind` is only `"logo"` for now. `query` is at most 100 characters and is what the search starts with. WittyStudio answers from a small made-up list, and its Views page has a select for what the chooser picks.
+
+## What the view runs on
+
+`hello.device` is always there, and is one of `"tv"`, `"phone"`, `"tablet"`, `"desktop"` or `"web"`. `"tv"` means the app runs as the 10-foot UI, which a remote's keys drive: draw big targets, move focus with the arrow keys and don't rely on a pointer. WittyStudio's Views page has a Device select (desktop to begin with).
 
 ## Pictures from outside hosts
 

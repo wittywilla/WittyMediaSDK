@@ -21,7 +21,7 @@ async function bridge(params, answer) {
   port2.onmessage = ({ data: m }) => {
     asked.push({ method: m.method, params: m.params })
     const done = (x) => port2.postMessage({ jsonrpc: '2.0', id: m.id, ...x })
-    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { name: 'Sam', admin: false }, theme: { mode: 'dark', tokens: {} }, locale: 'en', ...(params && { params }) } })
+    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { name: 'Sam', admin: false }, device: 'phone', theme: { mode: 'dark', tokens: {} }, locale: 'en', ...(params && { params }) } })
     Promise.resolve()
       .then(() => answer(m.method, m.params ?? {}))
       .then((result) => done({ result }), (e) => done({ error: { code: -32000, message: e.message, data: e.problem } }))

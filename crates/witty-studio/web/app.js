@@ -299,6 +299,13 @@ function yourSettings() {
 
 const FRAMES = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900], tv: [1920, 1080] }
 const PLATFORM = { phone: 'ios', tablet: 'ios', desktop: 'web', tv: 'androidtv' }
+// What hello's device says. tv is the 10-foot UI, which a remote's keys drive.
+const DEVICE_KINDS = ['tv', 'phone', 'tablet', 'desktop', 'web']
+let device = 'desktop'
+// The logos the host's chooser offers, made up. The select picks what the person "chose".
+const LOGOS = [{ ref: 'logo-1', name: 'Sample logo one' }, { ref: 'logo-2', name: 'Sample logo two' }, { ref: 'logo-3', name: 'Sample logo three' }]
+// What the chooser answers: '' is cancelled, 'none' is none, anything else is a logo's ref.
+let logoPick = 'logo-1'
 let frame = 'phone'
 let mode = 'dark'
 let openFrame = null
@@ -395,10 +402,15 @@ function views() {
     el('div', { className: 'row' },
       pick('View', name, all, (v) => (shownView = v)),
       pick('Screen', frame, Object.keys(FRAMES), (v) => (frame = v)),
+      pick('Device', device, DEVICE_KINDS, (v) => (device = v)),
       pick('Look', mode, ['dark', 'light'], (v) => (mode = v)),
       who(),
       el('button', { type: 'button', onclick: draw }, 'Load again')),
     el('div', { className: 'row' },
+      el('label', {}, 'Logo chooser picks', el('select', { id: 'logo-pick', onchange: (e) => (logoPick = e.target.value) },
+        el('option', { value: '', selected: logoPick === '' }, 'Nothing (cancelled)'),
+        el('option', { value: 'none', selected: logoPick === 'none' }, 'None'),
+        LOGOS.map((l) => el('option', { value: l.ref, selected: l.ref === logoPick }, l.name)))),
       el('label', {}, 'Device picker picks', el('select', { id: 'cast-to', onchange: (e) => (castTo = e.target.value) },
         el('option', { value: '', selected: !castTo }, 'Nothing (cancelled)'),
         DEVICES.map((d) => el('option', { value: d.id, selected: d.id === castTo }, d.name)))),
@@ -442,7 +454,7 @@ function bridge(f, name) {
   const does = {
     hello: async () => {
       const p = state.people.find((p) => p.id === person)
-      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
       if (reading[name]) {
         try {
           hello.params = await ask('POST', '/api/reader/open', { person, view: name, item: reading[name] })
@@ -518,6 +530,13 @@ function bridge(f, name) {
       return a
     },
     image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
+    pickImage: (p) => {
+      // The same limits as witty-schemas' pickImageParams, which a host checks too.
+      if (p.kind !== 'logo') throw new Failed('A host chooses only logos for now: kind is "logo"')
+      if (p.query !== undefined && (typeof p.query !== 'string' || p.query.length > 100)) throw new Failed('The query is text of at most 100 characters')
+      if (logoPick === '') return null
+      return logoPick === 'none' ? { none: true } : { ref: logoPick }
+    },
     media: (p) => ask('POST', '/api/media', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     socket: (p) => ask('POST', '/api/socket', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     save: (p) => {
