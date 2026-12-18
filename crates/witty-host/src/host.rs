@@ -81,6 +81,55 @@ pub struct State {
     pub described: std::collections::BTreeSet<String>,
     /// The routes items play with, by item, as the module set them (setPlayRoute).
     pub play_routes: BTreeMap<String, SetRoute>,
+    /// The times the module asked to be started at (putWake), by key. Kept, so a wake that comes
+    /// due while the host is off fires when it starts.
+    pub wakes: BTreeMap<String, Wake>,
+    /// What the module's processes show on the Tasks page (putActivity), by key.
+    #[serde(skip)]
+    pub activities: BTreeMap<String, Activity>,
+}
+
+/// The most wakes a module may have.
+pub const MOST_WAKES: usize = 64;
+
+/// The most activities a module may show at once.
+pub const MOST_ACTIVITIES: usize = 16;
+
+/// How far ahead a wake may be, in seconds: 366 days.
+pub const FURTHEST_WAKE: i64 = 366 * 86_400;
+
+/// A time the module asked to be started at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wake {
+    /// When, in seconds since 1970.
+    pub at: i64,
+    /// The process to start; empty is the module's main one.
+    pub process: String,
+}
+
+/// Something a module's process shows on the host's Tasks page as running.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Activity {
+    /// Its name, which the module chose.
+    pub key: String,
+    /// The process that set it. It goes when that process stops.
+    pub process: String,
+    /// What is going on.
+    pub title: String,
+    /// How far it has got, 0 to 1, when that is known.
+    pub progress: Option<f64>,
+    /// A line more.
+    pub detail: Option<String>,
+}
+
+/// Checks a key of a wake or an activity: 1 to 64 characters of a-z, 0-9 and -.
+fn key_fits(key: &str) -> Result<(), Problem> {
+    let fine = (1..=64).contains(&key.len()) && key.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+    if fine { Ok(()) } else { Err(Problem::mismatch("key is 1 to 64 characters of a-z, 0-9 and -")) }
+}
+
+fn too_many(code: &str, title: &str, what: &str, most: usize) -> Problem {
+    Problem::new(409, code, title, format!("the module may have at most {most} {what}")).fix("Remove one first.")
 }
 
 /// What a module recorded of a person's progress in an item: a part that is left out is as it was.
@@ -692,16 +741,21 @@ impl HostApi for Api {
                 written.map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("{path}: {e}")))?;
                 Ok(TranscodeStream { session: None, url: format!("data:{path}") })
             }
-            transcode::Made::Recording { to, file } => {
-                // witty-host records nothing real: it makes the file, and the session stays until ended.
-                let made =
-                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not a recording"));
+            transcode::Made::Recording { to, file, append } => {
+                // witty-host records nothing real: it makes the file, or goes on at the end of the
+                // one that is there, and the session stays until ended.
+                let made = if append {
+                    use std::io::Write;
+                    std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| f.write_all(b"made up, more of the recording"))
+                } else {
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not a recording"))
+                };
                 made.map_err(|_| Problem::new(507, "WM3004", "Something went wrong", "the recording can't be written (disk)"))?;
                 s.recordings.insert(id.clone());
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
-            transcode::Made::Session { live } => {
-                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live });
+            transcode::Made::Session { live, titles } => {
+                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles });
                 Ok(TranscodeStream { url: format!("/api/streams/{id}/index.m3u8"), session: Some(id) })
             }
         }
@@ -934,6 +988,81 @@ impl HostApi for Api {
     async fn notify(&self, c: Claims, b: Notification) -> Result<(), Problem> {
         self.0.get().ok_or_else(gone)?.record().add(Kind::Notification, &c.process, json!(b));
         Ok(())
+    }
+
+    async fn put_wake(&self, _: Claims, key: String, b: WakePut) -> Result<(), Problem> {
+        key_fits(&key)?;
+        let h = self.0.get().ok_or_else(gone)?;
+        let now = jiff::Timestamp::now().as_second();
+        if b.at <= now || b.at > now + FURTHEST_WAKE {
+            return Err(Problem::mismatch("at is a time after now and at most 366 days ahead, in seconds since 1970"));
+        }
+        let process = b.process.unwrap_or_default();
+        if !process.is_empty() && !h.manifest().processes.contains_key(&process) {
+            return Err(Problem::new(400, "WM1005", "Unknown process", format!("the module has no process {process:?}"))
+                .fix("Name one of the module's processes, or leave process out for the main one."));
+        }
+        {
+            let mut s = h.state();
+            if !s.wakes.contains_key(&key) && s.wakes.len() >= MOST_WAKES {
+                return Err(too_many("WM4022", "Too many wakes", "wakes", MOST_WAKES));
+            }
+            s.wakes.insert(key, Wake { at: b.at, process });
+            s.save()?;
+        }
+        h.0.bell.notify_one();
+        Ok(())
+    }
+
+    async fn delete_wake(&self, _: Claims, key: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        s.wakes.remove(&key).ok_or_else(|| missing("wake", &key))?;
+        s.save()
+    }
+
+    async fn put_activity(&self, c: Claims, key: String, b: ActivityPut) -> Result<(), Problem> {
+        key_fits(&key)?;
+        let h = self.0.get().ok_or_else(gone)?;
+        if !(1..=100).contains(&b.title.chars().count()) {
+            return Err(Problem::mismatch("title is 1 to 100 characters"));
+        }
+        if b.progress.is_some_and(|p| !(0.0..=1.0).contains(&p)) {
+            return Err(Problem::mismatch("progress is 0 to 1"));
+        }
+        if b.detail.as_ref().is_some_and(|d| d.chars().count() > 200) {
+            return Err(Problem::mismatch("detail is at most 200 characters"));
+        }
+        let mut s = h.state();
+        if !s.activities.contains_key(&key) && s.activities.len() >= MOST_ACTIVITIES {
+            return Err(too_many("WM4023", "Too many activities", "activities on the Tasks page", MOST_ACTIVITIES));
+        }
+        s.activities.insert(key.clone(), Activity { key, process: c.process, title: b.title, progress: b.progress, detail: b.detail });
+        Ok(())
+    }
+
+    async fn delete_activity(&self, _: Claims, key: String) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().activities.remove(&key);
+        Ok(())
+    }
+
+    async fn get_folder_space(&self, _: Claims, setting: String) -> Result<FolderSpace, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let path = {
+            let s = h.state();
+            let p = s.schema.as_ref().map(|v| &v["properties"][setting.as_str()]);
+            if p.is_none_or(|p| p["format"] != "folder") {
+                return Err(Problem::mismatch(format!("{setting} isn't a setting with format folder")));
+            }
+            let set = s.settings.get(&setting).and_then(Value::as_str).filter(|f| !f.trim().is_empty());
+            set.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("the setting {setting} has no folder set")))?.to_owned()
+        };
+        let (free, total) = tokio::task::spawn_blocking(move || crate::folders::space(&path))
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| Problem::new(500, "WM3004", "Something went wrong", format!("the volume of {setting} can't be read")))?;
+        Ok(FolderSpace { free: free.min(i64::MAX as u64) as i64, total: total.min(i64::MAX as u64) as i64 })
     }
 
     async fn job_progress(&self, c: Claims, b: Progress) -> Result<(), Problem> {

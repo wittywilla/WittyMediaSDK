@@ -1950,6 +1950,188 @@
           }
         }
       }
+    },
+    "/v1/wakes/{key}": {
+      "put": {
+        "operationId": "putWake",
+        "summary": "Ask the host to start the module at a time, and tell it with the event wake.due.",
+        "description": "Sets the wake named key to a moment, in whole seconds since 1970: after now and at most 366 days ahead, or 400. Putting a key that is there moves it. When the time comes the host starts the module's main process, or the process named in process (which must be one of the module's declared processes, or 400 and WM1005), and sends wake.due with the key and the time; the wake is then removed. A wake whose time passed while the host was off fires when the host starts. The module may have at most 64 wakes: the 65th key is refused with 409 and WM4022. The key is 1 to 64 characters of a-z, 0-9 and -.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "jobs"
+        ],
+        "x-witty-capability": "jobs",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The wake's name: 1 to 64 characters of a-z, 0-9 and -.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WakePut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWake",
+        "summary": "Take a wake away.",
+        "description": "A key with no wake is 404.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "jobs"
+        ],
+        "x-witty-capability": "jobs",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The wake's name.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/activities/{key}": {
+      "put": {
+        "operationId": "putActivity",
+        "summary": "Show something the module is doing on the host's Tasks page, or change what is shown.",
+        "description": "The host lists it as running, with the title, how far it has got (progress, 0 to 1, when given) and a line of detail. Putting a key that is there changes it. At most 16 at once: the 17th key is refused with 409 and WM4023. They go away by themselves when the process that set them stops or crashes.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "jobs"
+        ],
+        "x-witty-capability": "jobs",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The activity's name: 1 to 64 characters of a-z, 0-9 and -.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteActivity",
+        "summary": "Take an activity off the Tasks page.",
+        "description": "A key with no activity is done all the same.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "jobs"
+        ],
+        "x-witty-capability": "jobs",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The activity's name.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/folders/{setting}/space": {
+      "get": {
+        "operationId": "getFolderSpace",
+        "summary": "The free and total space of the volume a folder setting points at.",
+        "description": "For one of the module's settings with format folder whose value is set: an unset one is 404, and a setting that isn't such a folder is 400. Needs files.read or files.write. Bytes, from the volume itself.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "files"
+        ],
+        "x-witty-capability": "files.read|files.write",
+        "parameters": [
+          {
+            "name": "setting",
+            "in": "path",
+            "description": "The name of a setting with format folder.",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderSpace"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -2312,6 +2494,40 @@
                     "properties": {
                       "data": {
                         "$ref": "#/components/schemas/TranscodeEnded"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
+    "wake.due": {
+      "post": {
+        "operationId": "on_wake_due",
+        "summary": "A wake the module set with putWake is due. The host started the process that gets this.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "wake.due",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/WakeDue"
                       }
                     }
                   }
@@ -2781,6 +2997,12 @@
           },
           "output": {
             "$ref": "#/components/schemas/TranscodeOutput"
+          },
+          "title": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The title of a disc item to play: its index in the item's detail, disc.titles. With item; 400 when the item has no disc detail or no such title.",
+            "minimum": 1
           }
         },
         "additionalProperties": false,
@@ -4975,6 +5197,12 @@
           "seconds": {
             "type": "number",
             "description": "How long the slate is shown."
+          },
+          "title": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The title of a disc item to play, as in the transcode request's title.",
+            "minimum": 1
           }
         },
         "additionalProperties": false,
@@ -5571,6 +5799,10 @@
           "to": {
             "type": "string",
             "description": "stream (the default): played through the session's playlist, which only hls does. Or data:<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability. Or folder:<setting>/<relative path>, a file in the folder an administrator picked for that setting (format folder, x-witty-access write), which needs files.write. A recording (mpegts from a stream) answers at once with its session and goes on until DELETE /v1/transcode/{session} or the stream ends; then transcode.ended says why."
+          },
+          "append": {
+            "type": "boolean",
+            "description": "Write at the end of the file that is there, in place of making a new one. Only for mpegts to folder:<setting>/<path>; anything else is 400 (WM3002). The file must exist, or 404."
           }
         },
         "additionalProperties": false,
@@ -5676,6 +5908,90 @@
           "person"
         ],
         "description": "What a person has watched of an item: at least one of position and done."
+      },
+      "WakePut": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, in seconds since 1970: after now and at most 366 days ahead."
+          },
+          "process": {
+            "type": "string",
+            "description": "The process to start; the module's main one when left out."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "at"
+        ],
+        "description": "When a wake is due."
+      },
+      "WakeDue": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The moment it was set for."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "at"
+        ],
+        "description": "A wake that came due."
+      },
+      "ActivityPut": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "progress": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How far it has got, when that is known."
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "description": "What the module is doing."
+      },
+      "FolderSpace": {
+        "type": "object",
+        "properties": {
+          "free": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes free for the module."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes the volume holds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "free",
+          "total"
+        ],
+        "description": "The space of a folder's volume."
       }
     },
     "responses": {

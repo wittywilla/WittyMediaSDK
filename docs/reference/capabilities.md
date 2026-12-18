@@ -11,7 +11,7 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `media.read` | medium | Open an item's files for reading. The person's access to the item is checked on every open. | 7.0 |
 | `transcode` | low | Hand the host an input and get a playable stream back. The host's encryption guards apply to every input. | 7.0 |
 | `notify` | low | Send notifications to people. | 7.0 |
-| `jobs` | low | Report progress of its jobs in Tasks. | 7.0 |
+| `jobs` | low | Report progress of its jobs in Tasks, show what it is doing there, and ask the host to start it at a time. | 7.0 |
 | `store` | low | Keep small data in the host's key-value store, private to this module. | 7.0 |
 | `data` | low | A data folder of its own, which it may read and write. | 7.0 |
 | `users.read` | medium | See account names and avatars. Never email addresses or credentials. | 7.0 |
@@ -23,7 +23,7 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `network.listen.lan` | high | Listen for connections from this network, for casting or discovery. | 7.0 |
 | `programs` | high | Start the programs it lists, from the host's tools or its own package. | 7.0 |
 | `devices` | high | Open the device classes it lists, such as a tuner or a graphics card. | 7.0 |
-| `files.read` | high | Read folders an administrator picks at install. | 7.0 |
+| `files.read` | high | Read folders an administrator picks at install, and ask how much space their volume has. | 7.0 |
 | `files.write` | high | Write in folders an administrator picks for its settings, such as where recordings go. | 7.0 |
 | `files.browse` | high | List the server's drives and folders, for an administrator to pick one. Never reads what is in a file. | 7.0 |
 | `stats.read` | medium | Read the server's statistics (its load, streams, libraries and history) as the person looking: only what the owner lets that person see. | 7.0 |

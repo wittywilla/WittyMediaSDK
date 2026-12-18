@@ -178,7 +178,7 @@ fn params(out: &mut String, op: &Op) {
 fn docs_of(out: &mut String, op: &Op) {
     docs(out, "    ", &op.summary);
     if !op.capability.is_empty() {
-        put!(out, "    ///\n    /// Needs the capability `{}`.", op.capability);
+        put!(out, "    ///\n    /// Needs the capability `{}`.", op.capability.replace('|', "` or `"));
     }
 }
 

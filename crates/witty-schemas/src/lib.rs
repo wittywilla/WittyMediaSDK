@@ -1121,7 +1121,9 @@ mod tests {
             for (method, op) in ops.as_object().unwrap() {
                 assert!(op["operationId"].is_string() && op["x-witty-since"].is_string(), "{method} {path}");
                 if let Some(c) = op["x-witty-capability"].as_str() {
-                    assert!(names.contains(&c), "{method} {path}: {c}");
+                    for c in c.split('|') {
+                        assert!(names.contains(&c), "{method} {path}: {c}");
+                    }
                 }
             }
         }

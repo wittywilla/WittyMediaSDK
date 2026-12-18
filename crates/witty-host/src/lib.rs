@@ -17,6 +17,7 @@ mod record;
 mod stats;
 mod transcode;
 
+pub use host::{Activity, Wake};
 pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
@@ -181,6 +182,18 @@ pub const CODES: &[Code] = &[
         fix: "Remove what the view no longer needs with storage.remove, or keep less.",
     },
     Code {
+        code: "WM4022",
+        title: "Too many wakes",
+        explain: "A module may have at most 64 wakes (putWake) at once. A call that would make a 65th is refused with 409 and changes nothing. Putting a key that is already there moves that wake and is fine.",
+        fix: "Remove a wake with deleteWake, or give an existing key a new time.",
+    },
+    Code {
+        code: "WM4023",
+        title: "Too many activities",
+        explain: "A module may show at most 16 activities (putActivity) on the host's Tasks page at once. A call that would make a 17th is refused with 409 and changes nothing. Putting a key that is already there changes that activity and is fine.",
+        fix: "Remove an activity that is over with deleteActivity, or show one line for several things.",
+    },
+    Code {
         code: "WM4020",
         title: "That folder can't be written to",
         explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
@@ -317,6 +330,8 @@ struct Inner {
     /// The way out to the network, when the module has one.
     _egress: Option<Egress>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
+    /// Rung when a wake is put, so the timer looks again at what is next.
+    bell: Arc<tokio::sync::Notify>,
     _run: tempfile::TempDir,
 }
 
@@ -347,6 +362,8 @@ impl WittyHost {
         let has_data = o.manifest.permission("data").is_some();
         let mut processes = BTreeMap::new();
         let mut events = BTreeMap::new();
+        // The host, for what a process's change of state does to it; set once the host is made.
+        let this: Arc<std::sync::OnceLock<Weak>> = Arc::default();
         for s in &o.manifest.events.subscribe {
             let name = if s.process.is_empty() { o.manifest.main().unwrap_or("main") } else { &s.process };
             if !events.contains_key(name) {
@@ -390,6 +407,7 @@ impl WittyHost {
             let claims = Claims { module: o.manifest.id.clone(), process: name.clone(), person: None, capabilities };
             let events: Option<Outbox> = events.get(name).cloned();
             let (s, log, changed) = (signer.clone(), (record.clone(), name.clone()), (record.clone(), name.clone()));
+            let this = this.clone();
             let c = Config {
                 module: o.manifest.id.clone(),
                 name: name.clone(),
@@ -407,6 +425,12 @@ impl WittyHost {
                     // What waited for it to run can go now.
                     if let Some(e) = events.as_ref().filter(|_| state == State::Running) {
                         e.nudge();
+                    }
+                    // What a process showed on the Tasks page goes when it stops or crashes.
+                    if matches!(state, State::Stopped | State::Waiting | State::Disabled)
+                        && let Some(h) = this.get().and_then(Weak::get)
+                    {
+                        h.state().activities.retain(|_, a| a.process != changed.1);
                     }
                 }),
             };
@@ -428,8 +452,10 @@ impl WittyHost {
             at: at.clone(),
             _egress: egress,
             tasks: Mutex::default(),
+            bell: Arc::default(),
             _run: run,
         }));
+        drop(this.set(h.weak()));
         let l = socket::Listener::bind(&at).map_err(|e| failed(&at, e))?;
         let guard = {
             let (signer, record) = (signer, h.0.record.clone());
@@ -447,6 +473,7 @@ impl WittyHost {
         for (name, events) in &h.0.events {
             tasks.push(tokio::spawn(deliver(h.weak(), name.clone(), events.clone())));
         }
+        tasks.push(tokio::spawn(wake_timer(h.weak(), h.0.bell.clone())));
         for j in h.0.o.manifest.extends.jobs.iter().filter(|j| j.at_start) {
             let (h, id) = (h.weak(), j.id.clone());
             tasks.push(tokio::spawn(async move {
@@ -694,6 +721,48 @@ impl WittyHost {
             self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
         }
         ended
+    }
+
+    /// The disc titles a transcode session plays, as asked (the request's, then each playout
+    /// entry's that has one). Nothing if there is no such session.
+    pub fn session_titles(&self, session: &str) -> Option<Vec<i64>> {
+        self.state().streams.get(session).map(|s| s.titles.clone())
+    }
+
+    /// What the module's processes show on the host's Tasks page, by key. What a process set goes
+    /// when it stops or crashes.
+    pub fn activities(&self) -> Vec<Activity> {
+        self.state().activities.values().cloned().collect()
+    }
+
+    /// The wakes the module has set, by key.
+    pub fn wakes(&self) -> BTreeMap<String, Wake> {
+        self.state().wakes.clone()
+    }
+
+    /// Fires the wakes that are due as of a moment, in seconds since 1970, as the host's timer does
+    /// when their time comes: each is removed, its process started, and the event `wake.due` sent
+    /// with its key and time. Gives how many fired. For tests, which needn't wait for the time.
+    pub async fn fire_wakes(&self, now: i64) -> usize {
+        let due: Vec<(String, Wake)> = {
+            let mut s = self.state();
+            let keys: Vec<String> = s.wakes.iter().filter(|(_, w)| w.at <= now).map(|(k, _)| k.clone()).collect();
+            let due: Vec<_> = keys.into_iter().filter_map(|k| s.wakes.remove(&k).map(|w| (k, w))).collect();
+            if !due.is_empty()
+                && let Err(e) = s.save()
+            {
+                self.0.record.log("", &format!("the wakes can't be kept: {e}"));
+            }
+            due
+        };
+        for (key, w) in &due {
+            match self.process(&w.process) {
+                Ok(p) => drop(p.acquire().await.map_err(|e| self.0.record.log(&w.process, &format!("a wake couldn't start it: {e}")))),
+                Err(e) => self.0.record.log("", &format!("a wake names a process that isn't there: {e}")),
+            }
+            self.send(api::events::WAKE_DUE, json!({"key": key, "at": w.at}));
+        }
+        due.len()
     }
 
     /// Signs a person out: their play sessions end, and no new one starts.
@@ -1089,6 +1158,34 @@ struct Weak(std::sync::Weak<Inner>);
 impl Weak {
     fn get(&self) -> Option<WittyHost> {
         self.0.upgrade().map(WittyHost)
+    }
+}
+
+/// The longest the timer sleeps at once, so a change of the computer's clock is noticed.
+const LONGEST_SLEEP: Duration = Duration::from_secs(300);
+
+/// Fires the module's wakes when their time comes, and the ones that passed while the host was off
+/// when it starts.
+async fn wake_timer(h: Weak, bell: Arc<tokio::sync::Notify>) {
+    loop {
+        let Some(host) = h.get() else { return };
+        let next = host.state().wakes.values().map(|w| w.at).min();
+        let now = Timestamp::now().as_second();
+        match next {
+            Some(at) if at <= now => {
+                host.fire_wakes(now).await;
+                continue;
+            }
+            Some(at) => {
+                drop(host);
+                let wait = Duration::from_secs(u64::try_from(at - now).unwrap_or(1)).min(LONGEST_SLEEP);
+                tokio::select! { () = tokio::time::sleep(wait) => {}, () = bell.notified() => {} }
+            }
+            None => {
+                drop(host);
+                bell.notified().await;
+            }
+        }
     }
 }
 

@@ -69,7 +69,7 @@
     {
       "name": "jobs",
       "risk": "low",
-      "summary": "Report progress of its jobs in Tasks.",
+      "summary": "Report progress of its jobs in Tasks, show what it is doing there, and ask the host to start it at a time.",
       "since": "7.0"
     },
     {
@@ -141,7 +141,7 @@
     {
       "name": "files.read",
       "risk": "high",
-      "summary": "Read folders an administrator picks at install.",
+      "summary": "Read folders an administrator picks at install, and ask how much space their volume has.",
       "since": "7.0"
     },
     {

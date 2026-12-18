@@ -247,6 +247,9 @@ pub struct TranscodeRequest {
     /// output
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<TranscodeOutput>,
+    /// The title of a disc item to play: its index in the item's detail, disc.titles. With item; 400 when the item has no disc detail or no such title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<i64>,
 }
 
 /// A session the host runs, or a still. A session ends when it is deleted, or when nobody has asked for a segment of it for 60 seconds.
@@ -1442,6 +1445,9 @@ pub struct PlayoutEntry {
     /// How long the slate is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
+    /// The title of a disc item to play, as in the transcode request's title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<i64>,
 }
 
 /// A network stream to take in.
@@ -1740,6 +1746,9 @@ pub struct TranscodeOutput {
     /// stream (the default): played through the session's playlist, which only hls does. Or data:\<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability. Or folder:\<setting>/\<relative path>, a file in the folder an administrator picked for that setting (format folder, x-witty-access write), which needs files.write. A recording (mpegts from a stream) answers at once with its session and goes on until DELETE /v1/transcode/{session} or the stream ends; then transcode.ended says why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+    /// Write at the end of the file that is there, in place of making a new one. Only for mpegts to folder:\<setting>/\<path>; anything else is 400 (WM3002). The file must exist, or 404.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub append: Option<bool>,
 }
 
 /// PortRange
@@ -1787,6 +1796,47 @@ pub struct HistoryPut {
     /// Watched to the end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done: Option<bool>,
+}
+
+/// When a wake is due.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WakePut {
+    /// When, in seconds since 1970: after now and at most 366 days ahead.
+    pub at: i64,
+    /// The process to start; the module's main one when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+}
+
+/// A wake that came due.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WakeDue {
+    /// key
+    pub key: String,
+    /// The moment it was set for.
+    pub at: i64,
+}
+
+/// What the module is doing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActivityPut {
+    /// title
+    pub title: String,
+    /// How far it has got, when that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f64>,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The space of a folder's volume.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FolderSpace {
+    /// Bytes free for the module.
+    pub free: i64,
+    /// Bytes the volume holds.
+    pub total: i64,
 }
 
 /// One of these.
@@ -2078,6 +2128,11 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIST_AUDIT,
     &VERIFY_NATIVE,
     &REMOVE_NATIVE,
+    &PUT_WAKE,
+    &DELETE_WAKE,
+    &PUT_ACTIVITY,
+    &DELETE_ACTIVITY,
+    &GET_FOLDER_SPACE,
 ];
 
 /// GET /v1/hello
@@ -2600,6 +2655,56 @@ pub const REMOVE_NATIVE: Operation = Operation {
     status: 204,
 };
 
+/// PUT /v1/wakes/{key}
+pub const PUT_WAKE: Operation = Operation {
+    id: "putWake",
+    method: "PUT",
+    path: "/v1/wakes/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// DELETE /v1/wakes/{key}
+pub const DELETE_WAKE: Operation = Operation {
+    id: "deleteWake",
+    method: "DELETE",
+    path: "/v1/wakes/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/activities/{key}
+pub const PUT_ACTIVITY: Operation = Operation {
+    id: "putActivity",
+    method: "PUT",
+    path: "/v1/activities/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// DELETE /v1/activities/{key}
+pub const DELETE_ACTIVITY: Operation = Operation {
+    id: "deleteActivity",
+    method: "DELETE",
+    path: "/v1/activities/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/folders/{setting}/space
+pub const GET_FOLDER_SPACE: Operation = Operation {
+    id: "getFolderSpace",
+    method: "GET",
+    path: "/v1/folders/{setting}/space",
+    capability: "files.read|files.write",
+    since: "7.0",
+    status: 200,
+};
+
 /// The events a host sends to the modules that subscribe to them.
 pub mod events {
     /// A library scan finished. Its data is a [`ScanFinished`](super::ScanFinished).
@@ -2624,6 +2729,8 @@ pub mod events {
     pub const SESSION_STOPPED: &str = "session.stopped";
     /// A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. Its data is a [`TranscodeEnded`](super::TranscodeEnded).
     pub const TRANSCODE_ENDED: &str = "transcode.ended";
+    /// A wake the module set with putWake is due. The host started the process that gets this. Its data is a [`WakeDue`](super::WakeDue).
+    pub const WAKE_DUE: &str = "wake.due";
     /// All of them.
     pub const ALL: &[&str] = &[
         LIBRARY_SCAN_FINISHED,
@@ -2637,6 +2744,7 @@ pub mod events {
         SETTINGS_CHANGED,
         SESSION_STOPPED,
         TRANSCODE_ENDED,
+        WAKE_DUE,
     ];
 }
 
@@ -3113,6 +3221,46 @@ impl HostClient {
         rt_call.empty(None::<&()>).await
     }
 
+    /// Ask the host to start the module at a time, and tell it with the event wake.due.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn put_wake(&self, key: &str, body: &WakePut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_WAKE, &[key]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Take a wake away.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn delete_wake(&self, key: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_WAKE, &[key]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Show something the module is doing on the host's Tasks page, or change what is shown.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn put_activity(&self, key: &str, body: &ActivityPut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_ACTIVITY, &[key]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Take an activity off the Tasks page.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn delete_activity(&self, key: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_ACTIVITY, &[key]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// The free and total space of the volume a folder setting points at.
+    ///
+    /// Needs the capability `files.read` or `files.write`.
+    pub async fn get_folder_space(&self, setting: &str) -> Result<FolderSpace, Problem> {
+        let rt_call = self.0.call(&GET_FOLDER_SPACE, &[setting]);
+        rt_call.json(None::<&()>).await
+    }
+
 }
 
 /// The side that answers the WittyMediaServer Host API. An operation that isn't overridden answers that nothing does.
@@ -3522,6 +3670,46 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("removeNative")) }
     }
 
+    /// Ask the host to start the module at a time, and tell it with the event wake.due.
+    ///
+    /// Needs the capability `jobs`.
+    fn put_wake(&self, ctx: Self::Ctx, key: String, body: WakePut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key, body,);
+        async { Err(Problem::not_answered("putWake")) }
+    }
+
+    /// Take a wake away.
+    ///
+    /// Needs the capability `jobs`.
+    fn delete_wake(&self, ctx: Self::Ctx, key: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key,);
+        async { Err(Problem::not_answered("deleteWake")) }
+    }
+
+    /// Show something the module is doing on the host's Tasks page, or change what is shown.
+    ///
+    /// Needs the capability `jobs`.
+    fn put_activity(&self, ctx: Self::Ctx, key: String, body: ActivityPut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key, body,);
+        async { Err(Problem::not_answered("putActivity")) }
+    }
+
+    /// Take an activity off the Tasks page.
+    ///
+    /// Needs the capability `jobs`.
+    fn delete_activity(&self, ctx: Self::Ctx, key: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key,);
+        async { Err(Problem::not_answered("deleteActivity")) }
+    }
+
+    /// The free and total space of the volume a folder setting points at.
+    ///
+    /// Needs the capability `files.read` or `files.write`.
+    fn get_folder_space(&self, ctx: Self::Ctx, setting: String) -> impl Future<Output = Result<FolderSpace, Problem>> + Send {
+        let _ = (ctx, setting,);
+        async { Err(Problem::not_answered("getFolderSpace")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -3793,6 +3981,32 @@ where
             let name = rt_call.path(0, "name")?;
             api.remove_native(ctx, name).await?;
             rt::empty(&REMOVE_NATIVE)
+        }))
+        .route(PUT_WAKE.path, rt::on(&PUT_WAKE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let key = rt_call.path(0, "key")?;
+            let body = rt_call.body().await?;
+            api.put_wake(ctx, key, body).await?;
+            rt::empty(&PUT_WAKE)
+        }))
+        .route(DELETE_WAKE.path, rt::on(&DELETE_WAKE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let key = rt_call.path(0, "key")?;
+            api.delete_wake(ctx, key).await?;
+            rt::empty(&DELETE_WAKE)
+        }))
+        .route(PUT_ACTIVITY.path, rt::on(&PUT_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let key = rt_call.path(0, "key")?;
+            let body = rt_call.body().await?;
+            api.put_activity(ctx, key, body).await?;
+            rt::empty(&PUT_ACTIVITY)
+        }))
+        .route(DELETE_ACTIVITY.path, rt::on(&DELETE_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let key = rt_call.path(0, "key")?;
+            api.delete_activity(ctx, key).await?;
+            rt::empty(&DELETE_ACTIVITY)
+        }))
+        .route(GET_FOLDER_SPACE.path, rt::on(&GET_FOLDER_SPACE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let setting = rt_call.path(0, "setting")?;
+            rt::json(&GET_FOLDER_SPACE, &api.get_folder_space(ctx, setting).await?)
         }))
         .fallback(rt::unknown)
 }
