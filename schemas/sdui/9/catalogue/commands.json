@@ -544,7 +544,7 @@
     "label": "Dismiss",
     "description": "Administrators: puts off a module's setup step (params.module, params.step), so \"Finish setting up\" leaves Home; the step stays in the module's Settings.",
     "method": "POST",
-    "path": "/api/setup/module-steps/skip",
+    "path": "/api/v2/setup/module-steps/skip",
     "body": "{\"module\":\"{module}\",\"step\":\"{step}\"}",
     "params": [
       {
@@ -566,7 +566,7 @@
     "label": "Done",
     "description": "Administrators: marks a module's setup step finished (params.module, params.step), as a wizard's Finish does, so \"Finish setting up\" leaves Home; skip only puts it off.",
     "method": "POST",
-    "path": "/api/setup/module-steps/done",
+    "path": "/api/v2/setup/module-steps/done",
     "body": "{\"module\":\"{module}\",\"step\":\"{step}\"}",
     "params": [
       {
