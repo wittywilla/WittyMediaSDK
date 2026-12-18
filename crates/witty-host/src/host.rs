@@ -76,8 +76,11 @@ pub struct State {
     /// The items the module's scan hook identified.
     #[serde(skip)]
     pub identified: std::collections::BTreeSet<String>,
+    /// The items the module's scan hook described.
+    #[serde(skip)]
+    pub described: std::collections::BTreeSet<String>,
     /// The routes items play with, by item, as the module set them (setPlayRoute).
-    pub play_routes: BTreeMap<String, String>,
+    pub play_routes: BTreeMap<String, SetRoute>,
 }
 
 /// What a module recorded of a person's progress in an item: a part that is left out is as it was.
@@ -127,6 +130,10 @@ impl State {
             s.give(f);
         }
         s.identified = o.identified.iter().cloned().collect();
+        s.described = o.described.iter().cloned().collect();
+        for (item, by, route) in &o.routes_by {
+            s.play_routes.insert(item.clone(), SetRoute { route: route.clone(), by: by.clone() });
+        }
         if !o.manifest.settings.is_empty() {
             let text = std::fs::read_to_string(o.dir.join(&o.manifest.settings)).map_err(|e| failed(&o.manifest.settings, e))?;
             let schema: Value = serde_json::from_str(&text).map_err(|e| failed(&o.manifest.settings, e))?;
@@ -241,28 +248,41 @@ impl State {
         self.items.iter_mut().chain(held).find(|i| i.id == id)
     }
 
-    /// Sets or clears the route an item plays with, for a module: only on an item of a library it
-    /// holds or one its scan hook identified, and only a route of its own player,
-    /// `/play/<kind>/<module>/…`.
+    /// Sets or clears the route an item plays with, for a module, as a server does:
+    ///
+    /// - on an item of a library it holds, or one its scan hook identified, always;
+    /// - on one its scan hook described, only while no other module's route is there;
+    /// - and only a route of its own player, `/play/<kind>/<module>/…`.
     pub fn set_play_route(&mut self, module: &str, id: &str, route: &str) -> Result<(), Problem> {
-        let mine = self.identified.contains(id) || self.held.iter().any(|h| h.items.iter().any(|i| i.item.id == id));
-        if !mine {
+        let owns = self.identified.contains(id) || self.held.iter().any(|h| h.items.iter().any(|i| i.item.id == id));
+        if !owns && !self.described.contains(id) {
             return Err(if self.item(id).is_some() {
                 Problem::new(
                     403,
                     "WM4009",
                     "The module doesn't hold it",
-                    format!("the item {id:?} isn't in a library this module holds, nor one its scan identified"),
+                    format!("the item {id:?} isn't in a library this module holds, nor one its scan identified or described"),
                 )
             } else {
                 missing("item", id)
             });
         }
+        if !owns && let Some(other) = self.play_routes.get(id).filter(|r| r.by != module) {
+            return Err(Problem::new(
+                403,
+                "WM4009",
+                "The module doesn't hold it",
+                format!(
+                    "the item {id:?} plays with the route {} set, which only it or the module that holds the item may change",
+                    other.by
+                ),
+            ));
+        }
         if route.is_empty() {
             self.play_routes.remove(id);
         } else {
             play_route_fits(module, route).map_err(Problem::mismatch)?;
-            self.play_routes.insert(id.into(), route.into());
+            self.play_routes.insert(id.into(), SetRoute { route: route.into(), by: module.into() });
         }
         self.save()
     }
@@ -301,7 +321,7 @@ impl State {
     /// An item as asked for: with its detail, and what a person has watched of it.
     pub fn shown(&self, item: &Item, detail: bool, watched_by: &[i64]) -> Item {
         let mut i = item.clone();
-        i.play_route = self.play_routes.get(&item.id).cloned();
+        i.play_route = self.play_routes.get(&item.id).map(|r| r.route.clone());
         if detail {
             i.detail = Some(made::detail(item));
         }
@@ -1014,6 +1034,13 @@ fn ranged(h: &HeaderMap, all: Vec<u8>) -> Response {
     }
     let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{len}"));
     (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from..=to].to_vec()).into_response()
+}
+
+/// A play route, and the module that set it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetRoute {
+    pub route: String,
+    pub by: String,
 }
 
 /// Whether a route is one a module's own player answers: `/play/<kind>/<module>/…`, at most 512

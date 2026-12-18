@@ -1230,3 +1230,36 @@ async fn history_is_recorded_for_a_person_and_shows_as_watched() {
     assert_eq!(watched("item-3", "2").await, [(2, true, Some(90.5))]);
     h.stop().await;
 }
+
+/// A module that only described an item may set its route while no other module's route is there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_describing_module_leaves_another_modules_play_route() {
+    use witty::host::PlayRoute;
+    let (_d, h) = start(&everything(), json!({}), |o| {
+        *o = o
+            .clone()
+            .described(&["item-7", "item-8"])
+            .identified(&["item-9"])
+            .play_route_by("item-8", "other", "/play/disc/other/8")
+            .play_route_by("item-9", "other", "/play/disc/other/9");
+    });
+    let c = h.client(None);
+    let route = |r: &str| PlayRoute { route: r.into() };
+    let shown = async |id: &str| c.get_item(id, &GetItemParams::default()).await.unwrap().play_route;
+    // None there: the describer may set it, and change and clear its own.
+    c.set_play_route("item-7", &route("/play/disc/test/7")).await.unwrap();
+    c.set_play_route("item-7", &route("/play/disc/test/7?mode=menu")).await.unwrap();
+    assert_eq!(shown("item-7").await.as_deref(), Some("/play/disc/test/7?mode=menu"));
+    c.set_play_route("item-7", &route("")).await.unwrap();
+    assert_eq!(shown("item-7").await, None);
+    // Another module's: refused, naming it, and left as it was.
+    let p = c.set_play_route("item-8", &route("/play/disc/test/8")).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM4009"));
+    assert!(p.detail.contains("other"), "{}", p.detail);
+    assert_eq!(refused(c.set_play_route("item-8", &route("")).await), (403, "WM4009".into()), "nor cleared");
+    assert_eq!(shown("item-8").await.as_deref(), Some("/play/disc/other/8"));
+    // The module that identified an item replaces anyone's.
+    c.set_play_route("item-9", &route("/play/disc/test/9")).await.unwrap();
+    assert_eq!(shown("item-9").await.as_deref(), Some("/play/disc/test/9"));
+    h.stop().await;
+}

@@ -215,6 +215,10 @@ pub struct Options {
     pub item_files: Vec<ItemFiles>,
     /// Items the module's scan hook identified, made by [`identified`](Self::identified).
     pub identified: Vec<String>,
+    /// Items the module's scan hook described, made by [`described`](Self::described).
+    pub described: Vec<String>,
+    /// Play routes another module set, made by [`play_route_by`](Self::play_route_by).
+    pub routes_by: Vec<(String, String, String)>,
 }
 
 /// An item whose files have the bytes a test gives them.
@@ -247,6 +251,8 @@ impl Options {
             readers: Readers::default(),
             item_files: vec![],
             identified: vec![],
+            described: vec![],
+            routes_by: vec![],
         }
     }
 
@@ -256,6 +262,21 @@ impl Options {
     #[must_use]
     pub fn identified(mut self, ids: &[&str]) -> Self {
         self.identified.extend(ids.iter().map(|i| (*i).to_owned()));
+        self
+    }
+
+    /// Counts these items as ones the module's scan hook described (scanDescribe answered for
+    /// them). A module may set their play route only while no other module's route is there.
+    #[must_use]
+    pub fn described(mut self, ids: &[&str]) -> Self {
+        self.described.extend(ids.iter().map(|i| (*i).to_owned()));
+        self
+    }
+
+    /// Gives an item a play route that another module set, as a server shows it.
+    #[must_use]
+    pub fn play_route_by(mut self, item: &str, module: &str, route: &str) -> Self {
+        self.routes_by.push((item.into(), module.into(), route.into()));
         self
     }
 
