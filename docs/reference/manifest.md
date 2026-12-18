@@ -25,7 +25,7 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `requires` | names to [range](#range) | no | Other modules this one is built on, by id and version range. Prefer shared features (uses). |
 | `permissions` | list of [permission](#permission) | no |  |
 | `processes` | names to [process](#process) | no | The programs the module runs, each its own OS process speaking the Module API on a local socket. Empty for a UI-only module. |
-| `routes` | [path](#path) | no | The module's own HTTP API (OpenAPI 3.1) that apps call at /api/modules/&lt;id>/... |
+| `routes` | [path](#path) | no | The module's own HTTP API (OpenAPI 3.1) that apps call at /api/v2/modules/&lt;id>/... |
 | `ui` | object | no |  |
 | `views` | names to [view](#view) | no | Custom views: static web apps run in an isolated frame. |
 | `extends` | [extends](#extends) | no |  |

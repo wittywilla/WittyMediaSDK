@@ -1067,7 +1067,7 @@ mod tests {
         let d = module(json!({}));
         for (path, want) in [
             ("/files", vec!["WM1032 /paths/~1files"]),
-            ("/files/{name}", vec!["WM1032 /paths/~1files~1{name}"]),
+            ("/files/logo", vec!["WM1032 /paths/~1files~1logo"]),
             ("/settings/main", vec!["WM1032 /paths/~1settings~1main"]),
             ("/filesystem", vec![]),
             ("/my/files", vec![]),

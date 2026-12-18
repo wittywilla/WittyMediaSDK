@@ -376,6 +376,12 @@ What to do: Make it {"type": "string", "format": "folder", "x-witty-access": "re
 
 What to do: Name an optional permission of the module, list it in the process's permissions, and take run: always off.
 
+## WM1032
+
+**A route where the server's own pages are.** Under /api/v2/modules/&lt;id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either.
+
+What to do: Give the route another path.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
