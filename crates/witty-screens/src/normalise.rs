@@ -191,6 +191,26 @@ pub fn plain_text(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// What a time grid's slot is read as: its title, what follows it, when it is on, its marks,
+/// and whether it is on now.
+pub(crate) fn slot_label(p: &Props, on: bool) -> String {
+    let flags = p.get("flags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|f| match f {
+        "new" => "New",
+        "live" => "Live",
+        "recording" => "Recording",
+        "reminder" => "Reminder set",
+        "encrypted" => "Encrypted",
+        "favourite" => "Favourite",
+        _ => "",
+    });
+    let mut parts: Vec<&str> = vec![p.text("title"), p.text("subtitle"), p.text("time")];
+    parts.extend(flags);
+    if on {
+        parts.push("On now");
+    }
+    join(&parts)
+}
+
 pub(crate) fn join(parts: &[&str]) -> String {
     parts.iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(", ")
 }
@@ -431,6 +451,20 @@ impl Normaliser<'_> {
             }
             "Credits" => self.credits(&mut e, n),
             "Track" => track(&mut e, p, parent),
+            "TimeGrid" => {
+                e.named("grid", if title.is_empty() { "Schedule" } else { title });
+                e.cards = held;
+            }
+            "TimeRow" => {
+                e.named("row", &[p.text("number"), p.text("title")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "));
+                e.cards = held;
+            }
+            "TimeSlot" => {
+                e.named("gridcell", &slot_label(p, p.contains_key("progress")));
+                e.says("title", p.text("title"));
+                e.says("subtitle", p.text("subtitle"));
+                e.at_most("title", 1);
+            }
             "Banner" => {
                 let (text, button) = (p.text("text"), p.text("buttonLabel"));
                 e.named(if n.action.is_some() { "button" } else { "group" }, &join(&[title, text, button]));

@@ -1,0 +1,395 @@
+{
+  "sdui": 9,
+  "id": "timegrid-guide-tv",
+  "title": "A module's guide on a television",
+  "checks": [
+    "a TimeGrid's window starts at the last half hour before now when the page gives no start, and is two hours wide",
+    "the times along its top are written as the person's clock reads them (24 hours in en-GB)",
+    "each item of its source is a row, holding the slots of its schedule that are in the window, gaps included",
+    "a slot on now says how much of it has gone by; marks the catalogue doesn't know are left out",
+    "a dimmed channel is drawn in the hint colour and its slot without an action is no stop"
+  ],
+  "input": {
+    "page": {
+      "id": "madeuptv",
+      "kind": "custom",
+      "title": "Guide",
+      "icon": "guide",
+      "sections": [
+        {
+          "id": "guide",
+          "component": "TimeGrid",
+          "props": {
+            "title": "Guide",
+            "start": "{params.at}",
+            "shift": {
+              "type": "navigate",
+              "route": "/page/madeuptv"
+            }
+          },
+          "source": {
+            "type": "madeuptv.guide"
+          }
+        }
+      ]
+    },
+    "request": {
+      "formFactor": "tv",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "tvos",
+      "locale": "en-GB",
+      "libraryKinds": [
+        "movies",
+        "shows"
+      ],
+      "features": [
+        "live-tv"
+      ],
+      "modules": [
+        "madeuptv"
+      ]
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {
+            "type": "madeuptv.guide"
+          },
+          "items": [
+            {
+              "id": "c1",
+              "kind": "channel",
+              "title": "Harbour One",
+              "number": "1",
+              "images": {
+                "logo": "/api/v2/modules/madeuptv/files/logos/c1.png"
+              },
+              "schedule": [
+                {
+                  "id": "c1-a",
+                  "title": "Morning Tide",
+                  "start": 1794421800,
+                  "end": 1794426300,
+                  "subtitle": "Part two",
+                  "flags": [
+                    "live"
+                  ],
+                  "action": {
+                    "type": "command",
+                    "op": "madeuptv:watch",
+                    "params": {
+                      "channel": "c1"
+                    }
+                  },
+                  "actions": [
+                    {
+                      "id": "record",
+                      "label": "Record",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:record",
+                        "params": {
+                          "programme": "c1-a"
+                        }
+                      }
+                    },
+                    {
+                      "id": "remind",
+                      "label": "Remind me",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:remind",
+                        "params": {
+                          "programme": "c1-a"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "c1-b",
+                  "title": "The Lantern Hour",
+                  "start": 1794426300,
+                  "end": 1794429900,
+                  "subtitle": "Episode 4",
+                  "flags": [
+                    "new",
+                    "recording"
+                  ],
+                  "action": {
+                    "type": "command",
+                    "op": "madeuptv:watch",
+                    "params": {
+                      "channel": "c1"
+                    }
+                  },
+                  "actions": [
+                    {
+                      "id": "record",
+                      "label": "Record",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:record",
+                        "params": {
+                          "programme": "c1-b"
+                        }
+                      }
+                    },
+                    {
+                      "id": "remind",
+                      "label": "Remind me",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:remind",
+                        "params": {
+                          "programme": "c1-b"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "c1-c",
+                  "title": "Night Garden",
+                  "start": 1794429900,
+                  "end": 1794434400,
+                  "action": {
+                    "type": "command",
+                    "op": "madeuptv:watch",
+                    "params": {
+                      "channel": "c1"
+                    }
+                  },
+                  "actions": [
+                    {
+                      "id": "record",
+                      "label": "Record",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:record",
+                        "params": {
+                          "programme": "c1-c"
+                        }
+                      }
+                    },
+                    {
+                      "id": "remind",
+                      "label": "Remind me",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:remind",
+                        "params": {
+                          "programme": "c1-c"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "kind": "channel",
+              "title": "Copper Kite TV",
+              "number": "2.1",
+              "images": {
+                "logo": "/api/v2/modules/madeuptv/files/logos/c2.png"
+              },
+              "schedule": [
+                {
+                  "id": "c2-a",
+                  "title": "Paper Rivers",
+                  "start": 1794423600,
+                  "end": 1794427200,
+                  "flags": [
+                    "reminder"
+                  ],
+                  "action": {
+                    "type": "command",
+                    "op": "madeuptv:watch",
+                    "params": {
+                      "channel": "c2"
+                    }
+                  },
+                  "actions": [
+                    {
+                      "id": "record",
+                      "label": "Record",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:record",
+                        "params": {
+                          "programme": "c2-a"
+                        }
+                      }
+                    },
+                    {
+                      "id": "remind",
+                      "label": "Remind me",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:remind",
+                        "params": {
+                          "programme": "c2-a"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "c2-gap",
+                  "title": "",
+                  "start": 1794427200,
+                  "end": 1794429000,
+                  "kind": "gap"
+                },
+                {
+                  "id": "c2-b",
+                  "title": "Seven Lanterns Live",
+                  "start": 1794429000,
+                  "end": 1794436200,
+                  "flags": [
+                    "live",
+                    "favourite"
+                  ],
+                  "action": {
+                    "type": "command",
+                    "op": "madeuptv:watch",
+                    "params": {
+                      "channel": "c2"
+                    }
+                  },
+                  "actions": [
+                    {
+                      "id": "record",
+                      "label": "Record",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:record",
+                        "params": {
+                          "programme": "c2-b"
+                        }
+                      }
+                    },
+                    {
+                      "id": "remind",
+                      "label": "Remind me",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:remind",
+                        "params": {
+                          "programme": "c2-b"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "c3",
+              "kind": "channel",
+              "title": "Moss and Stone",
+              "number": "3",
+              "schedule": [
+                {
+                  "id": "c3-a",
+                  "title": "Quiet Orchard",
+                  "start": 1794424500,
+                  "end": 1794431700,
+                  "subtitle": "Season 2, episode 9",
+                  "flags": [
+                    "encrypted",
+                    "premiere"
+                  ],
+                  "action": {
+                    "type": "command",
+                    "op": "madeuptv:watch",
+                    "params": {
+                      "channel": "c3"
+                    }
+                  },
+                  "actions": [
+                    {
+                      "id": "record",
+                      "label": "Record",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:record",
+                        "params": {
+                          "programme": "c3-a"
+                        }
+                      }
+                    },
+                    {
+                      "id": "remind",
+                      "label": "Remind me",
+                      "action": {
+                        "type": "command",
+                        "op": "madeuptv:remind",
+                        "params": {
+                          "programme": "c3-a"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "c4",
+              "kind": "channel",
+              "title": "Locked Channel",
+              "number": "40",
+              "dim": true,
+              "schedule": [
+                {
+                  "id": "c4-a",
+                  "title": "A Made-Up Film",
+                  "start": 1794425400,
+                  "end": 1794432600
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "moduleUI": [
+      {
+        "sdui": 9,
+        "module": "madeuptv",
+        "pages": [],
+        "sources": [
+          {
+            "type": "madeuptv.guide",
+            "label": "The guide",
+            "yields": [
+              "channel"
+            ],
+            "description": "Each channel and what is on it, in the window asked for.",
+            "icon": "guide",
+            "params": [
+              {
+                "name": "from",
+                "type": "int",
+                "label": "From"
+              },
+              {
+                "name": "to",
+                "type": "int",
+                "label": "To"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "moduleViews": {}
+  },
+  "expected": {}
+}

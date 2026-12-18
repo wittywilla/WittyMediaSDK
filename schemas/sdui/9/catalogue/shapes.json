@@ -703,5 +703,23 @@
         "label": "Command parameters"
       }
     ]
+  },
+  {
+    "name": "TimeTick",
+    "description": "A time along the top of a TimeGrid.",
+    "fields": [
+      {
+        "name": "at",
+        "type": "time",
+        "label": "When, in seconds since 1970",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "How it is written: \"8:30 PM\", \"20:30\"",
+        "required": true
+      }
+    ]
   }
 ]

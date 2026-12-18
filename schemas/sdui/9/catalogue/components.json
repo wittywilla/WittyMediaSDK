@@ -3382,6 +3382,357 @@
     }
   },
   {
+    "type": "TimeGrid",
+    "label": "Time grid",
+    "description": "A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide.",
+    "icon": "guide",
+    "category": "media",
+    "authored": true,
+    "data": "required",
+    "accepts": [],
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Heading"
+      },
+      {
+        "name": "span",
+        "type": "int",
+        "label": "Minutes shown",
+        "help": "How much of the timeline is in view at once. Else 120 (90 on a phone).",
+        "min": 30,
+        "max": 360
+      },
+      {
+        "name": "start",
+        "type": "string",
+        "label": "Starts at",
+        "help": "The time at the grid's left edge, in seconds since 1970, or \"now\". Usually \"{params.at}\", so that the page's address says where the person is. Else now, back to the last half hour."
+      },
+      {
+        "name": "shift",
+        "type": "action",
+        "label": "Move in time",
+        "help": "What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or \"now\". Usually a navigate to the same page with ?at=."
+      },
+      {
+        "name": "rowsPerPage",
+        "type": "int",
+        "label": "Rows per page",
+        "help": "How many rows a page asks its source for: 25, 50, 75 or 100. Else all.",
+        "min": 1,
+        "max": 500
+      }
+    ],
+    "rendered": [
+      {
+        "name": "start",
+        "type": "time",
+        "label": "Left edge",
+        "help": "In seconds since 1970."
+      },
+      {
+        "name": "end",
+        "type": "time",
+        "label": "Right edge",
+        "help": "In seconds since 1970."
+      },
+      {
+        "name": "now",
+        "type": "time",
+        "label": "Now",
+        "help": "The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes."
+      },
+      {
+        "name": "ticks",
+        "type": "list",
+        "label": "Times along the top",
+        "help": "Each half hour in view: where it is and how it is written in the person's language and time zone.",
+        "shape": "TimeTick"
+      },
+      {
+        "name": "count",
+        "type": "int",
+        "label": "Rows"
+      }
+    ],
+    "renders": {
+      "desktop": "A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The rows scroll down; moving past the right or left edge runs shift.",
+      "phone": "The same, with the channel column only its logo and number, and 90 minutes in view.",
+      "tv": "The same at ten feet: rows 72 points tall, the focused slot raised in the focus colour. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time."
+    },
+    "states": {
+      "empty": "Its heading and emptyText.",
+      "error": "Its heading and one line, \"Couldn't load this\", with a Retry button.",
+      "loading": "Its header of times and grey rows, pulsing unless the device asks for reduced motion."
+    },
+    "a11y": "Role: grid, named by its heading. Each row is a row named \"<number> <name>\"; each slot a gridcell read \"<title>, <start> to <end>, <flags>\", and \"On now\" while it is.",
+    "example": {
+      "id": "guide",
+      "component": "TimeGrid",
+      "props": {
+        "start": "{params.at}",
+        "shift": {
+          "type": "navigate",
+          "route": "/m/made-up/guide"
+        }
+      },
+      "source": {
+        "type": "made-up.guide"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "border": "border",
+        "focus": "focus",
+        "gap": "bg2",
+        "hintText": "fg3",
+        "hover": "hover",
+        "link": "accentText",
+        "now": "accent",
+        "nowSlot": "accentSoft",
+        "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "secondaryText": "fg2",
+        "slot": "bg3",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "time": "caption",
+        "number": "caption",
+        "name": "body",
+        "title": "body",
+        "subtitle": "caption"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "slot": "row"
+      }
+    }
+  },
+  {
+    "type": "TimeRow",
+    "label": "Time grid row",
+    "description": "One row of a TimeGrid: a channel and what is on it. Made by the server.",
+    "icon": "guide",
+    "category": "media",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "number",
+        "type": "string",
+        "label": "Number",
+        "help": "Written as the source writes it: \"7\", \"7.1\"."
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Name"
+      },
+      {
+        "name": "logo",
+        "type": "object",
+        "label": "Logo",
+        "help": "A picture of the server's or a module's route.",
+        "shape": "Picture"
+      },
+      {
+        "name": "dim",
+        "type": "bool",
+        "label": "Dimmed",
+        "help": "Shown, but not what the person can watch now: its words in the hint colour."
+      },
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "Item"
+      }
+    ],
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "border": "border",
+        "focus": "focus",
+        "gap": "bg2",
+        "hintText": "fg3",
+        "hover": "hover",
+        "link": "accentText",
+        "now": "accent",
+        "nowSlot": "accentSoft",
+        "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "secondaryText": "fg2",
+        "slot": "bg3",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "time": "caption",
+        "number": "caption",
+        "name": "body",
+        "title": "body",
+        "subtitle": "caption"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "slot": "row"
+      }
+    }
+  },
+  {
+    "type": "TimeSlot",
+    "label": "Time grid slot",
+    "description": "One thing on a TimeGrid's row, placed by its start and end. Made by the server.",
+    "icon": "guide",
+    "category": "media",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title"
+      },
+      {
+        "name": "subtitle",
+        "type": "string",
+        "label": "Subtitle",
+        "help": "An episode's name, or the next line the source gives."
+      },
+      {
+        "name": "start",
+        "type": "time",
+        "label": "Start",
+        "help": "In seconds since 1970."
+      },
+      {
+        "name": "end",
+        "type": "time",
+        "label": "End",
+        "help": "In seconds since 1970."
+      },
+      {
+        "name": "kind",
+        "type": "enum",
+        "label": "Kind",
+        "help": "A gap is time with nothing known: drawn in the gap colour, and no stop unless it has an action.",
+        "options": [
+          {
+            "value": "programme",
+            "label": "Programme"
+          },
+          {
+            "value": "gap",
+            "label": "Gap"
+          }
+        ],
+        "default": "programme"
+      },
+      {
+        "name": "flags",
+        "type": "enumList",
+        "label": "Marks",
+        "help": "Small marks after its title.",
+        "options": [
+          {
+            "value": "new",
+            "label": "New"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          },
+          {
+            "value": "recording",
+            "label": "Recording"
+          },
+          {
+            "value": "reminder",
+            "label": "Reminder"
+          },
+          {
+            "value": "encrypted",
+            "label": "Encrypted"
+          },
+          {
+            "value": "favourite",
+            "label": "Favourite"
+          }
+        ]
+      },
+      {
+        "name": "progress",
+        "type": "number",
+        "label": "Progress",
+        "help": "How much of it has gone by, 0 to 1, while it is on now."
+      },
+      {
+        "name": "time",
+        "type": "string",
+        "label": "When",
+        "help": "Its start and end written for the person: \"8:00 PM to 9:00 PM\"."
+      },
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "More",
+        "help": "What holding Select, a long press or a right click offers.",
+        "shape": "ActionButton"
+      },
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "Item"
+      }
+    ],
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "border": "border",
+        "focus": "focus",
+        "gap": "bg2",
+        "hintText": "fg3",
+        "hover": "hover",
+        "link": "accentText",
+        "now": "accent",
+        "nowSlot": "accentSoft",
+        "pressed": "pressed",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "secondaryText": "fg2",
+        "slot": "bg3",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "time": "caption",
+        "number": "caption",
+        "name": "body",
+        "title": "body",
+        "subtitle": "caption"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "slot": "row"
+      }
+    }
+  },
+  {
     "type": "Banner",
     "label": "Banner",
     "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).",

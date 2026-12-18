@@ -3,7 +3,9 @@
 
 //! Rendering: a page, as it is written, becomes a document for one profile on one device.
 
-use crate::cards::{clean_actions, clean_control, count_text, first_image, format_runtime, in_progress, round3, titles_text, top_genres};
+use crate::cards::{
+    clean_actions, clean_control, count_text, first_image, format_runtime, in_progress, round3, sound, titles_text, top_genres,
+};
 use crate::catalogue::{self, CardStyleSpec, SourceSpec, card_style, catalogue, component};
 use crate::experience::{merge_placements, object, shell_for, styled, zoned};
 use crate::{
@@ -429,6 +431,12 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
 
 /// Answers `Ok` with what a source gave, `Err` when the page's subject is missing, and the
 /// failure inside for anything else, which is the section's alone.
+/// The marks a time grid's slot may carry.
+const SLOT_FLAGS: [&str; 6] = ["new", "live", "recording", "reminder", "encrypted", "favourite"];
+
+/// Where clocks are read with twelve hours.
+const TWELVE_HOURS: [&str; 9] = ["en", "en-US", "en-CA", "en-AU", "en-NZ", "en-PH", "en-IN", "hi", "hi-IN"];
+
 fn or_missing<T>(r: Result<T, SourceError>) -> Result<Result<T, String>, RenderError> {
     match r {
         Ok(v) => Ok(Ok(v)),
@@ -809,6 +817,7 @@ impl<'a> Renderer<'a> {
             "Hero" => self.hero(n, at)?,
             "SeasonList" => self.seasons(n, at)?,
             "TrackList" => self.tracks(n, at)?,
+            "TimeGrid" => self.time_grid(n, at)?,
             "Credits" => self.credits(n, at, false)?,
             "Banner" => self.banner(n, at)?,
             "DetailHeader" => self.header(n, at)?,
@@ -1468,6 +1477,110 @@ impl<'a> Renderer<'a> {
             n.props.insert("durationSec".into(), ((total + 0.5) as i64).into());
         }
         Ok(true)
+    }
+
+    /// Fills a TimeGrid: its window of time, the times along its top, and one row per item, each
+    /// holding the slots of its schedule that are in the window.
+    fn time_grid(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
+        let (s, p) = (at.sec, &at.sec.props);
+        let phone = self.ctx.profile.form_factor == "phone";
+        let span = p.int("span", if phone { 90 } else { 120 }).clamp(30, 360) * 60;
+        let now = self.ctx.now.timestamp().as_second();
+        let asked = self.fill(p.text("start"), at.each.as_ref(), Some(&s.source));
+        let start = asked.trim().parse::<i64>().ok().filter(|t| *t > 0).unwrap_or(now - now.rem_euclid(1800));
+        let end = start + span;
+        // The source is told the window, so that it sends only what is in it.
+        let mut source = s.source.clone();
+        source.insert("from".into(), start.into());
+        source.insert("to".into(), end.into());
+        let rows = match p.int("rowsPerPage", 0) {
+            r if r > 0 => r.min(500) as usize,
+            _ => 500,
+        };
+        let Ok((res, _)) = or_missing(self.ask(&source, at.each.as_ref(), 0, rows))? else { return Ok(false) };
+        if res.items.is_empty() {
+            return Ok(false);
+        }
+        self.eager += 1;
+        copy(&mut n.props, p, &["shift"]);
+        n.props.insert("start".into(), start.into());
+        n.props.insert("end".into(), end.into());
+        n.props.insert("now".into(), now.into());
+        let ticks: Vec<Value> = (0..)
+            .map(|i| start - start.rem_euclid(1800) + i * 1800)
+            .skip_while(|t| *t < start)
+            .take_while(|t| *t < end)
+            .map(|t| json!({"at": t, "label": self.time_of_day(t)}))
+            .collect();
+        n.props.insert("ticks".into(), ticks.into());
+        let limit = self.l.text_limits.title;
+        for it in &res.items {
+            let mut row =
+                Node { component: "TimeRow".into(), id: self.unique_id(&format!("{}:{}", n.id, safe_id(&it.id))), ..Node::default() };
+            row.props = object(json!({"title": truncate(&it.title, limit), "itemId": it.id}));
+            if !it.number.is_empty() {
+                row.props.insert("number".into(), it.number.clone().into());
+            }
+            if let Some((_, src)) = first_image(it, &["logo"]) {
+                row.props.insert("logo".into(), self.picture(src, 120, "", "logo"));
+            }
+            if it.dim {
+                row.props.insert("dim".into(), true.into());
+            }
+            for pr in it.schedule.iter().filter(|pr| pr.end > start && pr.start < end && pr.end > pr.start) {
+                let key = if pr.id.is_empty() { format!("{}", pr.start) } else { safe_id(&pr.id) };
+                let id = self.unique_id(&format!("{}:{key}", row.id));
+                let gap = pr.kind == "gap";
+                let mut slot = Node { component: "TimeSlot".into(), id, ..Node::default() };
+                slot.props = object(json!({"title": truncate(&pr.title, limit), "start": pr.start, "end": pr.end}));
+                let time = format!("{} to {}", self.time_of_day(pr.start), self.time_of_day(pr.end));
+                slot.props.insert("time".into(), time.into());
+                if !pr.subtitle.is_empty() {
+                    slot.props.insert("subtitle".into(), truncate(&pr.subtitle, self.l.text_limits.subtitle).into());
+                }
+                if gap {
+                    slot.props.insert("kind".into(), "gap".into());
+                }
+                let flags: Vec<&String> = pr.flags.iter().filter(|f| SLOT_FLAGS.contains(&f.as_str())).collect();
+                if !flags.is_empty() {
+                    slot.props.insert("flags".into(), json!(flags));
+                }
+                if !gap && pr.start <= now && now < pr.end {
+                    slot.props.insert("progress".into(), round3((now - pr.start) as f64 / (pr.end - pr.start) as f64));
+                }
+                if !pr.id.is_empty() {
+                    slot.props.insert("itemId".into(), pr.id.clone().into());
+                }
+                let actions = clean_actions(&pr.actions);
+                if !actions.is_empty() {
+                    slot.props.insert("actions".into(), json!(actions));
+                }
+                slot.action = pr.action.clone().filter(sound).map(Box::new);
+                row.children.push(slot);
+            }
+            n.children.push(row);
+        }
+        n.props.insert("count".into(), n.children.len().into());
+        if res.more {
+            n.props.insert("more".into(), json!({"url": self.more_url(&n.id, res.items.len(), &[])}));
+        }
+        Ok(true)
+    }
+
+    /// A moment as the person's clock says it: "8:30 PM" where clocks have twelve hours, "20:30"
+    /// elsewhere, in the time zone of the page.
+    fn time_of_day(&self, at: i64) -> String {
+        let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
+        let z = t.to_zoned(self.ctx.now.time_zone().clone());
+        let (h, m) = (z.hour(), z.minute());
+        let locale = self.ctx.locale.as_str();
+        let twelve = locale.is_empty() || TWELVE_HOURS.iter().any(|l| locale.eq_ignore_ascii_case(l));
+        if twelve {
+            let hour = if h % 12 == 0 { 12 } else { h % 12 };
+            format!("{hour}:{m:02} {}", if h < 12 { "AM" } else { "PM" })
+        } else {
+            format!("{h:02}:{m:02}")
+        }
     }
 
     fn track(&mut self, parent: &str, it: &Item, i: usize) -> Node {
