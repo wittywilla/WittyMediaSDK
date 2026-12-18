@@ -318,7 +318,7 @@ The first two are checked at install.
 A module's own pictures are served by the server from the helper:
 
 ```
-GET /api/v1/sdui/modules/{module}/images/{name}
+GET /api/v2/modules/{module}/files/images/{name}
 ```
 
 `name` is a letter or digit, then up to 127 letters, digits, `.`, `_` and `-`, with no
@@ -329,7 +329,7 @@ sends it with its real type, `X-Content-Type-Options: nosniff`, a sandboxing
 `Content-Security-Policy` and `Cache-Control: private, max-age=3600`. A helper error is a
 404, and anything that isn't a picture a 502.
 
-So an item's picture is `"images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-1.png"}`.
+So an item's picture is `"images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"}`.
 An item may also point at the server's own pictures (`/api/items/42/poster`).
 
 ## Components
@@ -756,7 +756,7 @@ from, and (in `internal/server/sdui_modules.go`):
 | Route | Who | What it does |
 |---|---|---|
 | `GET /api/v1/sdui/modules` | Administrators | `{"modules": [ … ]}`: every module in use, with its whole `sdui.json`. What the editor shows where pages, rows and entries come from. |
-| `GET /api/v1/sdui/modules/{module}/images/{name}` | Anyone signed in | A picture the module's cards show ([Pictures](#pictures)). |
+| `GET /api/v2/modules/{module}/files/images/{name}` | Anyone signed in | A picture the module's cards show ([Pictures](#pictures)). |
 | `GET /api/v1/sdui/modules/settings` | Anyone signed in | The modules with settings this profile sees ([Routes](#routes)). |
 | `GET /api/v1/sdui/modules/{module}/settings` | Anyone signed in | The module's settings for this profile ([Routes](#routes)). |
 | `PUT /api/v1/sdui/modules/{module}/settings` | Administrators | The server's values. |
@@ -880,7 +880,7 @@ server → {"id":3,"method":"sdui.items","params":{"source":{"type":"wittyboardg
           "offset":0,"limit":12,"viewer":{"profileKind":"adult","formFactor":"tv","platform":"tvos","locale":"en-GB"},
           "settings":{"household":4,"ages":"all"}}}
 helper → {"id":3,"result":{"items":[{"id":"bg-1","kind":"game","title":"Harbour Lights","subtitle":"3–5 players",
-          "images":{"square":"/api/v1/sdui/modules/wittyboardgames/images/bg-1.png"},"route":"/page/wittyboardgames"}, …],"total":6}}
+          "images":{"square":"/api/v2/modules/wittyboardgames/files/images/bg-1.png"},"route":"/page/wittyboardgames"}, …],"total":6}}
 ```
 
 The server keeps those items as they are: their kind, title, picture path and route all
@@ -950,7 +950,7 @@ For each module repository:
 4. **Answer `sdui.items`** in the helper if the file has `sources`, and **`sdui.image`**
    if its items show the module's own pictures. Give each item an `id`, a `kind` from the
    source's `yields`, a `title`, and pictures under
-   `/api/v1/sdui/modules/<module>/images/`. Page with `offset` and `limit`, and leave out
+   `/api/v2/modules/<module>/files/images/`. Page with `offset` and `limit`, and leave out
    what the `viewer` shouldn't see.
 5. **Describe its settings** under `settings`, choose `server` or `profile` for each, and
    read them from `WITTYMODULE_SETTINGS`, `settings.changed` and each request's

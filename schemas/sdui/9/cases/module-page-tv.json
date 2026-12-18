@@ -55,7 +55,7 @@
               "kind": "game",
               "title": "Harbour Lights",
               "subtitle": "3–5 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-1.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -64,7 +64,7 @@
               "kind": "game",
               "title": "Seven Lanterns",
               "subtitle": "4–6 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-2.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-2.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -73,7 +73,7 @@
               "kind": "game",
               "title": "Paper Rivers",
               "subtitle": "5–4 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-3.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-3.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -82,7 +82,7 @@
               "kind": "game",
               "title": "The Quiet Orchard",
               "subtitle": "2–5 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-4.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-4.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -91,7 +91,7 @@
               "kind": "game",
               "title": "Copper Kites",
               "subtitle": "3–6 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-5.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-5.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -100,7 +100,7 @@
               "kind": "game",
               "title": "Moss and Stone",
               "subtitle": "4–4 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-6.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-6.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             }
@@ -114,7 +114,7 @@
               "kind": "game",
               "title": "Harbour Lights",
               "subtitle": "3–5 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-1.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -123,7 +123,7 @@
               "kind": "game",
               "title": "Seven Lanterns",
               "subtitle": "4–6 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-2.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-2.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -132,7 +132,7 @@
               "kind": "game",
               "title": "Paper Rivers",
               "subtitle": "5–4 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-3.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-3.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -141,7 +141,7 @@
               "kind": "game",
               "title": "The Quiet Orchard",
               "subtitle": "2–5 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-4.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-4.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -150,7 +150,7 @@
               "kind": "game",
               "title": "Copper Kites",
               "subtitle": "3–6 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-5.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-5.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -159,7 +159,7 @@
               "kind": "game",
               "title": "Moss and Stone",
               "subtitle": "4–4 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-6.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-6.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -168,7 +168,7 @@
               "kind": "game",
               "title": "Night Market",
               "subtitle": "5–5 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-7.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-7.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             },
@@ -177,7 +177,7 @@
               "kind": "game",
               "title": "Tidewater",
               "subtitle": "2–6 players",
-              "images": {"square": "/api/v1/sdui/modules/wittyboardgames/images/bg-8.png"},
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-8.png"},
               "route": "/page/wittyboardgames",
               "scope": "wittyboardgames"
             }
@@ -407,7 +407,7 @@
                   "kind": "game",
                   "subtitle": "3–5 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-1.png?w=480",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-1.png?w=480",
                     "width": 480,
                     "height": 480,
                     "aspect": "1/1",
@@ -430,7 +430,7 @@
                   "kind": "game",
                   "subtitle": "4–6 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-2.png?w=480",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-2.png?w=480",
                     "width": 480,
                     "height": 480,
                     "aspect": "1/1",
@@ -453,7 +453,7 @@
                   "kind": "game",
                   "subtitle": "5–4 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-3.png?w=480",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-3.png?w=480",
                     "width": 480,
                     "height": 480,
                     "aspect": "1/1",
@@ -476,7 +476,7 @@
                   "kind": "game",
                   "subtitle": "2–5 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-4.png?w=480",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-4.png?w=480",
                     "width": 480,
                     "height": 480,
                     "aspect": "1/1",
@@ -499,7 +499,7 @@
                   "kind": "game",
                   "subtitle": "3–6 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-5.png?w=480",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-5.png?w=480",
                     "width": 480,
                     "height": 480,
                     "aspect": "1/1",
@@ -522,7 +522,7 @@
                   "kind": "game",
                   "subtitle": "4–4 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-6.png?w=480",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-6.png?w=480",
                     "width": 480,
                     "height": 480,
                     "aspect": "1/1",
@@ -561,7 +561,7 @@
                   "kind": "game",
                   "subtitle": "3–5 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-1.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-1.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
@@ -584,7 +584,7 @@
                   "kind": "game",
                   "subtitle": "4–6 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-2.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-2.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
@@ -607,7 +607,7 @@
                   "kind": "game",
                   "subtitle": "5–4 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-3.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-3.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
@@ -630,7 +630,7 @@
                   "kind": "game",
                   "subtitle": "2–5 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-4.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-4.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
@@ -653,7 +653,7 @@
                   "kind": "game",
                   "subtitle": "3–6 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-5.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-5.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
@@ -676,7 +676,7 @@
                   "kind": "game",
                   "subtitle": "4–4 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-6.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-6.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
@@ -699,7 +699,7 @@
                   "kind": "game",
                   "subtitle": "5–5 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-7.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-7.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
@@ -722,7 +722,7 @@
                   "kind": "game",
                   "subtitle": "2–6 players",
                   "image": {
-                    "url": "/api/v1/sdui/modules/wittyboardgames/images/bg-8.png?w=320",
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-8.png?w=320",
                     "width": 320,
                     "height": 320,
                     "aspect": "1/1",
