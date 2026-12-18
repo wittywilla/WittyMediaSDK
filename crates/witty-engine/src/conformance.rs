@@ -538,7 +538,7 @@ impl Run<'_> {
         };
         let c = self.scanner(&scan.process).await?;
         let item = witty_api::module::Describe {
-            item: "item-1".into(),
+            item: "1".into(),
             library: "test".into(),
             kind: scan.library_kinds.first().cloned().unwrap_or_default(),
         };
@@ -555,12 +555,12 @@ impl Run<'_> {
     /// Made-up data for one of the host's events.
     fn data(kind: &str) -> Value {
         match kind {
-            "library.scan.finished" => json!({"library": "films", "added": 1}),
-            "library.removed" => json!({"library": "films", "kind": "movies"}),
+            "library.scan.finished" => json!({"library": "101", "added": 1}),
+            "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": 999}),
             "settings.changed" => json!({"keys": []}),
-            k if k.starts_with("playback.") => json!({"item": "item-1", "user": 2, "position": 1.0}),
-            _ => json!({"item": "item-1", "library": "films", "kind": "movie"}),
+            k if k.starts_with("playback.") => json!({"item": "1", "user": 2, "position": 1.0}),
+            _ => json!({"item": "1", "library": "101", "kind": "movie"}),
         }
     }
 

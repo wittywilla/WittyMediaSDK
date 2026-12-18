@@ -232,6 +232,34 @@ pub struct Options {
     pub described: Vec<String>,
     /// Play routes another module set, made by [`play_route_by`](Self::play_route_by).
     pub routes_by: Vec<(String, String, String)>,
+    /// Disc detail given to items, made by [`disc`](Self::disc).
+    pub discs: Vec<(String, witty_api::host::ItemDisc)>,
+    /// Shared features other modules provide, made by [`provide`](Self::provide).
+    pub provided: Vec<Provided>,
+}
+
+/// The id of the made-up module that provides the features [`Options::provide`] makes.
+pub const FAKE_PROVIDER: &str = "fake-provider";
+
+/// Answers the calls of a provided feature: the call's name and its request, and the answer or
+/// the problem.
+pub type FeatureHandler = Arc<dyn Fn(&str, serde_json::Value) -> Result<serde_json::Value, Problem> + Send + Sync>;
+
+/// A shared feature another module provides, which a test fakes.
+#[derive(Clone)]
+pub struct Provided {
+    /// The feature's name.
+    pub feature: String,
+    /// Its contract, in the form of feature.json.
+    pub contract: serde_json::Value,
+    /// What answers its calls.
+    pub handler: FeatureHandler,
+}
+
+impl std::fmt::Debug for Provided {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Provided").field("feature", &self.feature).finish_non_exhaustive()
+    }
 }
 
 /// An item whose files have the bytes a test gives them.
@@ -266,6 +294,8 @@ impl Options {
             identified: vec![],
             described: vec![],
             routes_by: vec![],
+            discs: vec![],
+            provided: vec![],
         }
     }
 
@@ -290,6 +320,38 @@ impl Options {
     #[must_use]
     pub fn play_route_by(mut self, item: &str, module: &str, route: &str) -> Self {
         self.routes_by.push((item.into(), module.into(), route.into()));
+        self
+    }
+
+    /// Gives an item (a made-up one, or one added with [`item_files`](Self::item_files)) the
+    /// detail of a disc: whether it is copy-protected, and its titles as (index, duration in
+    /// seconds). The first title that is longest is the main one. A transcode with a `title`
+    /// of the item then checks it against these.
+    #[must_use]
+    pub fn disc(mut self, id: &str, titles: &[(u32, f64)], encrypted: bool) -> Self {
+        use witty_api::host::{DiscTitle, ItemDisc, ItemDiscFormat};
+        let main = titles.iter().fold(None, |m: Option<(u32, f64)>, t| if m.is_none_or(|m| t.1 > m.1) { Some(*t) } else { m });
+        let disc = ItemDisc {
+            format: ItemDiscFormat::Bluray,
+            main_title: main.map(|m| i64::from(m.0)),
+            chapters: None,
+            encrypted,
+            titles: titles.iter().map(|(index, duration)| DiscTitle { index: i64::from(*index), duration: *duration }).collect(),
+        };
+        self.discs.retain(|(i, _)| i != id);
+        self.discs.push((id.into(), disc));
+        self
+    }
+
+    /// Fakes a shared feature that another module provides, which the module under test calls
+    /// with the Host API's feature call. A request is checked against the contract's request
+    /// schema before `handler` gets it, and its answer against the response schema. `handler`
+    /// gets the call's name and the request. A feature of the module's own that has the same
+    /// name is answered by this instead. Send the feature's events with [`WittyHost::emit`].
+    #[must_use]
+    pub fn provide(mut self, feature: &str, contract: serde_json::Value, handler: FeatureHandler) -> Self {
+        self.provided.retain(|p| p.feature != feature);
+        self.provided.push(Provided { feature: feature.into(), contract, handler });
         self
     }
 
@@ -961,6 +1023,30 @@ impl WittyHost {
             Some(Err(e)) => self.0.record.log(name, &format!("the waiting events can't be written: {e}")),
             _ => {}
         }
+    }
+
+    /// Sends an event of a feature that [`Options::provide`] fakes, as its provider would: to the
+    /// module as `<feature>.<type>`, when its manifest subscribes to that. The type is one the
+    /// contract's events lists (kebab-case), and the data fits that event's schema.
+    pub fn emit(&self, feature: &str, kind: &str, data: serde_json::Value) -> Result<(), Problem> {
+        let p = self.0.o.provided.iter().find(|p| p.feature == feature);
+        let p = p.ok_or_else(|| Problem::mismatch(format!("no feature {feature} is provided here")))?;
+        let events = p.contract["events"].as_array().into_iter().flatten();
+        let declared = events.into_iter().find(|e| e["type"] == kind);
+        let declared = declared.ok_or_else(|| Problem::mismatch(format!("the contract of {feature} has no event {kind}")))?;
+        let v = witty_schemas::compile(&declared["data"]).map_err(Problem::mismatch)?;
+        if let Some(w) = witty_schemas::mismatches(&v, &data).first() {
+            return Err(Problem::mismatch(format!("the event's data{}: {}", w.pointer, w.message)));
+        }
+        let e = module::Event { source: FAKE_PROVIDER.into(), ..Default::default() };
+        self.queue(module::Event {
+            id: witty_hostkit::secret()[..16].into(),
+            r#type: format!("{feature}.{kind}"),
+            time: jiff::Timestamp::now(),
+            data,
+            ..e
+        });
+        Ok(())
     }
 
     /// Delivers an event once, now.

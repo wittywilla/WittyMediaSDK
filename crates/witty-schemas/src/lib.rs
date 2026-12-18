@@ -621,9 +621,9 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"result":null}),
             json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
             json!({"jsonrpc":"2.0","method":"visibility","params":{}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1"}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"motion"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumb","width":4096}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"motion"}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"live"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip"}}),
@@ -687,14 +687,14 @@ mod tests {
             call("navigate", json!({"view":"detail"})),
             call("navigate", json!({"view":"detail","params":{"id":"4","n":2,"on":true}})),
             call("navigate", json!({"page":"home","params":{}})),
-            call("play", json!({"item":"item-1"})),
-            call("play", json!({"item":"item-1","at":12.5,"mini":true})),
+            call("play", json!({"item":"1"})),
+            call("play", json!({"item":"1","at":12.5,"mini":true})),
             call("play", json!({"stream":"https://example.com/live.m3u8","mini":false})),
             call("cast", json!({})),
             json!({"jsonrpc":"2.0","id":9,"method":"cast"}),
-            call("cast", json!({"item":"item-1"})),
+            call("cast", json!({"item":"1"})),
             call("cast", json!({"view":"player","params":{"a":1}})),
-            call("image", json!({"item":"item-1","kind":"logo"})),
+            call("image", json!({"item":"1","kind":"logo"})),
             call("storage.get", json!({"key":"k"})),
             call("storage.get", json!({"key":"k".repeat(128)})),
             call("storage.set", json!({"key":"k","value":{"a":[1,2,null]}})),
@@ -723,7 +723,7 @@ mod tests {
             call("save", json!({"name":"a.bin","type":"application/octet-stream","data":7})),
             call("navigate", json!({})),
             call("navigate", json!({"view":"a","page":"b"})),
-            call("navigate", json!({"item":"item-1"})),
+            call("navigate", json!({"item":"1"})),
             call("navigate", json!({"view":"../a"})),
             call("navigate", json!({"view":"a","params":{"x":[1]}})),
             call("navigate", json!({"view":"a","params":{"x":null}})),
@@ -862,16 +862,16 @@ mod tests {
         }
         for (method, params) in [
             ("reader.thing", Value::Null),
-            ("reader.info", json!({"item":"item-2"})),
-            ("reader.file", json!({"item":"item-2"})),
-            ("reader.annotations.list", json!({"item":"item-2"})),
+            ("reader.info", json!({"item":"2"})),
+            ("reader.file", json!({"item":"2"})),
+            ("reader.annotations.list", json!({"item":"2"})),
             ("reader.settings.get", json!({"module":"other"})),
             ("reader.page", Value::Null),
             ("reader.page", json!({})),
             ("reader.page", json!({"n":-1})),
             ("reader.page", json!({"n":1.5})),
             ("reader.page", json!({"n":"3"})),
-            ("reader.page", json!({"n":0,"item":"item-2"})),
+            ("reader.page", json!({"n":0,"item":"2"})),
             ("reader.chapter", json!({"path":""})),
             ("reader.chapter", json!({"path":"x".repeat(1001)})),
             ("reader.chapter", json!({"path":"a.xhtml","url":"https://example.com"})),
@@ -923,7 +923,8 @@ mod tests {
 
     #[test]
     fn a_reader_view_is_opened_with_its_book() {
-        let fine = json!({"item":"item-11","format":"epub","start":2.25,"key":"item-11","book":{"title":"A made-up novel","author":"Nobody","year":null}});
+        let fine =
+            json!({"item":"11","format":"epub","start":2.25,"key":"11","book":{"title":"A made-up novel","author":"Nobody","year":null}});
         assert_eq!(check_reader_params(&fine), []);
         let mut comic = fine.clone();
         comic["format"] = json!("cbz");
@@ -965,14 +966,14 @@ mod tests {
 
     #[test]
     fn what_a_reader_call_answers_has_a_shape() {
-        let url = json!({"url":"http://127.0.0.1:8080/api/reader/item-9/page/0?ticket=t"});
+        let url = json!({"url":"http://127.0.0.1:8080/api/reader/9/page/0?ticket=t"});
         let ann = json!({"id":1,"kind":"highlight","chapter":0,"pos":0.5,"quote":"q","prefix":"p","suffix":"s","color":"c","note":"n","created":1});
         for (method, answer) in [
             ("reader.info", json!({"pages":5})),
             ("reader.info", json!({"spine":["a.xhtml"],"toc":[{"title":"One","href":"a.xhtml"}],"words":[10]})),
             ("reader.page", url.clone()),
             ("reader.chapter", url.clone()),
-            ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/item-10/file?ticket=t","size":412})),
+            ("reader.file", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
             ("reader.search", json!({"hits":[{"chapter":1,"snippet":"s","quote":"q","prefix":"p"}]})),
             ("reader.annotations.list", json!({"annotations":[ann.clone()]})),
             ("reader.annotations.add", json!({"annotation":ann})),
