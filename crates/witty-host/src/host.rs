@@ -485,6 +485,18 @@ fn gone() -> Problem {
     Problem::unreachable("WittyHost is stopping")
 }
 
+/// The route of a feature's provider that a transcode reads: the provider is found as a feature
+/// call finds it (a fake one, or the module's own), and 404 when there is none.
+fn read_feature(h: &crate::WittyHost, name: &str, route: &str) -> Result<transcode::FeatureRead, Problem> {
+    let provided = h.0.o.provided.iter().any(|p| p.feature == name) || h.manifest().provides.iter().any(|p| p.name == name);
+    if !provided {
+        return Err(missing("shared feature here", name));
+    }
+    let found = h.0.o.provided_routes.iter().find(|r| r.feature == name && r.path == route);
+    let found = found.ok_or_else(|| missing(&format!("route of the feature {name}"), route))?;
+    Ok(transcode::FeatureRead { feature: name.to_owned(), route: route.to_owned(), bytes: found.bytes.clone() })
+}
+
 fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
@@ -781,6 +793,8 @@ impl HostApi for Api {
         let routes = h.routes().map(witty_hostkit::routes::Routes::all);
         let made = transcode::check(&s, h.manifest(), routes, h.data(), &c, &b)?;
         let id = format!("stream-{}", &witty_hostkit::secret()[..8]);
+        // The provider of a feature's route is looked for after the request is known to be fine.
+        let feature = b.feature.as_ref().map(|f| read_feature(&h, &f.name, &f.route)).transpose()?;
         match made {
             transcode::Made::Still => Ok(TranscodeStream { session: None, url: format!("/api/v2/stills/{id}.jpg") }),
             transcode::Made::Data(path) => {
@@ -806,7 +820,7 @@ impl HostApi for Api {
             }
             transcode::Made::Session { live, titles, hls } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
-                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits });
+                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature });
                 Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id) })
             }
         }

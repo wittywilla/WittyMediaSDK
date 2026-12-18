@@ -277,7 +277,7 @@ let reply = s.recv().await;
 
 ### Who may call a route: `x-witty-auth`
 
-In a module API 7 routes document every operation says `x-witty-auth`, and it is one of three
+In a module API 7 routes document every operation says `x-witty-auth`, and it is one of four
 words, nothing else:
 
 | Value | Who |
@@ -285,11 +285,38 @@ words, nothing else:
 | `user` | anyone signed in |
 | `admin` | administrators |
 | `ticket` | whoever holds a ticket the module got from `createTicket` |
+| `host` | the host itself, in-process, for its own reads (see below) |
 
 There is no `public` and no `adult`. A route only an adult may use is a `user` route whose handler
 looks at `Person.profile` (and `limits`) in `Cx::person()` and answers 403 itself; the server's
 profile rules for items and screen time are asked with `itemsAllowed` and `startSession`.
-`witty check` refuses a route without one of the three (WM3011).
+`witty check` refuses a route without one of the four (WM3011).
+
+A `host` route is called only by the host, for the host's own feature reads. The server never
+mounts it at `/api/v2/modules/<id>/`, so apps and sessions can't reach it (to a person or a
+ticket it is 404, as if absent), and it needs no ticket. It can't be a socket (WM1017), a player's
+`stream` (WM1020) or be tried by `witty test` (`routes.answer` says "is for the host only, so it
+isn't tried here"). Its use: a module that provides a shared feature gives the host a byte route,
+and a module that uses the feature has the host read it in a transcode (below).
+
+### Transcode from a feature provider's route
+
+The Host API's `transcode` takes one more source besides `item`, `input`, `route`, `playout` and
+`stream`: `feature: {"name": "example.weather", "route": "/stream/3"}`.
+
+- `name` is a feature the calling module lists in `uses` (and has `features.use`); otherwise 403
+  WM2003. No module that provides it is 404.
+- `route` is a path of the provider's own routes: it starts with `/`, is at most 512 characters,
+  and has no query and no `..` segment (400 WM3002). The route isn't there is 404.
+- The host picks the provider as feature calls do and reads that route with GET as an MPEG-TS
+  input. A route marked `x-witty-auth: "host"` is allowed (that is what it is for), and so are routes
+  of other kinds. There is no ticket to pass.
+- Ending the session (or its idle end) ends the read. It goes with `live` and the HLS or file
+  outputs like `route`, not with `still` or a recording.
+
+WittyHost: `Options::provide_route(feature, route, bytes)` fakes the provider's route (the feature
+has to be faked with `provide` too), and `WittyHost::session_feature_read(session)` gives the
+`FeatureRead { feature, route, bytes }` a session reads, or nothing once it ended.
 
 ### Setup steps: order, new versions, skipping
 

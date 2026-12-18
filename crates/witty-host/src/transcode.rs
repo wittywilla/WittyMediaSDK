@@ -51,6 +51,50 @@ pub struct Stream {
     pub hls: bool,
     /// The limits it has: the request's, then what changeTranscode set.
     pub limits: Limits,
+    /// The route of a shared feature's provider it reads, when its source is a `feature`. It goes
+    /// with the session.
+    pub feature: Option<FeatureRead>,
+}
+
+/// What a session reads from a feature provider's route: the feature, the route's path and the
+/// bytes the route gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeatureRead {
+    /// The feature's name.
+    pub feature: String,
+    /// The route's path.
+    pub route: String,
+    /// What the route gives.
+    pub bytes: Vec<u8>,
+}
+
+/// The most characters of a feature source's route.
+pub const MOST_FEATURE_ROUTE: usize = 512;
+
+/// Whether this is a feature name: two to four words of lowercase letters and digits, the first
+/// letter first, joined with dots.
+fn feature_name(name: &str) -> bool {
+    let words: Vec<&str> = name.split('.').collect();
+    (2..=4).contains(&words.len())
+        && words
+            .iter()
+            .all(|w| w.starts_with(|c: char| c.is_ascii_lowercase()) && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
+}
+
+/// Checks a feature source's route: it starts with `/`, is at most 512 characters, and has no query
+/// and no `..` segment (written plainly or percent-encoded).
+fn feature_route(route: &str) -> Result<(), Problem> {
+    let bad = !route.starts_with('/')
+        || route.len() > MOST_FEATURE_ROUTE
+        || route.contains(['?', '#', '\\', '\0'])
+        || route.chars().any(char::is_control)
+        || route
+            .split('/')
+            .any(|c| c == ".." || c.eq_ignore_ascii_case("%2e%2e") || c.eq_ignore_ascii_case(".%2e") || c.eq_ignore_ascii_case("%2e."));
+    if bad {
+        return Err(mismatch("feature.route starts with / and is at most 512 characters, with no query and no .. segment"));
+    }
+    Ok(())
 }
 
 /// The limits of a running session, which changeTranscode moves.
@@ -311,9 +355,9 @@ fn playout(s: &State, data: &Path, list: &[witty_api::host::PlayoutEntry]) -> Re
 
 /// Checks a request for a stream, as far as the host can without reading any media.
 pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Claims, b: &TranscodeRequest) -> Result<Made, Problem> {
-    let sources = [b.item.is_some(), b.input.is_some(), b.route.is_some(), !b.playout.is_empty(), b.stream.is_some()];
+    let sources = [b.item.is_some(), b.input.is_some(), b.route.is_some(), !b.playout.is_empty(), b.stream.is_some(), b.feature.is_some()];
     if sources.iter().filter(|x| **x).count() != 1 {
-        return Err(mismatch("give exactly one of item, input, route, playout or stream"));
+        return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
     }
     let file = b.file.clone().unwrap_or(serde_json::Value::Null);
     if !file.is_null() && b.item.is_none() {
@@ -365,14 +409,32 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     if let Some(u) = &b.stream {
         reach(&u.url, m, c)?;
     }
+    if let Some(f) = &b.feature {
+        if !feature_name(&f.name) {
+            return Err(mismatch("feature.name is a feature's name, such as example.weather"));
+        }
+        feature_route(&f.route)?;
+        if !m.uses.iter().any(|u| u.name == f.name) || !c.capabilities.iter().any(|x| x == "features.use") {
+            return Err(Problem::new(
+                403,
+                "WM2003",
+                "The module may not do this",
+                format!("reading a route of {} needs it in uses, and the capability features.use", f.name),
+            )
+            .fix("List the feature in witty.json's uses, and ask for features.use in permissions."));
+        }
+    }
     if b.live.as_ref().is_some_and(|l| !(1.0..=MOST_WINDOW).contains(&l.window)) {
         return Err(mismatch("live.window is 1 to 21600 seconds (6 hours)"));
     }
     let still = b.still == Some(true);
     use witty_api::host::TranscodeOutputFormat as F;
     let picture = b.output.as_ref().is_some_and(|o| matches!(o.format, F::Jpeg | F::Png));
-    if still && (b.live.is_some() || (b.output.is_some() && !picture) || !b.playout.is_empty() || b.stream.is_some()) {
-        return Err(mismatch("still is one picture of an item or a disc: not with live, playout, stream or a sound or video output"));
+    if still && (b.live.is_some() || (b.output.is_some() && !picture) || !b.playout.is_empty() || b.stream.is_some() || b.feature.is_some())
+    {
+        return Err(mismatch(
+            "still is one picture of an item or a disc: not with live, playout, stream, feature or a sound or video output",
+        ));
     }
     if picture && !still {
         return Err(mismatch("jpeg and png are one picture: ask with still"));
