@@ -5,7 +5,8 @@
     "description": "Adds the title to the profile's Watch later list.",
     "method": "POST",
     "path": "/api/v2/collections/watch-later/items",
-    "body": "{\"items\":[\"{item}\"]}"
+    "body": "{\"items\":[\"{item}\"]}",
+    "pending": true
   },
   {
     "op": "watchLater.remove",
@@ -13,7 +14,8 @@
     "description": "Takes the title off the profile's Watch later list.",
     "method": "DELETE",
     "path": "/api/v2/collections/watch-later/items",
-    "body": "{\"items\":[\"{item}\"]}"
+    "body": "{\"items\":[\"{item}\"]}",
+    "pending": true
   },
   {
     "op": "watched.set",
@@ -21,14 +23,16 @@
     "description": "Marks the title watched; for a show, every episode.",
     "method": "POST",
     "path": "/api/v2/items/{item}/progress",
-    "body": "{\"watched\":true}"
+    "body": "{\"watched\":true}",
+    "pending": true
   },
   {
     "op": "watched.clear",
     "label": "Mark unwatched",
     "description": "Forgets the profile's progress in the title; for a show, in every episode.",
     "method": "DELETE",
-    "path": "/api/v2/items/{item}/progress"
+    "path": "/api/v2/items/{item}/progress",
+    "pending": true
   },
   {
     "op": "selectTab",
@@ -49,7 +53,7 @@
     "label": "Open a room",
     "description": "WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code.",
     "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/room",
+    "path": "/api/v2/modules/wittyplay/play/{item}/room",
     "body": "{\"open\":true}"
   },
   {
@@ -57,7 +61,7 @@
     "label": "Join a room",
     "description": "WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item).",
     "method": "POST",
-    "path": "/api/modules/wittyplay/play/join",
+    "path": "/api/v2/modules/wittyplay/play/join",
     "body": "{\"room\":\"{item}\",\"code\":\"{code}\"}",
     "params": [
       {
@@ -72,14 +76,14 @@
     "label": "Invite someone",
     "description": "WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}.",
     "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/invite"
+    "path": "/api/v2/modules/wittyplay/play/{item}/invite"
   },
   {
     "op": "wittyplay.state.save",
     "label": "Save state",
     "description": "WittyPlay: saves the game being played (item: its session) into params.slot.",
     "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/action",
+    "path": "/api/v2/modules/wittyplay/play/{item}/action",
     "body": "{\"type\":\"save\",\"slot\":\"{slot}\"}",
     "params": [
       {
@@ -95,7 +99,7 @@
     "label": "Load state",
     "description": "WittyPlay: loads params.slot into the game being played (item: its session).",
     "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/action",
+    "path": "/api/v2/modules/wittyplay/play/{item}/action",
     "body": "{\"type\":\"load\",\"slot\":\"{slot}\"}",
     "params": [
       {
@@ -111,7 +115,7 @@
     "label": "Delete a save state",
     "description": "WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session).",
     "method": "DELETE",
-    "path": "/api/modules/wittyplay/games/{item}/saves/{slot}",
+    "path": "/api/v2/modules/wittyplay/games/{item}/saves/{slot}",
     "params": [
       {
         "name": "slot",
@@ -126,7 +130,7 @@
     "label": "Move a player",
     "description": "WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped.",
     "method": "PUT",
-    "path": "/api/modules/wittyplay/play/{item}/seats/{user}",
+    "path": "/api/v2/modules/wittyplay/play/{item}/seats/{user}",
     "body": "{\"seat\":\"{seat}\"}",
     "params": [
       {
@@ -148,7 +152,7 @@
     "label": "Leave the room",
     "description": "WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own.",
     "method": "DELETE",
-    "path": "/api/modules/wittyplay/play/{item}/seats/{user}",
+    "path": "/api/v2/modules/wittyplay/play/{item}/seats/{user}",
     "params": [
       {
         "name": "user",
@@ -163,7 +167,7 @@
     "label": "Close the room",
     "description": "WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay.",
     "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/room",
+    "path": "/api/v2/modules/wittyplay/play/{item}/room",
     "body": "{\"open\":false}"
   },
   {
@@ -171,7 +175,7 @@
     "label": "Save friends and privacy",
     "description": "WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all).",
     "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/me",
+    "path": "/api/v2/modules/wittyplay/games/online/me",
     "body": "{\"sharePlaying\":\"{sharePlaying}\",\"appearOnline\":\"{appearOnline}\"}",
     "params": [
       {
@@ -193,7 +197,7 @@
     "label": "Show friends what I play",
     "description": "WittyPlay Online: params.value, whether friends see the game this profile plays.",
     "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/me",
+    "path": "/api/v2/modules/wittyplay/games/online/me",
     "body": "{\"sharePlaying\":\"{value}\"}",
     "params": [
       {
@@ -209,7 +213,7 @@
     "label": "Appear online",
     "description": "WittyPlay Online: params.value, whether this profile appears online to friends at all.",
     "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/me",
+    "path": "/api/v2/modules/wittyplay/games/online/me",
     "body": "{\"appearOnline\":\"{value}\"}",
     "params": [
       {
@@ -225,7 +229,7 @@
     "label": "Choose a Kids profile's friends",
     "description": "WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends.",
     "method": "PUT",
-    "path": "/api/modules/wittyplay/games/online/kids/{item}",
+    "path": "/api/v2/modules/wittyplay/games/online/kids/{item}",
     "body": "{\"friends\":\"{friends}\"}",
     "params": [
       {
@@ -241,14 +245,14 @@
     "label": "Keep the screenshot",
     "description": "WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories.",
     "method": "POST",
-    "path": "/api/modules/wittyplay/play/{item}/screenshot"
+    "path": "/api/v2/modules/wittyplay/play/{item}/screenshot"
   },
   {
     "op": "wittyplay.memory.delete",
     "label": "Delete this memory",
     "description": "WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name).",
     "method": "DELETE",
-    "path": "/api/modules/wittyplay/games/{item}/shots/{name}",
+    "path": "/api/v2/modules/wittyplay/games/{item}/shots/{name}",
     "params": [
       {
         "name": "name",
@@ -278,7 +282,8 @@
         "label": "Rule",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "creator.subscribe",
@@ -294,7 +299,8 @@
         "label": "Subscribed",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "comment.add",
@@ -310,14 +316,16 @@
         "label": "Comment",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "comment.delete",
     "label": "Delete a comment",
     "description": "Deletes a comment (item: its ID): its writer's, or any as an administrator.",
     "method": "DELETE",
-    "path": "/api/v2/comments/{item}"
+    "path": "/api/v2/comments/{item}",
+    "pending": true
   },
   {
     "op": "library.scan",
@@ -341,7 +349,8 @@
     "description": "Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards.",
     "method": "POST",
     "path": "/api/v2/libraries/{item}/forget-metadata",
-    "body": "{\"files\":true,\"details\":true,\"rescan\":true}"
+    "body": "{\"files\":true,\"details\":true,\"rescan\":true}",
+    "pending": true
   },
   {
     "op": "libraries.forgetMetadata",
@@ -349,7 +358,8 @@
     "description": "Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards.",
     "method": "POST",
     "path": "/api/v2/libraries/forget-metadata",
-    "body": "{\"files\":true,\"details\":true,\"rescan\":true}"
+    "body": "{\"files\":true,\"details\":true,\"rescan\":true}",
+    "pending": true
   },
   {
     "op": "library.create",
@@ -411,7 +421,8 @@
         "label": "ID at the source",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "meta.unmatch",
@@ -432,7 +443,8 @@
         "label": "Title",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "collection.add",
@@ -448,7 +460,8 @@
         "label": "List",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "collection.remove",
@@ -464,7 +477,8 @@
         "label": "List",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "collection.create",
@@ -480,7 +494,8 @@
         "label": "Name",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "session.end",
@@ -502,21 +517,24 @@
     "label": "Sign out the others",
     "description": "Signs out every device of the profile but this one.",
     "method": "DELETE",
-    "path": "/api/v2/sessions"
+    "path": "/api/v2/sessions",
+    "pending": true
   },
   {
     "op": "search.forgetRecent",
     "label": "Clear recent searches",
     "description": "Forgets the profile's recent searches.",
     "method": "DELETE",
-    "path": "/api/v2/search/recent"
+    "path": "/api/v2/search/recent",
+    "pending": true
   },
   {
     "op": "history.clear",
     "label": "Clear my history",
     "description": "Forgets what the profile watched and listened to. It cannot be undone.",
     "method": "DELETE",
-    "path": "/api/v2/me/history"
+    "path": "/api/v2/me/history",
+    "pending": true
   },
   {
     "op": "rewind.open",
@@ -559,7 +577,8 @@
         "label": "Step",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   },
   {
     "op": "setup.done",
@@ -581,6 +600,7 @@
         "label": "Step",
         "required": true
       }
-    ]
+    ],
+    "pending": true
   }
 ]

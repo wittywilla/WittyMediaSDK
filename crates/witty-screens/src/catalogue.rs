@@ -258,6 +258,9 @@ wire! {
         params: Vec<CommandParam>,
         /// The module it belongs to.
         module: String,
+        /// The server has no route for it yet: the shape is agreed and the path is where it will
+        /// be. A call answers 404 until the route lands.
+        pending: bool,
     }
 }
 
