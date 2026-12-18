@@ -317,7 +317,9 @@ impl State {
         if !plain(name) || !(folder.is_empty() || folder.split('/').all(plain)) {
             return None;
         }
-        let split = |p: &str| p.rsplit_once('/').unwrap_or(("", p)).to_owned();
+        fn split(p: &str) -> (&str, &str) {
+            p.rsplit_once('/').unwrap_or(("", p))
+        }
         let beside = |p: &str| split(p).0 == folder;
         if !self.sent.iter().filter(fresh).any(|f| beside(&f.path)) {
             return None;
