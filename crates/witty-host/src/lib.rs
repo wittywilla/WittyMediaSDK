@@ -1163,7 +1163,7 @@ impl WittyHost {
 
     /// Asks the module whether each file belongs to it, as a server does in a scan: one scanIdentify
     /// call per `(path, bytes)` of `files`, in order, in `library` of `kind`. For ten minutes after
-    /// each call the module may read that path's bytes with `readScanFile`, and no other path.
+    /// each call the module may read that path's bytes with `readScanFile`, and the files that [`scan_folder_file`](Self::scan_folder_file) put directly beside it.
     /// The first call that fails ends it with its problem.
     pub async fn scan_identify(&self, library: &str, kind: &str, files: &[(&str, &[u8])]) -> Result<Vec<module::Identified>, Problem> {
         let name = self.0.o.manifest.main().unwrap_or("main");
@@ -1183,6 +1183,14 @@ impl WittyHost {
             found.push(c.scan_identify(&file).await?);
         }
         Ok(found)
+    }
+
+    /// Puts a file in a library's folder without sending it to scanIdentify, as the data file a sheet
+    /// names lies beside the sheet. A module may read it with `readScanFile` while a file in the same
+    /// folder, sent by [`scan_identify`](Self::scan_identify), is within its ten minutes, and by its
+    /// path only: `path` is relative to the library, with `/` between folders.
+    pub fn scan_folder_file(&self, library: &str, path: &str, bytes: &[u8]) {
+        self.state().add_scan_folder_file(library, path, bytes.to_vec());
     }
 
     /// Moves the clock the host goes by on, so a test needn't wait: for how long ago a file was sent

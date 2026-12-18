@@ -2158,7 +2158,7 @@ pub struct ReadItemFileParams {
 pub struct ReadScanFileParams {
     /// The library, as scanIdentify gave it (Identify.library).
     pub library: String,
-    /// The file, as scanIdentify gave it (Identify.path).
+    /// The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front.
     pub path: String,
     /// The bytes wanted: bytes=a-b or bytes=a-.
     pub range: String,
