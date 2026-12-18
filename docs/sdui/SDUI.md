@@ -3832,6 +3832,8 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 
 | `op` | What it does | Params |
 |---|---|---|
+| `queue.next` | Puts the title (item) in this session's play queue right after the one playing. | — |
+| `queue.add` | Adds the title (item) to the end of this session's play queue. | — |
 | `watchLater.add` | Adds the title to the profile's Watch later list. | — (not served yet in 0.10) |
 | `watchLater.remove` | Takes the title off the profile's Watch later list. | — (not served yet in 0.10) |
 | `watched.set` | Marks the title watched; for a show, every episode. | — (not served yet in 0.10) |

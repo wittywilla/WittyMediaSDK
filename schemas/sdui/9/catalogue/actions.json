@@ -31,7 +31,7 @@
   {
     "type": "play",
     "label": "Play",
-    "description": "Plays a title; params.resume, params.shuffle.",
+    "description": "Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is.",
     "fields": [
       {
         "name": "item",

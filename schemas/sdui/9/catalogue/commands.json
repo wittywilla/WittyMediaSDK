@@ -1,5 +1,15 @@
 [
   {
+    "op": "queue.next",
+    "label": "Play next",
+    "description": "Puts the title (item) in this session's play queue right after the one playing."
+  },
+  {
+    "op": "queue.add",
+    "label": "Add to queue",
+    "description": "Adds the title (item) to the end of this session's play queue."
+  },
+  {
     "op": "watchLater.add",
     "label": "Watch later",
     "description": "Adds the title to the profile's Watch later list.",
