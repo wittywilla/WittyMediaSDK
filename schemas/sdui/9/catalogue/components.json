@@ -3346,8 +3346,8 @@
         "onAccent": "accentFg",
         "playing": "accentText",
         "pressed": "pressed",
-         "progress": "accent",
-         "progressTrack": "bg4",
+        "progress": "accent",
+        "progressTrack": "bg4",
         "secondaryText": "fg2",
         "selected": "accentSoft",
         "text": "fg"
@@ -3361,7 +3361,7 @@
       "shape": {
         "focus": "focusWidth",
         "focusGap": "focusOffset",
-         "progress": "pill",
+        "progress": "pill",
         "row": "row"
       }
     }
@@ -5619,6 +5619,7 @@
         "hover": "hover",
         "icon": "fg2",
         "onAccent": "accentFg",
+        "outline": "borderStrong",
         "pressed": "pressed",
         "progress": "accent",
         "progressTrack": "controlLine",
