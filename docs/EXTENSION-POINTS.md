@@ -222,6 +222,30 @@ stops it when idle, each with its own limits and permissions. Use it for work th
 memory or another program now and then, so the main process stays small: a disc's Java menus in a
 process of 800 MB while the main one holds 96 MB. A name the manifest doesn't have is WM1005.
 
+### A socket from one process to another: `openSocket`
+
+A route that says `"x-witty-socket": true` and `"x-witty-process": "<name>"` is also a socket one
+process of the module can open to another, such as a main process and an on-demand Java process
+that talk both ways. The Host API's `GET /v1/sockets/{operationId}` is a WebSocket upgrade (a
+handshake must be a GET), and in the Rust SDK it is
+
+```rust
+use witty::HostSockets;
+let mut s = cx.host_as_module().socket("bdj-link", &[("id", "7")], &[("x", "1")]).await?;
+s.send("hello").await?;
+let reply = s.recv().await;
+```
+
+- The route's path and query go in the `witty-socket` header (base64url JSON, the same as a view's
+  socket); the SDK sets it. The host relays to the process that answers the route, starting it when
+  it isn't running (`Process::acquire`); an open socket keeps it from an idle stop.
+- It answers in the other process like a view's socket, in `Module::socket`.
+- Only the module's own processes may call it, with their own token. A socket to the calling
+  process itself, and a route that isn't an `x-witty-socket` GET route, are 400 and WM3002; an
+  operation the module doesn't have is 404 and WM3007; a process that won't open it is 502 and WM3005.
+- It is held to the limits of a view's socket: messages of 1 MB (WM5008), 30 quiet seconds with
+  pings (WM5009), 64 open at once (WM5007).
+
 ### Who may call a route: `x-witty-auth`
 
 In a module API 7 routes document every operation says `x-witty-auth`, and it is one of three

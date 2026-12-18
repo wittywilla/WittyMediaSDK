@@ -37,12 +37,17 @@ pub struct Stage<'d> {
     first_line: f32,
 }
 
-/// The bar at the foot of the screen, or the sheet it is on a phone. It doesn't scroll with the
-/// page: its places are from its own top left.
+/// The bar at the foot of the screen, the column at its end edge when the look puts the dock at
+/// the side, or the sheet it is on a phone. It doesn't scroll with the page: its places are from
+/// its own top left, and [`crate::Frame::dock_at`] says where it goes.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct DockScene<'d> {
     /// It is a sheet that an "Options" button opens, not a bar.
     pub sheet: bool,
+    /// It is a column at the end edge, [`side_dock_width`] wide.
+    pub side: bool,
+    /// How wide it is: the window's width, or the column's.
+    pub width: f32,
     /// What is in it.
     pub scene: Scene<'d>,
 }
@@ -124,13 +129,24 @@ impl<'d> Stage<'d> {
     /// Draws the page's dock, when it has one.
     pub fn dock(&self, view: &View, measure: &mut dyn TextMeasure) -> Option<DockScene<'d>> {
         let n = self.doc.root.children.iter().find(|n| n.component == "Dock" && !n.children.is_empty())?;
+        let (sheet, side) = {
+            let pen = self.pen(view, measure, None);
+            let sheet = !pen.dock_bar();
+            (sheet, !sheet && pen.dock_side())
+        };
+        // A column is drawn in a window of its own width, so it mirrors within itself.
+        let narrow = Window { width: side_dock_width(&self.layout), ..self.window.clone() };
         let mut scene = Scene::default();
-        let mut pen = self.pen(view, measure, Some(&mut scene));
-        let sheet = !pen.dock_bar();
-        let h = pen.dock(n, sheet);
+        let mut pen = Pen { window: if side { &narrow } else { &self.window }, ..self.pen(view, measure, Some(&mut scene)) };
+        let (width, h) = pen.dock(n, sheet, side);
         (scene.height, scene.covers) = (h, [0.0, 0.0]);
-        Some(DockScene { sheet, scene })
+        Some(DockScene { sheet, side, width, scene })
     }
+}
+
+/// How wide a dock at the side is: three times a bar's height, so its buttons have room for words.
+pub fn side_dock_width(l: &Layout) -> f32 {
+    (l.dock.height as f32 * 3.0).round()
 }
 
 /// How a button looks.
@@ -236,6 +252,11 @@ impl<'d> Pen<'_, 'd> {
 
     fn dock_bar(&self) -> bool {
         self.l.dock.placement == "bottom" && self.doc.root.children.iter().any(|n| n.component == "Dock" && !n.children.is_empty())
+    }
+
+    /// The look puts the dock at the side.
+    fn dock_side(&self) -> bool {
+        self.l.shell.as_ref().and_then(|s| s.placements.get("dock")).is_some_and(|p| p.position == "side")
     }
 
     /// Whether something this far down the page is near enough to the window to draw.
@@ -1668,11 +1689,32 @@ impl<'d> Pen<'_, 'd> {
         side + gap + self.text(text_of(p, "label"), "caption", "secondaryText", Rect { y: r.y + side + gap, ..r }, 2, Align::Centre)
     }
 
-    fn dock(&mut self, n: &'d Node, sheet: bool) -> f32 {
+    fn dock(&mut self, n: &'d Node, sheet: bool, side: bool) -> (f32, f32) {
         self.node = n;
-        let (x, w) = self.content();
         let (bh, pad) = (self.button_height(), self.space("s"));
         let buttons = n.children.iter().filter(|c| c.component != "KeyLegend");
+        if side {
+            // A column at the end edge: its buttons one under another, as wide as it is.
+            let w = side_dock_width(self.l);
+            let rows = buttons.clone().count() as f32;
+            let h = pad + rows * (bh + pad);
+            let whole = Rect::new(0.0, 0.0, w, h);
+            let (ground, edge) = (self.role("background"), self.role("border"));
+            self.fill(whole, ground, 0.0);
+            self.fill(Rect { w: 1.0, ..whole }, edge, 0.0);
+            self.inside = self.say("", "toolbar", n.props.text_or("title", "Options"), whole, None, None);
+            if self.out.is_some() {
+                for (k, c) in buttons.enumerate() {
+                    self.node = c;
+                    let r = Rect::new(pad, pad + k as f32 * (bh + pad), w - 2.0 * pad, bh);
+                    let b = self.lone_button(c);
+                    self.say("", "button", &b.label, r, None, None);
+                    self.button(b, r);
+                }
+            }
+            return (w, h);
+        }
+        let (x, w) = self.content();
         let mut h = if sheet { pad } else { self.l.dock.height as f32 };
         let drawn = self.out.is_some();
         if sheet {
@@ -1716,7 +1758,7 @@ impl<'d> Pen<'_, 'd> {
                 end -= wide + line + 4.0 + pad * 2.0;
             }
         }
-        h
+        (self.window.width, h)
     }
 }
 

@@ -73,7 +73,7 @@ impl Opened {
     }
 
     /// Reads the text of the header.
-    pub fn read(v: &str) -> Option<Self> {
+    pub fn parse(v: &str) -> Option<Self> {
         serde_json::from_slice(&BASE64_URL_SAFE_NO_PAD.decode(v).ok()?).ok()
     }
 }

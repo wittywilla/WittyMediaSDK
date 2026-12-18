@@ -2744,12 +2744,14 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "base64",
+ "futures-util",
  "jiff",
  "serde",
  "serde_json",
  "subtle",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tower-http",
  "witty-api",
 ]

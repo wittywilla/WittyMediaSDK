@@ -13,10 +13,12 @@ workspace = true
 [dependencies]
 axum = { workspace = true, features = ["http1","tokio","json","query","ws"] }
 base64.workspace = true
+futures-util.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
+tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal"] }
 tower-http.workspace = true
 witty-api.workspace = true
