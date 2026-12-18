@@ -1913,6 +1913,13 @@ pub struct ServerInfo {
     pub version: String,
 }
 
+/// How busy playback is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayingNow {
+    /// The number of active play sessions on the server.
+    pub playing: i64,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -2212,6 +2219,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &REMOVE_NATIVE,
     &PUT_WAKE,
     &DELETE_WAKE,
+    &GET_ACTIVITY,
     &PUT_ACTIVITY,
     &DELETE_ACTIVITY,
     &GET_FOLDER_SPACE,
@@ -2770,6 +2778,16 @@ pub const DELETE_WAKE: Operation = Operation {
     status: 204,
 };
 
+/// GET /v1/activity
+pub const GET_ACTIVITY: Operation = Operation {
+    id: "getActivity",
+    method: "GET",
+    path: "/v1/activity",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
 /// PUT /v1/activities/{key}
 pub const PUT_ACTIVITY: Operation = Operation {
     id: "putActivity",
@@ -2856,6 +2874,8 @@ pub mod events {
     pub const TRANSCODE_ENDED: &str = "transcode.ended";
     /// A wake the module set with putWake is due. The host started the process that gets this. Its data is a [`WakeDue`](super::WakeDue).
     pub const WAKE_DUE: &str = "wake.due";
+    /// The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. Its data is a [`PlayingNow`](super::PlayingNow).
+    pub const ACTIVITY_CHANGED: &str = "activity.changed";
     /// All of them.
     pub const ALL: &[&str] = &[
         LIBRARY_SCAN_FINISHED,
@@ -2870,6 +2890,7 @@ pub mod events {
         SESSION_STOPPED,
         TRANSCODE_ENDED,
         WAKE_DUE,
+        ACTIVITY_CHANGED,
     ];
 }
 
@@ -3370,6 +3391,12 @@ impl HostClient {
         rt_call.empty(None::<&()>).await
     }
 
+    /// How many play sessions are active on the server now.
+    pub async fn get_activity(&self) -> Result<PlayingNow, Problem> {
+        let rt_call = self.0.call(&GET_ACTIVITY, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
     /// Show something the module is doing on the host's Tasks page, or change what is shown.
     ///
     /// Needs the capability `jobs`.
@@ -3841,6 +3868,12 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("deleteWake")) }
     }
 
+    /// How many play sessions are active on the server now.
+    fn get_activity(&self, ctx: Self::Ctx) -> impl Future<Output = Result<PlayingNow, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getActivity")) }
+    }
+
     /// Show something the module is doing on the host's Tasks page, or change what is shown.
     ///
     /// Needs the capability `jobs`.
@@ -4173,6 +4206,9 @@ where
             let key = rt_call.path(0, "key")?;
             api.delete_wake(ctx, key).await?;
             rt::empty(&DELETE_WAKE)
+        }))
+        .route(GET_ACTIVITY.path, rt::on(&GET_ACTIVITY, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_ACTIVITY, &api.get_activity(ctx).await?)
         }))
         .route(PUT_ACTIVITY.path, rt::on(&PUT_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let key = rt_call.path(0, "key")?;
