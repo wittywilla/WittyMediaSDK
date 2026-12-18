@@ -69,6 +69,79 @@ impl ServerName {
     pub fn plain(name: impl Into<String>) -> Self {
         Self { name: name.into(), ..Self::default() }
     }
+
+    /// The name run by run, each in one colour: each part, and each letter of a gradient. The
+    /// frame draws these, and an editor's preview shows them, so the two can't differ. `Text` and
+    /// `Accent` are the theme's `Frame` colours `name` and `brand` (see [`NameHue::colour`]).
+    pub fn runs(&self, theme: &Theme) -> Vec<NameRun<'_>> {
+        if self.parts.is_empty() {
+            return vec![NameRun { text: self.name.as_str(), colour: NameHue::Text, bold: false }];
+        }
+        let own = |c: &NameColour| match c.kind.as_str() {
+            "accent" => NameHue::Accent,
+            "token" => NameHue::Own(theme.colour(&c.token)),
+            "static" => Colour::parse(&c.hex).map_or(NameHue::Text, NameHue::Own),
+            _ => NameHue::Text,
+        };
+        let mut out = Vec::new();
+        for p in &self.parts {
+            match p.color.as_ref().filter(|c| c.kind == "gradient" && c.stops.len() > 1) {
+                Some(g) => {
+                    let stops: Vec<Colour> = g.stops.iter().filter_map(|s| Colour::parse(s)).collect();
+                    let last = (p.text.chars().count().max(2) - 1) as f32;
+                    for (k, (from, ch)) in p.text.char_indices().enumerate() {
+                        let t = k as f32 / last * (stops.len().max(2) - 1) as f32;
+                        let a = stops.get(t as usize).copied().unwrap_or_default();
+                        let b = stops.get(t as usize + 1).or(stops.last()).copied().unwrap_or_default();
+                        let text = &p.text[from..from + ch.len_utf8()];
+                        out.push(NameRun { text, colour: NameHue::Own(mix(b, a, t.fract())), bold: p.bold });
+                    }
+                }
+                None => {
+                    let colour = match &p.color {
+                        Some(c) => own(c),
+                        None if p.accent => NameHue::Accent,
+                        None => NameHue::Text,
+                    };
+                    out.push(NameRun { text: p.text.as_str(), colour, bold: p.bold });
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A run of the server's name in one colour, as [`ServerName::runs`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NameRun<'d> {
+    /// What it says.
+    pub text: &'d str,
+    /// Its colour.
+    pub colour: NameHue,
+    /// It is bold.
+    pub bold: bool,
+}
+
+/// A colour of the server's name.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NameHue {
+    /// The theme's colour for the name: its `Frame` colour `name`.
+    Text,
+    /// The theme's colour for the name's accent: its `Frame` colour `brand`.
+    Accent,
+    /// A colour of its own.
+    Own(Colour),
+}
+
+impl NameHue {
+    /// The colour it is in this theme, on a plain bar.
+    pub fn colour(self, theme: &Theme) -> Colour {
+        match self {
+            Self::Text => theme.role("Frame", "name"),
+            Self::Accent => theme.role("Frame", "brand"),
+            Self::Own(c) => c,
+        }
+    }
 }
 
 /// What the frame is showing now. An app keeps it and changes it as it is used.
@@ -272,23 +345,15 @@ struct Type {
     title: TextStyle,
 }
 
-/// A run of the server's name in one colour.
+/// A run of the server's name, measured.
 #[derive(Debug, Clone)]
 struct Run<'d> {
     text: &'d str,
     /// How far from the name's start it is.
     at: f32,
     w: f32,
-    colour: Hue,
+    colour: NameHue,
     bold: bool,
-}
-
-/// A colour of the server's name, worked out where it is drawn.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Hue {
-    Text,
-    Accent,
-    Own(Colour),
 }
 
 /// The focus groups of the frame, each `frame.<region>`.
@@ -544,49 +609,14 @@ impl<'d> Frame<'d> {
             })
             .collect();
         let more_label = wide(measure, "More", &label_style);
-        // The server's name, run by run: each part, and each letter of a gradient.
+        // The server's name, run by run, measured.
         let mut name = Vec::new();
         let mut at = 0.0;
-        let own = |c: &NameColour| -> Hue {
-            match c.kind.as_str() {
-                "accent" => Hue::Accent,
-                "token" => Hue::Own(theme.colour(&c.token)),
-                "static" => Colour::parse(&c.hex).map_or(Hue::Text, Hue::Own),
-                _ => Hue::Text,
-            }
-        };
-        if server.parts.is_empty() {
-            let w = wide(measure, &server.name, &ty.name);
-            name.push(Run { text: server.name.as_str(), at, w, colour: Hue::Text, bold: false });
+        for r in server.runs(theme) {
+            let s = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
+            let w = wide(measure, r.text, &s);
+            name.push(Run { text: r.text, at, w, colour: r.colour, bold: r.bold });
             at += w;
-        }
-        for p in &server.parts {
-            let s = if p.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
-            match p.color.as_ref().filter(|c| c.kind == "gradient" && c.stops.len() > 1) {
-                Some(g) => {
-                    let stops: Vec<Colour> = g.stops.iter().filter_map(|s| Colour::parse(s)).collect();
-                    let last = (p.text.chars().count().max(2) - 1) as f32;
-                    for (k, (from, ch)) in p.text.char_indices().enumerate() {
-                        let t = k as f32 / last * (stops.len().max(2) - 1) as f32;
-                        let a = stops.get(t as usize).copied().unwrap_or_default();
-                        let b = stops.get(t as usize + 1).or(stops.last()).copied().unwrap_or_default();
-                        let text = &p.text[from..from + ch.len_utf8()];
-                        let w = wide(measure, text, &s);
-                        name.push(Run { text, at, w, colour: Hue::Own(mix(b, a, t.fract())), bold: p.bold });
-                        at += w;
-                    }
-                }
-                None => {
-                    let colour = match &p.color {
-                        Some(c) => own(c),
-                        None if p.accent => Hue::Accent,
-                        None => Hue::Text,
-                    };
-                    let w = wide(measure, &p.text, &s);
-                    name.push(Run { text: p.text.as_str(), at, w, colour, bold: p.bold });
-                    at += w;
-                }
-            }
         }
         let mark = if server.mark.is_empty() {
             server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
@@ -1542,13 +1572,13 @@ impl<'d> Frame<'d> {
     }
 
     /// The colour of the server's name on a surface.
-    fn hue(&self, h: Hue, bevel: bool) -> Colour {
+    fn hue(&self, h: NameHue, bevel: bool) -> Colour {
         match h {
-            Hue::Text if bevel => self.bevel_words(),
-            Hue::Text => self.ink.name,
-            Hue::Accent if bevel => mix(self.ink.brand, self.bevel_words(), 0.55),
-            Hue::Accent => self.ink.brand,
-            Hue::Own(c) => c,
+            NameHue::Text if bevel => self.bevel_words(),
+            NameHue::Text => self.ink.name,
+            NameHue::Accent if bevel => mix(self.ink.brand, self.bevel_words(), 0.55),
+            NameHue::Accent => self.ink.brand,
+            NameHue::Own(c) => c,
         }
     }
 
@@ -2024,34 +2054,56 @@ impl<'d> Frame<'d> {
         b.fill("frame.brand", badge, self.ink.surface, corner);
         b.outline("frame.brand", badge, self.ink.border, 1.0, corner);
         let mark = TextStyle { size: (d * 0.5).round(), line: d, ..self.ty.name };
-        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(Hue::Accent, false), badge, Align::Centre);
+        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, false), badge, Align::Centre);
         if !centred {
             let x = badge.x + d + self.pad;
-            let room = (r.x + r.w - x).max(0.0);
-            let dots = self.ty.name.size;
-            for (k, run) in self.name.iter().enumerate() {
-                if run.at >= room {
-                    break;
-                }
-                let style = if run.bold { TextStyle { weight: self.ty.name.weight.max(700), ..self.ty.name } } else { self.ty.name };
-                // When the next run won't show, an ellipsis follows this one: the name is cut short.
-                let cut = self.name.get(k + 1).is_some_and(|n| n.at + dots > room);
-                let w = if cut { run.w.min(room - run.at - dots).max(0.0) } else { run.w.min(room - run.at) };
-                let rr = Rect::new(x + run.at, r.y, w, r.h);
-                // Each run stands at its own place from the name's start, whichever way it is read.
-                b.text("frame.brand", Cow::Borrowed(run.text), style, self.hue(run.colour, bevel), rr, Align::Start);
-                if cut {
-                    let more = Rect::new(rr.x + rr.w, r.y, dots, r.h);
-                    b.text("frame.brand", Cow::Borrowed("…"), style, self.hue(run.colour, bevel), more, Align::Start);
-                    break;
-                }
-            }
+            self.name_in(b, "frame.brand", Rect::new(x, r.y, (r.x + r.w - x).max(0.0), r.h), self.ty.name, bevel);
         }
         // A television's remote skips the name, as the website's does: Home is the first tab.
         if !self.tv {
             let focus = self.group_focus(BRAND, at[BRAND]);
             at[BRAND] += 1;
             b.stop("frame.brand", "brand", r, corner, focus, Some(Cow::Owned(Action::navigate("/"))));
+        }
+    }
+
+    /// How the server's name fits in a width: the scale its type is drawn at, how many runs show,
+    /// and whether the last of them is cut short. A name that fits is never cut; one that doesn't
+    /// is drawn smaller first, down to three quarters, and only then cut, with an ellipsis.
+    fn fit_name(&self, room: f32) -> (f32, usize, bool) {
+        // Half a pixel either way is rounding, not a name too long.
+        let fits = |scale: f32| self.name_w * scale <= room + 0.5;
+        if fits(1.0) {
+            return (1.0, self.name.len(), false);
+        }
+        let scale = (room / self.name_w.max(1.0)).clamp(0.75, 1.0);
+        if fits(scale) {
+            return (scale, self.name.len(), false);
+        }
+        let dots = self.ty.name.size * scale;
+        (scale, self.name.iter().take_while(|r| r.at * scale + dots < room).count(), true)
+    }
+
+    /// Draws the server's name, run by run, in a rect, as [`Frame::fit_name`] fits it.
+    fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle, bevel: bool) {
+        let (scale, shown, cut) = self.fit_name(r.w);
+        let dots = style.size * scale;
+        let mut end = r.x;
+        for (k, run) in self.name.iter().take(shown).enumerate() {
+            let weight = if run.bold { style.weight.max(700) } else { style.weight };
+            let s = TextStyle { size: style.size * scale, weight, ..style };
+            let at = run.at * scale;
+            let last = cut && k + 1 == shown;
+            let w = if last { (run.w * scale).min(r.w - at - dots).max(0.0) } else { run.w * scale };
+            // Each run stands at its own place from the name's start, whichever way it is read.
+            let rr = Rect::new(r.x + at, r.y, w, r.h);
+            b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, bevel), rr, Align::Start);
+            end = rr.x + rr.w;
+        }
+        if cut {
+            let colour = self.name.get(shown.saturating_sub(1)).map_or(NameHue::Text, |run| run.colour);
+            let s = TextStyle { size: style.size * scale, ..style };
+            b.text(node, Cow::Borrowed("…"), s, self.hue(colour, bevel), Rect::new(end, r.y, dots, r.h), Align::Start);
         }
     }
 
@@ -2098,10 +2150,7 @@ impl<'d> Frame<'d> {
             let nw = self.name_w.min(row.w / 3.0);
             ex -= nw;
             b.say("frame.statusBar", "", "text", &self.server.name, Rect::new(ex, row.y, nw, row.h), false, None);
-            for run in self.name.iter().filter(|run| run.at < nw) {
-                let rr = Rect::new(ex + run.at, row.y, run.w.min(nw - run.at), row.h);
-                b.text("frame.statusBar", Cow::Borrowed(run.text), self.ty.name, self.hue(run.colour, false), rr, Align::Start);
-            }
+            self.name_in(b, "frame.statusBar", Rect::new(ex, row.y, nw, row.h), self.ty.name, false);
         }
         b.inside = before;
     }

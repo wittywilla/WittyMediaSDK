@@ -346,3 +346,80 @@ fn a_dock_with_only_a_legend_is_a_bar_even_at_the_side() {
     }
     assert!(seen >= 1, "a golden frame has its dock at the side");
 }
+
+/// The owner's name survives every look: a short name is drawn whole, letter by letter in its own
+/// colours, on every device, and each run has the room it is measured at, so no app cuts it.
+#[test]
+fn a_short_name_is_never_cut_short() {
+    use witty_screens::scene::{Paint, TextMeasure};
+    let devices =
+        [("phone", 390.0, 844.0), ("tablet", 1024.0, 768.0), ("desktop", 1280.0, 800.0), ("web", 1280.0, 800.0), ("tv", 1920.0, 1080.0)];
+    let names = [
+        serde_json::json!({"name": "Moon"}),
+        serde_json::json!({"name": "Moon", "parts": [{"text": "Moon", "bold": true, "color": {"kind": "gradient", "stops": ["#ff4fa3", "#ffd84a"]}}]}),
+    ];
+    for look in &witty_screens::catalogue::catalogue().experiences {
+        for (ff, w, h) in devices {
+            for server in &names {
+                let case: FrameCase = serde_json::from_value(serde_json::json!({
+                    "id": "moon", "title": "Moon", "look": look.id, "formFactor": ff, "width": w, "height": h, "server": server,
+                }))
+                .unwrap();
+                let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+                let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+                let scene = frame.scene(&case.state, None, &mut RoughMeasure);
+                let mut said = String::new();
+                for p in scene.pieces.iter().filter(|p| p.node == "frame.brand" || p.node == "frame.statusBar") {
+                    let Paint::Text { text, style, .. } = &p.paint else { continue };
+                    let need = RoughMeasure.measure(text, style, f32::INFINITY, 1).width;
+                    assert!(p.rect.w + 0.5 >= need, "{} on {ff}: {text:?} has {} of the {need} it needs", look.id, p.rect.w);
+                    said.push_str(text);
+                }
+                assert!(!said.contains('…'), "{} on {ff}: the name is cut short: {said:?}", look.id);
+                assert!(said.is_empty() || said.contains("Moon"), "{} on {ff}: the name is drawn as {said:?}", look.id);
+            }
+        }
+    }
+}
+
+/// A long name that can't fit is cut with an ellipsis, never past its room.
+#[test]
+fn a_long_name_is_cut_within_its_room() {
+    use witty_screens::scene::Paint;
+    let (case, _) = cases().into_iter().find(|(c, _)| c.id == "aero-desktop-long-name").unwrap();
+    let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+    let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+    let scene = frame.scene(&case.state, None, &mut RoughMeasure);
+    let texts: Vec<_> = scene
+        .pieces
+        .iter()
+        .filter(|p| p.node == "frame.brand")
+        .filter_map(|p| if let Paint::Text { text, style, .. } = &p.paint { Some((text.to_string(), style.size, p.rect)) } else { None })
+        .collect();
+    assert_eq!(texts.last().map(|t| t.0.as_str()), Some("…"), "a name too long ends in an ellipsis");
+    let brand = scene.stops.iter().find(|s| s.node == "frame.brand").map(|s| s.rect).expect("the name is a stop");
+    assert!(texts.iter().all(|t| t.2.x + t.2.w <= brand.x + brand.w + 0.5), "nothing runs past the name's room");
+    let runs = &texts[1..texts.len() - 1];
+    assert!(!runs.is_empty(), "some of the name shows before the ellipsis");
+}
+
+/// An editor's preview colours the name as the frame does: a gradient letter by letter, from its
+/// first stop to its last, and the theme's colours for the plain and accent parts.
+#[test]
+fn the_names_runs_are_the_frames() {
+    use witty_screens::scene::Colour;
+    use witty_screens::{NameHue, ServerName};
+    let server: ServerName = serde_json::from_value(serde_json::json!({"name": "Moon TV", "parts": [
+        {"text": "Moon", "color": {"kind": "gradient", "stops": ["#ff0000", "#0000ff"]}},
+        {"text": " TV", "accent": true, "bold": true}
+    ]}))
+    .unwrap();
+    let theme = Theme::sample();
+    let runs = server.runs(&theme);
+    assert_eq!(runs.iter().map(|r| r.text).collect::<String>(), "Moon TV");
+    assert_eq!(runs.len(), 5, "a letter a run in the gradient");
+    assert_eq!(runs[0].colour, NameHue::Own(Colour::parse("#ff0000").unwrap()));
+    assert_eq!(runs[3].colour, NameHue::Own(Colour::parse("#0000ff").unwrap()));
+    assert_eq!((runs[4].colour, runs[4].bold), (NameHue::Accent, true));
+    assert_eq!(NameHue::Accent.colour(&theme), theme.role("Frame", "brand"));
+}
