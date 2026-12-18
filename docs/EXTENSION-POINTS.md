@@ -25,6 +25,7 @@ makes and answers every call a server makes. To start a new module, copy that fo
 - [Running something: `run`](#running-something-run)
 - [Menus and menu items](#menus-and-menu-items)
 - [Navigation and pages](#navigation-and-pages)
+- [Page commands](#page-commands)
 - [Settings sections](#settings-sections)
 - [Item actions](#item-actions)
 - [Home rows](#home-rows)
@@ -115,6 +116,23 @@ Entries go after the host's own entries, in order of module id and then file ord
 - **Pages** are `sdui.json` `pages`. Every app draws them, TVs included.
 - **A web screen of the module's own** is `integration.json` `web.routes`, drawn by the module's web
   bundle. A TV app never shows it. Anything a person needs on a TV also needs an SDUI page.
+
+## Page commands
+
+An app posts every command of a page to the server: `POST /api/v2/commands/{op}` with
+`{screen, section?, item?, params?}`. A module's operations are `<module>:<name>`. The server strips
+the prefix and calls the module's Module API operation `uiCommand`, `POST /v1/ui/commands/{command}`
+(since 7.0), like `uiSource` does for a source. In Rust a module registers one with
+`Module::command("name", handler)`, and the host calls `WittyHost::command(person, name, &request)`.
+
+- The request is `CommandRequest`: `screen` (the page's id), `section`, `item` (exactly as the app
+  sent it) and `params` (the action's params).
+- The answer is the SDUI Answer (wire version 9): what the app shows, sets, replaces, refreshes, opens
+  or closes. Its fields are `errors`, `set`, `replace`, `refresh`, `go`, `close`, `message` and `tone`.
+  `{"refresh": true}` says there is nothing more.
+- A form with wrong fields answers 200 with `errors`, a field name to a message, which keeps the form
+  open. A Problem is only for a failure.
+- A command the module doesn't have is 404 WM4001, and the app gets that 404.
 
 ## Settings sections
 
