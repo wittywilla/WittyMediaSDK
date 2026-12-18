@@ -324,9 +324,9 @@ What to do: List each file once for each os and arch, and name the list in witty
 
 ## WM1020
 
-**A player's stream that can't be played.** A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range.
+**A player's stream that can't be played.** A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket and takes a parameter named item, in its path or its query, so a person or a ticket can ask for it with an item and a Range.
 
-What to do: Name a GET operation with x-witty-auth user or ticket, or take stream out of the player.
+What to do: Name a GET operation with x-witty-auth user or ticket whose item parameter is named item, or take stream out of the player.
 
 ## WM1021
 

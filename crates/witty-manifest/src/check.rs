@@ -5,7 +5,7 @@ use crate::{Contribution, FILE, Manifest, Opens, Run};
 use regex::Regex;
 use serde_json::Value;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::LazyLock,
 };
@@ -40,7 +40,7 @@ codes! {
     WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
     WM1018 "Ports that can't be bound" "A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that." "Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it."
     WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
-    WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket, or take stream out of the player."
+    WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket and takes a parameter named item, in its path or its query, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket whose item parameter is named item, or take stream out of the player."
     WM1021 "A request body that is too big to take" "x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB." "Give a whole number of bytes from 1 to 4294967296."
     WM1022 "A setup step after nothing" "A setup step says after, the id of the step it comes after, and there is no such step in extends.setup (or it is the step itself)." "Give the id of another entry of extends.setup, or take after out."
     WM1023 "A setting on a page that isn't there" "A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it." "Use the id of a page listed in settingsPages, or add the page."
@@ -147,7 +147,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
         .iter()
         .flat_map(|d| &d.ops)
         .filter(|o| o.method == "GET" && o.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "ticket"].contains(&a)))
-        .map(|o| o.id.clone())
+        .map(|o| (o.id.clone(), o.params.iter().any(|p| p.name == "item")))
         .collect();
     c.extends(&ops, &gets);
     c.features();
@@ -470,7 +470,8 @@ impl Checker<'_> {
         }
     }
 
-    fn extends(&mut self, ops: &HashSet<String>, gets: &HashSet<String>) {
+    /// `gets` are the GET routes a person or a ticket may ask for, each with whether it takes `item`.
+    fn extends(&mut self, ops: &HashSet<String>, gets: &HashMap<String, bool>) {
         let e = &self.m.extends;
         let lists: [(&str, &[Contribution]); 4] =
             [("menus", &e.menus), ("actions", &e.actions), ("playerControls", &e.player_controls), ("setup", &e.setup)];
@@ -551,8 +552,14 @@ impl Checker<'_> {
                 let at = pointer!["extends", point, i, "stream"];
                 if !ops.contains(&x.stream) {
                     self.bad(&WM1007, &at, format!("no route has the operationId {:?}", x.stream));
-                } else if !gets.contains(&x.stream) {
-                    self.bad(&WM1020, &at, format!("{} isn't a GET route for a person or a ticket", x.stream));
+                } else {
+                    match gets.get(&x.stream) {
+                        None => self.bad(&WM1020, &at, format!("{} isn't a GET route for a person or a ticket", x.stream)),
+                        Some(false) => {
+                            self.bad(&WM1020, &at, format!("{} takes no parameter named item, which the host fills in", x.stream));
+                        }
+                        Some(true) => {}
+                    }
                 }
             }
         }
@@ -720,7 +727,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const ROUTES: &str = r##"{"openapi":"3.1.0","info":{"title":"T","version":"1.0.0"},"paths":{"/hello":{"get":{"operationId":"hello","x-witty-auth":"user","responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Hi"}}}}}}}},"components":{"schemas":{"Hi":{"type":"object","properties":{"hi":{"type":"string"}}}}}}"##;
+    const ROUTES: &str = r##"{"openapi":"3.1.0","info":{"title":"T","version":"1.0.0"},"paths":{"/hello":{"get":{"operationId":"hello","x-witty-auth":"user","parameters":[{"name":"item","in":"query","schema":{"type":"string"}}],"responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Hi"}}}}}}}},"components":{"schemas":{"Hi":{"type":"object","properties":{"hi":{"type":"string"}}}}}}"##;
 
     fn module(more: Value) -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
@@ -971,6 +978,7 @@ mod tests {
         for (route, want) in [
             (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"ticket","#), vec![]),
             (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"admin","#), vec!["WM1020 /extends/players/0/stream"]),
+            (ROUTES.replace(r#""name":"item""#, r#""name":"id""#), vec!["WM1020 /extends/players/0/stream"]),
             (
                 ROUTES.replace(r#""get":{"operationId":"hello""#, r#""post":{"operationId":"hello""#),
                 vec!["WM1020 /extends/players/0/stream"],
