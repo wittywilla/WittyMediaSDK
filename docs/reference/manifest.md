@@ -25,7 +25,7 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `requires` | names to [range](#range) | no | Other modules this one is built on, by id and version range. Prefer shared features (uses). |
 | `permissions` | list of [permission](#permission) | no |  |
 | `processes` | names to [process](#process) | no | The programs the module runs, each its own OS process speaking the Module API on a local socket. Empty for a UI-only module. |
-| `routes` | [path](#path) | no | The module's own HTTP API (OpenAPI 3.1) that apps call at /api/modules/&lt;id>/... |
+| `routes` | [path](#path) | no | The module's own HTTP API (OpenAPI 3.1) that apps call at /api/v2/modules/&lt;id>/... |
 | `ui` | object | no |  |
 | `views` | names to [view](#view) | no | Custom views: static web apps run in an isolated frame. |
 | `extends` | [extends](#extends) | no |  |
@@ -123,6 +123,7 @@ A value of the type: string.
 | `hosts` | list of string | no | For network: every host name reached. *.example.com allows its subdomains. |
 | `any` | `true` | no | For network: any host. Shown in red at consent. |
 | `programs` | list of string | no | For programs: the programs it starts, from the host's tools ("tool:ffmpeg") or in the package (a path). |
+| `libraries` | list of string | no | For libraries: the shared libraries it may load from the system's library folders, by the name people know it by ("libbluray"): no extension and no path. |
 | `devices` | list of string | no | For devices: device classes. |
 | `features` | list of [featureName](#featurename) | no | For features.provide and features.use: the feature names. |
 | `ports` | list of object | no | For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port. |
@@ -145,6 +146,7 @@ In `ports`:
 | `idleStop` | [duration](#duration) | no |  |
 | `startTimeout` | [duration](#duration) | no |  |
 | `permissions` | list of [name](#name) | no | Capabilities this process gets, a subset of the module's. Defaults to all of them. A parser of untrusted files should list none. |
+| `optIn` | [name](#name) | no | The name of one of the module's optional permissions. This process runs only when an administrator has granted that permission. The host never starts it otherwise, and the low-end budget doesn't count it. |
 | `limits` | object | yes | What the process may use. A host measures it and holds it to this, with everything it starts. |
 
 In `limits`:
@@ -377,7 +379,7 @@ A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,3}$`.
 
 An event's type: dotted words, where a word after the first may have hyphens, as a shared feature's event does (example.weather.rain-started).
 
-A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9-]*){1,4}$`.
+A value of the type: string, matching `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){1,4}$`.
 
 ## events
 

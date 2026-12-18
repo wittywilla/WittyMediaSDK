@@ -157,17 +157,17 @@ Needs the capability `media.read`.
 
 Answers 200: a stream of bytes.
 
-## getImage
+## getPicture
 
-`GET /v1/images/{path}`
+`GET /v1/pictures/{id}`
 
-An image the host keeps, such as a poster.
+A picture the host keeps, by its id.
 
 Needs the capability `library.read`.
 
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
-| `path` | path | yes |  |
+| `id` | path | yes |  |
 
 Answers 200: a stream of bytes.
 
@@ -356,6 +356,20 @@ Needs the capability `programs`.
 
 Answers 200: `Tools`.
 
+## findLibrary
+
+`GET /v1/system-libraries/{name}`
+
+Where a shared library the module listed in its libraries permission is installed on this machine.
+
+Needs the capability `libraries`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `name` | path | yes | The library's name, as the permission lists it, such as libbluray. |
+
+Answers 200: `FoundLibrary`.
+
 ## listPlaces
 
 `GET /v1/files/places`
@@ -470,6 +484,20 @@ Needs the capability `transcode`.
 
 Answers 204: nothing.
 
+## changeTranscode
+
+`PATCH /v1/transcode/{session}`
+
+Lower or raise the limits of a running stream.
+
+Needs the capability `transcode`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `session` | path | yes |  |
+
+Takes `TranscodeLimits`. Answers 204: nothing.
+
 ## createTicket
 
 `POST /v1/tickets`
@@ -530,9 +558,9 @@ Needs the capability `library.write`.
 
 Takes `LibraryEntries`. Answers 200: `LibraryItemIds`.
 
-## putItemImage
+## putItemPicture
 
-`PUT /v1/items/{id}/images/{kind}`
+`PUT /v1/items/{id}/pictures/{kind}`
 
 Set a picture of an item of a library this module holds.
 
@@ -541,13 +569,13 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop, thumb or logo. |
+| `kind` | path | yes | poster, backdrop, logo or thumbnail. Any other is refused with 400. |
 
-Answers 204: nothing.
+Answers 200: `PictureMade`.
 
-## deleteItemImage
+## deleteItemPicture
 
-`DELETE /v1/items/{id}/images/{kind}`
+`DELETE /v1/items/{id}/pictures/{kind}`
 
 Remove a picture of an item of a library this module holds.
 
@@ -556,7 +584,7 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop, thumb or logo. |
+| `kind` | path | yes | poster, backdrop, logo or thumbnail. Any other is refused with 400. |
 
 Answers 204: nothing.
 
@@ -675,6 +703,14 @@ Needs the capability `jobs`.
 
 Answers 204: nothing.
 
+## getActivity
+
+`GET /v1/activity`
+
+How many play sessions are active on the server now.
+
+Answers 200: `PlayingNow`.
+
 ## putActivity
 
 `PUT /v1/activities/{key}`
@@ -717,6 +753,24 @@ Needs the capability `files.read` or `files.write`.
 
 Answers 200: `FolderSpace`.
 
+## ratingsAllowed
+
+`POST /v1/ratings/allowed`
+
+Whether a person's profile limits allow each rating.
+
+Needs the capability `users.read`.
+
+Takes `RatingsAllowedRequest`. Answers 200: `RatingsAllowed`.
+
+## getServer
+
+`GET /v1/server`
+
+The server's address, name and version.
+
+Answers 200: `ServerInfo`.
+
 ## openSocket
 
 `GET /v1/sockets/{operationId}`
@@ -746,3 +800,4 @@ Answers 101: nothing.
 | `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |
 | `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |
 | `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
+| `activity.changed` | `PlayingNow` | The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. |

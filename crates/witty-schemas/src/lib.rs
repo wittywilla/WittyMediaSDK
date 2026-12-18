@@ -178,6 +178,11 @@ pub fn feature_call<'a>(contract: &'a Value, call: &str) -> Option<(&'a Value, &
     Some((&c["request"], &c["response"]))
 }
 
+/// The JSON Schema of the data of an event a feature's contract lists, by its type.
+pub fn feature_event<'a>(contract: &'a Value, r#type: &str) -> Option<&'a Value> {
+    contract["events"].as_array()?.iter().find(|e| e["type"] == r#type).map(|e| &e["data"])
+}
+
 /// Checks a catalogue.
 pub fn check_catalog(doc: &Value) -> Vec<Mismatch> {
     static V: LazyLock<Validator> = LazyLock::new(|| ours(CATALOG));
@@ -627,7 +632,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
             json!({"jsonrpc":"2.0","method":"visibility","params":{}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1"}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumb","width":4096}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumbnail","width":4096}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"motion"}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close"}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"live"}}),
@@ -651,7 +656,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"result":1,"error":{"code":1,"message":"both"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image"}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{}}),
-            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"poster"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"primary"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","kind":"video"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":4097}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"a","width":0}}),
@@ -1152,7 +1157,7 @@ mod tests {
         needs(&["listPlaces", "listFolder"], "files.browse");
         needs(&["getItem", "listItems"], "library.read");
         needs(
-            &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemImage", "deleteItemImage"],
+            &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemPicture", "deleteItemPicture"],
             "library.write",
         );
         needs(&["itemsAllowed"], "library.read");

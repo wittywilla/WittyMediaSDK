@@ -129,6 +129,11 @@ enum Command {
         #[arg(long, env = "WITTY_KEY")]
         key: Option<PathBuf>,
     },
+    /// Convert a signing key
+    Key {
+        #[command(subcommand)]
+        command: KeyCommand,
+    },
     /// Make a key to sign packages with
     Keygen {
         /// Where to write the private key. It must not be there yet.
@@ -208,6 +213,17 @@ impl Platforms {
             _ => self.platform.clone(),
         }
     }
+}
+
+#[derive(Subcommand)]
+enum KeyCommand {
+    /// Write a PEM key of the old tools as the same key in today's form, so its public key stays
+    Convert {
+        /// The PEM key
+        pem: PathBuf,
+        /// Where to write the key. It must not be there yet.
+        out: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -424,6 +440,14 @@ async fn run(c: Cli) -> Result<Done, Done> {
             Done::ok(json!({"packages": all, "signed": key.is_some()}), text.join("\n"))
         }
         Command::Screens(_) => unreachable!("main runs it"),
+        Command::Key { command: KeyCommand::Convert { pem, out } } => {
+            let fail = |text: String| Done { json: json!({"error": text}), text, code: 3 };
+            let text = std::fs::read_to_string(&pem).map_err(|e| fail(format!("{}: {e}", pem.display())))?;
+            let (private, public) = pack::convert_pem(&text).map_err(|e| fail(format!("{}: {e}", pem.display())))?;
+            write_private(&out, &private).map_err(|e| fail(format!("{}: {e}", out.display())))?;
+            let text = format!("Wrote the same key to {}. Its public key stays {public}.", out.display());
+            Done::ok(json!({"file": out, "public": public}), text)
+        }
         Command::Keygen { file } => {
             let (private, public) = pack::keygen();
             write_private(&file, &private).map_err(|e| Done {

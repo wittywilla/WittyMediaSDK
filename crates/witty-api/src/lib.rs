@@ -10,6 +10,7 @@
 
 #[rustfmt::skip]
 pub mod host;
+mod grants;
 #[rustfmt::skip]
 pub mod module;
 pub mod rt;

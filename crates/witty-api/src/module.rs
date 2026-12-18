@@ -223,6 +223,18 @@ pub struct RequestContext {
     /// locale
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
+    /// device
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<Device>,
+}
+
+/// The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Device {
+    /// The same words as hello.device of a view's bridge.
+    pub kind: DeviceKind,
+    /// platform
+    pub platform: DevicePlatform,
 }
 
 /// Person
@@ -272,6 +284,57 @@ pub enum JobRunWhy {
     /// `hand`
     #[serde(rename = "hand")]
     Hand,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeviceKind {
+    /// `tv`
+    #[default]
+    #[serde(rename = "tv")]
+    Tv,
+    /// `phone`
+    #[serde(rename = "phone")]
+    Phone,
+    /// `tablet`
+    #[serde(rename = "tablet")]
+    Tablet,
+    /// `desktop`
+    #[serde(rename = "desktop")]
+    Desktop,
+    /// `web`
+    #[serde(rename = "web")]
+    Web,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DevicePlatform {
+    /// `ios`
+    #[default]
+    #[serde(rename = "ios")]
+    Ios,
+    /// `tvos`
+    #[serde(rename = "tvos")]
+    Tvos,
+    /// `macos`
+    #[serde(rename = "macos")]
+    Macos,
+    /// `android`
+    #[serde(rename = "android")]
+    Android,
+    /// `androidtv`
+    #[serde(rename = "androidtv")]
+    Androidtv,
+    /// `windows`
+    #[serde(rename = "windows")]
+    Windows,
+    /// `linux`
+    #[serde(rename = "linux")]
+    Linux,
+    /// `web`
+    #[serde(rename = "web")]
+    Web,
 }
 
 /// Every operation of this API.

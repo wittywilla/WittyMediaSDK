@@ -266,6 +266,7 @@ for it **and** the server's list allows it for that module.
 |---|---|---|
 | `network` | Network access, only through the host's egress proxy and only to the names in `network.hosts` | WittyTuner, WittyPlay, WittyCouch, WittyRigs |
 | `programs` | Starting the programs it lists, such as FFmpeg; `PATH` in its environment. Children keep the module's box and limits | WittyTuner, WittyPlay, WittyCouch, WittyRigs, WittyBluray |
+| `libraries` | Loading the shared libraries it lists that are installed on this machine, such as a disc library, found with `findLibrary` | WittyBluray |
 | `devices` | This machine's devices: capture cards, tuners, graphics | WittyTuner, WittyPlay |
 | `data` | Writing in a folder of its own, named in `WITTYMODULE_DATA`, and those in `WITTYMODULE_WRITE` | WittyBluray, WittyPlay, WittyCouch, WittyRigs |
 
@@ -410,7 +411,7 @@ connections a browser makes straight to it. Its manifest says `delivery: helper`
    "errType": "...", "errData": ...}`. An unknown name answers `code: "unknown-method"`. Values
    cross by their Go field names, including those hidden from JSON (`service.Marshal`).
 5. A module may add routes of its own (`Config.Routes`), such as a stream a browser connects to,
-   reached through the server's proxy under `/api/modules/<id>/...`. The server passes on who is
+   reached through the server's proxy under `/api/v2/modules/<id>/...`. The server passes on who is
    asking in `X-Witty-User` (the account's ID) and `X-Witty-Admin` (`1` for an administrator), after
    removing every `X-Witty-` header, `Authorization` and its own sign-in cookie that a browser sent.
    A request with no `X-Witty-User` didn't come from a signed-in person and should be refused.
@@ -506,7 +507,7 @@ The server trusts nothing in an item: it keeps an item only with an `id` (at mos
 `kind` the source's `yields` lists and a non-blank `title`; it drops items the profile may not see;
 keeps routes only within the app, pictures only on this server under `/api/`, and `playId` and
 `nextId` only for library items the profile may play. A module's own pictures are served from
-`/api/v1/sdui/modules/<id>/images/<name>` (`sdui.ImagePath`).
+`/api/v2/modules/<id>/files/<path>` (`sdui.ImagePath`).
 
 **Writing it.** In Go: `sdui.New`, the `Add…` helpers, `sdui.WriteFile` and a golden test with
 `sdui/sduitest`. For a web bundle: `kit/sdui/` (copied into the module at `sdui/kit/` by

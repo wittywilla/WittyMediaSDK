@@ -139,7 +139,7 @@
       }
     },
     "routes": {
-      "description": "The module's own HTTP API (OpenAPI 3.1) that apps call at /api/modules/<id>/...",
+      "description": "The module's own HTTP API (OpenAPI 3.1) that apps call at /api/v2/modules/<id>/...",
       "$ref": "#/$defs/path"
     },
     "ui": {
@@ -394,6 +394,17 @@
             }
           }
         },
+        "libraries": {
+          "description": "For libraries: the shared libraries it may load from the system's library folders, by the name people know it by (\"libbluray\"): no extension and no path.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.+-]{0,63}$"
+          }
+        },
         "devices": {
           "description": "For devices: device classes.",
           "type": "array",
@@ -521,6 +532,27 @@
           "if": {
             "properties": {
               "capability": {
+                "const": "libraries"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "libraries"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "libraries"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
                 "const": "devices"
               }
             }
@@ -592,6 +624,10 @@
           "items": {
             "$ref": "https://schemas.wittymediaserver.com/module/7/capabilities.json#/$defs/name"
           }
+        },
+        "optIn": {
+          "description": "The name of one of the module's optional permissions. This process runs only when an administrator has granted that permission. The host never starts it otherwise, and the low-end budget doesn't count it.",
+          "$ref": "https://schemas.wittymediaserver.com/module/7/capabilities.json#/$defs/name"
         },
         "limits": {
           "description": "What the process may use. A host measures it and holds it to this, with everything it starts.",
@@ -1278,7 +1314,7 @@
     "eventType": {
       "description": "An event's type: dotted words, where a word after the first may have hyphens, as a shared feature's event does (example.weather.rain-started).",
       "type": "string",
-      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*){1,4}$"
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4}$"
     },
     "events": {
       "type": "object",

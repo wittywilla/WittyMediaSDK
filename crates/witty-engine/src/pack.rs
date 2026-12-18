@@ -5,10 +5,7 @@
 
 use crate::{WM6007, WM6008, build, build::Platform, project::Project};
 use base64::prelude::{BASE64_STANDARD, Engine};
-use ed25519_dalek::{
-    Signer, SigningKey,
-    pkcs8::{DecodePrivateKey, EncodePrivateKey, spki::der::pem::LineEnding},
-};
+use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -100,21 +97,52 @@ pub(crate) fn write(out: &Path, files: &Files) -> Result<()> {
     std::fs::write(&new, bytes).and_then(|()| std::fs::rename(&new, out)).map_err(io(out))
 }
 
-/// Makes a new key, as the text of its private file, and its public half.
+/// Makes a new key, as the text of its private file (the 32 bytes of the key, in base64, on one line),
+/// and its public half.
 pub fn keygen() -> (String, String) {
     let mut seed = [0; 32];
     getrandom::fill(&mut seed).expect("the system gives random numbers");
     let k = SigningKey::from_bytes(&seed);
-    (k.to_pkcs8_pem(LineEnding::LF).expect("a key can be written").to_string(), public(&k))
+    (format!("{}\n", BASE64_STANDARD.encode(seed)), public(&k))
 }
 
 fn public(k: &SigningKey) -> String {
     format!("ed25519:{}", BASE64_STANDARD.encode(k.verifying_key().as_bytes()))
 }
 
+/// The PKCS#8 header of an Ed25519 private key; the 32 bytes of the key follow it.
+const PKCS8_ED25519: [u8; 16] = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
+
+/// Turns a PEM key, as the old tools made it, into the same key as `keygen` writes it now: the text
+/// of its private file, and its public half, which stays what it was. A one-time step, kept only
+/// until the old keys are all moved.
+pub fn convert_pem(text: &str) -> std::result::Result<(String, String), String> {
+    let body: String = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("-----")).collect();
+    if !text.contains("-----BEGIN PRIVATE KEY-----") {
+        return Err("this isn't a PEM private key (-----BEGIN PRIVATE KEY-----)".into());
+    }
+    let der = BASE64_STANDARD.decode(body).map_err(|e| format!("the PEM's base64 is broken: {e}"))?;
+    match der.split_at_checked(PKCS8_ED25519.len()) {
+        Some((head, seed)) if head == PKCS8_ED25519 && seed.len() == 32 => {
+            let seed: [u8; 32] = seed.try_into().expect("it is 32 bytes");
+            Ok((format!("{}\n", BASE64_STANDARD.encode(seed)), public(&SigningKey::from_bytes(&seed))))
+        }
+        _ => Err("this PEM isn't an Ed25519 private key".into()),
+    }
+}
+
 fn load(key: &Path) -> Result<SigningKey> {
     let text = std::fs::read_to_string(key).map_err(io(key))?;
-    SigningKey::from_pkcs8_pem(&text).map_err(|e| vec![Diagnostic::new(&WM6007, format!("{}: {e}", key.display()))])
+    let bad = |why: &str| vec![Diagnostic::new(&WM6007, format!("{}: {why}", key.display()))];
+    if text.contains("-----BEGIN") {
+        return Err(bad("this is a key in the old PEM form. Convert it once with `witty key convert`, which keeps the same key"));
+    }
+    let seed: [u8; 32] = BASE64_STANDARD
+        .decode(text.trim())
+        .map_err(|e| bad(&format!("a key is the 32 bytes of it in base64: {e}")))?
+        .try_into()
+        .map_err(|_| bad("a key is the 32 bytes of it in base64, and this isn't that long"))?;
+    Ok(SigningKey::from_bytes(&seed))
 }
 
 /// Signs some bytes with the key in a file, as the line of a signature file: `ed25519:<public key>
@@ -212,7 +240,13 @@ mod tests {
         let p = package(d.path());
         assert_eq!(code(verify(&p, None)), "WM6006");
         let (private, public) = keygen();
-        let k = d.path().join("k.pem");
+        // A PEM key of the old tools is the same key once converted.
+        let seed = BASE64_STANDARD.decode(private.trim()).unwrap();
+        let der = [&PKCS8_ED25519[..], &seed].concat();
+        let pem = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", BASE64_STANDARD.encode(der));
+        assert_eq!(convert_pem(&pem).unwrap(), (private.clone(), public.clone()));
+        assert!(convert_pem(&private).is_err());
+        let k = d.path().join("k.key");
         std::fs::write(&k, private).unwrap();
         assert_eq!(sign(&p, &k).unwrap(), public);
         assert_eq!(verify(&p, Some(&public)).unwrap().0.id, "hello");
@@ -250,7 +284,7 @@ mod tests {
             std::fs::write(&k, keygen().0).unwrap();
             k
         };
-        let (ours, theirs) = (key("a.pem"), key("b.pem"));
+        let (ours, theirs) = (key("a.key"), key("b.key"));
         let make = |version: &str, more: &str, k: &Path| {
             let dir = tempfile::tempdir_in(d.path()).unwrap().keep();
             let p = package(&dir);
@@ -301,7 +335,7 @@ mod tests {
     fn a_version_withdrawn_for_security_is_not_installed_and_a_broken_one_says_so() {
         let d = tempfile::tempdir().unwrap();
         let p = package(d.path());
-        let k = d.path().join("k.pem");
+        let k = d.path().join("k.key");
         std::fs::write(&k, keygen().0).unwrap();
         sign(&p, &k).unwrap();
         let modules = d.path().join("modules");

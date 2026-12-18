@@ -37,7 +37,7 @@ codes! {
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
-    WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
+    WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket (host is for the host's own reads, never a person), and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
     WM1018 "Ports that can't be bound" "A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that." "Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it."
     WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
     WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket and takes a parameter named item, in its path or its query, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket whose item parameter is named item, or take stream out of the player."
@@ -46,13 +46,16 @@ codes! {
     WM1023 "A setting on a page that isn't there" "A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it." "Use the id of a page listed in settingsPages, or add the page."
     WM1024 "An address setting that can't be one" "A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability." "Make it {\"type\": \"string\", \"format\": \"uri\", \"x-witty-egress\": true}, for the server, and ask for network."
     WM1025 "A settings group that isn't a title" "A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters." "Write the group's title, such as \"Playback\"."
+    WM1026 "A feature event the module doesn't use" "A subscription to <feature>.<type>, such as tv.tuner.channels-changed, is an event of a shared feature: its provider emits the type its contract lists, and the host delivers it to the modules that use the feature. The module neither lists the feature in uses nor provides it, so the host would never send it." "Add the feature to uses (and the permission features.use), or take the subscription out. A module that provides the feature may subscribe to its own events."
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
+    WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
+    WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either." "Give the route another path."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
     WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
-    WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
+    WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\", \"ticket\" or \"host\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
     WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
     WM7002 "Nothing to show on some TVs" "The view is a web page, and Apple TV can't show one. People there would find an entry that opens nothing." "Name an SDUI page in fallback. If the view is of no use on a TV, set fallback to false, and the apps there leave it out."
@@ -237,6 +240,21 @@ impl Checker<'_> {
                     format!("the process {name} asks for {c}, which the module doesn't"),
                 );
             }
+            if p.opt_in.is_empty() {
+                continue;
+            }
+            let at = pointer!["processes", name, "optIn"];
+            let c = &p.opt_in;
+            let why = if !self.m.permission(c).is_some_and(|q| q.optional) {
+                format!("the process {name} runs only with {c}, which isn't an optional permission of the module")
+            } else if !self.m.capabilities(name).contains(c) {
+                format!("the process {name} runs only with {c}, and has to list it in its own permissions")
+            } else if p.run == "always" {
+                format!("the process {name} always runs, so it can't wait for an administrator to grant {c}")
+            } else {
+                continue;
+            };
+            self.bad(&WM1031, &at, why);
         }
     }
 
@@ -374,6 +392,11 @@ impl Checker<'_> {
         let d = self.document(file, "/routes")?;
         self.process("", "/routes");
         for op in &d.ops {
+            let first = op.path.trim_start_matches('/').split('/').next().unwrap_or_default();
+            if ["files", "settings"].contains(&first) {
+                let at = pointer!["paths", op.path];
+                self.bad_in(&WM1032, file, &at, format!("{}: the server answers {first}/ itself", op.id));
+            }
             // A route another process answers, such as one that needs much more memory now and then.
             if let Some(name) = op.ext.get("x-witty-process") {
                 let at = format!("{}/x-witty-process", pointer!["paths", op.path, op.method.to_lowercase()]);
@@ -389,7 +412,7 @@ impl Checker<'_> {
                 } else if op.method != "GET" {
                     Some("a socket is opened with GET")
                 } else if !["user", "ticket"].contains(&auth) {
-                    Some("a socket is for a person or a ticket: x-witty-auth user or ticket")
+                    Some("a socket is for a person or a ticket: x-witty-auth user or ticket, and host is for the host's own reads only")
                 } else {
                     None
                 };
@@ -402,7 +425,7 @@ impl Checker<'_> {
                 let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-max-body"];
                 self.bad_in(&WM1021, file, &at, format!("{}: from 1 to 4294967296 bytes", op.id));
             }
-            if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
+            if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket", "host"].contains(&a)) {
                 self.bad_in(
                     &WM3011,
                     file,
@@ -590,8 +613,18 @@ impl Checker<'_> {
             let at = pointer!["events", "subscribe", i];
             self.process(&s.process, &at);
             let first = s.r#type.split('.').next().unwrap_or_default();
-            if HOST.iter().any(|h| h.split('.').next() == Some(first)) && !HOST.contains(&s.r#type) {
-                self.bad(&WM3012, &at, format!("the host doesn't send {}", s.r#type));
+            // <feature>.<type>: a feature's name has two to four parts, a type one.
+            let feature = s.r#type.rsplit_once('.').map(|(f, _)| f).filter(|f| f.contains('.'));
+            let known = |f: &str| self.m.uses.iter().any(|u| u.name == f) || self.m.provides.iter().any(|p| p.name == f);
+            if feature.is_some_and(known) {
+                continue;
+            }
+            if HOST.iter().any(|h| h.split('.').next() == Some(first)) {
+                if !HOST.contains(&s.r#type) {
+                    self.bad(&WM3012, &at, format!("the host doesn't send {}", s.r#type));
+                }
+            } else if let Some(f) = feature {
+                self.bad(&WM1026, &at, format!("{f} is neither in uses nor in provides, so {} would never come", s.r#type));
             }
         }
         let personal = self.m.data.as_ref().is_some_and(|d| d.personal);
@@ -746,8 +779,46 @@ mod tests {
         d
     }
 
+    /// A manifest whose main process says `optIn`, with `notify` declared (optional or not).
+    fn opt_in(name: &str, optional: bool, own: Option<&[&str]>, run: &str) -> Value {
+        let mut p = json!({"run": run, "optIn": name, "limits": {"memory": "32MB", "cpu": 0.5}});
+        if let Some(own) = own {
+            p["permissions"] = json!(own);
+        }
+        json!({"permissions": [{"capability": "notify", "why": "Because it needs to.", "optional": optional}], "processes": {"main": p}})
+    }
+
     fn codes(d: &Path) -> Vec<String> {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()
+    }
+
+    #[test]
+    fn the_libraries_permission_lists_names_and_nothing_else_does() {
+        let why = "Because it needs to.";
+        let with = |cap: &str, more: Value| {
+            let mut p = json!({"capability": cap, "why": why, "optional": true});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            json!({"permissions": [p]})
+        };
+        for (more, ok) in [
+            (with("libraries", json!({"libraries": ["libbluray"]})), true),
+            (with("libraries", json!({"libraries": ["libbluray", "libaacs", "libbdplus"]})), true),
+            (with("libraries", json!({})), false),
+            (with("libraries", json!({"libraries": []})), false),
+            (with("libraries", json!({"libraries": ["Lib/bluray"]})), false),
+            (with("libraries", json!({"libraries": ["libbluray.so"]})), true),
+            (with("libraries", json!({"libraries": ["../libbluray"]})), false),
+            (with("libraries", json!({"libraries": ["a", "a"]})), false),
+            (with("notify", json!({"libraries": ["libbluray"]})), false),
+        ] {
+            let found = codes(module(more.clone()).path());
+            assert_eq!(found.is_empty(), ok, "{more}: {found:?}");
+            assert!(found.iter().all(|c| c.starts_with("WM1003")), "{found:?}");
+        }
+        let mut m = with("libraries", json!({"libraries": ["libbluray"]}));
+        m["processes"] = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}},
+            "bdj": {"optIn": "libraries", "permissions": ["libraries"], "limits": {"memory": "32MB", "cpu": 0.5}}});
+        assert!(codes(module(m).path()).is_empty(), "a process can run on the libraries permission");
     }
 
     #[test]
@@ -804,12 +875,30 @@ mod tests {
                 json!({"processes":{"main":{"permissions":["notify"],"limits":{"memory":"32MB","cpu":0.5}}}}),
                 vec!["WM2004 /processes/main/permissions/0"],
             ),
+            (opt_in("notify", true, Some(&["notify"]), "on-demand"), vec![]),
+            (opt_in("notify", true, None, "on-demand"), vec![]),
+            (opt_in("store", true, Some(&["notify"]), "on-demand"), vec!["WM1031 /processes/main/optIn"]),
+            (opt_in("notify", false, Some(&["notify"]), "on-demand"), vec!["WM1031 /processes/main/optIn"]),
+            (opt_in("notify", true, Some(&[]), "on-demand"), vec!["WM1031 /processes/main/optIn"]),
+            (opt_in("notify", true, Some(&["notify"]), "always"), vec!["WM1031 /processes/main/optIn"]),
             (
                 json!({"permissions":[{"capability":"notify","why":why},{"capability":"notify","why":why}]}),
                 vec!["WM2005 /permissions/1/capability"],
             ),
             (json!({"events":{"subscribe":["library.exploded"]}}), vec!["WM3012 /events/subscribe/0"]),
             (json!({"events":{"subscribe":["othermodule.done"]}}), vec![]),
+            (json!({"events":{"subscribe":["othermodule.done-now"]}}), vec![]),
+            (json!({"events":{"subscribe":["tv.tuner.channels-changed"]}}), vec!["WM1026 /events/subscribe/0"]),
+            (
+                json!({"events":{"subscribe":[{"type":"tv.tuner.channels-changed","wake":true}]},"uses":[{"name":"tv.guide","range":">=1.0.0"}],
+                    "permissions":[{"capability":"features.use","why":why}]}),
+                vec!["WM1026 /events/subscribe/0"],
+            ),
+            (
+                json!({"events":{"subscribe":["tv.tuner.channels-changed"]},"uses":[{"name":"tv.tuner","range":">=1.0.0"}],
+                    "permissions":[{"capability":"features.use","why":why}]}),
+                vec![],
+            ),
             (json!({"ui":{"documents":["ui/*.json"]}}), vec!["WM1004 /ui/documents/0"]),
         ] {
             let d = module(more.clone());
@@ -824,6 +913,7 @@ mod tests {
             (r#""x-witty-socket":true,"x-witty-auth":"user","#, vec![]),
             (r#""x-witty-socket":true,"x-witty-auth":"ticket","#, vec![]),
             (r#""x-witty-socket":true,"x-witty-auth":"admin","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+            (r#""x-witty-socket":true,"x-witty-auth":"host","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
             (r#""x-witty-socket":false,"x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
             (r#""x-witty-socket":"yes","x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
         ] {
@@ -991,6 +1081,7 @@ mod tests {
         for (route, want) in [
             (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"ticket","#), vec![]),
             (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"admin","#), vec!["WM1020 /extends/players/0/stream"]),
+            (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"host","#), vec!["WM1020 /extends/players/0/stream"]),
             (ROUTES.replace(r#""name":"item""#, r#""name":"id""#), vec!["WM1020 /extends/players/0/stream"]),
             (
                 ROUTES.replace(r#""get":{"operationId":"hello""#, r#""post":{"operationId":"hello""#),
@@ -999,6 +1090,21 @@ mod tests {
         ] {
             std::fs::write(d.path().join("api.json"), route).unwrap();
             assert_eq!(codes(d.path()), want);
+        }
+    }
+
+    #[test]
+    fn a_route_keeps_out_of_the_servers_own_paths() {
+        let d = module(json!({}));
+        for (path, want) in [
+            ("/files", vec!["WM1032 /paths/~1files"]),
+            ("/files/logo", vec!["WM1032 /paths/~1files~1logo"]),
+            ("/settings/main", vec!["WM1032 /paths/~1settings~1main"]),
+            ("/filesystem", vec![]),
+            ("/my/files", vec![]),
+        ] {
+            std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""/hello""#, &format!("{path:?}"))).unwrap();
+            assert_eq!(codes(d.path()), want, "{path}");
         }
     }
 
@@ -1187,6 +1293,7 @@ mod tests {
             ("user", vec![]),
             ("admin", vec![]),
             ("ticket", vec![]),
+            ("host", vec![]),
             ("public", vec!["WM3011 /paths/~1hello/get"]),
             ("adult", vec!["WM3011 /paths/~1hello/get"]),
             ("", vec!["WM3011 /paths/~1hello/get"]),
@@ -1214,6 +1321,15 @@ mod tests {
             .unwrap();
             assert_eq!(codes(d.path()), want, "{process}");
         }
+    }
+
+    #[test]
+    fn a_module_hears_the_events_of_a_feature_it_provides() {
+        let d = module(json!({"provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
+            "permissions":[{"capability":"features.provide","why":"Offers the echo."}],
+            "events":{"subscribe":["example.echo.echoed", "example.other.echoed"]}}));
+        std::fs::write(d.path().join("echo.json"), witty_schemas::EXAMPLE_FEATURE).unwrap();
+        assert_eq!(codes(d.path()), ["WM1026 /events/subscribe/1"]);
     }
 
     #[test]

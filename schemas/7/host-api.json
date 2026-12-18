@@ -514,10 +514,10 @@
         }
       }
     },
-    "/v1/images/{path}": {
+    "/v1/pictures/{id}": {
       "get": {
-        "operationId": "getImage",
-        "summary": "An image the host keeps, such as a poster.",
+        "operationId": "getPicture",
+        "summary": "A picture the host keeps, by its id.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -525,7 +525,7 @@
         "x-witty-capability": "library.read",
         "parameters": [
           {
-            "name": "path",
+            "name": "id",
             "in": "path",
             "schema": {
               "type": "string"
@@ -585,7 +585,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "The host does the media work: it reads the inputs, applies its HLS gate and MPEG-TS guard and its encryption guard, and serves the playlist and the segments. A stream's address must be http or https and one the module may reach: a host its network permission lists (or any), and localhost or an address on this network only with network.listen.lan or network any. live gives a rolling buffer. media plays ranges of a disc's files, within the item's files, at most 65536 extents. still gives one picture: at the host's own address, or written to the data folder with output jpeg or png and to data:<path>. witty-host fakes the media: a playlist of a few tiny fixed segments, enough to try the shape, the limits and ending."
+        "description": "The host does the media work: it reads the inputs, applies its HLS gate and MPEG-TS guard and its encryption guard, and serves the playlist and the segments. A stream's address must be http or https and one the module may reach: a host its network permission lists (or any), and localhost or an address on this network only with network.listen.lan or network any. live gives a rolling buffer. media plays ranges of a disc's files, within the item's files, at most 65536 extents. still gives one picture: at the host's own address, or written to the data folder with output jpeg or png and to data:<path>. witty-host fakes the media: a playlist of a few tiny fixed segments, enough to try the shape, the limits and ending. Each entry's audio starts at its video's start: the host resets the audio clock at each entry."
       }
     },
     "/v1/settings": {
@@ -1043,6 +1043,7 @@
       "post": {
         "operationId": "emitEvent",
         "summary": "Publish one of the module's declared events.",
+        "description": "The data is checked against the schema of events.emit, or against the data schema of the event in the contract of a feature the module provides. A feature's event goes to the modules that use the feature and subscribe to <feature>.<type>, and to the module itself if it subscribes.",
         "x-witty-since": "7.0",
         "tags": [
           "events"
@@ -1084,6 +1085,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Tools"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/system-libraries/{name}": {
+      "get": {
+        "operationId": "findLibrary",
+        "summary": "Where a shared library the module listed in its libraries permission is installed on this machine.",
+        "description": "Answers the absolute path of the installed library file, to pass to your loader; never build library paths yourself. The host looks only in the system's library locations, and never takes a path from the module. A name that isn't in the module's granted libraries permission is refused with 403 and WM2003. A listed library that isn't installed is 404 with WM4024.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "x-witty-capability": "libraries",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The library's name, as the permission lists it, such as libbluray.",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundLibrary"
                 }
               }
             }
@@ -1423,6 +1462,44 @@
             "$ref": "#/components/responses/Problem"
           }
         }
+      },
+      "patch": {
+        "operationId": "changeTranscode",
+        "summary": "Lower or raise the limits of a running stream.",
+        "description": "Changes maxHeight (the tallest picture, 144 to 4320 pixels) and maxKbps (the most video bitrate, 100 to 200000 kilobits a second) of a running HLS session of this module, and answers 204. Give at least one. The host applies the change at the next segment boundary and keeps one timeline and one playlist: the stream carries on without a restart, so a player sees the picture change quality and not the position. An unknown or ended session is 404; a session that makes a file or a recording, and one that isn't HLS, is 400. Needs what transcode needs.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "transcode",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodeLimits"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/v1/tickets": {
@@ -1620,9 +1697,9 @@
         }
       }
     },
-    "/v1/items/{id}/images/{kind}": {
+    "/v1/items/{id}/pictures/{kind}": {
       "put": {
-        "operationId": "putItemImage",
+        "operationId": "putItemPicture",
         "summary": "Set a picture of an item of a library this module holds.",
         "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. An item of another library is refused with 403 and WM4009.",
         "x-witty-since": "7.0",
@@ -1647,7 +1724,7 @@
               "type": "string"
             },
             "required": true,
-            "description": "primary, backdrop, thumb or logo."
+            "description": "poster, backdrop, logo or thumbnail. Any other is refused with 400."
           }
         ],
         "requestBody": {
@@ -1662,8 +1739,15 @@
           }
         },
         "responses": {
-          "204": {
-            "description": "Done."
+          "200": {
+            "description": "The new picture's id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureMade"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1671,7 +1755,7 @@
         }
       },
       "delete": {
-        "operationId": "deleteItemImage",
+        "operationId": "deleteItemPicture",
         "summary": "Remove a picture of an item of a library this module holds.",
         "x-witty-since": "7.0",
         "tags": [
@@ -1694,7 +1778,7 @@
               "type": "string"
             },
             "required": true,
-            "description": "primary, backdrop, thumb or logo."
+            "description": "poster, backdrop, logo or thumbnail. Any other is refused with 400."
           }
         ],
         "responses": {
@@ -2023,6 +2107,32 @@
         }
       }
     },
+    "/v1/activity": {
+      "get": {
+        "operationId": "getActivity",
+        "summary": "How many play sessions are active on the server now.",
+        "description": "Read once at start, then follow the event activity.changed. A module with a long background job (a crawl, a damage scan) rests it while this is above 0, so playback keeps the drives and the processor. Needs no capability: it says how many, never who or what.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayingNow"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/activities/{key}": {
       "put": {
         "operationId": "putActivity",
@@ -2123,6 +2233,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FolderSpace"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/ratings/allowed": {
+      "post": {
+        "operationId": "ratingsAllowed",
+        "summary": "Whether a person's profile limits allow each rating.",
+        "description": "For ratings a module reads from a guide, not from an item. Answers one boolean for each rating, in the order asked. The host knows these systems: us-tv (TV-Y 0, TV-Y7 7, TV-G 0, TV-PG 10, TV-14 14, TV-MA 17), mpaa (G 0, PG 10, PG-13 13, R 17, NC-17 18) and age (a number of years, such as 12). A person's rating is allowed when its age is within the person's age ceiling; a person without one is allowed everything. A system or value the host doesn't know is allowed only for a person whose profile isn't limited. Matching ignores case. An unknown person is 404.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "people"
+        ],
+        "x-witty-capability": "users.read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RatingsAllowedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingsAllowed"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/server": {
+      "get": {
+        "operationId": "getServer",
+        "summary": "The server's address, name and version.",
+        "description": "Needs no capability. address is the public base URL an administrator set, else the address the server listens on. witty-host answers the address it is bound to, its own name and the SDK's version.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
                 }
               }
             }
@@ -2581,6 +2754,40 @@
           }
         }
       }
+    },
+    "activity.changed": {
+      "post": {
+        "operationId": "on_activity_changed",
+        "summary": "The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "activity.changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/PlayingNow"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2698,6 +2905,12 @@
               "type": "string"
             }
           },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "devices": {
             "type": "array",
             "items": {
@@ -2798,9 +3011,8 @@
             "type": "string",
             "format": "date-time"
           },
-          "poster": {
-            "type": "string",
-            "description": "An image path for GET /v1/images."
+          "pictures": {
+            "$ref": "#/components/schemas/ItemPictures"
           },
           "parent": {
             "type": "string"
@@ -2852,6 +3064,29 @@
           "kind",
           "title"
         ]
+      },
+      "ItemPictures": {
+        "type": "object",
+        "properties": {
+          "poster": {
+            "type": "string",
+            "description": "The upright cover."
+          },
+          "backdrop": {
+            "type": "string",
+            "description": "The wide picture behind the item."
+          },
+          "logo": {
+            "type": "string",
+            "description": "The title drawn as a logo."
+          },
+          "thumbnail": {
+            "type": "string",
+            "description": "A small picture, a frame or a tile."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Picture ids. An app draws one at /api/v2/pictures/<id> (the server's getPicture); a module reads it with getPicture. One that is left out doesn't exist."
       },
       "ItemFile": {
         "type": "object",
@@ -2985,6 +3220,9 @@
           "stream": {
             "$ref": "#/components/schemas/StreamSource"
           },
+          "feature": {
+            "$ref": "#/components/schemas/FeatureSource"
+          },
           "live": {
             "$ref": "#/components/schemas/LiveWindow"
           },
@@ -3048,7 +3286,7 @@
         "required": [
           "profile"
         ],
-        "description": "What to make a stream from: exactly one of item (optionally with file or media), input, route, playout or stream. Item, input, route and playout are played by the host; stream is taken in from the network. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense."
+        "description": "What to make a stream from: exactly one of item (optionally with file or media), input, route, playout, stream or feature. Item, input, route and playout are played by the host; stream is taken in from the network; feature is read from a route of the module that provides a shared feature. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense."
       },
       "TranscodeStream": {
         "type": "object",
@@ -3349,7 +3587,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "description": "One of the module's declared emit types, without the module prefix."
+            "description": "One of the module's declared emit types, without the module prefix; or the type of an event in the contract of a feature the module provides. The host delivers the first as <module>.<type>, and the second as <feature>.<type>, such as tv.tuner.channels-changed, to the modules that subscribe to it."
           },
           "data": {
             "description": "Any JSON value."
@@ -3393,6 +3631,19 @@
         "additionalProperties": false,
         "required": [
           "tools"
+        ]
+      },
+      "FoundLibrary": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "The absolute path of the installed runtime file.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
         ]
       },
       "ScanFinished": {
@@ -5230,12 +5481,11 @@
             "description": "Seconds into it to stop."
           },
           "slate": {
-            "type": "string",
-            "description": "a picture in this module's data folder, shown for seconds."
+            "$ref": "#/components/schemas/Slate"
           },
           "seconds": {
             "type": "number",
-            "description": "How long the slate is shown."
+            "description": "How long the slate is shown, more than 0 and at most 3600."
           },
           "title": {
             "type": "integer",
@@ -5245,7 +5495,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "One entry of a playout list: an item, or a slate."
+        "description": "One entry of a playout list: an item, or a slate. Each entry's audio starts at its video's start: the host resets the audio clock at each entry."
       },
       "StreamSource": {
         "type": "object",
@@ -5260,6 +5510,28 @@
           "url"
         ],
         "description": "A network stream to take in."
+      },
+      "FeatureSource": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A shared feature the module lists in uses, such as example.weather. 403 WM2003 when it doesn't; 404 when no module provides it.",
+            "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*){1,3}$"
+          },
+          "route": {
+            "type": "string",
+            "description": "The path of one of the provider's own routes, GET, read as an MPEG-TS input: it starts with /, is at most 512 characters, and has no query and no .. segment. A route marked x-witty-auth host may be read, and so may one of any other kind.",
+            "maxLength": 512,
+            "pattern": "^/[^?]*$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "route"
+        ],
+        "description": "A route of the module that provides a shared feature, read by the host as an MPEG-TS input. The session ends the read."
       },
       "LiveWindow": {
         "type": "object",
@@ -6031,6 +6303,200 @@
           "total"
         ],
         "description": "The space of a folder's volume."
+      },
+      "TranscodeLimits": {
+        "type": "object",
+        "properties": {
+          "maxHeight": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tallest picture to make from the next segment on, in pixels.",
+            "minimum": 144,
+            "maximum": 4320
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most video bitrate to make from the next segment on, in kilobits a second.",
+            "minimum": 100,
+            "maximum": 200000
+          }
+        },
+        "additionalProperties": false,
+        "description": "New limits for a running stream: at least one of maxHeight and maxKbps.",
+        "x-witty-patch": true
+      },
+      "Slate": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A line to show."
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "A picture: a relative path in this module's data folder."
+          },
+          "picture": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A picture of an item, by the id it has in Item.pictures (getPicture). An unknown id is refused with 404."
+          },
+          "next": {
+            "$ref": "#/components/schemas/SlateNext"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a slate shows: text, a picture or both, at least one of them, and perhaps what comes next."
+      },
+      "SlateNext": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "What comes next."
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Its picture, a path in the data folder."
+          },
+          "picture": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Its picture, by id, as Slate.picture says."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it starts."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "description": "What comes after the slate."
+      },
+      "RatingsAllowedRequest": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The person's id."
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RatingValue"
+            },
+            "description": "The ratings to check, 1 to 200.",
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "ratings"
+        ],
+        "description": "Ratings to check against a person's limits."
+      },
+      "RatingValue": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The rating system: us-tv, mpaa or age."
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The rating in that system, such as TV-14."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "system",
+          "value"
+        ],
+        "description": "A rating."
+      },
+      "RatingsAllowed": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "One for each rating asked about, in order."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "allowed"
+        ],
+        "description": "Whether each rating is allowed."
+      },
+      "ServerInfo": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "format": "uri",
+            "description": "The public base URL, with no trailing path."
+          },
+          "name": {
+            "type": "string",
+            "description": "The server's name."
+          },
+          "version": {
+            "type": "string",
+            "description": "The server's version."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "address",
+          "name",
+          "version"
+        ],
+        "description": "Who the server is and where people reach it."
+      },
+      "PlayingNow": {
+        "type": "object",
+        "properties": {
+          "playing": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The number of active play sessions on the server."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "playing"
+        ],
+        "description": "How busy playback is."
+      },
+      "PictureMade": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The picture's id."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "description": "The id a picture was given."
       }
     },
     "responses": {

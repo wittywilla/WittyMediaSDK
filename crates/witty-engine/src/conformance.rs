@@ -73,6 +73,10 @@ pub struct Used {
     pub peak_memory: u64,
     /// What witty.json says it needs, in bytes.
     pub budget: u64,
+    /// It runs only when an administrator grants an optional permission (`optIn`), so the module's
+    /// low-end budget doesn't count it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub opt_in: bool,
     /// CPU time until it was ready, in milliseconds.
     pub start_cpu_ms: u64,
     /// The share of a core it used with nothing to do.
@@ -239,7 +243,8 @@ impl Run<'_> {
                 Ok(_) => {
                     let u = p.usage().unwrap_or_default();
                     let budget = witty_manifest::size(&self.p.manifest.processes[name].limits.memory).unwrap_or_default();
-                    self.used.insert(name.clone(), Used { start_cpu_ms: u.cpu.as_millis() as u64, budget, ..Default::default() });
+                    let opt_in = !self.p.manifest.processes[name].opt_in.is_empty();
+                    self.used.insert(name.clone(), Used { start_cpu_ms: u.cpu.as_millis() as u64, budget, opt_in, ..Default::default() });
                 }
             }
         }
@@ -328,9 +333,8 @@ impl Run<'_> {
         let (mut bad, mut tried) = (vec![], 0);
         let mut not = vec![];
         for op in routes.all() {
-            // A file to send can't be made up: a route that needs one is left to the module's own tests.
-            if op.raw_body && op.body_required {
-                not.push(format!("{} needs a file as its body, so it isn't tried", op.id));
+            if let Some(why) = untried(op) {
+                not.push(why);
                 continue;
             }
             let example =
@@ -635,17 +639,7 @@ impl Run<'_> {
 
     async fn memory(&mut self) -> Checked {
         self.measure();
-        let mut bad = vec![];
-        for (name, u) in &self.used {
-            if u.peak_memory > u.budget / 10 * 9 {
-                bad.push(format!("{name} held {:.1} MB of the {} MB it declares", u.peak_memory as f64 / 1048576.0, u.budget >> 20));
-            }
-        }
-        let all: u64 = self.used.values().map(|u| u.budget).sum();
-        if all > low_end::MEMORY {
-            bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
-        }
-        wrong(bad)
+        wrong(over_budget(&self.used))
     }
 
     async fn recover(&mut self) -> Checked {
@@ -677,6 +671,39 @@ impl Run<'_> {
             vec![]
         })
     }
+}
+
+/// Why a route isn't tried by `routes.answer`, if it isn't.
+fn untried(op: &Op) -> Option<String> {
+    // A file to send can't be made up: a route that needs one is left to the module's own tests.
+    if op.raw_body && op.body_required {
+        return Some(format!("{} needs a file as its body, so it isn't tried", op.id));
+    }
+    // A socket is opened with an upgrade, and answers 101 to one, not a plain request.
+    if op.ext.get("x-witty-socket").is_some_and(|v| *v == true) {
+        return Some(format!("{} is a socket route, so it isn't tried here", op.id));
+    }
+    // A route for the host only isn't mounted for anybody else: the host reads it itself.
+    if auth(op) == Auth::Host {
+        return Some(format!("{} is for the host only, so it isn't tried here", op.id));
+    }
+    None
+}
+
+/// What is wrong with the memory the processes held and declare. A process that runs only on an
+/// administrator's opt-in is held to its own budget, but isn't counted in the module's total.
+fn over_budget(used: &BTreeMap<String, Used>) -> Vec<String> {
+    let mut bad = vec![];
+    for (name, u) in used {
+        if u.peak_memory > u.budget / 10 * 9 {
+            bad.push(format!("{name} held {:.1} MB of the {} MB it declares", u.peak_memory as f64 / 1048576.0, u.budget >> 20));
+        }
+    }
+    let all: u64 = used.values().filter(|u| !u.opt_in).map(|u| u.budget).sum();
+    if all > low_end::MEMORY {
+        bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
+    }
+    bad
 }
 
 fn copy_all(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
@@ -733,5 +760,56 @@ mod answer_tests {
         assert!(witty_schemas::mismatches(&v, &json!({"title": {"index": 2}})).is_empty());
         assert!(!witty_schemas::mismatches(&v, &json!({"title": {"index": 0}})).is_empty(), "the referred schema is checked too");
         assert!(!witty_schemas::mismatches(&v, &json!({})).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    fn process(budget: u64, opt_in: bool) -> Used {
+        Used { budget: budget << 20, opt_in, ..Default::default() }
+    }
+
+    #[test]
+    fn a_process_that_runs_on_an_opt_in_is_not_counted_in_the_total() {
+        let mut used = BTreeMap::from([("main".to_owned(), process(64, false)), ("bdj".to_owned(), process(400, true))]);
+        assert!(over_budget(&used).is_empty());
+        used.get_mut("bdj").unwrap().opt_in = false;
+        assert!(over_budget(&used)[0].contains("464 MB in all"));
+    }
+
+    #[test]
+    fn an_opt_in_process_is_held_to_its_own_budget() {
+        let mut used = BTreeMap::from([("bdj".to_owned(), process(400, true))]);
+        used.get_mut("bdj").unwrap().peak_memory = 380 << 20;
+        let bad = over_budget(&used);
+        assert!(bad.len() == 1 && bad[0].starts_with("bdj held"), "{bad:?}");
+    }
+
+    #[test]
+    fn socket_and_file_routes_are_not_tried_as_plain_requests() {
+        let doc = |op: &str| {
+            format!(
+                r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1.0.0"}},"paths":{{"/a":{{"get":{{"operationId":"a","x-witty-auth":"user",{op}}}}}}}}}"#
+            )
+        };
+        let tried = |op: &str| untried(&witty_doc::Doc::load(&doc(op)).unwrap().ops[0]);
+        assert_eq!(tried(r#""responses":{"204":{}}"#), None);
+        assert_eq!(
+            tried(r#""x-witty-socket":true,"x-witty-process":"bdj","responses":{"101":{}}"#).as_deref(),
+            Some("a is a socket route, so it isn't tried here")
+        );
+        assert_eq!(
+            untried(
+                &witty_doc::Doc::load(&doc(r#""responses":{"204":{}}"#).replace(r#""x-witty-auth":"user""#, r#""x-witty-auth":"host""#))
+                    .unwrap()
+                    .ops[0]
+            )
+            .as_deref(),
+            Some("a is for the host only, so it isn't tried here")
+        );
+        let upload = r#""requestBody":{"required":true,"content":{"application/octet-stream":{"schema":{"type":"string"}}}},"x-witty-max-body":5,"responses":{"204":{}}"#;
+        assert!(tried(upload).is_some_and(|w| w.contains("needs a file")));
     }
 }

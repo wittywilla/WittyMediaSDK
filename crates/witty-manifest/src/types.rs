@@ -65,6 +65,7 @@ object! {
         hosts: Vec<String>,
         any: bool,
         programs: Vec<String>,
+        libraries: Vec<String>,
         devices: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,
@@ -79,6 +80,8 @@ object! {
         start_timeout: String,
         /// `None` is all of the module's, and an empty list is none.
         permissions: Option<Vec<String>>,
+        /// An optional permission of the module: the process runs only when it is granted.
+        opt_in: String,
         limits: Limits,
     }
     /// What a process may use.

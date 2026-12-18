@@ -40,7 +40,7 @@ makes and answers every call a server makes. To start a new module, copy that fo
 | Extension point | Declared in | Drawn or run by |
 |---|---|---|
 | The main menu | `sdui.json` `navigation` | Every app's own menu |
-| Other menus: account, Add, admin | `integration.json` `extends.menus` | Every app, from `GET /api/v1/extensions` |
+| Other menus: account, Add, admin | `integration.json` `extends.menus` | Every app, from `GET /api/v2/extensions` |
 | Pages | `sdui.json` `pages` | Every app (server-driven) |
 | Web screens of its own | `integration.json` `web.routes` | The web app and the desktop app only |
 | Settings sections | `sdui.json` `settings` | Every app's own Settings |
@@ -202,10 +202,25 @@ The server's job runner owns the schedule:
 
 In Go, answer jobs with `service.Config.Jobs`, a map from job id to function.
 
+### Resting while people watch
+
+A long background check (a crawl, a damage scan of a disc library) should not take the drive or the
+processor from playback. Read `getActivity` (`GET /v1/activity`, no capability) once at start: it
+answers `{playing}`, the number of active play sessions on the server. Then subscribe to the event
+`activity.changed` (`"events": {"subscribe": ["activity.changed"]}`, also no capability), whose data
+is `{playing}` too. The host sends it only when the count goes from 0 to more than 0 or from more than
+0 to 0, so a module that rests while `playing > 0` and carries on at 0 costs nothing when idle. It
+says how many, never who or what. In `witty-host`, `Options::playing(n)` sets the starting count and
+`WittyHost::set_playing(n)` changes it; the host counts only what a test sets, not its own sessions.
+
 ## API routes
 
-`integration.json` `http`, unchanged from module API 5. The server mounts each route at
-`/api/modules/<id>/…`. Before the module hears of a request, the server checks:
+`witty.json` `routes`, an OpenAPI 3.1 document. The server mounts each route at
+`/api/v2/modules/<id>/<path>`. The server answers two paths there itself, so a route can't start
+with them (`witty check` says WM1032): `files/`, the files `witty.json` declares (`extends.*` files and
+asset folders, such as a module's own pictures), and `settings/`, the module's settings pages.
+A playback the host starts for a module is at `/api/v2/playbacks/<session>/index.m3u8`, and a still
+at `/api/v2/stills/<id>.jpg`. Before the module hears of a request, the server checks:
 
 - who may call it (`auth`);
 - the profile's feature and screen time;
@@ -221,6 +236,20 @@ process in the manifest. The host starts that process on the first call (with `r
 stops it when idle, each with its own limits and permissions. Use it for work that needs much more
 memory or another program now and then, so the main process stays small: a disc's Java menus in a
 process of 800 MB while the main one holds 96 MB. A name the manifest doesn't have is WM1005.
+
+### A process that waits for an administrator: `optIn`
+
+A process that does work only an optional permission allows says `"optIn": "<capability>"`, the
+capability of one of the module's `permissions` that says `optional: true`, and lists it in its own
+`permissions`. The host never starts the process while an administrator has refused that
+permission: a call routed to it, or a socket opened to it, is refused with 403 and WM2003. `witty
+test` doesn't count its memory in the module's low-end budget (still holding it to its own
+`limits.memory`). The reason an administrator reads at consent is the permission's own `why`. It
+can't be `run: always`. Anything else is WM1031.
+
+### The device behind a call: `RequestContext.device`
+
+A call made for an app's session carries `device: {kind, platform}` in its context, which a handler reads as `cx.device()`: `kind` is `tv`, `phone`, `tablet`, `desktop` or `web` (the words of a view's `hello.device`, as `platform` is of its `hello.platform`), and `platform` is `ios` (an iPad too: its kind is `tablet`), `tvos`, `macos`, `android`, `androidtv`, `windows`, `linux` or `web`. It is absent for jobs, events and the host's own calls, so a handler must cope without it.
 
 ### A socket from one process to another: `openSocket`
 
@@ -248,7 +277,7 @@ let reply = s.recv().await;
 
 ### Who may call a route: `x-witty-auth`
 
-In a module API 7 routes document every operation says `x-witty-auth`, and it is one of three
+In a module API 7 routes document every operation says `x-witty-auth`, and it is one of four
 words, nothing else:
 
 | Value | Who |
@@ -256,11 +285,38 @@ words, nothing else:
 | `user` | anyone signed in |
 | `admin` | administrators |
 | `ticket` | whoever holds a ticket the module got from `createTicket` |
+| `host` | the host itself, in-process, for its own reads (see below) |
 
 There is no `public` and no `adult`. A route only an adult may use is a `user` route whose handler
 looks at `Person.profile` (and `limits`) in `Cx::person()` and answers 403 itself; the server's
 profile rules for items and screen time are asked with `itemsAllowed` and `startSession`.
-`witty check` refuses a route without one of the three (WM3011).
+`witty check` refuses a route without one of the four (WM3011).
+
+A `host` route is called only by the host, for the host's own feature reads. The server never
+mounts it at `/api/v2/modules/<id>/`, so apps and sessions can't reach it (to a person or a
+ticket it is 404, as if absent), and it needs no ticket. It can't be a socket (WM1017), a player's
+`stream` (WM1020) or be tried by `witty test` (`routes.answer` says "is for the host only, so it
+isn't tried here"). Its use: a module that provides a shared feature gives the host a byte route,
+and a module that uses the feature has the host read it in a transcode (below).
+
+### Transcode from a feature provider's route
+
+The Host API's `transcode` takes one more source besides `item`, `input`, `route`, `playout` and
+`stream`: `feature: {"name": "example.weather", "route": "/stream/3"}`.
+
+- `name` is a feature the calling module lists in `uses` (and has `features.use`); otherwise 403
+  WM2003. No module that provides it is 404.
+- `route` is a path of the provider's own routes: it starts with `/`, is at most 512 characters,
+  and has no query and no `..` segment (400 WM3002). The route isn't there is 404.
+- The host picks the provider as feature calls do and reads that route with GET as an MPEG-TS
+  input. A route marked `x-witty-auth: "host"` is allowed (that is what it is for), and so are routes
+  of other kinds. There is no ticket to pass.
+- Ending the session (or its idle end) ends the read. It goes with `live` and the HLS or file
+  outputs like `route`, not with `still` or a recording.
+
+WittyHost: `Options::provide_route(feature, route, bytes)` fakes the provider's route (the feature
+has to be faked with `provide` too), and `WittyHost::session_feature_read(session)` gives the
+`FeatureRead { feature, route, bytes }` a session reads, or nothing once it ended.
 
 ### Setup steps: order, new versions, skipping
 
@@ -371,7 +427,7 @@ directly.
   there, at what version and from which module. An optional feature that isn't there is
   `host.ErrNoFeature`.
 - **Everyone can see it.** Administrators see every feature in use and who offers it at
-  `GET /api/v1/modules/features`, and the store shows each module's `provides` and `uses`.
+  `GET /api/v2/features`, and the store shows each module's `provides` and `uses`.
 
 ### The contract of a shared feature
 
@@ -401,18 +457,35 @@ copy it; a small one for tests is [`schemas/7/features/example.echo.json`](../sc
 - **WittyHost** checks `callFeature` against it: a call the contract doesn't have is 404, a request
   that doesn't fit is 400, and an answer that doesn't fit is 502 (WM3006).
 
+### Events of a feature
+
+A feature's contract lists the `events` its provider sends, each with a `type` (lowercase words
+joined by hyphens, such as `channels-changed`) and the JSON Schema of its `data`.
+
+- **The provider emits the contract's `type`**, with `emitEvent` (`events.emit`): `{"type": "channels-changed", "data": {…}}`.
+  It needs no `events.emit` entry in its manifest, because the contract is the declaration. The host
+  checks the data against the contract. A type the contract doesn't have is refused with 400.
+- **The host delivers it as `<feature>.<type>`**, such as `tv.tuner.channels-changed`, to every module
+  that subscribes to that name in `events.subscribe`, and to the provider itself if it subscribes.
+  A feature's name has two to four parts and a type one, so the name tells which is which. A
+  module's own events are `<module>.<type>`, and the host's are in the Host API's webhooks.
+- **A module subscribes only to features it uses.** `witty check` refuses a subscription to
+  `<feature>.<type>` when the feature is neither in the module's `uses` nor in its `provides`
+  (WM1026). Each part of an event name is lowercase letters, digits and hyphens, and starts with a
+  letter. WittyHost records the event with its qualified type.
+
 ## How every app draws them
 
 The server resolves the extension points for each person, so an app holds no code for any one
 module:
 
-- `GET /api/v1/extensions` returns the menus, actions and player controls this profile may see,
+- `GET /api/v2/extensions` returns the menus, actions and player controls this profile may see,
   from the modules in use and turned on. Each comes with `module`, `id`, `label`, `icon`, where it
   goes, its filters and its `run`.
 - An app draws each one with its own components, the same way on every platform. It filters
   actions by the item's kind and library kind, and controls by what is playing.
 - When chosen:
-  - `op`: `POST /api/v1/extensions/run`, with `{module, id, item?, at?}`;
+  - `op`: `POST /api/v2/extensions/run`, with `{module, id, item?, at?}`;
   - `page`: open the module's page;
   - `route`: go there, or hide the entry if the app can't.
 - An app that doesn't know an extension point leaves it out. The server's `ext` version says which

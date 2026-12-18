@@ -37,6 +37,8 @@ async fn child() {
         };
         Ok(Json(match what.as_str() {
             "grants" => json!(h.grants().await?),
+            "device" => json!(cx.device()),
+            w if w.starts_with("find-") => json!(cx.host_as_module().find_library(&w[5..]).await?),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
@@ -210,9 +212,26 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
         )
     );
-    let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
-    let all =
-        ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse", "stats.read"];
+    let ask = |c: &str| {
+        let mut p = json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets" || c == "libraries"});
+        if c == "libraries" {
+            p["libraries"] = json!(["libbluray", "libgone"]);
+        }
+        p
+    };
+    let all = [
+        "library.read",
+        "library.write",
+        "users.read",
+        "store",
+        "notify",
+        "jobs",
+        "events.emit",
+        "secrets",
+        "files.browse",
+        "stats.read",
+        "libraries",
+    ];
     let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
@@ -481,7 +500,15 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 7);
     h.remove_library("101").unwrap();
     wait(&h, "removed").await;
-    let heard = h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed").unwrap();
+    // The record of a delivery is made just after the module answers.
+    let find = || h.record().since(0).into_iter().find(|e| e.kind == Kind::Event && e.data["type"] == "library.removed");
+    for _ in 0..250 {
+        if find().is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let heard = find().unwrap();
     assert_eq!(heard.data["data"], json!({"library": "101", "kind": "movies"}));
     assert_eq!(ask(&h, 1, "libraries").await.1["libraries"].as_array().unwrap().len(), 6);
     assert_eq!(ask(&h, 1, "ids=1,4").await.1["items"].as_array().unwrap().len(), 1, "its items went with it");
@@ -493,7 +520,7 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
 async fn a_picture_address_serves_one_item_for_ten_minutes() {
     let (_d, h) = start(json!({}), |_| {});
     let sam = people()[1].clone();
-    let url = h.image_url("http://127.0.0.1:1", &sam, "1", "primary", Some(300)).unwrap();
+    let url = h.image_url("http://127.0.0.1:1", &sam, "1", "poster", Some(300)).unwrap();
     let ticket = url.split("ticket=").nth(1).unwrap();
     assert!(url.starts_with("http://127.0.0.1:1/api/items/1/image?ticket="));
     let (kind, bytes) = h.picture("1", ticket).unwrap();
@@ -504,12 +531,12 @@ async fn a_picture_address_serves_one_item_for_ten_minutes() {
     );
     assert!(h.picture("2", ticket).is_err(), "another item");
     assert!(h.picture("1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let gone = h.image_url_lasting("http://h", &sam, "1", "thumb", None, Duration::ZERO).unwrap();
+    let gone = h.image_url_lasting("http://h", &sam, "1", "thumbnail", None, Duration::ZERO).unwrap();
     assert!(h.picture("1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
     assert!(h.image_url("http://h", &sam, "1", "logo", Some(400)).is_ok(), "the bridge's image takes logo");
-    assert_eq!(h.image_url("http://h", &sam, "nope", "primary", None).unwrap_err().status, 404);
+    assert_eq!(h.image_url("http://h", &sam, "nope", "poster", None).unwrap_err().status, 404);
     assert_eq!(h.image_url("http://h", &sam, "1", "huge", None).unwrap_err().status, 400);
-    assert_eq!(h.image_url("http://h", &sam, "1", "primary", Some(4097)).unwrap_err().status, 400);
+    assert_eq!(h.image_url("http://h", &sam, "1", "poster", Some(4097)).unwrap_err().status, 400);
     h.stop().await;
 }
 
@@ -525,7 +552,7 @@ async fn a_motion_address_serves_the_clip_of_one_item_for_ten_minutes() {
     assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
     assert!(h.motion("1", ticket).is_err(), "another item");
     assert!(h.motion("5", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let picture = h.image_url("http://h", &sam, "5", "primary", None).unwrap();
+    let picture = h.image_url("http://h", &sam, "5", "poster", None).unwrap();
     assert!(h.motion("5", picture.split("ticket=").nth(1).unwrap()).is_err(), "a picture's address isn't a clip's");
     assert!(h.picture("5", ticket).is_err(), "nor the other way round");
     let gone = h.motion_url_lasting("http://h", &sam, "5", Duration::ZERO).unwrap();
@@ -719,10 +746,8 @@ type Client = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
 
 /// What a host's own web server does for a socket: the address is `/api/socket/{operation}`.
 async fn web(h: &WittyHost) -> String {
-    use axum::{
-        extract::{Query, ws::WebSocketUpgrade},
-        response::Response,
-    };
+    use axum::{extract::ws::WebSocketUpgrade, response::Response};
+    use witty::web::Query;
     let h = h.clone();
     let app = Router::new().route(
         "/api/socket/{op}",
@@ -976,6 +1001,71 @@ async fn a_process_opens_a_socket_to_another_process_of_the_module() {
     assert_eq!(code(c.socket("ask", &[("what", "x")], &[]).await), (400, "WM3002".into()), "not a socket");
     assert_eq!(code(c.socket("nope", &[], &[]).await).0, 404);
     assert_eq!(code(c.socket("peer", &[], &[]).await), (400, "WM3002".into()), "id is missing");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
+    use witty::HostSockets;
+    let processes = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"optIn": "secrets", "permissions": ["secrets"], "limits": {"memory": "400MB", "cpu": 0.5}}}});
+    // Refused: the socket and any other call to it answer 403, and the process never starts.
+    let (_d, h) = start(processes.clone(), |o| o.refuse = vec!["secrets".into()]);
+    let p = h.client(None).socket("peer", &[("id", "a")], &[]).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    let p = h.process("bdj").unwrap().acquire().await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    h.stop().await;
+    // Granted: it runs as any process does.
+    let (_d, h) = start(processes, |_| {});
+    let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.unwrap();
+    s.send("hi").await.unwrap();
+    assert!(s.recv().await.is_some());
+    drop(s);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_library_is_found_where_it_is_installed() {
+    let (_d, h) = start(json!({}), |o| {
+        o.libraries.insert("libbluray".into(), "/usr/lib/libbluray.so.2".into());
+    });
+    assert_eq!(ask(&h, 1, "find-libbluray").await.1, json!({"path": "/usr/lib/libbluray.so.2"}));
+    let (n, v) = ask(&h, 1, "find-libgone").await;
+    assert_eq!((n, v["code"].as_str()), (404, Some("WM4024")), "listed, but not installed");
+    let (n, v) = ask(&h, 1, "find-libother").await;
+    assert_eq!((n, v["code"].as_str()), (403, Some("WM2003")), "not listed");
+    h.stop().await;
+    let (_d, h) = start(json!({}), |o| {
+        o.libraries.insert("libbluray".into(), "/usr/lib/libbluray.so.2".into());
+        o.refuse = vec!["libraries".into()];
+    });
+    let (n, v) = ask(&h, 1, "find-libbluray").await;
+    assert_eq!((n, v["code"].as_str()), (403, Some("WM2003")), "refused");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_that_runs_on_libraries_stays_stopped_when_they_are_refused() {
+    let processes = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"optIn": "libraries", "permissions": ["libraries"], "limits": {"memory": "400MB", "cpu": 0.5}}}});
+    let (_d, h) = start(processes, |o| o.refuse = vec!["libraries".into()]);
+    let p = h.process("bdj").unwrap().acquire().await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_handler_sees_the_device_of_the_app_behind_the_call() {
+    use witty_api::module::{DeviceKind, DevicePlatform};
+    let (_d, h) = start(json!({}), |_| {});
+    assert_eq!(ask(&h, 1, "device").await.1, json!(null), "no app, no device");
+    h.stop().await;
+    let (_d, h) =
+        start(json!({}), |o| o.device = Some(witty_api::module::Device { kind: DeviceKind::Tv, platform: DevicePlatform::Androidtv }));
+    assert_eq!(ask(&h, 1, "device").await.1, json!({"kind": "tv", "platform": "androidtv"}));
     h.stop().await;
 }
 
@@ -1443,7 +1533,7 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
     assert!(h.reader_file("9", ticket(&file)).is_err());
     assert!(h.reader_file("10", ticket(&file)).is_ok());
     assert!(h.reader_file("10", &format!("{}x", ticket(&file))).is_err(), "a ticket that was changed");
-    let image = h.image_url(BASE, &sam, "10", "primary", None).unwrap();
+    let image = h.image_url(BASE, &sam, "10", "poster", None).unwrap();
     assert!(h.reader_file("10", ticket(&image)).is_err(), "a picture's address isn't a file's");
     h.stop().await;
 }

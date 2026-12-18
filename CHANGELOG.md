@@ -16,9 +16,18 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 - **Host API for recordings:**
   - `putWake` and `deleteWake` (capability `jobs`, at most 64): the host starts the module at a time and sends the event `wake.due`. A wake that came due while the host was off fires at its start.
   - `putActivity` and `deleteActivity` (capability `jobs`, at most 16): what the module is doing, on the host's Tasks page, until its process stops.
+  - `getActivity` and the event `activity.changed` (no capability): how many play sessions are active, and a message only when that goes between none and some, so a long background check can rest while people watch.
   - `getFolderSpace`: the free and total bytes of the volume a folder setting is on (`files.read` or `files.write`).
   - `transcode`: `output.append` goes on at the end of a recording, and `title` chooses a disc's title, in the request and in a playout entry.
   - New codes WM4022 and WM4023. A call may name several capabilities with `|`, and any of them is enough.
+- **Host API for live TV:**
+  - `changeTranscode` (`PATCH /v1/transcode/{session}`, capability `transcode`): `maxHeight` (144 to 4320) and `maxKbps` (100 to 200000) of a running HLS session, applied at the next segment boundary on the same timeline and playlist. WittyHost keeps them per session (`session_limits`).
+  - `ratingsAllowed` (`POST /v1/ratings/allowed`, capability `users.read`): whether a person's limits allow ratings of `us-tv`, `mpaa` and `age`, as `itemsAllowed` does for items.
+  - `getServer` (`GET /v1/server`): the server's address, name and version, with no capability.
+  - A playout entry's `slate` is an object: `text`, `image` and `next` (title, image and time). It was a path.
+  - A playout entry's audio starts at its video's start.
+  - Feature events: a provider emits its contract's event `type`, and the host delivers it as `<feature>.<type>`. `events.subscribe` names may have hyphens, and `witty check` refuses a subscription to a feature the module doesn't use or provide (WM1026).
+- **Host-only routes and feature sources:** `x-witty-auth: "host"` marks a route only the host calls (never mounted for apps, 404 to a person or ticket; not a socket; `witty test` skips it). `transcode` takes `feature: {name, route}`: the host reads a route of the module that provides the shared feature (named in `uses`) as an MPEG-TS input. WittyHost has `Options::provide_route` and `session_feature_read`.
 - **Fixed:** an update that moved something to another part of the page could lose it.
 
 ## 0.6.1-alpha

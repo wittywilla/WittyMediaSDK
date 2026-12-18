@@ -306,7 +306,7 @@ What to do: Set display to "dialog" on the view, or take gives out.
 
 ## WM1017
 
-**A socket route that can't be one.** A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true.
+**A socket route that can't be one.** A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket (host is for the host's own reads, never a person), and x-witty-socket has to be true.
 
 What to do: Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out.
 
@@ -358,11 +358,29 @@ What to do: Make it {"type": "string", "format": "uri", "x-witty-egress": true},
 
 What to do: Write the group's title, such as "Playback".
 
+## WM1026
+
+**A feature event the module doesn't use.** A subscription to &lt;feature>.&lt;type>, such as tv.tuner.channels-changed, is an event of a shared feature: its provider emits the type its contract lists, and the host delivers it to the modules that use the feature. The module neither lists the feature in uses nor provides it, so the host would never send it.
+
+What to do: Add the feature to uses (and the permission features.use), or take the subscription out. A module that provides the feature may subscribe to its own events.
+
 ## WM1030
 
 **A folder setting that isn't one.** A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write.
 
 What to do: Make it {"type": "string", "format": "folder", "x-witty-access": "read" or "write"}, without x-witty-scope person, and ask for files.read or files.write.
+
+## WM1031
+
+**A process that waits for a permission it can't wait for.** A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always.
+
+What to do: Name an optional permission of the module, list it in the process's permissions, and take run: always off.
+
+## WM1032
+
+**A route where the server's own pages are.** Under /api/v2/modules/&lt;id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either.
+
+What to do: Give the route another path.
 
 ## WM2001
 
@@ -476,7 +494,7 @@ What to do: Correct what the message names. The routes of a module made with wit
 
 **Route without access rules.** Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in.
 
-What to do: Add "x-witty-auth": "user", "admin" or "ticket" to the operation.
+What to do: Add "x-witty-auth": "user", "admin", "ticket" or "host" to the operation.
 
 ## WM3012
 
@@ -603,6 +621,12 @@ What to do: Remove a wake with deleteWake, or give an existing key a new time.
 **Too many activities.** A module may show at most 16 activities (putActivity) on the host's Tasks page at once. A call that would make a 17th is refused with 409 and changes nothing. Putting a key that is already there changes that activity and is fine.
 
 What to do: Remove an activity that is over with deleteActivity, or show one line for several things.
+
+## WM4024
+
+**Library not installed.** findLibrary: the module lists the library in its libraries permission, but the host found no installed copy in the system's library locations.
+
+What to do: Install the library on the server's computer, or let the module do without it.
 
 ## WM4030
 

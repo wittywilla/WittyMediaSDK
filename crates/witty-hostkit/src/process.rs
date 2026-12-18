@@ -121,6 +121,9 @@ pub struct Config {
     pub host: String,
     /// It is kept running, not started by the first call.
     pub always: bool,
+    /// The optional permission it runs only with (`optIn`), when an administrator refused it. The
+    /// process is never started: every call to it answers 403.
+    pub unless: Option<String>,
     /// How it is treated.
     pub policy: Policy,
     /// Makes its first token.
@@ -293,7 +296,7 @@ impl Process {
 
     /// Starts a process that is kept running. Any other starts on its first call.
     pub fn start(&self) {
-        if self.0.c.always {
+        if self.0.c.always && self.0.c.unless.is_none() {
             let p = self.clone();
             tokio::spawn(async move { drop(p.acquire().await) });
         }
@@ -302,6 +305,15 @@ impl Process {
     /// Makes sure the process runs. Callers that come while it starts wait together, and one that
     /// gives up doesn't stop the start.
     pub async fn acquire(&self) -> Result<Lease, Problem> {
+        if let Some(c) = &self.0.c.unless {
+            let who = format!("{}/{}", self.0.c.module, self.0.c.name);
+            return Err(Problem::new(
+                403,
+                "WM2003",
+                "Capability not granted",
+                format!("{who} runs only with {c}, which an administrator refused"),
+            ));
+        }
         let mut state = self.0.state.subscribe();
         loop {
             let wait = {

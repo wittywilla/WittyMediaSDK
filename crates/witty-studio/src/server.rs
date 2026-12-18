@@ -509,7 +509,7 @@ async fn image(State(d): Shared, Json(p): Json<Picture>) -> Answer {
     let url = match p.kind.as_deref() {
         // The clip has no width, so it is ignored.
         Some("motion") => host.motion_url(&base, &person, &p.item)?,
-        kind => host.image_url(&base, &person, &p.item, kind.unwrap_or("primary"), p.width)?,
+        kind => host.image_url(&base, &person, &p.item, kind.unwrap_or("poster"), p.width)?,
     };
     Ok(Json(json!({ "url": url })))
 }
@@ -971,7 +971,7 @@ mod tests {
         // After it ran out.
         let h = d.studio.host().unwrap();
         let sam = witty_host::people()[1].clone();
-        let old = h.image_url_lasting("http://127.0.0.1:1", &sam, "1", "primary", None, std::time::Duration::ZERO).unwrap();
+        let old = h.image_url_lasting("http://127.0.0.1:1", &sam, "1", "poster", None, std::time::Duration::ZERO).unwrap();
         assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
 
         // What can't be asked for.

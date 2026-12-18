@@ -63,14 +63,19 @@ written over a file that is there, and shows the public key (`ed25519:...`). Kee
 somewhere safe: without it you can't release updates, and the `.gitignore` of a new module already ignores `*.key`.
 The public key is the publisher's identity: a catalogue lists a module under the key that signed its first package.
 
+A key the old tools made is a PEM file (`-----BEGIN PRIVATE KEY-----`), which witty no longer reads.
+`witty key convert old.pem publisher.key` writes the same key in today's form, so its public key, and
+every store's trust in it, stays as it is. The project's own repositories move in one switch-over the
+owner runs, `scripts/convert-witty-keys.sh`.
+
 **2. An environment.** In the repository, **Settings → Environments → New environment**, named `release`:
 
 - Add yourself, and anyone else who may approve a release, as **Required reviewers**. Nothing is signed until one of
   them approves the `sign` job. Before approving, look at the job's summary after it ran, or the artifacts of
   `build`: it names the module, version and key.
 - Under **Deployment branches and tags**, allow tags that match `v*` only.
-- Add the secret `WITTY_KEY` to the environment, not to the repository: the contents of `publisher.key`, all of it,
-  with its `-----BEGIN` and `-----END` lines. Only the `sign` job can read it.
+- Add the secret `WITTY_KEY` to the environment, not to the repository: the contents of `publisher.key`, all of it
+  (one line of base64). Only the `sign` job can read it.
 
 **3. Rules for tags** (optional, recommended). In **Settings → Rules**, a ruleset that stops others from moving or
 deleting a `v*` tag.

@@ -17,11 +17,13 @@ mod record;
 mod stats;
 mod transcode;
 
+pub use transcode::Limits as SessionLimits;
+
 pub use host::{Activity, Wake};
 pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
-pub use transcode::{IDLE as SESSION_IDLE, relative, sibling_files};
+pub use transcode::{FeatureRead, IDLE as SESSION_IDLE, relative, sibling_files};
 pub use witty_hostkit::socket::{Limits as SocketLimits, Wanted as SocketWanted};
 
 use axum::{
@@ -194,6 +196,12 @@ pub const CODES: &[Code] = &[
         fix: "Remove an activity that is over with deleteActivity, or show one line for several things.",
     },
     Code {
+        code: "WM4024",
+        title: "Library not installed",
+        explain: "findLibrary: the module lists the library in its libraries permission, but the host found no installed copy in the system's library locations.",
+        fix: "Install the library on the server's computer, or let the module do without it.",
+    },
+    Code {
         code: "WM4020",
         title: "That folder can't be written to",
         explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
@@ -217,6 +225,12 @@ pub struct Options {
     pub keep: Option<PathBuf>,
     /// Optional capabilities that are refused, to see the module do without.
     pub refuse: Vec<String>,
+    /// Where each shared library is "installed", made by [`library`](Self::library). A listed
+    /// library that isn't here is not installed.
+    pub libraries: BTreeMap<String, String>,
+    /// The device of the app behind every call made for a person, as a route handler sees it in
+    /// `cx.device()`; set by [`device`](Self::device). Calls for nobody never have one.
+    pub device: Option<module::Device>,
     /// How processes are treated, in place of what the manifest and the defaults say.
     pub adjust: fn(&mut Policy),
     /// What its sockets are held to. The defaults are a real host's; tests shorten them.
@@ -236,6 +250,10 @@ pub struct Options {
     pub discs: Vec<(String, witty_api::host::ItemDisc)>,
     /// Shared features other modules provide, made by [`provide`](Self::provide).
     pub provided: Vec<Provided>,
+    /// Byte routes of those features, made by [`provide_route`](Self::provide_route).
+    pub provided_routes: Vec<ProvidedRoute>,
+    /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
+    pub playing: u32,
 }
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
@@ -260,6 +278,17 @@ impl std::fmt::Debug for Provided {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Provided").field("feature", &self.feature).finish_non_exhaustive()
     }
+}
+
+/// A route of a shared feature's provider that gives bytes, which a test fakes.
+#[derive(Debug, Clone)]
+pub struct ProvidedRoute {
+    /// The feature's name.
+    pub feature: String,
+    /// The route's path.
+    pub path: String,
+    /// What it gives: a transcode that reads it as a `feature` source gets these.
+    pub bytes: Vec<u8>,
 }
 
 /// An item whose files have the bytes a test gives them.
@@ -290,13 +319,35 @@ impl Options {
             adjust: |_| {},
             sockets: SocketLimits::default(),
             readers: Readers::default(),
+            libraries: BTreeMap::new(),
+            device: None,
             item_files: vec![],
             identified: vec![],
             described: vec![],
             routes_by: vec![],
             discs: vec![],
             provided: vec![],
+            provided_routes: vec![],
+            playing: 0,
         }
+    }
+
+    /// Makes every call for a person say it comes from an app on this device.
+    #[must_use]
+    pub fn device(mut self, kind: module::DeviceKind, platform: module::DevicePlatform) -> Self {
+        self.device = Some(module::Device { kind, platform });
+        self
+    }
+
+    /// Fakes a shared library as installed at `path`, or (`None`) as not installed, for
+    /// `findLibrary`. The real search of the system's library locations is the server's.
+    #[must_use]
+    pub fn library(mut self, name: &str, path: Option<&str>) -> Self {
+        match path {
+            Some(p) => self.libraries.insert(name.to_owned(), p.to_owned()),
+            None => self.libraries.remove(name),
+        };
+        self
     }
 
     /// Counts these items as ones the module's scan hook identified, as a server does after the
@@ -352,6 +403,26 @@ impl Options {
     pub fn provide(mut self, feature: &str, contract: serde_json::Value, handler: FeatureHandler) -> Self {
         self.provided.retain(|p| p.feature != feature);
         self.provided.push(Provided { feature: feature.into(), contract, handler });
+        self
+    }
+
+    /// Gives a feature that [`provide`](Self::provide) fakes a route at `route` that answers GET with
+    /// `bytes`. A transcode whose source is `feature: {name, route}` reads them when the route is
+    /// exactly this one, and [`WittyHost::session_feature_read`] shows it. A feature that nothing
+    /// provides has no provider to read from, and the transcode is 404. The route may be one marked
+    /// `x-witty-auth` `host`.
+    #[must_use]
+    pub fn provide_route(mut self, feature: &str, route: &str, bytes: Vec<u8>) -> Self {
+        self.provided_routes.retain(|r| !(r.feature == feature && r.path == route));
+        self.provided_routes.push(ProvidedRoute { feature: feature.into(), path: route.into(), bytes });
+        self
+    }
+
+    /// Starts with this many play sessions active on the server, which `getActivity` then answers
+    /// (see [`WittyHost::set_playing`]).
+    #[must_use]
+    pub fn playing(mut self, n: u32) -> Self {
+        self.playing = n;
         self
     }
 
@@ -460,6 +531,7 @@ impl WittyHost {
                 env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
             }
             let capabilities = granted(&o, name);
+            let unless = Some(p.opt_in.clone()).filter(|c| !c.is_empty() && !capabilities.contains(c));
             if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
@@ -479,6 +551,7 @@ impl WittyHost {
                 socket: socket::address(run.path(), name),
                 host: at.clone(),
                 always: p.run == "always",
+                unless,
                 policy,
                 token: Arc::new(move || s.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line| log.0.log(&log.1, &line)),
@@ -609,6 +682,7 @@ impl WittyHost {
             person: person.cloned(),
             deadline: Some(Timestamp::now() + within),
             locale: Some("en".into()),
+            device: person.and(self.0.o.device.clone()),
         };
         let token = person.map(|p| {
             let mut capabilities = granted(&self.0.o, process);
@@ -785,6 +859,19 @@ impl WittyHost {
         ended
     }
 
+    /// The limits a running HLS session has: the request's maxHeight, then what changeTranscode
+    /// set. Nothing if there is no such session.
+    pub fn session_limits(&self, session: &str) -> Option<SessionLimits> {
+        self.state().streams.get(session).map(|s| s.limits)
+    }
+
+    /// What a transcode session reads from a feature provider's route, when its source is a
+    /// `feature`: the route and the bytes. Nothing when there is no such
+    /// session, or it has ended, which ends the read.
+    pub fn session_feature_read(&self, session: &str) -> Option<FeatureRead> {
+        self.state().streams.get(session).and_then(|s| s.feature.clone())
+    }
+
     /// The disc titles a transcode session plays, as asked (the request's, then each playout
     /// entry's that has one). Nothing if there is no such session.
     pub fn session_titles(&self, session: &str) -> Option<Vec<i64>> {
@@ -795,6 +882,22 @@ impl WittyHost {
     /// when it stops or crashes.
     pub fn activities(&self) -> Vec<Activity> {
         self.state().activities.values().cloned().collect()
+    }
+
+    /// How many play sessions are active on the server, as `getActivity` answers. This is the
+    /// number a test gives, not a count of the host's own `plays` or `streams`.
+    pub fn playing(&self) -> u32 {
+        self.state().playing
+    }
+
+    /// Changes how many play sessions are active on the server. When that crosses between none and
+    /// some (0 to more, or more to 0) the event `activity.changed` is sent with the new count, as
+    /// the server does; any other change sends nothing.
+    pub fn set_playing(&self, n: u32) {
+        let before = std::mem::replace(&mut self.state().playing, n);
+        if (before == 0) != (n == 0) {
+            self.send(api::events::ACTIVITY_CHANGED, json!({"playing": n}));
+        }
     }
 
     /// The wakes the module has set, by key.
@@ -1100,17 +1203,21 @@ impl WittyHost {
         Ok(())
     }
 
-    /// Delivers an event once, now.
+    /// Delivers an event once, now. The record gets the event's row before the module hears it,
+    /// so whatever the module does with it comes after; a delivery that fails adds a log row.
     pub async fn deliver(&self, e: &module::Event) -> Result<(), Problem> {
         let s = self.0.o.manifest.events.subscribe.iter().find(|s| s.r#type == e.r#type);
         let s = s.ok_or_else(|| Problem::not_answered(&format!("the event {}: the manifest doesn't subscribe to it", e.r#type)))?;
+        self.0.record.add(Kind::Event, &s.process, json!({"type": e.r#type, "id": e.id, "data": e.data}));
         let answer = async {
             let l = self.process(&s.process)?.acquire().await?;
             l.client(&self.asked(None, &s.process, Duration::from_secs(30)))?.deliver_event(e).await
         }
         .await;
-        let d = json!({"type": e.r#type, "id": e.id, "data": e.data, "problem": answer.as_ref().err().map(ToString::to_string)});
-        self.0.record.add(Kind::Event, &s.process, d);
+        if let Err(p) = &answer {
+            let text = format!("the event {} ({}) wasn't handled: {p}", e.r#type, e.id);
+            self.0.record.add(Kind::Log, &s.process, json!({"level": "error", "text": text}));
+        }
         answer
     }
 
@@ -1179,7 +1286,7 @@ impl WittyHost {
     }
 
     /// The address of a picture of an item, for a view to show to a person: good for ten minutes,
-    /// and only for this item. `kind` is primary, backdrop, thumb or logo.
+    /// and only for this item. `kind` is poster, backdrop, logo or thumbnail.
     pub fn image_url(&self, base: &str, person: &Person, item: &str, kind: &str, width: Option<i64>) -> Result<String, Problem> {
         self.image_url_lasting(base, person, item, kind, width, picture::LASTS)
     }
@@ -1194,8 +1301,8 @@ impl WittyHost {
         width: Option<i64>,
         lasts: Duration,
     ) -> Result<String, Problem> {
-        if !held::IMAGE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
-            return Err(Problem::mismatch("kind is primary, backdrop, thumb or logo, and width is 1 to 4096"));
+        if !held::PICTURE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
+            return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail, and width is 1 to 4096"));
         }
         if self.state().item(item).is_none() {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")));

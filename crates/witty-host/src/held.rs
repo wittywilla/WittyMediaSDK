@@ -3,12 +3,12 @@
 
 //! Libraries a module holds: it makes them, fills them and removes them, and nobody else does.
 
-use crate::host::State;
+use crate::{failed, host::State};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use witty_api::{
     Problem,
-    host::{Item, Library, LibraryEntry, LibraryItemId, LibraryNew},
+    host::{Item, ItemPictures, Library, LibraryEntry, LibraryItemId, LibraryNew},
 };
 
 /// The number the first library or item the module makes gets: above every made-up id.
@@ -36,13 +36,16 @@ pub struct HeldItem {
     pub path: String,
     /// What apps see.
     pub item: Item,
-    /// The pictures it has, by kind, with their type.
+    /// The pictures it has, by kind, with their id and type.
     #[serde(skip)]
-    pub images: BTreeMap<String, (&'static str, Vec<u8>)>,
+    pub images: BTreeMap<String, (String, &'static str, Vec<u8>)>,
 }
 
-/// The pictures an item has.
-pub const IMAGE_KINDS: [&str; 4] = ["primary", "backdrop", "thumb", "logo"];
+/// The pictures an item has, by the names of its `pictures`.
+pub const PICTURE_KINDS: [&str; 4] = ["poster", "backdrop", "logo", "thumbnail"];
+
+/// The first picture id: above every item id, so a picture never looks like an item.
+pub const FIRST_PICTURE: u64 = 5000;
 
 fn not_held(what: &str, id: &str) -> Problem {
     Problem::new(403, "WM4009", "The module doesn't hold it", format!("the {what} {id:?} isn't in a library this module holds"))
@@ -137,7 +140,8 @@ impl State {
     /// Removes a held library with its items.
     pub fn delete_library(&mut self, id: &str) -> Result<(), Problem> {
         let at = self.held_at(id)?;
-        self.held.remove(at);
+        let gone = self.held.remove(at);
+        gone.items.iter().for_each(|i| self.drop_files(i));
         self.save()
     }
 
@@ -186,6 +190,7 @@ impl State {
             ids.push(LibraryItemId { path: e.path.clone(), id: held.item.id.clone() });
             self.held[at].items.push(held);
         }
+        old.values().for_each(|i| self.drop_files(i));
         self.save()?;
         Ok(ids)
     }
@@ -203,15 +208,16 @@ impl State {
     /// Removes an item of a held library.
     pub fn delete_item(&mut self, id: &str) -> Result<(), Problem> {
         let (a, b) = self.held_item(id)?;
-        self.held[a].items.remove(b);
+        let gone = self.held[a].items.remove(b);
+        self.drop_files(&gone);
         self.save()
     }
 
-    /// Sets a picture of an item of a held library.
-    pub fn put_image(&mut self, id: &str, kind: &str, content_type: Option<&str>, data: Vec<u8>) -> Result<(), Problem> {
+    /// Sets a picture of an item of a held library. Gives the picture's id.
+    pub fn put_picture(&mut self, id: &str, kind: &str, content_type: Option<&str>, data: Vec<u8>) -> Result<String, Problem> {
         let (a, b) = self.held_item(id)?;
-        if !IMAGE_KINDS.contains(&kind) {
-            return Err(Problem::mismatch("kind is primary, backdrop, thumb or logo"));
+        if !PICTURE_KINDS.contains(&kind) {
+            return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail"));
         }
         if data.len() > MOST_IMAGE {
             return Err(Problem::new(413, "WM3003", "The body is too large", "at most 2 MB"));
@@ -222,27 +228,94 @@ impl State {
         if said.as_deref().is_some_and(|t| t != found) {
             return Err(wrong(format!("Content-Type says {}, but the picture is {found}", said.unwrap_or_default())));
         }
-        let it = &mut self.held[a].items[b];
-        it.images.insert(kind.into(), (found, data));
-        if kind == "primary" {
-            it.item.poster = Some(format!("items/{id}/primary"));
+        self.next_picture = self.next_picture.max(FIRST_PICTURE - 1) + 1;
+        let pid = self.next_picture.to_string();
+        if let Some(dir) = self.picture_dir() {
+            std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(&pid), &data)).map_err(|e| failed("pictures", e))?;
         }
-        Ok(())
+        let old = self.held[a].items[b].images.insert(kind.into(), (pid.clone(), found, data));
+        if let Some((old, _, _)) = old {
+            self.drop_file(&old);
+        }
+        let pictures = self.held[a].items[b].item.pictures.get_or_insert_with(Default::default);
+        *picture_slot(pictures, kind) = Some(pid.clone());
+        self.save()?;
+        Ok(pid)
     }
 
     /// Removes a picture of an item of a held library.
-    pub fn delete_image(&mut self, id: &str, kind: &str) -> Result<(), Problem> {
+    pub fn delete_picture(&mut self, id: &str, kind: &str) -> Result<(), Problem> {
         let (a, b) = self.held_item(id)?;
-        let it = &mut self.held[a].items[b];
-        it.images.remove(kind).ok_or_else(|| missing("picture", kind))?;
-        if kind == "primary" {
-            it.item.poster = None;
+        if !PICTURE_KINDS.contains(&kind) {
+            return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail"));
         }
-        Ok(())
+        let it = &mut self.held[a].items[b];
+        let (old, _, _) = it.images.remove(kind).ok_or_else(|| missing("picture", kind))?;
+        if let Some(p) = it.item.pictures.as_mut() {
+            *picture_slot(p, kind) = None;
+        }
+        if it.item.pictures.as_ref().is_some_and(|p| *p == ItemPictures::default()) {
+            it.item.pictures = None;
+        }
+        self.drop_file(&old);
+        self.save()
     }
 
-    /// A picture of a held item, with its type.
+    /// Where the bytes of the pictures are kept, beside the rest of what the host keeps.
+    fn picture_dir(&self) -> Option<std::path::PathBuf> {
+        Some(self.file.as_ref()?.parent()?.join("pictures"))
+    }
+
+    fn drop_file(&self, pid: &str) {
+        if let Some(dir) = self.picture_dir() {
+            let _ = std::fs::remove_file(dir.join(pid));
+        }
+    }
+
+    /// Removes the picture files of an item that is gone.
+    fn drop_files(&self, item: &HeldItem) {
+        item.images.values().for_each(|(pid, _, _)| self.drop_file(pid));
+    }
+
+    /// Reads back the bytes of the pictures the items name, when the host starts. A picture whose
+    /// file is gone or isn't a picture is taken off the item.
+    pub fn restore_pictures(&mut self) {
+        let Some(dir) = self.picture_dir() else { return };
+        for it in self.held.iter_mut().flat_map(|h| h.items.iter_mut()) {
+            let Some(mut pictures) = it.item.pictures.take() else { continue };
+            for kind in PICTURE_KINDS {
+                let slot = picture_slot(&mut pictures, kind);
+                let Some(pid) = slot.clone() else { continue };
+                match std::fs::read(dir.join(&pid)).ok().and_then(|b| Some((image_type(&b)?, b))) {
+                    Some((found, bytes)) => {
+                        it.images.insert(kind.into(), (pid, found, bytes));
+                    }
+                    None => *slot = None,
+                }
+            }
+            it.item.pictures = (pictures != ItemPictures::default()).then_some(pictures);
+        }
+    }
+
+    /// A picture of a held item by its kind (poster, backdrop, logo or thumbnail), with its type.
     pub fn image(&self, id: &str, kind: &str) -> Option<(&'static str, Vec<u8>)> {
-        self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == id)?.images.get(kind).cloned()
+        let found = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == id)?.images.get(kind)?;
+        Some((found.1, found.2.clone()))
+    }
+
+    /// A picture of a held item by its id, with its type.
+    pub fn picture(&self, id: &str) -> Option<(&'static str, Vec<u8>)> {
+        let mut all = self.held.iter().flat_map(|h| &h.items).flat_map(|i| i.images.values());
+        all.find(|(pid, _, _)| pid == id).map(|(_, kind, bytes)| (*kind, bytes.clone()))
+    }
+}
+
+/// The place in an item's pictures for a kind.
+fn picture_slot<'a>(p: &'a mut ItemPictures, kind: &str) -> &'a mut Option<String> {
+    match kind {
+        "poster" => &mut p.poster,
+        "backdrop" => &mut p.backdrop,
+        "logo" => &mut p.logo,
+        _ => &mut p.thumbnail,
     }
 }
