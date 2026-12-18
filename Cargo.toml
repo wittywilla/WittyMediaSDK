@@ -58,8 +58,8 @@ getrandom = "0.3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 libproc = "0.15"
 http-body = "1"
-zip = { version = "9", default-features = false, features = ["deflate"] }
-ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
 clap = { version = "4", features = ["derive", "env"] }
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 semver = "1"

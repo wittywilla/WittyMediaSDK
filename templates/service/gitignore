@@ -4,4 +4,3 @@
 
 # Private keys that sign packages.
 *.key
-*.pem
