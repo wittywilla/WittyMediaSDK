@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use witty_api::{
     Problem,
@@ -43,6 +43,12 @@ pub struct State {
     /// The disc detail a test gave to items, by item id.
     #[serde(skip)]
     discs: BTreeMap<String, ItemDisc>,
+    /// The files the host sent to the module's scanIdentify, newest last.
+    #[serde(skip)]
+    sent: Vec<Sent>,
+    /// How far a test moved the clock on ([`WittyHost::advance`](crate::WittyHost::advance)).
+    #[serde(skip)]
+    skew: Duration,
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
@@ -52,6 +58,8 @@ pub struct State {
     pub held: Vec<Held>,
     /// Counts the ids the host gives to what the module makes.
     pub next_id: u64,
+    /// Counts the ids the host gives to pictures a module sets, from 5000.
+    pub next_picture: u64,
     /// The module's audit rows, oldest first.
     pub audit: Vec<AuditRow>,
     /// The transcode sessions that are running.
@@ -70,12 +78,12 @@ pub struct State {
     #[serde(skip)]
     pub stats: crate::stats::Stats,
     #[serde(skip)]
-    file: Option<PathBuf>,
+    pub(crate) file: Option<PathBuf>,
     #[serde(skip)]
     pub schema: Option<Value>,
-    /// Recordings going on, by session.
+    /// Recordings going on, by session, with the feature route each reads, if it does.
     #[serde(skip)]
-    pub recordings: std::collections::BTreeSet<String>,
+    pub recordings: BTreeMap<String, Option<transcode::FeatureRead>>,
     /// The items the module's scan hook identified.
     #[serde(skip)]
     pub identified: std::collections::BTreeSet<String>,
@@ -96,6 +104,21 @@ pub struct State {
     /// not the busyness of a server.
     #[serde(skip)]
     pub playing: u32,
+}
+
+/// How long after scanIdentify sent a file the module may read it: ten minutes.
+pub const SCAN_READ_FOR: Duration = Duration::from_secs(600);
+
+/// The most readScanFile gives in one call: 1 MiB.
+pub const SCAN_READ_MOST: usize = 1 << 20;
+
+/// A file the host sent to the module's scanIdentify.
+#[derive(Debug)]
+pub struct Sent {
+    library: String,
+    path: String,
+    at: Instant,
+    bytes: Vec<u8>,
 }
 
 /// The most wakes a module may have.
@@ -187,6 +210,7 @@ impl State {
         for f in &o.item_files {
             s.give(f);
         }
+        s.restore_pictures();
         s.discs = o.discs.iter().cloned().collect();
         s.playing = o.playing;
         s.identified = o.identified.iter().cloned().collect();
@@ -249,6 +273,31 @@ impl State {
     /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
     pub fn file_bytes(&self, item: &str, path: &str) -> Vec<u8> {
         self.given.get(&(item.to_owned(), path.to_owned())).cloned().unwrap_or_else(sample)
+    }
+
+    /// The time the host goes by for how long ago a file was sent: the real time, and what a test added.
+    pub fn now(&self) -> Instant {
+        Instant::now() + self.skew
+    }
+
+    /// Moves the clock on.
+    pub fn advance(&mut self, by: Duration) {
+        self.skew += by;
+    }
+
+    /// Records a file the host sends to scanIdentify: the module may read it for ten minutes.
+    pub fn send_scan_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+        let now = self.now();
+        self.sent.retain(|f| now.saturating_duration_since(f.at) <= SCAN_READ_FOR && !(f.library == library && f.path == path));
+        self.sent.push(Sent { library: library.into(), path: path.into(), at: now, bytes });
+    }
+
+    /// The bytes of a file of a library that was sent to scanIdentify within [`SCAN_READ_FOR`].
+    /// The path is compared as it was sent, never looked up on a disk.
+    pub fn scan_file(&self, library: &str, path: &str) -> Option<&[u8]> {
+        let now = self.now();
+        let f = self.sent.iter().rev().find(|f| f.library == library && f.path == path)?;
+        (now.saturating_duration_since(f.at) <= SCAN_READ_FOR).then_some(f.bytes.as_slice())
     }
 
     /// Writes what is kept, in one step, so a crash leaves the old file or the new one.
@@ -485,6 +534,18 @@ fn gone() -> Problem {
     Problem::unreachable("WittyHost is stopping")
 }
 
+/// The route of a feature's provider that a transcode reads: the provider is found as a feature
+/// call finds it (a fake one, or the module's own), and 404 when there is none.
+fn read_feature(h: &crate::WittyHost, name: &str, route: &str) -> Result<transcode::FeatureRead, Problem> {
+    let provided = h.0.o.provided.iter().any(|p| p.feature == name) || h.manifest().provides.iter().any(|p| p.name == name);
+    if !provided {
+        return Err(missing("shared feature here", name));
+    }
+    let found = h.0.o.provided_routes.iter().find(|r| r.feature == name && r.path == route);
+    let found = found.ok_or_else(|| missing(&format!("route of the feature {name}"), route))?;
+    Ok(transcode::FeatureRead { feature: name.to_owned(), route: route.to_owned(), bytes: found.bytes.clone() })
+}
+
 fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
@@ -692,13 +753,21 @@ impl HostApi for Api {
         self.0.get().ok_or_else(gone)?.state().put_history(&item, &b)
     }
 
-    async fn put_item_image(&self, _: Claims, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> Result<(), Problem> {
+    async fn put_item_picture(
+        &self,
+        _: Claims,
+        headers: HeaderMap,
+        id: String,
+        kind: String,
+        data: Vec<u8>,
+    ) -> Result<PictureMade, Problem> {
         let kind_of = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
-        self.0.get().ok_or_else(gone)?.state().put_image(&id, &kind, kind_of, data)
+        let made = self.0.get().ok_or_else(gone)?.state().put_picture(&id, &kind, kind_of, data)?;
+        Ok(PictureMade { id: made })
     }
 
-    async fn delete_item_image(&self, _: Claims, id: String, kind: String) -> Result<(), Problem> {
-        self.0.get().ok_or_else(gone)?.state().delete_image(&id, &kind)
+    async fn delete_item_picture(&self, _: Claims, id: String, kind: String) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().delete_picture(&id, &kind)
     }
 
     async fn items_allowed(&self, _: Claims, b: AllowedRequest) -> Result<Allowed, Problem> {
@@ -767,10 +836,31 @@ impl HostApi for Api {
         Ok(ranged(&headers, bytes))
     }
 
-    async fn get_image(&self, _: Claims, _: HeaderMap, path: String) -> Result<Response, Problem> {
+    async fn read_scan_file(&self, _: Claims, _: HeaderMap, q: ReadScanFileParams) -> Result<Response, Problem> {
+        // bytes=a-b or bytes=a-, and nothing else: no suffix, no several ranges.
+        let bad = || Problem::mismatch("Range is bytes=a-b or bytes=a-");
+        let (from, to) = q.range.strip_prefix("bytes=").and_then(|r| r.split_once('-')).ok_or_else(bad)?;
+        let from: usize = from.parse().map_err(|_| bad())?;
+        let to: Option<usize> = if to.is_empty() { None } else { Some(to.parse().map_err(|_| bad())?) };
+        if to.is_some_and(|t| t < from) {
+            return Err(bad());
+        }
         let h = self.0.get().ok_or_else(gone)?;
-        let found = path.strip_prefix("items/").and_then(|r| r.split_once('/')).and_then(|(id, kind)| h.state().image(id, kind));
-        let (kind, bytes) = found.ok_or_else(|| missing("image", &path))?;
+        let s = h.state();
+        let all = s.scan_file(&q.library, &q.path).ok_or_else(|| missing("file", &q.path))?;
+        let len = all.len();
+        if from >= len {
+            return Err(Problem::new(416, "WM3002", "The request doesn't match the contract", format!("the file has {len} bytes")));
+        }
+        let last = to.map_or(len - 1, |t| t.min(len - 1)).min(from + SCAN_READ_MOST - 1);
+        let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
+        let range = (header::CONTENT_RANGE, format!("bytes {from}-{last}/{len}"));
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], all[from..=last].to_vec()).into_response())
+    }
+
+    async fn get_picture(&self, _: Claims, _: HeaderMap, id: String) -> Result<Response, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let (kind, bytes) = h.state().picture(&id).ok_or_else(|| missing("picture", &id))?;
         Ok(([(header::CONTENT_TYPE, kind)], bytes).into_response())
     }
 
@@ -781,6 +871,8 @@ impl HostApi for Api {
         let routes = h.routes().map(witty_hostkit::routes::Routes::all);
         let made = transcode::check(&s, h.manifest(), routes, h.data(), &c, &b)?;
         let id = format!("stream-{}", &witty_hostkit::secret()[..8]);
+        // The provider of a feature's route is looked for after the request is known to be fine.
+        let feature = b.feature.as_ref().map(|f| read_feature(&h, &f.name, &f.route)).transpose()?;
         match made {
             transcode::Made::Still => Ok(TranscodeStream { session: None, url: format!("/api/v2/stills/{id}.jpg") }),
             transcode::Made::Data(path) => {
@@ -793,20 +885,26 @@ impl HostApi for Api {
             }
             transcode::Made::Recording { to, file, append } => {
                 // witty-host records nothing real: it makes the file, or goes on at the end of the
-                // one that is there, and the session stays until ended.
+                // one that is there, and the session stays until ended. A feature route's bytes are
+                // what it writes, so a test sees what was read.
+                let bytes: &[u8] = match &feature {
+                    Some(f) => &f.bytes,
+                    None if append => b"made up, more of the recording",
+                    None => b"made up, not a recording",
+                };
                 let made = if append {
                     use std::io::Write;
-                    std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| f.write_all(b"made up, more of the recording"))
+                    std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| f.write_all(bytes))
                 } else {
-                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, b"made up, not a recording"))
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, bytes))
                 };
                 made.map_err(|_| Problem::new(507, "WM3004", "Something went wrong", "the recording can't be written (disk)"))?;
-                s.recordings.insert(id.clone());
+                s.recordings.insert(id.clone(), feature);
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
             transcode::Made::Session { live, titles, hls } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
-                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits });
+                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature });
                 Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id) })
             }
         }
@@ -816,7 +914,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let mut s = h.state();
         s.end_idle(Instant::now());
-        if s.recordings.remove(&session) {
+        if s.recordings.remove(&session).is_some() {
             drop(s);
             h.send(witty_api::host::events::TRANSCODE_ENDED, serde_json::json!({"session": session, "reason": "stopped"}));
             return Ok(());
@@ -1121,7 +1219,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let mut s = h.state();
         s.end_idle(Instant::now());
-        if s.recordings.contains(&session) {
+        if s.recordings.contains_key(&session) {
             return Err(Problem::mismatch("a recording has no picture size or bitrate to change"));
         }
         let stream = s.streams.get_mut(&session).ok_or_else(|| missing("session", &session))?;

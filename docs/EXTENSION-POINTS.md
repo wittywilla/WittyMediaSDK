@@ -25,6 +25,7 @@ makes and answers every call a server makes. To start a new module, copy that fo
 - [Running something: `run`](#running-something-run)
 - [Menus and menu items](#menus-and-menu-items)
 - [Navigation and pages](#navigation-and-pages)
+- [Page commands](#page-commands)
 - [Settings sections](#settings-sections)
 - [Item actions](#item-actions)
 - [Home rows](#home-rows)
@@ -115,6 +116,23 @@ Entries go after the host's own entries, in order of module id and then file ord
 - **Pages** are `sdui.json` `pages`. Every app draws them, TVs included.
 - **A web screen of the module's own** is `integration.json` `web.routes`, drawn by the module's web
   bundle. A TV app never shows it. Anything a person needs on a TV also needs an SDUI page.
+
+## Page commands
+
+An app posts every command of a page to the server: `POST /api/v2/commands/{op}` with
+`{screen, section?, item?, params?}`. A module's operations are `<module>:<name>`. The server strips
+the prefix and calls the module's Module API operation `uiCommand`, `POST /v1/ui/commands/{command}`
+(since 7.0), like `uiSource` does for a source. In Rust a module registers one with
+`Module::command("name", handler)`, and the host calls `WittyHost::command(person, name, &request)`.
+
+- The request is `CommandRequest`: `screen` (the page's id), `section`, `item` (exactly as the app
+  sent it) and `params` (the action's params).
+- The answer is the SDUI Answer (wire version 9): what the app shows, sets, replaces, refreshes, opens
+  or closes. Its fields are `errors`, `set`, `replace`, `refresh`, `go`, `close`, `message` and `tone`.
+  `{"refresh": true}` says there is nothing more.
+- A form with wrong fields answers 200 with `errors`, a field name to a message, which keeps the form
+  open. A Problem is only for a failure.
+- A command the module doesn't have is 404 WM4001, and the app gets that 404.
 
 ## Settings sections
 
@@ -277,7 +295,7 @@ let reply = s.recv().await;
 
 ### Who may call a route: `x-witty-auth`
 
-In a module API 7 routes document every operation says `x-witty-auth`, and it is one of three
+In a module API 7 routes document every operation says `x-witty-auth`, and it is one of four
 words, nothing else:
 
 | Value | Who |
@@ -285,11 +303,39 @@ words, nothing else:
 | `user` | anyone signed in |
 | `admin` | administrators |
 | `ticket` | whoever holds a ticket the module got from `createTicket` |
+| `host` | the host itself, in-process, for its own reads (see below) |
 
 There is no `public` and no `adult`. A route only an adult may use is a `user` route whose handler
 looks at `Person.profile` (and `limits`) in `Cx::person()` and answers 403 itself; the server's
 profile rules for items and screen time are asked with `itemsAllowed` and `startSession`.
-`witty check` refuses a route without one of the three (WM3011).
+`witty check` refuses a route without one of the four (WM3011).
+
+A `host` route is called only by the host, for the host's own feature reads. The server never
+mounts it at `/api/v2/modules/<id>/`, so apps and sessions can't reach it (to a person or a
+ticket it is 404, as if absent), and it needs no ticket. It can't be a socket (WM1017), a player's
+`stream` (WM1020) or be tried by `witty test` (`routes.answer` says "is for the host only, so it
+isn't tried here"). Its use: a module that provides a shared feature gives the host a byte route,
+and a module that uses the feature has the host read it in a transcode (below).
+
+### Transcode from a feature provider's route
+
+The Host API's `transcode` takes one more source besides `item`, `input`, `route`, `playout` and
+`stream`: `feature: {"name": "example.weather", "route": "/stream/3"}`.
+
+- `name` is a feature the calling module lists in `uses` (and has `features.use`); otherwise 403
+  WM2003. No module that provides it is 404.
+- `route` is a path of the provider's own routes: it starts with `/`, is at most 512 characters,
+  and has no query and no `..` segment (400 WM3002). The route isn't there is 404.
+- The host picks the provider as feature calls do and reads that route with GET as an MPEG-TS
+  input. A route marked `x-witty-auth: "host"` is allowed (that is what it is for), and so are routes
+  of other kinds. There is no ticket to pass.
+- Ending the session (or its idle end) ends the read. It goes with `live` and the HLS or file
+  outputs like `route`, and records like `stream`: an `mpegts` output to `data:` or
+  `folder:<setting>/…`, with `append`, and not with `live`. It never goes with `still`.
+
+WittyHost: `Options::provide_route(feature, route, bytes)` fakes the provider's route (the feature
+has to be faked with `provide` too), and `WittyHost::session_feature_read(session)` gives the
+`FeatureRead { feature, route, bytes }` a session reads, or nothing once it ended.
 
 ### Setup steps: order, new versions, skipping
 
@@ -355,6 +401,27 @@ host never buffers a whole answer, so a route can serve a large file or a playli
 host adds only `X-Content-Type-Options: nosniff` and removes what is between it and the caller
 (cookies, `Authorization` and `Witty-*` headers). A body that is JSON is limited to 8 MB in both
 directions; a stream isn't.
+
+### Reading a file the scan asked about: `readScanFile`
+
+A module that identifies scanned files (`scanIdentify`) is sent a library, a path and a size, and often
+needs the file's first bytes to say what it is (a header, a disc's volume label). It reads them with
+`GET /v1/scan/files?library=<id>&path=<path>` (`readScanFile`, capability `media.read`); in Rust,
+`cx.host().read_scan_file(&ReadScanFileParams { library, path, range }, HeaderMap::new())`, which gives
+the response: its body is the bytes, and its `Content-Range` says which were given.
+
+- **`Range` is required**, as `bytes=a-b` or `bytes=a-`. The answer is `206` with `Content-Range` and
+  `application/octet-stream`, at most 1 MiB a call: a longer range is cut to 1 MiB and `Content-Range`
+  says what was given, so a module reads on from the next byte. No `Range`, or one that can't be read
+  (a suffix range, several ranges, an end before the start), is 400 with WM3002; a start at or past
+  the end of the file is 416.
+- **Only what the module was asked about**: a path the host sent to this module's `scanIdentify` in the
+  last 10 minutes, in that library. Anything else (an unknown library, a path never sent, one sent more
+  than 10 minutes ago, `..`) is 404 with WM4001, so the answer tells a module nothing about what
+  else is on the server.
+- `witty-host` has `h.scan_identify(library, kind, &[(path, bytes)])`, which asks the module as the
+  server does and lets it read those files, and `h.advance(duration)`, which moves the clock on to try
+  the 10 minutes.
 
 ## Shared features
 

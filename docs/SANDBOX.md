@@ -63,6 +63,14 @@ The host searches only the system's library locations, for the versioned runtime
 
 The sandbox lets the process load only those libraries from the system's library folders (designed, not yet built). A process that is only useful with such a library says `optIn: "libraries"` (an optional permission), so the host never starts it when an administrator refuses it.
 
+## Reading a file the scan sent: `readScanFile`
+
+`GET /v1/scan/files` (`media.read`) gives a module the bytes of a file it was asked to identify. The server's side of it:
+
+- **Check the path against what was sent.** The server keeps each `(library, path)` it sent to this module's `scanIdentify`, with the time, and serves a read only for an exact match sent in the last 10 minutes. Anything else is 404 with WM4001, the same answer for a library that doesn't exist, a path never sent, and one that has expired, so the answer tells a module nothing about the server's files.
+- **Never touch the filesystem with a module-supplied path.** The library and path of the request are keys into that record, never joined to a folder or opened. The server opens the file it recorded itself (the library's folder and the path it sent), so `..`, absolute paths, links and drive names in the request can't reach anything.
+- **Cap every call at 1 MiB.** A larger range is cut to 1 MiB (`Content-Range` says what was given); `Range` is required, so a call can't ask for a whole file; a start past the end is 416.
+
 ## Native code the module downloads
 
 A signed package covers everything that runs. A module that downloads native code, such as emulator cores, keeps that rule by listing what it may run:

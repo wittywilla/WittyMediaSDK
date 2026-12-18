@@ -157,17 +157,33 @@ Needs the capability `media.read`.
 
 Answers 200: a stream of bytes.
 
-## getImage
+## readScanFile
 
-`GET /v1/images/{path}`
+`GET /v1/scan/files`
 
-An image the host keeps, such as a poster.
+Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+
+Needs the capability `media.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `library` | query | yes | The library, as scanIdentify gave it (Identify.library). |
+| `path` | query | yes | The file, as scanIdentify gave it (Identify.path). |
+| `Range` | header | yes | The bytes wanted: bytes=a-b or bytes=a-. |
+
+Answers 206: a stream of bytes.
+
+## getPicture
+
+`GET /v1/pictures/{id}`
+
+A picture the host keeps, by its id.
 
 Needs the capability `library.read`.
 
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
-| `path` | path | yes |  |
+| `id` | path | yes |  |
 
 Answers 200: a stream of bytes.
 
@@ -558,9 +574,9 @@ Needs the capability `library.write`.
 
 Takes `LibraryEntries`. Answers 200: `LibraryItemIds`.
 
-## putItemImage
+## putItemPicture
 
-`PUT /v1/items/{id}/images/{kind}`
+`PUT /v1/items/{id}/pictures/{kind}`
 
 Set a picture of an item of a library this module holds.
 
@@ -569,13 +585,13 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop, thumb or logo. |
+| `kind` | path | yes | poster, backdrop, logo or thumbnail. Any other is refused with 400. |
 
-Answers 204: nothing.
+Answers 200: `PictureMade`.
 
-## deleteItemImage
+## deleteItemPicture
 
-`DELETE /v1/items/{id}/images/{kind}`
+`DELETE /v1/items/{id}/pictures/{kind}`
 
 Remove a picture of an item of a library this module holds.
 
@@ -584,7 +600,7 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop, thumb or logo. |
+| `kind` | path | yes | poster, backdrop, logo or thumbnail. Any other is refused with 400. |
 
 Answers 204: nothing.
 

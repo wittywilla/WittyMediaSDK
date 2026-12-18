@@ -185,6 +185,9 @@ impl Sockets {
         w: &Wanted,
     ) -> Result<String, Problem> {
         let op = routes.named(&w.operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)))?;
+        if routes::auth(op) == Auth::Host {
+            return Err(Problem::new(404, "WM3007", "There is no such operation", text(&w.operation)));
+        }
         if routes::auth(op) == Auth::Admin && !person.admin {
             return Err(Problem::new(403, "WM2007", "This account may not do that", op.id.clone()));
         }

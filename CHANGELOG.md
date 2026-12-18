@@ -13,6 +13,8 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - **A `screens` template** for a module with no program.
   - A module's command names an operation with `call`, in place of a method and a path.
   - A module's `theme` can be left out, and has no `scope`: it is always the module's ID.
+- **`readScanFile`** (capability `media.read`): a module that identifies scanned files reads their bytes with `Range`, at most 1 MiB a call, and only a file the host sent to its `scanIdentify` in the last 10 minutes (anything else is 404 with WM4001). `witty-host` gets `scan_identify` and `advance` to test it.
+- **Module API `uiCommand`** (`POST /v1/ui/commands/{command}`, since 7.0): the host forwards an app's page command to the module that owns it and gets an SDUI Answer back (`errors` keeps a form open). Rust: `Module::command` and `WittyHost::command`. An unknown command is 404 WM4001.
 - **Host API for recordings:**
   - `putWake` and `deleteWake` (capability `jobs`, at most 64): the host starts the module at a time and sends the event `wake.due`. A wake that came due while the host was off fires at its start.
   - `putActivity` and `deleteActivity` (capability `jobs`, at most 16): what the module is doing, on the host's Tasks page, until its process stops.
@@ -27,6 +29,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - A playout entry's `slate` is an object: `text`, `image` and `next` (title, image and time). It was a path.
   - A playout entry's audio starts at its video's start.
   - Feature events: a provider emits its contract's event `type`, and the host delivers it as `<feature>.<type>`. `events.subscribe` names may have hyphens, and `witty check` refuses a subscription to a feature the module doesn't use or provide (WM1026).
+- **Host-only routes and feature sources:** `x-witty-auth: "host"` marks a route only the host calls (never mounted for apps, 404 to a person or ticket; not a socket; `witty test` skips it). `transcode` takes `feature: {name, route}`: the host reads a route of the module that provides the shared feature (named in `uses`) as an MPEG-TS input. WittyHost has `Options::provide_route` and `session_feature_read`.
 - **Fixed:** an update that moved something to another part of the page could lose it.
 
 ## 0.6.1-alpha

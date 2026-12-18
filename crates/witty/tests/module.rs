@@ -20,8 +20,8 @@ use tokio::sync::oneshot;
 use witty::{
     Boot, Cx, Module, Problem, Timestamp, headers, host,
     module::{
-        Describe, Described, Event, Identified, Identify, JobRun, Migrate, ModuleClient, Person, RequestContext, SourceAnswer,
-        SourceRequest,
+        CommandRequest, Describe, Described, Event, Identified, Identify, JobRun, Migrate, ModuleClient, Person, RequestContext,
+        SourceAnswer, SourceRequest,
     },
     rt::{self, Caller, Http},
     socket,
@@ -193,6 +193,40 @@ async fn a_source_answers_the_request_the_host_asks() {
     assert_eq!(none.code, "WM3001", "a source nothing answers");
     let wrong = r.client.ui_source("people", &SourceRequest { limit: Some(0), ..ask }).await;
     assert!(wrong.is_ok(), "the module's own handler decides what a limit of 0 is");
+}
+
+#[tokio::test]
+async fn a_command_answers_the_page_command_the_app_sent() {
+    use serde_json::{from_value, json, to_value};
+    let m = Module::new()
+        .command("rename", |_, q: CommandRequest| async move {
+            let name = q.params.get("name").and_then(|n| n.as_str()).unwrap_or_default().to_owned();
+            if name == "taken" {
+                // A form's wrong fields are the Answer's `errors`: 200, and the form stays open.
+                return Ok(from_value(json!({"errors": {"name": "is taken"}})).unwrap());
+            }
+            if q.screen != "settings" || q.section.as_deref() != Some("form") || q.item.as_deref() != Some("tv:7") {
+                return Err(Problem::mismatch("not what the app sent"));
+            }
+            Ok(from_value(json!({"refresh": true})).unwrap())
+        })
+        .command("fail", |_, _: CommandRequest| async move { Err(Problem::new(409, "WM4009", "Busy", "try later")) });
+    let r = start(m, Duration::from_secs(900)).await;
+    let ask = CommandRequest {
+        screen: "settings".into(),
+        section: Some("form".into()),
+        item: Some("tv:7".into()),
+        params: [("name".to_owned(), "new".into())].into(),
+    };
+    let done = r.client.ui_command("rename", &ask).await.unwrap();
+    assert_eq!(to_value(&done).unwrap(), json!({"refresh": true}), "screen, section, item and params arrive");
+    let taken = CommandRequest { params: [("name".to_owned(), "taken".into())].into(), ..ask.clone() };
+    let form = r.client.ui_command("rename", &taken).await.unwrap();
+    assert_eq!(to_value(&form).unwrap(), json!({"errors": {"name": "is taken"}}), "field errors come through intact");
+    let none = r.client.ui_command("nobody", &ask).await.unwrap_err();
+    assert_eq!((none.status, none.code.as_str()), (404, "WM4001"), "a command the module doesn't have");
+    let failed = r.client.ui_command("fail", &ask).await.unwrap_err();
+    assert_eq!((failed.status, failed.code.as_str()), (409, "WM4009"), "a failure is a Problem");
 }
 
 #[tokio::test]

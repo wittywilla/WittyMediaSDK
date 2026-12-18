@@ -23,7 +23,7 @@ pub use host::{Activity, Wake};
 pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
-pub use transcode::{IDLE as SESSION_IDLE, relative, sibling_files};
+pub use transcode::{FeatureRead, IDLE as SESSION_IDLE, relative, sibling_files};
 pub use witty_hostkit::socket::{Limits as SocketLimits, Wanted as SocketWanted};
 
 use axum::{
@@ -250,6 +250,8 @@ pub struct Options {
     pub discs: Vec<(String, witty_api::host::ItemDisc)>,
     /// Shared features other modules provide, made by [`provide`](Self::provide).
     pub provided: Vec<Provided>,
+    /// Byte routes of those features, made by [`provide_route`](Self::provide_route).
+    pub provided_routes: Vec<ProvidedRoute>,
     /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
     pub playing: u32,
 }
@@ -276,6 +278,17 @@ impl std::fmt::Debug for Provided {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Provided").field("feature", &self.feature).finish_non_exhaustive()
     }
+}
+
+/// A route of a shared feature's provider that gives bytes, which a test fakes.
+#[derive(Debug, Clone)]
+pub struct ProvidedRoute {
+    /// The feature's name.
+    pub feature: String,
+    /// The route's path.
+    pub path: String,
+    /// What it gives: a transcode that reads it as a `feature` source gets these.
+    pub bytes: Vec<u8>,
 }
 
 /// An item whose files have the bytes a test gives them.
@@ -314,6 +327,7 @@ impl Options {
             routes_by: vec![],
             discs: vec![],
             provided: vec![],
+            provided_routes: vec![],
             playing: 0,
         }
     }
@@ -389,6 +403,18 @@ impl Options {
     pub fn provide(mut self, feature: &str, contract: serde_json::Value, handler: FeatureHandler) -> Self {
         self.provided.retain(|p| p.feature != feature);
         self.provided.push(Provided { feature: feature.into(), contract, handler });
+        self
+    }
+
+    /// Gives a feature that [`provide`](Self::provide) fakes a route at `route` that answers GET with
+    /// `bytes`. A transcode whose source is `feature: {name, route}` reads them when the route is
+    /// exactly this one, and [`WittyHost::session_feature_read`] shows it. A feature that nothing
+    /// provides has no provider to read from, and the transcode is 404. The route may be one marked
+    /// `x-witty-auth` `host`.
+    #[must_use]
+    pub fn provide_route(mut self, feature: &str, route: &str, bytes: Vec<u8>) -> Self {
+        self.provided_routes.retain(|r| !(r.feature == feature && r.path == route));
+        self.provided_routes.push(ProvidedRoute { feature: feature.into(), path: route.into(), bytes });
         self
     }
 
@@ -820,13 +846,13 @@ impl WittyHost {
 
     /// The recordings going on, by session.
     pub fn recordings(&self) -> Vec<String> {
-        self.state().recordings.iter().cloned().collect()
+        self.state().recordings.keys().cloned().collect()
     }
 
     /// Ends a recording as the server would (the stream ended: done; or encrypted, unreachable,
     /// disk, refused), and tells the module with transcode.ended. False if there is no such recording.
     pub fn end_recording(&self, session: &str, reason: &str) -> bool {
-        let ended = self.state().recordings.remove(session);
+        let ended = self.state().recordings.remove(session).is_some();
         if ended {
             self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
         }
@@ -837,6 +863,14 @@ impl WittyHost {
     /// set. Nothing if there is no such session.
     pub fn session_limits(&self, session: &str) -> Option<SessionLimits> {
         self.state().streams.get(session).map(|s| s.limits)
+    }
+
+    /// What a transcode session reads from a feature provider's route, when its source is a
+    /// `feature`: the route and the bytes. Nothing when there is no such
+    /// session, or it has ended, which ends the read.
+    pub fn session_feature_read(&self, session: &str) -> Option<FeatureRead> {
+        let s = self.state();
+        s.streams.get(session).and_then(|s| s.feature.clone()).or_else(|| s.recordings.get(session).cloned().flatten())
     }
 
     /// The disc titles a transcode session plays, as asked (the request's, then each playout
@@ -1127,6 +1161,44 @@ impl WittyHost {
         l.client(&self.asked(person, name, Duration::from_secs(30)))?.ui_source(id, r).await
     }
 
+    /// Asks the module whether each file belongs to it, as a server does in a scan: one scanIdentify
+    /// call per `(path, bytes)` of `files`, in order, in `library` of `kind`. For ten minutes after
+    /// each call the module may read that path's bytes with `readScanFile`, and no other path.
+    /// The first call that fails ends it with its problem.
+    pub async fn scan_identify(&self, library: &str, kind: &str, files: &[(&str, &[u8])]) -> Result<Vec<module::Identified>, Problem> {
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let l = self.process("")?.acquire().await?;
+        let c = l.client(&self.asked(None, name, Duration::from_secs(30)))?;
+        let mut found = vec![];
+        for (path, bytes) in files {
+            // Recorded before the call: the module reads the file while it identifies it.
+            self.state().send_scan_file(library, path, bytes.to_vec());
+            let file = module::Identify {
+                library: library.into(),
+                kind: kind.into(),
+                path: (*path).into(),
+                size: Some(bytes.len() as i64),
+                ..Default::default()
+            };
+            found.push(c.scan_identify(&file).await?);
+        }
+        Ok(found)
+    }
+
+    /// Moves the clock the host goes by on, so a test needn't wait: for how long ago a file was sent
+    /// to scanIdentify, which ends a module's right to read it after ten minutes.
+    pub fn advance(&self, by: Duration) {
+        self.state().advance(by);
+    }
+
+    /// Forwards an app's page command to the module that owns it, as a person. `name` is the
+    /// command without the `<module>:` prefix. A command the module doesn't have is 404 WM4001.
+    pub async fn command(&self, person: Option<&Person>, name: &str, r: &module::CommandRequest) -> Result<module::CommandAnswer, Problem> {
+        let main = self.0.o.manifest.main().unwrap_or("main");
+        let l = self.process("")?.acquire().await?;
+        l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await
+    }
+
     /// Sends an event to the module, if it subscribes to it. It is delivered soon, and again later
     /// if that fails.
     pub fn send(&self, kind: &str, data: Value) -> module::Event {
@@ -1253,7 +1325,7 @@ impl WittyHost {
     }
 
     /// The address of a picture of an item, for a view to show to a person: good for ten minutes,
-    /// and only for this item. `kind` is primary, backdrop, thumb or logo.
+    /// and only for this item. `kind` is poster, backdrop, logo or thumbnail.
     pub fn image_url(&self, base: &str, person: &Person, item: &str, kind: &str, width: Option<i64>) -> Result<String, Problem> {
         self.image_url_lasting(base, person, item, kind, width, picture::LASTS)
     }
@@ -1268,8 +1340,8 @@ impl WittyHost {
         width: Option<i64>,
         lasts: Duration,
     ) -> Result<String, Problem> {
-        if !held::IMAGE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
-            return Err(Problem::mismatch("kind is primary, backdrop, thumb or logo, and width is 1 to 4096"));
+        if !held::PICTURE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
+            return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail, and width is 1 to 4096"));
         }
         if self.state().item(item).is_none() {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")));

@@ -152,6 +152,18 @@ Data for an SDUI source binding.
 
 Takes `SourceRequest`. Answers 200: `SourceAnswer`.
 
+## uiCommand
+
+`POST /v1/ui/commands/{command}`
+
+Runs an app's page command the module owns.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `command` | path | yes | The module's own name for the command, without the `&lt;module>:` prefix. |
+
+Takes `CommandRequest`. Answers 200: `CommandAnswer`.
+
 ## answerFeature
 
 `POST /v1/features/{name}/{call}`

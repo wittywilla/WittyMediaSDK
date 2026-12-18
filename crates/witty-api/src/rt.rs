@@ -391,21 +391,34 @@ pub struct Call {
 impl Call {
     /// A part of the path.
     pub fn path<T: FromStr>(&self, i: usize, name: &str) -> Result<T, Problem> {
+        value(name, &self.path_text(i, name)?)
+    }
+
+    #[inline(never)]
+    fn path_text(&self, i: usize, name: &str) -> Result<String, Problem> {
         let raw = self.op.path.split('/').zip(self.parts.uri.path().split('/')).filter(|(t, _)| t.starts_with('{')).nth(i).map(|(_, v)| v);
-        value(
-            name,
-            &percent_decode_str(raw.unwrap_or_default()).decode_utf8().map_err(|_| Problem::mismatch(format!("{name} isn't UTF-8")))?,
-        )
+        match percent_decode_str(raw.unwrap_or_default()).decode_utf8() {
+            Ok(v) => Ok(v.into_owned()),
+            Err(_) => Err(not_utf8(name)),
+        }
     }
 
     /// A part of the query, if it is there.
     pub fn query<T: FromStr>(&self, name: &str) -> Result<Option<T>, Problem> {
+        match self.query_text(name)? {
+            Some(v) => value(name, &v).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    #[inline(never)]
+    fn query_text(&self, name: &str) -> Result<Option<String>, Problem> {
         for pair in self.parts.uri.query().unwrap_or_default().split('&') {
             let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
             if k == name {
                 let v = v.replace('+', " ");
-                let v: Cow<'_, str> = percent_decode_str(&v).decode_utf8().map_err(|_| Problem::mismatch(format!("{name} isn't UTF-8")))?;
-                return value(name, &v).map(Some);
+                let v: Cow<'_, str> = percent_decode_str(&v).decode_utf8().map_err(|_| not_utf8(name))?;
+                return Ok(Some(v.into_owned()));
             }
         }
         Ok(None)
@@ -413,8 +426,16 @@ impl Call {
 
     /// A header, if it is there.
     pub fn header<T: FromStr>(&self, name: &str) -> Result<Option<T>, Problem> {
+        match self.header_text(name)? {
+            Some(v) => value(name, v).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    #[inline(never)]
+    fn header_text(&self, name: &str) -> Result<Option<&str>, Problem> {
         let Some(v) = self.parts.headers.get(name) else { return Ok(None) };
-        value(name, v.to_str().map_err(|_| Problem::mismatch(format!("{name} isn't text")))?).map(Some)
+        v.to_str().map(Some).map_err(|_| Problem::mismatch(format!("{name} isn't text")))
     }
 
     /// Every header.
@@ -423,60 +444,110 @@ impl Call {
     }
 
     /// The body as bytes, with the headers, at most this many.
-    pub async fn raw(self, most: usize) -> Result<(HeaderMap, Vec<u8>), Problem> {
-        let data = read(self.body, most).await?;
-        Ok((self.parts.headers, data))
+    pub fn raw(self, most: usize) -> Later<Result<(HeaderMap, Vec<u8>), Problem>> {
+        Box::pin(async move {
+            let data = read(self.body, most).await?;
+            Ok((self.parts.headers, data))
+        })
     }
 
     /// The WebSocket upgrade the call asks for.
-    pub async fn upgrade(self) -> Result<axum::extract::ws::WebSocketUpgrade, Problem> {
+    pub fn upgrade(self) -> Later<Result<axum::extract::ws::WebSocketUpgrade, Problem>> {
         use axum::extract::FromRequestParts;
         let mut parts = self.parts;
-        axum::extract::ws::WebSocketUpgrade::from_request_parts(&mut parts, &())
-            .await
-            .map_err(|e| Problem::mismatch(format!("this call opens a WebSocket: {e}")))
+        Box::pin(async move {
+            axum::extract::ws::WebSocketUpgrade::from_request_parts(&mut parts, &())
+                .await
+                .map_err(|e| Problem::mismatch(format!("this call opens a WebSocket: {e}")))
+        })
     }
 
-    /// The body.
-    pub async fn body<T: DeserializeOwned>(self) -> Result<T, Problem> {
-        let b = read(self.body, MAX_BODY).await?;
-        serde_json::from_slice(&b).map_err(|e| Problem::mismatch(e.to_string()))
+    /// The body's bytes, at most [`MAX_BODY`], for [`decode`]. Not generic: every route shares it.
+    pub fn bytes(self) -> Later<Result<Vec<u8>, Problem>> {
+        Box::pin(read(self.body, MAX_BODY))
     }
+}
+
+#[inline(never)]
+fn not_utf8(name: &str) -> Problem {
+    Problem::mismatch(format!("{name} isn't UTF-8"))
+}
+
+/// A JSON body read with [`Call::bytes`].
+#[inline(never)]
+pub fn decode<T: DeserializeOwned>(b: &[u8]) -> Result<T, Problem> {
+    serde_json::from_slice(b).map_err(bad_json)
+}
+
+#[inline(never)]
+fn bad_json(e: serde_json::Error) -> Problem {
+    Problem::mismatch(e.to_string())
 }
 
 fn value<T: FromStr>(name: &str, v: &str) -> Result<T, Problem> {
-    v.parse().map_err(|_| Problem::mismatch(format!("{name} can't be {v:?}")))
+    v.parse().map_err(|_| cannot_be(name, v))
 }
 
-/// Routes an operation: the guard first, then the answer.
-pub fn on<A, C, G, F, R>(op: &'static Operation, api: &Arc<A>, guard: &G, answer: F) -> MethodRouter
+#[inline(never)]
+fn cannot_be(name: &str, v: &str) -> Problem {
+    Problem::mismatch(format!("{name} can't be {v:?}"))
+}
+
+/// The check of every call of a router, which learns who makes it. [`on`] takes it shared, so that
+/// it is compiled once for the router and not once for each route.
+pub type Guard<C> = Arc<dyn Fn(&'static Operation, &Parts) -> Result<C, Problem> + Send + Sync>;
+
+/// The answer to one call, on its way.
+pub type Answering = Later<Result<Response, Problem>>;
+
+/// One operation of a router, for [`router`]: its own code behind one pointer.
+pub struct Route(&'static Operation, Arc<dyn Fn(Parts, Body) -> Result<Answering, Problem> + Send + Sync>);
+
+/// Routes an operation: the guard first, then the answer. Only what is the route's own is generic:
+/// reading its parameters, then a future that reads its body, calls the API and writes the answer.
+pub fn on<A, C, F>(op: &'static Operation, api: &Arc<A>, guard: &Guard<C>, answer: F) -> Route
 where
     A: Send + Sync + 'static,
     C: Send + 'static,
-    G: Fn(&'static Operation, &Parts) -> Result<C, Problem> + Clone + Send + Sync + 'static,
-    F: Fn(Arc<A>, C, Call) -> R + Clone + Send + Sync + 'static,
-    R: Future<Output = Result<Response, Problem>> + Send + 'static,
+    F: Fn(Arc<A>, C, Call) -> Result<Answering, Problem> + Send + Sync + 'static,
 {
     let (api, guard) = (api.clone(), guard.clone());
-    let method =
-        Method::from_bytes(op.method.as_bytes()).ok().and_then(|m| MethodFilter::try_from(m).ok()).expect("a method of the generator's");
-    let handler = move |r: Request<Body>| async move {
-        let (parts, body) = r.into_parts();
-        match guard(op, &parts) {
-            Ok(ctx) => answer(api, ctx, Call { op, parts, body }).await.unwrap_or_else(IntoResponse::into_response),
-            Err(p) => p.into_response(),
-        }
-    };
-    MethodRouter::new().on(method, handler)
+    Route(op, Arc::new(move |parts: Parts, body: Body| answer(api.clone(), guard(op, &parts)?, Call { op, parts, body })))
+}
+
+/// Serves routes: one handler for all of them, and what isn't one of them is [`unknown`].
+pub fn router(routes: Vec<Route>) -> axum::Router {
+    let mut r = axum::Router::new();
+    for Route(op, answer) in routes {
+        let method = Method::from_bytes(op.method.as_bytes())
+            .ok()
+            .and_then(|m| MethodFilter::try_from(m).ok())
+            .expect("a method of the generator's");
+        let handler = move |r: Request<Body>| async move {
+            let (parts, body) = r.into_parts();
+            match answer(parts, body) {
+                Ok(answering) => answering.await.unwrap_or_else(IntoResponse::into_response),
+                Err(p) => p.into_response(),
+            }
+        };
+        r = r.route(op.path, MethodRouter::new().on(method, handler));
+    }
+    r.fallback(unknown)
 }
 
 /// A good answer with JSON.
+#[inline(never)]
 pub fn json<T: Serialize>(op: &'static Operation, v: &T) -> Result<Response, Problem> {
     let b = serde_json::to_vec(v).map_err(|e| Problem::new(500, "WM3004", "Something went wrong", e.to_string()))?;
-    Ok((status(op), [(CONTENT_TYPE, HeaderValue::from_static("application/json"))], b).into_response())
+    Ok(json_bytes(op, b))
+}
+
+fn json_bytes(op: &'static Operation, b: Vec<u8>) -> Response {
+    (status(op), [(CONTENT_TYPE, HeaderValue::from_static("application/json"))], b).into_response()
 }
 
 /// A good answer with nothing in it.
+#[inline(never)]
 pub fn empty(op: &'static Operation) -> Result<Response, Problem> {
     Ok(status(op).into_response())
 }
