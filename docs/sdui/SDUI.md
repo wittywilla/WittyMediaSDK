@@ -696,9 +696,8 @@ and a section with `"when": {"flag": "screenTimeUp"}` is shown. The player is
 the app's own screen, so there is no page to refuse: the playback routes
 answer 403 with `code: "screen-time"`, as they do for any app. While there is
 time left nothing in a page changes with the clock, so its ETag holds; ask
-the server for the time left (not served yet in 0.10).
-
-Every 0.9 server does all this.
+the server for the time left with `GET /api/v2/accounts/{accountId}/screen-time`
+(getScreenTime), the person's own account ID.
 
 ## How a row chooses its cards
 

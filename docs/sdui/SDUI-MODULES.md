@@ -589,7 +589,7 @@ default applies. A value of a row the module no longer has is ignored.
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /api/v2/modules/{moduleId}/settings/{page}` | Anyone signed in | The settings page for this profile: `{page, values}`. |
+| `GET /api/v2/modules/{moduleId}/settings/{page}` | Anyone signed in | The settings page for this profile: `{page, values, set}`. A secret's value is never sent and is left out of `values`; `set` lists the secret keys that have one. A settings screen fills each secret control's `hasValue` from it. |
 | `PUT /api/v2/modules/{moduleId}/settings/{page}` | Anyone signed in; administrators for `server` | Takes `{scope: "server"\|"profile", values}`. `server` values are for administrators. |
 
 The list of modules that have a settings page is not served yet as its own route; the
