@@ -160,8 +160,11 @@ fn operation(out: &mut String, op: &Operation, taken: &mut Vec<String>) -> Resul
 
     // The fixed names come first, so a path parameter that wants one of them is the one renamed.
     let mut used: Vec<String> = vec!["http".into(), "options".into()];
-    if op.body.is_some() {
+    if op.body.is_some() || !op.upload.is_empty() {
         used.push("body".into());
+    }
+    if !op.upload.is_empty() {
+        used.push("contentType".into());
     }
     if !op.query.is_empty() {
         used.push("query".into());
@@ -182,6 +185,11 @@ fn operation(out: &mut String, op: &Operation, taken: &mut Vec<String>) -> Resul
     if let Some(body) = &op.body {
         inputs.push(format!("body: {body}"));
     }
+    if !op.upload.is_empty() {
+        let types: Vec<String> = op.upload.iter().map(|t| quoted(t)).collect();
+        inputs.push("body: Blob | ArrayBuffer | Uint8Array".to_owned());
+        inputs.push(format!("contentType: {}", types.join(" | ")));
+    }
     if !op.query.is_empty() {
         let mark = if op.query.iter().all(|f| !f.required) { "?" } else { "" };
         let query = format!("query{mark}: {}", query_name(op));
@@ -198,7 +206,7 @@ fn operation(out: &mut String, op: &Operation, taken: &mut Vec<String>) -> Resul
         notes.push("Not built yet.");
     }
     let mut path = address.clone();
-    if op.raw && op.method == "GET" && op.body.is_none() {
+    if op.raw && op.method == "GET" && op.body.is_none() && op.upload.is_empty() {
         let path_name = format!("{}Path", name.trim_end_matches('_'));
         claim(taken, &path_name)?;
         let mut about =
@@ -219,6 +227,20 @@ fn operation(out: &mut String, op: &Operation, taken: &mut Vec<String>) -> Resul
     };
     let body = if op.body.is_some() { "body" } else { "undefined" };
     comment(out, "", &notes);
+    if !op.upload.is_empty() {
+        let end = match (op.raw, &op.answer) {
+            (true, _) => String::new(),
+            (false, Some(answer)) => format!(".then(async (r) => (await r.json()) as {answer})"),
+            (false, None) => ".then(() => undefined)".to_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "export const {name} = ({}): Promise<{result}> => http.upload({}, {path}, body, contentType, options){end}\n",
+            inputs.join(", "),
+            quoted(&op.method)
+        );
+        return Ok(());
+    }
     let _ = writeln!(
         out,
         "export const {name} = ({}): Promise<{result}> => http.{method}({}, {path}, {body}, options)\n",
