@@ -249,7 +249,7 @@ can't be `run: always`. Anything else is WM1031.
 
 ### The device behind a call: `RequestContext.device`
 
-A call made for an app's session carries `device: {kind, platform}` in its context, which a handler reads as `cx.device()`: `kind` is `tv`, `phone`, `tablet`, `desktop` or `web` (the words of a view's `hello.device`), and `platform` is `ios`, `ipados`, `tvos`, `macos`, `android`, `androidtv`, `windows`, `linux` or `web`. It is absent for jobs, events and the host's own calls, so a handler must cope without it.
+A call made for an app's session carries `device: {kind, platform}` in its context, which a handler reads as `cx.device()`: `kind` is `tv`, `phone`, `tablet`, `desktop` or `web` (the words of a view's `hello.device`, as `platform` is of its `hello.platform`), and `platform` is `ios` (an iPad too: its kind is `tablet`), `tvos`, `macos`, `android`, `androidtv`, `windows`, `linux` or `web`. It is absent for jobs, events and the host's own calls, so a handler must cope without it.
 
 ### A socket from one process to another: `openSocket`
 

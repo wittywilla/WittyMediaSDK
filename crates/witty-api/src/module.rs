@@ -314,9 +314,6 @@ pub enum DevicePlatform {
     #[default]
     #[serde(rename = "ios")]
     Ios,
-    /// `ipados`
-    #[serde(rename = "ipados")]
-    Ipados,
     /// `tvos`
     #[serde(rename = "tvos")]
     Tvos,
