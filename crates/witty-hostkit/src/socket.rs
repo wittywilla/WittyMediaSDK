@@ -300,6 +300,9 @@ pub fn hold(ws: WebSocketUpgrade, limits: &Limits) -> WebSocketUpgrade {
     ws.max_message_size(limits.message * 2).max_frame_size(limits.message * 2)
 }
 
+/// How long the host waits for the view's answer to its Close.
+const CLOSING: Duration = Duration::from_secs(3);
+
 fn close(code: u16, why: &str) -> Frame {
     Frame::Close(Some(CloseFrame { code, reason: why.to_owned().into() }))
 }
@@ -386,6 +389,17 @@ impl Opened {
         };
         if let Some(f) = last {
             let _ = to_view_side.send(f).await;
+            // The closing handshake: wait a little for the view's own Close before the connection
+            // goes. Dropped at once, a connection with frames still unread is reset on Windows,
+            // and the view may never see why it was closed.
+            let _ = tokio::time::timeout(CLOSING, async {
+                while let Some(Ok(f)) = from_view.next().await {
+                    if matches!(f, Frame::Close(_)) {
+                        break;
+                    }
+                }
+            })
+            .await;
         }
         let _ = to_view_side.close().await;
         let _ = to_module_side.send(ws::Message::Close(None)).await;
