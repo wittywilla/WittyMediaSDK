@@ -17,7 +17,7 @@ use witty::{
     Cx, Module, Problem,
     host::{
         AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams,
-        PlayChange, PlayStart, ReadItemFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
+        PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
@@ -51,6 +51,13 @@ async fn child() {
             }
             let text = v["text"].as_str().unwrap_or_default().to_owned();
             Ok::<_, Problem>(json!({"text": text, "length": text.len()}))
+        })
+        .identify(|cx: Cx, f| async move {
+            // Reads the first four bytes of the file it is asked about, and names it by them.
+            let q = ReadScanFileParams { library: f.library, path: f.path, range: "bytes=0-3".into() };
+            let part = cx.host().read_scan_file(&q, HeaderMap::new()).await?;
+            let bytes = to_bytes(part.into_body(), 16).await.unwrap_or_default();
+            Ok(witty::module::Identified { claim: true, title: Some(String::from_utf8_lossy(&bytes).into_owned()), ..Default::default() })
         })
         .event("session.stopped", |cx: Cx, e| async move {
             cx.host().put_store("stopped", &Default::default(), &StorePut { value: e.data }).await.map(drop)
@@ -1943,5 +1950,79 @@ async fn a_transcode_reads_a_feature_providers_route() {
         let p = h.request(who.as_ref(), get(&uri)).await.unwrap_err();
         assert_eq!((p.status, p.code.as_str()), (404, "WM3007"), "{uri}");
     }
+    h.stop().await;
+}
+
+fn scan_read(library: &str, path: &str, range: &str) -> ReadScanFileParams {
+    ReadScanFileParams { library: library.into(), path: path.into(), range: range.into() }
+}
+
+async fn scan_part(c: &witty::host::HostClient, q: &ReadScanFileParams) -> Result<(u16, String, Vec<u8>), Problem> {
+    let r = c.read_scan_file(q, HeaderMap::new()).await?;
+    let at = r.headers().get(header::CONTENT_RANGE).map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+    Ok((r.status().as_u16(), at, to_bytes(r.into_body(), 4 << 20).await.unwrap().to_vec()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_reads_by_range_only_the_files_it_was_asked_about() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let big: Vec<u8> = (0..(3 << 20)).map(|i| (i % 251) as u8).collect();
+    let small = b"RIFF0123456789".to_vec();
+    // The module reads the file it is asked about while it identifies it.
+    let named = h.scan_identify("games", "games", &[("a/small.bin", &small), ("big.bin", &big)]).await.unwrap();
+    assert_eq!(named[0].title.as_deref(), Some("RIFF"));
+
+    let (status, at, bytes) = scan_part(&c, &scan_read("games", "a/small.bin", "bytes=4-7")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.as_slice()), (206, "bytes 4-7/14", &b"0123"[..]));
+    let (status, at, bytes) = scan_part(&c, &scan_read("games", "a/small.bin", "bytes=10-")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.as_slice()), (206, "bytes 10-13/14", &b"6789"[..]));
+    // An end past the file's end is cut to it.
+    let (_, at, bytes) = scan_part(&c, &scan_read("games", "a/small.bin", "bytes=12-99")).await.unwrap();
+    assert_eq!((at.as_str(), bytes.len()), ("bytes 12-13/14", 2));
+
+    // A longer range is cut to 1 MiB, and Content-Range says what was given.
+    let (status, at, bytes) = scan_part(&c, &scan_read("games", "big.bin", "bytes=5-")).await.unwrap();
+    assert_eq!((status, at.as_str(), bytes.len()), (206, "bytes 5-1048580/3145728", 1 << 20));
+    assert_eq!(bytes, big[5..5 + (1 << 20)]);
+    let (_, at, bytes) = scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3145727")).await.unwrap();
+    assert_eq!((at.as_str(), bytes.len()), ("bytes 0-1048575/3145728", 1 << 20));
+
+    // No Range, a Range that can't be read and a range past the end are refused.
+    let no_range = c.read_scan_file(&scan_read("games", "a/small.bin", ""), HeaderMap::new()).await;
+    assert_eq!(refused(no_range), (400, "WM3002".into()));
+    for bad in ["bytes=-4", "bytes=0-1,3-4", "bytes=5-2", "items=0-1", "bytes=a-b", "0-1"] {
+        assert_eq!(refused(scan_part(&c, &scan_read("games", "a/small.bin", bad)).await), (400, "WM3002".into()), "{bad}");
+    }
+    assert_eq!(refused(scan_part(&c, &scan_read("games", "a/small.bin", "bytes=14-")).await), (416, "WM3002".into()));
+    // A request with the header missing altogether, not just empty.
+    let call = c.0.call(&witty::host::READ_SCAN_FILE, &[]).query("library", "games").query("path", "big.bin");
+    assert_eq!(refused(call.stream(None::<&()>).await), (400, "WM3002".into()));
+
+    // Nothing else is there: a path never sent, one that only looks like one, another library.
+    for (library, path) in [
+        ("games", "never.bin"),
+        ("games", "a/../big.bin"),
+        ("games", "/big.bin"),
+        ("games", "a/small.bin/"),
+        ("other", "big.bin"),
+        ("", ""),
+    ] {
+        let r = scan_part(&c, &scan_read(library, path, "bytes=0-3")).await;
+        assert_eq!(refused(r), (404, "WM4001".into()), "{library:?} {path:?}");
+    }
+
+    // Ten minutes after it was sent, a file can't be read; one sent again can.
+    h.advance(Duration::from_secs(599));
+    assert_eq!(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await.unwrap().0, 206);
+    h.advance(Duration::from_secs(2));
+    assert_eq!(refused(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await), (404, "WM4001".into()));
+    h.scan_identify("games", "games", &[("big.bin", &big)]).await.unwrap();
+    assert_eq!(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await.unwrap().0, 206);
+    assert_eq!(refused(scan_part(&c, &scan_read("games", "a/small.bin", "bytes=0-3")).await), (404, "WM4001".into()));
+
+    // It needs media.read.
+    let without = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(scan_part(&without, &scan_read("games", "big.bin", "bytes=0-3")).await), (403, "WM2003".into()));
     h.stop().await;
 }

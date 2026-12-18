@@ -383,6 +383,27 @@ host adds only `X-Content-Type-Options: nosniff` and removes what is between it 
 (cookies, `Authorization` and `Witty-*` headers). A body that is JSON is limited to 8 MB in both
 directions; a stream isn't.
 
+### Reading a file the scan asked about: `readScanFile`
+
+A module that identifies scanned files (`scanIdentify`) is sent a library, a path and a size, and often
+needs the file's first bytes to say what it is (a header, a disc's volume label). It reads them with
+`GET /v1/scan/files?library=<id>&path=<path>` (`readScanFile`, capability `media.read`); in Rust,
+`cx.host().read_scan_file(&ReadScanFileParams { library, path, range }, HeaderMap::new())`, which gives
+the response: its body is the bytes, and its `Content-Range` says which were given.
+
+- **`Range` is required**, as `bytes=a-b` or `bytes=a-`. The answer is `206` with `Content-Range` and
+  `application/octet-stream`, at most 1 MiB a call: a longer range is cut to 1 MiB and `Content-Range`
+  says what was given, so a module reads on from the next byte. No `Range`, or one that can't be read
+  (a suffix range, several ranges, an end before the start), is 400 with WM3002; a start at or past
+  the end of the file is 416.
+- **Only what the module was asked about**: a path the host sent to this module's `scanIdentify` in the
+  last 10 minutes, in that library. Anything else (an unknown library, a path never sent, one sent more
+  than 10 minutes ago, `..`) is 404 with WM4001, so the answer tells a module nothing about what
+  else is on the server.
+- `witty-host` has `h.scan_identify(library, kind, &[(path, bytes)])`, which asks the module as the
+  server does and lets it read those files, and `h.advance(duration)`, which moves the clock on to try
+  the 10 minutes.
+
 ## Shared features
 
 A module can offer a feature through the host for other modules to use: a channel guide, a
