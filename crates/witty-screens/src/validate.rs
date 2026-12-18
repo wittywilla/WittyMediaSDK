@@ -794,6 +794,12 @@ impl<'m> Validator<'m> {
                 let own = matches!(name.as_str(), "op" | "dismissOp") && self.modules.command(s).is_some();
                 if !own && !all.iter().any(|a| a == s) {
                     self.err(path, suggest(s, &all), format!("{s:?} is not a choice for {name}; the choices are {}", all.join(", ")));
+                } else if matches!(name.as_str(), "op" | "dismissOp") && command(s).is_some_and(|c| c.pending) {
+                    self.warn(
+                        path,
+                        "It can stay: the page works once the server serves it.",
+                        format!("the server doesn't serve {s:?} yet: until it does, it answers 501"),
+                    );
                 }
             }
             "icon" if s.is_empty() => self.err(path, "Name an icon, or leave it out.", "it names no icon"),

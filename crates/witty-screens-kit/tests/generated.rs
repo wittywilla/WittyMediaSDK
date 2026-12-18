@@ -64,3 +64,25 @@ fn the_settings_schema_takes_what_the_types_write_and_refuses_the_rest() {
     assert!(!ok.is_valid(&serde_json::json!({"player": {"hideAfter": 4}})));
     assert!(!ok.is_valid(&serde_json::json!({"music": {"loud": true}})));
 }
+
+/// The catalogue's shapes that stand for a type of the model say every field the type has, and
+/// nothing else: a field the shape leaves out is refused by every schema made from it.
+#[test]
+fn shapes_say_what_the_model_holds() {
+    let fields = |schema: schemars::Schema| -> Vec<String> {
+        let v = serde_json::to_value(schema).unwrap();
+        let mut names: Vec<String> = v["properties"].as_object().unwrap().keys().cloned().collect();
+        names.sort();
+        names
+    };
+    let model = [
+        ("Control", fields(schemars::schema_for!(witty_screens::Control))),
+        ("ControlCondition", fields(schemars::schema_for!(witty_screens::ControlCondition))),
+    ];
+    for (name, want) in model {
+        let shape = witty_screens::catalogue::catalogue().shapes.iter().find(|s| s.name == name).expect("the shape is there");
+        let mut have: Vec<String> = shape.fields.iter().map(|f| f.name.clone()).collect();
+        have.sort();
+        assert_eq!(have, want, "the {name} shape and the model's {name}");
+    }
+}

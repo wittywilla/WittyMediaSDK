@@ -553,7 +553,19 @@ fn unpack(packed: &[u8]) -> Vec<u8> {
     out
 }
 
-static COMPONENTS_PART: LazyLock<Vec<ComponentSpec>> = LazyLock::new(|| part!("components"));
+/// A component's command property (Button's op, Notice's dismissOp) takes any of the catalogue's
+/// commands, pending ones too: the catalogue's list of them is the one list.
+static COMPONENTS_PART: LazyLock<Vec<ComponentSpec>> = LazyLock::new(|| {
+    let mut all: Vec<ComponentSpec> = part!("components");
+    let ops: Vec<EnumOption> =
+        COMMANDS_PART.iter().map(|c| EnumOption { value: c.op.clone(), label: c.label.clone(), ..EnumOption::default() }).collect();
+    for p in all.iter_mut().flat_map(|c| c.props.iter_mut().chain(c.rendered.iter_mut())) {
+        if matches!(p.name.as_str(), "op" | "dismissOp") && p.kind == "enum" {
+            p.options.clone_from(&ops);
+        }
+    }
+    all
+});
 static CARD_STYLES_PART: LazyLock<Vec<CardStyleSpec>> = LazyLock::new(|| part!("cardStyles"));
 static SOURCES_PART: LazyLock<Vec<SourceSpec>> = LazyLock::new(|| part!("sources"));
 static CONDITIONS_PART: LazyLock<Vec<ConditionSpec>> = LazyLock::new(|| part!("conditions"));

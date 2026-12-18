@@ -457,6 +457,93 @@
         "label": "A secret may be shown while typed"
       },
       {
+        "name": "option",
+        "type": "string",
+        "label": "A check's or radio's value inside its group"
+      },
+      {
+        "name": "required",
+        "type": "bool",
+        "label": "It must have a value"
+      },
+      {
+        "name": "pattern",
+        "type": "string",
+        "label": "A regular expression the whole of a field's text must match"
+      },
+      {
+        "name": "patternHint",
+        "type": "string",
+        "label": "The pattern in words, shown when it isn't matched"
+      },
+      {
+        "name": "minLength",
+        "type": "int",
+        "label": "The fewest characters of a field"
+      },
+      {
+        "name": "matches",
+        "type": "string",
+        "label": "Another control whose value this one must have: type it again"
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "label": "What is wrong with it now"
+      },
+      {
+        "name": "pick",
+        "type": "enum",
+        "label": "A path's: folder or file",
+        "options": [
+          {
+            "value": "folder",
+            "label": "folder"
+          },
+          {
+            "value": "file",
+            "label": "file"
+          }
+        ]
+      },
+      {
+        "name": "root",
+        "type": "string",
+        "label": "Where a path's picker starts"
+      },
+      {
+        "name": "browse",
+        "type": "action",
+        "label": "A path's: the server's picker screen"
+      },
+      {
+        "name": "multiple",
+        "type": "bool",
+        "label": "A path's: more than one may be chosen"
+      },
+      {
+        "name": "allowEmpty",
+        "type": "bool",
+        "label": "A colour's: it may be left empty, for none"
+      },
+      {
+        "name": "showIf",
+        "type": "object",
+        "label": "Its row shows only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "enabledIf",
+        "type": "object",
+        "label": "It can be changed only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "save",
+        "type": "action",
+        "label": "A command run as soon as it changes"
+      },
+      {
         "name": "disabled",
         "type": "bool",
         "label": "Dimmed and out of focus"
@@ -719,6 +806,28 @@
         "type": "string",
         "label": "How it is written: \"8:30 PM\", \"20:30\"",
         "required": true
+      }
+    ]
+  },
+  {
+    "name": "ControlCondition",
+    "description": "When a control shows or can be changed: while another control of its Form has a value.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The other control's name",
+        "required": true
+      },
+      {
+        "name": "equals",
+        "type": "any",
+        "label": "The value it must have; left out: any value that isn't empty, false or 0"
+      },
+      {
+        "name": "not",
+        "type": "bool",
+        "label": "It must not"
       }
     ]
   }
