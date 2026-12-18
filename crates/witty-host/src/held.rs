@@ -39,7 +39,7 @@ pub struct HeldItem {
 }
 
 /// The pictures an item has.
-pub const IMAGE_KINDS: [&str; 3] = ["primary", "backdrop", "thumb"];
+pub const IMAGE_KINDS: [&str; 4] = ["primary", "backdrop", "thumb", "logo"];
 
 fn not_held(what: &str, id: &str) -> Problem {
     Problem::new(403, "WM4009", "The module doesn't hold it", format!("the {what} {id:?} isn't in a library this module holds"))
@@ -205,7 +205,7 @@ impl State {
     pub fn put_image(&mut self, id: &str, kind: &str, content_type: Option<&str>, data: Vec<u8>) -> Result<(), Problem> {
         let (a, b) = self.held_item(id)?;
         if !IMAGE_KINDS.contains(&kind) {
-            return Err(Problem::mismatch("kind is primary, backdrop or thumb"));
+            return Err(Problem::mismatch("kind is primary, backdrop, thumb or logo"));
         }
         if data.len() > MOST_IMAGE {
             return Err(Problem::new(413, "WM3003", "The body is too large", "at most 2 MB"));

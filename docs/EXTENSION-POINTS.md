@@ -147,6 +147,11 @@ Entries go after the host's own entries, in order of module id and then file ord
 The server hides an action from a profile kept from the module's `feature`. It runs an `op` only
 after checking the item, exactly as for the module's own route.
 
+An action that runs a view (`"run": { "view": "<name>" }`) opens that view with `params` in its `hello`
+answer: `{ "item": "<item id>" }` for `on: "item"`, and `{ "library": "<library id>" }` for
+`on: "library"` (`witty.params.item`, `witty.params.library`). The view checks only what it was
+given: the calls it makes are the person's own, as for any view. See [VIEWS.md](VIEWS.md).
+
 ## Home rows
 
 A home row is an `sdui.json` **insert** into the built-in page `home`:

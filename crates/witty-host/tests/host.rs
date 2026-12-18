@@ -494,6 +494,7 @@ async fn a_picture_address_serves_one_item_for_ten_minutes() {
     assert!(h.picture("item-1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
     let gone = h.image_url_lasting("http://h", &sam, "item-1", "thumb", None, Duration::ZERO).unwrap();
     assert!(h.picture("item-1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
+    assert!(h.image_url("http://h", &sam, "item-1", "logo", Some(400)).is_ok(), "the bridge's image takes logo");
     assert_eq!(h.image_url("http://h", &sam, "nope", "primary", None).unwrap_err().status, 404);
     assert_eq!(h.image_url("http://h", &sam, "item-1", "huge", None).unwrap_err().status, 400);
     assert_eq!(h.image_url("http://h", &sam, "item-1", "primary", Some(4097)).unwrap_err().status, 400);

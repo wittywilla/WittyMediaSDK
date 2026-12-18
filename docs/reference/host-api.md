@@ -407,6 +407,20 @@ Needs the capability `stats.read`.
 
 Answers 200: `StatsNow`.
 
+## putHistory
+
+`PUT /v1/history/{item}`
+
+Record how far a person got in an item, or that they finished it.
+
+Needs the capability `history.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `item` | path | yes |  |
+
+Takes `HistoryPut`. Answers 204: nothing.
+
 ## getStatsHistory
 
 `GET /v1/stats/history`
@@ -527,7 +541,7 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop or thumb. |
+| `kind` | path | yes | primary, backdrop, thumb or logo. |
 
 Answers 204: nothing.
 
@@ -542,7 +556,7 @@ Needs the capability `library.write`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
-| `kind` | path | yes | primary, backdrop or thumb. |
+| `kind` | path | yes | primary, backdrop, thumb or logo. |
 
 Answers 204: nothing.
 

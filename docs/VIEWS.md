@@ -9,30 +9,94 @@ const witty = await connect()
 
 | Method | What it does |
 | --- | --- |
-| `witty.hello` | Who is looking, the theme, the language and what opened the view. |
+| `witty.hello` | Who is looking (`person`: `{ id, name, profile?, admin }`), the theme, the language and what opened the view. |
 | `witty.params` | What the page that placed the view gave it, from `hello`: an object of at most 16 KB, `{}` when nothing was given. |
-| `witty.call(operation, { path, query, body })` | Calls one of the module's own routes, as the person. |
-| `witty.navigate(to)`, `witty.play(item, position)` | Opens something in the app, or plays an item. |
+| `witty.call(operation, { path, query, body })` | Calls one of the module's own routes, as the person. Answers JSON, or an `ArrayBuffer` for a route that answers an image, audio, video or `application/octet-stream`; see "Bytes in an answer". |
+| `witty.navigate({ view \| page, params? })` | Opens another view of the module, or a page of the app, below. |
+| `witty.play({ item \| stream, at?, mini? })` | Hands playback to the app's own player, below. |
+| `witty.cast({ item?, view?, params? })` | Opens the host's device picker, below. |
 | `witty.notify(text, tone)` | Shows a short message. |
 | `witty.resize(height)` | For a view inside another page. |
 | `witty.close(result)` | Closes the view. A view that gives something closes with its result, below. |
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
-| `witty.save(name, type, text)` | Saves a file the view made, below. |
+| `witty.save({ name, type, data })` | Saves a file the view made, below. |
+| `witty.storage.get/set/remove/keys` | What the view keeps on this device, below. |
+| `witty.settings.get/save`, `witty.on('settings', fn)` | The person's own settings of the module, below. |
 | `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
 | `witty.media(operation, { path, query })` | The address of audio or video one of the module's routes streams, below. |
+| `witty.on(name, fn)` | Hears `theme.changed`, `visibility`, `settings` and `message`; answers `back` and `control`, below. |
 | `witty.reader.*` | The calls of a reader view: the book's pages, file and chapters, search, annotations, progress, definitions, settings and a log line. See "Readers", below. |
 
 ## Saving a file the view made
 
-A view's frame is sandboxed without downloads, so `<a download>` does nothing in it. A view that makes a file (an export, a report) hands it to the host: `await witty.save(name, type, text)` answers `{ saved }`.
+A view's frame is sandboxed without downloads, so `<a download>` does nothing in it. A view that makes a file (an export, a report, an image) hands it to the host: `await witty.save({ name, type, data })` answers `{ saved }`.
 
 - `name` is a file name with no folder: 1 to 120 characters, none of `/ \ : * ? " < > |` or a control character, and not `.` or `..`.
-- `type` is a media type such as `text/csv; charset=utf-8` or `application/json`.
-- `text` is at most 8 MB. The bridge refuses more before it sends anything, and a host refuses it too.
+- `type` is a media type such as `text/csv; charset=utf-8` or `image/png`.
+- `data` is text, an `ArrayBuffer` (transferred, so the view no longer has it) or a `Blob`: **at most 64 MB**, and for text, 64 MB of what it is written out as (UTF-8, in the schema as the JSON string). The bridge refuses more before it sends anything, and a host refuses it too. A host that checks messages against the schema describes bytes as `{ "byteLength": n }` (the schema's `binary`), since JSON can't hold them.
 - The host puts the file where the person chooses, or downloads it under that name, and answers `{ saved: true }`. A person who says no gets `{ saved: false }`. A refused file is an error naming what is wrong.
 - The view can't read the file again, and the host never opens it.
 
 WittyStudio downloads the file itself and says what it saved under the view.
+
+## Bytes in an answer
+
+`witty.call` answers the route's JSON, unless the route's response content type is `image/*`, `audio/*`, `video/*` or `application/octet-stream` (a parameter such as `; codecs=` doesn't matter): then it answers the bytes as an `ArrayBuffer`. A view shows them from a `blob:` address:
+
+```js
+const png = await witty.call('logo', { path: { id: 4 } })
+img.src = URL.createObjectURL(new Blob([png], { type: 'image/png' }))
+```
+
+- The view's `img-src` and `media-src` allow `blob:`, so an `<img>`, `<audio>` or `<video>` plays it. `witty.media` addresses are also allowed in `img-src`, and `witty.image` addresses in both.
+- The answer is whole in memory, so use `witty.media` for anything long (a film, a stream), which seeks and streams.
+- An error answer (status 400 and up) is always JSON, whatever the type, and arrives as a `WittyError` whose `problem` is the whole problem the host or module gave: `{ status, code, title?, detail?, fix? }`.
+- `witty_schemas::is_binary_type` is the check a Rust host uses, and `callResult` in the bridge schema lists the types.
+
+## What a view keeps: `witty.storage`
+
+`witty.storage.get(key)`, `.set(key, value)`, `.remove(key)` and `.keys()` keep small things for the view on this device (its last filter, a collapsed panel), scoped to **the device, the person, the module and the view**: no other view or person sees them.
+
+- A key is 1 to 128 characters. A value is any JSON (`get` answers `undefined` for a key that isn't kept).
+- A view keeps at most **64 KB in all**: every key and value, written out as JSON. A `set` that would go over is refused with **WM4021** and changes nothing; the bridge also refuses a single value of more than 64 KB before it sends it.
+- It is not synchronised between devices and may be cleared with the app's data. Keep what matters in the module (a route) or in settings.
+- WittyStudio keeps it in memory, for the person chosen above the view, until Studio stops.
+
+## The person's settings: `witty.settings`
+
+A module's `settings.json` properties marked `"x-witty-scope": "person"` are set by each person for themselves. A view can read and change the person's own:
+
+- `await witty.settings.get()` answers `{ values }`: the person's values for those properties, with the defaults where they set nothing.
+- `await witty.settings.save(values)` keeps `values` (only those keys; `null` puts a default back) and answers `{ values }` as the person has them now. A key that is not a person's property (a server setting, or not in `settings.json`), or a value that doesn't fit `settings.json`, is refused with the code a host uses for a schema misfit, **WM3002**, and nothing is kept.
+- `witty.on('settings', ({ values }) => ...)` hears the person's values when they change (from the app's settings page, another view, or this one).
+
+## Opening, playing and casting
+
+- `witty.navigate({ view, params? })` opens **another view of the same module**; `witty.navigate({ page, params? })` opens a page of the app, by its SDUI page id. **Exactly one** of `view` and `page` is allowed. `params` is an object of text, numbers and true or false, at most 4 KB written out; the opened view has it as `witty.params`. (An item or library is opened with `page`.)
+- `witty.play({ item, at?, mini? })` or `witty.play({ stream, at?, mini? })` hands playback to the app's own player: exactly one of `item` (an item id) and `stream` (an `http://` or `https://` address of a network stream). `at` is the seconds to begin at, and `mini: true` is the player's corner mode.
+- `witty.cast({ item?, view?, params? })` opens the host's device picker and answers `{ device: { id, name } }`, or `{ cancelled: true }` when the person picks none or the host has no device to offer. It casts the `item`, or a `view` of this module (not both), or what is playing when neither is given. WittyStudio offers two made-up devices, and a setting above the view says which one the picker picks (none, so cancelled, at first).
+
+## The host asks the view: `back` and `control`
+
+`witty.on('back', fn)` and `witty.on('control', fn)` are asked, not told: the host sends a request and waits for the view's answer, up to a second.
+
+- **`back`**: the person went back (a back button, a remote's back key, a swipe). A listener that returns `true` (or a promise of `true`) says the view handled it (it closed a panel, say), and the host does nothing more. Anything else, or no listener, and the host goes back itself.
+- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (0 or more) and 0 to 1 for `volume`, and is left out for the rest. Return `true` when handled.
+
+```js
+witty.on('control', ({ action, value }) => {
+  if (action === 'pause') { video.pause(); return true }
+  if (action === 'seek') { video.currentTime = value; return true }
+})
+```
+
+## The host kit
+
+Every view's `script-src` allows its own files and `http://<host>/api/kit/`, where the host serves **vetted shared scripts**: a view loads one with `<script src="/api/kit/hls.js">` (`import` of a module works too), and it is the same file on every host of the same SDK version, cached for good (`immutable`). `/api/kit/hls.js` is **hls.js, provided by hosts**: use it to play HLS streams (the `witty.media` and `witty.image` addresses) in a browser without native HLS. A view can't load any other script from outside itself. WittyStudio serves `/api/kit/<file>` from `kit/view/` of the SDK, where hls.js is to be vendored with its licence, pinned per SDK version (see `kit/view/README.md`); until it is, the address is a 404 and a view should check `Hls.isSupported()` after loading and fall back to the video element's own HLS where it has it.
+
+## The look: theme tokens
+
+`hello.theme` is `{ mode: "light" | "dark", tokens }`, and `theme.changed` tells the same when the person changes it. `tokens` has **exactly** these, all always there: `surface`, `surfaceRaised`, `text`, `textMuted`, `accent`, `onAccent`, `border`, `field`, `danger`, `focus` (CSS colour strings), `radius` (a number, pixels) and `font` (a `font-family` value). `connect()` sets each as a CSS variable on `:root` in kebab-case, on hello and on every `theme.changed`: `--surface`, `--surface-raised`, `--text`, `--text-muted`, `--accent`, `--on-accent`, `--border`, `--field`, `--danger`, `--focus`, `--radius` (as `8px`) and `--font`. A view styles itself with `var(--surface)` and follows the app's look with no more code.
 
 ## WebSockets to the module
 
@@ -87,7 +151,7 @@ A route whose request body is bytes says so, with a limit:
 
 A view's content rules allow its own files and nothing from outside, so the server's pictures need the bridge. `await witty.image(item, { kind, width })` answers `{ url }`:
 
-- `kind` is `"primary"` (the poster or cover, the default), `"backdrop"` or `"thumb"`. `width` is at most 4096.
+- `kind` is `"primary"` (the poster or cover, the default), `"backdrop"`, `"thumb"` or `"logo"` (the title's logo, which a module may set with `putItemImage`). `width` is at most 4096.
 - `kind: "motion"` is the item's motion clip, the video of a live photo, for a `<video>`'s `src` (`width` is ignored): `video.src = (await witty.image(item.id, { kind: 'motion' })).url`. An item with no clip is answered with an error, code `WM4008`, not an address, so catch it and leave the Live button out. The view's `media-src` has the server's address for it and nothing else outside the view.
 - The address serves that item's picture to this view, for the person looking, and only if they may see the item. In WittyMediaServer it is the server's own `/api/items/{id}/image` with a signed ticket. It works for at most 10 minutes, so ask again when it has run out (an `<img>` that fails to load is the time).
 - The server's address is in the view's `img-src`, so `img.src = url` works with no more in the manifest.
@@ -118,6 +182,8 @@ The page that places a view can give it a few facts, such as `{ "library": "12" 
 const witty = await connect()
 const library = witty.params.library
 ```
+
+A view opened by an `extends.actions` entry with `run: { "view": "<name>" }` is given `params: { "item": "<id>" }` for an action `on: "item"`, and `{ "library": "<id>" }` for `on: "library"` (see [EXTENSION-POINTS.md](EXTENSION-POINTS.md), Item actions). A view opened by `witty.navigate` has the `params` it was given.
 
 ## What a view gives: dialogs and `close(result)`
 

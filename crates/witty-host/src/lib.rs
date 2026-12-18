@@ -175,6 +175,12 @@ pub const CODES: &[Code] = &[
         fix: "Download into the data folder (WITTY_DATA), and pass the path from there.",
     },
     Code {
+        code: "WM4021",
+        title: "The view's storage is full",
+        explain: "A view keeps at most 64 KB with witty.storage, for each device, person, module and view, counting every key and value written out as JSON. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
+        fix: "Remove what the view no longer needs with storage.remove, or keep less.",
+    },
+    Code {
         code: "WM4020",
         title: "That folder can't be written to",
         explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
@@ -946,7 +952,7 @@ impl WittyHost {
     }
 
     /// The address of a picture of an item, for a view to show to a person: good for ten minutes,
-    /// and only for this item. `kind` is primary, backdrop or thumb.
+    /// and only for this item. `kind` is primary, backdrop, thumb or logo.
     pub fn image_url(&self, base: &str, person: &Person, item: &str, kind: &str, width: Option<i64>) -> Result<String, Problem> {
         self.image_url_lasting(base, person, item, kind, width, picture::LASTS)
     }
@@ -961,8 +967,8 @@ impl WittyHost {
         width: Option<i64>,
         lasts: Duration,
     ) -> Result<String, Problem> {
-        if !["primary", "backdrop", "thumb"].contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
-            return Err(Problem::mismatch("kind is primary, backdrop or thumb, and width is 1 to 4096"));
+        if !held::IMAGE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
+            return Err(Problem::mismatch("kind is primary, backdrop, thumb or logo, and width is 1 to 4096"));
         }
         if self.state().item(item).is_none() {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")));
