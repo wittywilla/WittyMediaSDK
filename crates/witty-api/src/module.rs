@@ -326,8 +326,8 @@ pub enum DevicePlatform {
     /// `android`
     #[serde(rename = "android")]
     Android,
-    /// `android-tv`
-    #[serde(rename = "android-tv")]
+    /// `androidtv`
+    #[serde(rename = "androidtv")]
     AndroidTv,
     /// `windows`
     #[serde(rename = "windows")]

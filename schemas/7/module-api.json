@@ -997,7 +997,7 @@
               "tvos",
               "macos",
               "android",
-              "android-tv",
+              "androidtv",
               "windows",
               "linux",
               "web"
