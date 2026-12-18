@@ -719,6 +719,31 @@ impl HostApi for Api {
         Ok(Allowed { allowed: b.items.iter().map(ok).collect() })
     }
 
+    async fn ratings_allowed(&self, _: Claims, b: RatingsAllowedRequest) -> Result<RatingsAllowed, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        if !(1..=200).contains(&b.ratings.len()) {
+            return Err(Problem::mismatch("ratings has 1 to 200 ratings"));
+        }
+        if b.ratings.iter().any(|r| r.system.chars().count() > 32 || r.value.chars().count() > 32) {
+            return Err(Problem::mismatch("a rating's system and value are at most 32 characters"));
+        }
+        if !h.state().people.iter().any(|p| p.id == b.person) {
+            return Err(missing("person", &b.person.to_string()));
+        }
+        let ok = |r: &RatingValue| match made::rating_age(&r.system, &r.value) {
+            Some(age) => made::ceiling(b.person).is_none_or(|c| age <= c),
+            None => !made::limited(b.person),
+        };
+        Ok(RatingsAllowed { allowed: b.ratings.iter().map(ok).collect() })
+    }
+
+    async fn get_server(&self, _: Claims) -> Result<ServerInfo, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        // The host listens on a local socket, not on the network: the address says so.
+        let address = format!("witty-host://{}", witty_api::rt::escape(&h.0.at));
+        Ok(ServerInfo { address, name: "witty-host".into(), version: env!("CARGO_PKG_VERSION").into() })
+    }
+
     async fn read_item_file(
         &self,
         c: Claims,
@@ -778,8 +803,9 @@ impl HostApi for Api {
                 s.recordings.insert(id.clone());
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
-            transcode::Made::Session { live, titles } => {
-                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles });
+            transcode::Made::Session { live, titles, hls } => {
+                let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
+                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits });
                 Ok(TranscodeStream { url: format!("/api/streams/{id}/index.m3u8"), session: Some(id) })
             }
         }
@@ -1089,6 +1115,25 @@ impl HostApi for Api {
         Ok(FolderSpace { free: free.min(i64::MAX as u64) as i64, total: total.min(i64::MAX as u64) as i64 })
     }
 
+    async fn change_transcode(&self, _: Claims, session: String, b: TranscodeLimits) -> Result<(), Problem> {
+        transcode::check_limits(&b)?;
+        let h = self.0.get().ok_or_else(gone)?;
+        let mut s = h.state();
+        s.end_idle(Instant::now());
+        if s.recordings.contains(&session) {
+            return Err(Problem::mismatch("a recording has no picture size or bitrate to change"));
+        }
+        let stream = s.streams.get_mut(&session).ok_or_else(|| missing("session", &session))?;
+        if !stream.hls {
+            return Err(Problem::mismatch("only an HLS session has limits to change: this one makes a file"));
+        }
+        // The real host applies it at the next segment boundary, on the same timeline and playlist.
+        stream.limits.max_height = b.max_height.or(stream.limits.max_height);
+        stream.limits.max_kbps = b.max_kbps.or(stream.limits.max_kbps);
+        stream.last = Instant::now();
+        Ok(())
+    }
+
     async fn job_progress(&self, c: Claims, b: Progress) -> Result<(), Problem> {
         let d = json!({"run": b.run, "state": "running", "done": b.done, "note": b.note});
         self.0.get().ok_or_else(gone)?.record().add(Kind::Job, &c.process, d);
@@ -1154,15 +1199,34 @@ impl HostApi for Api {
     async fn emit_event(&self, c: Claims, b: EmitEvent) -> Result<(), Problem> {
         let h = self.0.get().ok_or_else(gone)?;
         let m = h.manifest();
-        let declared = m.events.emit.iter().find(|e| e.r#type == b.r#type);
-        let declared = declared.ok_or_else(|| Problem::mismatch(format!("witty.json's events.emit has no {}", b.r#type)))?;
-        let schema = std::fs::read_to_string(h.0.o.dir.join(Path::new(&declared.schema))).map_err(|e| Problem::mismatch(e.to_string()))?;
-        let schema = serde_json::from_str(&schema).map_err(|e| Problem::mismatch(e.to_string()))?;
+        let read = |name: &str| -> Result<Value, Problem> {
+            let text = std::fs::read_to_string(h.0.o.dir.join(Path::new(name))).map_err(|e| Problem::mismatch(e.to_string()))?;
+            serde_json::from_str(&text).map_err(|e| Problem::mismatch(format!("{name}: {e}")))
+        };
+        // One of the module's own events, <module>.<type>; or one of the contract of a feature it
+        // provides, which the host delivers as <feature>.<type>.
+        let (kind, schema) = match m.events.emit.iter().find(|e| e.r#type == b.r#type) {
+            Some(declared) => (format!("{}.{}", m.id, b.r#type), read(&declared.schema)?),
+            None => {
+                let mut found = None;
+                for p in &m.provides {
+                    if let Some(s) = witty_schemas::feature_event(&read(&p.contract)?, &b.r#type) {
+                        found = Some((format!("{}.{}", p.name, b.r#type), s.clone()));
+                        break;
+                    }
+                }
+                found.ok_or_else(|| {
+                    Problem::mismatch(format!(
+                        "witty.json's events.emit has no {}, and no feature the module provides has that event",
+                        b.r#type
+                    ))
+                })?
+            }
+        };
         let v = witty_schemas::compile(&schema).map_err(Problem::mismatch)?;
         if let Some(w) = witty_schemas::mismatches(&v, &b.data).first() {
             return Err(Problem::mismatch(format!("the event's data{}: {}", w.pointer, w.message)));
         }
-        let kind = format!("{}.{}", m.id, b.r#type);
         h.record().add(Kind::Emitted, &c.process, json!({"type": kind, "data": b.data}));
         let e = module::Event { source: m.id.clone(), ..Default::default() };
         h.queue(module::Event { id: witty_hostkit::secret()[..16].into(), r#type: kind, time: jiff::Timestamp::now(), data: b.data, ..e });

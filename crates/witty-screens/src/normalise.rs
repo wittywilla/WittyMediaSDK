@@ -9,6 +9,7 @@ use crate::catalogue::card_style;
 use crate::render::option_label;
 use crate::{Action, Document, Layout, Node, Props, PropsExt, Shell, profile_for};
 use regex_lite::Regex;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -100,6 +101,16 @@ wire! {
         shows: Vec<String>,
         /// How full its progress bar is, in percent.
         progress: Option<i64>,
+        /// It has a tick box, and whether it is ticked.
+        checked: Option<bool>,
+        /// What its tick box is read as.
+        tick: String,
+        /// What its tick box does, as `action` says it.
+        toggle: String,
+        /// What renaming it does (F2 on a keyboard), as `action` says it.
+        rename: String,
+        /// It is the one playing, and has the playing mark.
+        playing: bool,
         /// What its buttons say, the primary one with a "*".
         buttons: Vec<String>,
         /// What activating it does: "navigate /item/3", "command watched.set 3".
@@ -551,8 +562,27 @@ fn track(e: &mut Element, p: &Props, parent: Option<&Node>) {
         parts.push(spoken(d as i64));
         e.says("duration", &clock(d as i64));
     }
+    // A short result after the length: "Done", "40%".
+    parts.push(p.text("note").into());
+    e.says("note", p.text("note"));
     e.named("button", &join(&parts.iter().map(String::as_str).collect::<Vec<_>>()));
     e.progress = percent(p);
+    e.playing = p.flag("playing", false);
+    let action = |key: &str| describe(p.get(key).and_then(|v| Action::deserialize(v).ok()).as_ref());
+    e.rename = action("rename");
+    e.checked = p.get("checked").and_then(Value::as_bool);
+    if e.checked.is_some() {
+        e.tick = tick_label(p);
+        e.toggle = action("toggle");
+    }
+}
+
+/// What a track's tick box is read as: its own `tickLabel`, else "Select track 3, Title".
+pub(crate) fn tick_label(p: &Props) -> String {
+    match p.text("tickLabel") {
+        "" => format!("Select track {}, {}", p.id("number"), p.text("title")),
+        own => own.into(),
+    }
 }
 
 fn card(e: &mut Element, n: &Node, parent: Option<&Node>) {

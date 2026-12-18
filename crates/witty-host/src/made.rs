@@ -215,3 +215,17 @@ pub fn watched(person: i64, item: &str) -> ItemWatched {
         _ => one(false, None, None),
     }
 }
+
+/// The youngest age a rating is for, in the systems the host knows: us-tv (TV-Y 0, TV-Y7 7, TV-G 0,
+/// TV-PG 10, TV-14 14, TV-MA 17), mpaa (G 0, PG 10, PG-13 13, R 17, NC-17 18) and age (a number of
+/// years). Case doesn't matter. Nothing for a system or value it doesn't know.
+pub fn rating_age(system: &str, value: &str) -> Option<i64> {
+    let value = value.trim().to_ascii_uppercase();
+    let table: &[(&str, i64)] = match system.trim().to_ascii_lowercase().as_str() {
+        "us-tv" => &[("TV-Y", 0), ("TV-Y7", 7), ("TV-G", 0), ("TV-PG", 10), ("TV-14", 14), ("TV-MA", 17)],
+        "mpaa" => &[("G", 0), ("PG", 10), ("PG-13", 13), ("R", 17), ("NC-17", 18)],
+        "age" => return value.parse::<u16>().ok().filter(|_| value.bytes().all(|b| b.is_ascii_digit())).map(i64::from),
+        _ => return None,
+    };
+    table.iter().find(|(v, _)| *v == value).map(|(_, age)| *age)
+}

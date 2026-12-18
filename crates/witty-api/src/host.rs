@@ -410,7 +410,7 @@ pub struct Event {
 /// EmitEvent
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct EmitEvent {
-    /// One of the module's declared emit types, without the module prefix.
+    /// One of the module's declared emit types, without the module prefix; or the type of an event in the contract of a feature the module provides. The host delivers the first as \<module>.\<type>, and the second as \<feature>.\<type>, such as tv.tuner.channels-changed, to the modules that subscribe to it.
     pub r#type: String,
     /// Any JSON value.
     pub data: Value,
@@ -1424,7 +1424,7 @@ pub struct ItemWatched {
     pub at: Option<Timestamp>,
 }
 
-/// One entry of a playout list: an item, or a slate.
+/// One entry of a playout list: an item, or a slate. Each entry's audio starts at its video's start: the host resets the audio clock at each entry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayoutEntry {
     /// An item id; or
@@ -1439,10 +1439,10 @@ pub struct PlayoutEntry {
     /// Seconds into it to stop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<f64>,
-    /// a picture in this module's data folder, shown for seconds.
+    /// slate
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slate: Option<String>,
-    /// How long the slate is shown.
+    pub slate: Option<Slate>,
+    /// How long the slate is shown, more than 0 and at most 3600.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
     /// The title of a disc item to play, as in the transcode request's title.
@@ -1839,11 +1839,78 @@ pub struct FolderSpace {
     pub total: i64,
 }
 
-/// How busy playback is.
+/// New limits for a running stream: at least one of maxHeight and maxKbps.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct PlayingNow {
-    /// The number of active play sessions on the server.
-    pub playing: i64,
+pub struct TranscodeLimits {
+    /// The tallest picture to make from the next segment on, in pixels.
+    #[serde(rename = "maxHeight", default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i64>,
+    /// The most video bitrate to make from the next segment on, in kilobits a second.
+    #[serde(rename = "maxKbps", default, skip_serializing_if = "Option::is_none")]
+    pub max_kbps: Option<i64>,
+}
+
+/// What a slate shows: text, a picture or both, at least one of them, and perhaps what comes next.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Slate {
+    /// A line to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// A picture: a relative path in this module's data folder, or an item's image as GET /v1/images says it, items/\<id>/\<kind>.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// next
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<SlateNext>,
+}
+
+/// What comes after the slate.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SlateNext {
+    /// What comes next.
+    pub title: String,
+    /// Its picture, as Slate.image says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// When it starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+}
+
+/// Ratings to check against a person's limits.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RatingsAllowedRequest {
+    /// The person's id.
+    pub person: i64,
+    /// The ratings to check, 1 to 200.
+    pub ratings: Vec<RatingValue>,
+}
+
+/// A rating.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RatingValue {
+    /// The rating system: us-tv, mpaa or age.
+    pub system: String,
+    /// The rating in that system, such as TV-14.
+    pub value: String,
+}
+
+/// Whether each rating is allowed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RatingsAllowed {
+    /// One for each rating asked about, in order.
+    pub allowed: Vec<bool>,
+}
+
+/// Who the server is and where people reach it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServerInfo {
+    /// The public base URL, with no trailing path.
+    pub address: String,
+    /// The server's name.
+    pub name: String,
+    /// The server's version.
+    pub version: String,
 }
 
 /// One of these.
@@ -2128,6 +2195,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &GET_STATS_DRIVES,
     &GET_STATS_REPORT,
     &END_TRANSCODE,
+    &CHANGE_TRANSCODE,
     &CREATE_TICKET,
     &ITEMS_ALLOWED,
     &RENAME_LIBRARY,
@@ -2144,10 +2212,11 @@ pub const OPERATIONS: &[&Operation] = &[
     &REMOVE_NATIVE,
     &PUT_WAKE,
     &DELETE_WAKE,
-    &GET_ACTIVITY,
     &PUT_ACTIVITY,
     &DELETE_ACTIVITY,
     &GET_FOLDER_SPACE,
+    &RATINGS_ALLOWED,
+    &GET_SERVER,
     &OPEN_SOCKET,
 ];
 
@@ -2531,6 +2600,16 @@ pub const END_TRANSCODE: Operation = Operation {
     status: 204,
 };
 
+/// PATCH /v1/transcode/{session}
+pub const CHANGE_TRANSCODE: Operation = Operation {
+    id: "changeTranscode",
+    method: "PATCH",
+    path: "/v1/transcode/{session}",
+    capability: "transcode",
+    since: "7.0",
+    status: 204,
+};
+
 /// POST /v1/tickets
 pub const CREATE_TICKET: Operation = Operation {
     id: "createTicket",
@@ -2691,16 +2770,6 @@ pub const DELETE_WAKE: Operation = Operation {
     status: 204,
 };
 
-/// GET /v1/activity
-pub const GET_ACTIVITY: Operation = Operation {
-    id: "getActivity",
-    method: "GET",
-    path: "/v1/activity",
-    capability: "",
-    since: "7.0",
-    status: 200,
-};
-
 /// PUT /v1/activities/{key}
 pub const PUT_ACTIVITY: Operation = Operation {
     id: "putActivity",
@@ -2727,6 +2796,26 @@ pub const GET_FOLDER_SPACE: Operation = Operation {
     method: "GET",
     path: "/v1/folders/{setting}/space",
     capability: "files.read|files.write",
+    since: "7.0",
+    status: 200,
+};
+
+/// POST /v1/ratings/allowed
+pub const RATINGS_ALLOWED: Operation = Operation {
+    id: "ratingsAllowed",
+    method: "POST",
+    path: "/v1/ratings/allowed",
+    capability: "users.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/server
+pub const GET_SERVER: Operation = Operation {
+    id: "getServer",
+    method: "GET",
+    path: "/v1/server",
+    capability: "",
     since: "7.0",
     status: 200,
 };
@@ -2767,8 +2856,6 @@ pub mod events {
     pub const TRANSCODE_ENDED: &str = "transcode.ended";
     /// A wake the module set with putWake is due. The host started the process that gets this. Its data is a [`WakeDue`](super::WakeDue).
     pub const WAKE_DUE: &str = "wake.due";
-    /// The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. Its data is a [`PlayingNow`](super::PlayingNow).
-    pub const ACTIVITY_CHANGED: &str = "activity.changed";
     /// All of them.
     pub const ALL: &[&str] = &[
         LIBRARY_SCAN_FINISHED,
@@ -2783,7 +2870,6 @@ pub mod events {
         SESSION_STOPPED,
         TRANSCODE_ENDED,
         WAKE_DUE,
-        ACTIVITY_CHANGED,
     ];
 }
 
@@ -3143,6 +3229,14 @@ impl HostClient {
         rt_call.empty(None::<&()>).await
     }
 
+    /// Lower or raise the limits of a running stream.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn change_transcode(&self, session: &str, body: &TranscodeLimits) -> Result<(), Problem> {
+        let rt_call = self.0.call(&CHANGE_TRANSCODE, &[session]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Make a ticket for a prefix of the module's own routes.
     pub async fn create_ticket(&self, body: &TicketRequest) -> Result<RouteTicket, Problem> {
         let rt_call = self.0.call(&CREATE_TICKET, &[]);
@@ -3276,12 +3370,6 @@ impl HostClient {
         rt_call.empty(None::<&()>).await
     }
 
-    /// How many play sessions are active on the server now.
-    pub async fn get_activity(&self) -> Result<PlayingNow, Problem> {
-        let rt_call = self.0.call(&GET_ACTIVITY, &[]);
-        rt_call.json(None::<&()>).await
-    }
-
     /// Show something the module is doing on the host's Tasks page, or change what is shown.
     ///
     /// Needs the capability `jobs`.
@@ -3303,6 +3391,20 @@ impl HostClient {
     /// Needs the capability `files.read` or `files.write`.
     pub async fn get_folder_space(&self, setting: &str) -> Result<FolderSpace, Problem> {
         let rt_call = self.0.call(&GET_FOLDER_SPACE, &[setting]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Whether a person's profile limits allow each rating.
+    ///
+    /// Needs the capability `users.read`.
+    pub async fn ratings_allowed(&self, body: &RatingsAllowedRequest) -> Result<RatingsAllowed, Problem> {
+        let rt_call = self.0.call(&RATINGS_ALLOWED, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// The server's address, name and version.
+    pub async fn get_server(&self) -> Result<ServerInfo, Problem> {
+        let rt_call = self.0.call(&GET_SERVER, &[]);
         rt_call.json(None::<&()>).await
     }
 
@@ -3605,6 +3707,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("endTranscode")) }
     }
 
+    /// Lower or raise the limits of a running stream.
+    ///
+    /// Needs the capability `transcode`.
+    fn change_transcode(&self, ctx: Self::Ctx, session: String, body: TranscodeLimits) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, session, body,);
+        async { Err(Problem::not_answered("changeTranscode")) }
+    }
+
     /// Make a ticket for a prefix of the module's own routes.
     fn create_ticket(&self, ctx: Self::Ctx, body: TicketRequest) -> impl Future<Output = Result<RouteTicket, Problem>> + Send {
         let _ = (ctx, body,);
@@ -3731,12 +3841,6 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("deleteWake")) }
     }
 
-    /// How many play sessions are active on the server now.
-    fn get_activity(&self, ctx: Self::Ctx) -> impl Future<Output = Result<PlayingNow, Problem>> + Send {
-        let _ = (ctx,);
-        async { Err(Problem::not_answered("getActivity")) }
-    }
-
     /// Show something the module is doing on the host's Tasks page, or change what is shown.
     ///
     /// Needs the capability `jobs`.
@@ -3759,6 +3863,20 @@ pub trait HostApi: Send + Sync + 'static {
     fn get_folder_space(&self, ctx: Self::Ctx, setting: String) -> impl Future<Output = Result<FolderSpace, Problem>> + Send {
         let _ = (ctx, setting,);
         async { Err(Problem::not_answered("getFolderSpace")) }
+    }
+
+    /// Whether a person's profile limits allow each rating.
+    ///
+    /// Needs the capability `users.read`.
+    fn ratings_allowed(&self, ctx: Self::Ctx, body: RatingsAllowedRequest) -> impl Future<Output = Result<RatingsAllowed, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("ratingsAllowed")) }
+    }
+
+    /// The server's address, name and version.
+    fn get_server(&self, ctx: Self::Ctx) -> impl Future<Output = Result<ServerInfo, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getServer")) }
     }
 
     /// Open a two-way WebSocket from this process to another process of the module.
@@ -3967,6 +4085,12 @@ where
             api.end_transcode(ctx, session).await?;
             rt::empty(&END_TRANSCODE)
         }))
+        .route(CHANGE_TRANSCODE.path, rt::on(&CHANGE_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let session = rt_call.path(0, "session")?;
+            let body = rt_call.body().await?;
+            api.change_transcode(ctx, session, body).await?;
+            rt::empty(&CHANGE_TRANSCODE)
+        }))
         .route(CREATE_TICKET.path, rt::on(&CREATE_TICKET, &api, &guard, |api, ctx, rt_call: Call| async move {
             let body = rt_call.body().await?;
             rt::json(&CREATE_TICKET, &api.create_ticket(ctx, body).await?)
@@ -4050,9 +4174,6 @@ where
             api.delete_wake(ctx, key).await?;
             rt::empty(&DELETE_WAKE)
         }))
-        .route(GET_ACTIVITY.path, rt::on(&GET_ACTIVITY, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_ACTIVITY, &api.get_activity(ctx).await?)
-        }))
         .route(PUT_ACTIVITY.path, rt::on(&PUT_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let key = rt_call.path(0, "key")?;
             let body = rt_call.body().await?;
@@ -4067,6 +4188,13 @@ where
         .route(GET_FOLDER_SPACE.path, rt::on(&GET_FOLDER_SPACE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let setting = rt_call.path(0, "setting")?;
             rt::json(&GET_FOLDER_SPACE, &api.get_folder_space(ctx, setting).await?)
+        }))
+        .route(RATINGS_ALLOWED.path, rt::on(&RATINGS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let body = rt_call.body().await?;
+            rt::json(&RATINGS_ALLOWED, &api.ratings_allowed(ctx, body).await?)
+        }))
+        .route(GET_SERVER.path, rt::on(&GET_SERVER, &api, &guard, |api, ctx, _: Call| async move {
+            rt::json(&GET_SERVER, &api.get_server(ctx).await?)
         }))
         .route(OPEN_SOCKET.path, rt::on(&OPEN_SOCKET, &api, &guard, |api, ctx, rt_call: Call| async move {
             let operation_id = rt_call.path(0, "operationId")?;

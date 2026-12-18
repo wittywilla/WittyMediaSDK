@@ -66,6 +66,9 @@ async fn child() {
                 .await
                 .map(drop)
         })
+        .event("example.echo.echoed", |cx: Cx, e| async move {
+            cx.host().put_store("echoed", &Default::default(), &StorePut { value: e.data }).await.map(drop)
+        })
         .event("activity.changed", |cx: Cx, e| async move {
             let key = format!("activity-{}", e.data["playing"]);
             cx.host().put_store(&key, &Default::default(), &StorePut { value: e.data }).await.map(drop)
@@ -395,9 +398,7 @@ async fn transcode_checks_what_it_is_given() {
     let session = one.session.clone().unwrap();
     assert_eq!(one.url, format!("/api/streams/{session}/index.m3u8"));
     let playout = c
-        .transcode(&tr(
-            json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": "slate.png", "seconds": 5}, {"item": "2"}]}),
-        ))
+        .transcode(&tr(json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": {"text": "Back soon", "image": "slate.png", "next": {"title": "Late news", "image": "items/1/primary", "at": "2026-12-17T21:00:00Z"}}, "seconds": 5}, {"item": "2"}]})))
         .await
         .unwrap();
     assert!(playout.session.is_some());
@@ -430,20 +431,38 @@ async fn transcode_checks_what_it_is_given() {
     assert!(c.transcode(&tr(json!({"playout": many[..2000]}))).await.is_ok());
     assert_eq!(refused(c.transcode(&tr(json!({"playout": many}))).await).0, 400);
     for bad in [
-        json!([{"item": "1", "slate": "slate.png"}]),
+        json!([{"item": "1", "slate": {"text": "x"}}]),
         json!([{}]),
         json!([{"item": "1", "seconds": 4}]),
         json!([{"item": "1", "from": 20, "to": 10}]),
         json!([{"item": "1", "from": -1}]),
-        json!([{"slate": "slate.png"}]),
-        json!([{"slate": "slate.png", "seconds": 0}]),
-        json!([{"slate": "slate.png", "seconds": 3601}]),
-        json!([{"slate": "slate.png", "seconds": 5, "from": 1}]),
+        json!([{"slate": {"image": "slate.png"}}]),
+        json!([{"slate": {"image": "slate.png"}, "seconds": 0}]),
+        json!([{"slate": {"image": "slate.png"}, "seconds": 3601}]),
+        json!([{"slate": {"image": "slate.png"}, "seconds": 5, "from": 1}]),
+        json!([{"slate": {}, "seconds": 5}]),
+        json!([{"slate": {"text": " "}, "seconds": 5}]),
+        json!([{"slate": {"text": "a".repeat(201)}, "seconds": 5}]),
+        json!([{"slate": {"text": "a", "next": {"title": ""}}, "seconds": 5}]),
+        json!([{"slate": {"text": "a", "next": {"title": "a".repeat(201)}}, "seconds": 5}]),
+        json!([{"slate": {"text": "a", "image": "items/1"}, "seconds": 5}]),
+        json!([{"slate": {"text": "a", "image": "items/1/a/b"}, "seconds": 5}]),
+        json!([{"slate": {"text": "a", "next": {"title": "b", "image": "items//x"}}, "seconds": 5}]),
     ] {
         assert_eq!(refused(c.transcode(&tr(json!({"playout": bad.clone()}))).await), (400, "WM3002".into()), "{bad}");
     }
-    assert_eq!(refused(c.transcode(&tr(json!({"playout": [{"slate": "missing.png", "seconds": 5}]}))).await).0, 404);
-    assert_eq!(refused(c.transcode(&tr(json!({"playout": [{"slate": "../slate.png", "seconds": 5}]}))).await), (400, "WM4010".into()));
+    let slate = |s: Value| tr(json!({"playout": [{"slate": s, "seconds": 5}]}));
+    assert!(c.transcode(&slate(json!({"text": "Back soon"}))).await.is_ok(), "text alone");
+    assert!(c.transcode(&slate(json!({"text": "a".repeat(200), "next": {"title": "b".repeat(200)}}))).await.is_ok(), "the longest");
+    assert!(c.transcode(&slate(json!({"image": "items/2/primary"}))).await.is_ok(), "an item's image");
+    assert_eq!(refused(c.transcode(&slate(json!({"image": "missing.png"}))).await).0, 404);
+    assert_eq!(refused(c.transcode(&slate(json!({"image": "items/nope/primary"}))).await).0, 404);
+    assert_eq!(refused(c.transcode(&slate(json!({"text": "a", "next": {"title": "b", "image": "missing.png"}}))).await).0, 404);
+    assert_eq!(refused(c.transcode(&slate(json!({"image": "../slate.png"}))).await), (400, "WM4010".into()));
+    assert!(
+        serde_json::from_value::<TranscodeRequest>(json!({"profile": "auto", "playout": [{"slate": "slate.png", "seconds": 5}]})).is_err(),
+        "a path is no slate"
+    );
     assert_eq!(refused(c.transcode(&tr(json!({"playout": [{"item": "nope"}]}))).await).0, 404);
 
     // A live window.
@@ -1009,8 +1028,8 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     h.spend_screen_time(3, 1800.0);
     wait(&h, "stopped").await;
     assert!(!h.plays().iter().any(|p| p.0 == robin.session), "the server ended it");
-    let heard = h.record().since(0).into_iter().find(|e| e.data["type"] == "session.stopped").unwrap();
-    assert_eq!(heard.data["data"], json!({"session": robin.session, "reason": "screen-time"}));
+    let heard = delivered(&h, "session.stopped", 1).await;
+    assert_eq!(heard[0], json!({"session": robin.session, "reason": "screen-time"}));
     assert_eq!(refused(c.start_session(&start_play("music", 3)).await), (403, "WM4012".into()));
     assert!(c.start_session(&start_play("music", 2)).await.is_ok(), "others are fine");
 
@@ -1344,8 +1363,7 @@ async fn a_wake_starts_the_module_and_says_so() {
     wait(&h, "woke-via-java").await;
     assert!(h.wakes().is_empty());
     assert_eq!(h.processes()["java"].state(), ProcessState::Running, "the process the wake names was started");
-    let heard: Vec<Value> =
-        h.record().since(0).into_iter().filter(|e| e.data["type"] == "wake.due").map(|e| e.data["data"].clone()).collect();
+    let heard = delivered(&h, "wake.due", 2).await;
     assert_eq!(heard, [json!({"key": "start-recording", "at": at + 5}), json!({"key": "via-java", "at": at + 10})]);
     h.stop().await;
 }
@@ -1626,15 +1644,174 @@ async fn a_provided_feature_answers_the_module_and_sends_its_events() {
     }
     let seen = seen.expect("the delivery was recorded");
     assert_eq!(seen.data["data"], json!({"city": "Sampleton"}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_streams_limits_change_at_the_next_segment() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let one = c.transcode(&tr(json!({"item": "1", "maxHeight": 1080}))).await.unwrap().session.unwrap();
+    assert_eq!(h.session_limits(&one), Some(witty_host::SessionLimits { max_height: Some(1080), max_kbps: None }));
+    let limits = |height: Option<i64>, kbps: Option<i64>| witty::host::TranscodeLimits { max_height: height, max_kbps: kbps };
+    c.change_transcode(&one, &limits(None, Some(2500))).await.unwrap();
+    assert_eq!(
+        h.session_limits(&one),
+        Some(witty_host::SessionLimits { max_height: Some(1080), max_kbps: Some(2500) }),
+        "what isn't given stays"
+    );
+    c.change_transcode(&one, &limits(Some(144), Some(100))).await.unwrap();
+    c.change_transcode(&one, &limits(Some(4320), Some(200_000))).await.unwrap();
+    assert_eq!(h.session_limits(&one), Some(witty_host::SessionLimits { max_height: Some(4320), max_kbps: Some(200_000) }));
+    // One timeline and one playlist: the same session, the same segments.
+    assert!(h.playlist(&one).unwrap().contains("segment-2.ts") && h.sessions() == [one.clone()]);
+    for (what, bad) in [
+        ("nothing", limits(None, None)),
+        ("too short", limits(Some(143), None)),
+        ("too tall", limits(Some(4321), None)),
+        ("too little", limits(None, Some(99))),
+        ("too much", limits(None, Some(200_001))),
+    ] {
+        assert_eq!(refused(c.change_transcode(&one, &bad).await), (400, "WM3002".into()), "{what}");
+    }
+    assert_eq!(
+        h.session_limits(&one),
+        Some(witty_host::SessionLimits { max_height: Some(4320), max_kbps: Some(200_000) }),
+        "refused changes nothing"
+    );
+    assert_eq!(refused(c.change_transcode("nope", &limits(Some(720), None)).await).0, 404);
+    // A recording, a file and an audio stream are not HLS.
+    let rec = c
+        .transcode(&tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "output": {"format": "mpegts", "to": "data:r.ts"}})))
+        .await
+        .unwrap();
+    assert_eq!(refused(c.change_transcode(rec.session.as_ref().unwrap(), &limits(Some(720), None)).await), (400, "WM3002".into()));
+    let audio = c.transcode(&tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "aac"}}))).await.unwrap();
+    assert_eq!(refused(c.change_transcode(audio.session.as_ref().unwrap(), &limits(None, Some(500))).await).0, 400);
+    let file =
+        c.transcode(&tr(json!({"item": "4", "profile": "audio-file", "output": {"format": "aac", "to": "data:a.aac"}}))).await.unwrap();
+    assert!(file.session.is_none(), "a file has no session to change");
+    // An ended session is gone; the capability is transcode.
+    c.end_transcode(&one).await.unwrap();
+    assert_eq!(refused(c.change_transcode(&one, &limits(Some(720), None)).await).0, 404);
+    assert_eq!(h.session_limits(&one), None);
+    assert_eq!(
+        refused(h.client_with(None, &caps(&["jobs"])).change_transcode("a", &limits(Some(720), None)).await),
+        (403, "WM2003".into())
+    );
     h.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_persons_limits_decide_which_ratings_are_allowed() {
+    let mut perms = everything();
+    perms.push(permission("users.read"));
+    let (_d, h) = start(&perms, json!({}), |_| {});
+    let c = h.client(None);
+    let rating = |system: &str, value: &str| witty::host::RatingValue { system: system.into(), value: value.into() };
+    let ask = |person: i64, ratings: Vec<witty::host::RatingValue>| {
+        let c = c.clone();
+        async move { c.ratings_allowed(&witty::host::RatingsAllowedRequest { person, ratings }).await.map(|a| a.allowed) }
+    };
+    let all = vec![
+        rating("us-tv", "TV-Y"),
+        rating("us-tv", "TV-Y7"),
+        rating("us-tv", "TV-G"),
+        rating("us-tv", "TV-PG"),
+        rating("us-tv", "TV-14"),
+        rating("us-tv", "TV-MA"),
+        rating("mpaa", "G"),
+        rating("mpaa", "PG"),
+        rating("mpaa", "PG-13"),
+        rating("mpaa", "R"),
+        rating("mpaa", "NC-17"),
+        rating("age", "12"),
+        rating("age", "13"),
+        rating("age", "16"),
+    ];
+    assert_eq!(ask(1, all.clone()).await.unwrap(), vec![true; all.len()], "an administrator has no ceiling");
+    // Sam is under 13 (up to 12), Robin under 16 (up to 15).
+    let sam = [true, true, true, true, false, false, true, true, false, false, false, true, false, false];
+    assert_eq!(ask(2, all.clone()).await.unwrap(), sam);
+    let robin = [true, true, true, true, true, false, true, true, true, false, false, true, true, false];
+    assert_eq!(ask(3, all).await.unwrap(), robin);
+    // Case doesn't matter; unknown systems and values are for people who aren't limited.
+    let odd = vec![
+        rating("US-TV", "tv-14"),
+        rating("nope", "1"),
+        rating("us-tv", "TV-X"),
+        rating("age", "twelve"),
+        rating("age", "+12"),
+        rating("mpaa", ""),
+    ];
+    assert_eq!(ask(2, odd.clone()).await.unwrap(), [false; 6]);
+    assert_eq!(ask(1, odd).await.unwrap(), [true; 6]);
+    assert_eq!(ask(3, vec![rating("age", "15"), rating("age", "16")]).await.unwrap(), [true, false], "the order asked");
+    // The limits of the request.
+    let many = |n: usize| vec![rating("age", "1"); n];
+    assert_eq!(ask(2, many(200)).await.unwrap().len(), 200);
+    assert_eq!(refused(ask(2, many(201)).await), (400, "WM3002".into()));
+    assert_eq!(refused(ask(2, vec![]).await), (400, "WM3002".into()));
+    assert_eq!(refused(ask(2, vec![rating(&"a".repeat(33), "1")]).await).0, 400);
+    assert_eq!(refused(ask(2, vec![rating("age", &"1".repeat(33))]).await).0, 400);
+    assert_eq!(ask(2, vec![rating(&"a".repeat(32), &"1".repeat(32))]).await.unwrap().len(), 1);
+    assert_eq!(refused(ask(99, many(1)).await), (404, "WM4001".into()));
+    assert_eq!(
+        refused(
+            h.client_with(None, &caps(&["library.read"]))
+                .ratings_allowed(&witty::host::RatingsAllowedRequest { person: 2, ratings: many(1) })
+                .await
+        ),
+        (403, "WM2003".into())
+    );
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_says_where_it_is_and_what() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let s = h.client_with(None, &[]).get_server().await.unwrap();
+    assert_eq!((s.name.as_str(), s.version.as_str()), ("witty-host", env!("CARGO_PKG_VERSION")));
+    assert!(s.address.starts_with("witty-host://") && !s.address.contains(['\\', ' ']), "{}", s.address);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_feature_event_is_delivered_as_feature_and_type() {
+    let mut perms = everything();
+    perms.push(permission("events.emit"));
+    let (_d, h) = start(&perms, json!({"events": {"subscribe": ["example.echo.echoed", "transcode.ended"]}}), |_| {});
+    h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let emit = |kind: &str, data: Value| witty::host::EmitEvent { r#type: kind.into(), data };
+    c.emit_event(&emit("echoed", json!({"length": 3}))).await.unwrap();
+    wait(&h, "echoed").await;
+    let sent: Vec<Value> = h.record().since(0).into_iter().filter(|e| e.data["type"] == "example.echo.echoed").map(|e| e.data).collect();
+    assert!(sent.iter().any(|d| d["data"] == json!({"length": 3})), "{sent:?}");
+    // The contract's schema, and the contract's types only.
+    assert_eq!(refused(c.emit_event(&emit("echoed", json!({"length": "x"}))).await), (400, "WM3002".into()));
+    assert_eq!(refused(c.emit_event(&emit("nope", json!({}))).await), (400, "WM3002".into()));
+    h.stop().await;
+}
+
+/// The data of the events of one type the host has recorded delivering, once there are at least
+/// `n`: the record gets its row just after the module answered, so a test waits for it.
+async fn delivered(h: &WittyHost, kind: &str, n: usize) -> Vec<Value> {
+    let seen = || h.record().since(0).into_iter().filter(|e| e.data["type"] == kind).map(|e| e.data["data"].clone()).collect::<Vec<_>>();
+    for _ in 0..250 {
+        if seen().len() >= n {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    seen()
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn activity_is_asked_once_and_changes_are_told_only_between_nobody_and_somebody() {
-    // No capability is needed to ask.
     let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().playing(2));
     // The module is running, as one that rests its job while people watch is.
     let _running = h.process("").unwrap().acquire().await.unwrap();
+    // No capability is needed to ask.
     let c = h.client_with(None, &[]);
     assert_eq!(c.get_activity().await.unwrap().playing, 2);
     h.set_playing(5);

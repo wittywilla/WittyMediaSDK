@@ -502,6 +502,10 @@ pub struct Stop<'d> {
     /// What selecting it does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<Cow<'d, Action>>,
+    /// What renaming it does: F2 on a keyboard, while it has the focus. Boxed: few stops have one,
+    /// and a stop is kept small.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rename: Option<Box<Action>>,
 }
 
 /// What assistive technology is told about a node.
@@ -536,6 +540,9 @@ pub struct Access<'d> {
     /// It opens a list or a drawer, and whether that is open now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expanded: Option<bool>,
+    /// It is a tick box, and whether it is ticked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked: Option<bool>,
 }
 
 /// What an app asks the server for when it nears the window.
@@ -594,6 +601,16 @@ impl Scene<'_> {
             return Rect { y: s.rect.y - along, ..s.rect };
         }
         Rect { x: if row.from_right { s.rect.x + along } else { s.rect.x - along }, ..s.rect }
+    }
+
+    /// The stop under a pointer at `x`, `y`, in the scene's own points (the page's scroll added),
+    /// by its place in [`Scene::stops`]: a part of a row, its tick box or a button, before the
+    /// row around it. Every app hit-tests with it, so a press lands on the same stop everywhere.
+    pub fn stop_at(&self, x: f32, y: f32, view: &View) -> Option<usize> {
+        self.stops.iter().position(|s| {
+            let r = self.seen(s, view);
+            x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+        })
     }
 
     /// The stop that focus goes to from another, by its place in [`Scene::stops`]. Along a row it

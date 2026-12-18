@@ -308,3 +308,63 @@ fn what_a_person_asks_of_their_system_reaches_the_layout() {
     assert!(rings(&strong) > rings(&plain));
     assert!(!plain.still && scene(&Window { reduce_motion: true, ..window.clone() }).still);
 }
+
+fn track_list(n: &mut Node) -> Option<&mut Node> {
+    if n.component == "TrackList" {
+        return Some(n);
+    }
+    n.children.iter_mut().find_map(track_list)
+}
+
+/// A track a module lets someone tick, rename and play: the tick box is a stop of its own that a
+/// press lands on before the row, a reader hears it as a ticked or unticked box, the one playing
+/// is the current one, and the note is drawn and read after the length.
+#[test]
+fn a_track_can_be_ticked_renamed_and_marked_playing() {
+    let (mut doc, window) = one("detail-album");
+    let command = |op: &str, item: &str| serde_json::json!({"type": "command", "op": op, "item": item});
+    let list = track_list(&mut doc.root).expect("the album lists its tracks");
+    for (i, t) in list.children.iter_mut().enumerate() {
+        let n = (i + 1).to_string();
+        t.props.insert("checked".into(), (i != 1).into());
+        t.props.insert("toggle".into(), command("app.cd.toggle", &n));
+        t.props.insert("rename".into(), command("app.cd.rename", &n));
+        t.props.insert("tickLabel".into(), format!("Copy track {n}, {}", t.props["title"].as_str().unwrap()).into());
+    }
+    list.children[0].props.insert("playing".into(), true.into());
+    list.children[0].props.insert("note".into(), "Done, checked".into());
+    let first = list.children[0].id.clone();
+    let normal = witty_screens::normalise(&doc);
+    let e = normal.visible.iter().find(|e| e.id == first).unwrap();
+    assert!(e.label.ends_with(", Done, checked"), "the note is read last: {}", e.label);
+    assert_eq!((e.checked, e.playing), (Some(true), true));
+    assert_eq!((e.toggle.as_str(), e.rename.as_str()), ("command app.cd.toggle 1", "command app.cd.rename 1"));
+    assert!(e.tick.starts_with("Copy track 1, "));
+
+    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    let tick = s.stops.iter().position(|t| t.node == first && t.part == "tick").expect("the tick box is a stop");
+    let row = s.stops.iter().position(|t| t.node == first && t.part.is_empty()).expect("the row is a stop");
+    assert_eq!(s.stops[tick].action.as_ref().map(|a| a.op.as_str()), Some("app.cd.toggle"));
+    assert_eq!(s.stops[row].rename.as_ref().map(|a| a.op.as_str()), Some("app.cd.rename"));
+    let r = s.stops[tick].rect;
+    assert_eq!(s.stop_at(r.x + r.w / 2.0, r.y + r.h / 2.0, &View::default()), Some(tick), "a press on the box ticks it");
+    let r = s.stops[row].rect;
+    assert_eq!(s.stop_at(r.x + r.w / 2.0, r.y + r.h / 2.0, &View::default()), Some(row), "a press on the rest plays it");
+    let boxes: Vec<_> = s.access.iter().filter(|a| a.role == "checkbox").collect();
+    assert_eq!(boxes.len(), list_len(&doc), "every track has its box");
+    assert_eq!(boxes[0].checked, Some(true));
+    assert_eq!(boxes[1].checked, Some(false));
+    assert!(boxes[0].label.starts_with("Copy track 1, "));
+    let item = s.access.iter().find(|a| a.node == first && a.role == "listitem").unwrap();
+    assert!(item.selected, "the one playing is the current one");
+    assert!(s.pieces.iter().any(|p| p.node == first && matches!(&p.paint, Paint::Text { text, .. } if text == "Done, checked")));
+    assert!(s.pieces.iter().any(|p| p.node == first && matches!(&p.paint, Paint::Icon { name, .. } if *name == "play")));
+    assert!(
+        s.pieces.iter().any(|p| p.node == first && p.part == "tick" && matches!(&p.paint, Paint::Icon { name, .. } if *name == "check"))
+    );
+}
+
+fn list_len(doc: &Document) -> usize {
+    let mut root = doc.root.clone();
+    track_list(&mut root).map_or(0, |l| l.children.len())
+}
