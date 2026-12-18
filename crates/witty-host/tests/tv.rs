@@ -1116,6 +1116,13 @@ async fn a_stream_is_recorded_to_a_file_until_it_ends() {
     let ended = |h: &WittyHost| {
         h.record().since(0).into_iter().filter(|e| e.data["type"] == "transcode.ended").map(|e| e.data["data"].clone()).collect::<Vec<_>>()
     };
+    // The record of the delivery is made just after the module answered.
+    for _ in 0..250 {
+        if !ended(&h).is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(ended(&h), [json!({"session": one.session, "reason": "stopped"})]);
     assert!(h.end_recording(two.session.as_ref().unwrap(), "done"));
     assert!(!h.end_recording(two.session.as_ref().unwrap(), "done"), "once");
@@ -1604,7 +1611,16 @@ async fn a_provided_feature_answers_the_module_and_sends_its_events() {
     assert!(h.emit("example.other", "rain-started", json!({})).is_err(), "not a provided feature");
     h.emit("example.weather", "rain-started", json!({"city": "Sampleton"})).unwrap();
     wait(&h, "weather").await;
-    let seen = h.record().since(0).into_iter().find(|e| e.data["type"] == "example.weather.rain-started").unwrap();
+    // The record of the delivery is made just after the module answered.
+    let mut seen = None;
+    for _ in 0..250 {
+        seen = h.record().since(0).into_iter().find(|e| e.data["type"] == "example.weather.rain-started");
+        if seen.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let seen = seen.expect("the delivery was recorded");
     assert_eq!(seen.data["data"], json!({"city": "Sampleton"}));
     h.stop().await;
 }
