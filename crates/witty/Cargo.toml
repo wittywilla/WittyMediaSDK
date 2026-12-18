@@ -11,12 +11,13 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-axum = { workspace = true, features = ["http1","tokio","json","query","ws"] }
+axum = { workspace = true, features = ["http1","tokio","ws"] }
 base64.workspace = true
 futures-util.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_urlencoded.workspace = true
 subtle.workspace = true
 tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal"] }
@@ -25,3 +26,4 @@ witty-api.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tower.workspace = true

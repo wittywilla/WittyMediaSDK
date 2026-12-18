@@ -48,6 +48,7 @@ http-body-util = "0.1"
 percent-encoding = "2"
 jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 tower = { version = "0.5", features = ["util"] }
+serde_urlencoded = "0.7"
 tempfile = "3"
 base64 = { version = "0.22", default-features = false, features = ["std"] }
 subtle = "2"

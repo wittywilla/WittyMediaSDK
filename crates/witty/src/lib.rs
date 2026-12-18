@@ -35,6 +35,7 @@
 //! Every handler gets a [`Cx`]: who asked, and the host to ask in return. [`Cx::host`] acts for
 //! that person and sees what they may see; [`Cx::host_as_module`] acts for the module itself.
 
+mod body;
 mod context;
 mod server;
 mod sockets;
@@ -51,10 +52,11 @@ pub use witty_api::{
 
 /// What a module's routes are made of: the parts of `axum` they need.
 pub mod web {
+    pub use crate::body::{Json, Query};
     pub use axum::{
-        Json, Router,
+        Router,
         body::Body,
-        extract::{Path, Query, State, ws},
+        extract::{Path, State, ws},
         http::{HeaderMap, StatusCode, header},
         response::{IntoResponse, Response},
         routing::{delete, get, patch, post, put},
