@@ -120,8 +120,9 @@ Entries go after the host's own entries, in order of module id and then file ord
 ## Page commands
 
 An app posts every command of a page to the server: `POST /api/v2/commands/{op}` with
-`{screen, section?, item?, params?}`. A module's operations are `<module>:<name>`. The server strips
-the prefix and calls the module's Module API operation `uiCommand`, `POST /v1/ui/commands/{command}`
+`{screen, section?, item?, params?}`. A module's command is `<module>.<name>`, like its other SDUI IDs, and is
+declared in its screens.json `commands` with no `call` and no `path` (one with `call` goes to that route
+instead). The server strips `<module>.` and calls the module's Module API operation `uiCommand`, `POST /v1/ui/commands/{command}`
 (since 7.0), like `uiSource` does for a source. In Rust a module registers one with
 `Module::command("name", handler)`, and the host calls `WittyHost::command(person, name, &request)`.
 
