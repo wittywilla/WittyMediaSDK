@@ -63,6 +63,11 @@ written over a file that is there, and shows the public key (`ed25519:...`). Kee
 somewhere safe: without it you can't release updates, and the `.gitignore` of a new module already ignores `*.key`.
 The public key is the publisher's identity: a catalogue lists a module under the key that signed its first package.
 
+A key the old tools made is a PEM file (`-----BEGIN PRIVATE KEY-----`), which witty no longer reads.
+`witty key convert old.pem publisher.key` writes the same key in today's form, so its public key, and
+every store's trust in it, stays as it is. `scripts/convert-witty-keys.sh` lists the repositories whose
+secret holds such a key and sets each to the converted one; only the owner runs it.
+
 **2. An environment.** In the repository, **Settings → Environments → New environment**, named `release`:
 
 - Add yourself, and anyone else who may approve a release, as **Required reviewers**. Nothing is signed until one of

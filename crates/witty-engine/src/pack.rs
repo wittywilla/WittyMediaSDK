@@ -110,9 +110,33 @@ fn public(k: &SigningKey) -> String {
     format!("ed25519:{}", BASE64_STANDARD.encode(k.verifying_key().as_bytes()))
 }
 
+/// The PKCS#8 header of an Ed25519 private key; the 32 bytes of the key follow it.
+const PKCS8_ED25519: [u8; 16] = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
+
+/// Turns a PEM key, as the old tools made it, into the same key as `keygen` writes it now: the text
+/// of its private file, and its public half, which stays what it was. A one-time step, kept only
+/// until the old keys are all moved.
+pub fn convert_pem(text: &str) -> std::result::Result<(String, String), String> {
+    let body: String = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("-----")).collect();
+    if !text.contains("-----BEGIN PRIVATE KEY-----") {
+        return Err("this isn't a PEM private key (-----BEGIN PRIVATE KEY-----)".into());
+    }
+    let der = BASE64_STANDARD.decode(body).map_err(|e| format!("the PEM's base64 is broken: {e}"))?;
+    match der.split_at_checked(PKCS8_ED25519.len()) {
+        Some((head, seed)) if head == PKCS8_ED25519 && seed.len() == 32 => {
+            let seed: [u8; 32] = seed.try_into().expect("it is 32 bytes");
+            Ok((format!("{}\n", BASE64_STANDARD.encode(seed)), public(&SigningKey::from_bytes(&seed))))
+        }
+        _ => Err("this PEM isn't an Ed25519 private key".into()),
+    }
+}
+
 fn load(key: &Path) -> Result<SigningKey> {
     let text = std::fs::read_to_string(key).map_err(io(key))?;
     let bad = |why: &str| vec![Diagnostic::new(&WM6007, format!("{}: {why}", key.display()))];
+    if text.contains("-----BEGIN") {
+        return Err(bad("this is a key in the old PEM form. Convert it once with `witty key convert`, which keeps the same key"));
+    }
     let seed: [u8; 32] = BASE64_STANDARD
         .decode(text.trim())
         .map_err(|e| bad(&format!("a key is the 32 bytes of it in base64: {e}")))?
@@ -216,6 +240,12 @@ mod tests {
         let p = package(d.path());
         assert_eq!(code(verify(&p, None)), "WM6006");
         let (private, public) = keygen();
+        // A PEM key of the old tools is the same key once converted.
+        let seed = BASE64_STANDARD.decode(private.trim()).unwrap();
+        let der = [&PKCS8_ED25519[..], &seed].concat();
+        let pem = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", BASE64_STANDARD.encode(der));
+        assert_eq!(convert_pem(&pem).unwrap(), (private.clone(), public.clone()));
+        assert!(convert_pem(&private).is_err());
         let k = d.path().join("k.key");
         std::fs::write(&k, private).unwrap();
         assert_eq!(sign(&p, &k).unwrap(), public);
