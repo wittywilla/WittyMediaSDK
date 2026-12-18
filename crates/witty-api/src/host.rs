@@ -2529,11 +2529,11 @@ pub const LIST_TOOLS: Operation = Operation {
     status: 200,
 };
 
-/// GET /v1/libraries/{name}
+/// GET /v1/system-libraries/{name}
 pub const FIND_LIBRARY: Operation = Operation {
     id: "findLibrary",
     method: "GET",
-    path: "/v1/libraries/{name}",
+    path: "/v1/system-libraries/{name}",
     capability: "libraries",
     since: "7.0",
     status: 200,

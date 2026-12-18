@@ -358,7 +358,7 @@ Answers 200: `Tools`.
 
 ## findLibrary
 
-`GET /v1/libraries/{name}`
+`GET /v1/system-libraries/{name}`
 
 Where a shared library the module listed in its libraries permission is installed on this machine.
 
