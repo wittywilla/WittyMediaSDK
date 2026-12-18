@@ -299,6 +299,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     }
     r.finish_filters(&mut root);
     r.finish_docks(&mut root);
+    join_docks(&mut root);
     r.ensure_legend(&mut root);
     focus::stamp(&mut root);
     for s in info.iter_mut().flat_map(|i| &mut i.sections) {
@@ -1509,7 +1510,8 @@ impl<'a> Renderer<'a> {
             n.props.insert("itemId".into(), it.id.clone().into());
             if n.action.is_none() {
                 let play = p.text("action") == "play" && it.playable() && it.can.iter().any(|c| c == "play");
-                n.action = if play { it.play_action(true) } else { (!it.route.is_empty()).then(|| Action::navigate(&it.route)) }.map(Box::new);
+                n.action =
+                    if play { it.play_action(true) } else { (!it.route.is_empty()).then(|| Action::navigate(&it.route)) }.map(Box::new);
             }
         }
         let title = self.fill(&title, at.each.as_ref(), Some(&s.source));
@@ -2076,4 +2078,60 @@ fn query_escape(s: &str) -> String {
 
 fn path_escape(s: &str) -> String {
     escape(s, "-_.~$&+=:@", "")
+}
+
+/// Joins a page's Docks into its first: a page has one dock, whose buttons come in the order the
+/// Docks came, with one key legend, at the end.
+fn join_docks(root: &mut Node) {
+    let mut at = root.children.iter().enumerate().filter(|(_, n)| n.component == "Dock").map(|(i, _)| i);
+    let Some(first) = at.next() else { return };
+    let rest: Vec<usize> = at.collect();
+    if rest.is_empty() {
+        return;
+    }
+    let mut moved = Vec::new();
+    for i in rest.into_iter().rev() {
+        let d = root.children.remove(i);
+        moved.splice(0..0, d.children);
+    }
+    let dock = &mut root.children[first];
+    dock.children.extend(moved);
+    let mut legend = None;
+    dock.children.retain_mut(|c| {
+        if c.component != "KeyLegend" {
+            return true;
+        }
+        if legend.is_none() {
+            legend = Some(std::mem::take(c));
+        }
+        false
+    });
+    dock.children.extend(legend);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(component: &str, id: &str) -> Node {
+        Node { component: component.into(), id: id.into(), ..Node::default() }
+    }
+
+    #[test]
+    fn a_page_s_docks_are_joined_with_one_legend_at_the_end() {
+        let dock = |id: &str, children: Vec<Node>| Node { children, ..node("Dock", id) };
+        let mut root = Node {
+            children: vec![
+                dock("a", vec![node("KeyLegend", "a:keys")]),
+                node("Grid", "g"),
+                dock("b", vec![node("Button", "b1"), node("KeyLegend", "b:keys"), node("Button", "b2")]),
+            ],
+            ..node("Column", "root")
+        };
+        join_docks(&mut root);
+        let ids: Vec<_> = root.children.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["a", "g"]);
+        let inside: Vec<_> = root.children[0].children.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(inside, ["b1", "b2", "a:keys"]);
+    }
 }

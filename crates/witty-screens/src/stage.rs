@@ -12,12 +12,13 @@
 
 use crate::catalogue::{card_style, catalogue};
 use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
-use serde_json::Value;
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When, Window,
+    Access, Align, Colour, Family, Paint, Piece, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When,
+    Window,
 };
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
 use serde::Deserialize;
+use serde_json::Value;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -129,11 +130,11 @@ impl<'d> Stage<'d> {
 
     /// Draws the page's dock, when it has one.
     pub fn dock(&self, view: &View, measure: &mut dyn TextMeasure) -> Option<DockScene<'d>> {
-        let n = self.doc.root.children.iter().find(|n| n.component == "Dock" && !n.children.is_empty())?;
+        let n = self.doc.dock()?;
         let (sheet, side) = {
             let pen = self.pen(view, measure, None);
             let sheet = !pen.dock_bar();
-            (sheet, !sheet && pen.dock_side())
+            (sheet, !sheet && pen.dock_side() && self.doc.dock_has_buttons())
         };
         // A column is drawn in a window of its own width, so it mirrors within itself.
         let narrow = Window { width: side_dock_width(&self.layout), ..self.window.clone() };
@@ -261,7 +262,7 @@ impl<'d> Pen<'_, 'd> {
     }
 
     fn dock_bar(&self) -> bool {
-        self.l.dock.placement == "bottom" && self.doc.root.children.iter().any(|n| n.component == "Dock" && !n.children.is_empty())
+        self.l.dock.placement == "bottom" && self.doc.dock().is_some()
     }
 
     /// The look puts the dock at the side.
@@ -1177,7 +1178,14 @@ impl<'d> Pen<'_, 'd> {
                 let knob = line * 0.9;
                 self.fill(Rect::new(track.x + w * f - knob / 2.0, middle(knob), knob, knob), full, knob / 2.0);
                 let pad = self.space("s");
-                self.text(shown, "caption", "secondaryText", Rect::new(end - w - pad - words, middle(self.style("caption").line), words, 0.0), 1, Align::End);
+                self.text(
+                    shown,
+                    "caption",
+                    "secondaryText",
+                    Rect::new(end - w - pad - words, middle(self.style("caption").line), words, 0.0),
+                    1,
+                    Align::End,
+                );
                 w + pad + words
             }
             "colour" => {
@@ -1188,7 +1196,9 @@ impl<'d> Pen<'_, 'd> {
                 let at = Rect::new(end - swatch, middle(swatch), swatch, swatch);
                 let edge = self.role("fieldOutline");
                 match Colour::parse(value) {
-                    Some(fill) => self.put(at, When::Always, Paint::Box { fill, line: edge, thick: 1.0, corner: self.theme.corner("field") }),
+                    Some(fill) => {
+                        self.put(at, When::Always, Paint::Box { fill, line: edge, thick: 1.0, corner: self.theme.corner("field") })
+                    }
                     None => self.line(at, edge, self.theme.corner("field")),
                 }
                 let pad = self.space("s");
@@ -1205,7 +1215,11 @@ impl<'d> Pen<'_, 'd> {
                     objects(c, "options").find(|o| o.id("value") == value).map_or(Cow::Owned(value), |o| text_of(o, "label"))
                 } else if secret {
                     // A secret is never shown: dots say that one is stored, or typed.
-                    if c.flag("hasValue", false) || !value.is_empty() { Cow::Borrowed("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}") } else { Cow::Borrowed("") }
+                    if c.flag("hasValue", false) || !value.is_empty() {
+                        Cow::Borrowed("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
+                    } else {
+                        Cow::Borrowed("")
+                    }
                 } else if let Some(l) = c.get("value").and_then(Value::as_array) {
                     Cow::Owned(l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
                 } else {
@@ -1217,7 +1231,14 @@ impl<'d> Pen<'_, 'd> {
                 self.line(at, edge, self.theme.corner("field"));
                 let empty = shown.is_empty();
                 let shown = if empty { text_of(c, "placeholder") } else { shown };
-                self.text(shown, "body", if empty { "hintText" } else { ink }, Rect::new(at.x + 10.0, middle(line), w - 20.0, 0.0), 1, Align::Start);
+                self.text(
+                    shown,
+                    "body",
+                    if empty { "hintText" } else { ink },
+                    Rect::new(at.x + 10.0, middle(line), w - 20.0, 0.0),
+                    1,
+                    Align::Start,
+                );
                 w + browse
             }
         }
@@ -1225,7 +1246,13 @@ impl<'d> Pen<'_, 'd> {
 
     /// A path's Browse button, a stop of its own, ending at `end`. Answers its width and the gap.
     fn browse(&mut self, c: &'d Props, on: bool, end: f32, r: Rect) -> f32 {
-        let b = Press { part: "browse", label: "Browse".into(), icon: "folder", style: Style::Secondary, action: action_in(c, "browse").filter(|_| on) };
+        let b = Press {
+            part: "browse",
+            label: "Browse".into(),
+            icon: "folder",
+            style: Style::Secondary,
+            action: action_in(c, "browse").filter(|_| on),
+        };
         let (w, h) = (self.button_width(&b), self.button_height().min(r.h));
         self.button(b, Rect::new(end - w, r.y + (r.h - h) / 2.0, w, h));
         w + self.space("s")

@@ -1265,11 +1265,10 @@ impl<'d> Frame<'d> {
         ins
     }
 
-    /// Whether the page has a dock that is a column at the end edge.
+    /// Whether the page has a dock that is a column at the end edge: one with buttons, as a dock
+    /// with only a key legend is a bar.
     fn side_dock(&self, doc: Option<&Document>) -> bool {
-        self.dock == Some("side")
-            && self.l.dock.placement == "bottom"
-            && doc.is_some_and(|d| d.root.children.iter().any(|n| n.component == "Dock" && !n.children.is_empty()))
+        self.dock == Some("side") && self.l.dock.placement == "bottom" && doc.is_some_and(Document::dock_has_buttons)
     }
 
     /// The insets of the frame's own parts, without the page's dock: top, end, bottom, start.
@@ -1717,7 +1716,7 @@ impl<'d> Frame<'d> {
             b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, self.ink.selected_text, r, Align::End);
         }
         if let Some(r) = g.legend {
-            let has_dock = doc.is_some_and(|d| d.root.children.iter().any(|n| n.component == "Dock" && !n.children.is_empty()));
+            let has_dock = doc.is_some_and(|d| d.dock().is_some());
             self.legend(&mut b, r, state, has_dock, measure);
         }
         self.system(&mut b, g, state, doc);

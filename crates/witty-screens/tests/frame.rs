@@ -288,7 +288,7 @@ fn a_dock_at_the_side_is_a_column_the_page_leaves_room_for() {
         if dock.sheet {
             continue;
         }
-        let side = shell.placements.get("dock").is_some_and(|p| p.position == "side");
+        let side = shell.placements.get("dock").is_some_and(|p| p.position == "side") && doc.dock_has_buttons();
         assert_eq!(dock.side, side, "{}", case.id);
         let at = frame.dock_at(Some(doc), dock.width, dock.scene.height).expect("the dock shows");
         if !side {
@@ -305,6 +305,44 @@ fn a_dock_at_the_side_is_a_column_the_page_leaves_room_for() {
             assert!(!overlap(s.rect, at), "{}: the page's {:?} at {:?} is under the dock at {at:?}", case.id, s.node, s.rect);
         }
         assert!(dock.scene.stops.iter().all(|s| s.rect.x >= 0.0 && s.rect.x + s.rect.w <= dock.width + 0.5), "{}", case.id);
+    }
+    assert!(seen >= 1, "a golden frame has its dock at the side");
+}
+
+/// A dock with only a key legend, as a television's Home has, gets no column at the side: it is a
+/// bar with the legend at its end, and the page keeps its room at the end edge.
+#[test]
+fn a_dock_with_only_a_legend_is_a_bar_even_at_the_side() {
+    let mut seen = 0;
+    for (case, doc) in cases() {
+        let Some(doc) = doc.as_ref() else { continue };
+        let shell = case.shell();
+        if !shell.placements.get("dock").is_some_and(|p| p.position == "side") || !doc.dock_has_buttons() {
+            continue;
+        }
+        let (menu, window, theme) = (case.menu(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let with_buttons = frame.page(Some(doc));
+        let Some(side) = Stage::new(doc, &with_buttons, &theme, &mut RoughMeasure).dock(&View::default(), &mut RoughMeasure) else {
+            continue;
+        };
+        if !side.side {
+            continue;
+        }
+        let mut only = doc.clone();
+        let dock = only.root.children.iter_mut().find(|n| n.component == "Dock").expect("a dock");
+        dock.children.retain(|c| c.component == "KeyLegend");
+        if dock.children.is_empty() {
+            dock.children.push(witty_screens::Node { component: "KeyLegend".into(), id: "keys".into(), ..Default::default() });
+        }
+        assert!(!only.dock_has_buttons());
+        let inner = frame.page(Some(&only));
+        assert!(inner.insets[1] < with_buttons.insets[1], "{}: the page keeps its end room", case.id);
+        assert!(!frame.parts(Some(&only)).iter().any(|(n, _)| *n == "dock"), "{}: no column", case.id);
+        let bar = Stage::new(&only, &inner, &theme, &mut RoughMeasure).dock(&View::default(), &mut RoughMeasure).expect("the legend shows");
+        assert!(!bar.side && !bar.sheet, "{}", case.id);
+        assert_eq!(bar.width, window.width, "{}: a bar is as wide as the window", case.id);
+        seen += 1;
     }
     assert!(seen >= 1, "a golden frame has its dock at the side");
 }

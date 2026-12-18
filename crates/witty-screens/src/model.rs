@@ -517,6 +517,20 @@ wire! {
     }
 }
 
+impl Document {
+    /// The page's dock: the Dock at its top level with something in it. A rendered page has one at
+    /// most, since [`crate::render`] joins a page's Docks into the first.
+    pub fn dock(&self) -> Option<&Node> {
+        self.root.children.iter().find(|n| n.component == "Dock" && !n.children.is_empty())
+    }
+
+    /// Whether the page's dock has buttons, and not only a key legend: a dock with only a legend
+    /// gets no column at the side, and is a bar with the legend at its end.
+    pub fn dock_has_buttons(&self) -> bool {
+        self.dock().is_some_and(|d| d.children.iter().any(|c| c.component != "KeyLegend"))
+    }
+}
+
 impl Item {
     /// Whether it can be played.
     pub fn playable(&self) -> bool {
