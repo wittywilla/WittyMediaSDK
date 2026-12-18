@@ -578,12 +578,14 @@ impl<'d> Pen<'_, 'd> {
                 } else {
                     e.role.as_str()
                 };
-            if role != "none" {
+            // A row with a control is told of by its row, which knows whether it is on.
+            let told_by_row = n.component == "ListItem" && n.props.contains_key("control");
+            if role != "none" && !told_by_row {
                 entry = self.say("", role, &e.label, r, place, e.progress);
                 self.inside = entry.or(self.inside);
             }
         }
-        let h = self.component(n, r);
+        let h = self.component(n, parent, r);
         if let (Some(i), Some(out)) = (entry, &mut self.out) {
             out.access[i].rect.h = h;
         }
@@ -591,7 +593,7 @@ impl<'d> Pen<'_, 'd> {
         h
     }
 
-    fn component(&mut self, n: &'d Node, r: Rect) -> f32 {
+    fn component(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect) -> f32 {
         let p = &n.props;
         match n.component.as_str() {
             "Shelf" | "Carousel" | "Grid" => self.collection(n, r),

@@ -487,7 +487,7 @@ wire! {
 wire! {
     /// A condition between controls: the control named, in the same List or Form, has the value
     /// `equals`, or without it any value that isn't empty, false or 0. `not` turns it round.
-    Condition {
+    ControlCondition {
         /// The control's name.
         name: String,
         ;
@@ -820,9 +820,9 @@ wire! {
         /// A colour's: it may be left empty, for none.
         allow_empty: bool,
         /// Its row shows only while this holds.
-        show_if: Option<Condition>,
+        show_if: Option<ControlCondition>,
         /// It can be changed only while this holds.
-        enabled_if: Option<Condition>,
+        enabled_if: Option<ControlCondition>,
         /// A command run as soon as it changes, with `params.name` and `params.value`. On failure it
         /// goes back to what it was.
         save: Option<Action>,
