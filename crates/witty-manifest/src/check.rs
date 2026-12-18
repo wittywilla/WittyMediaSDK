@@ -515,8 +515,13 @@ impl Checker<'_> {
             }
         }
         if let Some(v) = &e.visualizer {
-            for (k, name) in [("effects", &v.effects), ("library", &v.library), ("transitions", &v.transitions), ("palettes", &v.palettes), ("guard", &v.guard)]
-            {
+            for (k, name) in [
+                ("effects", &v.effects),
+                ("library", &v.library),
+                ("transitions", &v.transitions),
+                ("palettes", &v.palettes),
+                ("guard", &v.guard),
+            ] {
                 if !name.is_empty() {
                     let folder = self.dir.join(name).is_dir();
                     self.path(name, &pointer!["extends", "visualizer", k], folder);
@@ -950,7 +955,9 @@ mod tests {
 
     #[test]
     fn the_visualizer_files_are_in_the_package() {
-        let d = module(json!({"extends":{"visualizer":{"effects":"viz/effects.json","library":"viz","palettes":"viz/palettes.json","guard":"viz/guard.json"}}}));
+        let d = module(
+            json!({"extends":{"visualizer":{"effects":"viz/effects.json","library":"viz","palettes":"viz/palettes.json","guard":"viz/guard.json"}}}),
+        );
         assert_eq!(
             codes(d.path()),
             [
