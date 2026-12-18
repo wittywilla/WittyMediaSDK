@@ -5887,7 +5887,7 @@
       "component": "Form",
       "props": {
         "title": "Games",
-        "op": "wittyplay.online.set"
+        "op": "wittyplay:online.set"
       },
       "children": [
         {

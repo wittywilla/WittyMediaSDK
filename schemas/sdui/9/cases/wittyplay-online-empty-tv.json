@@ -1103,7 +1103,7 @@
                       "confirm": "Delete this memory?",
                       "icon": "warning",
                       "item": "$item",
-                      "op": "wittyplay.memory.delete",
+                      "op": "wittyplay:memory.delete",
                       "params": {"name": "$name"},
                       "title": "Delete this memory"
                     }
@@ -1131,7 +1131,7 @@
                     "props": {
                       "icon": "check",
                       "item": "$item",
-                      "op": "wittyplay.screenshot.keep",
+                      "op": "wittyplay:screenshot.keep",
                       "subtitle": "Saved to Memories with the game and the time.",
                       "title": "Keep"
                     }
@@ -1153,7 +1153,7 @@
               {
                 "id": "privacy",
                 "component": "Form",
-                "props": {"op": "wittyplay.online.set", "submitLabel": "Save", "title": "Privacy"},
+                "props": {"op": "wittyplay:online.set", "submitLabel": "Save", "title": "Privacy"},
                 "children": [
                   {"id": "rows", "component": "List", "props": {"title": ""}, "source": {"type": "wittyplay.privacy"}},
                   {
@@ -1444,21 +1444,21 @@
         ],
         "commands": [
           {
-            "op": "wittyplay.core.install",
+            "op": "wittyplay:core.install",
             "label": "Install the core",
             "method": "POST",
             "path": "/api/v2/modules/wittyplay/gaming/cores/{item}/install",
             "description": "Cores & emulators, administrators: downloads a console's core (item: its ID) from the libretro build server, or downloads it again to update it."
           },
           {
-            "op": "wittyplay.core.remove",
+            "op": "wittyplay:core.remove",
             "label": "Remove the core",
             "method": "DELETE",
             "path": "/api/v2/modules/wittyplay/gaming/cores/{item}",
             "description": "Cores & emulators, administrators: removes a core this server installed (item: its ID)."
           },
           {
-            "op": "wittyplay.console.core",
+            "op": "wittyplay:console.core",
             "label": "Choose the console's core",
             "method": "PUT",
             "path": "/api/v2/modules/wittyplay/gaming/consoles/{item}/core",
@@ -1467,7 +1467,7 @@
             "params": [{"name": "value", "type": "string", "label": "Core"}]
           },
           {
-            "op": "wittyplay.emulator.install",
+            "op": "wittyplay:emulator.install",
             "label": "Accept the licence and install",
             "method": "POST",
             "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
@@ -1476,21 +1476,21 @@
             "params": [{"name": "license", "type": "string", "label": "Licence accepted", "required": true}]
           },
           {
-            "op": "wittyplay.emulator.cancel",
+            "op": "wittyplay:emulator.cancel",
             "label": "Stop installing",
             "method": "DELETE",
             "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: stops a standalone emulator's download (item: its ID)."
           },
           {
-            "op": "wittyplay.emulator.remove",
+            "op": "wittyplay:emulator.remove",
             "label": "Remove the emulator",
             "method": "DELETE",
             "path": "/api/v2/modules/wittyplay/docker/emulators/{item}",
             "description": "Cores & emulators, administrators: uninstalls a standalone emulator (item: its ID). Saves stay."
           },
           {
-            "op": "wittyplay.setup.done",
+            "op": "wittyplay:setup.done",
             "label": "Finish setting up",
             "method": "POST",
             "path": "/api/v2/modules/wittyplay/setup/games",
@@ -1498,7 +1498,7 @@
             "body": "{\"skip\":false}"
           },
           {
-            "op": "wittyplay.setup.later",
+            "op": "wittyplay:setup.later",
             "label": "Do this later",
             "method": "POST",
             "path": "/api/v2/modules/wittyplay/setup/games",

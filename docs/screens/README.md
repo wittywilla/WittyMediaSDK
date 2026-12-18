@@ -36,7 +36,7 @@ Put a `sdui.mock.json` beside the file to preview with your own sample data.
 A module's button calls the module by naming an operation from its routes document:
 
 ```json
-"commands": [{ "op": "tonight.pick", "label": "Pick for me", "call": "pickOne" }]
+"commands": [{ "op": "tonight:pick", "label": "Pick for me", "call": "pickOne" }]
 ```
 
 ## Check it

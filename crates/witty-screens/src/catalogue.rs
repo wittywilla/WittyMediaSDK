@@ -238,7 +238,8 @@ wire! {
 wire! {
     /// One command and the request that carries it out.
     CommandSpec {
-        /// Its name: watched.set, or `<module>.<name>`.
+        /// Its name: watched.set, or `<module>:<name>` for a module's. An app posts it to
+        /// `/api/v2/commands/{op}`.
         op: String,
         /// What a button for it says.
         label: String,

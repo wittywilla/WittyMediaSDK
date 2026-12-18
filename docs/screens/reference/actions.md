@@ -71,21 +71,21 @@ What a `command` action can run.
 | `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. |
 | `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. |
 | `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. |
-| `wittyplay.room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. |
-| `wittyplay.room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). |
-| `wittyplay.room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. |
-| `wittyplay.state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. |
-| `wittyplay.state.load` | WittyPlay: loads params.slot into the game being played (item: its session). |
-| `wittyplay.state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). |
-| `wittyplay.controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. |
-| `wittyplay.room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. |
-| `wittyplay.room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. |
-| `wittyplay.online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). |
-| `wittyplay.online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. |
-| `wittyplay.online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. |
-| `wittyplay.kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. |
-| `wittyplay.screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. |
-| `wittyplay.memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). |
+| `wittyplay:room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. |
+| `wittyplay:room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). |
+| `wittyplay:room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. |
+| `wittyplay:state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. |
+| `wittyplay:state.load` | WittyPlay: loads params.slot into the game being played (item: its session). |
+| `wittyplay:state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). |
+| `wittyplay:controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. |
+| `wittyplay:room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. |
+| `wittyplay:room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. |
+| `wittyplay:online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). |
+| `wittyplay:online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. |
+| `wittyplay:online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. |
+| `wittyplay:kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. |
+| `wittyplay:screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. |
+| `wittyplay:memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). |
 | `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. |
 | `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). |
 | `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. |

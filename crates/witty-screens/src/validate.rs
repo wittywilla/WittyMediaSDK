@@ -1430,7 +1430,13 @@ impl Validator<'_> {
         let m = &ui.module;
         for (i, c) in ui.commands.iter().enumerate() {
             let p = format!("/commands/{i}");
-            self.own_name(&format!("{p}/op"), m, &c.op, "command", |n| camel(&n.replace('.', "")));
+            if !c.op.strip_prefix(m).and_then(|r| r.strip_prefix(':')).is_some_and(|n| camel(&n.replace('.', ""))) {
+                self.err(
+                    format!("{p}/op"),
+                    format!("Name it {m}:something, in camelCase."),
+                    format!("{:?} is not a command of this module's: a command is {m}:<name>", c.op),
+                );
+            }
             if command(&c.op).is_some() {
                 self.err(format!("{p}/op"), "Choose another name.", format!("{:?} is one of the server's own commands", c.op));
             }

@@ -48,7 +48,7 @@
     "path": ""
   },
   {
-    "op": "wittyplay.room.create",
+    "op": "wittyplay:room.create",
     "label": "Open a room",
     "description": "WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code.",
     "method": "POST",
@@ -56,7 +56,7 @@
     "body": "{\"open\":true}"
   },
   {
-    "op": "wittyplay.room.join",
+    "op": "wittyplay:room.join",
     "label": "Join a room",
     "description": "WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item).",
     "method": "POST",
@@ -71,14 +71,14 @@
     ]
   },
   {
-    "op": "wittyplay.room.invite",
+    "op": "wittyplay:room.invite",
     "label": "Invite someone",
     "description": "WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}.",
     "method": "POST",
     "path": "/api/v2/modules/wittyplay/play/{item}/invite"
   },
   {
-    "op": "wittyplay.state.save",
+    "op": "wittyplay:state.save",
     "label": "Save state",
     "description": "WittyPlay: saves the game being played (item: its session) into params.slot.",
     "method": "POST",
@@ -94,7 +94,7 @@
     ]
   },
   {
-    "op": "wittyplay.state.load",
+    "op": "wittyplay:state.load",
     "label": "Load state",
     "description": "WittyPlay: loads params.slot into the game being played (item: its session).",
     "method": "POST",
@@ -110,7 +110,7 @@
     ]
   },
   {
-    "op": "wittyplay.state.delete",
+    "op": "wittyplay:state.delete",
     "label": "Delete a save state",
     "description": "WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session).",
     "method": "DELETE",
@@ -125,7 +125,7 @@
     ]
   },
   {
-    "op": "wittyplay.controller.assign",
+    "op": "wittyplay:controller.assign",
     "label": "Move a player",
     "description": "WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped.",
     "method": "PUT",
@@ -147,7 +147,7 @@
     ]
   },
   {
-    "op": "wittyplay.room.leave",
+    "op": "wittyplay:room.leave",
     "label": "Leave the room",
     "description": "WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own.",
     "method": "DELETE",
@@ -162,7 +162,7 @@
     ]
   },
   {
-    "op": "wittyplay.room.close",
+    "op": "wittyplay:room.close",
     "label": "Close the room",
     "description": "WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay.",
     "method": "POST",
@@ -170,7 +170,7 @@
     "body": "{\"open\":false}"
   },
   {
-    "op": "wittyplay.online.set",
+    "op": "wittyplay:online.set",
     "label": "Save friends and privacy",
     "description": "WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all).",
     "method": "PUT",
@@ -192,7 +192,7 @@
     ]
   },
   {
-    "op": "wittyplay.online.share",
+    "op": "wittyplay:online.share",
     "label": "Show friends what I play",
     "description": "WittyPlay Online: params.value, whether friends see the game this profile plays.",
     "method": "PUT",
@@ -208,7 +208,7 @@
     ]
   },
   {
-    "op": "wittyplay.online.appear",
+    "op": "wittyplay:online.appear",
     "label": "Appear online",
     "description": "WittyPlay Online: params.value, whether this profile appears online to friends at all.",
     "method": "PUT",
@@ -224,7 +224,7 @@
     ]
   },
   {
-    "op": "wittyplay.kids.friends",
+    "op": "wittyplay:kids.friends",
     "label": "Choose a Kids profile's friends",
     "description": "WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends.",
     "method": "PUT",
@@ -240,14 +240,14 @@
     ]
   },
   {
-    "op": "wittyplay.screenshot.keep",
+    "op": "wittyplay:screenshot.keep",
     "label": "Keep the screenshot",
     "description": "WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories.",
     "method": "POST",
     "path": "/api/v2/modules/wittyplay/play/{item}/screenshot"
   },
   {
-    "op": "wittyplay.memory.delete",
+    "op": "wittyplay:memory.delete",
     "label": "Delete this memory",
     "description": "WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name).",
     "method": "DELETE",

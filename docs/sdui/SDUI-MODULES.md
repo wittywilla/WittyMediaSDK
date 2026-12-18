@@ -420,18 +420,18 @@ television.
 
 ## Commands
 
-A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>.<name>` and carried out by a request to the module's own routes, under `/api/v2/modules/<module>/`; the server lists them in its catalogue (the catalogue has no route in 0.10) beside its own, so every app runs them exactly as it runs the server's, with nothing to update.
+A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>:<name>`. An app runs every command the same way, the server's and a module's alike: `POST /api/v2/commands/{op}` with `{screen, item?, params?}`, answered by an `Answer` or 204. The server passes a module's command on to the module's own route (its `call` operation, under `/api/v2/modules/<module>/`), so no app knows a command's route and nothing needs updating when a module adds one.
 
 ```json
 "commands": [
-  {"op": "wittyplay.core.install", "label": "Install the core", "description": "Downloads a console's core.",
+  {"op": "wittyplay:core.install", "label": "Install the core", "description": "Downloads a console's core.",
    "method": "POST", "path": "/api/v2/modules/wittyplay/gaming/cores/{item}/install"}
 ]
 ```
 
 | Field | What it is |
 |---|---|
-| `op` | `<module>.<name>`, not one of the server's own |
+| `op` | `<module>:<name>`, not one of the server's own |
 | `label`, `description` | Words for the editor and assistive technology |
 | `method` | `GET`, `POST`, `PUT`, `PATCH` or `DELETE` |
 | `path` | One of the module's own routes, under `/api/v2/modules/<module>/`; `{item}` and `{param}` are filled in, URL-escaped |

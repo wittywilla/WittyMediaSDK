@@ -84,6 +84,13 @@ Values only one kind uses go in its `params`, so every action stays small.
     the account has a second factor.
   - `phrase`: the text someone must type before the button works ("type the server's name").
 
+## How a command is run
+
+An app runs a command action by posting it: `POST /api/v2/commands/{op}` with `{screen, item?,
+params?}`, the screen it was pressed on. The server's own commands are bare (`watched.set`); a
+module's are `<module>:<name>` (`wittyplay:room.create`), which the server passes on to the
+module. An action never carries a method or a path, and no app maps a command to a route.
+
 ## What a command answers
 
 A command answers an `Answer`, and the app does what it says, in this order:

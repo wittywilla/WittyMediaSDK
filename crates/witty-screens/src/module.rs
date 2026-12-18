@@ -208,6 +208,12 @@ pub fn valid_module_id(s: &str) -> bool {
 }
 
 /// The module a name such as `wittyplay.recent` belongs to; "" for the server's own.
+/// The module a command belongs to: `wittyplay` for `wittyplay:room.create`. The server's own
+/// commands (`watched.set`) have none.
+pub fn command_module(op: &str) -> &str {
+    op.split_once(':').map(|(m, _)| m).filter(|m| valid_module_id(m)).unwrap_or("")
+}
+
 pub fn module_of(name: &str) -> &str {
     name.split_once('.').map(|(m, _)| m).filter(|m| valid_module_id(m)).unwrap_or("")
 }
@@ -275,7 +281,7 @@ impl ModuleSet {
                 s.sources.entry(x.kind.clone()).or_insert_with(own);
             }
             let routes = format!("/api/v2/modules/{m}/");
-            for c in ui.commands.iter().filter(|c| module_of(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty())) {
+            for c in ui.commands.iter().filter(|c| command_module(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty())) {
                 s.commands.entry(c.op.clone()).or_insert_with(|| CommandSpec { module: m.clone(), ..c.clone() });
             }
             for p in ui.pages.iter().filter(|p| owns_id(m, &p.id)) {
