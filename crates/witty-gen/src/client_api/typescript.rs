@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use super::emit::{HEADER, query_name};
 use super::model::{Api, Field, Operation, Schema, Type};
-use crate::Limits;
+use witty_doc::Limits;
 
 /// Words a function or an argument can't be called, and names this file uses itself.
 const KEPT: &str = "arguments await break case catch class const continue debugger default delete do else enum eval \

@@ -13,44 +13,10 @@ use axum::{
     http::HeaderMap,
     response::{IntoResponse, Response},
 };
-use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
-use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Duration};
+use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::{mpsc, oneshot, watch};
 use witty_api::host::OPEN_SOCKET;
-
-/// The most one message may hold, in bytes. A host holds it to the same.
-pub const MAX_MESSAGE: usize = 1 << 20;
-
-/// What a host says about the route a socket was opened for, in the header
-/// [`headers::SOCKET`](crate::headers::SOCKET), as base64url JSON.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Opened {
-    /// The route's `operationId`.
-    pub operation: String,
-    /// What stands in the route's path, by name.
-    #[serde(default)]
-    pub path: BTreeMap<String, String>,
-    /// The query the view gave, by name.
-    #[serde(default)]
-    pub query: BTreeMap<String, String>,
-}
-
-impl Opened {
-    /// The text of the header.
-    pub fn header(&self) -> String {
-        BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(self).expect("it is JSON"))
-    }
-
-    /// Reads the text of the header.
-    pub fn parse(header: &str) -> Option<Self> {
-        serde_json::from_slice(&BASE64_URL_SAFE_NO_PAD.decode(header).ok()?).ok()
-    }
-
-    fn read(h: &HeaderMap) -> Option<Self> {
-        Self::parse(h.get(headers::SOCKET)?.to_str().ok()?)
-    }
-}
+use witty_api::wire::{MAX_MESSAGE, Opened};
 
 /// One message: text, or bytes. Pings and closing are the SDK's.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,7 +127,11 @@ pub(crate) async fn open(
     let Some(handler) = s.handlers.get(&op).cloned() else {
         return Problem::not_answered(&format!("the socket {op}")).into_response();
     };
-    let opened = Opened::read(&h).unwrap_or(Opened { operation: op, ..Opened::default() });
+    let opened = h
+        .get(headers::SOCKET)
+        .and_then(|v| v.to_str().ok())
+        .and_then(Opened::parse)
+        .unwrap_or(Opened { operation: op, ..Opened::default() });
     let ended = s.ended.clone();
     ws.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE).on_upgrade(move |socket| async move {
         let (into, from) = mpsc::channel(16);

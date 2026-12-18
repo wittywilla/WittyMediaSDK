@@ -6,7 +6,7 @@
 
 use crate::catalogue::{Catalogue, CommandSpec, ComponentSpec, Preset, PropSpec, SourceSpec, catalogue, command, component, example_props};
 use crate::{Condition, EnumOption, NavItem, Page, Props, PropsExt, Section, limits};
-use regex::{Captures, Regex};
+use regex_lite::{Captures, Regex};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;

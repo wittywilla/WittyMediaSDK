@@ -17,7 +17,7 @@ ed25519-dalek.workspace = true
 semver.workspace = true
 subtle.workspace = true
 zip.workspace = true
-axum = { workspace = true, features = ["http1","tokio","json","query"] }
+axum = { workspace = true, features = ["http1","tokio"] }
 base64.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
@@ -29,10 +29,9 @@ serde_json.workspace = true
 sysinfo.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","process","signal","io-util"] }
-witty.workspace = true
 witty-api.workspace = true
 witty-diag.workspace = true
-witty-gen.workspace = true
+witty-doc.workspace = true
 witty-manifest.workspace = true
 witty-schemas.workspace = true
 
@@ -46,4 +45,5 @@ libproc.workspace = true
 win32job = "2"
 
 [dev-dependencies]
+witty.workspace = true
 tempfile.workspace = true

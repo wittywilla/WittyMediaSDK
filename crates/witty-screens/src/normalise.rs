@@ -8,7 +8,7 @@
 use crate::catalogue::card_style;
 use crate::render::option_label;
 use crate::{Action, Document, Layout, Node, Props, PropsExt, Shell, profile_for};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;

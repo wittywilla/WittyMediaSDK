@@ -17,7 +17,7 @@ use std::{
 };
 use witty_api::{Problem, module::JobRunWhy};
 use witty_diag::Diagnostic;
-use witty_gen::{Kind, Op, Place};
+use witty_doc::{Kind, Op, Place};
 use witty_host::{WittyHost, people};
 use witty_hostkit::{
     process::{Asked, State},

@@ -209,7 +209,7 @@ pub struct Options {
     /// The module's manifest.
     pub manifest: Manifest,
     /// Its routes, when it has any.
-    pub routes: Option<witty_gen::Doc>,
+    pub routes: Option<witty_doc::Doc>,
     /// The program of each process, and its arguments.
     pub commands: BTreeMap<String, Vec<String>>,
     /// Where the host keeps the module's data, store and settings between runs. Without one they
@@ -251,7 +251,7 @@ pub struct ItemFiles {
 
 impl Options {
     /// Runs the module in a folder as its manifest says, and forgets everything afterwards.
-    pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_gen::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
+    pub fn new(dir: &Path, manifest: Manifest, routes: Option<witty_doc::Doc>, commands: BTreeMap<String, Vec<String>>) -> Self {
         Self {
             dir: dir.into(),
             manifest,
@@ -395,11 +395,11 @@ impl WittyHost {
             (o.adjust)(&mut policy);
             let mut env = vec![];
             if has_data && o.manifest.capabilities(name).iter().any(|c| c == "data") {
-                env.push((witty::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
+                env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
             }
             let capabilities = granted(&o, name);
             if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
-                env.push((witty::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
+                env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
                 env.extend(e.env());
@@ -850,8 +850,8 @@ impl WittyHost {
             )));
         }
         let target = match target {
-            None => witty::Opened::default(),
-            Some(t) => witty::Opened::parse(t)
+            None => witty_api::wire::Opened::default(),
+            Some(t) => witty_api::wire::Opened::parse(t)
                 .ok_or_else(|| Problem::mismatch("the witty-socket header isn't base64url JSON of the route's path and query"))?,
         };
         let w = SocketWanted { view: String::new(), operation: op.id.clone(), path: target.path, query: target.query };

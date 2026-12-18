@@ -229,9 +229,9 @@ impl Lease {
         let mut h = self.life.bearer()?;
         let value = |s: &str| s.parse().map_err(|_| Problem::mismatch("a header can't hold it"));
         let context = serde_json::to_vec(&asked.context).map_err(|e| Problem::mismatch(e.to_string()))?;
-        h.insert(witty::headers::CONTEXT, value(&BASE64_URL_SAFE_NO_PAD.encode(context))?);
+        h.insert(witty_api::wire::headers::CONTEXT, value(&BASE64_URL_SAFE_NO_PAD.encode(context))?);
         if let Some(t) = &asked.token {
-            h.insert(witty::headers::TOKEN, value(t)?);
+            h.insert(witty_api::wire::headers::TOKEN, value(t)?);
         }
         Ok(h)
     }
@@ -373,7 +373,9 @@ impl Process {
         let (program, args) = c.command.split_first().ok_or("there is no program to run")?;
         let mut cmd = Command::new(program);
         cmd.args(args).current_dir(&c.dir).env_clear().envs(basics()).envs(c.env.iter().cloned());
-        cmd.env(witty::env::HOST_SOCKET, &c.host).env(witty::env::MODULE_SOCKET, &c.socket).env(witty::env::PROCESS, &c.name);
+        cmd.env(witty_api::wire::env::HOST_SOCKET, &c.host)
+            .env(witty_api::wire::env::MODULE_SOCKET, &c.socket)
+            .env(witty_api::wire::env::PROCESS, &c.name);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]
         cmd.process_group(0);
@@ -390,7 +392,7 @@ impl Process {
         let mut stdin = child.stdin.take().expect("it is piped");
         let (token, expires) = (c.token)();
         let secret = crate::secret();
-        let boot = serde_json::to_string(&witty::Boot { token, expires, secret: secret.clone() }).map_err(|e| e.to_string())?;
+        let boot = serde_json::to_string(&witty_api::wire::Boot { token, expires, secret: secret.clone() }).map_err(|e| e.to_string())?;
 
         let (end, ended) = watch::channel(None);
         tokio::spawn(async move {

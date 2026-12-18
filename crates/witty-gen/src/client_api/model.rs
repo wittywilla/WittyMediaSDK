@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{Doc, Kind, Limits, NamedSchema, Op, Param, Place, Prop};
+use witty_doc::{Doc, Kind, Limits, NamedSchema, Op, Param, Place, Prop};
 
 /// A contract, checked.
 #[derive(Debug)]
