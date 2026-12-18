@@ -844,11 +844,15 @@ impl WittyHost {
             n => n,
         };
         if name == from {
-            return Err(Problem::mismatch(format!("{} is answered by the process {from}, which is the one that asked: a socket joins two processes", op.id)));
+            return Err(Problem::mismatch(format!(
+                "{} is answered by the process {from}, which is the one that asked: a socket joins two processes",
+                op.id
+            )));
         }
         let target = match target {
             None => witty::Opened::default(),
-            Some(t) => witty::Opened::parse(t).ok_or_else(|| Problem::mismatch("the witty-socket header isn't base64url JSON of the route's path and query"))?,
+            Some(t) => witty::Opened::parse(t)
+                .ok_or_else(|| Problem::mismatch("the witty-socket header isn't base64url JSON of the route's path and query"))?,
         };
         let w = SocketWanted { view: String::new(), operation: op.id.clone(), path: target.path, query: target.query };
         let address = sockets::Sockets::address(op, &w)?; // refuses what can't be a call of it

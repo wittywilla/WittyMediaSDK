@@ -16,8 +16,8 @@ use axum::{
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Duration};
-use witty_api::host::OPEN_SOCKET;
 use tokio::sync::{mpsc, oneshot, watch};
+use witty_api::host::OPEN_SOCKET;
 
 /// The most one message may hold, in bytes. A host holds it to the same.
 pub const MAX_MESSAGE: usize = 1 << 20;
