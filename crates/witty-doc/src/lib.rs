@@ -387,7 +387,8 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
     // A body without application/json is bytes sent as they are: it names only the content types it takes.
     let types: Vec<String> = keys(&o["requestBody"]["content"]);
     let upload = if !types.is_empty() && !types.iter().any(|t| t == "application/json") { types } else { Vec::new() };
-    if let Some(bad) = upload.iter().find(|t| t.split_once('/').is_none_or(|(a, b)| a.is_empty() || b.is_empty() || t.contains([' ', ';']))) {
+    if let Some(bad) = upload.iter().find(|t| t.split_once('/').is_none_or(|(a, b)| a.is_empty() || b.is_empty() || t.contains([' ', ';'])))
+    {
         return Err(format!("requestBody: {bad:?} isn't a content type"));
     }
     // A module's route takes one kind: opaque bytes.
@@ -525,7 +526,11 @@ mod tests {
             (good.replacen(r#""schema":{"type":"string"}"#, r##""schema":{"$ref":"#/components/schemas/A"}"##, 1), "a parameter is"),
             (good.replacen(r#""operationId""#, r#""x-witty-raw":true,"operationId""#, 1), "x-witty-raw"),
             (
-                good.replacen(r#""operationId""#, r#""x-witty-max-body":1000,"requestBody":{"required":true,"content":{"image/png":{}}},"operationId""#, 1),
+                good.replacen(
+                    r#""operationId""#,
+                    r#""x-witty-max-body":1000,"requestBody":{"required":true,"content":{"image/png":{}}},"operationId""#,
+                    1,
+                ),
                 "isn't JSON",
             ),
         ] {
