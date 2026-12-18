@@ -1644,109 +1644,60 @@ async fn the_dictionary_is_missing_when_a_host_has_none() {
     without.stop().await;
 }
 
-/// Repeats the first call of a process started on demand, many at once and under load, and
-/// reports how long each took. Runs only with WITTY_FIRST_CALL_RUNS.
-#[tokio::test(flavor = "multi_thread")]
-async fn first_call_stress() {
+/// The first call of a process started on demand is answered at once, with several hosts starting
+/// at the same time on a busy computer and few threads: measuring what a module uses and starting
+/// it must never hold up the runtime that answers the calls.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_call_of_a_started_process() {
     use std::sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     };
-    use witty::HostSockets;
-    let Some(runs) = std::env::var("WITTY_FIRST_CALL_RUNS").ok().and_then(|s| s.parse::<usize>().ok()) else { return };
-    let burn: usize = std::env::var("WITTY_FIRST_CALL_BURN").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
-    let wide: usize = std::env::var("WITTY_FIRST_CALL_WIDE").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
     let stop = Arc::new(AtomicBool::new(false));
-    for _ in 0..burn {
+    for _ in 0..8 {
         let stop = stop.clone();
         std::thread::spawn(move || {
             let mut x = 0_u64;
             while !stop.load(Ordering::Relaxed) {
-                x = x.wrapping_mul(31).wrapping_add(7);
-                std::hint::black_box(x);
+                x = std::hint::black_box(x.wrapping_mul(31).wrapping_add(7));
             }
         });
     }
-    // Heartbeats: one on this runtime, one on a runtime of its own, both watched by a thread.
-    let beat = Arc::new(std::sync::Mutex::new((std::time::Instant::now(), std::time::Instant::now())));
-    {
-        let b = beat.clone();
+    // The longest this runtime went without running a timer.
+    let worst = Arc::new(AtomicU64::new(0));
+    let ticker = {
+        let worst = worst.clone();
         tokio::spawn(async move {
+            let mut last = std::time::Instant::now();
             loop {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                b.lock().unwrap().0 = std::time::Instant::now();
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                worst.fetch_max(last.elapsed().as_millis() as u64, Ordering::Relaxed);
+                last = std::time::Instant::now();
             }
-        });
-        let b = beat.clone();
-        std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
-                loop {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                    b.lock().unwrap().1 = std::time::Instant::now();
-                }
-            })
-        });
-        let b = beat.clone();
-        let stop = stop.clone();
-        std::thread::spawn(move || {
-            let mut stalled = (false, false);
-            while !stop.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(200));
-                let (a, o) = *b.lock().unwrap();
-                let now = (a.elapsed() > Duration::from_secs(2), o.elapsed() > Duration::from_secs(2));
-                if now != stalled {
-                    eprintln!(
-                        "DIAG {} stalled: main runtime {} ({:?}), own runtime {} ({:?})",
-                        jiff::Timestamp::now(),
-                        now.0,
-                        a.elapsed(),
-                        now.1,
-                        o.elapsed()
-                    );
-                    stalled = now;
-                }
-            }
-        });
-    }
-    let limits = std::env::var("WITTY_FIRST_CALL_NOLIMITS").is_err();
-    let more = if limits { json!({}) } else { json!({"processes":{"main":{},"bdj":{"run":"on-demand","permissions":[]}}}) };
-    let mut slow = 0;
-    for round in 0..runs {
+        })
+    };
+    for round in 0..2 {
         let mut all = vec![];
-        for i in 0..wide {
-            let more = more.clone();
+        for _ in 0..3 {
             all.push(tokio::spawn(async move {
-                let (_d, h) = start(more, |_| {});
-                let t = std::time::Instant::now();
-                let route = tokio::time::timeout(Duration::from_secs(70), ask(&h, 1, "settings")).await;
-                let route_took = t.elapsed();
-                let t = std::time::Instant::now();
-                let sock = tokio::time::timeout(Duration::from_secs(70), async {
+                let (_d, h) = start(json!({}), |_| {});
+                let first = tokio::time::timeout(Duration::from_secs(5), async {
                     let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.map_err(|p| p.to_string())?;
                     s.send("settings").await.map_err(|p| p.to_string())?;
                     Ok::<_, String>(s.recv().await)
                 })
                 .await;
-                let sock_took = t.elapsed();
-                let bad = route_took > Duration::from_secs(5) || sock_took > Duration::from_secs(5);
-                eprintln!(
-                    "round {round} host {i}: route {route_took:?} {:?} | socket {sock_took:?} {:?}",
-                    route.as_ref().map(|r| r.1["values"]["colour"].clone()),
-                    sock
-                );
-                if bad {
-                    for e in h.record().since(0) {
-                        eprintln!("  {} {:?} {} {}", e.time, e.kind, e.process, e.data);
-                    }
-                }
                 h.stop().await;
-                bad
+                first
             }));
         }
         for a in all {
-            slow += usize::from(a.await.unwrap());
+            let first = a.await.unwrap();
+            assert!(matches!(first, Ok(Ok(Some(_)))), "round {round}: the first call of a started process: {first:?}");
         }
     }
+    ticker.abort();
     stop.store(true, Ordering::Relaxed);
-    assert_eq!(slow, 0, "{slow} slow first calls");
+    let worst = worst.load(Ordering::Relaxed);
+    assert!(worst < 3000, "the runtime stood still for {worst} ms");
 }
