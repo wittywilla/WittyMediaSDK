@@ -1272,7 +1272,7 @@
     },
     "eventType": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*){1,4}$"
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4}$"
     },
     "events": {
       "type": "object",

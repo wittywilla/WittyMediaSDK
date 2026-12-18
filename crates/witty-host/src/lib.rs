@@ -17,6 +17,8 @@ mod record;
 mod stats;
 mod transcode;
 
+pub use transcode::Limits as SessionLimits;
+
 pub use host::{Activity, Wake};
 pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
@@ -721,6 +723,12 @@ impl WittyHost {
             self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
         }
         ended
+    }
+
+    /// The limits a running HLS session has: the request's maxHeight, then what changeTranscode
+    /// set. Nothing if there is no such session.
+    pub fn session_limits(&self, session: &str) -> Option<SessionLimits> {
+        self.state().streams.get(session).map(|s| s.limits)
     }
 
     /// The disc titles a transcode session plays, as asked (the request's, then each playout

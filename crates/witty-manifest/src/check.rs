@@ -46,6 +46,7 @@ codes! {
     WM1023 "A setting on a page that isn't there" "A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it." "Use the id of a page listed in settingsPages, or add the page."
     WM1024 "An address setting that can't be one" "A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability." "Make it {\"type\": \"string\", \"format\": \"uri\", \"x-witty-egress\": true}, for the server, and ask for network."
     WM1025 "A settings group that isn't a title" "A settings property says x-witty-group, which is the title of the group the server draws the setting in. It has to be a text of 1 to 60 characters." "Write the group's title, such as \"Playback\"."
+    WM1026 "A feature event the module doesn't use" "A subscription to <feature>.<type>, such as tv.tuner.channels-changed, is an event of a shared feature: its provider emits the type its contract lists, and the host delivers it to the modules that use the feature. The module neither lists the feature in uses nor provides it, so the host would never send it." "Add the feature to uses (and the permission features.use), or take the subscription out. A module that provides the feature may subscribe to its own events."
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
@@ -585,8 +586,18 @@ impl Checker<'_> {
             let at = pointer!["events", "subscribe", i];
             self.process(&s.process, &at);
             let first = s.r#type.split('.').next().unwrap_or_default();
-            if HOST.iter().any(|h| h.split('.').next() == Some(first)) && !HOST.contains(&s.r#type) {
-                self.bad(&WM3012, &at, format!("the host doesn't send {}", s.r#type));
+            // <feature>.<type>: a feature's name has two to four parts, a type one.
+            let feature = s.r#type.rsplit_once('.').map(|(f, _)| f).filter(|f| f.contains('.'));
+            let known = |f: &str| self.m.uses.iter().any(|u| u.name == f) || self.m.provides.iter().any(|p| p.name == f);
+            if feature.is_some_and(known) {
+                continue;
+            }
+            if HOST.iter().any(|h| h.split('.').next() == Some(first)) {
+                if !HOST.contains(&s.r#type) {
+                    self.bad(&WM3012, &at, format!("the host doesn't send {}", s.r#type));
+                }
+            } else if let Some(f) = feature {
+                self.bad(&WM1026, &at, format!("{f} is neither in uses nor in provides, so {} would never come", s.r#type));
             }
         }
         let personal = self.m.data.as_ref().is_some_and(|d| d.personal);
@@ -805,6 +816,18 @@ mod tests {
             ),
             (json!({"events":{"subscribe":["library.exploded"]}}), vec!["WM3012 /events/subscribe/0"]),
             (json!({"events":{"subscribe":["othermodule.done"]}}), vec![]),
+            (json!({"events":{"subscribe":["othermodule.done-now"]}}), vec![]),
+            (json!({"events":{"subscribe":["tv.tuner.channels-changed"]}}), vec!["WM1026 /events/subscribe/0"]),
+            (
+                json!({"events":{"subscribe":[{"type":"tv.tuner.channels-changed","wake":true}]},"uses":[{"name":"tv.guide","range":">=1.0.0"}],
+                    "permissions":[{"capability":"features.use","why":why}]}),
+                vec!["WM1026 /events/subscribe/0"],
+            ),
+            (
+                json!({"events":{"subscribe":["tv.tuner.channels-changed"]},"uses":[{"name":"tv.tuner","range":">=1.0.0"}],
+                    "permissions":[{"capability":"features.use","why":why}]}),
+                vec![],
+            ),
             (json!({"ui":{"documents":["ui/*.json"]}}), vec!["WM1004 /ui/documents/0"]),
         ] {
             let d = module(more.clone());
@@ -1201,6 +1224,15 @@ mod tests {
             .unwrap();
             assert_eq!(codes(d.path()), want, "{process}");
         }
+    }
+
+    #[test]
+    fn a_module_hears_the_events_of_a_feature_it_provides() {
+        let d = module(json!({"provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
+            "permissions":[{"capability":"features.provide","why":"Offers the echo."}],
+            "events":{"subscribe":["example.echo.echoed", "example.other.echoed"]}}));
+        std::fs::write(d.path().join("echo.json"), witty_schemas::EXAMPLE_FEATURE).unwrap();
+        assert_eq!(codes(d.path()), ["WM1026 /events/subscribe/1"]);
     }
 
     #[test]
