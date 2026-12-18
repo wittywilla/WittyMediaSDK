@@ -188,7 +188,7 @@ pub struct ScanStarted {
     pub task: String,
 }
 
-/// What to make a stream from: exactly one of item (optionally with file or media), input, route, playout or stream. Item, input, route and playout are played by the host; stream is taken in from the network. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense.
+/// What to make a stream from: exactly one of item (optionally with file or media), input, route, playout, stream or feature. Item, input, route and playout are played by the host; stream is taken in from the network; feature is read from a route of the module that provides a shared feature. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeRequest {
     /// An item id; or
@@ -208,6 +208,9 @@ pub struct TranscodeRequest {
     /// stream
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream: Option<StreamSource>,
+    /// feature
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<FeatureSource>,
     /// live
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<LiveWindow>,
@@ -1455,6 +1458,15 @@ pub struct PlayoutEntry {
 pub struct StreamSource {
     /// An http or https address of an HLS or MPEG-TS stream.
     pub url: String,
+}
+
+/// A route of the module that provides a shared feature, read by the host as an MPEG-TS input. The session ends the read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FeatureSource {
+    /// A shared feature the module lists in uses, such as example.weather. 403 WM2003 when it doesn't; 404 when no module provides it.
+    pub name: String,
+    /// The path of one of the provider's own routes, GET, read as an MPEG-TS input: it starts with /, is at most 512 characters, and has no query and no .. segment. A route marked x-witty-auth host may be read, and so may one of any other kind.
+    pub route: String,
 }
 
 /// A rolling buffer, for pause, start-over and catch-up.

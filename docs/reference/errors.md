@@ -306,7 +306,7 @@ What to do: Set display to "dialog" on the view, or take gives out.
 
 ## WM1017
 
-**A socket route that can't be one.** A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true.
+**A socket route that can't be one.** A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket (host is for the host's own reads, never a person), and x-witty-socket has to be true.
 
 What to do: Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out.
 
@@ -494,7 +494,7 @@ What to do: Correct what the message names. The routes of a module made with wit
 
 **Route without access rules.** Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in.
 
-What to do: Add "x-witty-auth": "user", "admin" or "ticket" to the operation.
+What to do: Add "x-witty-auth": "user", "admin", "ticket" or "host" to the operation.
 
 ## WM3012
 
