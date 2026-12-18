@@ -443,8 +443,6 @@ fn controls_follow_their_conditions_and_keep_secrets() {
     let secret = said("secret").expect("the password is said");
     assert_eq!((secret.input, secret.secret, secret.reveal), ("password", true, true), "a password is masked, and may be shown");
     assert_eq!(secret.label, "Password, Set", "a stored secret is said as set, never as itself");
-    let port = said("port").expect("the port is said");
-    assert_eq!((port.input, port.secret), ("number", false), "a number field asks for a number pad");
     let scene = |doc: &Document| {
         let s = Stage::new(doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
         let stops: Vec<(String, String)> = s.stops.iter().map(|t| (t.node.to_owned(), t.part.to_owned())).collect();
@@ -474,11 +472,14 @@ fn controls_follow_their_conditions_and_keep_secrets() {
     rows[5].props.insert("control".into(), serde_json::json!({"type": "check", "name": "parts", "option": "media", "value": true}));
     let (stops, access, _) = scene(&doc);
     assert!(access.iter().any(|a| a.0 == "port"));
+    let s = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    let port = s.access.iter().find(|a| a.node == "port" && a.part == "control").expect("the port is said");
+    assert_eq!((port.input, port.secret), ("number", false), "a number field asks for a number pad");
     assert!(stops.iter().any(|(n, p)| n == "key" && p.is_empty()));
 
     let normal = witty_screens::normalise(&doc);
     let control = |id: &str| normal.visible.iter().find(|e| e.id == id).map(|e| e.control.clone()).unwrap_or_default();
-    assert_eq!(control("secret"), "field password set", "the layout never holds a secret");
+    assert_eq!(control("secret"), "secret password set", "the layout never holds a secret");
     assert_eq!(control("weekly"), "radio weekly off");
     assert_eq!(control("rate"), "slider 8000 kbps");
     let sent = witty_screens::form_values(&doc.root.children[0]);

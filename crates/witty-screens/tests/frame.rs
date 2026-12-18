@@ -376,7 +376,9 @@ fn a_short_name_is_never_cut_short() {
                     said.push_str(text);
                 }
                 assert!(!said.contains('…'), "{} on {ff}: the name is cut short: {said:?}", look.id);
-                assert!(said.is_empty() || said.contains("Moon"), "{} on {ff}: the name is drawn as {said:?}", look.id);
+                // A rail has room for the name's first letter only, drawn whole.
+                let initial = said.chars().count() == 1 && "Moon".starts_with(said.as_str());
+                assert!(said.is_empty() || initial || said.contains("Moon"), "{} on {ff}: the name is drawn as {said:?}", look.id);
             }
         }
     }

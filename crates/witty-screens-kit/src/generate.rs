@@ -105,7 +105,11 @@ pub fn schema_of(name: &str) -> Option<&'static Value> {
 }
 
 fn schema<T: JsonSchema>(name: &str, title: &str) -> Value {
-    let root = SchemaSettings::draft2020_12().into_generator().into_root_schema_for::<T>();
+    let mut g = SchemaSettings::draft2020_12().into_generator();
+    // A component's settings may take an action (TrackList's tickAll) where the Rust type holds
+    // only JSON; the definition is there for them, and swept away where nothing refers to it.
+    g.subschema_for::<witty_screens::Action>();
+    let root = g.into_root_schema_for::<T>();
     let mut v = serde_json::to_value(root).expect("a schema is JSON");
     let top = v.as_object_mut().expect("a schema is an object");
     top.insert("$id".into(), format!("{SCHEMAS}{name}.json").into());
