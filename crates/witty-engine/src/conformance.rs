@@ -372,7 +372,7 @@ impl Run<'_> {
         }
         let Some(name) = &op.answer else { return Ok(()) };
         let v: Value = serde_json::from_slice(&body).map_err(|e| format!("the answer isn't JSON: {e}"))?;
-        let schema = json!({"$ref": format!("#/components/schemas/{name}"), "components": self.doc["components"]});
+        let schema = answer_schema(&self.doc, name);
         let m = witty_schemas::mismatches(&witty_schemas::compile(&schema)?, &v);
         m.first().map_or(Ok(()), |m| Err(format!("the answer isn't a {name}: {} {}", m.pointer, m.message)))
     }
@@ -686,4 +686,47 @@ fn copy_all(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()>
         }
     }
     Ok(())
+}
+
+/// The JSON Schema of a named answer of a routes document: its schemas under `$defs`, each
+/// `#/components/schemas/` reference pointed there, since a JSON Schema has no `components`.
+fn answer_schema(doc: &Value, name: &str) -> Value {
+    fn moved(v: &mut Value) {
+        match v {
+            Value::Object(o) => {
+                for (k, v) in o.iter_mut() {
+                    match v {
+                        Value::String(r) if k == "$ref" => {
+                            if let Some(n) = r.strip_prefix("#/components/schemas/") {
+                                *r = format!("#/$defs/{n}");
+                            }
+                        }
+                        v => moved(v),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(moved),
+            _ => {}
+        }
+    }
+    let mut defs = doc["components"]["schemas"].clone();
+    moved(&mut defs);
+    json!({"$ref": format!("#/$defs/{name}"), "$defs": defs})
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::*;
+
+    #[test]
+    fn a_named_answer_is_checked_with_the_schemas_it_refers_to() {
+        let doc = json!({"components": {"schemas": {
+            "Status": {"type": "object", "required": ["title"], "properties": {"title": {"$ref": "#/components/schemas/Title"}}},
+            "Title": {"type": "object", "properties": {"index": {"type": "integer", "minimum": 1}}}
+        }}});
+        let v = witty_schemas::compile(&answer_schema(&doc, "Status")).unwrap();
+        assert!(witty_schemas::mismatches(&v, &json!({"title": {"index": 2}})).is_empty());
+        assert!(!witty_schemas::mismatches(&v, &json!({"title": {"index": 0}})).is_empty(), "the referred schema is checked too");
+        assert!(!witty_schemas::mismatches(&v, &json!({})).is_empty());
+    }
 }
