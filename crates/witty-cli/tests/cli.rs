@@ -86,7 +86,7 @@ fn a_key_is_never_written_over_or_shown() {
     let (code, v) = json(d.path(), &["keygen", "a.key"]);
     assert_eq!(code, 0);
     let private = std::fs::read_to_string(d.path().join("a.key")).unwrap();
-    assert!(private.contains("PRIVATE KEY") && !v.to_string().contains("PRIVATE"));
+    assert!(private.trim().len() == 44 && !v.to_string().contains(private.trim()), "a key is 32 bytes in base64, and isn't shown");
     #[cfg(unix)]
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(d.path().join("a.key")).unwrap().permissions()) & 0o777, 0o600);
     assert_eq!(witty(d.path(), &["keygen", "a.key"]).0, 3);
