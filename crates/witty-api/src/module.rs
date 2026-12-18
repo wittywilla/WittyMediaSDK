@@ -188,6 +188,25 @@ pub struct SourceAnswer {
     pub total: Option<i64>,
 }
 
+/// A page command an app posted (SDUI wire version 9).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CommandRequest {
+    /// The page's id.
+    pub screen: String,
+    /// The page's section the command came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// The item it was about, exactly as the app sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The action's params.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, Value>,
+}
+
+/// The SDUI Answer (wire version 9): what the app shows, sets, replaces, refreshes, opens or closes. Its fields: `errors` (a form's field name to message; the form stays open), `set`, `replace`, `refresh`, `go`, `close`, `message`, `tone`. `{"refresh": true}` when there is nothing more to say.
+pub type CommandAnswer = BTreeMap<String, Value>;
+
 /// The call's own body, defined by the feature's contract.
 pub type FeatureCall = Value;
 
@@ -356,6 +375,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &SCAN_IDENTIFY,
     &SCAN_DESCRIBE,
     &UI_SOURCE,
+    &UI_COMMAND,
     &ANSWER_FEATURE,
     &DELIVER_EVENT,
 ];
@@ -530,6 +550,16 @@ pub const UI_SOURCE: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/ui/commands/{command}
+pub const UI_COMMAND: Operation = Operation {
+    id: "uiCommand",
+    method: "POST",
+    path: "/v1/ui/commands/{command}",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
 /// POST /v1/features/{name}/{call}
 pub const ANSWER_FEATURE: Operation = Operation {
     id: "answerFeature",
@@ -657,6 +687,12 @@ impl ModuleClient {
         rt_call.json(Some(body)).await
     }
 
+    /// Runs an app's page command the module owns.
+    pub async fn ui_command(&self, command: &str, body: &CommandRequest) -> Result<CommandAnswer, Problem> {
+        let rt_call = self.0.call(&UI_COMMAND, &[command]);
+        rt_call.json(Some(body)).await
+    }
+
     /// Answer a call to a shared feature this module provides.
     pub async fn answer_feature(&self, name: &str, call: &str, body: &FeatureCall) -> Result<FeatureAnswer, Problem> {
         let rt_call = self.0.call(&ANSWER_FEATURE, &[name, call]);
@@ -778,6 +814,12 @@ pub trait ModuleApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("uiSource")) }
     }
 
+    /// Runs an app's page command the module owns.
+    fn ui_command(&self, ctx: Self::Ctx, command: String, body: CommandRequest) -> impl Future<Output = Result<CommandAnswer, Problem>> + Send {
+        let _ = (ctx, command, body,);
+        async { Err(Problem::not_answered("uiCommand")) }
+    }
+
     /// Answer a call to a shared feature this module provides.
     fn answer_feature(&self, ctx: Self::Ctx, name: String, call: String, body: FeatureCall) -> impl Future<Output = Result<FeatureAnswer, Problem>> + Send {
         let _ = (ctx, name, call, body,);
@@ -869,6 +911,11 @@ where
             let source = rt_call.path(0, "source")?;
             let body = rt_call.body().await?;
             rt::json(&UI_SOURCE, &api.ui_source(ctx, source, body).await?)
+        }))
+        .route(UI_COMMAND.path, rt::on(&UI_COMMAND, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let command = rt_call.path(0, "command")?;
+            let body = rt_call.body().await?;
+            rt::json(&UI_COMMAND, &api.ui_command(ctx, command, body).await?)
         }))
         .route(ANSWER_FEATURE.path, rt::on(&ANSWER_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let name = rt_call.path(0, "name")?;
