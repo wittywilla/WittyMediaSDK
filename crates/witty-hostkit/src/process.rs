@@ -393,10 +393,21 @@ impl Process {
         cmd.process_group(0);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        let mut child = cmd.spawn().map_err(|e| format!("{program}: {e}"))?;
+        // Starting a program and putting it in a job can take a while on a busy computer, so
+        // neither holds up the async runtime.
+        let program = program.clone();
+        #[cfg_attr(not(windows), allow(unused_variables))]
+        let (mut child, job) = tokio::task::spawn_blocking(move || {
+            let child = cmd.spawn().map_err(|e| format!("{program}: {e}"))?;
+            #[cfg(windows)]
+            let job = contain(&child);
+            #[cfg(not(windows))]
+            let job = ();
+            Ok::<_, String>((child, job))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         let pid = child.id().ok_or("it ended at once")?;
-        #[cfg(windows)]
-        let job = contain(&child);
 
         for out in [child.stdout.take().map(boxed), child.stderr.take().map(boxed)].into_iter().flatten() {
             tokio::spawn(lines(out, c.log.clone()));
@@ -475,7 +486,7 @@ impl Process {
                     return;
                 }
                 _ = measure.tick(), if p.memory.is_some() || p.cpu.is_some() => {
-                    meter.read(&l, &self.0.c.log);
+                    meter.read(&l, &self.0.c.log).await;
                     continue;
                 }
                 _ = health.tick() => {}
@@ -614,8 +625,9 @@ impl Meter {
         Self { memory: p.memory, cpu: p.cpu, over: false, since: (Instant::now(), Duration::ZERO), lowered: false }
     }
 
-    fn read(&mut self, l: &Life, log: &Told<String>) {
-        let u = usage::of(l.pid);
+    async fn read(&mut self, l: &Life, log: &Told<String>) {
+        let pid = l.pid;
+        let Ok(u) = tokio::task::spawn_blocking(move || usage::of(pid)).await else { return };
         if let Some(most) = self.memory.filter(|m| u.memory > *m) {
             // A short peak is let through, unless it is far over.
             if self.over || u.memory > most + most / 2 {

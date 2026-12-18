@@ -5,7 +5,7 @@
 
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
@@ -55,21 +55,38 @@ fn memory(_: Pid) -> Option<(u64, u64)> {
 /// One look serves every module for this long.
 const FRESH: Duration = Duration::from_millis(250);
 
-/// Measures a program and everything it started.
+/// Measures a program and everything it started. It scans every process, so async code runs it
+/// through `spawn_blocking`.
 pub fn of(pid: u32) -> Usage {
-    static LAST: Mutex<Option<Looked>> = Mutex::new(None);
-    let mut last = LAST.lock().expect("never held over a panic");
-    if last.as_ref().is_none_or(|l| l.at.elapsed() > FRESH) {
-        let mut s = System::new();
-        s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory().with_cpu().without_tasks());
-        // On Windows this is the memory committed to it. Elsewhere it is the address space, which says nothing.
-        let seen = |p: &sysinfo::Process| if cfg!(windows) { p.virtual_memory() } else { p.memory() };
-        let read = |p: &sysinfo::Process| {
-            (p.parent(), Usage { memory: seen(p), peak: seen(p), cpu: Duration::from_millis(p.accumulated_cpu_time()) })
-        };
-        *last = Some(Looked { at: Instant::now(), all: s.processes().iter().map(|(id, p)| (*id, read(p))).collect() });
-    }
-    let all = &last.as_ref().expect("looked above").all;
+    static LAST: Mutex<Option<Arc<Looked>>> = Mutex::new(None);
+    static SCANNING: Mutex<()> = Mutex::new(());
+    // The lock is only held to take or store the look, never while the system is scanned.
+    let last = LAST.lock().expect("never held over a panic").clone();
+    let looked = match last {
+        Some(l) if l.at.elapsed() <= FRESH => l,
+        // One scan at a time: a slow one is not waited for by everything else, which takes the
+        // look before it, or nothing the first time.
+        stale => match SCANNING.try_lock() {
+            Err(_) => stale.unwrap_or_else(|| Arc::new(Looked { at: Instant::now(), all: HashMap::new() })),
+            Ok(_scanning) => {
+                let mut s = System::new();
+                s.refresh_processes_specifics(
+                    ProcessesToUpdate::All,
+                    true,
+                    ProcessRefreshKind::nothing().with_memory().with_cpu().without_tasks(),
+                );
+                // On Windows this is the memory committed to it. Elsewhere it is the address space, which says nothing.
+                let seen = |p: &sysinfo::Process| if cfg!(windows) { p.virtual_memory() } else { p.memory() };
+                let read = |p: &sysinfo::Process| {
+                    (p.parent(), Usage { memory: seen(p), peak: seen(p), cpu: Duration::from_millis(p.accumulated_cpu_time()) })
+                };
+                let looked = Arc::new(Looked { at: Instant::now(), all: s.processes().iter().map(|(id, p)| (*id, read(p))).collect() });
+                *LAST.lock().expect("never held over a panic") = Some(looked.clone());
+                looked
+            }
+        },
+    };
+    let all = &looked.all;
     let mut sum = Usage::default();
     let mut tree = vec![Pid::from_u32(pid)];
     let mut i = 0;
