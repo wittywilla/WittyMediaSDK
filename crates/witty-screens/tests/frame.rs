@@ -234,3 +234,41 @@ fn picking_entries_opens_and_goes() {
         }
     }
 }
+
+/// A view that keeps playing sits in a 16:9 corner at the end edge, on the screen and clear of the
+/// frame's other parts, with two stops a remote reaches: one opens its page, one closes it.
+#[test]
+fn a_corner_view_keeps_clear_of_the_frame_and_opens_or_closes() {
+    use witty_screens::FrameCorner;
+    for (case, doc) in cases() {
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let mut state = case.state.clone();
+        assert!(frame.corner_at(doc.as_ref(), &state).is_none(), "{}: no corner until something plays there", case.id);
+        state.corner = Some(FrameCorner { label: "Live TV".into(), to: "/madeup-tv".into() });
+        state.dock = 48.0;
+        let at = frame.corner_at(doc.as_ref(), &state).expect("a corner");
+        let (c, v) = (at.card, at.view);
+        assert!((v.w * 9.0 / 16.0 - v.h).abs() <= 1.0, "{}: the view is 16:9: {v:?}", case.id);
+        assert!(c.x >= 0.0 && c.y >= 0.0 && c.x + c.w <= window.width + 0.5 && c.y + c.h <= window.height + 0.5, "{}: {c:?}", case.id);
+        let end_half = if window.right_to_left { c.x + c.w / 2.0 < window.width / 2.0 } else { c.x + c.w / 2.0 > window.width / 2.0 };
+        assert!(end_half, "{}: the corner is at the end edge: {c:?}", case.id);
+        for (name, r) in frame.parts(doc.as_ref()).into_iter().filter(|(n, _)| matches!(*n, "nav" | "systemDock" | "legend")) {
+            assert!(!overlap(c, r), "{}: the corner {c:?} is over the frame's {name} at {r:?}", case.id);
+        }
+        let scene = frame.scene(&state, doc.as_ref(), &mut RoughMeasure);
+        let stops: Vec<_> = scene.stops.iter().enumerate().filter(|(_, s)| s.node == "frame.corner").map(|(i, s)| (i, s.part)).collect();
+        assert_eq!(stops.iter().map(|(_, p)| *p).collect::<Vec<_>>(), ["cornerExpand", "cornerClose"], "{}", case.id);
+        for (_, s) in scene.stops.iter().enumerate().filter(|(_, s)| s.node == "frame.corner") {
+            assert!(s.focus.is_some_and(|f| f.group == "frame.corner"), "{}: a remote reaches the corner", case.id);
+        }
+
+        let mut open = state.clone();
+        let action = frame.pick(&scene, stops[0].0, &mut open).expect("opening it goes to its page");
+        assert_eq!((action.kind.as_str(), action.to.as_str()), ("navigate", "/madeup-tv"));
+        assert!(open.corner.is_none(), "{}: the view plays on its page again", case.id);
+        let mut closed = state.clone();
+        assert!(frame.pick(&scene, stops[1].0, &mut closed).is_none());
+        assert!(closed.corner.is_none(), "{}: closing it stops it", case.id);
+    }
+}

@@ -92,6 +92,31 @@ pub struct FrameState {
     pub clock: String,
     /// The page is scrolled under a bar that lies over it, which then has its own surface.
     pub scrolled: bool,
+    /// A module's view that keeps playing in a corner after its page is left. Selecting it
+    /// opens its page; closing it clears this, and the app stops the view.
+    pub corner: Option<FrameCorner>,
+    /// How high the page's dock is when it is at the foot (its [`crate::DockScene`]'s height), so
+    /// the corner stands above it. 0: no dock there.
+    pub dock: f32,
+}
+
+/// A view that keeps playing in a corner of the screen, as a module's `corner` declares it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct FrameCorner {
+    /// What plays there, such as "Live TV".
+    pub label: String,
+    /// The page it plays on, which expanding it opens.
+    pub to: String,
+}
+
+/// Where the corner is on the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CornerAt {
+    /// The whole card: the view, and the row under it with its name and buttons.
+    pub card: Rect,
+    /// The 16:9 part the app draws the view in, after it paints the frame's scene.
+    pub view: Rect,
 }
 
 /// How the menu is drawn.
@@ -267,7 +292,7 @@ enum Hue {
 }
 
 /// The focus groups of the frame, each `frame.<region>`.
-const GROUPS: [&str; 8] = [
+const GROUPS: [&str; 9] = [
     "frame.nav",
     "frame.nav.more",
     "frame.nav.group",
@@ -276,6 +301,7 @@ const GROUPS: [&str; 8] = [
     "frame.search",
     "frame.profile",
     "frame.systemDock",
+    "frame.corner",
 ];
 const NAV: usize = 0;
 const MORE: usize = 1;
@@ -285,6 +311,7 @@ const BRAND: usize = 4;
 const SEARCH: usize = 5;
 const PROFILE: usize = 6;
 const SYSTEM: usize = 7;
+const CORNER: usize = 8;
 
 /// The menu and the regions around a page, laid out for one window.
 pub struct Frame<'d> {
@@ -585,7 +612,7 @@ impl<'d> Frame<'d> {
             })
             .collect();
         let most_views = menu.items.iter().map(|e| e.drawer.as_ref().map_or(0, |d| d.views.len())).max().unwrap_or(0);
-        let sizes = [menu.items.len() + 3, menu.items.len(), menu.items.len(), most_views, 1, 1, 1, 7];
+        let sizes = [menu.items.len() + 3, menu.items.len(), menu.items.len(), most_views, 1, 1, 1, 7, 2];
         let focus = sizes
             .iter()
             .zip(GROUPS)
@@ -1224,6 +1251,13 @@ impl<'d> Frame<'d> {
     /// it first, from the screen's top left; then paint [`Frame::scene`] over it. A page whose
     /// document has no `layout.shell` (a full-screen page) has no frame: give it the screen.
     pub fn page(&self, doc: Option<&Document>) -> Window {
+        let [t, e, b, s] = self.page_insets(doc);
+        let insets = if self.window.right_to_left { [t, s, b, e] } else { [t, e, b, s] };
+        Window { insets, ..self.window.clone() }
+    }
+
+    /// The page's insets, read from the left: top, end, bottom, start.
+    fn page_insets(&self, doc: Option<&Document>) -> [f32; 4] {
         let g = self.geom_for(doc);
         let mut ins = g.insets;
         if let Some(r) = self.system_rect(doc, g) {
@@ -1233,9 +1267,32 @@ impl<'d> Frame<'d> {
                 ins[2] = ins[2].max(self.window.height - r.y + self.gap);
             }
         }
-        let [t, e, b, s] = ins;
-        let insets = if self.window.right_to_left { [t, s, b, e] } else { [t, e, b, s] };
-        Window { insets, ..self.window.clone() }
+        ins
+    }
+
+    /// Where the corner view is, when `state` has one: at the end edge, clear of a side menu
+    /// there, and above a bar at the foot, the system dock and the page's dock.
+    pub fn corner_at(&self, doc: Option<&Document>, state: &FrameState) -> Option<CornerAt> {
+        state.corner.as_ref()?;
+        let (w, h) = (self.window.width, self.window.height);
+        let g = self.geom_for(doc);
+        let [_, end, bottom, _] = self.page_insets(doc);
+        let mut floor = h - bottom;
+        if state.dock > 0.0 && self.dock.is_some_and(|d| d != "top") {
+            floor = floor.min(g.foot - state.dock);
+        }
+        let share = if self.tv {
+            0.26
+        } else if w < 600.0 {
+            0.5
+        } else {
+            0.3
+        };
+        let cw = (w * share).clamp(160.0, 480.0).min(w - end - 2.0 * self.gap).round();
+        let vh = (cw * 9.0 / 16.0).round();
+        let card = Rect::new(w - end - self.gap - cw, floor - self.gap - vh - self.bh, cw, vh + self.bh);
+        let view = Rect { h: vh, ..card };
+        Some(CornerAt { card: self.turned(card), view: self.turned(view) })
     }
 
     /// The regions of the frame and where they are on the screen: statusBar, brand (the row at
@@ -1325,6 +1382,11 @@ impl<'d> Frame<'d> {
                 Some(Cow::Borrowed(&self.views[i][v]))
             }
             "brand" => Some(Cow::Owned(Action::navigate("/"))),
+            "cornerExpand" => state.corner.take().map(|c| Cow::Owned(Action::navigate(c.to))),
+            "cornerClose" => {
+                state.corner = None;
+                None
+            }
             _ => {
                 let i = self.menu.items.iter().position(|e| e.id == s.node)?;
                 close(state);
@@ -1631,6 +1693,7 @@ impl<'d> Frame<'d> {
             self.legend(&mut b, r, state, has_dock, measure);
         }
         self.system(&mut b, g, state, doc);
+        self.corner(&mut b, state, doc);
         if opened {
             let col = Rect { w: self.open_w + if self.edge == Edge::Start { self.safe()[3] } else { self.safe()[1] }, ..nav };
             let col = if self.edge == Edge::End { Rect { x: w - col.w, ..col } } else { col };
@@ -2075,6 +2138,34 @@ impl<'d> Frame<'d> {
             let present = if e.present.is_empty() { None } else { Some(e.present.clone()) };
             let action = Action { present: present.unwrap_or_default(), ..Action::navigate(e.route.clone()) };
             b.stop(&e.id, "", c, size / 2.0, self.group_focus(SYSTEM, k), Some(Cow::Owned(action)));
+        }
+        b.inside = before;
+    }
+
+    /// The corner view's card: the app draws the view in its top, and under it are what plays
+    /// there and the buttons to open its page and to close it.
+    fn corner<'s>(&'s self, b: &mut Brush<'_, 's>, state: &FrameState, doc: Option<&'s Document>) {
+        let (Some(c), Some(at)) = (state.corner.as_ref(), self.corner_at(doc, state)) else { return };
+        // The brush turns what it is given for a language read from the right.
+        let card = self.turned(at.card);
+        let radius = self.corner.min(self.bh / 2.0);
+        b.fill("frame.corner", card, self.ink.surface, radius);
+        b.outline("frame.corner", card, self.ink.border, 1.0, radius);
+        let inside = b.say("frame.corner", "", "region", &c.label, card, false, None);
+        let before = b.inside.replace(inside);
+        let row = Rect::new(card.x, card.y + card.h - self.bh, card.w, self.bh);
+        let close = Rect::new(row.x + row.w - self.bh, row.y, self.bh, self.bh);
+        let open = Rect { x: close.x - self.bh, ..close };
+        let words = Rect::new(row.x + self.gap, row.y, (open.x - row.x - 2.0 * self.gap).max(0.0), row.h);
+        b.text("frame.corner", Cow::Owned(c.label.clone()), self.ty.label, self.ink.selected_text, words, Align::Start);
+        for (part, icon, r, say, action) in [
+            ("cornerExpand", "expand", open, format!("Open {}", c.label), Some(Cow::Owned(Action::navigate(c.to.clone())))),
+            ("cornerClose", "close", close, format!("Close {}", c.label), None),
+        ] {
+            b.icon("frame.corner", icon, r.inset(self.bh * 0.25), self.ink.icon);
+            b.say("frame.corner", part, "button", &say, r, false, None);
+            let k = usize::from(part == "cornerClose");
+            b.stop("frame.corner", part, r, self.bh / 2.0, self.group_focus(CORNER, k), action);
         }
         b.inside = before;
     }

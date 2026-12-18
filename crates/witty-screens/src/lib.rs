@@ -46,7 +46,9 @@ pub use condition::evaluate;
 pub use diff::{DiffError, Patch, PatchOp, apply, diff, etag};
 pub use experience::{Experience, Placement, Region, RegionPlacements, Shell, merge_placements, shell_for};
 pub use focus::focusable;
-pub use frame::{Frame, FrameState, NameColour, NamePart, NormalisedEntry, NormalisedFrame, NormalisedPart, ServerName};
+pub use frame::{
+    CornerAt, Frame, FrameCorner, FrameState, NameColour, NamePart, NormalisedEntry, NormalisedFrame, NormalisedPart, ServerName,
+};
 pub use layout::*;
 pub use look::*;
 pub use model::*;

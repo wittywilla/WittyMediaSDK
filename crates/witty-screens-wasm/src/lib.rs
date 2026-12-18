@@ -136,6 +136,15 @@ impl Frame {
         Ok(json(&frame.scene(&state, doc.as_ref(), &mut PageMeasure(&self.measure))))
     }
 
+    /// Where the corner view is when the state has one, as JSON `{"card": rect, "view": rect}`, or
+    /// `null`. Draw the view in `view` after painting the scene.
+    #[wasm_bindgen(js_name = cornerAt)]
+    pub fn corner_at(&self, state: &str, doc: &str) -> Result<String, JsError> {
+        let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);
+        let at = self.laid().corner_at(doc.as_ref(), &state);
+        Ok(json(&at.map(|a| serde_json::json!({"card": a.card, "view": a.view}))))
+    }
+
     /// The frame as `witty screens test --layouts` compares it: a `NormalisedFrame`.
     pub fn normalise(&self, state: &str, doc: &str) -> Result<String, JsError> {
         let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);
