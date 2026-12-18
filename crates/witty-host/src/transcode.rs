@@ -239,7 +239,7 @@ fn disc(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
 /// file of the data folder.
 fn picture(s: &State, data: &Path, what: &str, image: &str) -> Result<(), Problem> {
     if let Some(rest) = image.strip_prefix("items/") {
-        let (id, kind) = rest
+        let (id, _) = rest
             .split_once('/')
             .filter(|(id, kind)| !id.is_empty() && !kind.is_empty() && !kind.contains('/'))
             .ok_or_else(|| mismatch(format!("{what} is items/<id>/<kind> for an item's image, or a path in the data folder")))?;

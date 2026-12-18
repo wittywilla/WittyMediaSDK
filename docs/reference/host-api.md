@@ -470,6 +470,20 @@ Needs the capability `transcode`.
 
 Answers 204: nothing.
 
+## changeTranscode
+
+`PATCH /v1/transcode/{session}`
+
+Lower or raise the limits of a running stream.
+
+Needs the capability `transcode`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `session` | path | yes |  |
+
+Takes `TranscodeLimits`. Answers 204: nothing.
+
 ## createTicket
 
 `POST /v1/tickets`
@@ -716,6 +730,24 @@ Needs the capability `files.read` or `files.write`.
 | `setting` | path | yes | The name of a setting with format folder. |
 
 Answers 200: `FolderSpace`.
+
+## ratingsAllowed
+
+`POST /v1/ratings/allowed`
+
+Whether a person's profile limits allow each rating.
+
+Needs the capability `users.read`.
+
+Takes `RatingsAllowedRequest`. Answers 200: `RatingsAllowed`.
+
+## getServer
+
+`GET /v1/server`
+
+The server's address, name and version.
+
+Answers 200: `ServerInfo`.
 
 ## Events
 

@@ -374,7 +374,7 @@ A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,3}$`.
 
 ## eventType
 
-A value of the type: string, matching `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,4}$`.
+A value of the type: string, matching `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){1,4}$`.
 
 ## events
 
