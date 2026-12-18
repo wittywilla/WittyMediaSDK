@@ -56,7 +56,11 @@ fn every_case_is_within_budget() {
     let b: Budgets = serde_json::from_str(&std::fs::read_to_string(format!("{root}/budgets.json")).unwrap()).unwrap();
     let theme = Theme::sample();
     let region = Region::new(ALLOCATOR);
-    witty_screens::catalogue::catalogue();
+    // Every part, read: what an editor holds.
+    let c = witty_screens::catalogue::catalogue();
+    let _ = (&*c.components, &*c.card_styles, &*c.sources, &*c.conditions, &*c.page_kinds, &*c.routes, &*c.commands);
+    let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.tv_themes);
+    let _ = (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists);
     let s = region.change();
     let catalogue = s.bytes_allocated - s.bytes_deallocated;
     let mut worst = [const { (0u128, String::new()) }; 10];

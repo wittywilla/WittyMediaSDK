@@ -1,50 +1,64 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Packs the catalogue into the crate: each part with the spaces between its tokens taken out and
-//! deflated, unpacked once when it is first used. A server carries a twelfth of the text it would.
+//! Packs the catalogue into the crate: each part as compact JSON, deflated, and unpacked when it
+//! is first used. Each built-in page is packed on its own, so that a server reads only the pages
+//! it is asked for. Without the `help` feature the words only an editor shows (help, examples,
+//! how each form factor draws a component) are left out, so a server never holds them.
 
+use serde_json::Value;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// The parts that hold an editor's words, and those words.
+const HELPED: [&str; 4] = ["components", "sources", "shapes", "conditions"];
+const EDITORS_WORDS: [&str; 6] = ["help", "a11y", "example", "renders", "states", "description"];
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it"));
     let dir = root.join("../../schemas/sdui/9/catalogue");
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it"));
+    let help = std::env::var_os("CARGO_FEATURE_HELP").is_some();
     println!("cargo::rerun-if-changed={}", dir.display());
+    let mut pages = String::from(
+        "/// The built-in pages, each packed on its own: its ID and its bytes.\npub(crate) static STOCK_PAGES: &[(&str, &[u8])] = &[\n",
+    );
     for entry in std::fs::read_dir(&dir).expect("the catalogue is there") {
         let path = entry.expect("a part of the catalogue").path();
-        if path.extension().is_none_or(|x| x != "json") {
-            continue;
-        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".json")) else { continue };
         println!("cargo::rerun-if-changed={}", path.display());
-        let text = std::fs::read_to_string(&path).expect("a part of the catalogue reads");
-        let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
-        z.write_all(tight(&text).as_bytes()).expect("it deflates");
-        let name = format!("{}.z", path.file_name().and_then(|n| n.to_str()).expect("a file's name"));
-        std::fs::write(out.join(name), z.finish().expect("it deflates")).expect("it is written");
+        let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("a part reads")).expect("a part is JSON");
+        if !help && HELPED.contains(&name) {
+            strip(&mut v);
+        }
+        if name == "stockPages" {
+            for (i, page) in v.as_array().expect("the stock pages are a list").iter().enumerate() {
+                let id = page["id"].as_str().expect("a stock page has an ID");
+                pack(&out.join(format!("stock-{i}.json.z")), page);
+                pages.push_str(&format!("    ({id:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/stock-{i}.json.z\"))),\n"));
+            }
+        } else {
+            pack(&out.join(format!("{name}.json.z")), &v);
+        }
     }
+    pages.push_str("];\n");
+    std::fs::write(out.join("stock_pages.rs"), pages).expect("it is written");
 }
 
-/// JSON without the spaces and line breaks between its tokens; what is inside strings is kept.
-fn tight(json: &str) -> String {
-    let mut out = String::with_capacity(json.len());
-    let (mut quoted, mut escaped) = (false, false);
-    for c in json.chars() {
-        if quoted {
-            out.push(c);
-            (quoted, escaped) = match (escaped, c) {
-                (true, _) => (true, false),
-                (false, '\\') => (true, true),
-                (false, '"') => (false, false),
-                _ => (true, false),
-            };
-        } else if c == '"' {
-            quoted = true;
-            out.push(c);
-        } else if !c.is_whitespace() {
-            out.push(c);
+fn pack(to: &Path, v: &Value) {
+    let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
+    z.write_all(v.to_string().as_bytes()).expect("it deflates");
+    std::fs::write(to, z.finish().expect("it deflates")).expect("it is written");
+}
+
+/// Takes out the editor's words, wherever they are.
+fn strip(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            m.retain(|k, _| !EDITORS_WORDS.contains(&k.as_str()));
+            m.values_mut().for_each(strip);
         }
+        Value::Array(l) => l.iter_mut().for_each(strip),
+        _ => {}
     }
-    out
 }
