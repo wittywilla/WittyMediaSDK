@@ -1653,6 +1653,7 @@ async fn first_call_of_a_started_process() {
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     };
+    use witty::HostSockets;
     let stop = Arc::new(AtomicBool::new(false));
     for _ in 0..8 {
         let stop = stop.clone();
