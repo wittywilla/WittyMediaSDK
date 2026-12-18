@@ -675,6 +675,14 @@ Needs the capability `jobs`.
 
 Answers 204: nothing.
 
+## getActivity
+
+`GET /v1/activity`
+
+How many play sessions are active on the server now.
+
+Answers 200: `PlayingNow`.
+
 ## putActivity
 
 `PUT /v1/activities/{key}`
@@ -746,3 +754,4 @@ Answers 101: nothing.
 | `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |
 | `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |
 | `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
+| `activity.changed` | `PlayingNow` | The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. |
