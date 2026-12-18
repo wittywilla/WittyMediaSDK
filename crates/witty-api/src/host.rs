@@ -2153,6 +2153,17 @@ pub struct ReadItemFileParams {
     pub path: Option<String>,
 }
 
+/// What a call of `readScanFile` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReadScanFileParams {
+    /// The library, as scanIdentify gave it (Identify.library).
+    pub library: String,
+    /// The file, as scanIdentify gave it (Identify.path).
+    pub path: String,
+    /// The bytes wanted: bytes=a-b or bytes=a-.
+    pub range: String,
+}
+
 /// What a call of `listStore` may say beyond its path.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListStoreParams {
@@ -2228,6 +2239,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &DELETE_ITEM,
     &SET_PLAY_ROUTE,
     &READ_ITEM_FILE,
+    &READ_SCAN_FILE,
     &GET_PICTURE,
     &TRANSCODE,
     &GET_SETTINGS,
@@ -2399,6 +2411,16 @@ pub const READ_ITEM_FILE: Operation = Operation {
     capability: "media.read",
     since: "7.0",
     status: 200,
+};
+
+/// GET /v1/scan/files
+pub const READ_SCAN_FILE: Operation = Operation {
+    id: "readScanFile",
+    method: "GET",
+    path: "/v1/scan/files",
+    capability: "media.read",
+    since: "7.0",
+    status: 206,
 };
 
 /// GET /v1/pictures/{id}
@@ -3085,6 +3107,17 @@ impl HostClient {
         rt_call.stream(None::<&()>).await
     }
 
+    /// Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+    ///
+    /// Needs the capability `media.read`.
+    pub async fn read_scan_file(&self, q: &ReadScanFileParams, headers: HeaderMap) -> Result<Response, Problem> {
+        let mut rt_call = self.0.call(&READ_SCAN_FILE, &[]).headers(headers);
+        rt_call = rt_call.query("library", &q.library.to_string());
+        rt_call = rt_call.query("path", &q.path.to_string());
+        rt_call = rt_call.header("Range", &q.range.to_string());
+        rt_call.stream(None::<&()>).await
+    }
+
     /// A picture the host keeps, by its id.
     ///
     /// Needs the capability `library.read`.
@@ -3603,6 +3636,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("readItemFile")) }
     }
 
+    /// Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+    ///
+    /// Needs the capability `media.read`.
+    fn read_scan_file(&self, ctx: Self::Ctx, headers: HeaderMap, q: ReadScanFileParams) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, q,);
+        async { Err(Problem::not_answered("readScanFile")) }
+    }
+
     /// A picture the host keeps, by its id.
     ///
     /// Needs the capability `library.read`.
@@ -4071,6 +4112,14 @@ where
                 path: rt_call.query("path")?,
             };
             api.read_item_file(ctx, rt_call.headers(), id, index, q).await
+        }))
+        .route(READ_SCAN_FILE.path, rt::on(&READ_SCAN_FILE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = ReadScanFileParams {
+                library: rt_call.query("library")?.ok_or_else(|| Problem::missing("library"))?,
+                path: rt_call.query("path")?.ok_or_else(|| Problem::missing("path"))?,
+                range: rt_call.header("Range")?.ok_or_else(|| Problem::missing("Range"))?,
+            };
+            api.read_scan_file(ctx, rt_call.headers(), q).await
         }))
         .route(GET_PICTURE.path, rt::on(&GET_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
