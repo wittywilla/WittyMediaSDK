@@ -345,7 +345,7 @@ fn a_track_can_be_ticked_renamed_and_marked_playing() {
     let tick = s.stops.iter().position(|t| t.node == first && t.part == "tick").expect("the tick box is a stop");
     let row = s.stops.iter().position(|t| t.node == first && t.part.is_empty()).expect("the row is a stop");
     assert_eq!(s.stops[tick].action.as_ref().map(|a| a.op.as_str()), Some("app.cd.toggle"));
-    assert_eq!(s.stops[row].rename.as_ref().map(|a| a.op.as_str()), Some("app.cd.rename"));
+    assert_eq!(s.renames.iter().find(|r| r.stop == row).map(|r| r.action.op.as_str()), Some("app.cd.rename"));
     let r = s.stops[tick].rect;
     assert_eq!(s.stop_at(r.x + r.w / 2.0, r.y + r.h / 2.0, &View::default()), Some(tick), "a press on the box ticks it");
     let r = s.stops[row].rect;

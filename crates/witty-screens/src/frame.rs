@@ -1509,7 +1509,7 @@ impl<'s> Brush<'_, 's> {
         self.put(node, part, r.inset(-thick - off), When::Focused, ring);
         self.tints(node, part, r, corner);
         let rect = self.turned(r);
-        self.out.stops.push(Stop { node, part, rect, scroller: self.scroller, focus, action, rename: None });
+        self.out.stops.push(Stop { node, part, rect, scroller: self.scroller, focus, action });
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -461,7 +461,9 @@ wire! {
         url: String,
         /// The command.
         op: String,
-        /// More values, by kind: {"resume": true} for play.
+        /// More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for
+        /// download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen
+        /// (the app sends the file to the server's uploads route with `action=<screen>/<name>`).
         params: Props,
         /// "layer" shows the place over the screen.
         #[serde(rename = "as")]
@@ -473,17 +475,6 @@ wire! {
         reauth: String,
         /// What someone must type before it can be carried out, such as the server's name.
         phrase: String,
-        /// What copy puts on the clipboard.
-        text: String,
-        /// What download saves the file as.
-        filename: String,
-        /// The files upload takes, such as ".zip".
-        accept: String,
-        /// The largest file upload takes, in megabytes.
-        max_mb: i64,
-        /// An upload's name on its screen. The app sends the file to the server's uploads route
-        /// with `action=<screen>/<name>`, and the server holds it to that action's own `maxMb`.
-        name: String,
     }
 }
 

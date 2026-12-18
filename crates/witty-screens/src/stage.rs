@@ -14,7 +14,7 @@ use crate::catalogue::{card_style, catalogue};
 use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
 use serde_json::Value;
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When, Window,
+    Access, Align, Colour, Family, Paint, Piece, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When, Window,
 };
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
 use serde::Deserialize;
@@ -376,7 +376,7 @@ impl<'d> Pen<'_, 'd> {
         self.part = before;
         let (rect, scroller, n) = (self.turned(rect), self.scroller, self.node);
         if let Some(out) = &mut self.out {
-            out.stops.push(Stop { node: &n.id, part, rect, scroller, focus: n.focus.as_ref(), action, rename: None });
+            out.stops.push(Stop { node: &n.id, part, rect, scroller, focus: n.focus.as_ref(), action });
         }
     }
 
@@ -1115,8 +1115,10 @@ impl<'d> Pen<'_, 'd> {
         }
         if (n.focus.is_some() && on) || n.action.is_some() {
             self.stop("", r, corner, n.action.as_deref().map(Cow::Borrowed));
-            if let Some(s) = self.out.as_mut().and_then(|o| o.stops.last_mut()).filter(|_| track) {
-                s.rename = action_in(p, "rename").map(|a| Box::new(a.into_owned()));
+            if let (Some(o), Some(action)) = (self.out.as_mut(), action_in(p, "rename").filter(|_| track))
+                && let Some(stop) = o.stops.len().checked_sub(1)
+            {
+                o.renames.push(Rename { stop, action });
             }
         }
         r.h

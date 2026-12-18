@@ -102,7 +102,7 @@ let scene = stage.scene(&view, &mut measure);
    them after the cards the group has already.
    A press goes to `scene.stop_at(x, y, &view)`, which puts a row's own parts (a track's tick box, a
    button) before the row, so a press lands on the same stop in every app. Enter, a click and Space
-   select a stop; F2 on a keyboard runs a stop's `rename`, when it has one.
+   select a stop; F2 on a keyboard runs the stop's entry in `scene.renames`, when it has one.
 6. Give `scene.access` to the platform's accessibility API. Row titles are `heading 2` and an item's
    title `heading 1`; what holds cards is a `list`, and each card a `listitem` with its `place`, which
    counts the whole list, also the part not yet in the scene. A tick box is a `checkbox` that says

@@ -502,10 +502,16 @@ pub struct Stop<'d> {
     /// What selecting it does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<Cow<'d, Action>>,
-    /// What renaming it does: F2 on a keyboard, while it has the focus. Boxed: few stops have one,
-    /// and a stop is kept small.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rename: Option<Box<Action>>,
+}
+
+/// What renaming a stop does: F2 on a keyboard, while it has the focus. Kept apart from the stops,
+/// which few of them need, so a scene of many stops stays small.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Rename<'d> {
+    /// The stop, by its place in [`Scene::stops`].
+    pub stop: usize,
+    /// What it does.
+    pub action: Cow<'d, Action>,
 }
 
 /// What assistive technology is told about a node.
@@ -573,6 +579,9 @@ pub struct Scene<'d> {
     pub scrollers: Vec<Scroller<'d>>,
     /// What can be selected.
     pub stops: Vec<Stop<'d>>,
+    /// What renaming a stop does, for the few that can be.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub renames: Vec<Rename<'d>>,
     /// The accessibility tree, parents first.
     pub access: Vec<Access<'d>>,
     /// What to ask the server for now.

@@ -61,15 +61,17 @@ still saves every named control in one command.
 
 `Action.type` gains three kinds, and every action gains confirmation by password or phrase.
 
-- **`copy`**: puts `text` on the clipboard and says "Copied". Where the platform's clipboard can't
+Values only one kind uses go in its `params`, so every action stays small.
+
+- **`copy`**: puts `params.text` on the clipboard and says "Copied". Where the platform's clipboard can't
   be reached (a browser on a plain http address), the app shows the text selected and says
   "Press Ctrl+C" (Cmd+C on a Mac). Every app does the same.
-- **`download`**: saves `url` as `filename`, signed in. `url` is a path on the same server
+- **`download`**: saves `url` as `params.filename`, signed in. `url` is a path on the same server
   (`/api/v2/...`), never a full address: `external` opens pages elsewhere. This saves a file.
-- **`upload`**: asks for a file (`accept`, such as `.zip`; `maxMb`), sends its bytes as they are to
-  `POST /api/v2/uploads?action=<screen>/<name>`, showing how far it has got, and gets back an
+- **`upload`**: asks for a file (`params.accept`, such as `.zip`; `params.maxMb`), sends its bytes as
+  they are to `POST /api/v2/uploads?action=<screen>/<params.name>`, showing how far it has got, and gets back an
   upload ID. Then it runs the command `op` with its `params` and `params.upload` set to that ID.
-  Commands stay JSON. `name` is the action's name on its screen: the server finds the action's own
+  Commands stay JSON. `params.name` is the action's name on its screen: the server finds the action's own
   `maxMb` by it (413 when the file is larger), and the ID belongs to that action and the person
   who uploaded, used once, for an hour. An upload without a name is dropped.
 - **`confirm`** stays the yes/no question. Next to it:

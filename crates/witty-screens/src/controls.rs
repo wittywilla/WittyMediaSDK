@@ -157,7 +157,7 @@ mod tests {
         let download = |url: &str| Action { kind: "download".into(), url: url.into(), ..Action::default() };
         assert!(sound(&download("/api/v2/logs/today")));
         assert!(!sound(&download("https://example.com/x")) && !sound(&download("//example.com/x")));
-        let upload = |name: &str| Action { kind: "upload".into(), op: "backup.restore".into(), name: name.into(), ..Action::default() };
+        let upload = |name: &str| Action { kind: "upload".into(), op: "backup.restore".into(), ..Action::default() }.with("name", name);
         assert!(sound(&upload("restore")) && !sound(&upload("")), "an upload has the name the server knows it by");
     }
 }

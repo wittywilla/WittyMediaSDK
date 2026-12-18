@@ -135,7 +135,8 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
 pub(crate) fn sound(a: &Action) -> bool {
     match a.kind.as_str() {
         "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
-        "upload" => !a.name.is_empty() && !a.op.is_empty(),
+        "upload" => !a.params.text("name").is_empty() && !a.op.is_empty(),
+        "copy" => !a.params.text("text").is_empty(),
         _ => true,
     }
 }
