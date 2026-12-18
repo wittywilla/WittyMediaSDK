@@ -168,7 +168,7 @@ Needs the capability `media.read`.
 | Parameter | In | Required | |
 | --- | --- | --- | --- |
 | `library` | query | yes | The library, as scanIdentify gave it (Identify.library). |
-| `path` | query | yes | The file, as scanIdentify gave it (Identify.path). |
+| `path` | query | yes | The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front. |
 | `Range` | header | yes | The bytes wanted: bytes=a-b or bytes=a-. |
 
 Answers 206: a stream of bytes.
