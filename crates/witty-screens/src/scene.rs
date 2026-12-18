@@ -549,6 +549,25 @@ pub struct Access<'d> {
     /// It is a tick box, and whether it is ticked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checked: Option<bool>,
+    /// It can't be used now: said as dimmed, and not acted on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    /// It has a value between two ends, as a slider has: read out as `text`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<Box<Range>>,
+}
+
+/// A value between two ends, for a screen reader.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Range {
+    /// The least it can be.
+    pub min: f64,
+    /// The most it can be.
+    pub max: f64,
+    /// What it is.
+    pub now: f64,
+    /// It as words: "8000 kbps".
+    pub text: String,
 }
 
 /// What an app asks the server for when it nears the window.

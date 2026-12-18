@@ -13,8 +13,8 @@
 use crate::catalogue::{card_style, catalogue};
 use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted, When,
-    Window,
+    Access, Align, Colour, Family, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted,
+    When, Window,
 };
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
 use serde::Deserialize;
@@ -415,6 +415,8 @@ impl<'d> Pen<'_, 'd> {
             selected: false,
             expanded: None,
             checked: None,
+            disabled: false,
+            range: None,
         });
         Some(out.access.len() - 1)
     }
@@ -477,8 +479,11 @@ impl<'d> Pen<'_, 'd> {
             (inner.x, inner.w) = (inner.x + by, (inner.w - by).max(0.0));
         }
         let align = if b.icon.is_empty() { Align::Centre } else { Align::Start };
-        if !b.part.is_empty() {
-            self.say(b.part, "button", &b.label, r, None, None);
+        if !b.part.is_empty()
+            && let Some(i) = self.say(b.part, "button", &b.label, r, None, None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].selected = b.style == Style::Chosen;
         }
         self.text(b.label, "body", ink, inner, 1, align);
         self.stop(b.part, r, corner, b.action);
@@ -1111,7 +1116,15 @@ impl<'d> Pen<'_, 'd> {
             if let Some(i) = self.say("control", control_role(kind), &label, r, None, None)
                 && let Some(o) = self.out.as_mut()
             {
-                o.access[i].checked = matches!(kind, "switch" | "check" | "radio").then(|| c.flag("value", false));
+                let a = &mut o.access[i];
+                a.checked = matches!(kind, "switch" | "check" | "radio").then(|| c.flag("value", false));
+                a.disabled = !on;
+                if kind == "slider" {
+                    let (min, max) = (c.num("min").unwrap_or(0.0), c.num("max").unwrap_or(100.0));
+                    let now = c.num("value").unwrap_or(min).clamp(min.min(max), max.max(min));
+                    let text = join_words(&[&crate::wire::number(now).to_string(), c.text("unit")]);
+                    a.range = Some(Box::new(Range { min, max, now, text }));
+                }
             }
         }
         if (n.focus.is_some() && on) || n.action.is_some() {
@@ -1466,7 +1479,13 @@ impl<'d> Pen<'_, 'd> {
         let (before, line, on) = (self.node, self.style("title").line, t.props.flag("selected", false));
         self.node = t;
         let label = Normaliser { l: self.l, page: "" }.element(t, 0, Some(n)).label;
-        self.say("", "tab", &label, r, Some(place), None);
+        // Chosen is said as a state, not as words in the label.
+        let label = label.strip_suffix(", selected").unwrap_or(&label).to_owned();
+        if let Some(i) = self.say("", "tab", &label, r, Some(place), None)
+            && let Some(o) = self.out.as_mut()
+        {
+            o.access[i].selected = on;
+        }
         let corner = self.theme.corner("segment");
         self.tints(r, corner);
         let ink = if on { "selectedText" } else { "text" };

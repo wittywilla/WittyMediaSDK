@@ -1528,6 +1528,8 @@ impl<'s> Brush<'_, 's> {
             selected,
             expanded,
             checked: None,
+            disabled: false,
+            range: None,
         });
         self.out.access.len() - 1
     }

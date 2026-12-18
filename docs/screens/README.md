@@ -106,7 +106,11 @@ let scene = stage.scene(&view, &mut measure);
 6. Give `scene.access` to the platform's accessibility API. Row titles are `heading 2` and an item's
    title `heading 1`; what holds cards is a `list`, and each card a `listitem` with its `place`, which
    counts the whole list, also the part not yet in the scene. A tick box is a `checkbox` that says
-   whether it is `checked`, and the track that is playing is `selected`. Read the person's system settings into the
+   whether it is `checked`, and the track that is playing is `selected`. Every state is a field, never
+   words in the label: `selected` (a chosen tab, season or filter, the open menu entry), `checked`,
+   `expanded`, `disabled` (a control that can't be changed now) and `range` (a slider's `min`, `max`,
+   `now` and `text`). A control row's control is its own entry, part `control`, whose role is
+   `switch`, `checkbox`, `radio`, `combobox`, `slider` or `textbox`. Read the person's system settings into the
    `Window` you lay out in: `text_scale`, `bold_text`, `high_contrast` and `reduce_motion`. The layout
    measures and draws with them, so no app changes weights, colours or rings in its own painting.
 7. Draw a module's own view in the rectangle of its `View` piece. Never run its code in your process.

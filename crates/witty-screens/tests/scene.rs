@@ -399,6 +399,12 @@ fn settings_page() -> Document {
 fn controls_follow_their_conditions_and_keep_secrets() {
     let mut doc = settings_page();
     let window = Window::new(1440.0, 900.0);
+    let whole = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+    let said = |node: &str| whole.access.iter().find(|a| a.node == node && a.part == "control").cloned();
+    assert!(said("key").is_some_and(|a| a.disabled), "a control that can't be changed is said as dimmed");
+    assert!(said("on").is_some_and(|a| !a.disabled));
+    let rate = said("rate").and_then(|a| a.range).expect("a slider has a range");
+    assert_eq!((rate.min, rate.max, rate.now, rate.text.as_str()), (0.0, 40000.0, 8000.0, "8000 kbps"));
     let scene = |doc: &Document| {
         let s = Stage::new(doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
         let stops: Vec<(String, String)> = s.stops.iter().map(|t| (t.node.to_owned(), t.part.to_owned())).collect();
