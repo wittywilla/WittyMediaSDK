@@ -267,12 +267,13 @@ A `navigate` action may carry `as: "layer"`: the page is shown over the current 
 Ignore an action type you don't know.
 
 An app carries out a command by posting it: `POST /api/v2/commands/{op}` with
-`{"screen": "<the page's ID>", "item": "<the action's item>", "params": {...}}`,
+`{"screen": "<the page's ID>", "section": "<its section>", "item": "<the action's item>", "params": {...}}`,
 `item` exactly as sent (`"5"`, `"show-5"`). The server's own commands are bare
 (`watched.set`); a module's are `<module>:<name>` (`wittyplay:room.create`). The
-answer is an `Answer` (what to show, set, replace, refresh, open or close), or 204,
-which means ask for the page again; a failure is a Problem. No app knows a
-command's route.
+answer is always 200 with an `Answer` (what to show, set, replace, refresh, open
+or close; `{refresh: true}` when there is nothing more to say); a failure is a
+Problem, and a command not carried out yet answers 501. No app knows a command's
+route.
 
 The catalogue's `method`, `path`, `body` and `params` are the server's own map
 from a command to its route, which it fills from the request: the item in place

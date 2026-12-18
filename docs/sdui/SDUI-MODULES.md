@@ -420,7 +420,7 @@ television.
 
 ## Commands
 
-A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>:<name>`. An app runs every command the same way, the server's and a module's alike: `POST /api/v2/commands/{op}` with `{screen, item?, params?}`, answered by an `Answer` or 204. The server passes a module's command on to the module's own route (its `call` operation, under `/api/v2/modules/<module>/`), so no app knows a command's route and nothing needs updating when a module adds one.
+A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>:<name>`. An app runs every command the same way, the server's and a module's alike: `POST /api/v2/commands/{op}` with `{screen, section?, item?, params?}`, answered by an `Answer`. The server passes a module's command on to the module's own route (its `call` operation, under `/api/v2/modules/<module>/`), so no app knows a command's route and nothing needs updating when a module adds one.
 
 ```json
 "commands": [

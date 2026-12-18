@@ -86,8 +86,10 @@ Values only one kind uses go in its `params`, so every action stays small.
 
 ## How a command is run
 
-An app runs a command action by posting it: `POST /api/v2/commands/{op}` with `{screen, item?,
-params?}`, the screen it was pressed on. The server's own commands are bare (`watched.set`); a
+An app runs a command action by posting it: `POST /api/v2/commands/{op}` with `{screen, section?,
+item?, params?}`, the screen it was pressed on (and its section). `params.confirm` and
+`params.upload` carry a re-entered password and an upload's ID. The server checks the screen offers the command to this
+person before it checks the person may run it. The server's own commands are bare (`watched.set`); a
 module's are `<module>:<name>` (`wittyplay:room.create`), which the server passes on to the
 module. An action never carries a method or a path, and no app maps a command to a route.
 
@@ -106,9 +108,9 @@ A command answers an `Answer`, and the app does what it says, in this order:
 - `close: true`: closes the layer it came from.
 - `message` and `tone`: a short note ("Saved", "Could not save"), shown for a moment.
 
-A command that answers with no body (204) is treated as `{refresh: true}`: the app asks for the page
-again, as it always has. A command that answers an `Answer` gets only what the Answer says, so a
-wizard that wants the page again says `refresh: true`.
+A command always answers 200 with an `Answer`, and the app does only what it says: `{refresh: true}`
+is the answer with nothing more to say, and asks for the page again. A command the server doesn't
+carry out yet answers 501.
 
 A command that fails answers a Problem (`application/problem+json`: `title`, `detail`, `code`,
 `fix`), and nothing on the page changes. The app shows it where the command came from: in a form or
