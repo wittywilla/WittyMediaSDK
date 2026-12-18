@@ -1399,9 +1399,9 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
     assert_eq!(ok("9", "reader.info", json!({})), json!({"pages": 5}));
     let url = ok("9", "reader.page", json!({"n": 2}))["url"].as_str().unwrap().to_owned();
     assert!(url.starts_with("http://127.0.0.1:1/api/reader/9/page/2?ticket="), "{url}");
-    let (kind, bytes) = h.reader_page("9", 2, ticket(&url)).unwrap();
+    let (kind, bytes) = h.reader_page("9", 2, ticket(&url)).await.unwrap();
     assert!(kind == "image/svg+xml" && String::from_utf8(bytes).unwrap().contains("<title>Page 3</title>"));
-    assert!(h.reader_page("9", 3, ticket(&url)).is_err(), "the address is for page 2 only");
+    assert!(h.reader_page("9", 3, ticket(&url)).await.is_err(), "the address is for page 2 only");
     assert_eq!(call(&h, 1, "read", Some("9"), "reader.page", json!({"n": 5})).unwrap_err().code, "WM4001");
 
     // A PDF: the bytes of a small, valid file.
@@ -1418,14 +1418,14 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
     assert!(info["words"].as_array().unwrap().iter().all(|w| w.as_u64().unwrap() > 10), "{info}");
     let url = ok("11", "reader.chapter", json!({"path": "text/one.xhtml"}))["url"].as_str().unwrap().to_owned();
     assert!(url.starts_with("http://127.0.0.1:1/api/reader/11/chapter?path=text%2Fone.xhtml&ticket="), "{url}");
-    let (kind, bytes) = h.reader_chapter("11", "text/one.xhtml", ticket(&url)).unwrap();
+    let (kind, bytes) = h.reader_chapter("11", "text/one.xhtml", ticket(&url)).await.unwrap();
     let html = String::from_utf8(bytes).unwrap();
     assert_eq!(kind, "text/html; charset=utf-8");
     assert!(html.contains("The keeper lit the lantern"), "{html}");
     for gone in ["script", "steal", "onclick", "onload", "iframe", "javascript:", "example.com"] {
         assert!(!html.contains(gone), "{gone} in {html}");
     }
-    assert!(h.reader_chapter("11", "text/two.xhtml", ticket(&url)).is_err(), "the address is for one chapter");
+    assert!(h.reader_chapter("11", "text/two.xhtml", ticket(&url)).await.is_err(), "the address is for one chapter");
     assert_eq!(call(&h, 1, "read", Some("11"), "reader.chapter", json!({"path": "../etc/passwd"})).unwrap_err().code, "WM4001");
     let hits = ok("11", "reader.search", json!({"q": "LANTERN"}))["hits"].as_array().unwrap().clone();
     assert_eq!(hits.iter().map(|x| x["chapter"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 0, 0, 1], "{hits:?}");
@@ -1532,8 +1532,8 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
     // An address made for one book doesn't serve another, however it is asked for.
     let page = h.reader_url_lasting(BASE, &sam, "9", &Asset::Page(0), std::time::Duration::from_secs(60));
     let file = h.reader_url_lasting(BASE, &sam, "10", &Asset::File, std::time::Duration::from_secs(60));
-    assert!(h.reader_page("9", 0, ticket(&page)).is_ok());
-    assert!(h.reader_page("10", 0, ticket(&page)).is_err());
+    assert!(h.reader_page("9", 0, ticket(&page)).await.is_ok());
+    assert!(h.reader_page("10", 0, ticket(&page)).await.is_err());
     assert!(h.reader_file("10", ticket(&page)).is_err(), "a page's address isn't a file's");
     assert!(h.reader_file("9", ticket(&file)).is_err());
     assert!(h.reader_file("10", ticket(&file)).is_ok());

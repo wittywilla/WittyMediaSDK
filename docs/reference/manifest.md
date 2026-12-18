@@ -281,6 +281,7 @@ In `readers`:
 | --- | --- | --- | --- |
 | `formats` | list of string | yes |  |
 | `view` | [localId](#localid) | yes |  |
+| `book` | boolean | no | The module takes books apart for the reader bridge: the host asks it for the item's info, pages, chapters and search, and the view only draws them. Needs the routes readerInfo (GET /reader/{item}/info), readerPage (GET /reader/{item}/pages/{n}), readerChapter (GET /reader/{item}/chapter, query path) and readerSearch (GET /reader/{item}/search, query q), each with x-witty-auth host. |
 
 In `setup`:
 

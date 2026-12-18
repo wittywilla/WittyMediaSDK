@@ -112,6 +112,9 @@ pub struct State {
 /// How long after scanIdentify sent a file the module may read it: ten minutes.
 pub const SCAN_READ_FOR: Duration = Duration::from_secs(600);
 
+/// The most readItemFile gives in one ranged call: 4 MiB.
+pub const ITEM_READ_MOST: usize = 4 << 20;
+
 /// The most readScanFile gives in one call: 1 MiB.
 pub const SCAN_READ_MOST: usize = 1 << 20;
 
@@ -1432,6 +1435,7 @@ fn ranged(h: &HeaderMap, all: Vec<u8>) -> Response {
     if from > to || from >= len {
         return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response();
     }
+    let to = to.min(from + ITEM_READ_MOST - 1);
     let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{len}"));
     (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from..=to].to_vec()).into_response()
 }

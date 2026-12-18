@@ -7,6 +7,7 @@
 //! files; this one lets a reader be made and tested without any.
 
 use crate::{Kind, WittyHost};
+use axum::{body::Body, http::Request};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::{
@@ -15,7 +16,7 @@ use std::{
     time::Duration,
 };
 use witty_api::{Problem, module::Person};
-use witty_hostkit::token::Claims;
+use witty_hostkit::{routes, token::Claims};
 use witty_schemas::{MAX_ANNOTATIONS, MAX_SEARCH_HITS};
 
 /// How long the address of a page or a chapter is good for.
@@ -24,6 +25,12 @@ pub const LASTS: Duration = Duration::from_secs(10 * 60);
 /// How long the address of the book's file is good for: long enough to read from with range
 /// requests for a sitting, since a PDF viewer can't swap the address of a document it has open.
 pub const FILE_LASTS: Duration = Duration::from_secs(60 * 60);
+
+/// The most a page a book module answers may be: 16 MiB.
+pub const PAGE_MOST: usize = 16 << 20;
+
+/// The most a chapter a book module answers may be: 8 MiB (and the same for its info and search).
+pub const CHAPTER_MOST: usize = 8 << 20;
 
 /// The made-up PDF: one page, with one line of text.
 pub const PDF: &[u8] = include_bytes!("book.pdf");
@@ -478,29 +485,129 @@ impl WittyHost {
         }
     }
 
-    /// The picture of a comic's page an address made for it serves.
-    pub fn reader_page(&self, item: &str, n: usize, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
-        self.reader_ticket(item, &Asset::Page(n), ticket)?;
+    /// The picture of a page an address made for it serves: the module's own route when it takes
+    /// books apart (`book: true`), at most 16 MiB, else the comic of the test library.
+    pub async fn reader_page(&self, item: &str, n: usize, ticket: &str) -> Result<(String, Vec<u8>), Problem> {
+        let person = self.reader_ticket(item, &Asset::Page(n), ticket)?;
+        if let Some(b) = book(item).filter(|b| self.takes_books(b.format)) {
+            let path = format!("/reader/{}/pages/{n}", witty_api::rt::escape(b.item));
+            return self.book_route(&person, "readerPage", &path, PAGE_MOST).await;
+        }
         match book(item) {
-            Some(b) if b.format == "cbz" && n < PAGES => Ok(("image/svg+xml", page_svg(n).into_bytes())),
+            Some(b) if b.format == "cbz" && n < PAGES => Ok(("image/svg+xml".into(), page_svg(n).into_bytes())),
             Some(b) if b.format == "cbz" => Err(gone(&format!("page {n}"))),
             _ => Err(wrong_kind(item, "a page")),
         }
     }
 
-    /// The chapter an address made for it serves, sanitised.
-    pub fn reader_chapter(&self, item: &str, path: &str, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
-        self.reader_ticket(item, &Asset::Chapter(path.to_owned()), ticket)?;
+    /// The chapter an address made for it serves, sanitised: the module's own route when it takes
+    /// books apart (`book: true`), at most 8 MiB, else the EPUB of the test library.
+    pub async fn reader_chapter(&self, item: &str, path: &str, ticket: &str) -> Result<(String, Vec<u8>), Problem> {
+        let person = self.reader_ticket(item, &Asset::Chapter(path.to_owned()), ticket)?;
+        if let Some(b) = book(item).filter(|b| self.takes_books(b.format)) {
+            let at = format!("/reader/{}/chapter?path={}", witty_api::rt::escape(b.item), witty_api::rt::escape(path));
+            return self.book_route(&person, "readerChapter", &at, CHAPTER_MOST).await;
+        }
         match book(item) {
             Some(b) if b.format == "epub" => {
                 let c = CHAPTERS.iter().find(|c| c.0 == path).ok_or_else(|| gone(&format!("chapter {path:?}")))?;
-                Ok(("text/html; charset=utf-8", sanitise(c.2).into_bytes()))
+                Ok(("text/html; charset=utf-8".into(), sanitise(c.2).into_bytes()))
             }
             _ => Err(wrong_kind(item, "a chapter")),
         }
     }
 
-    /// Answers a reader call of a view that was opened for an item, as the person looking. `item` is
+    /// Whether the module takes books of this format apart: a reader entry with `book: true`
+    /// that lists the format. Then it answers info, page, chapter and search; the host keeps the
+    /// file, annotations, progress, settings and define.
+    pub fn takes_books(&self, format: &str) -> bool {
+        self.0.o.manifest.extends.readers.iter().any(|r| r.book && r.formats.iter().any(|f| f.eq_ignore_ascii_case(format)))
+    }
+
+    /// Asks one of the module's host routes, as the host does for a person, and gives its answer's
+    /// Content-Type and body, which can't be longer than `most` bytes.
+    async fn book_route(&self, person: &Person, operation: &str, target: &str, most: usize) -> Result<(String, Vec<u8>), Problem> {
+        let broken = |why: String| Problem::new(502, "WM3004", "Something went wrong", format!("{operation}: {why}"));
+        let table = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = table.named(operation).ok_or_else(|| Problem::not_answered(operation))?;
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        let req = Request::get(target).body(Body::empty()).map_err(|_| Problem::mismatch("the request can't be made"))?;
+        let asked = self.asked(Some(person), name, Duration::from_secs(30));
+        let a = routes::forward(self.process(name)?.acquire().await?, &asked, req).await?;
+        let status = a.status();
+        if !status.is_success() {
+            return Err(match status.as_u16() {
+                404 => gone(&format!("answer of {operation}")),
+                n => broken(format!("the module answered {n}")),
+            });
+        }
+        let kind = a.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_owned();
+        let body = axum::body::to_bytes(a.into_body(), most)
+            .await
+            .map_err(|_| broken(format!("the answer is longer than {most} bytes, or could not be read")))?;
+        Ok((kind, body.to_vec()))
+    }
+
+    /// `reader.info` or `reader.search` from the module's route, checked as the bridge's answer is.
+    async fn book_json(&self, person: &Person, method: &str, item: &str, params: &Value) -> Result<Value, Problem> {
+        let id = witty_api::rt::escape(item);
+        let (operation, target) = match method {
+            "reader.info" => ("readerInfo", format!("/reader/{id}/info")),
+            _ => ("readerSearch", format!("/reader/{id}/search?q={}", witty_api::rt::escape(params["q"].as_str().unwrap_or_default()))),
+        };
+        let (_, bytes) = self.book_route(person, operation, &target, CHAPTER_MOST).await?;
+        let mut answer: Value = serde_json::from_slice(&bytes)
+            .map_err(|e| Problem::new(502, "WM3004", "Something went wrong", format!("{operation}: the answer isn't JSON: {e}")))?;
+        if let Some(hits) = answer.get_mut("hits").and_then(Value::as_array_mut) {
+            hits.truncate(MAX_SEARCH_HITS);
+        }
+        if let Some(m) = witty_schemas::check_reader_result(method, &answer).first() {
+            return Err(Problem::new(502, "WM3004", "Something went wrong", format!("{operation}: {}: {}", m.pointer, m.message)));
+        }
+        Ok(answer)
+    }
+
+    /// Answers a reader call as a real host does. With a module that takes this book's format apart
+    /// (`book: true`), `reader.info` and `reader.search` are the module's answers, and
+    /// `reader.page` and `reader.chapter` give addresses that [`reader_page`](Self::reader_page)
+    /// and [`reader_chapter`](Self::reader_chapter) answer from the module. Everything else is
+    /// the host's, as [`reader_call`](Self::reader_call) answers it.
+    pub async fn reader_ask(
+        &self,
+        base: &str,
+        person: &Person,
+        view: &str,
+        item: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Problem> {
+        if matches!(method, "reader.info" | "reader.search") {
+            let b = self.reader_ready(view, item, method, &params)?;
+            if self.takes_books(b.format) {
+                return self.book_json(person, method, b.item, &params).await;
+            }
+        }
+        self.reader_call(base, person, view, item, method, params)
+    }
+
+    /// Checks what every reader call starts with: the method, the view, the item and the params.
+    fn reader_ready(&self, view: &str, item: Option<&str>, method: &str, params: &Value) -> Result<&'static Book, Problem> {
+        if !witty_schemas::READER_METHODS.contains(&method) {
+            return Err(Problem::mismatch(format!("{method} isn't a reader call")));
+        }
+        let b = self.reader_of(view, item)?;
+        let message = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        if let Some(m) = witty_schemas::check_bridge(&message).first() {
+            return Err(Problem::mismatch(format!("{method}: {}: {}", m.pointer, m.message)));
+        }
+        Ok(b)
+    }
+
+    /// Answers a reader call of a view that was opened for an item, as the person looking, from the
+    /// test library alone (`reader_ask` asks the module first when it takes books apart). `item` is
     /// what the host opened the view with; the view can't change it. Everything else about the book
     /// follows from it.
     pub fn reader_call(
@@ -512,14 +619,8 @@ impl WittyHost {
         method: &str,
         params: Value,
     ) -> Result<Value, Problem> {
-        if !witty_schemas::READER_METHODS.contains(&method) {
-            return Err(Problem::mismatch(format!("{method} isn't a reader call")));
-        }
-        let b = self.reader_of(view, item)?;
-        let message = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
-        if let Some(m) = witty_schemas::check_bridge(&message).first() {
-            return Err(Problem::mismatch(format!("{method}: {}: {}", m.pointer, m.message)));
-        }
+        let b = self.reader_ready(view, item, method, &params)?;
+        let own = !self.takes_books(b.format);
         let p = params.as_object().cloned().unwrap_or_default();
         let r = &self.0.o.readers;
         let key = (person.id, b.item.to_owned());
@@ -536,10 +637,11 @@ impl WittyHost {
             }),
             "reader.page" => {
                 let n = p["n"].as_u64().unwrap_or_default() as usize;
-                if b.format != "cbz" {
+                // A module that takes books apart knows its pages; the address is its to answer.
+                if own && b.format != "cbz" {
                     return Err(wrong_kind(b.item, method));
                 }
-                if n >= PAGES {
+                if own && n >= PAGES {
                     return Err(gone(&format!("page {n}")));
                 }
                 Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::Page(n), LASTS)}))
@@ -551,9 +653,11 @@ impl WittyHost {
                 Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::File, FILE_LASTS), "size": PDF.len()}))
             }
             "reader.chapter" => {
-                epub()?;
                 let path = p["path"].as_str().unwrap_or_default();
-                if !CHAPTERS.iter().any(|c| c.0 == path) {
+                if own {
+                    epub()?;
+                }
+                if own && !CHAPTERS.iter().any(|c| c.0 == path) {
                     return Err(gone(&format!("chapter {path:?}")));
                 }
                 Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::Chapter(path.to_owned()), LASTS)}))

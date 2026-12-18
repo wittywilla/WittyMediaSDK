@@ -39,7 +39,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `integration.data.backup` | `data.backup` and the `lifecycleBackup`/`lifecycleRestore` calls | |
 | `integration.lifecycle.uninstall` | `data.uninstall` and `lifecycleUninstall` | |
 | `integration.scan.libraryKinds`, `describe`, `identify`, `facet` | `extends.scan` (`identify`, `extensions`, `facets`) | |
-| `integration.web.players`, `readers`, `setup` | `extends.players`, `extends.readers`, `extends.setup` | |
+| `integration.web.players`, `readers`, `setup` | `extends.players`, `extends.readers`, `extends.setup` | A reader whose module opens the books itself (formats, chapters, comic archives) adds `book: true` and answers `readerInfo`, `readerPage`, `readerChapter` and `readerSearch` as host routes, see "Readers" in [VIEWS.md](VIEWS.md); it reads files with `readItemFile` and `Range` |
 | `integration.web.settings` | `settings` | |
 | `integration.web.routes` | SDUI pages in `ui.documents`, or `views` | |
 | `integration.web.takeover`, `cards`, `navFold`; `frame: fullscreen` | being settled with WittyScreens | don't port these parts until the SDK says how |

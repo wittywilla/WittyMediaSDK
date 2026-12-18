@@ -228,6 +228,36 @@ A reader is a view that opens a book. The manifest says which formats it reads, 
 
 `witty check` says WM1006 when `extends.readers[].view` isn't one of the module's `views`. A view of a reader doesn't draw on a TV that has no web views, so it usually has `fallback: false`.
 
+
+### Who answers what: `book: true`
+
+A reader that takes books apart itself says `book: true`. Taking a book apart (its formats, chapters, comic archives, DjVu) is then the module's work, and the host only asks for the result:
+
+```json
+"extends": { "readers": [{ "formats": ["cbz", "epub"], "view": "read", "book": true }] }
+```
+
+For an item whose format the entry lists, the module answers the book half of the calls below, and the host keeps the rest:
+
+| Call | Answered by | How |
+| --- | --- | --- |
+| `reader.info`, `reader.search` | the module | The host asks `readerInfo` and `readerSearch` and gives the view the JSON as it is. |
+| `reader.page`, `reader.chapter` | the module | The view is given a signed address as ever; when it opens it, the host asks `readerPage` or `readerChapter` and passes the body on with its `Content-Type`. |
+| `reader.file`, `reader.annotations.*`, `reader.progress`, `reader.settings.*`, `reader.define`, `reader.report` | the host | A module has no part in them. |
+
+With no `book: true` entry for the item's format, the host answers all of them itself.
+
+The module has four routes, all `x-witty-auth: "host"` (only the host asks them; a person or a ticket gets 404), all `GET`, with the item the view was opened for in the path. `witty check` says WM1033 when one is missing or its operationId, method, path, query parameter or `x-witty-auth` is not as below.
+
+| operationId | Route | Query | Answers |
+| --- | --- | --- | --- |
+| `readerInfo` | `/reader/{item}/info` | | JSON as `reader.info` (schema `readerInfoResult`): `{ pages }` for a comic or a PDF, `{ spine, toc, words }` for an EPUB. At most 8 MiB. |
+| `readerPage` | `/reader/{item}/pages/{n}` | | The bytes of page `n` (from 0) as an image, with its `Content-Type`. At most 16 MiB. |
+| `readerChapter` | `/reader/{item}/chapter` | `path`: a path from `spine` | The chapter as sanitised HTML, with its pictures inline as `data:` addresses so the view needs no more calls, `Content-Type: text/html`. No script, frame, event handler or address that runs code. At most 8 MiB. |
+| `readerSearch` | `/reader/{item}/search` | `q` | JSON as `reader.search` (schema `readerSearchResult`): `{ hits }`, at most 200 of `{ chapter, snippet, quote, prefix }`; the host cuts a longer list. At most 8 MiB. |
+
+An answer over its limit, one that isn't what it should be, or a status that isn't 2xx is an error for the view (502 with WM3004; a 404 stays 404). The module reads the book's bytes with the Host API's `readItemFile`, which takes `Range` (at most 4 MiB a call), so it never has to hold a whole file.
+
 ### What the host opens a reader with
 
 When a view is opened for an item, the answer to `hello` carries these `params` (also `witty.params`, [schema `readerParams`](../schemas/7/view-bridge.json)):

@@ -2151,6 +2151,8 @@ pub struct GetItemParams {
 pub struct ReadItemFileParams {
     /// The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010.
     pub path: Option<String>,
+    /// The bytes wanted: bytes=a-b, bytes=a- or bytes=-n. Without it the whole file is answered.
+    pub range: Option<String>,
 }
 
 /// What a call of `readScanFile` may say beyond its path.
@@ -3096,13 +3098,16 @@ impl HostClient {
         rt_call.empty(Some(body)).await
     }
 
-    /// Read one of an item's files, by its index or its relative path. Supports Range.
+    /// Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
     ///
     /// Needs the capability `media.read`.
     pub async fn read_item_file(&self, id: &str, index: i64, q: &ReadItemFileParams, headers: HeaderMap) -> Result<Response, Problem> {
         let mut rt_call = self.0.call(&READ_ITEM_FILE, &[id, &index.to_string()]).headers(headers);
         if let Some(v) = &q.path {
             rt_call = rt_call.query("path", &v.to_string());
+        }
+        if let Some(v) = &q.range {
+            rt_call = rt_call.header("Range", &v.to_string());
         }
         rt_call.stream(None::<&()>).await
     }
@@ -3628,7 +3633,7 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("setPlayRoute")) }
     }
 
-    /// Read one of an item's files, by its index or its relative path. Supports Range.
+    /// Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
     ///
     /// Needs the capability `media.read`.
     fn read_item_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, index: i64, q: ReadItemFileParams) -> impl Future<Output = Result<Response, Problem>> + Send {
@@ -4136,6 +4141,7 @@ where
             let index = rt_call.path(1, "index")?;
             let q = ReadItemFileParams {
                 path: rt_call.query("path")?,
+                range: rt_call.header("Range")?,
             };
             let headers = rt_call.headers();
             Ok(Box::pin(async move {

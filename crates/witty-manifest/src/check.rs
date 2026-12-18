@@ -50,6 +50,7 @@ codes! {
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either." "Give the route another path."
+    WM1033 "A reader that takes books apart without the routes for it" "A reader entry says book: true, so the host asks the module for the book half of the reader bridge, and the module's routes document has to answer it with four operations, each with x-witty-auth host: readerInfo GET /reader/{item}/info, readerPage GET /reader/{item}/pages/{n}, readerChapter GET /reader/{item}/chapter with a query parameter path, and readerSearch GET /reader/{item}/search with a query parameter q." "Add the operation the message names, with that operationId, method, path and x-witty-auth host, or take book out of the reader."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -153,6 +154,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
         .map(|o| (o.id.clone(), o.params.iter().any(|p| p.name == "item")))
         .collect();
     c.extends(&ops, &gets);
+    c.book(routes.as_ref());
     c.features();
     c.events();
     c.rest(ui);
@@ -587,6 +589,34 @@ impl Checker<'_> {
                             self.bad(&WM1020, &at, format!("{} takes no parameter named item, which the host fills in", x.stream));
                         }
                         Some(true) => {}
+                    }
+                }
+            }
+        }
+    }
+
+    /// A reader that says book needs the four routes that answer the book half of the reader bridge.
+    fn book(&mut self, routes: Option<&Doc>) {
+        let Some(first) = self.m.extends.readers.iter().position(|r| r.book) else { return };
+        let at = pointer!["extends", "readers", first, "book"];
+        const NEEDS: [(&str, &str, &str, Option<&str>); 4] = [
+            ("readerInfo", "GET", "/reader/{item}/info", None),
+            ("readerPage", "GET", "/reader/{item}/pages/{n}", None),
+            ("readerChapter", "GET", "/reader/{item}/chapter", Some("path")),
+            ("readerSearch", "GET", "/reader/{item}/search", Some("q")),
+        ];
+        for (id, method, path, query) in NEEDS {
+            let want = format!(
+                "{id} is {method} {path}{}, x-witty-auth host",
+                query.map(|q| format!(" with a query parameter {q}")).unwrap_or_default()
+            );
+            match routes.and_then(|d| d.ops.iter().find(|o| o.id == id)) {
+                None => self.bad(&WM1033, &at, format!("the routes document has no operation {id}: add {want}")),
+                Some(o) => {
+                    let host = o.ext.get("x-witty-auth").and_then(Value::as_str) == Some("host");
+                    let q = query.is_none_or(|q| o.params.iter().any(|p| p.name == q && p.place == witty_doc::Place::Query));
+                    if o.method != method || o.path != path || !host || !q {
+                        self.bad(&WM1033, &at, format!("{id} is {} {}, but a book reader needs {want}", o.method, o.path));
                     }
                 }
             }
@@ -1067,6 +1097,64 @@ mod tests {
         assert!(!codes(escape.path()).is_empty());
         let none = module(json!({"extends":{"visualizer":{}}}));
         assert_eq!(codes(none.path()), ["WM1003 /extends/visualizer"], "it brings something");
+    }
+
+    /// A routes document with the four operations of a book reader, `change` applied to its text.
+    fn book_routes(change: impl Fn(String) -> String) -> String {
+        let op = |id: &str, path: &str, query: &str| {
+            let q = if query.is_empty() {
+                String::new()
+            } else {
+                format!(r#"{{"name":"{query}","in":"query","schema":{{"type":"string"}}}},"#)
+            };
+            format!(
+                r#""{path}":{{"get":{{"operationId":"{id}","x-witty-auth":"host","parameters":[{q}{{"name":"item","in":"path","required":true,"schema":{{"type":"string"}}}}],"responses":{{"200":{{"description":"ok"}}}}}}}}"#
+            )
+        };
+        let paths = [
+            op("readerInfo", "/reader/{item}/info", ""),
+            op("readerPage", "/reader/{item}/pages/{n}", ""),
+            op("readerChapter", "/reader/{item}/chapter", "path"),
+            op("readerSearch", "/reader/{item}/search", "q"),
+        ]
+        .join(",");
+        change(format!(r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1.0.0"}},"paths":{{{paths}}}}}"#))
+    }
+
+    #[test]
+    fn a_book_reader_has_the_four_routes_for_the_host() {
+        let d = module(
+            json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"readers":[{"formats":["epub"],"view":"home","book":true}]}}),
+        );
+        let at = "WM1033 /extends/readers/0/book";
+        for (change, want) in [
+            (None, vec![]),
+            (Some(("readerSearch", "readerFind")), vec![at]),
+            (
+                Some((
+                    "\"x-witty-auth\":\"host\",\"parameters\":[{\"name\":\"q\"",
+                    "\"x-witty-auth\":\"user\",\"parameters\":[{\"name\":\"q\"",
+                )),
+                vec![at],
+            ),
+            (Some(("/pages/{n}", "/page/{n}")), vec![at]),
+            (Some(("\"name\":\"path\"", "\"name\":\"p\"")), vec![at]),
+            (Some(("\"name\":\"q\",\"in\":\"query\"", "\"name\":\"q\",\"in\":\"header\"")), vec![at]),
+        ] {
+            let text = book_routes(|t| match change {
+                Some((a, b)) => t.replace(a, b),
+                None => t,
+            });
+            std::fs::write(d.path().join("api.json"), text).unwrap();
+            assert_eq!(codes(d.path()), want, "{change:?}");
+        }
+        // The routes document is ROUTES: none of the four is there.
+        std::fs::write(d.path().join("api.json"), ROUTES).unwrap();
+        assert_eq!(codes(d.path()), [at; 4]);
+        // Without book: true nothing is asked of the routes.
+        let plain =
+            module(json!({"views":{"home":{"root":"web","fallback":false}},"extends":{"readers":[{"formats":["epub"],"view":"home"}]}}));
+        assert_eq!(codes(plain.path()), Vec::<String>::new());
     }
 
     #[test]

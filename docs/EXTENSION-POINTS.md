@@ -375,6 +375,10 @@ An `extends.players` entry opens a view for media kinds. Add `stream: "<operatio
 - While the view is open it is the player's screen (it may show controls, lyrics or a queue). `witty.play(item)` in a view **hands the item over** to the app's player, which plays from that route. A player with no `stream` is only its view, and playback stops when the view closes.
 - WittyHost and WittyStudio show which route each player would use (Studio's Players section).
 
+### Readers that take books apart
+
+An `extends.readers` entry opens a view for file formats. Add `book: true` and the module also takes the books apart: for an item whose format the entry lists, the host asks the module's `x-witty-auth: "host"` routes `readerInfo` (`GET /reader/{item}/info`), `readerPage` (`GET /reader/{item}/pages/{n}`, image bytes), `readerChapter` (`GET /reader/{item}/chapter?path=`, sanitised HTML) and `readerSearch` (`GET /reader/{item}/search?q=`) for what the view's `witty.reader.*` calls need. The host keeps the file, annotations, progress, settings and definitions. A missing or wrong route is WM1033. The contracts of the four are in [VIEWS.md](VIEWS.md) ("Readers"). The module reads the book with `readItemFile` and `Range`, at most 4 MiB a call.
+
 ### Tickets, for players that can't sign in
 
 A player fetching an HLS playlist and its segments carries no sign-in. The module marks the

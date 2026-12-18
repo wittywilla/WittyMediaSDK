@@ -382,6 +382,12 @@ What to do: Name an optional permission of the module, list it in the process's 
 
 What to do: Give the route another path.
 
+## WM1033
+
+**A reader that takes books apart without the routes for it.** A reader entry says book: true, so the host asks the module for the book half of the reader bridge, and the module's routes document has to answer it with four operations, each with x-witty-auth host: readerInfo GET /reader/{item}/info, readerPage GET /reader/{item}/pages/{n}, readerChapter GET /reader/{item}/chapter with a query parameter path, and readerSearch GET /reader/{item}/search with a query parameter q.
+
+What to do: Add the operation the message names, with that operationId, method, path and x-witty-auth host, or take book out of the reader.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

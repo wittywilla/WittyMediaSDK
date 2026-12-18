@@ -630,7 +630,7 @@ struct ReaderCall {
 async fn reader(State(d): Shared, Json(c): Json<ReaderCall>) -> Answer {
     let (host, base) = (running(&d)?, format!("http://{}", d.host));
     let params = if c.params.is_null() { json!({}) } else { c.params };
-    Ok(Json(host.reader_call(&base, &person_of(c.person)?, &c.view, c.item.as_deref(), &c.method, params)?))
+    Ok(Json(host.reader_ask(&base, &person_of(c.person)?, &c.view, c.item.as_deref(), &c.method, params).await?))
 }
 
 /// What a reader's asset is served with. A view has no origin, so it reads these as a stranger,
@@ -702,18 +702,20 @@ async fn reader_file(State(d): Shared, Path(id): Path<String>, Query(q): Query<B
 
 /// A page of a comic, for whoever holds its ticket.
 async fn reader_page(State(d): Shared, Path((id, n)): Path<(String, usize)>, Query(q): Query<BTreeMap<String, String>>) -> Response {
-    match d.studio.host().and_then(|host| host.reader_page(&id, n, ticket(&q)).ok()) {
-        Some((kind, bytes)) => (reader_headers(kind), bytes).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+    let Some(host) = d.studio.host() else { return StatusCode::NOT_FOUND.into_response() };
+    match host.reader_page(&id, n, ticket(&q)).await {
+        Ok((kind, bytes)) => (reader_headers(&kind), bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
 /// A chapter of an EPUB, sanitised, for whoever holds its ticket.
 async fn reader_chapter(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
     let path = q.get("path").map_or("", String::as_str);
-    match d.studio.host().and_then(|host| host.reader_chapter(&id, path, ticket(&q)).ok()) {
-        Some((kind, bytes)) => (reader_headers(kind), bytes).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+    let Some(host) = d.studio.host() else { return StatusCode::NOT_FOUND.into_response() };
+    match host.reader_chapter(&id, path, ticket(&q)).await {
+        Ok((kind, bytes)) => (reader_headers(&kind), bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

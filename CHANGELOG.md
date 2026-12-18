@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Readers that take books apart:** `extends.readers[].book: true` makes the module answer the book half of `witty.reader.*` (info, page, chapter, search) with four `x-witty-auth: host` routes (WM1033 when one is missing or wrong), and `readItemFile` takes an optional `Range` (206, at most 4 MiB a call, 416 past the end). `witty-host` asks those routes through `reader_ask`, `reader_page` and `reader_chapter` (now async).
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.

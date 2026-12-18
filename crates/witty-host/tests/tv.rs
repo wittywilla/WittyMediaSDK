@@ -255,7 +255,7 @@ async fn a_disc_item_lists_its_files_by_path() {
     assert!(c.get_item("1", &GetItemParams::default()).await.unwrap().files[0].path.ends_with(".bin"), "a single file's path is its name");
     let read = |path: Option<&str>, index: i64| {
         let c = c.clone();
-        let q = ReadItemFileParams { path: path.map(Into::into) };
+        let q = ReadItemFileParams { path: path.map(Into::into), ..Default::default() };
         async move { c.read_item_file("7", index, &q, HeaderMap::new()).await }
     };
     assert_eq!(read(None, 1).await.unwrap().status(), 200);
@@ -280,8 +280,43 @@ async fn a_disc_item_lists_its_files_by_path() {
     }
     let mut range = HeaderMap::new();
     range.insert(header::RANGE, "bytes=0-9".parse().unwrap());
-    let part = c.read_item_file("7", 0, &ReadItemFileParams { path: Some("BDMV/index.bdmv".into()) }, range).await.unwrap();
+    let part =
+        c.read_item_file("7", 0, &ReadItemFileParams { path: Some("BDMV/index.bdmv".into()), ..Default::default() }, range).await.unwrap();
     assert_eq!(part.status(), 206);
+    h.stop().await;
+}
+
+/// readItemFile with and without Range, and the most it gives in one call.
+#[tokio::test(flavor = "multi_thread")]
+async fn item_files_read_in_ranges_of_at_most_four_mib() {
+    let big: Vec<u8> = (0..=250u8).cycle().take(5 << 20).collect();
+    let (_d, h) = start(&everything(), json!({}), |o| {
+        *o = o.clone().item_files("22", "105", "book", "Sample book", vec![("big.bin".into(), big.clone())]);
+    });
+    let c = h.client(None);
+    let get = |range: Option<&str>| {
+        let c = c.clone();
+        let q = ReadItemFileParams { range: range.map(Into::into), ..Default::default() };
+        async move { c.read_item_file("22", 0, &q, HeaderMap::new()).await }
+    };
+    let body = |r: witty::web::Response| async move { to_bytes(r.into_body(), 8 << 20).await.unwrap().to_vec() };
+    // A ranged read: 206, Content-Range and the right bytes.
+    let r = get(Some("bytes=100-199")).await.unwrap();
+    assert_eq!((r.status(), r.headers()[header::CONTENT_RANGE].to_str().unwrap()), (206, "bytes 100-199/5242880"));
+    assert_eq!(body(r).await, big[100..200]);
+    // Past the end is 416.
+    assert_eq!(get(Some("bytes=5242880-")).await.unwrap().status(), 416);
+    assert_eq!(get(Some("bytes=9999999-10000000")).await.unwrap().status(), 416);
+    // A 5 MiB range is cut to 4 MiB, and Content-Range says what was given.
+    let r = get(Some("bytes=0-")).await.unwrap();
+    assert_eq!((r.status(), r.headers()[header::CONTENT_RANGE].to_str().unwrap()), (206, "bytes 0-4194303/5242880"));
+    assert_eq!(body(r).await.len(), 4 << 20);
+    let r = get(Some("bytes=1000-5242879")).await.unwrap();
+    assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 1000-4195303/5242880");
+    // No Range: 200, the whole file.
+    let r = get(None).await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(body(r).await, big);
     h.stop().await;
 }
 
@@ -377,12 +412,12 @@ async fn item_files_serve_the_bytes_a_test_gives() {
     // By index, and by path, which wins.
     let r = c.read_item_file("21", 3, &ReadItemFileParams::default(), HeaderMap::new()).await.unwrap();
     assert_eq!(body(r).await, b"keys");
-    let q = ReadItemFileParams { path: Some("BDMV/PLAYLIST/00001.mpls".into()) };
+    let q = ReadItemFileParams { path: Some("BDMV/PLAYLIST/00001.mpls".into()), ..Default::default() };
     let r = c.read_item_file("21", 3, &q, HeaderMap::new()).await.unwrap();
     assert_eq!(body(r).await, b"MPLS0200 playlist");
     let mut range = HeaderMap::new();
     range.insert(header::RANGE, "bytes=250-259".parse().unwrap());
-    let q = ReadItemFileParams { path: Some("BDMV/STREAM/00001.m2ts".into()) };
+    let q = ReadItemFileParams { path: Some("BDMV/STREAM/00001.m2ts".into()), ..Default::default() };
     let r = c.read_item_file("21", 0, &q, range).await.unwrap();
     assert_eq!(r.status(), 206);
     assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 250-259/3000");
