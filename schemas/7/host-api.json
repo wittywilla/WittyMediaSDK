@@ -585,7 +585,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "description": "The host does the media work: it reads the inputs, applies its HLS gate and MPEG-TS guard and its encryption guard, and serves the playlist and the segments. A stream's address must be http or https and one the module may reach: a host its network permission lists (or any), and localhost or an address on this network only with network.listen.lan or network any. live gives a rolling buffer. media plays ranges of a disc's files, within the item's files, at most 65536 extents. still gives one picture: at the host's own address, or written to the data folder with output jpeg or png and to data:<path>. witty-host fakes the media: a playlist of a few tiny fixed segments, enough to try the shape, the limits and ending."
+        "description": "The host does the media work: it reads the inputs, applies its HLS gate and MPEG-TS guard and its encryption guard, and serves the playlist and the segments. A stream's address must be http or https and one the module may reach: a host its network permission lists (or any), and localhost or an address on this network only with network.listen.lan or network any. live gives a rolling buffer. media plays ranges of a disc's files, within the item's files, at most 65536 extents. still gives one picture: at the host's own address, or written to the data folder with output jpeg or png and to data:<path>. witty-host fakes the media: a playlist of a few tiny fixed segments, enough to try the shape, the limits and ending. Each entry's audio starts at its video's start: the host resets the audio clock at each entry."
       }
     },
     "/v1/settings": {
@@ -1043,6 +1043,7 @@
       "post": {
         "operationId": "emitEvent",
         "summary": "Publish one of the module's declared events.",
+        "description": "The data is checked against the schema of events.emit, or against the data schema of the event in the contract of a feature the module provides. A feature's event goes to the modules that use the feature and subscribe to <feature>.<type>, and to the module itself if it subscribes.",
         "x-witty-since": "7.0",
         "tags": [
           "events"
@@ -1415,6 +1416,44 @@
             "required": true
           }
         ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeTranscode",
+        "summary": "Lower or raise the limits of a running stream.",
+        "description": "Changes maxHeight (the tallest picture, 144 to 4320 pixels) and maxKbps (the most video bitrate, 100 to 200000 kilobits a second) of a running HLS session of this module, and answers 204. Give at least one. The host applies the change at the next segment boundary and keeps one timeline and one playlist: the stream carries on without a restart, so a player sees the picture change quality and not the position. An unknown or ended session is 404; a session that makes a file or a recording, and one that isn't HLS, is 400. Needs what transcode needs.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "transcode",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodeLimits"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Done."
@@ -2123,6 +2162,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FolderSpace"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/ratings/allowed": {
+      "post": {
+        "operationId": "ratingsAllowed",
+        "summary": "Whether a person's profile limits allow each rating.",
+        "description": "For ratings a module reads from a guide, not from an item. Answers one boolean for each rating, in the order asked. The host knows these systems: us-tv (TV-Y 0, TV-Y7 7, TV-G 0, TV-PG 10, TV-14 14, TV-MA 17), mpaa (G 0, PG 10, PG-13 13, R 17, NC-17 18) and age (a number of years, such as 12). A person's rating is allowed when its age is within the person's age ceiling; a person without one is allowed everything. A system or value the host doesn't know is allowed only for a person whose profile isn't limited. Matching ignores case. An unknown person is 404.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "people"
+        ],
+        "x-witty-capability": "users.read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RatingsAllowedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingsAllowed"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/server": {
+      "get": {
+        "operationId": "getServer",
+        "summary": "The server's address, name and version.",
+        "description": "Needs no capability. address is the public base URL an administrator set, else the address the server listens on. witty-host answers the address it is bound to, its own name and the SDK's version.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
                 }
               }
             }
@@ -3349,7 +3451,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "description": "One of the module's declared emit types, without the module prefix."
+            "description": "One of the module's declared emit types, without the module prefix; or the type of an event in the contract of a feature the module provides. The host delivers the first as <module>.<type>, and the second as <feature>.<type>, such as tv.tuner.channels-changed, to the modules that subscribe to it."
           },
           "data": {
             "description": "Any JSON value."
@@ -5230,12 +5332,11 @@
             "description": "Seconds into it to stop."
           },
           "slate": {
-            "type": "string",
-            "description": "a picture in this module's data folder, shown for seconds."
+            "$ref": "#/components/schemas/Slate"
           },
           "seconds": {
             "type": "number",
-            "description": "How long the slate is shown."
+            "description": "How long the slate is shown, more than 0 and at most 3600."
           },
           "title": {
             "type": "integer",
@@ -5245,7 +5346,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "One entry of a playout list: an item, or a slate."
+        "description": "One entry of a playout list: an item, or a slate. Each entry's audio starts at its video's start: the host resets the audio clock at each entry."
       },
       "StreamSource": {
         "type": "object",
@@ -6031,6 +6132,161 @@
           "total"
         ],
         "description": "The space of a folder's volume."
+      },
+      "TranscodeLimits": {
+        "type": "object",
+        "properties": {
+          "maxHeight": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tallest picture to make from the next segment on, in pixels.",
+            "minimum": 144,
+            "maximum": 4320
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most video bitrate to make from the next segment on, in kilobits a second.",
+            "minimum": 100,
+            "maximum": 200000
+          }
+        },
+        "additionalProperties": false,
+        "description": "New limits for a running stream: at least one of maxHeight and maxKbps.",
+        "x-witty-patch": true
+      },
+      "Slate": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A line to show."
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "A picture: a relative path in this module's data folder, or an item's image as GET /v1/images says it, items/<id>/<kind>."
+          },
+          "next": {
+            "$ref": "#/components/schemas/SlateNext"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a slate shows: text, a picture or both, at least one of them, and perhaps what comes next."
+      },
+      "SlateNext": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "What comes next."
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Its picture, as Slate.image says."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it starts."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "description": "What comes after the slate."
+      },
+      "RatingsAllowedRequest": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The person's id."
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RatingValue"
+            },
+            "description": "The ratings to check, 1 to 200.",
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "ratings"
+        ],
+        "description": "Ratings to check against a person's limits."
+      },
+      "RatingValue": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The rating system: us-tv, mpaa or age."
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The rating in that system, such as TV-14."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "system",
+          "value"
+        ],
+        "description": "A rating."
+      },
+      "RatingsAllowed": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "One for each rating asked about, in order."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "allowed"
+        ],
+        "description": "Whether each rating is allowed."
+      },
+      "ServerInfo": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "format": "uri",
+            "description": "The public base URL, with no trailing path."
+          },
+          "name": {
+            "type": "string",
+            "description": "The server's name."
+          },
+          "version": {
+            "type": "string",
+            "description": "The server's version."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "address",
+          "name",
+          "version"
+        ],
+        "description": "Who the server is and where people reach it."
       }
     },
     "responses": {
