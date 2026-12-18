@@ -53,7 +53,7 @@ A module that reaches the home network (`network.listen.lan`, or `network` with 
 
 ## Shared libraries the module lists
 
-The high-risk capability `libraries` lists the shared libraries a process may load that are installed on the server's computer (`"libraries": ["libbluray"]`): the library's own name, with no extension and no path. A process asks `GET /v1/libraries/{name}` (`findLibrary`) and gets the absolute `path` to pass to its loader; it never builds a library path itself. A name that isn't listed in the granted permission is 403 with WM2003, and a listed library that isn't installed is 404 with WM4024.
+The high-risk capability `libraries` lists the shared libraries a process may load that are installed on the server's computer (`"libraries": ["libbluray"]`): the library's own name, with no extension and no path. A process asks `GET /v1/system-libraries/{name}` (`findLibrary`) and gets the absolute `path` to pass to its loader; it never builds a library path itself. A name that isn't listed in the granted permission is 403 with WM2003, and a listed library that isn't installed is 404 with WM4024.
 
 The host searches only the system's library locations, for the versioned runtime file, and never takes a path from the module:
 

@@ -1095,7 +1095,7 @@
         }
       }
     },
-    "/v1/libraries/{name}": {
+    "/v1/system-libraries/{name}": {
       "get": {
         "operationId": "findLibrary",
         "summary": "Where a shared library the module listed in its libraries permission is installed on this machine.",
