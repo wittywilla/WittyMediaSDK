@@ -228,12 +228,12 @@ export async function connect({ timeout = 10000 } = {}) {
     /**
      * The address of an item's picture, to use as an image's `src`: `{ url }`. It works for at
      * most 10 minutes, for this person only, and only if they may see the item; ask again when
-     * it has run out. `kind` is "primary" (the default), "backdrop", "thumb" or "logo", and `width` at
+     * it has run out. `kind` is "poster" (the default), "backdrop", "logo" or "thumbnail", and `width` at
      * most 4096. `kind: 'motion'` is the item's motion clip (a live photo's video), to use as a
      * `<video>`'s `src` (`width` is ignored); an item with no clip is answered with an error
      * (code WM4008), so a view can leave its Live button out.
      * @param {string} item
-     * @param {{ kind?: 'primary' | 'backdrop' | 'thumb' | 'logo' | 'motion', width?: number }} [opts]
+     * @param {{ kind?: 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion', width?: number }} [opts]
      * @returns {Promise<{ url: string }>}
      */
     image: (item, { kind, width } = {}) =>

@@ -1286,7 +1286,7 @@ impl WittyHost {
     }
 
     /// The address of a picture of an item, for a view to show to a person: good for ten minutes,
-    /// and only for this item. `kind` is primary, backdrop, thumb or logo.
+    /// and only for this item. `kind` is poster, backdrop, logo or thumbnail.
     pub fn image_url(&self, base: &str, person: &Person, item: &str, kind: &str, width: Option<i64>) -> Result<String, Problem> {
         self.image_url_lasting(base, person, item, kind, width, picture::LASTS)
     }
@@ -1301,8 +1301,8 @@ impl WittyHost {
         width: Option<i64>,
         lasts: Duration,
     ) -> Result<String, Problem> {
-        if !held::IMAGE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
-            return Err(Problem::mismatch("kind is primary, backdrop, thumb or logo, and width is 1 to 4096"));
+        if !held::PICTURE_KINDS.contains(&kind) || width.is_some_and(|w| !(1..=picture::MAX_WIDTH).contains(&w)) {
+            return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail, and width is 1 to 4096"));
         }
         if self.state().item(item).is_none() {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")));

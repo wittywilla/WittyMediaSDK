@@ -108,9 +108,9 @@ pub struct Item {
     /// added
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added: Option<Timestamp>,
-    /// An image path for GET /v1/images.
+    /// pictures
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub poster: Option<String>,
+    pub pictures: Option<ItemPictures>,
     /// parent
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
@@ -135,6 +135,23 @@ pub struct Item {
     /// The route the item plays with, when a module set one (setPlayRoute). The server adds t=\<resume seconds>.
     #[serde(rename = "playRoute", default, skip_serializing_if = "Option::is_none")]
     pub play_route: Option<String>,
+}
+
+/// Picture ids. An app draws one at /api/v2/pictures/\<id> (the server's getPicture); a module reads it with getPicture. One that is left out doesn't exist.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemPictures {
+    /// The upright cover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+    /// The wide picture behind the item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<String>,
+    /// The title drawn as a logo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// A small picture, a frame or a tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
 }
 
 /// ItemFile
@@ -1878,9 +1895,12 @@ pub struct Slate {
     /// A line to show.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// A picture: a relative path in this module's data folder, or an item's image as GET /v1/images says it, items/\<id>/\<kind>.
+    /// A picture: a relative path in this module's data folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// A picture of an item, by the id it has in Item.pictures (getPicture). An unknown id is refused with 404.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
     /// next
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<SlateNext>,
@@ -1891,9 +1911,12 @@ pub struct Slate {
 pub struct SlateNext {
     /// What comes next.
     pub title: String,
-    /// Its picture, as Slate.image says.
+    /// Its picture, a path in the data folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Its picture, by id, as Slate.picture says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
     /// When it starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Timestamp>,
@@ -1940,6 +1963,13 @@ pub struct ServerInfo {
 pub struct PlayingNow {
     /// The number of active play sessions on the server.
     pub playing: i64,
+}
+
+/// The id a picture was given.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PictureMade {
+    /// The picture's id.
+    pub id: String,
 }
 
 /// One of these.
@@ -2198,7 +2228,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &DELETE_ITEM,
     &SET_PLAY_ROUTE,
     &READ_ITEM_FILE,
-    &GET_IMAGE,
+    &GET_PICTURE,
     &TRANSCODE,
     &GET_SETTINGS,
     &PUT_SETTINGS,
@@ -2231,8 +2261,8 @@ pub const OPERATIONS: &[&Operation] = &[
     &RENAME_LIBRARY,
     &DELETE_LIBRARY,
     &PUT_LIBRARY_ITEMS,
-    &PUT_ITEM_IMAGE,
-    &DELETE_ITEM_IMAGE,
+    &PUT_ITEM_PICTURE,
+    &DELETE_ITEM_PICTURE,
     &START_SESSION,
     &CHANGE_SESSION,
     &END_SESSION,
@@ -2371,11 +2401,11 @@ pub const READ_ITEM_FILE: Operation = Operation {
     status: 200,
 };
 
-/// GET /v1/images/{path}
-pub const GET_IMAGE: Operation = Operation {
-    id: "getImage",
+/// GET /v1/pictures/{id}
+pub const GET_PICTURE: Operation = Operation {
+    id: "getPicture",
     method: "GET",
-    path: "/v1/images/{path}",
+    path: "/v1/pictures/{id}",
     capability: "library.read",
     since: "7.0",
     status: 200,
@@ -2701,21 +2731,21 @@ pub const PUT_LIBRARY_ITEMS: Operation = Operation {
     status: 200,
 };
 
-/// PUT /v1/items/{id}/images/{kind}
-pub const PUT_ITEM_IMAGE: Operation = Operation {
-    id: "putItemImage",
+/// PUT /v1/items/{id}/pictures/{kind}
+pub const PUT_ITEM_PICTURE: Operation = Operation {
+    id: "putItemPicture",
     method: "PUT",
-    path: "/v1/items/{id}/images/{kind}",
+    path: "/v1/items/{id}/pictures/{kind}",
     capability: "library.write",
     since: "7.0",
-    status: 204,
+    status: 200,
 };
 
-/// DELETE /v1/items/{id}/images/{kind}
-pub const DELETE_ITEM_IMAGE: Operation = Operation {
-    id: "deleteItemImage",
+/// DELETE /v1/items/{id}/pictures/{kind}
+pub const DELETE_ITEM_PICTURE: Operation = Operation {
+    id: "deleteItemPicture",
     method: "DELETE",
-    path: "/v1/items/{id}/images/{kind}",
+    path: "/v1/items/{id}/pictures/{kind}",
     capability: "library.write",
     since: "7.0",
     status: 204,
@@ -3055,11 +3085,11 @@ impl HostClient {
         rt_call.stream(None::<&()>).await
     }
 
-    /// An image the host keeps, such as a poster.
+    /// A picture the host keeps, by its id.
     ///
     /// Needs the capability `library.read`.
-    pub async fn get_image(&self, path: &str, headers: HeaderMap) -> Result<Response, Problem> {
-        let rt_call = self.0.call(&GET_IMAGE, &[path]).headers(headers);
+    pub async fn get_picture(&self, id: &str, headers: HeaderMap) -> Result<Response, Problem> {
+        let rt_call = self.0.call(&GET_PICTURE, &[id]).headers(headers);
         rt_call.stream(None::<&()>).await
     }
 
@@ -3340,17 +3370,17 @@ impl HostClient {
     /// Set a picture of an item of a library this module holds.
     ///
     /// Needs the capability `library.write`.
-    pub async fn put_item_image(&self, id: &str, kind: &str, content_type: &str, data: Vec<u8>) -> Result<(), Problem> {
-        let mut rt_call = self.0.call(&PUT_ITEM_IMAGE, &[id, kind]);
+    pub async fn put_item_picture(&self, id: &str, kind: &str, content_type: &str, data: Vec<u8>) -> Result<PictureMade, Problem> {
+        let mut rt_call = self.0.call(&PUT_ITEM_PICTURE, &[id, kind]);
         rt_call = rt_call.raw(content_type, data);
-        rt_call.empty(None::<&()>).await
+        rt_call.json(None::<&()>).await
     }
 
     /// Remove a picture of an item of a library this module holds.
     ///
     /// Needs the capability `library.write`.
-    pub async fn delete_item_image(&self, id: &str, kind: &str) -> Result<(), Problem> {
-        let rt_call = self.0.call(&DELETE_ITEM_IMAGE, &[id, kind]);
+    pub async fn delete_item_picture(&self, id: &str, kind: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_ITEM_PICTURE, &[id, kind]);
         rt_call.empty(None::<&()>).await
     }
 
@@ -3573,12 +3603,12 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("readItemFile")) }
     }
 
-    /// An image the host keeps, such as a poster.
+    /// A picture the host keeps, by its id.
     ///
     /// Needs the capability `library.read`.
-    fn get_image(&self, ctx: Self::Ctx, headers: HeaderMap, path: String) -> impl Future<Output = Result<Response, Problem>> + Send {
-        let _ = (ctx, headers, path,);
-        async { Err(Problem::not_answered("getImage")) }
+    fn get_picture(&self, ctx: Self::Ctx, headers: HeaderMap, id: String) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id,);
+        async { Err(Problem::not_answered("getPicture")) }
     }
 
     /// Make a playable stream from an item, a playout list, a network stream or a file of the module's.
@@ -3832,17 +3862,17 @@ pub trait HostApi: Send + Sync + 'static {
     /// Set a picture of an item of a library this module holds.
     ///
     /// Needs the capability `library.write`.
-    fn put_item_image(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> impl Future<Output = Result<(), Problem>> + Send {
+    fn put_item_picture(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> impl Future<Output = Result<PictureMade, Problem>> + Send {
         let _ = (ctx, headers, id, kind, data,);
-        async { Err(Problem::not_answered("putItemImage")) }
+        async { Err(Problem::not_answered("putItemPicture")) }
     }
 
     /// Remove a picture of an item of a library this module holds.
     ///
     /// Needs the capability `library.write`.
-    fn delete_item_image(&self, ctx: Self::Ctx, id: String, kind: String) -> impl Future<Output = Result<(), Problem>> + Send {
+    fn delete_item_picture(&self, ctx: Self::Ctx, id: String, kind: String) -> impl Future<Output = Result<(), Problem>> + Send {
         let _ = (ctx, id, kind,);
-        async { Err(Problem::not_answered("deleteItemImage")) }
+        async { Err(Problem::not_answered("deleteItemPicture")) }
     }
 
     /// Say that a person starts playing.
@@ -4042,9 +4072,9 @@ where
             };
             api.read_item_file(ctx, rt_call.headers(), id, index, q).await
         }))
-        .route(GET_IMAGE.path, rt::on(&GET_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let path = rt_call.path(0, "path")?;
-            api.get_image(ctx, rt_call.headers(), path).await
+        .route(GET_PICTURE.path, rt::on(&GET_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let id = rt_call.path(0, "id")?;
+            api.get_picture(ctx, rt_call.headers(), id).await
         }))
         .route(TRANSCODE.path, rt::on(&TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let body = rt_call.body().await?;
@@ -4200,18 +4230,17 @@ where
             let body = rt_call.body().await?;
             rt::json(&PUT_LIBRARY_ITEMS, &api.put_library_items(ctx, id, body).await?)
         }))
-        .route(PUT_ITEM_IMAGE.path, rt::on(&PUT_ITEM_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
+        .route(PUT_ITEM_PICTURE.path, rt::on(&PUT_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
             let kind = rt_call.path(1, "kind")?;
             let (headers, data) = rt_call.raw(2097152).await?;
-            api.put_item_image(ctx, headers, id, kind, data).await?;
-            rt::empty(&PUT_ITEM_IMAGE)
+            rt::json(&PUT_ITEM_PICTURE, &api.put_item_picture(ctx, headers, id, kind, data).await?)
         }))
-        .route(DELETE_ITEM_IMAGE.path, rt::on(&DELETE_ITEM_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
+        .route(DELETE_ITEM_PICTURE.path, rt::on(&DELETE_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
             let kind = rt_call.path(1, "kind")?;
-            api.delete_item_image(ctx, id, kind).await?;
-            rt::empty(&DELETE_ITEM_IMAGE)
+            api.delete_item_picture(ctx, id, kind).await?;
+            rt::empty(&DELETE_ITEM_PICTURE)
         }))
         .route(START_SESSION.path, rt::on(&START_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
             let body = rt_call.body().await?;

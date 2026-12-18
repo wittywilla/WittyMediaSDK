@@ -394,13 +394,16 @@ async fn transcode_checks_what_it_is_given() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     std::fs::write(h.data().join("slate.png"), b"png").unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let held = c.put_library_items(&lib.id, &vec![entry("tv://slate", "Slate")]).await.unwrap();
+    let shown = c.put_item_picture(&held[0].id, "poster", "image/png", png(10)).await.unwrap().id;
 
     // The shapes.
     let one = c.transcode(&tr(json!({"item": "1", "start": 5}))).await.unwrap();
     let session = one.session.clone().unwrap();
     assert_eq!(one.url, format!("/api/v2/playbacks/{session}/index.m3u8"));
     let playout = c
-        .transcode(&tr(json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": {"text": "Back soon", "image": "slate.png", "next": {"title": "Late news", "image": "items/1/primary", "at": "2026-12-17T21:00:00Z"}}, "seconds": 5}, {"item": "2"}]})))
+        .transcode(&tr(json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": {"text": "Back soon", "image": "slate.png", "next": {"title": "Late news", "picture": shown, "at": "2026-12-17T21:00:00Z"}}, "seconds": 5}, {"item": "2"}]})))
         .await
         .unwrap();
     assert!(playout.session.is_some());
@@ -447,18 +450,21 @@ async fn transcode_checks_what_it_is_given() {
         json!([{"slate": {"text": "a".repeat(201)}, "seconds": 5}]),
         json!([{"slate": {"text": "a", "next": {"title": ""}}, "seconds": 5}]),
         json!([{"slate": {"text": "a", "next": {"title": "a".repeat(201)}}, "seconds": 5}]),
-        json!([{"slate": {"text": "a", "image": "items/1"}, "seconds": 5}]),
-        json!([{"slate": {"text": "a", "image": "items/1/a/b"}, "seconds": 5}]),
-        json!([{"slate": {"text": "a", "next": {"title": "b", "image": "items//x"}}, "seconds": 5}]),
     ] {
         assert_eq!(refused(c.transcode(&tr(json!({"playout": bad.clone()}))).await), (400, "WM3002".into()), "{bad}");
     }
     let slate = |s: Value| tr(json!({"playout": [{"slate": s, "seconds": 5}]}));
     assert!(c.transcode(&slate(json!({"text": "Back soon"}))).await.is_ok(), "text alone");
     assert!(c.transcode(&slate(json!({"text": "a".repeat(200), "next": {"title": "b".repeat(200)}}))).await.is_ok(), "the longest");
-    assert!(c.transcode(&slate(json!({"image": "items/2/primary"}))).await.is_ok(), "an item's image");
+    assert!(c.transcode(&slate(json!({"picture": shown}))).await.is_ok(), "an item's picture, by its id");
     assert_eq!(refused(c.transcode(&slate(json!({"image": "missing.png"}))).await).0, 404);
-    assert_eq!(refused(c.transcode(&slate(json!({"image": "items/nope/primary"}))).await).0, 404);
+    assert_eq!(refused(c.transcode(&slate(json!({"picture": "nope"}))).await).0, 404, "an unknown picture id");
+    assert_eq!(
+        refused(c.transcode(&slate(json!({"text": "a", "next": {"title": "b", "picture": "nope"}}))).await).0,
+        404,
+        "and in what comes next"
+    );
+    assert_eq!(refused(c.transcode(&slate(json!({"image": "items/1/poster"}))).await).0, 404, "an item's path is no image any more");
     assert_eq!(refused(c.transcode(&slate(json!({"text": "a", "next": {"title": "b", "image": "missing.png"}}))).await).0, 404);
     assert_eq!(refused(c.transcode(&slate(json!({"image": "../slate.png"}))).await), (400, "WM4010".into()));
     assert!(
@@ -907,38 +913,45 @@ async fn a_module_holds_the_libraries_it_makes_and_only_those() {
     let id = items(&lib.id).await[0].id.clone();
     assert_eq!(refused(c.delete_item("1").await), (403, "WM4009".into()));
     assert_eq!(refused(c.delete_item("nope").await).0, 404);
-    assert_eq!(refused(c.put_item_image("1", "primary", "image/png", png(10)).await), (403, "WM4009".into()));
-    assert_eq!(refused(c.delete_item_image("1", "primary").await), (403, "WM4009".into()));
-    c.put_item_image(&id, "primary", "image/png", png(10)).await.unwrap();
-    assert_eq!(c.get_item(&id, &GetItemParams::default()).await.unwrap().poster, Some(format!("items/{id}/primary")));
-    let got = c.get_image(&format!("items/{id}/primary"), HeaderMap::new()).await.unwrap();
+    assert_eq!(refused(c.put_item_picture("1", "poster", "image/png", png(10)).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.delete_item_picture("1", "poster").await), (403, "WM4009".into()));
+    let poster = c.put_item_picture(&id, "poster", "image/png", png(10)).await.unwrap().id;
+    assert!(poster.parse::<u64>().unwrap() >= 5000, "a picture's id starts at 5000");
+    let pictures = c.get_item(&id, &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!((pictures.poster.as_deref(), pictures.backdrop), (Some(poster.as_str()), None));
+    let got = c.get_picture(&poster, HeaderMap::new()).await.unwrap();
     assert_eq!(
         (got.headers()["content-type"].to_str().unwrap().to_owned(), to_bytes(got.into_body(), 1 << 20).await.unwrap().len()),
         ("image/png".into(), 18)
     );
-    c.put_item_image(&id, "backdrop", "image/png; charset=binary", png(1)).await.unwrap();
-    c.put_item_image(&id, "thumb", "image/jpeg", vec![0xFF, 0xD8, 0xFF, 0xE0, 0]).await.unwrap();
-    c.put_item_image(&id, "logo", "image/png", png(4)).await.unwrap();
-    c.delete_item_image(&id, "logo").await.unwrap();
-    assert_eq!(refused(c.delete_item_image(&id, "logo").await).0, 404);
+    assert_eq!(refused(c.get_picture("nope", HeaderMap::new()).await).0, 404, "an unknown id");
+    c.put_item_picture(&id, "backdrop", "image/png; charset=binary", png(1)).await.unwrap();
+    let thumb = c.put_item_picture(&id, "thumbnail", "image/jpeg", vec![0xFF, 0xD8, 0xFF, 0xE0, 0]).await.unwrap().id;
+    c.put_item_picture(&id, "logo", "image/png", png(4)).await.unwrap();
+    c.delete_item_picture(&id, "logo").await.unwrap();
+    assert_eq!(refused(c.delete_item_picture(&id, "logo").await).0, 404);
     let mut webp = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
     webp.extend([0; 8]);
-    c.put_item_image(&id, "thumb", "image/webp", webp).await.unwrap();
+    let again = c.put_item_picture(&id, "thumbnail", "image/webp", webp).await.unwrap().id;
+    assert_ne!(again, thumb, "a new picture is a new id");
     let most = 2 << 20;
-    c.put_item_image(&id, "backdrop", "image/png", png(most - 8)).await.unwrap();
-    assert_eq!(refused(c.put_item_image(&id, "backdrop", "image/png", png(most - 7)).await).0, 413, "at most 2 MB");
+    c.put_item_picture(&id, "backdrop", "image/png", png(most - 8)).await.unwrap();
+    assert_eq!(refused(c.put_item_picture(&id, "backdrop", "image/png", png(most - 7)).await).0, 413, "at most 2 MB");
     assert_eq!(
-        refused(c.put_item_image(&id, "backdrop", "image/png", b"GIF89a....".to_vec()).await).0,
+        refused(c.put_item_picture(&id, "backdrop", "image/png", b"GIF89a....".to_vec()).await).0,
         415,
         "not by its name but by its bytes"
     );
-    assert_eq!(refused(c.put_item_image(&id, "backdrop", "image/jpeg", png(10)).await).0, 415, "the type must agree");
-    assert_eq!(refused(c.put_item_image(&id, "backdrop", "image/svg+xml", b"<svg/>".to_vec()).await).0, 415);
-    assert_eq!(refused(c.put_item_image(&id, "poster", "image/png", png(10)).await).0, 400);
-    assert_eq!(refused(c.put_item_image("nope", "primary", "image/png", png(10)).await).0, 404);
-    c.delete_item_image(&id, "primary").await.unwrap();
-    assert_eq!(refused(c.delete_item_image(&id, "primary").await).0, 404);
-    assert_eq!(c.get_item(&id, &GetItemParams::default()).await.unwrap().poster, None);
+    assert_eq!(refused(c.put_item_picture(&id, "backdrop", "image/jpeg", png(10)).await).0, 415, "the type must agree");
+    assert_eq!(refused(c.put_item_picture(&id, "backdrop", "image/svg+xml", b"<svg/>".to_vec()).await).0, 415);
+    assert_eq!(refused(c.put_item_picture(&id, "primary", "image/png", png(10)).await).0, 400, "a bad kind");
+    assert_eq!(refused(c.delete_item_picture(&id, "primary").await).0, 400, "a bad kind");
+    assert_eq!(refused(c.put_item_picture("nope", "poster", "image/png", png(10)).await).0, 404);
+    c.delete_item_picture(&id, "poster").await.unwrap();
+    assert_eq!(refused(c.delete_item_picture(&id, "poster").await).0, 404);
+    let pictures = c.get_item(&id, &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!(pictures.poster, None, "delete removes the id");
+    assert!(pictures.backdrop.is_some() && pictures.thumbnail.is_some());
     c.delete_item(&id).await.unwrap();
     assert_eq!(refused(c.delete_item(&id).await).0, 404);
 
@@ -977,6 +990,34 @@ async fn held_libraries_are_there_next_time() {
     assert_eq!(again[0].id, ids[0].id);
     let next = c.create_library(&LibraryNew { name: "More".into(), kind: "channels".into() }).await.unwrap();
     assert_ne!(next.id, lib.id, "ids don't repeat");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pictures_a_module_set_are_there_next_time() {
+    let keep = tempfile::tempdir().unwrap();
+    let k = keep.path().to_owned();
+    let (_d, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
+    let c = h.client(None);
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let ids = c.put_library_items(&lib.id, &vec![entry("tv://one", "One"), entry("tv://two", "Two")]).await.unwrap();
+    let poster = c.put_item_picture(&ids[0].id, "poster", "image/png", png(10)).await.unwrap().id;
+    let gone = c.put_item_picture(&ids[1].id, "logo", "image/png", png(4)).await.unwrap().id;
+    c.delete_item_picture(&ids[1].id, "logo").await.unwrap();
+    h.stop().await;
+    drop(h);
+    let (_e, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
+    let c = h.client(None);
+    let got = c.get_item(&ids[0].id, &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!(got.poster.as_deref(), Some(poster.as_str()), "the id is kept");
+    let bytes = c.get_picture(&poster, HeaderMap::new()).await.unwrap();
+    assert_eq!(bytes.headers()["content-type"], "image/png");
+    assert_eq!(to_bytes(bytes.into_body(), 1 << 20).await.unwrap().len(), 18, "and so are the bytes");
+    assert_eq!(refused(c.get_picture(&gone, HeaderMap::new()).await).0, 404, "a removed one stays removed");
+    let next = c.put_item_picture(&ids[0].id, "backdrop", "image/png", png(1)).await.unwrap().id;
+    assert!(next.parse::<u64>().unwrap() > poster.parse::<u64>().unwrap(), "ids don't repeat");
+    c.delete_item(&ids[0].id).await.unwrap();
+    assert!(!k.join("pictures").join(&poster).exists(), "an item that goes takes its pictures");
     h.stop().await;
 }
 
