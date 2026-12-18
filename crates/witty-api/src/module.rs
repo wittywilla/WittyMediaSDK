@@ -800,87 +800,136 @@ where
     G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,
 {
     let guard: rt::Guard<A::Ctx> = Arc::new(guard);
-    Router::new()
-        .route(READY.path, rt::on(&READY, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&READY, &api.ready(ctx).await?)
-        }))
-        .route(HEALTH.path, rt::on(&HEALTH, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&HEALTH, &api.health(ctx).await?)
-        }))
-        .route(LIFECYCLE_INSTALL.path, rt::on(&LIFECYCLE_INSTALL, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            api.lifecycle_install(ctx, body).await?;
-            rt::empty(&LIFECYCLE_INSTALL)
-        }))
-        .route(LIFECYCLE_UPGRADE.path, rt::on(&LIFECYCLE_UPGRADE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            api.lifecycle_upgrade(ctx, body).await?;
-            rt::empty(&LIFECYCLE_UPGRADE)
-        }))
-        .route(LIFECYCLE_MIGRATE.path, rt::on(&LIFECYCLE_MIGRATE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            api.lifecycle_migrate(ctx, body).await?;
-            rt::empty(&LIFECYCLE_MIGRATE)
-        }))
-        .route(LIFECYCLE_ENABLE.path, rt::on(&LIFECYCLE_ENABLE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_enable(ctx).await?;
-            rt::empty(&LIFECYCLE_ENABLE)
-        }))
-        .route(LIFECYCLE_DISABLE.path, rt::on(&LIFECYCLE_DISABLE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_disable(ctx).await?;
-            rt::empty(&LIFECYCLE_DISABLE)
-        }))
-        .route(LIFECYCLE_QUIESCE.path, rt::on(&LIFECYCLE_QUIESCE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_quiesce(ctx).await?;
-            rt::empty(&LIFECYCLE_QUIESCE)
-        }))
-        .route(LIFECYCLE_BACKUP.path, rt::on(&LIFECYCLE_BACKUP, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIFECYCLE_BACKUP, &api.lifecycle_backup(ctx).await?)
-        }))
-        .route(LIFECYCLE_RESTORE.path, rt::on(&LIFECYCLE_RESTORE, &api, &guard, |api, ctx, _: Call| async move {
-            api.lifecycle_restore(ctx).await?;
-            rt::empty(&LIFECYCLE_RESTORE)
-        }))
-        .route(LIFECYCLE_UNINSTALL.path, rt::on(&LIFECYCLE_UNINSTALL, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            api.lifecycle_uninstall(ctx, body).await?;
-            rt::empty(&LIFECYCLE_UNINSTALL)
-        }))
-        .route(LIFECYCLE_EXPORT.path, rt::on(&LIFECYCLE_EXPORT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            api.lifecycle_export(ctx, rt_call.headers()).await
-        }))
-        .route(RUN_JOB.path, rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| async move {
+    rt::router(vec![
+        rt::on(&READY, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&READY, &api.ready(ctx).await?)
+            }))
+        }),
+        rt::on(&HEALTH, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&HEALTH, &api.health(ctx).await?)
+            }))
+        }),
+        rt::on(&LIFECYCLE_INSTALL, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_install(ctx, body).await?;
+                rt::empty(&LIFECYCLE_INSTALL)
+            }))
+        }),
+        rt::on(&LIFECYCLE_UPGRADE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_upgrade(ctx, body).await?;
+                rt::empty(&LIFECYCLE_UPGRADE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_MIGRATE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_migrate(ctx, body).await?;
+                rt::empty(&LIFECYCLE_MIGRATE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_ENABLE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_enable(ctx).await?;
+                rt::empty(&LIFECYCLE_ENABLE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_DISABLE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_disable(ctx).await?;
+                rt::empty(&LIFECYCLE_DISABLE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_QUIESCE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_quiesce(ctx).await?;
+                rt::empty(&LIFECYCLE_QUIESCE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_BACKUP, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIFECYCLE_BACKUP, &api.lifecycle_backup(ctx).await?)
+            }))
+        }),
+        rt::on(&LIFECYCLE_RESTORE, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                api.lifecycle_restore(ctx).await?;
+                rt::empty(&LIFECYCLE_RESTORE)
+            }))
+        }),
+        rt::on(&LIFECYCLE_UNINSTALL, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.lifecycle_uninstall(ctx, body).await?;
+                rt::empty(&LIFECYCLE_UNINSTALL)
+            }))
+        }),
+        rt::on(&LIFECYCLE_EXPORT, &api, &guard, |api, ctx, rt_call: Call| {
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.lifecycle_export(ctx, headers).await
+            }))
+        }),
+        rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            rt::json(&RUN_JOB, &api.run_job(ctx, id, body).await?)
-        }))
-        .route(RUN_CHECK.path, rt::on(&RUN_CHECK, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&RUN_JOB, &api.run_job(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&RUN_CHECK, &api, &guard, |api, ctx, rt_call: Call| {
             let check = rt_call.path(0, "check")?;
-            rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
-        }))
-        .route(SCAN_IDENTIFY.path, rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            rt::json(&SCAN_IDENTIFY, &api.scan_identify(ctx, body).await?)
-        }))
-        .route(SCAN_DESCRIBE.path, rt::on(&SCAN_DESCRIBE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            rt::json(&SCAN_DESCRIBE, &api.scan_describe(ctx, body).await?)
-        }))
-        .route(UI_SOURCE.path, rt::on(&UI_SOURCE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
+            }))
+        }),
+        rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&SCAN_IDENTIFY, &api.scan_identify(ctx, body).await?)
+            }))
+        }),
+        rt::on(&SCAN_DESCRIBE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&SCAN_DESCRIBE, &api.scan_describe(ctx, body).await?)
+            }))
+        }),
+        rt::on(&UI_SOURCE, &api, &guard, |api, ctx, rt_call: Call| {
             let source = rt_call.path(0, "source")?;
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            rt::json(&UI_SOURCE, &api.ui_source(ctx, source, body).await?)
-        }))
-        .route(ANSWER_FEATURE.path, rt::on(&ANSWER_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&UI_SOURCE, &api.ui_source(ctx, source, body).await?)
+            }))
+        }),
+        rt::on(&ANSWER_FEATURE, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
             let call = rt_call.path(1, "call")?;
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            rt::json(&ANSWER_FEATURE, &api.answer_feature(ctx, name, call, body).await?)
-        }))
-        .route(DELIVER_EVENT.path, rt::on(&DELIVER_EVENT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt::decode(&rt_call.bytes().await?)?;
-            api.deliver_event(ctx, body).await?;
-            rt::empty(&DELIVER_EVENT)
-        }))
-        .fallback(rt::unknown)
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&ANSWER_FEATURE, &api.answer_feature(ctx, name, call, body).await?)
+            }))
+        }),
+        rt::on(&DELIVER_EVENT, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.deliver_event(ctx, body).await?;
+                rt::empty(&DELIVER_EVENT)
+            }))
+        }),
+    ])
 }
