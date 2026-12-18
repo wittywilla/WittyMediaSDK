@@ -279,7 +279,9 @@ and then becomes the program, so the program's children inherit the same box. Wh
 the permissions:
 
 - **Network:** none, unless the module has `network`. With it, traffic goes only through the host's
-  egress proxy, which allows only the names in `network.hosts`.
+  egress proxy, which allows only the names in `network.hosts`. Listening on the home network needs
+  `network.listen.lan` with its ports; how Linux hands those ports to a module in an empty network
+  namespace is still to be designed.
 - **Files:** the package is read-only; the data and runtime folders are read-write; folders the
   administrator picks are read-only.
 - **Child programs:** only the ones listed in `programs`.
