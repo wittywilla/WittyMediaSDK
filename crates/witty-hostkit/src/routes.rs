@@ -190,7 +190,7 @@ mod tests {
             op(id, auth) + r#","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}]}}"#
         };
         let text = format!(
-            r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/a/{{id}}":{},"/a/new":{}}}}},"/b":{}}}}},"/c/{{id}}":{},"/h":{}}}}}}}}"#,
+            r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/a/{{id}}":{},"/a/new":{}}}}},"/b":{}}}}},"/c/{{id}}":{},"/h":{}}}}}}}}}"#,
             with("one", "user"),
             op("new", "admin"),
             op("b", "nobody"),
