@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.
   - **SDUI 9.** One version number for the schemas, the catalogue and every document. Unknown fields are refused.
   - **One layout engine.** `Stage` places everything on a page, so every app that uses it draws the same thing.

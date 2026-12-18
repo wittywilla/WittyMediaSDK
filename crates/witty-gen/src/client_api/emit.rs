@@ -128,7 +128,7 @@ fn value_check(kind: &Type, limits: &Limits, value: &str, at: &str) -> String {
 pub(super) fn server(api: &Api) -> Result<String, String> {
     let mut out = String::from(HEADER);
     out.push_str(
-        "use std::future::Future;\n\nuse axum::{Router, extract::{RawPathParams, Request, State}, response::Response, routing};\n\
+        "use std::{future::Future, sync::Arc};\n\nuse axum::{Router, response::Response};\n\
          use witty_client_api::types::*;\n\nuse crate::rt::{self, Auth, Host, Operation, Outcome};\n\n",
     );
     out.push_str("/// Every operation of the contract.\npub static OPERATIONS: &[Operation] = &[\n");
@@ -173,57 +173,57 @@ pub(super) fn server(api: &Api) -> Result<String, String> {
         out.push_str("}\n\n");
     }
 
+    // One non-generic router for every operation (`rt::router`), each a closure behind one pointer
+    // (`rt::on`): the closure reads the path and query, and one boxed future reads the body, calls
+    // the trait and writes the answer. Only that is generated per operation, so a server doesn't
+    // build axum's extractors and handler futures once for every route.
     let bounds: Vec<String> = api.tags().iter().map(|t| format!("{}Api", pascal(t))).collect();
     let _ = writeln!(
         out,
-        "/// Every operation, checked and routed.\npub fn router<S: {}>(host: S) -> Router {{\nRouter::new()",
+        "/// Every operation, checked and routed.\npub fn router<S: {}>(host: S) -> Router {{\nlet host = Arc::new(host);\nrt::router(vec![",
         bounds.join(" + ")
     );
-    let mut paths: Vec<&str> = Vec::new();
-    for op in &api.operations {
-        if !paths.contains(&op.path.as_str()) {
-            paths.push(&op.path);
-        }
-    }
-    for path in paths {
-        let _ = write!(out, ".route({path:?}, ");
-        for (n, (index, op)) in api.operations.iter().enumerate().filter(|(_, op)| op.path == path).enumerate() {
-            let _ = write!(out, "{}{}(", if n == 0 { "routing::" } else { "." }, op.method.to_lowercase());
-            let _ = writeln!(
-                out,
-                "|State(host): State<S>, params: RawPathParams, request: Request| async move {{\n\
-                 rt::run(host, &OPERATIONS[{index}], params, request, |host, ctx, call| async move {{"
-            );
-            let mut names = String::from("ctx");
-            for (name, _) in arguments(op) {
-                let source = match name.as_str() {
-                    "query" => "call.query()?".to_owned(),
-                    "body" if !op.upload.is_empty() => {
-                        let types: Vec<String> = op.upload.iter().map(|t| format!("{t:?}")).collect();
-                        format!("call.upload(&[{}]).await?", types.join(", "))
-                    }
-                    "body" => "call.body().await?".to_owned(),
-                    _ => {
-                        let wire = op.path_params.iter().find(|p| snake(p) == name).cloned().unwrap_or_default();
-                        format!("call.path({wire:?})?")
-                    }
-                };
-                let _ = writeln!(out, "let {name} = {source};");
-                let _ = write!(names, ", {name}");
+    for (index, op) in api.operations.iter().enumerate() {
+        let _ = writeln!(out, "rt::on(&OPERATIONS[{index}], &host, |host, ctx, call| {{");
+        let mut names = String::from("ctx");
+        let mut later = String::new();
+        let mut reads_body = false;
+        for (name, _) in arguments(op) {
+            match name.as_str() {
+                "query" => {
+                    let _ = writeln!(out, "let query = call.query()?;");
+                }
+                "body" if !op.upload.is_empty() => {
+                    let types: Vec<String> = op.upload.iter().map(|t| format!("{t:?}")).collect();
+                    let _ = writeln!(later, "let body = call.upload(&[{}]).await?;", types.join(", "));
+                    reads_body = true;
+                }
+                "body" => {
+                    later.push_str("let body = call.body().await?;\n");
+                    reads_body = true;
+                }
+                _ => {
+                    let wire = op.path_params.iter().find(|p| snake(p) == name).cloned().unwrap_or_default();
+                    let _ = writeln!(out, "let {name} = call.path({wire:?})?;");
+                }
             }
-            if arguments(op).is_empty() {
-                out.push_str("let _ = call;\n");
-            }
-            let answer = match (op.raw, op.answer.is_some()) {
-                (true, _) => "raw(reply)".to_owned(),
-                (false, true) => format!("json({}, reply)", op.status),
-                (false, false) => "empty(reply)".to_owned(),
-            };
-            let _ = writeln!(out, "let reply = host.{}({names}).await?;\nOk(rt::{answer})\n}}).await\n}})", ident(&snake(&op.id)));
+            let _ = write!(names, ", {name}");
         }
-        out.push_str(")\n");
+        if !reads_body {
+            out.push_str("drop(call);\n");
+        }
+        let answer = match (op.raw, op.answer.is_some()) {
+            (true, _) => "raw(reply)".to_owned(),
+            (false, true) => format!("json({}, reply)", op.status),
+            (false, false) => "empty(reply)".to_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "Ok(Box::pin(async move {{\n{later}let reply = host.{}({names}).await?;\nOk(rt::{answer})\n}}))\n}}),",
+            ident(&snake(&op.id))
+        );
     }
-    out.push_str(".with_state(host)\n}\n");
+    out.push_str("])\n}\n");
     rustfmt(&out)
 }
 
