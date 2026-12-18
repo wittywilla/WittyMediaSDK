@@ -1954,6 +1954,35 @@
     }
   },
   {
+    "type": "watchOptions",
+    "label": "Where to watch",
+    "description": "Where a title can be streamed, rented or bought in the server's region: each a row with the service's name and logo, stream, rent or buy, its price when there is one, and a link that opens the service.",
+    "icon": "globe",
+    "category": "context",
+    "params": [
+      {
+        "name": "item",
+        "type": "ref",
+        "label": "Title",
+        "help": "$item on a film's page, $show on a show's.",
+        "required": true
+      }
+    ],
+    "yields": [
+      "view"
+    ],
+    "cardStyle": "square",
+    "pageKinds": [
+      "detail"
+    ],
+    "paged": false,
+    "title": "Where to watch",
+    "example": {
+      "type": "watchOptions",
+      "item": "$item"
+    }
+  },
+  {
     "type": "listsFor",
     "label": "Lists a title can be in",
     "description": "The profile's own lists (Watch later and the lists it made), each a switch row: on when the title is in it, and flipping it adds or takes the title out.",
