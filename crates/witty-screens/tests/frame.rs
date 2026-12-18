@@ -272,3 +272,39 @@ fn a_corner_view_keeps_clear_of_the_frame_and_opens_or_closes() {
         assert!(closed.corner.is_none(), "{}: closing it stops it", case.id);
     }
 }
+
+/// A look that puts the dock at the side gets a column of buttons at the end edge, in room the
+/// page leaves for it; at the foot, the dock is a bar as wide as the window.
+#[test]
+fn a_dock_at_the_side_is_a_column_the_page_leaves_room_for() {
+    let mut seen = 0;
+    for (case, doc) in cases() {
+        let Some(doc) = doc.as_ref() else { continue };
+        let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+        let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+        let inner = frame.page(Some(doc));
+        let stage = Stage::new(doc, &inner, &theme, &mut RoughMeasure);
+        let Some(dock) = stage.dock(&View::default(), &mut RoughMeasure) else { continue };
+        if dock.sheet {
+            continue;
+        }
+        let side = shell.placements.get("dock").is_some_and(|p| p.position == "side");
+        assert_eq!(dock.side, side, "{}", case.id);
+        let at = frame.dock_at(Some(doc), dock.width, dock.scene.height).expect("the dock shows");
+        if !side {
+            assert_eq!(dock.width, window.width, "{}: a bar is as wide as the window", case.id);
+            continue;
+        }
+        seen += 1;
+        assert_eq!(dock.width, witty_screens::side_dock_width(&doc.layout.clone().unwrap_or_default()), "{}", case.id);
+        let end = if window.right_to_left { at.x } else { window.width - at.x - at.w };
+        assert!(end >= 0.0 && end <= inner.insets[1].max(inner.insets[3]), "{}: the column is at the end edge: {at:?}", case.id);
+        assert!(at.y >= 0.0 && at.y + at.h <= window.height, "{}: {at:?}", case.id);
+        let page = stage.scene(&View::default(), &mut RoughMeasure);
+        for s in page.stops.iter().filter(|s| s.rect.y < window.height && s.scroller.is_none()) {
+            assert!(!overlap(s.rect, at), "{}: the page's {:?} at {:?} is under the dock at {at:?}", case.id, s.node, s.rect);
+        }
+        assert!(dock.scene.stops.iter().all(|s| s.rect.x >= 0.0 && s.rect.x + s.rect.w <= dock.width + 0.5), "{}", case.id);
+    }
+    assert!(seen >= 1, "a golden frame has its dock at the side");
+}
