@@ -4,7 +4,7 @@
     "label": "Watch later",
     "description": "Adds the title to the profile's Watch later list.",
     "method": "POST",
-    "path": "/api/v1/collections/watch-later/items",
+    "path": "/api/v2/collections/watch-later/items",
     "body": "{\"items\":[\"{item}\"]}"
   },
   {
@@ -12,7 +12,7 @@
     "label": "Remove from Watch later",
     "description": "Takes the title off the profile's Watch later list.",
     "method": "DELETE",
-    "path": "/api/v1/collections/watch-later/items",
+    "path": "/api/v2/collections/watch-later/items",
     "body": "{\"items\":[\"{item}\"]}"
   },
   {
@@ -20,7 +20,7 @@
     "label": "Mark watched",
     "description": "Marks the title watched; for a show, every episode.",
     "method": "POST",
-    "path": "/api/v1/items/{item}/progress",
+    "path": "/api/v2/items/{item}/progress",
     "body": "{\"watched\":true}"
   },
   {
@@ -28,7 +28,7 @@
     "label": "Mark unwatched",
     "description": "Forgets the profile's progress in the title; for a show, in every episode.",
     "method": "DELETE",
-    "path": "/api/v1/items/{item}/progress"
+    "path": "/api/v2/items/{item}/progress"
   },
   {
     "op": "selectTab",
@@ -263,7 +263,7 @@
     "label": "Make a smart playlist",
     "description": "Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>.",
     "method": "POST",
-    "path": "/api/collections",
+    "path": "/api/v2/collections",
     "body": "{\"name\":\"{name}\",\"kind\":\"smart\",\"rule\":\"{rule}\"}",
     "params": [
       {
@@ -285,7 +285,7 @@
     "label": "Subscribe",
     "description": "Subscribes the profile to a creator (item), or takes the subscription off (params.on false).",
     "method": "PUT",
-    "path": "/api/creators/{item}/subscribe",
+    "path": "/api/v2/creators/{item}/subscribe",
     "body": "{\"on\":\"{on}\"}",
     "params": [
       {
@@ -301,7 +301,7 @@
     "label": "Write a comment",
     "description": "Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles.",
     "method": "POST",
-    "path": "/api/items/{item}/comments",
+    "path": "/api/v2/items/{item}/comments",
     "body": "{\"body\":\"{text}\"}",
     "params": [
       {
@@ -317,14 +317,14 @@
     "label": "Delete a comment",
     "description": "Deletes a comment (item: its ID): its writer's, or any as an administrator.",
     "method": "DELETE",
-    "path": "/api/comments/{item}"
+    "path": "/api/v2/comments/{item}"
   },
   {
     "op": "library.scan",
     "label": "Scan for changes",
     "description": "Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts.",
     "method": "POST",
-    "path": "/api/libraries/{item}/scan",
+    "path": "/api/v2/libraries/{item}/scan",
     "body": "{\"mode\":\"changes\"}"
   },
   {
@@ -332,7 +332,7 @@
     "label": "Full rescan",
     "description": "Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm).",
     "method": "POST",
-    "path": "/api/libraries/{item}/scan",
+    "path": "/api/v2/libraries/{item}/scan",
     "body": "{\"mode\":\"full\"}"
   },
   {
@@ -340,7 +340,7 @@
     "label": "Remove downloaded details",
     "description": "Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards.",
     "method": "POST",
-    "path": "/api/libraries/{item}/forget-metadata",
+    "path": "/api/v2/libraries/{item}/forget-metadata",
     "body": "{\"files\":true,\"details\":true,\"rescan\":true}"
   },
   {
@@ -348,7 +348,7 @@
     "label": "Remove downloaded details from every library",
     "description": "Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards.",
     "method": "POST",
-    "path": "/api/libraries/forget-metadata",
+    "path": "/api/v2/libraries/forget-metadata",
     "body": "{\"files\":true,\"details\":true,\"rescan\":true}"
   },
   {
@@ -356,7 +356,7 @@
     "label": "Add the library",
     "description": "Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it.",
     "method": "POST",
-    "path": "/api/libraries",
+    "path": "/api/v2/libraries",
     "body": "{\"name\":\"{name}\",\"type\":\"{type}\",\"paths\":[\"{path}\"]}",
     "params": [
       {
@@ -384,7 +384,7 @@
     "label": "Match it",
     "description": "Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source.",
     "method": "POST",
-    "path": "/api/meta/{target}/{title}/match",
+    "path": "/api/v2/meta/{target}/{title}/match",
     "body": "{\"source\":\"{source}\",\"id\":\"{ref}\"}",
     "params": [
       {
@@ -418,7 +418,7 @@
     "label": "Take the match off",
     "description": "Administrators: leaves the title params.target params.title unmatched; scans don't look it up again.",
     "method": "DELETE",
-    "path": "/api/meta/{target}/{title}/match",
+    "path": "/api/v2/meta/{target}/{title}/match",
     "params": [
       {
         "name": "target",
@@ -439,7 +439,7 @@
     "label": "Add to a list",
     "description": "Puts the title (item) in the profile's list params.collection.",
     "method": "POST",
-    "path": "/api/collections/{collection}/items",
+    "path": "/api/v2/collections/{collection}/items",
     "body": "{\"items\":[\"{item}\"]}",
     "params": [
       {
@@ -455,7 +455,7 @@
     "label": "Take off a list",
     "description": "Takes the title (item) off the profile's list params.collection.",
     "method": "DELETE",
-    "path": "/api/collections/{collection}/items",
+    "path": "/api/v2/collections/{collection}/items",
     "body": "{\"items\":[\"{item}\"]}",
     "params": [
       {
@@ -471,7 +471,7 @@
     "label": "Make a list",
     "description": "Makes a list of the profile's own, named params.name.",
     "method": "POST",
-    "path": "/api/collections",
+    "path": "/api/v2/collections",
     "body": "{\"name\":\"{name}\",\"kind\":\"manual\"}",
     "params": [
       {
@@ -487,7 +487,7 @@
     "label": "Sign a device out",
     "description": "Signs out the device params.session.",
     "method": "DELETE",
-    "path": "/api/sessions/{session}",
+    "path": "/api/v2/sessions/{session}",
     "params": [
       {
         "name": "session",
@@ -502,21 +502,21 @@
     "label": "Sign out the others",
     "description": "Signs out every device of the profile but this one.",
     "method": "DELETE",
-    "path": "/api/sessions"
+    "path": "/api/v2/sessions"
   },
   {
     "op": "search.forgetRecent",
     "label": "Clear recent searches",
     "description": "Forgets the profile's recent searches.",
     "method": "DELETE",
-    "path": "/api/v1/search/recent"
+    "path": "/api/v2/search/recent"
   },
   {
     "op": "history.clear",
     "label": "Clear my history",
     "description": "Forgets what the profile watched and listened to. It cannot be undone.",
     "method": "DELETE",
-    "path": "/api/me/history"
+    "path": "/api/v2/me/history"
   },
   {
     "op": "rewind.open",
