@@ -2939,6 +2939,7 @@ dependencies = [
 name = "witty-screens"
 version = "0.10.0-alpha"
 dependencies = [
+ "flate2",
  "jiff",
  "regex-lite",
  "schemars",

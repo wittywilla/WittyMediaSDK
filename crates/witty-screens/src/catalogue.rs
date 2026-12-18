@@ -455,11 +455,20 @@ pub struct Catalogue {
     pub lists: Lists,
 }
 
+/// A part of the catalogue, as the build packed it (`build.rs`): unpacked and read once.
 macro_rules! part {
     ($name:literal) => {
-        serde_json::from_str(include_str!(concat!("../../../schemas/sdui/9/catalogue/", $name, ".json")))
+        serde_json::from_slice(&unpack(include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".json.z"))))
             .unwrap_or_else(|e| panic!(concat!("catalogue/", $name, ".json: {}"), e))
     };
+}
+
+/// A deflated part of the catalogue, unpacked.
+fn unpack(packed: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let mut out = Vec::with_capacity(packed.len() * 8);
+    flate2::read::DeflateDecoder::new(packed).read_to_end(&mut out).expect("the build packed the catalogue");
+    out
 }
 
 static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
