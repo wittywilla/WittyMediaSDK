@@ -782,7 +782,7 @@ async fn view(
     let readers = format!("http://{}/api/reader/", d.host);
     let (book_images, book_connect) = if reads { (format!(" {readers}"), format!(" {readers}")) } else { Default::default() };
     let csp = format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src ws://{}/api/socket/{book_connect}; worker-src blob:; frame-ancestors http://{}",
+        "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src ws://{}/api/socket/{book_connect}; worker-src {own} blob:; frame-ancestors http://{}",
         d.host, d.host
     );
     let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
@@ -1395,6 +1395,9 @@ mod tests {
         assert_eq!(script, "script-src http://127.0.0.1:1/view/v/home/ http://127.0.0.1:1/api/kit/ 'wasm-unsafe-eval'");
         // The kit is for a view, which has no cookie, and nothing in it is a secret.
         assert_eq!(ask(&d, "GET", "/api/kit/none.js", &[]).await.status(), 404);
+        // A worker starts from the view's own files or a blob:.
+        let worker = csp.split("; ").find(|p| p.starts_with("worker-src")).unwrap();
+        assert_eq!(worker, "worker-src http://127.0.0.1:1/view/v/home/ blob:");
         // Binary answers are shown from blob: addresses.
         for part in ["img-src", "media-src"] {
             let p = csp.split("; ").find(|p| p.starts_with(part)).unwrap();
