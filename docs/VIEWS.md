@@ -107,7 +107,7 @@ A view can't open connections itself, so a live page (a chat, a player's progres
 "/rooms/{id}/live": { "get": { "operationId": "live", "x-witty-auth": "user", "x-witty-socket": true, "parameters": [ ... ], "responses": { "101": {} } } }
 ```
 
-- `x-witty-socket: true` is only for a `GET` route with `x-witty-auth` `user` or `ticket`. `witty check` says WM1017 for anything else.
+- `x-witty-socket: true` is only for a `GET` route with `x-witty-auth` `user` or `ticket` (not `host`, which is for the host's own reads). `witty check` says WM1017 for anything else.
 - In the module, `Module::new().socket("live", |cx, mut socket| async move { ... })` answers it. `socket.recv().await` gives `Message::Text` or `Message::Binary` and `None` when the view has gone; `socket.send(...)` and `socket.sender()` (which can go to other tasks) send. `socket.path("id")` and `socket.query("name")` give what the view asked for. The socket closes when the handler returns, with an error when the handler fails.
 - In the view, `const ws = await witty.socket('live', { path: { id: 4 }, query: { since: 'x' } })` returns a browser `WebSocket`, already connecting. Set `ws.binaryType = 'arraybuffer'` for bytes.
 

@@ -37,7 +37,7 @@ codes! {
     WM1014 "A setting each person sets can't be secret or required" "A property with \"x-witty-scope\": \"person\" is marked secret (x-witty-secret or writeOnly) or listed in required. People's own settings are shown to them and can be left unset, so they can't hold secrets or have to be there." "Take x-witty-secret, writeOnly or the property's name in required away, or make it a server setting: an admin enters secrets and values that must be there."
     WM1015 "A picture host that isn't an https origin" "views.<name>.images lists the outside hosts a view may load pictures from. Each must be an origin: https://, a host name in lower case and perhaps a port, with no path, query, user name or wildcard, because it is put into the view's content rules as it is. At most 8." "Write each as https://host or https://host:port, such as https://tiles.example.org. A host without https can't be listed."
     WM1016 "A view gives something but isn't a dialog" "views.<name>.gives says what a view hands back to whoever opened it, which only a dialog does: the app opens it over what the person was doing and takes its result when it closes." "Set display to \"dialog\" on the view, or take gives out."
-    WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket, and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
+    WM1017 "A socket route that can't be one" "A route says x-witty-socket, which makes it a WebSocket a view opens with the bridge's socket. A socket is opened with GET, and only for a person or a ticket, so the route has to be GET with x-witty-auth user or ticket (host is for the host's own reads, never a person), and x-witty-socket has to be true." "Make the operation GET with x-witty-auth user or ticket, or take x-witty-socket out."
     WM1018 "Ports that can't be bound" "A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that." "Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it."
     WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
     WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket and takes a parameter named item, in its path or its query, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket whose item parameter is named item, or take stream out of the player."
@@ -55,7 +55,7 @@ codes! {
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
     WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
-    WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\" or \"ticket\" to the operation."
+    WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\", \"ticket\" or \"host\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
     WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
     WM7002 "Nothing to show on some TVs" "The view is a web page, and Apple TV can't show one. People there would find an entry that opens nothing." "Name an SDUI page in fallback. If the view is of no use on a TV, set fallback to false, and the apps there leave it out."
@@ -412,7 +412,7 @@ impl Checker<'_> {
                 } else if op.method != "GET" {
                     Some("a socket is opened with GET")
                 } else if !["user", "ticket"].contains(&auth) {
-                    Some("a socket is for a person or a ticket: x-witty-auth user or ticket")
+                    Some("a socket is for a person or a ticket: x-witty-auth user or ticket, and host is for the host's own reads only")
                 } else {
                     None
                 };
@@ -425,7 +425,7 @@ impl Checker<'_> {
                 let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-max-body"];
                 self.bad_in(&WM1021, file, &at, format!("{}: from 1 to 4294967296 bytes", op.id));
             }
-            if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket"].contains(&a)) {
+            if !op.ext.get("x-witty-auth").and_then(Value::as_str).is_some_and(|a| ["user", "admin", "ticket", "host"].contains(&a)) {
                 self.bad_in(
                     &WM3011,
                     file,
@@ -884,6 +884,7 @@ mod tests {
             (r#""x-witty-socket":true,"x-witty-auth":"user","#, vec![]),
             (r#""x-witty-socket":true,"x-witty-auth":"ticket","#, vec![]),
             (r#""x-witty-socket":true,"x-witty-auth":"admin","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
+            (r#""x-witty-socket":true,"x-witty-auth":"host","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
             (r#""x-witty-socket":false,"x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
             (r#""x-witty-socket":"yes","x-witty-auth":"user","#, vec!["WM1017 /paths/~1hello/get/x-witty-socket"]),
         ] {
@@ -1051,6 +1052,7 @@ mod tests {
         for (route, want) in [
             (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"ticket","#), vec![]),
             (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"admin","#), vec!["WM1020 /extends/players/0/stream"]),
+            (ROUTES.replace(r#""x-witty-auth":"user","#, r#""x-witty-auth":"host","#), vec!["WM1020 /extends/players/0/stream"]),
             (ROUTES.replace(r#""name":"item""#, r#""name":"id""#), vec!["WM1020 /extends/players/0/stream"]),
             (
                 ROUTES.replace(r#""get":{"operationId":"hello""#, r#""post":{"operationId":"hello""#),
@@ -1262,6 +1264,7 @@ mod tests {
             ("user", vec![]),
             ("admin", vec![]),
             ("ticket", vec![]),
+            ("host", vec![]),
             ("public", vec!["WM3011 /paths/~1hello/get"]),
             ("adult", vec!["WM3011 /paths/~1hello/get"]),
             ("", vec!["WM3011 /paths/~1hello/get"]),

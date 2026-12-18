@@ -27,6 +27,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - A playout entry's `slate` is an object: `text`, `image` and `next` (title, image and time). It was a path.
   - A playout entry's audio starts at its video's start.
   - Feature events: a provider emits its contract's event `type`, and the host delivers it as `<feature>.<type>`. `events.subscribe` names may have hyphens, and `witty check` refuses a subscription to a feature the module doesn't use or provide (WM1026).
+- **Host-only routes and feature sources:** `x-witty-auth: "host"` marks a route only the host calls (never mounted for apps, 404 to a person or ticket; not a socket; `witty test` skips it). `transcode` takes `feature: {name, route}`: the host reads a route of the module that provides the shared feature (named in `uses`) as an MPEG-TS input. WittyHost has `Options::provide_route` and `session_feature_read`.
 - **Fixed:** an update that moved something to another part of the page could lose it.
 
 ## 0.6.1-alpha

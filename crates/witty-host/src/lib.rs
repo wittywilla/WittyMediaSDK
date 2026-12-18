@@ -23,7 +23,7 @@ pub use host::{Activity, Wake};
 pub use reader::{Asset, BOOKS, Book, Readers, Report};
 pub use record::{Entry, Kind, Record};
 pub use stats::Viewers;
-pub use transcode::{IDLE as SESSION_IDLE, relative, sibling_files};
+pub use transcode::{FeatureRead, IDLE as SESSION_IDLE, relative, sibling_files};
 pub use witty_hostkit::socket::{Limits as SocketLimits, Wanted as SocketWanted};
 
 use axum::{
@@ -238,6 +238,8 @@ pub struct Options {
     pub discs: Vec<(String, witty_api::host::ItemDisc)>,
     /// Shared features other modules provide, made by [`provide`](Self::provide).
     pub provided: Vec<Provided>,
+    /// Byte routes of those features, made by [`provide_route`](Self::provide_route).
+    pub provided_routes: Vec<ProvidedRoute>,
     /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
     pub playing: u32,
 }
@@ -264,6 +266,17 @@ impl std::fmt::Debug for Provided {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Provided").field("feature", &self.feature).finish_non_exhaustive()
     }
+}
+
+/// A route of a shared feature's provider that gives bytes, which a test fakes.
+#[derive(Debug, Clone)]
+pub struct ProvidedRoute {
+    /// The feature's name.
+    pub feature: String,
+    /// The route's path.
+    pub path: String,
+    /// What it gives: a transcode that reads it as a `feature` source gets these.
+    pub bytes: Vec<u8>,
 }
 
 /// An item whose files have the bytes a test gives them.
@@ -300,6 +313,7 @@ impl Options {
             routes_by: vec![],
             discs: vec![],
             provided: vec![],
+            provided_routes: vec![],
             playing: 0,
         }
     }
@@ -357,6 +371,18 @@ impl Options {
     pub fn provide(mut self, feature: &str, contract: serde_json::Value, handler: FeatureHandler) -> Self {
         self.provided.retain(|p| p.feature != feature);
         self.provided.push(Provided { feature: feature.into(), contract, handler });
+        self
+    }
+
+    /// Gives a feature that [`provide`](Self::provide) fakes a route at `route` that answers GET with
+    /// `bytes`. A transcode whose source is `feature: {name, route}` reads them when the route is
+    /// exactly this one, and [`WittyHost::session_feature_read`] shows it. A feature that nothing
+    /// provides has no provider to read from, and the transcode is 404. The route may be one marked
+    /// `x-witty-auth` `host`.
+    #[must_use]
+    pub fn provide_route(mut self, feature: &str, route: &str, bytes: Vec<u8>) -> Self {
+        self.provided_routes.retain(|r| !(r.feature == feature && r.path == route));
+        self.provided_routes.push(ProvidedRoute { feature: feature.into(), path: route.into(), bytes });
         self
     }
 
@@ -804,6 +830,13 @@ impl WittyHost {
     /// set. Nothing if there is no such session.
     pub fn session_limits(&self, session: &str) -> Option<SessionLimits> {
         self.state().streams.get(session).map(|s| s.limits)
+    }
+
+    /// What a transcode session reads from a feature provider's route, when its source is a
+    /// `feature`: the route and the bytes. Nothing when there is no such
+    /// session, or it has ended, which ends the read.
+    pub fn session_feature_read(&self, session: &str) -> Option<FeatureRead> {
+        self.state().streams.get(session).and_then(|s| s.feature.clone())
     }
 
     /// The disc titles a transcode session plays, as asked (the request's, then each playout

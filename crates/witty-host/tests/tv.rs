@@ -88,8 +88,10 @@ fn start(permissions: &[Value], more: Value, change: impl FnOnce(&mut Options)) 
     };
     let name = r#""parameters":[{"name":"name","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hls/{{name}}":{{"get":{}}},"/other":{{"get":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hls/{{name}}":{{"get":{}}},"/feed":{{"get":{}}},"/other":{{"get":{}}}}}}}"#,
         op("hls", "ticket", name),
+        // For the host's own reads: never mounted for a person or a ticket.
+        op("feed", "host", ""),
         // With a java process, /other is answered by it.
         op("other", "ticket", if more["processes"].get("java").is_some() { r#""x-witty-process":"java","# } else { "" })
     );
@@ -1838,5 +1840,67 @@ async fn activity_is_asked_once_and_changes_are_told_only_between_nobody_and_som
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(told(), [json!({"playing": 0}), json!({"playing": 1}), json!({"playing": 0})]);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transcode_reads_a_feature_providers_route() {
+    let handler: witty_host::FeatureHandler = std::sync::Arc::new(|_, _| Ok(json!({"rain": true})));
+    let more = json!({"uses": [{"name": "example.weather", "range": ">=1.0.0"}, {"name": "example.news", "range": ">=1.0.0"}]});
+    let route = vec![0x47, 1, 2, 3];
+    let (_d, h) = start(&everything(), more, |o| {
+        *o = o
+            .clone()
+            .provide("example.weather", weather(), handler)
+            .provide_route("example.weather", "/stream/3", route.clone())
+            .provide_route("example.weather", "/feed", vec![0x47]);
+    });
+    let c = h.client(None);
+    let feature = |name: &str, route: &str| tr(json!({"feature": {"name": name, "route": route}}));
+
+    // It reads the route, and ends with the session.
+    let one = c.transcode(&feature("example.weather", "/stream/3")).await.unwrap();
+    let session = one.session.unwrap();
+    let read = h.session_feature_read(&session).unwrap();
+    assert_eq!((read.feature.as_str(), read.route.as_str(), read.bytes.clone()), ("example.weather", "/stream/3", route));
+    assert!(h.playlist(&session).unwrap().contains("segment-0.ts"));
+    c.end_transcode(&session).await.unwrap();
+    assert_eq!(h.session_feature_read(&session), None, "ending the session drops the read");
+
+    // A route that isn't there, a feature nothing provides and one the module doesn't use.
+    assert_eq!(refused(c.transcode(&feature("example.weather", "/stream/4")).await).0, 404);
+    let own = h.manifest().provides[0].name.clone();
+    assert_eq!(
+        refused(c.transcode(&feature("example.news", "/stream/3")).await),
+        (404, "WM4001".into()),
+        "in uses, but nothing provides it"
+    );
+    assert_eq!(refused(c.transcode(&feature("example.other", "/stream/3")).await), (403, "WM2003".into()), "not in uses");
+    assert_eq!(refused(c.transcode(&feature(&own, "/stream/3")).await), (403, "WM2003".into()), "not in uses, though its own");
+    assert_eq!(refused(h.client_with(None, &caps(&["transcode"])).transcode(&feature("example.weather", "/stream/3")).await).0, 403);
+
+    // The path.
+    for bad in ["stream/3", "", "/stream/3?ticket=abc", "/a/../b", "/..", "/a/%2e%2e/b", "/a\\b", "/a#b", &format!("/{}", "a".repeat(512))]
+    {
+        assert_eq!(refused(c.transcode(&feature("example.weather", bad)).await), (400, "WM3002".into()), "{bad}");
+    }
+    assert!(
+        c.transcode(&feature("example.weather", &format!("/{}", "a".repeat(511)))).await.is_err_and(|p| p.status == 404),
+        "512 is allowed"
+    );
+    assert_eq!(refused(c.transcode(&feature("Bad Name", "/stream/3")).await), (400, "WM3002".into()));
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "feature": {"name": "example.weather", "route": "/stream/3"}}))).await).0, 400);
+    assert!(serde_json::from_value::<TranscodeRequest>(json!({"profile": "auto", "feature": {"name": "example.weather"}})).is_err());
+
+    // A route marked host is read through the feature source, and is not there for a person or a ticket.
+    assert!(c.transcode(&feature("example.weather", "/feed")).await.is_ok());
+    let get = |uri: &str| Request::builder().uri(uri.to_owned()).body(Body::empty()).unwrap();
+    let ticket = h.ticket("/feed");
+    for (who, uri) in
+        [(Some(sam()), "/feed".to_owned()), (None, format!("/feed?ticket={ticket}")), (Some(people()[0].clone()), "/feed".into())]
+    {
+        let p = h.request(who.as_ref(), get(&uri)).await.unwrap_err();
+        assert_eq!((p.status, p.code.as_str()), (404, "WM3007"), "{uri}");
+    }
     h.stop().await;
 }

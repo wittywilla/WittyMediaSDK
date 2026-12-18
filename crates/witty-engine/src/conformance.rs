@@ -683,6 +683,10 @@ fn untried(op: &Op) -> Option<String> {
     if op.ext.get("x-witty-socket").is_some_and(|v| *v == true) {
         return Some(format!("{} is a socket route, so it isn't tried here", op.id));
     }
+    // A route for the host only isn't mounted for anybody else: the host reads it itself.
+    if auth(op) == Auth::Host {
+        return Some(format!("{} is for the host only, so it isn't tried here", op.id));
+    }
     None
 }
 
@@ -795,6 +799,15 @@ mod budget_tests {
         assert_eq!(
             tried(r#""x-witty-socket":true,"x-witty-process":"bdj","responses":{"101":{}}"#).as_deref(),
             Some("a is a socket route, so it isn't tried here")
+        );
+        assert_eq!(
+            untried(
+                &witty_doc::Doc::load(&doc(r#""responses":{"204":{}}"#).replace(r#""x-witty-auth":"user""#, r#""x-witty-auth":"host""#))
+                    .unwrap()
+                    .ops[0]
+            )
+            .as_deref(),
+            Some("a is for the host only, so it isn't tried here")
         );
         let upload = r#""requestBody":{"required":true,"content":{"application/octet-stream":{"schema":{"type":"string"}}}},"x-witty-max-body":5,"responses":{"204":{}}"#;
         assert!(tried(upload).is_some_and(|w| w.contains("needs a file")));

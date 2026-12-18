@@ -20,6 +20,9 @@ pub enum Auth {
     Admin,
     /// Whoever holds a ticket the host made for it, such as a player that can't sign in.
     Ticket,
+    /// The host itself, in-process, for its own reads of the module (a feature's byte route, as a
+    /// transcode source). The server never mounts it for apps or sessions: to them it isn't there.
+    Host,
 }
 
 /// A module's routes.
@@ -64,6 +67,8 @@ impl Routes {
         let op =
             self.find(method, path).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", format!("{method} {path}")))?;
         let ok = match auth(op) {
+            // The host reads these itself: for anybody else there is no such route.
+            Auth::Host => return Err(Problem::new(404, "WM3007", "There is no such operation", format!("{method} {path}"))),
             Auth::Ticket => ticket(op),
             Auth::User => person.is_some(),
             Auth::Admin => person.is_some_and(|p| p.admin),
@@ -86,6 +91,7 @@ pub fn auth(op: &Op) -> Auth {
     match op.ext.get("x-witty-auth").and_then(|v| v.as_str()) {
         Some("user") => Auth::User,
         Some("ticket") => Auth::Ticket,
+        Some("host") => Auth::Host,
         _ => Auth::Admin,
     }
 }
@@ -184,11 +190,12 @@ mod tests {
             op(id, auth) + r#","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}]}}"#
         };
         let text = format!(
-            r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/a/{{id}}":{},"/a/new":{}}}}},"/b":{}}}}},"/c/{{id}}":{}}}}}"#,
+            r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/a/{{id}}":{},"/a/new":{}}}}},"/b":{}}}}},"/c/{{id}}":{},"/h":{}}}}}}}}"#,
             with("one", "user"),
             op("new", "admin"),
             op("b", "nobody"),
-            with("file", "ticket")
+            with("file", "ticket"),
+            op("hostOnly", "host")
         );
         Routes::new(Doc::load(&text).unwrap())
     }
@@ -217,6 +224,8 @@ mod tests {
             ("/c/1", Some(who(true)), false, 403),
             ("/c/1", None, true, 200),
             ("/d", None, false, 404),
+            ("/h", Some(who(true)), true, 404), // for the host only: not there for anybody else
+            ("/h", None, true, 404),
         ] {
             let got = r.allow("GET", path, person.as_ref(), |_| ticket).map_or_else(|p| p.status, |_| 200);
             assert_eq!(got, want, "{path}");
