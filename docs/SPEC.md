@@ -266,6 +266,7 @@ for it **and** the server's list allows it for that module.
 |---|---|---|
 | `network` | Network access, only through the host's egress proxy and only to the names in `network.hosts` | WittyTuner, WittyPlay, WittyCouch, WittyRigs |
 | `programs` | Starting the programs it lists, such as FFmpeg; `PATH` in its environment. Children keep the module's box and limits | WittyTuner, WittyPlay, WittyCouch, WittyRigs, WittyBluray |
+| `libraries` | Loading the shared libraries it lists that are installed on this machine, such as a disc library, found with `findLibrary` | WittyBluray |
 | `devices` | This machine's devices: capture cards, tuners, graphics | WittyTuner, WittyPlay |
 | `data` | Writing in a folder of its own, named in `WITTYMODULE_DATA`, and those in `WITTYMODULE_WRITE` | WittyBluray, WittyPlay, WittyCouch, WittyRigs |
 

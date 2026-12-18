@@ -51,6 +51,18 @@ A module that reaches the home network (`network.listen.lan`, or `network` with 
 - An administrator may move a range in the server's settings. The module reads the ports it was really given from `GET /v1/grants`: each grant of those two capabilities has `ports: [{ protocol, from, to }]`. A moved range keeps its length. `witty-host` answers with the declared ranges. In Rust, `grants.port("network.listen.lan", PortRangeProtocol::Udp)` gives the first granted port, and `grants.ports(…)` every range.
 - A catalogue lists the ports of each version as `ports`, sorted and without repeats, so a store shows them at install with the permissions.
 
+## Shared libraries the module lists
+
+The high-risk capability `libraries` lists the shared libraries a process may load that are installed on the server's computer (`"libraries": ["libbluray"]`): the library's own name, with no extension and no path. A process asks `GET /v1/libraries/{name}` (`findLibrary`) and gets the absolute `path` to pass to its loader; it never builds a library path itself. A name that isn't listed in the granted permission is 403 with WM2003, and a listed library that isn't installed is 404 with WM4024.
+
+The host searches only the system's library locations, for the versioned runtime file, and never takes a path from the module:
+
+- Linux: `lib<name>.so.N`, from ldconfig's cache, then the standard library folders (`/lib`, `/usr/lib`, and their multiarch folders).
+- macOS: `lib<name>.N.dylib` in the system and Homebrew library folders.
+- Windows: `<name>-N.dll`, then `<name>.dll`, on the system's DLL search path.
+
+The sandbox lets the process load only those libraries from the system's library folders (designed, not yet built). A process that is only useful with such a library says `optIn: "libraries"` (an optional permission), so the host never starts it when an administrator refuses it.
+
 ## Native code the module downloads
 
 A signed package covers everything that runs. A module that downloads native code, such as emulator cores, keeps that rule by listing what it may run:

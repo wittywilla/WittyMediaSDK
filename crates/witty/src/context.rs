@@ -43,6 +43,12 @@ impl Cx {
         self.request.locale.as_deref()
     }
 
+    /// The calling app's device, when an app session is behind the call. Jobs, events and the
+    /// host's own calls have none.
+    pub fn device(&self) -> Option<&module::Device> {
+        self.request.device.as_ref()
+    }
+
     /// The id of the request, which the host's log has too.
     pub fn request_id(&self) -> &str {
         &self.request.request

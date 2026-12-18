@@ -966,6 +966,9 @@
           },
           "locale": {
             "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/Device"
           }
         },
         "additionalProperties": false,
@@ -973,6 +976,40 @@
           "request"
         ],
         "description": "Sent with every call in Witty-Context (base64url JSON)."
+      },
+      "Device": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "tv",
+              "phone",
+              "tablet",
+              "desktop",
+              "web"
+            ],
+            "description": "The same words as hello.device of a view's bridge."
+          },
+          "platform": {
+            "enum": [
+              "ios",
+              "ipados",
+              "tvos",
+              "macos",
+              "android",
+              "android-tv",
+              "windows",
+              "linux",
+              "web"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "platform"
+        ],
+        "description": "The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls)."
       },
       "Person": {
         "type": "object",

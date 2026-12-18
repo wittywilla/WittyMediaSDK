@@ -196,6 +196,12 @@ pub const CODES: &[Code] = &[
         fix: "Remove an activity that is over with deleteActivity, or show one line for several things.",
     },
     Code {
+        code: "WM4024",
+        title: "Library not installed",
+        explain: "findLibrary: the module lists the library in its libraries permission, but the host found no installed copy in the system's library locations.",
+        fix: "Install the library on the server's computer, or let the module do without it.",
+    },
+    Code {
         code: "WM4020",
         title: "That folder can't be written to",
         explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
@@ -219,6 +225,12 @@ pub struct Options {
     pub keep: Option<PathBuf>,
     /// Optional capabilities that are refused, to see the module do without.
     pub refuse: Vec<String>,
+    /// Where each shared library is "installed", made by [`library`](Self::library). A listed
+    /// library that isn't here is not installed.
+    pub libraries: BTreeMap<String, String>,
+    /// The device of the app behind every call made for a person, as a route handler sees it in
+    /// `cx.device()`; set by [`device`](Self::device). Calls for nobody never have one.
+    pub device: Option<module::Device>,
     /// How processes are treated, in place of what the manifest and the defaults say.
     pub adjust: fn(&mut Policy),
     /// What its sockets are held to. The defaults are a real host's; tests shorten them.
@@ -294,6 +306,8 @@ impl Options {
             adjust: |_| {},
             sockets: SocketLimits::default(),
             readers: Readers::default(),
+            libraries: BTreeMap::new(),
+            device: None,
             item_files: vec![],
             identified: vec![],
             described: vec![],
@@ -302,6 +316,24 @@ impl Options {
             provided: vec![],
             playing: 0,
         }
+    }
+
+    /// Makes every call for a person say it comes from an app on this device.
+    #[must_use]
+    pub fn device(mut self, kind: module::DeviceKind, platform: module::DevicePlatform) -> Self {
+        self.device = Some(module::Device { kind, platform });
+        self
+    }
+
+    /// Fakes a shared library as installed at `path`, or (`None`) as not installed, for
+    /// `findLibrary`. The real search of the system's library locations is the server's.
+    #[must_use]
+    pub fn library(mut self, name: &str, path: Option<&str>) -> Self {
+        match path {
+            Some(p) => self.libraries.insert(name.to_owned(), p.to_owned()),
+            None => self.libraries.remove(name),
+        };
+        self
     }
 
     /// Counts these items as ones the module's scan hook identified, as a server does after the
@@ -624,6 +656,7 @@ impl WittyHost {
             person: person.cloned(),
             deadline: Some(Timestamp::now() + within),
             locale: Some("en".into()),
+            device: person.and(self.0.o.device.clone()),
         };
         let token = person.map(|p| {
             let mut capabilities = granted(&self.0.o, process);

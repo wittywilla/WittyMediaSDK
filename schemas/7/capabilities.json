@@ -23,6 +23,7 @@
         "network.listen.lan",
         "programs",
         "devices",
+        "libraries",
         "files.read",
         "files.write",
         "files.browse",
@@ -130,6 +131,12 @@
       "name": "programs",
       "risk": "high",
       "summary": "Start the programs it lists, from the host's tools or its own package.",
+      "since": "7.0"
+    },
+    {
+      "name": "libraries",
+      "risk": "high",
+      "summary": "Load the shared libraries it lists that are installed on this machine, such as a disc library.",
       "since": "7.0"
     },
     {
