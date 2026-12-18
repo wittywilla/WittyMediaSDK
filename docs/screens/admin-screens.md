@@ -67,10 +67,11 @@ still saves every named control in one command.
 - **`download`**: saves `url` as `filename`, signed in. `url` is a path on the same server
   (`/api/v2/...`), never a full address: `external` opens pages elsewhere. This saves a file.
 - **`upload`**: asks for a file (`accept`, such as `.zip`; `maxMb`), sends its bytes as they are to
-  the server's uploads route, showing how far it has got, and gets back an upload ID. Then it runs
-  the command `op` with its `params` and `params.upload` set to that ID. Commands stay JSON.
-  The server holds the file to the action's own `maxMb` (413 when it is larger), and the ID is the
-  uploader's alone, used once, for an hour.
+  `POST /api/v2/uploads?action=<screen>/<name>`, showing how far it has got, and gets back an
+  upload ID. Then it runs the command `op` with its `params` and `params.upload` set to that ID.
+  Commands stay JSON. `name` is the action's name on its screen: the server finds the action's own
+  `maxMb` by it (413 when the file is larger), and the ID belongs to that action and the person
+  who uploaded, used once, for an hour. An upload without a name is dropped.
 - **`confirm`** stays the yes/no question. Next to it:
   - `reauth: password | passwordAndCode`: before running, the app asks for the person's password,
     and their sign-in code for `passwordAndCode`, and sends them as

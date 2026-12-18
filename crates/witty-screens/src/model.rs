@@ -481,6 +481,9 @@ wire! {
         accept: String,
         /// The largest file upload takes, in megabytes.
         max_mb: i64,
+        /// An upload's name on its screen. The app sends the file to the server's uploads route
+        /// with `action=<screen>/<name>`, and the server holds it to that action's own `maxMb`.
+        name: String,
     }
 }
 

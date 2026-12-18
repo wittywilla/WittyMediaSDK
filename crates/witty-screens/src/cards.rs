@@ -130,9 +130,14 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
 }
 
 /// Whether an app can carry an action out: a download is of a path on the same server, never a
-/// full address (that is what `external` is for).
+/// full address (that is what `external` is for), and an upload has the name the server knows
+/// its limit by.
 pub(crate) fn sound(a: &Action) -> bool {
-    a.kind != "download" || (a.url.starts_with('/') && !a.url.starts_with("//"))
+    match a.kind.as_str() {
+        "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
+        "upload" => !a.name.is_empty() && !a.op.is_empty(),
+        _ => true,
+    }
 }
 
 /// Whether a field's pattern reads alike in Rust and in JavaScript: no lookaround and no
