@@ -1771,7 +1771,7 @@ pub struct RouteSource {
 /// What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeOutput {
-    /// jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream source, to a file.
+    /// jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream or feature source, to a file.
     pub format: TranscodeOutputFormat,
     /// Hertz, 8000 to 192000.
     #[serde(rename = "sampleRate", default, skip_serializing_if = "Option::is_none")]

@@ -915,7 +915,7 @@ where
         }))
         .route(UI_COMMAND.path, rt::on(&UI_COMMAND, &api, &guard, |api, ctx, rt_call: Call| async move {
             let command = rt_call.path(0, "command")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&UI_COMMAND, &api.ui_command(ctx, command, body).await?)
         }))
         .route(ANSWER_FEATURE.path, rt::on(&ANSWER_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
