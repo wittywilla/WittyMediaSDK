@@ -50,7 +50,10 @@ still saves every named control in one command.
   works this out as values change, with no round trip. `showIf` hides the whole row, and a hidden
   control's value isn't sent.
 - **Save on change**: `save` is an action (a command) run as soon as the value changes, with
-  `params.value` (and `params.name`). A row saved this way needs no Save button. If it fails, the
+  `params.value`, `params.name` and `params.values` (`{name: value}`). With the command
+  `settings.save` (`{module, page, scope}`), this keeps a module's setting: `scope: "profile"`
+  for one the module declares person-scoped, so a view keeps a person's choice with no storage of its
+  own. A row saved this way needs no Save button. If it fails, the
   control goes back to its old value and the answer's message shows.
 - **`path`**: **Browse** opens the server's own picker screen as a layer (`pick` is `folder` or
   `file`, `root` is where it starts). Choosing in it answers `set` (below) to the control that opened

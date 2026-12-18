@@ -601,5 +601,40 @@
       }
     ],
     "pending": true
+  },
+  {
+    "op": "settings.save",
+    "label": "Save",
+    "description": "Saves values of a module's settings page (params.module, params.page): params.values, {name: value}, at params.scope, profile (the person's own, for settings the module declares person-scoped) or server (administrators). A control's save on change sends its own {name: value} as params.values.",
+    "method": "PUT",
+    "path": "/api/v2/modules/{module}/settings/{page}",
+    "body": "{\"scope\":\"{scope}\",\"values\":\"{values}\"}",
+    "params": [
+      {
+        "name": "module",
+        "type": "string",
+        "label": "Module",
+        "required": true
+      },
+      {
+        "name": "page",
+        "type": "string",
+        "label": "Page",
+        "required": true
+      },
+      {
+        "name": "scope",
+        "type": "string",
+        "label": "Scope",
+        "required": true
+      },
+      {
+        "name": "values",
+        "type": "object",
+        "label": "Values",
+        "required": true
+      }
+    ],
+    "pending": true
   }
 ]
