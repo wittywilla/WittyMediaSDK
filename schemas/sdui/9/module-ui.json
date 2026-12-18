@@ -50,6 +50,35 @@
   "additionalProperties": false,
   "required": ["sdui", "module"],
   "$defs": {
+    "Action": {
+      "description": "What an app does when a node is activated.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "navigate, play, native, external, back or command.",
+          "type": "string",
+          "enum": ["navigate", "play", "native", "external", "back", "command"]
+        },
+        "to": {"description": "The route (navigate) or the app's own screen (native).", "type": "string"},
+        "item": {"description": "The title to play, or to act on.", "type": "string"},
+        "url": {"description": "The web address (external).", "type": "string"},
+        "op": {"description": "The command.", "type": "string"},
+        "params": {
+          "description": "More values, by kind: {\"resume\": true} for play; {\"text\"} for copy; {\"filename\"} for download; {\"name\", \"accept\", \"maxMb\"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`).",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "as": {"description": "\"layer\" shows the place over the screen.", "type": "string"},
+        "confirm": {"description": "A question asked before it is carried out.", "type": "string"},
+        "reauth": {
+          "description": "password or passwordAndCode: the person's password, and their sign-in code, are asked for first and sent as `params.confirm` {password, code}.",
+          "type": "string"
+        },
+        "phrase": {"description": "What someone must type before it can be carried out, such as the server's name.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["type"]
+    },
     "Page": {
       "description": "A page as it is written: sections from top to bottom.",
       "type": "object",
@@ -1523,7 +1552,7 @@
                 "setup.skip"
               ]
             },
-            {"pattern": "^[a-z][a-z0-9-]*\\."}
+            {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
           "description": "One of the catalogue's commands; the page is asked for again after it."
         },
@@ -1762,7 +1791,7 @@
                 "setup.skip"
               ]
             },
-            {"pattern": "^[a-z][a-z0-9-]*\\."}
+            {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
           "description": "One of the catalogue's commands; the page is asked for again after it."
         },
@@ -1955,7 +1984,7 @@
                 "setup.skip"
               ]
             },
-            {"pattern": "^[a-z][a-z0-9-]*\\."}
+            {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
           "description": "One of the catalogue's commands; the page is asked for again after it."
         },
@@ -2031,7 +2060,7 @@
                 "setup.skip"
               ]
             },
-            {"pattern": "^[a-z][a-z0-9-]*\\."}
+            {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
           "description": "The command Save runs, one of the catalogue's commands."
         },

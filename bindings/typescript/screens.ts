@@ -26,6 +26,30 @@ export interface Document {
   meta?: Meta;
 }
 
+/** What an app does when a node is activated. */
+export interface Action {
+  /** navigate, play, native, external, back or command. */
+  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command';
+  /** The route (navigate) or the app's own screen (native). */
+  to?: string;
+  /** The title to play, or to act on. */
+  item?: string;
+  /** The web address (external). */
+  url?: string;
+  /** The command. */
+  op?: string;
+  /** More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
+  params?: Record<string, unknown>;
+  /** "layer" shows the place over the screen. */
+  as?: string;
+  /** A question asked before it is carried out. */
+  confirm?: string;
+  /** password or passwordAndCode: the person's password, and their sign-in code, are asked for first and sent as `params.confirm` {password, code}. */
+  reauth?: string;
+  /** What someone must type before it can be carried out, such as the server's name. */
+  phrase?: string;
+}
+
 /** Which page a document is. */
 export interface PageInfo {
   /** The page's ID. */
@@ -110,30 +134,6 @@ export type Node =
   | NodeOf<'QR'>
   | NodeOf<'NativeView'>
   | NodeOf<'Frame'>;
-
-/** What an app does when a node is activated. */
-export interface Action {
-  /** navigate, play, native, external, back or command. */
-  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command';
-  /** The route (navigate) or the app's own screen (native). */
-  to?: string;
-  /** The title to play, or to act on. */
-  item?: string;
-  /** The web address (external). */
-  url?: string;
-  /** The command. */
-  op?: string;
-  /** More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
-  params?: Record<string, unknown>;
-  /** "layer" shows the place over the screen. */
-  as?: string;
-  /** A question asked before it is carried out. */
-  confirm?: string;
-  /** password or passwordAndCode: the person's password, and their sign-in code, are asked for first and sent as `params.confirm` {password, code}. */
-  reauth?: string;
-  /** What someone must type before it can be carried out, such as the server's name. */
-  phrase?: string;
-}
 
 /** A node's place in the focus order. */
 export interface Focus {
@@ -1233,6 +1233,8 @@ export interface Control {
   multiline?: boolean;
   /** A field's kind of text; a secret's kind: password (the default) or pin. */
   input?: 'text' | 'number' | 'url' | 'search' | 'email' | 'time' | 'date' | 'password' | 'pin';
+  /** Fill-in hint: current-password, new-password or one-time-code */
+  autocomplete?: 'current-password' | 'new-password' | 'one-time-code';
   /** A secret is stored */
   hasValue?: boolean;
   /** A secret may be shown while typed */
