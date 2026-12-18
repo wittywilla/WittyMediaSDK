@@ -419,7 +419,7 @@ the response: its body is the bytes, and its `Content-Range` says which were giv
   last 10 minutes, in that library. Also a plain file directly in the same folder as such a path, found by its name
   (the `.bin` a `.cue` names, the `.img` and `.sub` beside a `.ccd`): give `path` with the sent file's folder in
   front. A file in a subfolder, `..` and another folder's file are refused, and the window is the sent file's: a
-  sibling of a file sent 11 minutes ago is 404. Anything else (an unknown library, a path never sent, one sent more
+  sibling of a file sent 11 minutes ago is 404. A name with no exact match finds the one file beside it whose name differs only in ASCII case (`FILM.BIN` for `film.bin`), and none when two do. Anything else (an unknown library, a path never sent, one sent more
   than 10 minutes ago, `..`) is 404 with WM4001, so the answer tells a module nothing about what
   else is on the server.
 - `witty-host` has `h.scan_identify(library, kind, &[(path, bytes)])`, which asks the module as the

@@ -317,14 +317,22 @@ impl State {
         if !plain(name) || !(folder.is_empty() || folder.split('/').all(plain)) {
             return None;
         }
-        let beside = |p: &str| p.rsplit_once('/').map_or("", |(d, _)| d) == folder;
-        self.sent
-            .iter()
-            .filter(fresh)
-            .any(|f| beside(&f.path))
-            .then(|| self.beside.iter().find(|f| f.library == library && f.path == path))
-            .flatten()
-            .map(|f| f.bytes.as_slice())
+        let split = |p: &str| p.rsplit_once('/').unwrap_or(("", p)).to_owned();
+        let beside = |p: &str| split(p).0 == folder;
+        if !self.sent.iter().filter(fresh).any(|f| beside(&f.path)) {
+            return None;
+        }
+        let here: Vec<&Sent> = self.beside.iter().filter(|f| f.library == library && beside(&f.path)).collect();
+        if let Some(f) = here.iter().find(|f| f.path == path) {
+            return Some(&f.bytes);
+        }
+        // A sheet made on another system may name FILM.BIN for film.bin: the one file whose name
+        // differs only in ASCII case, and none when two do.
+        let mut like = here.iter().filter(|f| split(&f.path).1.eq_ignore_ascii_case(name));
+        match (like.next(), like.next()) {
+            (Some(f), None) => Some(&f.bytes),
+            _ => None,
+        }
     }
 
     /// Writes what is kept, in one step, so a crash leaves the old file or the new one.
