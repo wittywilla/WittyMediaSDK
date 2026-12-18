@@ -1108,17 +1108,21 @@ impl WittyHost {
         Ok(())
     }
 
-    /// Delivers an event once, now.
+    /// Delivers an event once, now. The record gets the event's row before the module hears it,
+    /// so whatever the module does with it comes after; a delivery that fails adds a log row.
     pub async fn deliver(&self, e: &module::Event) -> Result<(), Problem> {
         let s = self.0.o.manifest.events.subscribe.iter().find(|s| s.r#type == e.r#type);
         let s = s.ok_or_else(|| Problem::not_answered(&format!("the event {}: the manifest doesn't subscribe to it", e.r#type)))?;
+        self.0.record.add(Kind::Event, &s.process, json!({"type": e.r#type, "id": e.id, "data": e.data}));
         let answer = async {
             let l = self.process(&s.process)?.acquire().await?;
             l.client(&self.asked(None, &s.process, Duration::from_secs(30)))?.deliver_event(e).await
         }
         .await;
-        let d = json!({"type": e.r#type, "id": e.id, "data": e.data, "problem": answer.as_ref().err().map(ToString::to_string)});
-        self.0.record.add(Kind::Event, &s.process, d);
+        if let Err(p) = &answer {
+            let text = format!("the event {} ({}) wasn't handled: {p}", e.r#type, e.id);
+            self.0.record.add(Kind::Log, &s.process, json!({"level": "error", "text": text}));
+        }
         answer
     }
 
