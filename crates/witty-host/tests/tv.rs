@@ -16,8 +16,8 @@ use std::{
 use witty::{
     Cx, Module, Problem,
     host::{
-        AllowedRequest, AuditEntry, GetItemParams, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams, PlayChange,
-        PlayStart, ReadItemFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
+        AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams,
+        PlayChange, PlayStart, ReadItemFileParams, SettingsPut, StorePut, TicketRequest, TranscodeRequest,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
@@ -104,11 +104,12 @@ fn permission(c: &str) -> Value {
     json!({"capability": c, "why": "The test needs it."})
 }
 
-const ALL: [&str; 11] = [
+const ALL: [&str; 12] = [
     "library.read",
     "media.read",
     "library.write",
     "history.read",
+    "history.write",
     "transcode",
     "sessions",
     "audit",
@@ -881,6 +882,9 @@ async fn a_module_holds_the_libraries_it_makes_and_only_those() {
     );
     c.put_item_image(&id, "backdrop", "image/png; charset=binary", png(1)).await.unwrap();
     c.put_item_image(&id, "thumb", "image/jpeg", vec![0xFF, 0xD8, 0xFF, 0xE0, 0]).await.unwrap();
+    c.put_item_image(&id, "logo", "image/png", png(4)).await.unwrap();
+    c.delete_item_image(&id, "logo").await.unwrap();
+    assert_eq!(refused(c.delete_item_image(&id, "logo").await).0, 404);
     let mut webp = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
     webp.extend([0; 8]);
     c.put_item_image(&id, "thumb", "image/webp", webp).await.unwrap();
@@ -1191,5 +1195,38 @@ async fn a_play_route_is_the_modules_own_on_its_own_items() {
         assert_eq!(refused(c.set_play_route("item-7", &route(bad)).await), (400, "WM3002".into()), "{bad}");
     }
     assert_eq!(shown("item-7").await, None, "a refused route changes nothing");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn history_is_recorded_for_a_person_and_shows_as_watched() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let put = |person: i64, position: Option<f64>, done: Option<bool>| HistoryPut { person, position, done };
+    let watched = |item: &'static str, who: &'static str| {
+        let c = h.client(None);
+        async move {
+            let i = c.get_item(item, &GetItemParams { detail: None, watched_by: Some(who.into()) }).await.unwrap();
+            i.watched.iter().map(|w| (w.person, w.done, w.position)).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(watched("item-3", "2,3").await, [(2, false, None), (3, false, None)]);
+    c.put_history("item-3", &put(2, Some(90.5), None)).await.unwrap();
+    assert_eq!(watched("item-3", "2,3").await, [(2, false, Some(90.5)), (3, false, None)], "only that person's");
+    // What is left out stays: done is set and the position is kept.
+    c.put_history("item-3", &put(2, None, Some(true))).await.unwrap();
+    assert_eq!(watched("item-3", "2").await, [(2, true, Some(90.5))]);
+    // It writes over what was made up.
+    c.put_history("item-1", &put(2, None, Some(false))).await.unwrap();
+    assert_eq!(watched("item-1", "2").await, [(2, false, None)]);
+
+    assert_eq!(refused(c.put_history("item-3", &put(2, None, None)).await).0, 400);
+    assert_eq!(refused(c.put_history("item-3", &put(2, Some(-1.0), None)).await).0, 400);
+    assert_eq!(refused(c.put_history("no-such-item", &put(2, Some(1.0), None)).await).0, 404);
+    assert_eq!(refused(c.put_history("item-3", &put(99, Some(1.0), None)).await).0, 404);
+    // A module that may only read history can't write it.
+    let reads = h.client_with(None, &caps(&["history.read", "library.read"]));
+    assert_eq!(refused(reads.put_history("item-3", &put(2, Some(5.0), None)).await), (403, "WM2003".into()));
+    assert_eq!(watched("item-3", "2").await, [(2, true, Some(90.5))]);
     h.stop().await;
 }

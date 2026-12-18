@@ -20,16 +20,53 @@
 /** @typedef {{ word?: string, phonetic?: string, meanings?: { partOfSpeech: string, definitions: { definition: string, example?: string }[] }[] }} Definition */
 /** @typedef {{ pages?: number, spine?: string[], toc?: { title: string, href: string }[], words?: number[] }} ReaderInfo */
 
+/**
+ * The design tokens of the look, which every host gives: colours as CSS colour strings, `radius` in
+ * pixels and `font` as a font-family.
+ * @typedef {{ surface: string, surfaceRaised: string, text: string, textMuted: string, accent: string, onAccent: string, border: string, field: string, danger: string, focus: string, radius: number, font: string }} ThemeTokens
+ */
+/** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens }} Theme */
+/** @typedef {{ id: number, name: string, profile?: string, admin: boolean }} Person */
+/** What a view or page is opened with: at most 4 KB written out. @typedef {Record<string, string | number | boolean>} ViewParams */
+/** What the player is asked to do while the view is the active player. @typedef {{ action: 'play' | 'pause' | 'seek' | 'stop' | 'next' | 'previous' | 'volume', value?: number }} Control */
+
 /** What `connect()` answers. @typedef {Awaited<ReturnType<typeof connect>>} Witty */
 
 /** An error of a call, with the problem the host or module gave. */
 export class WittyError extends Error {
-  /** @param {{ message: string, data?: { code: string, status: number, fix?: string } }} e */
+  /** @param {{ message: string, data?: { status: number, code: string, title?: string, detail?: string, fix?: string } }} e */
   constructor(e) {
     super(e.message)
     this.name = 'WittyError'
+    /** The whole problem the host or module gave, when there is one. @type {{ status: number, code: string, title?: string, detail?: string, fix?: string } | undefined} */
     this.problem = e.data
   }
+}
+
+const MAX_SAVE = 64 * 1024 * 1024
+const MAX_STORAGE_VALUE = 64 * 1024
+const MAX_PARAMS = 4096
+const utf8 = (v) => new TextEncoder().encode(JSON.stringify(v) ?? '').length
+const refuse = (message) => Promise.reject(new WittyError({ message }))
+const KEBAB = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
+
+/**
+ * Sets each design token as a CSS variable on `root`, in kebab-case: `--surface-raised`,
+ * `--on-accent`, and `--radius` in pixels. `connect()` does it on hello and on `theme.changed`.
+ * @param {Partial<ThemeTokens> | undefined} tokens
+ * @param {{ setProperty(name: string, value: string): void } | undefined} style defaults to `:root`'s
+ */
+export function applyTokens(tokens, style = globalThis.document?.documentElement?.style) {
+  if (!style || !tokens) return
+  for (const [k, v] of Object.entries(tokens)) style.setProperty(`--${KEBAB(k)}`, k === 'radius' ? `${v}px` : String(v))
+}
+
+/** The params of a navigate or cast, or what is wrong with them. */
+function badParams(params) {
+  if (params === undefined) return null
+  if (params === null || typeof params !== 'object' || Array.isArray(params)) return 'params is an object'
+  if (!Object.values(params).every((v) => ['string', 'number', 'boolean'].includes(typeof v))) return 'params has text, numbers and true or false only'
+  return utf8(params) > MAX_PARAMS ? 'params is more than 4 KB' : null
 }
 
 /**
@@ -54,10 +91,26 @@ export async function connect({ timeout = 10000 } = {}) {
   let last = 0
   const waiting = new Map()
   const listeners = new Map()
+  /** Asks the listeners of a host request (back, control): true if any of them handled it. */
+  const handled = async (method, params) => {
+    let yes = false
+    for (const f of [...(listeners.get(method) ?? [])]) {
+      try {
+        if ((await f(params)) === true) yes = true
+      } catch {
+        /* a listener that throws didn't handle it */
+      }
+    }
+    return yes
+  }
   port.onmessage = ({ data: m }) => {
     if (m?.jsonrpc !== '2.0') return
     if (m.method) {
-      for (const f of listeners.get(m.method) ?? []) f(m.params)
+      if (Number.isInteger(m.id)) handled(m.method, m.params).then((result) => port.postMessage({ jsonrpc: '2.0', id: m.id, result }))
+      else {
+        if (m.method === 'theme.changed') applyTokens(m.params?.tokens)
+        for (const f of listeners.get(m.method) ?? []) f(m.params)
+      }
       return
     }
     const w = waiting.get(m.id)
@@ -73,8 +126,14 @@ export async function connect({ timeout = 10000 } = {}) {
     })
 
   const hello = await ask('hello')
+  applyTokens(hello.theme?.tokens)
   return {
-    /** Who is looking, in which language and theme, and what opened the view. */
+    /**
+     * Who is looking (`person`: `{ id, name, profile?, admin }`), in which language and theme, and
+     * what opened the view. A view opened by an `extends.actions` entry that runs it is given
+     * `params.item` (for `on: "item"`) or `params.library` (`on: "library"`).
+     * @type {{ api: string, module: string, view: string, person: Person, platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
+     */
     hello,
     /**
      * What the page that placed the view gave it, such as `{ library: "12" }`: an object of at
@@ -87,6 +146,11 @@ export async function connect({ timeout = 10000 } = {}) {
      * whose request body is `application/octet-stream`, an `ArrayBuffer` (which is transferred,
      * so the view no longer has it) or a `Blob`. The host streams the bytes to the module and
      * refuses more than the route's `x-witty-max-body` (1 MB when it says none, at most 4 GB).
+     * The answer is the route's JSON, or an `ArrayBuffer` when its response content type is
+     * `image/*`, `audio/*`, `video/*` or `application/octet-stream`: show it with
+     * `URL.createObjectURL(new Blob([buffer], { type }))`, which the view's `img-src` and
+     * `media-src` allow (`blob:`).
+     * @returns {Promise<any>}
      */
     call: (operation, { path, query, body } = {}) =>
       ask(
@@ -94,21 +158,80 @@ export async function connect({ timeout = 10000 } = {}) {
         { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }) },
         body instanceof ArrayBuffer ? [body] : [],
       ),
-    /** Opens another page, view, item or library in the app. */
-    navigate: (to) => ask('navigate', to),
-    /** Plays an item. */
-    play: (item, position) => ask('play', { item, ...(position !== undefined && { position }) }),
+    /**
+     * Opens another view of this module (`{ view, params? }`) or a page of the app (`{ page, params? }`,
+     * an SDUI page id). Exactly one of `view` and `page`; `params` is an object of text, numbers
+     * and true or false, at most 4 KB, which the view has as `witty.params`.
+     * @param {{ view: string, params?: ViewParams } | { page: string, params?: ViewParams }} to
+     */
+    navigate: (to) => {
+      const both = to && 'view' in to && 'page' in to
+      if (!to || both || !('view' in to || 'page' in to)) return refuse('navigate takes exactly one of view and page')
+      const bad = badParams(to.params)
+      return bad ? refuse(bad) : ask('navigate', to)
+    },
+    /**
+     * Hands playback to the app's own player: `{ item }` or `{ stream }` (an http or https address),
+     * exactly one; `at` is the seconds to begin at, and `mini: true` starts the player's corner mode.
+     * @param {{ item: string, at?: number, mini?: boolean } | { stream: string, at?: number, mini?: boolean }} what
+     */
+    play: (what) => {
+      if (!what || ('item' in what) === ('stream' in what)) return refuse('play takes exactly one of item and stream')
+      return ask('play', what)
+    },
+    /**
+     * Opens the host's device picker to cast an item, a view of this module (with `params`), or
+     * what is playing. Answers `{ device: { id, name } }`, or `{ cancelled: true }` when the
+     * person picked none or the host has no device to offer.
+     * @param {{ item?: string, view?: string, params?: ViewParams }} [what]
+     * @returns {Promise<{ device: { id: string, name: string } } | { cancelled: true }>}
+     */
+    cast: (what = {}) => {
+      if (what.item !== undefined && what.view !== undefined) return refuse('cast takes an item or a view, not both')
+      const bad = badParams(what.params)
+      return bad ? refuse(bad) : ask('cast', what)
+    },
+    /**
+     * What this view keeps on this device for this person: JSON by key, scoped to the module and
+     * the view. A key is 1 to 128 characters, and a view keeps at most 64 KB in all (written out
+     * as JSON); going over is refused with code WM4021 and changes nothing.
+     */
+    storage: {
+      /** @param {string} key @returns {Promise<any>} the value, or undefined when it isn't kept */
+      get: async (key) => (await ask('storage.get', { key })).value,
+      /** @param {string} key @param {unknown} value any JSON, at most 64 KB @returns {Promise<{}>} */
+      set: (key, value) => (utf8(value) > MAX_STORAGE_VALUE ? refuse('The value is more than 64 KB') : ask('storage.set', { key, value: value ?? null })),
+      /** @param {string} key @returns {Promise<{}>} */
+      remove: (key) => ask('storage.remove', { key }),
+      /** @returns {Promise<string[]>} */
+      keys: async () => (await ask('storage.keys')).keys,
+    },
+    /**
+     * The module's settings that each person sets for themselves (`x-witty-scope: person` in
+     * settings.json). `witty.on('settings', fn)` hears `{ values }` when they change.
+     */
+    settings: {
+      /** The person's values, with the defaults where they set nothing. @returns {Promise<{ values: Record<string, unknown> }>} */
+      get: () => ask('settings.get'),
+      /**
+       * Keeps values. Only keys that are for each person, and values that fit settings.json: any
+       * other key is refused (code WM3002) and nothing is kept. Answers what the person has now.
+       * @param {Record<string, unknown>} values
+       * @returns {Promise<{ values: Record<string, unknown> }>}
+       */
+      save: (values) => ask('settings.save', { values }),
+    },
     /** Shows a short message in the app. */
     notify: (text, tone = 'info') => ask('notify', { text: String(text).slice(0, 200), tone }),
     /**
      * The address of an item's picture, to use as an image's `src`: `{ url }`. It works for at
      * most 10 minutes, for this person only, and only if they may see the item; ask again when
-     * it has run out. `kind` is "primary" (the default), "backdrop" or "thumb", and `width` at
+     * it has run out. `kind` is "primary" (the default), "backdrop", "thumb" or "logo", and `width` at
      * most 4096. `kind: 'motion'` is the item's motion clip (a live photo's video), to use as a
      * `<video>`'s `src` (`width` is ignored); an item with no clip is answered with an error
      * (code WM4008), so a view can leave its Live button out.
      * @param {string} item
-     * @param {{ kind?: 'primary' | 'backdrop' | 'thumb' | 'motion', width?: number }} [opts]
+     * @param {{ kind?: 'primary' | 'backdrop' | 'thumb' | 'logo' | 'motion', width?: number }} [opts]
      * @returns {Promise<{ url: string }>}
      */
     image: (item, { kind, width } = {}) =>
@@ -127,18 +250,19 @@ export async function connect({ timeout = 10000 } = {}) {
       return ask('close', { result })
     },
     /**
-     * Saves a file the view made (a CSV, a JSON export) for the person looking. A view's frame
-     * can't download anything itself, so the host does: it asks the person where to put the file,
-     * or downloads it under this name. `text` is at most 8 MB. Answers `{ saved }`, which is false
-     * when the person said no.
-     * @param {string} name a file name with no folder, at most 120 characters
-     * @param {string} type a media type, such as "text/csv; charset=utf-8"
-     * @param {string} text
+     * Saves a file the view made (a CSV, an image, an export) for the person looking. A view's
+     * frame can't download anything itself, so the host does: it asks the person where to put the
+     * file, or downloads it under this name. `data` is text, an `ArrayBuffer` (which is
+     * transferred) or a `Blob`, at most 64 MB (text: as UTF-8). Answers `{ saved }`, which is
+     * false when the person said no.
+     * @param {{ name: string, type: string, data: string | ArrayBuffer | Blob }} file `name` has no folder and is at most 120 characters; `type` is a media type such as "text/csv; charset=utf-8"
      * @returns {Promise<{ saved: boolean }>}
      */
-    save: (name, type, text) => {
-      if (new TextEncoder().encode(String(text)).length > 8 * 1024 * 1024) return Promise.reject(new WittyError({ message: 'The file is more than 8 MB' }))
-      return ask('save', { name, type, text: String(text) })
+    save: ({ name, type, data }) => {
+      const size = typeof data === 'string' ? new TextEncoder().encode(data).length : (data?.byteLength ?? data?.size)
+      if (!(typeof data === 'string' || data instanceof ArrayBuffer || (typeof Blob !== 'undefined' && data instanceof Blob))) return refuse('data is text, an ArrayBuffer or a Blob')
+      if (size > MAX_SAVE) return refuse('The file is more than 64 MB')
+      return ask('save', { name, type, data }, data instanceof ArrayBuffer ? [data] : [])
     },
     /**
      * Opens a WebSocket to one of the module's own routes that says `x-witty-socket`, as the
@@ -264,7 +388,15 @@ export async function connect({ timeout = 10000 } = {}) {
       report: (level, message, detail) =>
         ask('reader.report', { level, message: String(message).slice(0, 200) || '-', ...(detail && { detail: { ...(detail.stack !== undefined && { stack: String(detail.stack).slice(0, 2000) }), ...(detail.page !== undefined && { page: String(detail.page).slice(0, 64) }) } }) }),
     },
-    /** Hears theme.changed, visibility, back or message. Returns a function that stops it. */
+    /**
+     * Hears what the host says. `theme.changed`, `visibility`, `settings` (`{ values }`) and
+     * `message` are told. `back` (the person went back) and `control` (`{ action, value? }`:
+     * play, pause, seek, stop, next, previous or volume, while the view is the active player) are
+     * asked: return `true` (or a promise of it) when the view handled it, and the host does
+     * nothing more; anything else and the host does it itself. Returns a function that stops it.
+     * @param {'theme.changed' | 'visibility' | 'settings' | 'message' | 'back' | 'control'} name
+     * @param {(params: any) => unknown} f
+     */
     on(name, f) {
       if (!listeners.has(name)) listeners.set(name, new Set())
       listeners.get(name).add(f)

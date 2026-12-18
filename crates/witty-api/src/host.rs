@@ -1776,6 +1776,19 @@ pub struct TranscodeEnded {
     pub reason: TranscodeEndedReason,
 }
 
+/// What a person has watched of an item: at least one of position and done.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HistoryPut {
+    /// The person's id.
+    pub person: i64,
+    /// Seconds into the item the person got to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// Watched to the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<bool>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -2046,6 +2059,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIST_FOLDER,
     &GET_STATS_CATALOG,
     &GET_STATS_NOW,
+    &PUT_HISTORY,
     &GET_STATS_HISTORY,
     &GET_STATS_DRIVES,
     &GET_STATS_REPORT,
@@ -2394,6 +2408,16 @@ pub const GET_STATS_NOW: Operation = Operation {
     capability: "stats.read",
     since: "7.0",
     status: 200,
+};
+
+/// PUT /v1/history/{item}
+pub const PUT_HISTORY: Operation = Operation {
+    id: "putHistory",
+    method: "PUT",
+    path: "/v1/history/{item}",
+    capability: "history.write",
+    since: "7.0",
+    status: 204,
 };
 
 /// GET /v1/stats/history
@@ -2928,6 +2952,14 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Record how far a person got in an item, or that they finished it.
+    ///
+    /// Needs the capability `history.write`.
+    pub async fn put_history(&self, item: &str, body: &HistoryPut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_HISTORY, &[item]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Charts' worth of past readings. Only for a person with the whole machine.
     ///
     /// Needs the capability `stats.read`.
@@ -3340,6 +3372,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("getStatsNow")) }
     }
 
+    /// Record how far a person got in an item, or that they finished it.
+    ///
+    /// Needs the capability `history.write`.
+    fn put_history(&self, ctx: Self::Ctx, item: String, body: HistoryPut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, item, body,);
+        async { Err(Problem::not_answered("putHistory")) }
+    }
+
     /// Charts' worth of past readings. Only for a person with the whole machine.
     ///
     /// Needs the capability `stats.read`.
@@ -3657,6 +3697,12 @@ where
                 sections: rt_call.query("sections")?,
             };
             rt::json(&GET_STATS_NOW, &api.get_stats_now(ctx, q).await?)
+        }))
+        .route(PUT_HISTORY.path, rt::on(&PUT_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let item = rt_call.path(0, "item")?;
+            let body = rt_call.body().await?;
+            api.put_history(ctx, item, body).await?;
+            rt::empty(&PUT_HISTORY)
         }))
         .route(GET_STATS_HISTORY.path, rt::on(&GET_STATS_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let q = GetStatsHistoryParams {

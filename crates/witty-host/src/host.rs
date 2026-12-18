@@ -31,6 +31,8 @@ pub struct State {
     pub mine: BTreeMap<i64, BTreeMap<String, Value>>,
     pub secrets: BTreeMap<String, String>,
     pub store: BTreeMap<String, (i64, Value)>,
+    /// What modules recorded of how far each person got in each item (putHistory), by person and item.
+    pub history: BTreeMap<i64, BTreeMap<String, Recorded>>,
     #[serde(skip)]
     pub people: Vec<Person>,
     #[serde(skip)]
@@ -76,6 +78,13 @@ pub struct State {
     pub identified: std::collections::BTreeSet<String>,
     /// The routes items play with, by item, as the module set them (setPlayRoute).
     pub play_routes: BTreeMap<String, String>,
+}
+
+/// What a module recorded of a person's progress in an item: a part that is left out is as it was.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct Recorded {
+    pub position: Option<f64>,
+    pub done: Option<bool>,
 }
 
 /// The made-up people as a module sees them: with the module's own parental features that are
@@ -258,6 +267,37 @@ impl State {
         self.save()
     }
 
+    /// What a person has watched of an item: what is made up, with what a module recorded over it.
+    pub fn watched(&self, person: i64, item: &str) -> ItemWatched {
+        let mut w = made::watched(person, item);
+        if let Some(r) = self.history.get(&person).and_then(|h| h.get(item)) {
+            w.position = r.position.or(w.position);
+            w.done = r.done.unwrap_or(w.done);
+            w.at = Some(jiff::Timestamp::now());
+        }
+        w
+    }
+
+    /// Records how far a person got in an item. An unknown item or person is 404.
+    pub fn put_history(&mut self, item: &str, b: &HistoryPut) -> Result<(), Problem> {
+        if self.item(item).is_none() {
+            return Err(missing("item", item));
+        }
+        if !self.people.iter().any(|p| p.id == b.person) {
+            return Err(missing("person", &b.person.to_string()));
+        }
+        if b.position.is_none() && b.done.is_none() {
+            return Err(Problem::mismatch("history needs a position, done, or both"));
+        }
+        if b.position.is_some_and(|p| !p.is_finite() || p < 0.0) {
+            return Err(Problem::mismatch("position is seconds, 0 or more"));
+        }
+        let r = self.history.entry(b.person).or_default().entry(item.to_owned()).or_default();
+        r.position = b.position.or(r.position);
+        r.done = b.done.or(r.done);
+        self.save()
+    }
+
     /// An item as asked for: with its detail, and what a person has watched of it.
     pub fn shown(&self, item: &Item, detail: bool, watched_by: &[i64]) -> Item {
         let mut i = item.clone();
@@ -265,7 +305,7 @@ impl State {
         if detail {
             i.detail = Some(made::detail(item));
         }
-        i.watched = watched_by.iter().map(|p| made::watched(*p, &item.id)).collect();
+        i.watched = watched_by.iter().map(|p| self.watched(*p, &item.id)).collect();
         i
     }
 
@@ -552,6 +592,10 @@ impl HostApi for Api {
         let module = h.manifest().id.clone();
         let ids = h.state().put_items(&module, &id, &b)?;
         Ok(ids)
+    }
+
+    async fn put_history(&self, _: Claims, item: String, b: HistoryPut) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().put_history(&item, &b)
     }
 
     async fn put_item_image(&self, _: Claims, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> Result<(), Problem> {

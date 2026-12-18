@@ -1254,6 +1254,46 @@
         }
       }
     },
+    "/v1/history/{item}": {
+      "put": {
+        "operationId": "putHistory",
+        "summary": "Record how far a person got in an item, or that they finished it.",
+        "description": "Sets what getItem and listItems answer for this person in watched (with watchedBy): the position in seconds and whether it is done. What is left out is left as it was. At least one of position and done is needed. An unknown item or person is 404.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "history"
+        ],
+        "x-witty-capability": "history.write",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/stats/history": {
       "get": {
         "operationId": "getStatsHistory",
@@ -1607,7 +1647,7 @@
               "type": "string"
             },
             "required": true,
-            "description": "primary, backdrop or thumb."
+            "description": "primary, backdrop, thumb or logo."
           }
         ],
         "requestBody": {
@@ -1654,7 +1694,7 @@
               "type": "string"
             },
             "required": true,
-            "description": "primary, backdrop or thumb."
+            "description": "primary, backdrop, thumb or logo."
           }
         ],
         "responses": {
@@ -5612,6 +5652,30 @@
           "reason"
         ],
         "description": "A recording ended."
+      },
+      "HistoryPut": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The person's id."
+          },
+          "position": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds into the item the person got to."
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Watched to the end."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "person"
+        ],
+        "description": "What a person has watched of an item: at least one of position and done."
       }
     },
     "responses": {

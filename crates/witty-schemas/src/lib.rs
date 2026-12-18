@@ -193,8 +193,41 @@ pub fn check_native(doc: &Value) -> Vec<Mismatch> {
 /// The most JSON, written out, that `close` may carry as its result.
 pub const MAX_CLOSE_RESULT: usize = 64 * 1024;
 
-/// The most text, in bytes, that `save` may carry.
-pub const MAX_SAVE_TEXT: usize = 8 * 1024 * 1024;
+/// The most that `save` may carry: bytes, or text of this many bytes written out.
+pub const MAX_SAVE: usize = 64 * 1024 * 1024;
+
+/// The most one view may keep with `storage`, as JSON written out: its keys and values together.
+pub const MAX_STORAGE: usize = 64 * 1024;
+
+/// The most JSON, written out, that the `params` of a `navigate` or `cast` may be.
+pub const MAX_NAVIGATE_PARAMS: usize = 4 * 1024;
+
+/// The content types a route answers with when `call` gives the view its bytes as an
+/// `ArrayBuffer` and not JSON: `image/*` and the rest of these, as the bridge's `callResult` says.
+pub const BINARY_TYPES: [&str; 4] = ["image/*", "audio/*", "video/*", "application/octet-stream"];
+
+/// Whether a route's `Content-Type` is one that `call` answers as bytes (an `ArrayBuffer`),
+/// ignoring parameters such as `; charset=` and case. Anything else, and no type, is JSON.
+pub fn is_binary_type(content_type: &str) -> bool {
+    let kind = content_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    BINARY_TYPES.iter().any(|t| {
+        t.strip_suffix("/*").map_or(kind == *t, |family| kind.strip_prefix(family).is_some_and(|r| r.starts_with('/') && r.len() > 1))
+    })
+}
+
+/// Whether a view's storage still fits after setting `key` to `value` (the key kept, or a new
+/// one), or why not. `kept` is what the view already has. The size is the JSON of every key and
+/// value together, written out, which is at most [`MAX_STORAGE`] bytes.
+pub fn storage_fits(kept: &std::collections::BTreeMap<String, Value>, key: &str, value: &Value) -> Result<(), String> {
+    let mut all = kept.clone();
+    all.insert(key.to_owned(), value.clone());
+    let size = serde_json::to_vec(&all).map_or(usize::MAX, |b| b.len());
+    if size > MAX_STORAGE {
+        Err(format!("a view keeps at most {} KB, and this would make it {} bytes", MAX_STORAGE / 1024, size))
+    } else {
+        Ok(())
+    }
+}
 
 /// The most JSON, written out, that the `params` of the `hello` result may be.
 pub const MAX_VIEW_PARAMS: usize = 16 * 1024;
@@ -587,7 +620,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":2,"method":"call","params":{"operation":"say","path":{"id":4},"body":[1]}}),
             json!({"jsonrpc":"2.0","id":2,"result":null}),
             json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
-            json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
+            json!({"jsonrpc":"2.0","method":"visibility","params":{}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1"}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"thumb","width":4096}}),
             json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"item-1","kind":"motion"}}),
@@ -596,8 +629,8 @@ mod tests {
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip"}}),
             json!({"jsonrpc":"2.0","id":6,"method":"media","params":{"operationId":"clip","path":{"id":4},"query":{"t":3,"hd":true,"q":"x"}}}),
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"room","path":{"id":4},"query":{"since":"x","n":3,"all":true}}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","text":"a,b\n1,2\n"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","text":"x".repeat(MAX_SAVE_TEXT - 2)}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","data":"a,b\n1,2\n"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"x.json","type":"application/json","data":"x".repeat(MAX_SAVE - 2)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":{"folders":["/media/films"]}}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":null}}),
@@ -630,16 +663,162 @@ mod tests {
             json!({"jsonrpc":"2.0","id":6,"method":"socket","params":{"operationId":"a","path":{"id":[1]}}}),
             json!({"jsonrpc":"2.0","id":5,"method":"save"}),
             json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"../a.csv","type":"text/csv","text":""}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a/b.csv","type":"text/csv","text":""}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/html<script>","text":""}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"","path":"/etc"}}),
-            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","text":"x".repeat(MAX_SAVE_TEXT - 1)}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"../a.csv","type":"text/csv","data":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a/b.csv","type":"text/csv","data":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/html<script>","data":""}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","data":"","path":"/etc"}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"a.csv","type":"text/csv","data":"x".repeat(MAX_SAVE - 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"x".repeat(MAX_CLOSE_RESULT - 1)}}),
             json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":"y".repeat(70000)}}),
         ] {
             assert_ne!(check_bridge(&m), [], "{m}");
         }
+    }
+
+    const TOKENS: &str = r##"{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}"##;
+
+    #[test]
+    fn the_calls_of_a_view_are_checked() {
+        let call = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":9,"method":method,"params":params});
+        let big = "x".repeat(MAX_NAVIGATE_PARAMS);
+        for m in [
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":{"byteLength":MAX_SAVE}})),
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":{"byteLength":0}})),
+            call("navigate", json!({"view":"detail"})),
+            call("navigate", json!({"view":"detail","params":{"id":"4","n":2,"on":true}})),
+            call("navigate", json!({"page":"home","params":{}})),
+            call("play", json!({"item":"item-1"})),
+            call("play", json!({"item":"item-1","at":12.5,"mini":true})),
+            call("play", json!({"stream":"https://example.com/live.m3u8","mini":false})),
+            call("cast", json!({})),
+            json!({"jsonrpc":"2.0","id":9,"method":"cast"}),
+            call("cast", json!({"item":"item-1"})),
+            call("cast", json!({"view":"player","params":{"a":1}})),
+            call("image", json!({"item":"item-1","kind":"logo"})),
+            call("storage.get", json!({"key":"k"})),
+            call("storage.get", json!({"key":"k".repeat(128)})),
+            call("storage.set", json!({"key":"k","value":{"a":[1,2,null]}})),
+            call("storage.set", json!({"key":"k","value":null})),
+            call("storage.remove", json!({"key":"k"})),
+            call("storage.keys", json!({})),
+            json!({"jsonrpc":"2.0","id":9,"method":"storage.keys"}),
+            call("settings.get", json!({})),
+            call("settings.save", json!({"values":{"a":1}})),
+            json!({"jsonrpc":"2.0","method":"theme.changed","params":{"mode":"light","tokens":serde_json::from_str::<Value>(TOKENS).unwrap()}}),
+            json!({"jsonrpc":"2.0","method":"settings","params":{"values":{"a":1}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"back"}),
+            json!({"jsonrpc":"2.0","id":3,"method":"back","params":{}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"play"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"seek","value":30.5}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"volume","value":0}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"volume","value":1}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"next"}}),
+            json!({"jsonrpc":"2.0","id":4,"result":true}),
+        ] {
+            assert_eq!(check_bridge(&m), [], "{m}");
+        }
+        for m in [
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":{"byteLength":MAX_SAVE + 1}})),
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":[1,2]})),
+            call("save", json!({"name":"a.bin","type":"application/octet-stream","data":7})),
+            call("navigate", json!({})),
+            call("navigate", json!({"view":"a","page":"b"})),
+            call("navigate", json!({"item":"item-1"})),
+            call("navigate", json!({"view":"../a"})),
+            call("navigate", json!({"view":"a","params":{"x":[1]}})),
+            call("navigate", json!({"view":"a","params":{"x":null}})),
+            call("navigate", json!({"view":"a","params":{"x":big}})),
+            call("play", json!({})),
+            call("play", json!({"item":"a","stream":"https://example.com/a"})),
+            call("play", json!({"stream":"file:///etc/passwd"})),
+            call("play", json!({"item":"a","at":-1})),
+            call("play", json!({"item":"a","position":3})),
+            call("play", json!({"item":"a","mini":"yes"})),
+            call("cast", json!({"item":"a","view":"b"})),
+            call("cast", json!({"device":"tv"})),
+            call("image", json!({"item":"a","kind":"icon"})),
+            call("storage.get", json!({})),
+            call("storage.get", json!({"key":""})),
+            call("storage.get", json!({"key":"k".repeat(129)})),
+            call("storage.set", json!({"key":"k"})),
+            call("storage.set", json!({"key":"k","value":"x".repeat(MAX_STORAGE)})),
+            call("storage.keys", json!({"key":"k"})),
+            call("settings.save", json!({})),
+            call("settings.get", json!({"a":1})),
+            json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
+            json!({"jsonrpc":"2.0","method":"settings","params":{}}),
+            json!({"jsonrpc":"2.0","method":"back"}),
+            json!({"jsonrpc":"2.0","id":3,"method":"back","params":{"x":1}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control"}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"rewind"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"seek"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"seek","value":-1}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"volume","value":1.5}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"play","value":1}}),
+        ] {
+            assert_ne!(check_bridge(&m), [], "{m:.200}");
+        }
+        // What no longer is: back is a request now, not a notification.
+        assert_ne!(check_bridge(&json!({"jsonrpc":"2.0","method":"back"})), []);
+    }
+
+    #[test]
+    fn the_theme_has_exactly_the_tokens_every_host_gives() {
+        let hello = |tokens: Value| json!({"api":"7.0","module":"m","view":"v","person":{"id":1,"name":"A","admin":true},"theme":{"mode":"light","tokens":tokens},"locale":"en"});
+        let fine: Value = serde_json::from_str(TOKENS).unwrap();
+        assert_eq!(check_hello_result(&hello(fine.clone())), []);
+        for k in fine.as_object().unwrap().keys() {
+            let mut less = fine.clone();
+            less.as_object_mut().unwrap().remove(k);
+            assert_ne!(check_hello_result(&hello(less)), [], "{k} is required");
+        }
+        let mut more = fine.clone();
+        more["shadow"] = json!("none");
+        assert_ne!(check_hello_result(&hello(more)), [], "no more tokens");
+        let mut text = fine.clone();
+        text["radius"] = json!("8px");
+        assert_ne!(check_hello_result(&hello(text)), [], "radius is a number");
+        let mut num = fine;
+        num["accent"] = json!(3);
+        assert_ne!(check_hello_result(&hello(num)), [], "colours are strings");
+        assert_ne!(check_hello_result(&hello(json!({}))), []);
+        let mut who = hello(serde_json::from_str(TOKENS).unwrap());
+        who["person"] = json!({"name":"A","admin":true});
+        assert_ne!(check_hello_result(&who), [], "the person has an id");
+    }
+
+    #[test]
+    fn binary_answers_and_a_views_storage() {
+        for t in
+            ["image/png", "image/svg+xml", "audio/mpeg", "video/mp4; codecs=avc1", "application/octet-stream", "IMAGE/JPEG", " audio/ogg "]
+        {
+            assert!(is_binary_type(t), "{t}");
+        }
+        for t in [
+            "application/json",
+            "text/plain",
+            "text/html; charset=utf-8",
+            "application/pdf",
+            "image",
+            "image/",
+            "",
+            "imagex/png",
+            "application/octet-stream2",
+        ] {
+            assert!(!is_binary_type(t), "{t}");
+        }
+        // The list is the schema's own.
+        let schema = parse(VIEW_BRIDGE);
+        let said: Vec<&str> =
+            schema["$defs"]["callResult"]["x-witty-binary-types"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(said, BINARY_TYPES);
+
+        let mut kept = std::collections::BTreeMap::new();
+        assert!(storage_fits(&kept, "a", &json!("x".repeat(MAX_STORAGE - 8))).is_ok());
+        assert!(storage_fits(&kept, "a", &json!("x".repeat(MAX_STORAGE))).is_err());
+        kept.insert("a".to_owned(), json!("x".repeat(MAX_STORAGE - 100)));
+        assert!(storage_fits(&kept, "b", &json!("y".repeat(200))).is_err(), "all keys count");
+        assert!(storage_fits(&kept, "a", &json!("y".repeat(200))).is_ok(), "a key that is set again is replaced");
     }
 
     #[test]
@@ -835,7 +1014,7 @@ mod tests {
     #[test]
     fn the_hello_answer_carries_what_opened_the_view() {
         let hello = |params: Value| {
-            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"name":"Sam","admin":true},"theme":{"mode":"dark","tokens":{}},"locale":"en"});
+            let mut v = json!({"api":"7.0","module":"m","view":"v","person":{"id":2,"name":"Sam","profile":"Sam","admin":true},"theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en"});
             if !params.is_null() {
                 v["params"] = params;
             }

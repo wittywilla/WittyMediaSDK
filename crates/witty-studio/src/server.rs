@@ -58,6 +58,14 @@ struct Door {
     studio: Studio,
     /// The screen editor of each file opened so far, so each file is watched once.
     editors: Mutex<BTreeMap<PathBuf, Router>>,
+    /// What views keep with `storage`, by person, module and view. Studio is one device, and keeps it
+    /// in memory: it is gone when Studio stops.
+    storage: Mutex<BTreeMap<(i64, String, String), BTreeMap<String, Value>>>,
+}
+
+/// The scripts of the host kit (`kit/view/`), embedded when Studio is built.
+mod kit {
+    include!(concat!(env!("OUT_DIR"), "/kit.rs"));
 }
 
 type Shared = State<Arc<Door>>;
@@ -68,7 +76,7 @@ pub async fn serve(studio: Studio, port: u16) -> std::io::Result<Server> {
     let host = l.local_addr()?.to_string();
     let [key, cookie, views] = [(); 3].map(|()| witty_hostkit::secret());
     let url = format!("http://{host}/?key={key}");
-    let app = router(Arc::new(Door { host, key, cookie, views, studio, editors: Mutex::default() }));
+    let app = router(Arc::new(Door { host, key, cookie, views, studio, editors: Mutex::default(), storage: Mutex::default() }));
     let task = tokio::spawn(async move { drop(axum::serve(l, app).await) });
     Ok(Server { url, task })
 }
@@ -93,6 +101,8 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/event", post(event))
         .route("/api/settings", put(settings))
         .route("/api/settings/me", put(my_settings))
+        .route("/api/view/settings", post(view_settings))
+        .route("/api/view/storage", post(view_storage))
         .route("/api/image", post(image))
         .route("/api/socket", post(socket_url))
         .route("/api/media", post(media_url))
@@ -111,6 +121,7 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/reader/{id}/file", get(reader_file))
         .route("/api/reader/{id}/page/{n}", get(reader_page))
         .route("/api/reader/{id}/chapter", get(reader_chapter))
+        .route("/api/kit/{file}", get(kit_script))
         .route("/view/{key}/{name}/{*file}", get(view))
         .layer(middleware::from_fn_with_state(door.clone(), here))
         .with_state(door)
@@ -286,7 +297,7 @@ fn plain(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), str::to_owned)
 }
 
-async fn call(State(d): Shared, Json(c): Json<Call>) -> Answer {
+async fn call(State(d): Shared, Json(c): Json<Call>) -> Result<Response, Failed> {
     let h = running(&d)?;
     let (method, uri) = address(&h, &c)?;
     let body = if c.body.is_null() { Body::empty() } else { Body::from(c.body.to_string()) };
@@ -296,7 +307,7 @@ async fn call(State(d): Shared, Json(c): Json<Call>) -> Answer {
 
 /// What the bridge's `call` sends when its body is bytes: the body is the request's, streamed as
 /// it comes, and the rest is in the address, as JSON.
-async fn call_raw(State(d): Shared, Query(q): Query<BTreeMap<String, String>>, body: Body) -> Answer {
+async fn call_raw(State(d): Shared, Query(q): Query<BTreeMap<String, String>>, body: Body) -> Result<Response, Failed> {
     let h = running(&d)?;
     let json = |k: &str| q.get(k).map(|v| serde_json::from_str::<Value>(v)).transpose().map_err(|e| Problem::mismatch(format!("{k}: {e}")));
     let c = Call {
@@ -333,19 +344,24 @@ fn address(h: &witty_host::WittyHost, c: &Call) -> Result<(String, String), Prob
     Ok((method, uri))
 }
 
-/// Makes a call as a person, and tells what came of it.
-async fn answer(h: &witty_host::WittyHost, person: i64, r: axum::http::Request<Body>) -> Answer {
+/// Makes a call as a person, and tells what came of it: `{status, type, body}` as JSON. A route
+/// that answers bytes (`witty_schemas::BINARY_TYPES`: images, audio, video, octet-stream) is
+/// passed on as they are, with their own content type, so the page gives the view an `ArrayBuffer`.
+async fn answer(h: &witty_host::WittyHost, person: i64, r: axum::http::Request<Body>) -> Result<Response, Failed> {
     let person = witty_host::people().into_iter().find(|p| p.id == person);
     let a = h.request(person.as_ref(), r).await?;
     let status = a.status().as_u16();
     let kind = a.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
     let b = to_bytes(a.into_body(), witty_api::rt::MAX_BODY).await.map_err(|e| Problem::unreachable(e.to_string()))?;
+    if status < 400 && witty_schemas::is_binary_type(&kind) {
+        return Ok(([(header::CONTENT_TYPE, kind)], b).into_response());
+    }
     let body = serde_json::from_slice(&b).unwrap_or_else(|_| match std::str::from_utf8(&b) {
         Ok("") => Value::Null,
         Ok(s) => s.into(),
         Err(_) => format!("{} bytes", b.len()).into(),
     });
-    Ok(Json(json!({"status": status, "type": kind, "body": body})))
+    Ok(Json(json!({"status": status, "type": kind, "body": body})).into_response())
 }
 
 #[derive(Deserialize)]
@@ -398,6 +414,88 @@ struct Picture {
     item: String,
     kind: Option<String>,
     width: Option<i64>,
+}
+
+/// A script of the host kit: one of the files of `kit/view/`, by its name, for ever the same.
+async fn kit_script(Path(file): Path<String>) -> Response {
+    kit_file(kit::KIT, &file)
+}
+
+fn kit_file(files: &[(&str, &[u8])], name: &str) -> Response {
+    let Some((_, bytes)) = files.iter().find(|(n, _)| *n == name) else { return StatusCode::NOT_FOUND.into_response() };
+    let kind = match name.rsplit('.').next().unwrap_or_default() {
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "wasm" => "application/wasm",
+        _ => "application/octet-stream",
+    };
+    let h = [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+    ];
+    (h, bytes.to_vec()).into_response()
+}
+
+fn known_person(id: i64) -> Result<witty_api::module::Person, Problem> {
+    witty_host::people().into_iter().find(|x| x.id == id).ok_or_else(|| Problem::mismatch(format!("there is no person {id}")))
+}
+
+#[derive(Deserialize)]
+struct ViewSettings {
+    person: i64,
+    values: Option<BTreeMap<String, Value>>,
+}
+
+/// A view's `settings.get` and `settings.save`: what a made-up person has set for themselves, and
+/// saving it as the module's own putMySettings would, which refuses any key that isn't theirs.
+async fn view_settings(State(d): Shared, Json(s): Json<ViewSettings>) -> Answer {
+    let person = known_person(s.person)?;
+    let h = running(&d)?;
+    if let Some(values) = s.values {
+        h.set_person_settings(person.id, values)?;
+    }
+    Ok(Json(json!({ "values": h.person_settings(person.id) })))
+}
+
+#[derive(Deserialize)]
+struct Keep {
+    person: i64,
+    view: String,
+    op: String,
+    key: Option<String>,
+    value: Option<Value>,
+}
+
+/// A view's `storage`, for a made-up person, this module and the view.
+async fn view_storage(State(d): Shared, Json(k): Json<Keep>) -> Answer {
+    known_person(k.person)?;
+    let module = running(&d)?.manifest().id.clone();
+    let key = || match k.key.as_deref() {
+        Some(key) if (1..=128).contains(&key.chars().count()) => Ok(key.to_owned()),
+        _ => Err(Problem::mismatch("key is 1 to 128 characters")),
+    };
+    let mut all = d.storage.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mine = all.entry((k.person, module, k.view.clone())).or_default();
+    Ok(Json(match k.op.as_str() {
+        "get" => mine.get(&key()?).map_or_else(|| json!({}), |v| json!({ "value": v })),
+        "set" => {
+            let (key, value) = (key()?, k.value.unwrap_or(Value::Null));
+            witty_schemas::storage_fits(mine, &key, &value).map_err(|why| {
+                Problem::new(413, "WM4021", "The view's storage is full", why).fix("Remove what the view no longer needs.")
+            })?;
+            mine.insert(key, value);
+            json!({})
+        }
+        "remove" => {
+            mine.remove(&key()?);
+            json!({})
+        }
+        "keys" => json!({ "keys": mine.keys().collect::<Vec<_>>() }),
+        op => return Err(Problem::mismatch(format!("there is no storage call {op:?}")).into()),
+    }))
 }
 
 /// What a view's `image` asks for: an address that shows the item's picture, for that person.
@@ -668,6 +766,8 @@ async fn view(
     // The pictures of the test library, and the outside hosts the view's manifest lists.
     let pictures = format!("http://{}/api/items/", d.host);
     let media = format!("http://{}/api/media/", d.host);
+    // The vetted scripts every host serves to views.
+    let kit = format!("http://{}/api/kit/", d.host);
     let outside: String = p.manifest.views[&name].images.iter().map(|h| format!(" {h}")).collect();
     // A reader view also gets the book: its pages as pictures, and its file and chapters to read.
     // The addresses can't be named one by one (a view is loaded before it opens a book), so it is
@@ -677,7 +777,7 @@ async fn view(
     let readers = format!("http://{}/api/reader/", d.host);
     let (book_images, book_connect) = if reads { (format!(" {readers}"), format!(" {readers}")) } else { Default::default() };
     let csp = format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src ws://{}/api/socket/{book_connect}; worker-src blob:; frame-ancestors http://{}",
+        "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures} {media}{book_images}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; connect-src ws://{}/api/socket/{book_connect}; worker-src blob:; frame-ancestors http://{}",
         d.host, d.host
     );
     let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
@@ -720,7 +820,18 @@ mod tests {
         let studio = Studio::default();
         *studio.0.dir.lock().unwrap() = Some(made.canonicalize().unwrap());
         let s = |s: &str| s.to_owned();
-        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio, editors: Mutex::default() }))
+        (
+            d,
+            Arc::new(Door {
+                host: s("127.0.0.1:1"),
+                key: s("k"),
+                cookie: s("c"),
+                views: s("v"),
+                studio,
+                editors: Mutex::default(),
+                storage: Mutex::default(),
+            }),
+        )
     }
 
     async fn ask(d: &Arc<Door>, method: &str, uri: &str, h: &[(&str, &str)]) -> Response {
@@ -796,7 +907,18 @@ mod tests {
         let o = witty_host::Options::new(&dir, c.manifest.unwrap(), c.routes, BTreeMap::new());
         *studio.0.host.lock().unwrap() = Some(witty_host::WittyHost::start(o).unwrap());
         let s = |s: &str| s.to_owned();
-        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio, editors: Mutex::default() }))
+        (
+            d,
+            Arc::new(Door {
+                host: s("127.0.0.1:1"),
+                key: s("k"),
+                cookie: s("c"),
+                views: s("v"),
+                studio,
+                editors: Mutex::default(),
+                storage: Mutex::default(),
+            }),
+        )
     }
 
     /// A call from the page itself, with its cookie, and a body.
@@ -1200,6 +1322,90 @@ mod tests {
             (mine(&s, 2), mine(&s, 3), s["settings"].clone()),
             (json!({"volume": 5}), json!({"volume": 1}), json!({"greeting": "Hello"}))
         );
+    }
+
+    #[tokio::test]
+    async fn a_view_has_the_settings_of_the_person_and_keeps_only_its_own_storage() {
+        let (_t, d) = live().await;
+        let settings = |who: i64, values: Value| {
+            let d = d.clone();
+            async move {
+                page_call(
+                    &d,
+                    "POST",
+                    "/api/view/settings",
+                    if values.is_null() { json!({"person": who}) } else { json!({"person": who, "values": values}) },
+                )
+                .await
+            }
+        };
+        assert_eq!(settings(2, Value::Null).await, (200, json!({"values": {"volume": 5}})));
+        assert_eq!(settings(2, json!({"volume": 8})).await, (200, json!({"values": {"volume": 8}})));
+        assert_eq!(settings(3, Value::Null).await.1, json!({"values": {"volume": 5}}), "another person's");
+        assert_eq!(settings(2, json!({"greeting": "Hi"})).await.0, 400, "the server's setting isn't the person's");
+        assert_eq!(settings(2, json!({"volume": 11})).await.0, 400);
+        assert_eq!(settings(2, Value::Null).await.1, json!({"values": {"volume": 8}}), "a refusal keeps nothing");
+        assert_eq!(settings(9, Value::Null).await.0, 400);
+
+        let store = |who: i64, view: &str, op: &str, key: Value, value: Value| {
+            let d = d.clone();
+            let body = json!({"person": who, "view": view, "op": op, "key": key, "value": value});
+            async move { page_call(&d, "POST", "/api/view/storage", body).await }
+        };
+        assert_eq!(store(2, "home", "get", json!("a"), Value::Null).await, (200, json!({})));
+        assert_eq!(store(2, "home", "set", json!("a"), json!({"n": [1]})).await.0, 200);
+        assert_eq!(store(2, "home", "set", json!("b"), Value::Null).await.0, 200);
+        assert_eq!(store(2, "home", "get", json!("a"), Value::Null).await.1, json!({"value": {"n": [1]}}));
+        assert_eq!(store(2, "home", "get", json!("b"), Value::Null).await.1, json!({"value": null}));
+        assert_eq!(store(2, "home", "keys", Value::Null, Value::Null).await.1, json!({"keys": ["a", "b"]}));
+        // Scoped to the person and the view.
+        assert_eq!(store(3, "home", "get", json!("a"), Value::Null).await.1, json!({}));
+        assert_eq!(store(2, "plain", "get", json!("a"), Value::Null).await.1, json!({}));
+        // Limits: the key, and 64 KB in all, which changes nothing when it is gone over.
+        assert_eq!(store(2, "home", "set", json!(""), json!(1)).await.0, 400);
+        assert_eq!(store(2, "home", "set", json!("k".repeat(129)), json!(1)).await.0, 400);
+        assert_eq!(store(2, "home", "set", json!("k".repeat(128)), json!(1)).await.0, 200);
+        let (status, v) = store(2, "home", "set", json!("big"), json!("x".repeat(64 * 1024))).await;
+        assert_eq!((status, v["code"].as_str()), (413, Some("WM4021")), "{v}");
+        assert_eq!(store(2, "home", "get", json!("big"), Value::Null).await.1, json!({}));
+        assert_eq!(store(2, "home", "set", json!("big"), json!("x".repeat(60 * 1024))).await.0, 200);
+        assert_eq!(store(2, "home", "set", json!("big2"), json!("x".repeat(10 * 1024))).await.0, 413, "every key counts");
+        assert_eq!(store(2, "home", "remove", json!("big"), Value::Null).await.0, 200);
+        assert_eq!(store(2, "home", "set", json!("big2"), json!("x".repeat(10 * 1024))).await.0, 200);
+        assert_eq!(store(9, "home", "keys", Value::Null, Value::Null).await.0, 400);
+        assert_eq!(store(2, "home", "wipe", Value::Null, Value::Null).await.0, 400);
+    }
+
+    #[test]
+    fn the_kit_is_served_by_name_and_for_ever() {
+        let files: &[(&str, &[u8])] = &[("hls.js", b"var a"), ("x.wasm", b"\0asm")];
+        let r = kit_file(files, "hls.js");
+        let h = r.headers();
+        assert_eq!(r.status(), 200);
+        assert_eq!(h[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+        assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(kit_file(files, "x.wasm").headers()[header::CONTENT_TYPE], "application/wasm");
+        for no in ["nope.js", "../hls.js", "", "README.md", "hls.js/"] {
+            assert_eq!(kit_file(files, no).status(), 404, "{no}");
+        }
+        assert!(kit::KIT.iter().all(|(n, _)| !n.contains('/') && !n.starts_with("README")), "only scripts are embedded");
+    }
+
+    #[tokio::test]
+    async fn a_view_may_load_the_scripts_of_the_host_kit_and_no_others() {
+        let (_t, d) = live().await;
+        let a = ask(&d, "GET", "/view/v/home/index.html", &[]).await;
+        let csp = a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let script = csp.split("; ").find(|p| p.starts_with("script-src")).unwrap();
+        assert_eq!(script, "script-src http://127.0.0.1:1/view/v/home/ http://127.0.0.1:1/api/kit/ 'wasm-unsafe-eval'");
+        // The kit is for a view, which has no cookie, and nothing in it is a secret.
+        assert_eq!(ask(&d, "GET", "/api/kit/none.js", &[]).await.status(), 404);
+        // Binary answers are shown from blob: addresses.
+        for part in ["img-src", "media-src"] {
+            let p = csp.split("; ").find(|p| p.starts_with(part)).unwrap();
+            assert!(p.split(' ').any(|x| x == "blob:"), "{part}: {p}");
+        }
     }
 
     #[tokio::test]

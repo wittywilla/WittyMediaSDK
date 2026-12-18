@@ -586,6 +586,12 @@ What to do: List the format in extends.readers[].formats, or open the item with 
 
 What to do: Pick a folder of its own, away from the system, the server and the libraries.
 
+## WM4021
+
+**The view's storage is full.** A view keeps at most 64 KB with witty.storage, for each device, person, module and view, counting every key and value written out as JSON. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.
+
+What to do: Remove what the view no longer needs with storage.remove, or keep less.
+
 ## WM4030
 
 **Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.

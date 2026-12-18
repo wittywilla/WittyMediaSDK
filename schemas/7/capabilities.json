@@ -28,6 +28,7 @@
         "files.browse",
         "stats.read",
         "history.read",
+        "history.write",
         "sessions",
         "audit",
         "native.run"
@@ -165,6 +166,12 @@
       "name": "history.read",
       "risk": "medium",
       "summary": "See what a person has watched, played or read: whether they finished an item and where they got to.",
+      "since": "7.0"
+    },
+    {
+      "name": "history.write",
+      "risk": "medium",
+      "summary": "Record how far a person got in an item, or that they finished it, so it shows as watched, played or read.",
       "since": "7.0"
     },
     {
