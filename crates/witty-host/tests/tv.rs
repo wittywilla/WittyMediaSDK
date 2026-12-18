@@ -392,13 +392,16 @@ async fn transcode_checks_what_it_is_given() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     std::fs::write(h.data().join("slate.png"), b"png").unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let held = c.put_library_items(&lib.id, &vec![entry("tv://slate", "Slate")]).await.unwrap();
+    let shown = c.put_item_picture(&held[0].id, "poster", "image/png", png(10)).await.unwrap().id;
 
     // The shapes.
     let one = c.transcode(&tr(json!({"item": "1", "start": 5}))).await.unwrap();
     let session = one.session.clone().unwrap();
     assert_eq!(one.url, format!("/api/v2/playbacks/{session}/index.m3u8"));
     let playout = c
-        .transcode(&tr(json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": {"text": "Back soon", "image": "slate.png", "next": {"title": "Late news", "image": "items/1/primary", "at": "2026-12-17T21:00:00Z"}}, "seconds": 5}, {"item": "2"}]})))
+        .transcode(&tr(json!({"playout": [{"item": "1", "file": 0, "from": 10, "to": 20}, {"slate": {"text": "Back soon", "image": "slate.png", "next": {"title": "Late news", "picture": shown, "at": "2026-12-17T21:00:00Z"}}, "seconds": 5}, {"item": "2"}]})))
         .await
         .unwrap();
     assert!(playout.session.is_some());
@@ -445,18 +448,21 @@ async fn transcode_checks_what_it_is_given() {
         json!([{"slate": {"text": "a".repeat(201)}, "seconds": 5}]),
         json!([{"slate": {"text": "a", "next": {"title": ""}}, "seconds": 5}]),
         json!([{"slate": {"text": "a", "next": {"title": "a".repeat(201)}}, "seconds": 5}]),
-        json!([{"slate": {"text": "a", "image": "items/1"}, "seconds": 5}]),
-        json!([{"slate": {"text": "a", "image": "items/1/a/b"}, "seconds": 5}]),
-        json!([{"slate": {"text": "a", "next": {"title": "b", "image": "items//x"}}, "seconds": 5}]),
     ] {
         assert_eq!(refused(c.transcode(&tr(json!({"playout": bad.clone()}))).await), (400, "WM3002".into()), "{bad}");
     }
     let slate = |s: Value| tr(json!({"playout": [{"slate": s, "seconds": 5}]}));
     assert!(c.transcode(&slate(json!({"text": "Back soon"}))).await.is_ok(), "text alone");
     assert!(c.transcode(&slate(json!({"text": "a".repeat(200), "next": {"title": "b".repeat(200)}}))).await.is_ok(), "the longest");
-    assert!(c.transcode(&slate(json!({"image": "items/2/primary"}))).await.is_ok(), "an item's image");
+    assert!(c.transcode(&slate(json!({"picture": shown}))).await.is_ok(), "an item's picture, by its id");
     assert_eq!(refused(c.transcode(&slate(json!({"image": "missing.png"}))).await).0, 404);
-    assert_eq!(refused(c.transcode(&slate(json!({"image": "items/nope/primary"}))).await).0, 404);
+    assert_eq!(refused(c.transcode(&slate(json!({"picture": "nope"}))).await).0, 404, "an unknown picture id");
+    assert_eq!(
+        refused(c.transcode(&slate(json!({"text": "a", "next": {"title": "b", "picture": "nope"}}))).await).0,
+        404,
+        "and in what comes next"
+    );
+    assert_eq!(refused(c.transcode(&slate(json!({"image": "items/1/poster"}))).await).0, 404, "an item's path is no image any more");
     assert_eq!(refused(c.transcode(&slate(json!({"text": "a", "next": {"title": "b", "image": "missing.png"}}))).await).0, 404);
     assert_eq!(refused(c.transcode(&slate(json!({"image": "../slate.png"}))).await), (400, "WM4010".into()));
     assert!(
@@ -982,6 +988,34 @@ async fn held_libraries_are_there_next_time() {
     assert_eq!(again[0].id, ids[0].id);
     let next = c.create_library(&LibraryNew { name: "More".into(), kind: "channels".into() }).await.unwrap();
     assert_ne!(next.id, lib.id, "ids don't repeat");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pictures_a_module_set_are_there_next_time() {
+    let keep = tempfile::tempdir().unwrap();
+    let k = keep.path().to_owned();
+    let (_d, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
+    let c = h.client(None);
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let ids = c.put_library_items(&lib.id, &vec![entry("tv://one", "One"), entry("tv://two", "Two")]).await.unwrap();
+    let poster = c.put_item_picture(&ids[0].id, "poster", "image/png", png(10)).await.unwrap().id;
+    let gone = c.put_item_picture(&ids[1].id, "logo", "image/png", png(4)).await.unwrap().id;
+    c.delete_item_picture(&ids[1].id, "logo").await.unwrap();
+    h.stop().await;
+    drop(h);
+    let (_e, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
+    let c = h.client(None);
+    let got = c.get_item(&ids[0].id, &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!(got.poster.as_deref(), Some(poster.as_str()), "the id is kept");
+    let bytes = c.get_picture(&poster, HeaderMap::new()).await.unwrap();
+    assert_eq!(bytes.headers()["content-type"], "image/png");
+    assert_eq!(to_bytes(bytes.into_body(), 1 << 20).await.unwrap().len(), 18, "and so are the bytes");
+    assert_eq!(refused(c.get_picture(&gone, HeaderMap::new()).await).0, 404, "a removed one stays removed");
+    let next = c.put_item_picture(&ids[0].id, "backdrop", "image/png", png(1)).await.unwrap().id;
+    assert!(next.parse::<u64>().unwrap() > poster.parse::<u64>().unwrap(), "ids don't repeat");
+    c.delete_item(&ids[0].id).await.unwrap();
+    assert!(!k.join("pictures").join(&poster).exists(), "an item that goes takes its pictures");
     h.stop().await;
 }
 

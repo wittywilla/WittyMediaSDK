@@ -189,6 +189,7 @@ impl State {
         for f in &o.item_files {
             s.give(f);
         }
+        s.restore_pictures();
         s.discs = o.discs.iter().cloned().collect();
         s.playing = o.playing;
         s.identified = o.identified.iter().cloned().collect();

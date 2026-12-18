@@ -3,7 +3,7 @@
 
 //! Libraries a module holds: it makes them, fills them and removes them, and nobody else does.
 
-use crate::host::State;
+use crate::{failed, host::State};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use witty_api::{
@@ -40,9 +40,6 @@ pub struct HeldItem {
     #[serde(skip)]
     pub images: BTreeMap<String, (String, &'static str, Vec<u8>)>,
 }
-
-/// The kinds of picture the view bridge asks for.
-pub const IMAGE_KINDS: [&str; 4] = ["primary", "backdrop", "thumb", "logo"];
 
 /// The pictures an item has, by the names of its `pictures`.
 pub const PICTURE_KINDS: [&str; 4] = ["poster", "backdrop", "logo", "thumbnail"];
@@ -143,7 +140,8 @@ impl State {
     /// Removes a held library with its items.
     pub fn delete_library(&mut self, id: &str) -> Result<(), Problem> {
         let at = self.held_at(id)?;
-        self.held.remove(at);
+        let gone = self.held.remove(at);
+        gone.items.iter().for_each(|i| self.drop_files(i));
         self.save()
     }
 
@@ -192,6 +190,7 @@ impl State {
             ids.push(LibraryItemId { path: e.path.clone(), id: held.item.id.clone() });
             self.held[at].items.push(held);
         }
+        old.values().for_each(|i| self.drop_files(i));
         self.save()?;
         Ok(ids)
     }
@@ -209,7 +208,8 @@ impl State {
     /// Removes an item of a held library.
     pub fn delete_item(&mut self, id: &str) -> Result<(), Problem> {
         let (a, b) = self.held_item(id)?;
-        self.held[a].items.remove(b);
+        let gone = self.held[a].items.remove(b);
+        self.drop_files(&gone);
         self.save()
     }
 
@@ -230,11 +230,16 @@ impl State {
         }
         self.next_picture = self.next_picture.max(FIRST_PICTURE - 1) + 1;
         let pid = self.next_picture.to_string();
-        let it = &mut self.held[a].items[b];
-        it.images.insert(kind.into(), (pid.clone(), found, data));
-        let pictures = it.item.pictures.get_or_insert_with(Default::default);
-        let slot = picture_slot(pictures, kind);
-        *slot = Some(pid.clone());
+        if let Some(dir) = self.picture_dir() {
+            std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(&pid), &data)).map_err(|e| failed("pictures", e))?;
+        }
+        let old = self.held[a].items[b].images.insert(kind.into(), (pid.clone(), found, data));
+        if let Some((old, _, _)) = old {
+            self.drop_file(&old);
+        }
+        let pictures = self.held[a].items[b].item.pictures.get_or_insert_with(Default::default);
+        *picture_slot(pictures, kind) = Some(pid.clone());
+        self.save()?;
         Ok(pid)
     }
 
@@ -245,23 +250,55 @@ impl State {
             return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail"));
         }
         let it = &mut self.held[a].items[b];
-        it.images.remove(kind).ok_or_else(|| missing("picture", kind))?;
+        let (old, _, _) = it.images.remove(kind).ok_or_else(|| missing("picture", kind))?;
         if let Some(p) = it.item.pictures.as_mut() {
             *picture_slot(p, kind) = None;
         }
         if it.item.pictures.as_ref().is_some_and(|p| *p == ItemPictures::default()) {
             it.item.pictures = None;
         }
-        Ok(())
+        self.drop_file(&old);
+        self.save()
     }
 
-    /// A picture of a held item for the view bridge's kind (primary, backdrop, thumb or logo), with its type.
+    /// Where the bytes of the pictures are kept, beside the rest of what the host keeps.
+    fn picture_dir(&self) -> Option<std::path::PathBuf> {
+        Some(self.file.as_ref()?.parent()?.join("pictures"))
+    }
+
+    fn drop_file(&self, pid: &str) {
+        if let Some(dir) = self.picture_dir() {
+            let _ = std::fs::remove_file(dir.join(pid));
+        }
+    }
+
+    /// Removes the picture files of an item that is gone.
+    fn drop_files(&self, item: &HeldItem) {
+        item.images.values().for_each(|(pid, _, _)| self.drop_file(pid));
+    }
+
+    /// Reads back the bytes of the pictures the items name, when the host starts. A picture whose
+    /// file is gone or isn't a picture is taken off the item.
+    pub fn restore_pictures(&mut self) {
+        let Some(dir) = self.picture_dir() else { return };
+        for it in self.held.iter_mut().flat_map(|h| h.items.iter_mut()) {
+            let Some(mut pictures) = it.item.pictures.take() else { continue };
+            for kind in PICTURE_KINDS {
+                let slot = picture_slot(&mut pictures, kind);
+                let Some(pid) = slot.clone() else { continue };
+                match std::fs::read(dir.join(&pid)).ok().and_then(|b| Some((image_type(&b)?, b))) {
+                    Some((found, bytes)) => {
+                        it.images.insert(kind.into(), (pid, found, bytes));
+                    }
+                    None => *slot = None,
+                }
+            }
+            it.item.pictures = (pictures != ItemPictures::default()).then_some(pictures);
+        }
+    }
+
+    /// A picture of a held item by its kind (poster, backdrop, logo or thumbnail), with its type.
     pub fn image(&self, id: &str, kind: &str) -> Option<(&'static str, Vec<u8>)> {
-        let kind = match kind {
-            "primary" => "poster",
-            "thumb" => "thumbnail",
-            k => k,
-        };
         let found = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == id)?.images.get(kind)?;
         Some((found.1, found.2.clone()))
     }

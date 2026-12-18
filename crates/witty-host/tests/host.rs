@@ -501,7 +501,7 @@ async fn a_subscribed_module_hears_that_a_library_was_removed() {
 async fn a_picture_address_serves_one_item_for_ten_minutes() {
     let (_d, h) = start(json!({}), |_| {});
     let sam = people()[1].clone();
-    let url = h.image_url("http://127.0.0.1:1", &sam, "1", "primary", Some(300)).unwrap();
+    let url = h.image_url("http://127.0.0.1:1", &sam, "1", "poster", Some(300)).unwrap();
     let ticket = url.split("ticket=").nth(1).unwrap();
     assert!(url.starts_with("http://127.0.0.1:1/api/items/1/image?ticket="));
     let (kind, bytes) = h.picture("1", ticket).unwrap();
@@ -512,12 +512,12 @@ async fn a_picture_address_serves_one_item_for_ten_minutes() {
     );
     assert!(h.picture("2", ticket).is_err(), "another item");
     assert!(h.picture("1", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let gone = h.image_url_lasting("http://h", &sam, "1", "thumb", None, Duration::ZERO).unwrap();
+    let gone = h.image_url_lasting("http://h", &sam, "1", "thumbnail", None, Duration::ZERO).unwrap();
     assert!(h.picture("1", gone.split("ticket=").nth(1).unwrap()).is_err(), "after it ran out");
     assert!(h.image_url("http://h", &sam, "1", "logo", Some(400)).is_ok(), "the bridge's image takes logo");
-    assert_eq!(h.image_url("http://h", &sam, "nope", "primary", None).unwrap_err().status, 404);
+    assert_eq!(h.image_url("http://h", &sam, "nope", "poster", None).unwrap_err().status, 404);
     assert_eq!(h.image_url("http://h", &sam, "1", "huge", None).unwrap_err().status, 400);
-    assert_eq!(h.image_url("http://h", &sam, "1", "primary", Some(4097)).unwrap_err().status, 400);
+    assert_eq!(h.image_url("http://h", &sam, "1", "poster", Some(4097)).unwrap_err().status, 400);
     h.stop().await;
 }
 
@@ -533,7 +533,7 @@ async fn a_motion_address_serves_the_clip_of_one_item_for_ten_minutes() {
     assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
     assert!(h.motion("1", ticket).is_err(), "another item");
     assert!(h.motion("5", &format!("{ticket}x")).is_err(), "a ticket that was changed");
-    let picture = h.image_url("http://h", &sam, "5", "primary", None).unwrap();
+    let picture = h.image_url("http://h", &sam, "5", "poster", None).unwrap();
     assert!(h.motion("5", picture.split("ticket=").nth(1).unwrap()).is_err(), "a picture's address isn't a clip's");
     assert!(h.picture("5", ticket).is_err(), "nor the other way round");
     let gone = h.motion_url_lasting("http://h", &sam, "5", Duration::ZERO).unwrap();
@@ -1471,7 +1471,7 @@ async fn a_reader_call_is_only_for_a_reader_view_and_its_own_book() {
     assert!(h.reader_file("9", ticket(&file)).is_err());
     assert!(h.reader_file("10", ticket(&file)).is_ok());
     assert!(h.reader_file("10", &format!("{}x", ticket(&file))).is_err(), "a ticket that was changed");
-    let image = h.image_url(BASE, &sam, "10", "primary", None).unwrap();
+    let image = h.image_url(BASE, &sam, "10", "poster", None).unwrap();
     assert!(h.reader_file("10", ticket(&image)).is_err(), "a picture's address isn't a file's");
     h.stop().await;
 }

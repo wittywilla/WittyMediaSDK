@@ -166,7 +166,7 @@ try {
   assert.equal(await run('witty.pickImage({ kind: "logo", query: "sample" }).then((r) => JSON.stringify(r))', view), '{"ref":"logo-1"}', 'the chooser answers a logo')
   assert.equal(await run('witty.pickImage({ kind: "poster" }).then(() => "answered", () => "refused")', view), 'refused', 'only a logo is chosen for now')
   // A picture of the server loads in the view, from the address the bridge gives, and another address doesn't.
-  const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: '1', kind: 'thumb', width: 120 }) }).then((r) => r.json()).then((j) => j.url)")
+  const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: '1', kind: 'thumbnail', width: 120 }) }).then((r) => r.json()).then((j) => j.url)")
   const loads = (src) =>
     run(`new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = ${JSON.stringify(src)} })`, view)
   assert.equal(await loads(picture), 120, 'a view shows its item picture')

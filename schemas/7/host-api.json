@@ -6255,7 +6255,12 @@
           "image": {
             "type": "string",
             "maxLength": 1024,
-            "description": "A picture: a relative path in this module's data folder, or an item's picture, items/<id>/<kind>."
+            "description": "A picture: a relative path in this module's data folder."
+          },
+          "picture": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A picture of an item, by the id it has in Item.pictures (getPicture). An unknown id is refused with 404."
           },
           "next": {
             "$ref": "#/components/schemas/SlateNext"
@@ -6275,7 +6280,12 @@
           "image": {
             "type": "string",
             "maxLength": 1024,
-            "description": "Its picture, as Slate.image says."
+            "description": "Its picture, a path in the data folder."
+          },
+          "picture": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Its picture, by id, as Slate.picture says."
           },
           "at": {
             "type": "string",
