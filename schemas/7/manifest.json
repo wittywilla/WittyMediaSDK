@@ -139,7 +139,7 @@
       }
     },
     "routes": {
-      "description": "The module's own HTTP API (OpenAPI 3.1) that apps call at /api/modules/<id>/...",
+      "description": "The module's own HTTP API (OpenAPI 3.1) that apps call at /api/v2/modules/<id>/...",
       "$ref": "#/$defs/path"
     },
     "ui": {

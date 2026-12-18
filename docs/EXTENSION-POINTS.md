@@ -40,7 +40,7 @@ makes and answers every call a server makes. To start a new module, copy that fo
 | Extension point | Declared in | Drawn or run by |
 |---|---|---|
 | The main menu | `sdui.json` `navigation` | Every app's own menu |
-| Other menus: account, Add, admin | `integration.json` `extends.menus` | Every app, from `GET /api/v1/extensions` |
+| Other menus: account, Add, admin | `integration.json` `extends.menus` | Every app, from `GET /api/v2/extensions` |
 | Pages | `sdui.json` `pages` | Every app (server-driven) |
 | Web screens of its own | `integration.json` `web.routes` | The web app and the desktop app only |
 | Settings sections | `sdui.json` `settings` | Every app's own Settings |
@@ -205,7 +205,7 @@ In Go, answer jobs with `service.Config.Jobs`, a map from job id to function.
 ## API routes
 
 `integration.json` `http`, unchanged from module API 5. The server mounts each route at
-`/api/modules/<id>/…`. Before the module hears of a request, the server checks:
+`/api/v2/modules/<id>/…`. Before the module hears of a request, the server checks:
 
 - who may call it (`auth`);
 - the profile's feature and screen time;
@@ -381,7 +381,7 @@ directly.
   there, at what version and from which module. An optional feature that isn't there is
   `host.ErrNoFeature`.
 - **Everyone can see it.** Administrators see every feature in use and who offers it at
-  `GET /api/v1/modules/features`, and the store shows each module's `provides` and `uses`.
+  `GET /api/v2/modules/features`, and the store shows each module's `provides` and `uses`.
 
 ### The contract of a shared feature
 
@@ -433,13 +433,13 @@ joined by hyphens, such as `channels-changed`) and the JSON Schema of its `data`
 The server resolves the extension points for each person, so an app holds no code for any one
 module:
 
-- `GET /api/v1/extensions` returns the menus, actions and player controls this profile may see,
+- `GET /api/v2/extensions` returns the menus, actions and player controls this profile may see,
   from the modules in use and turned on. Each comes with `module`, `id`, `label`, `icon`, where it
   goes, its filters and its `run`.
 - An app draws each one with its own components, the same way on every platform. It filters
   actions by the item's kind and library kind, and controls by what is playing.
 - When chosen:
-  - `op`: `POST /api/v1/extensions/run`, with `{module, id, item?, at?}`;
+  - `op`: `POST /api/v2/extensions/run`, with `{module, id, item?, at?}`;
   - `page`: open the module's page;
   - `route`: go there, or hide the entry if the app can't.
 - An app that doesn't know an extension point leaves it out. The server's `ext` version says which

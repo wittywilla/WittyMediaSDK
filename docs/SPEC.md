@@ -410,7 +410,7 @@ connections a browser makes straight to it. Its manifest says `delivery: helper`
    "errType": "...", "errData": ...}`. An unknown name answers `code: "unknown-method"`. Values
    cross by their Go field names, including those hidden from JSON (`service.Marshal`).
 5. A module may add routes of its own (`Config.Routes`), such as a stream a browser connects to,
-   reached through the server's proxy under `/api/modules/<id>/...`. The server passes on who is
+   reached through the server's proxy under `/api/v2/modules/<id>/...`. The server passes on who is
    asking in `X-Witty-User` (the account's ID) and `X-Witty-Admin` (`1` for an administrator), after
    removing every `X-Witty-` header, `Authorization` and its own sign-in cookie that a browser sent.
    A request with no `X-Witty-User` didn't come from a signed-in person and should be refused.
@@ -506,7 +506,7 @@ The server trusts nothing in an item: it keeps an item only with an `id` (at mos
 `kind` the source's `yields` lists and a non-blank `title`; it drops items the profile may not see;
 keeps routes only within the app, pictures only on this server under `/api/`, and `playId` and
 `nextId` only for library items the profile may play. A module's own pictures are served from
-`/api/v1/sdui/modules/<id>/images/<name>` (`sdui.ImagePath`).
+`/api/v2/sdui/modules/<id>/images/<name>` (`sdui.ImagePath`).
 
 **Writing it.** In Go: `sdui.New`, the `Add…` helpers, `sdui.WriteFile` and a golden test with
 `sdui/sduitest`. For a web bundle: `kit/sdui/` (copied into the module at `sdui/kit/` by
