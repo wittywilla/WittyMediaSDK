@@ -22,8 +22,7 @@
     "label": "Mark watched",
     "description": "Marks the title watched; for a show, every episode.",
     "method": "POST",
-    "path": "/api/v2/items/{item}/progress",
-    "body": "{\"watched\":true}",
+    "path": "/api/v2/items/{item}/watched",
     "pending": true
   },
   {
@@ -31,7 +30,7 @@
     "label": "Mark unwatched",
     "description": "Forgets the profile's progress in the title; for a show, in every episode.",
     "method": "DELETE",
-    "path": "/api/v2/items/{item}/progress",
+    "path": "/api/v2/items/{item}/watched",
     "pending": true
   },
   {
