@@ -905,38 +905,45 @@ async fn a_module_holds_the_libraries_it_makes_and_only_those() {
     let id = items(&lib.id).await[0].id.clone();
     assert_eq!(refused(c.delete_item("1").await), (403, "WM4009".into()));
     assert_eq!(refused(c.delete_item("nope").await).0, 404);
-    assert_eq!(refused(c.put_item_image("1", "primary", "image/png", png(10)).await), (403, "WM4009".into()));
-    assert_eq!(refused(c.delete_item_image("1", "primary").await), (403, "WM4009".into()));
-    c.put_item_image(&id, "primary", "image/png", png(10)).await.unwrap();
-    assert_eq!(c.get_item(&id, &GetItemParams::default()).await.unwrap().poster, Some(format!("items/{id}/primary")));
-    let got = c.get_image(&format!("items/{id}/primary"), HeaderMap::new()).await.unwrap();
+    assert_eq!(refused(c.put_item_picture("1", "poster", "image/png", png(10)).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.delete_item_picture("1", "poster").await), (403, "WM4009".into()));
+    let poster = c.put_item_picture(&id, "poster", "image/png", png(10)).await.unwrap().id;
+    assert!(poster.parse::<u64>().unwrap() >= 5000, "a picture's id starts at 5000");
+    let pictures = c.get_item(&id, &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!((pictures.poster.as_deref(), pictures.backdrop), (Some(poster.as_str()), None));
+    let got = c.get_picture(&poster, HeaderMap::new()).await.unwrap();
     assert_eq!(
         (got.headers()["content-type"].to_str().unwrap().to_owned(), to_bytes(got.into_body(), 1 << 20).await.unwrap().len()),
         ("image/png".into(), 18)
     );
-    c.put_item_image(&id, "backdrop", "image/png; charset=binary", png(1)).await.unwrap();
-    c.put_item_image(&id, "thumb", "image/jpeg", vec![0xFF, 0xD8, 0xFF, 0xE0, 0]).await.unwrap();
-    c.put_item_image(&id, "logo", "image/png", png(4)).await.unwrap();
-    c.delete_item_image(&id, "logo").await.unwrap();
-    assert_eq!(refused(c.delete_item_image(&id, "logo").await).0, 404);
+    assert_eq!(refused(c.get_picture("nope", HeaderMap::new()).await).0, 404, "an unknown id");
+    c.put_item_picture(&id, "backdrop", "image/png; charset=binary", png(1)).await.unwrap();
+    let thumb = c.put_item_picture(&id, "thumbnail", "image/jpeg", vec![0xFF, 0xD8, 0xFF, 0xE0, 0]).await.unwrap().id;
+    c.put_item_picture(&id, "logo", "image/png", png(4)).await.unwrap();
+    c.delete_item_picture(&id, "logo").await.unwrap();
+    assert_eq!(refused(c.delete_item_picture(&id, "logo").await).0, 404);
     let mut webp = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
     webp.extend([0; 8]);
-    c.put_item_image(&id, "thumb", "image/webp", webp).await.unwrap();
+    let again = c.put_item_picture(&id, "thumbnail", "image/webp", webp).await.unwrap().id;
+    assert_ne!(again, thumb, "a new picture is a new id");
     let most = 2 << 20;
-    c.put_item_image(&id, "backdrop", "image/png", png(most - 8)).await.unwrap();
-    assert_eq!(refused(c.put_item_image(&id, "backdrop", "image/png", png(most - 7)).await).0, 413, "at most 2 MB");
+    c.put_item_picture(&id, "backdrop", "image/png", png(most - 8)).await.unwrap();
+    assert_eq!(refused(c.put_item_picture(&id, "backdrop", "image/png", png(most - 7)).await).0, 413, "at most 2 MB");
     assert_eq!(
-        refused(c.put_item_image(&id, "backdrop", "image/png", b"GIF89a....".to_vec()).await).0,
+        refused(c.put_item_picture(&id, "backdrop", "image/png", b"GIF89a....".to_vec()).await).0,
         415,
         "not by its name but by its bytes"
     );
-    assert_eq!(refused(c.put_item_image(&id, "backdrop", "image/jpeg", png(10)).await).0, 415, "the type must agree");
-    assert_eq!(refused(c.put_item_image(&id, "backdrop", "image/svg+xml", b"<svg/>".to_vec()).await).0, 415);
-    assert_eq!(refused(c.put_item_image(&id, "poster", "image/png", png(10)).await).0, 400);
-    assert_eq!(refused(c.put_item_image("nope", "primary", "image/png", png(10)).await).0, 404);
-    c.delete_item_image(&id, "primary").await.unwrap();
-    assert_eq!(refused(c.delete_item_image(&id, "primary").await).0, 404);
-    assert_eq!(c.get_item(&id, &GetItemParams::default()).await.unwrap().poster, None);
+    assert_eq!(refused(c.put_item_picture(&id, "backdrop", "image/jpeg", png(10)).await).0, 415, "the type must agree");
+    assert_eq!(refused(c.put_item_picture(&id, "backdrop", "image/svg+xml", b"<svg/>".to_vec()).await).0, 415);
+    assert_eq!(refused(c.put_item_picture(&id, "primary", "image/png", png(10)).await).0, 400, "a bad kind");
+    assert_eq!(refused(c.delete_item_picture(&id, "primary").await).0, 400, "a bad kind");
+    assert_eq!(refused(c.put_item_picture("nope", "poster", "image/png", png(10)).await).0, 404);
+    c.delete_item_picture(&id, "poster").await.unwrap();
+    assert_eq!(refused(c.delete_item_picture(&id, "poster").await).0, 404);
+    let pictures = c.get_item(&id, &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!(pictures.poster, None, "delete removes the id");
+    assert!(pictures.backdrop.is_some() && pictures.thumbnail.is_some());
     c.delete_item(&id).await.unwrap();
     assert_eq!(refused(c.delete_item(&id).await).0, 404);
 
