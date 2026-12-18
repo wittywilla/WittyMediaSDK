@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use witty_api::{
     Problem,
@@ -43,6 +43,12 @@ pub struct State {
     /// The disc detail a test gave to items, by item id.
     #[serde(skip)]
     discs: BTreeMap<String, ItemDisc>,
+    /// The files the host sent to the module's scanIdentify, newest last.
+    #[serde(skip)]
+    sent: Vec<Sent>,
+    /// How far a test moved the clock on ([`WittyHost::advance`](crate::WittyHost::advance)).
+    #[serde(skip)]
+    skew: Duration,
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
@@ -98,6 +104,21 @@ pub struct State {
     /// not the busyness of a server.
     #[serde(skip)]
     pub playing: u32,
+}
+
+/// How long after scanIdentify sent a file the module may read it: ten minutes.
+pub const SCAN_READ_FOR: Duration = Duration::from_secs(600);
+
+/// The most readScanFile gives in one call: 1 MiB.
+pub const SCAN_READ_MOST: usize = 1 << 20;
+
+/// A file the host sent to the module's scanIdentify.
+#[derive(Debug)]
+pub struct Sent {
+    library: String,
+    path: String,
+    at: Instant,
+    bytes: Vec<u8>,
 }
 
 /// The most wakes a module may have.
@@ -252,6 +273,31 @@ impl State {
     /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
     pub fn file_bytes(&self, item: &str, path: &str) -> Vec<u8> {
         self.given.get(&(item.to_owned(), path.to_owned())).cloned().unwrap_or_else(sample)
+    }
+
+    /// The time the host goes by for how long ago a file was sent: the real time, and what a test added.
+    pub fn now(&self) -> Instant {
+        Instant::now() + self.skew
+    }
+
+    /// Moves the clock on.
+    pub fn advance(&mut self, by: Duration) {
+        self.skew += by;
+    }
+
+    /// Records a file the host sends to scanIdentify: the module may read it for ten minutes.
+    pub fn send_scan_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+        let now = self.now();
+        self.sent.retain(|f| now.saturating_duration_since(f.at) <= SCAN_READ_FOR && !(f.library == library && f.path == path));
+        self.sent.push(Sent { library: library.into(), path: path.into(), at: now, bytes });
+    }
+
+    /// The bytes of a file of a library that was sent to scanIdentify within [`SCAN_READ_FOR`].
+    /// The path is compared as it was sent, never looked up on a disk.
+    pub fn scan_file(&self, library: &str, path: &str) -> Option<&[u8]> {
+        let now = self.now();
+        let f = self.sent.iter().rev().find(|f| f.library == library && f.path == path)?;
+        (now.saturating_duration_since(f.at) <= SCAN_READ_FOR).then_some(f.bytes.as_slice())
     }
 
     /// Writes what is kept, in one step, so a crash leaves the old file or the new one.
@@ -788,6 +834,28 @@ impl HostApi for Api {
         };
         let bytes = self.0.get().ok_or_else(gone)?.state().file_bytes(&item.id, &path);
         Ok(ranged(&headers, bytes))
+    }
+
+    async fn read_scan_file(&self, _: Claims, _: HeaderMap, q: ReadScanFileParams) -> Result<Response, Problem> {
+        // bytes=a-b or bytes=a-, and nothing else: no suffix, no several ranges.
+        let bad = || Problem::mismatch("Range is bytes=a-b or bytes=a-");
+        let (from, to) = q.range.strip_prefix("bytes=").and_then(|r| r.split_once('-')).ok_or_else(bad)?;
+        let from: usize = from.parse().map_err(|_| bad())?;
+        let to: Option<usize> = if to.is_empty() { None } else { Some(to.parse().map_err(|_| bad())?) };
+        if to.is_some_and(|t| t < from) {
+            return Err(bad());
+        }
+        let h = self.0.get().ok_or_else(gone)?;
+        let s = h.state();
+        let all = s.scan_file(&q.library, &q.path).ok_or_else(|| missing("file", &q.path))?;
+        let len = all.len();
+        if from >= len {
+            return Err(Problem::new(416, "WM3002", "The request doesn't match the contract", format!("the file has {len} bytes")));
+        }
+        let last = to.map_or(len - 1, |t| t.min(len - 1)).min(from + SCAN_READ_MOST - 1);
+        let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
+        let range = (header::CONTENT_RANGE, format!("bytes {from}-{last}/{len}"));
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], all[from..=last].to_vec()).into_response())
     }
 
     async fn get_picture(&self, _: Claims, _: HeaderMap, id: String) -> Result<Response, Problem> {

@@ -1161,6 +1161,36 @@ impl WittyHost {
         l.client(&self.asked(person, name, Duration::from_secs(30)))?.ui_source(id, r).await
     }
 
+    /// Asks the module whether each file belongs to it, as a server does in a scan: one scanIdentify
+    /// call per `(path, bytes)` of `files`, in order, in `library` of `kind`. For ten minutes after
+    /// each call the module may read that path's bytes with `readScanFile`, and no other path.
+    /// The first call that fails ends it with its problem.
+    pub async fn scan_identify(&self, library: &str, kind: &str, files: &[(&str, &[u8])]) -> Result<Vec<module::Identified>, Problem> {
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let l = self.process("")?.acquire().await?;
+        let c = l.client(&self.asked(None, name, Duration::from_secs(30)))?;
+        let mut found = vec![];
+        for (path, bytes) in files {
+            // Recorded before the call: the module reads the file while it identifies it.
+            self.state().send_scan_file(library, path, bytes.to_vec());
+            let file = module::Identify {
+                library: library.into(),
+                kind: kind.into(),
+                path: (*path).into(),
+                size: Some(bytes.len() as i64),
+                ..Default::default()
+            };
+            found.push(c.scan_identify(&file).await?);
+        }
+        Ok(found)
+    }
+
+    /// Moves the clock the host goes by on, so a test needn't wait: for how long ago a file was sent
+    /// to scanIdentify, which ends a module's right to read it after ten minutes.
+    pub fn advance(&self, by: Duration) {
+        self.state().advance(by);
+    }
+
     /// Sends an event to the module, if it subscribes to it. It is delivered soon, and again later
     /// if that fails.
     pub fn send(&self, kind: &str, data: Value) -> module::Event {

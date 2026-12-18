@@ -13,6 +13,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - **A `screens` template** for a module with no program.
   - A module's command names an operation with `call`, in place of a method and a path.
   - A module's `theme` can be left out, and has no `scope`: it is always the module's ID.
+- **`readScanFile`** (capability `media.read`): a module that identifies scanned files reads their bytes with `Range`, at most 1 MiB a call, and only a file the host sent to its `scanIdentify` in the last 10 minutes (anything else is 404 with WM4001). `witty-host` gets `scan_identify` and `advance` to test it.
 - **Host API for recordings:**
   - `putWake` and `deleteWake` (capability `jobs`, at most 64): the host starts the module at a time and sends the event `wake.due`. A wake that came due while the host was off fires at its start.
   - `putActivity` and `deleteActivity` (capability `jobs`, at most 16): what the module is doing, on the host's Tasks page, until its process stops.
