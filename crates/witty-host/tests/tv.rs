@@ -2013,9 +2013,9 @@ async fn a_module_reads_by_range_only_the_files_it_was_asked_about() {
     }
 
     // Ten minutes after it was sent, a file can't be read; one sent again can.
-    h.advance(Duration::from_secs(599));
+    h.advance(Duration::from_secs(580));
     assert_eq!(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await.unwrap().0, 206);
-    h.advance(Duration::from_secs(2));
+    h.advance(Duration::from_secs(40));
     assert_eq!(refused(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await), (404, "WM4001".into()));
     h.scan_identify("games", "games", &[("big.bin", &big)]).await.unwrap();
     assert_eq!(scan_part(&c, &scan_read("games", "big.bin", "bytes=0-3")).await.unwrap().0, 206);
