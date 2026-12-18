@@ -69,8 +69,8 @@ The public key is the publisher's identity: a catalogue lists a module under the
   them approves the `sign` job. Before approving, look at the job's summary after it ran, or the artifacts of
   `build`: it names the module, version and key.
 - Under **Deployment branches and tags**, allow tags that match `v*` only.
-- Add the secret `WITTY_KEY` to the environment, not to the repository: the contents of `publisher.key`, all of it,
-  with its `-----BEGIN` and `-----END` lines. Only the `sign` job can read it.
+- Add the secret `WITTY_KEY` to the environment, not to the repository: the contents of `publisher.key`, all of it
+  (one line of base64). Only the `sign` job can read it.
 
 **3. Rules for tags** (optional, recommended). In **Settings → Rules**, a ruleset that stops others from moving or
 deleting a `v*` tag.
