@@ -222,6 +222,16 @@ stops it when idle, each with its own limits and permissions. Use it for work th
 memory or another program now and then, so the main process stays small: a disc's Java menus in a
 process of 800 MB while the main one holds 96 MB. A name the manifest doesn't have is WM1005.
 
+### A process that waits for an administrator: `optIn`
+
+A process that does work only an optional permission allows says `"optIn": "<capability>"`, the
+capability of one of the module's `permissions` that says `optional: true`, and lists it in its own
+`permissions`. The host never starts the process while an administrator has refused that
+permission: a call routed to it, or a socket opened to it, is refused with 403 and WM2003. `witty
+test` doesn't count its memory in the module's low-end budget (still holding it to its own
+`limits.memory`). The reason an administrator reads at consent is the permission's own `why`. It
+can't be `run: always`. Anything else is WM1031.
+
 ### A socket from one process to another: `openSocket`
 
 A route that says `"x-witty-socket": true` and `"x-witty-process": "<name>"` is also a socket one

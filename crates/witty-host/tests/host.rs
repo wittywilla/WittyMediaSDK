@@ -979,6 +979,28 @@ async fn a_process_opens_a_socket_to_another_process_of_the_module() {
     h.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
+    use witty::HostSockets;
+    let processes = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"optIn": "secrets", "permissions": ["secrets"], "limits": {"memory": "400MB", "cpu": 0.5}}}});
+    // Refused: the socket and any other call to it answer 403, and the process never starts.
+    let (_d, h) = start(processes.clone(), |o| o.refuse = vec!["secrets".into()]);
+    let p = h.client(None).socket("peer", &[("id", "a")], &[]).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    let p = h.process("bdj").unwrap().acquire().await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
+    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+    h.stop().await;
+    // Granted: it runs as any process does.
+    let (_d, h) = start(processes, |_| {});
+    let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.unwrap();
+    s.send("hi").await.unwrap();
+    assert!(s.recv().await.is_some());
+    drop(s);
+    h.stop().await;
+}
+
 // ---- ports and native code
 
 #[tokio::test(flavor = "multi_thread")]
