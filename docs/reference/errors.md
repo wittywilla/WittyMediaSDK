@@ -592,6 +592,18 @@ What to do: Pick a folder of its own, away from the system, the server and the l
 
 What to do: Remove what the view no longer needs with storage.remove, or keep less.
 
+## WM4022
+
+**Too many wakes.** A module may have at most 64 wakes (putWake) at once. A call that would make a 65th is refused with 409 and changes nothing. Putting a key that is already there moves that wake and is fine.
+
+What to do: Remove a wake with deleteWake, or give an existing key a new time.
+
+## WM4023
+
+**Too many activities.** A module may show at most 16 activities (putActivity) on the host's Tasks page at once. A call that would make a 17th is refused with 409 and changes nothing. Putting a key that is already there changes that activity and is fine.
+
+What to do: Remove an activity that is over with deleteActivity, or show one line for several things.
+
 ## WM4030
 
 **Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.

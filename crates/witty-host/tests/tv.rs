@@ -22,6 +22,7 @@ use witty::{
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
 use witty_host::{Options, WittyHost, people};
+use witty_hostkit::process::State as ProcessState;
 
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
@@ -56,6 +57,11 @@ async fn child() {
         })
         .event("transcode.ended", |cx: Cx, e| async move {
             cx.host().put_store("ended", &Default::default(), &StorePut { value: e.data }).await.map(drop)
+        })
+        .event("wake.due", |cx: Cx, e| async move {
+            let key = format!("woke-{}", e.data["key"].as_str().unwrap_or_default());
+            let process = std::env::var(witty::env::PROCESS).unwrap_or_default();
+            cx.host().put_store(&key, &Default::default(), &StorePut { value: json!({"data": e.data, "process": process}) }).await.map(drop)
         });
     let _ = m.run().await;
 }
@@ -77,10 +83,10 @@ fn start(permissions: &[Value], more: Value, change: impl FnOnce(&mut Options)) 
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "permissions": permissions,
         "provides":[{"name":"example.echo","version":"1.0.0","contract":"echo.json"}],
-        "events":{"subscribe":["session.stopped","transcode.ended"]}});
+        "events":{"subscribe":["session.stopped","transcode.ended","wake.due"]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let settings = json!({"type":"object","properties":{"dvrFolder":{"type":"string","format":"folder","x-witty-access":"write","default":""},
-        "photos":{"type":"string","format":"folder"}}});
+        "photos":{"type":"string","format":"folder"},"nickname":{"type":"string","default":""}}});
     for (name, text) in [
         ("witty.json", m.to_string()),
         ("api.json", routes),
@@ -104,7 +110,8 @@ fn permission(c: &str) -> Value {
     json!({"capability": c, "why": "The test needs it."})
 }
 
-const ALL: [&str; 12] = [
+const ALL: [&str; 13] = [
+    "jobs",
     "library.read",
     "media.read",
     "library.write",
@@ -1228,5 +1235,265 @@ async fn history_is_recorded_for_a_person_and_shows_as_watched() {
     let reads = h.client_with(None, &caps(&["history.read", "library.read"]));
     assert_eq!(refused(reads.put_history("item-3", &put(2, Some(5.0), None)).await), (403, "WM2003".into()));
     assert_eq!(watched("item-3", "2").await, [(2, true, Some(90.5))]);
+    h.stop().await;
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+}
+
+fn put_wake(at: i64, process: Option<&str>) -> witty::host::WakePut {
+    serde_json::from_value(json!({"at": at, "process": process})).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wake_starts_the_module_and_says_so() {
+    let more = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "java": {"run": "on-demand", "limits": {"memory": "800MB", "cpu": 0.9}, "permissions": []}}});
+    let (_d, h) = start(&everything(), more, |_| {});
+    let c = h.client(None);
+    let at = now() + 3600;
+    c.put_wake("start-recording", &put_wake(at, None)).await.unwrap();
+    c.put_wake("other-one", &put_wake(at + 60, Some("java"))).await.unwrap();
+    assert_eq!(h.wakes().len(), 2);
+    // Putting a key again moves it.
+    c.put_wake("start-recording", &put_wake(at + 5, None)).await.unwrap();
+    assert_eq!(h.wakes()["start-recording"].at, at + 5);
+    c.delete_wake("other-one").await.unwrap();
+    assert_eq!(refused(c.delete_wake("other-one").await), (404, "WM4001".into()));
+    // What isn't a wake.
+    let far = now() + 366 * 86_400 + 60;
+    for (what, key, body) in [
+        ("in the past", "a", put_wake(now() - 5, None)),
+        ("now", "a", put_wake(now(), None)),
+        ("too far ahead", "a", put_wake(far, None)),
+        ("an upper case key", "A", put_wake(at, None)),
+        ("a key with a space", "a%20b", put_wake(at, None)),
+        ("a key that is too long", &"a".repeat(65), put_wake(at, None)),
+    ] {
+        assert_eq!(refused(c.put_wake(key, &body).await), (400, "WM3002".into()), "{what}");
+    }
+    assert_eq!(refused(c.put_wake("a", &put_wake(at, Some("nope"))).await), (400, "WM1005".into()));
+    let no_jobs = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(no_jobs.put_wake("a", &put_wake(at, None)).await), (403, "WM2003".into()));
+    // At most 64.
+    for n in 1..64 {
+        c.put_wake(&format!("w{n}"), &put_wake(at, None)).await.unwrap();
+    }
+    assert_eq!(h.wakes().len(), 64);
+    assert_eq!(refused(c.put_wake("one-too-many", &put_wake(at, None)).await), (409, "WM4022".into()));
+    c.put_wake("w1", &put_wake(at + 1, None)).await.unwrap();
+    for n in 1..64 {
+        c.delete_wake(&format!("w{n}")).await.unwrap();
+    }
+    // Not yet due: nothing fires. Due: it starts the module, tells it, and is gone.
+    assert_eq!(h.fire_wakes(at).await, 0);
+    assert!(h.processes()["main"].state() != ProcessState::Running);
+    c.put_wake("via-java", &put_wake(at + 10, Some("java"))).await.unwrap();
+    assert_eq!(h.fire_wakes(at + 5).await, 1);
+    wait(&h, "woke-start-recording").await;
+    assert_eq!(h.wakes().keys().collect::<Vec<_>>(), ["via-java"]);
+    assert_eq!(h.fire_wakes(at + 10).await, 1);
+    wait(&h, "woke-via-java").await;
+    assert!(h.wakes().is_empty());
+    assert_eq!(h.processes()["java"].state(), ProcessState::Running, "the process the wake names was started");
+    let heard: Vec<Value> =
+        h.record().since(0).into_iter().filter(|e| e.data["type"] == "wake.due").map(|e| e.data["data"].clone()).collect();
+    assert_eq!(heard, [json!({"key": "start-recording", "at": at + 5}), json!({"key": "via-java", "at": at + 10})]);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wake_comes_by_itself_and_one_that_passed_while_the_host_was_off_comes_at_start() {
+    let keep = tempfile::tempdir().unwrap();
+    // The host was off when this one came due.
+    std::fs::write(keep.path().join("host.json"), json!({"wakes": {"missed": {"at": 1, "process": ""}}}).to_string()).unwrap();
+    let path = keep.path().to_path_buf();
+    let (_d, h) = start(&everything(), json!({}), move |o| o.keep = Some(path));
+    wait(&h, "woke-missed").await;
+    assert!(h.wakes().is_empty());
+    let kept: Value = serde_json::from_slice(&std::fs::read(keep.path().join("host.json")).unwrap()).unwrap();
+    assert_eq!(kept["wakes"], json!({}), "it is gone from what is kept, too");
+    // One set for two seconds on comes when it is time, with nobody to ring the timer.
+    let c = h.client(None);
+    let at = now() + 2;
+    c.put_wake("soon", &put_wake(at, None)).await.unwrap();
+    let kept: Value = serde_json::from_slice(&std::fs::read(keep.path().join("host.json")).unwrap()).unwrap();
+    assert_eq!(kept["wakes"]["soon"]["at"], at, "a wake is kept");
+    wait_for(&h, "woke-soon", 120).await;
+    assert!(now() >= at);
+    h.stop().await;
+}
+
+async fn wait_for(h: &WittyHost, key: &str, tries: usize) {
+    for _ in 0..tries {
+        if h.stored().contains(&key.to_owned()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("it never came: {:?}", h.record().since(0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recording_can_go_on_at_the_end_of_its_file() {
+    let (_d, h) = start(&with_files(), json!({"settings": "settings.json"}), |_| {});
+    h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let picked = elsewhere.path().join("dvr");
+    h.set_settings(BTreeMap::from([("dvrFolder".to_owned(), json!(picked.to_string_lossy()))])).unwrap();
+    let rec = |to: &str, append: Value| {
+        tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "output": {"format": "mpegts", "to": to, "append": append}}))
+    };
+    // There is nothing to go on at yet.
+    assert_eq!(refused(c.transcode(&rec("folder:dvrFolder/show.ts", json!(true))).await), (404, "WM4001".into()));
+    assert!(!picked.join("show.ts").exists(), "and nothing was made");
+    // Two sessions, one file.
+    let one = c.transcode(&rec("folder:dvrFolder/show.ts", json!(false))).await.unwrap();
+    c.end_transcode(one.session.as_ref().unwrap()).await.unwrap();
+    let first = std::fs::read(picked.join("show.ts")).unwrap();
+    let two = c.transcode(&rec("folder:dvrFolder/show.ts", json!(true))).await.unwrap();
+    assert_eq!(two.url, "folder:dvrFolder/show.ts");
+    let both = std::fs::read(picked.join("show.ts")).unwrap();
+    assert!(both.starts_with(&first) && both.len() > first.len(), "the second went on at the end of the first");
+    // Without append, it starts the file again.
+    let three = c.transcode(&rec("folder:dvrFolder/show.ts", Value::Null)).await.unwrap();
+    assert_eq!(std::fs::read(picked.join("show.ts")).unwrap(), first);
+    drop((two, three));
+    // append is for mpegts to a folder, and only that.
+    for (what, bad) in [
+        ("to the data folder", rec("data:a.ts", json!(true))),
+        ("to a stream", rec("stream", json!(true))),
+        (
+            "audio",
+            tr(
+                json!({"item": "item-4", "profile": "audio-file", "output": {"format": "aac", "to": "folder:dvrFolder/a.aac", "append": true}}),
+            ),
+        ),
+        ("a playlist", tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "output": {"format": "hls", "append": true}}))),
+    ] {
+        assert_eq!(refused(c.transcode(&bad).await), (400, "WM3002".into()), "{what}");
+    }
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_space_of_a_folders_volume_is_the_computers_own() {
+    let (_d, h) = start(&with_files(), json!({"settings": "settings.json"}), |_| {});
+    let c = h.client(None);
+    // Unset (the data folder, as an empty value says), then set to a folder that isn't made yet.
+    assert_eq!(refused(c.get_folder_space("dvrFolder").await), (404, "WM4001".into()));
+    assert_eq!(refused(c.get_folder_space("photos").await).0, 404);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let picked = elsewhere.path().join("dvr/not/made/yet");
+    h.set_settings(BTreeMap::from([("dvrFolder".to_owned(), json!(picked.to_string_lossy()))])).unwrap();
+    h.set_settings(BTreeMap::from([("photos".to_owned(), json!(elsewhere.path().to_string_lossy()))])).unwrap();
+    let a = c.get_folder_space("dvrFolder").await.unwrap();
+    assert!(a.total > 0 && a.free >= 0 && a.free <= a.total, "{a:?}");
+    // The same volume gives the same total, whether the module may write the folder or only read it.
+    let read_only = h.client_with(None, &caps(&["files.read"]));
+    assert_eq!(read_only.get_folder_space("photos").await.unwrap().total, a.total);
+    let write_only = h.client_with(None, &caps(&["files.write"]));
+    assert_eq!(write_only.get_folder_space("dvrFolder").await.unwrap().total, a.total);
+    // Not a folder setting, nor a setting at all.
+    assert_eq!(refused(c.get_folder_space("nickname").await), (400, "WM3002".into()));
+    assert_eq!(refused(c.get_folder_space("nope").await), (400, "WM3002".into()));
+    let neither = h.client_with(None, &caps(&["library.read", "data"]));
+    assert_eq!(refused(neither.get_folder_space("dvrFolder").await), (403, "WM2003".into()));
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disc_title_is_one_the_disc_has() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let disc = |title: Value| tr(json!({"item": "item-7", "title": title}));
+    let one = c.transcode(&disc(json!(2))).await.unwrap();
+    assert_eq!(h.session_titles(one.session.as_ref().unwrap()), Some(vec![2]));
+    // Without one, the session has none.
+    let plain = c.transcode(&tr(json!({"item": "item-7"}))).await.unwrap();
+    assert_eq!(h.session_titles(plain.session.as_ref().unwrap()), Some(vec![]));
+    // In a playout list, each entry has its own, or none.
+    let list = tr(json!({"playout": [{"item": "item-7", "title": 1}, {"item": "item-1"}, {"item": "item-7", "title": 2}]}));
+    let two = c.transcode(&list).await.unwrap();
+    assert_eq!(h.session_titles(two.session.as_ref().unwrap()), Some(vec![1, 2]));
+    // A title the disc doesn't have, none at all, a title of something that is no disc, or of no item.
+    for (what, bad) in [
+        ("no such title", disc(json!(3))),
+        ("title 0", disc(json!(0))),
+        ("negative", disc(json!(-1))),
+        ("an item with no disc detail", tr(json!({"item": "item-1", "title": 1}))),
+        ("a title of a stream", tr(json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "title": 1}))),
+        ("no such title in a playout list", tr(json!({"playout": [{"item": "item-7", "title": 9}]}))),
+        ("a title of a non-disc in a playout list", tr(json!({"playout": [{"item": "item-1", "title": 1}]}))),
+    ] {
+        assert_eq!(refused(c.transcode(&bad).await), (400, "WM3002".into()), "{what}");
+    }
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_process_shows_on_the_tasks_page_goes_when_it_stops() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    h.process("").unwrap().acquire().await.unwrap();
+    let c = h.client(None);
+    let put = |title: &str, progress: Option<f64>, detail: Option<&str>| -> witty::host::ActivityPut {
+        serde_json::from_value(json!({"title": title, "progress": progress, "detail": detail})).unwrap()
+    };
+    c.put_activity("scan-guide", &put("Reading the guide", Some(0.25), Some("channel 4 of 16"))).await.unwrap();
+    c.put_activity("clean-up", &put("Cleaning up", None, None)).await.unwrap();
+    let all = h.activities();
+    assert_eq!(all.len(), 2);
+    let scan = all.iter().find(|a| a.key == "scan-guide").unwrap();
+    assert_eq!(
+        (scan.title.as_str(), scan.progress, scan.detail.as_deref(), scan.process.as_str()),
+        ("Reading the guide", Some(0.25), Some("channel 4 of 16"), "main")
+    );
+    // Putting a key again changes it.
+    c.put_activity("scan-guide", &put("Reading the guide", Some(0.5), None)).await.unwrap();
+    assert_eq!(h.activities().iter().find(|a| a.key == "scan-guide").unwrap().progress, Some(0.5));
+    assert_eq!(h.activities().len(), 2);
+    c.delete_activity("clean-up").await.unwrap();
+    c.delete_activity("clean-up").await.unwrap();
+    assert_eq!(h.activities().len(), 1);
+    // What doesn't fit.
+    let long = "x".repeat(101);
+    let longer = "x".repeat(201);
+    for (what, key, body) in [
+        ("no title", "a", put("", None, None)),
+        ("a long title", "a", put(&long, None, None)),
+        ("a long detail", "a", put("A", None, Some(&longer))),
+        ("progress over 1", "a", put("A", Some(1.5), None)),
+        ("progress under 0", "a", put("A", Some(-0.1), None)),
+        ("a bad key", "A b", put("A", None, None)),
+    ] {
+        assert_eq!(refused(c.put_activity(key, &body).await), (400, "WM3002".into()), "{what}");
+    }
+    c.put_activity("edge", &put(&"A".repeat(100), Some(1.0), Some(&"y".repeat(200)))).await.unwrap();
+    c.delete_activity("edge").await.unwrap();
+    let no_jobs = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(no_jobs.put_activity("a", &put("A", None, None)).await), (403, "WM2003".into()));
+    // At most 16.
+    for n in 1..16 {
+        c.put_activity(&format!("a{n}"), &put("Busy", None, None)).await.unwrap();
+    }
+    assert_eq!(h.activities().len(), 16);
+    assert_eq!(refused(c.put_activity("one-too-many", &put("Busy", None, None)).await), (409, "WM4023".into()));
+    c.put_activity("a1", &put("Still busy", None, None)).await.unwrap();
+    // The process crashes: what it showed is gone.
+    h.processes()["main"].crash();
+    for _ in 0..100 {
+        if h.activities().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(h.activities().is_empty(), "{:?}", h.activities());
+    // Or is stopped.
+    c.put_activity("again", &put("Again", None, None)).await.unwrap();
+    assert_eq!(h.activities().len(), 1);
+    h.processes()["main"].stop().await;
+    assert!(h.activities().is_empty());
     h.stop().await;
 }

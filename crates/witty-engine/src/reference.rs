@@ -68,7 +68,7 @@ fn api(title: &str, text: &str) -> String {
     for o in &d.ops {
         let _ = write!(out, "\n## {}\n\n`{} {}`\n\n{}\n", o.id, o.method, o.path, cell(&o.summary));
         if !o.capability.is_empty() {
-            let _ = write!(out, "\nNeeds the capability `{}`.\n", o.capability);
+            let _ = write!(out, "\nNeeds the capability `{}`.\n", o.capability.replace('|', "` or `"));
         }
         if !o.params.is_empty() {
             out += "\n| Parameter | In | Required | |\n| --- | --- | --- | --- |\n";

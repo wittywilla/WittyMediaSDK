@@ -38,6 +38,9 @@ pub struct Stream {
     pub last: Instant,
     /// A live window: the playlist never ends.
     pub live: bool,
+    /// The disc titles the session plays, as asked: the request's, then each playout entry's that
+    /// has one.
+    pub titles: Vec<i64>,
 }
 
 /// How many segments a session's playlist has.
@@ -50,6 +53,8 @@ pub enum Made {
     Session {
         /// Whether it is live.
         live: bool,
+        /// The disc titles it plays.
+        titles: Vec<i64>,
     },
     /// One picture.
     Still,
@@ -57,7 +62,12 @@ pub enum Made {
     Data(String),
     /// A recording of a stream, the codecs copied: what the module asked for (data:… or folder:…),
     /// and the file it goes to.
-    Recording { to: String, file: PathBuf },
+    Recording {
+        to: String,
+        file: PathBuf,
+        /// It goes on at the end of the file that is there.
+        append: bool,
+    },
 }
 
 fn outside(what: &str) -> Problem {
@@ -144,6 +154,22 @@ fn item_file(s: &State, item: &str, which: &serde_json::Value) -> Result<(), Pro
     }
 }
 
+/// Checks the title of a disc item: it needs disc detail, and the title is one of the disc's.
+fn disc_title(s: &State, item: &str, title: i64, what: &str) -> Result<(), Problem> {
+    if title < 1 {
+        return Err(mismatch(format!("{what} starts at 1")));
+    }
+    let i = s.item(item).ok_or_else(|| gone("item", item))?;
+    let Some(disc) = crate::made::detail(i).disc else {
+        return Err(mismatch(format!("{what}: the item {item:?} has no disc detail, so it has no titles")));
+    };
+    if disc.titles.iter().any(|t| t.index == title) {
+        Ok(())
+    } else {
+        Err(mismatch(format!("{what}: the disc {item:?} has no title {title}")))
+    }
+}
+
 fn disc(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
     let (Some(m), Some(item)) = (&b.media, &b.item) else { return Err(mismatch("media needs item")) };
     let i = s.item(item).ok_or_else(|| gone("item", item))?;
@@ -194,14 +220,17 @@ fn playout(s: &State, data: &Path, list: &[witty_api::host::PlayoutEntry]) -> Re
                     return Err(at("is an item, which has no seconds"));
                 }
                 item_file(s, item, &e.file.map_or(serde_json::Value::Null, Into::into))?;
+                if let Some(title) = e.title {
+                    disc_title(s, item, title, &format!("playout[{n}].title"))?;
+                }
                 let (from, to) = (e.from.unwrap_or(0.0), e.to);
                 if from < 0.0 || to.is_some_and(|t| t <= from) || !from.is_finite() {
                     return Err(at("needs from of 0 or more, and to after it"));
                 }
             }
             (None, Some(slate)) => {
-                if e.file.is_some() || e.from.is_some() || e.to.is_some() {
-                    return Err(at("is a slate, which has no file, from or to"));
+                if e.file.is_some() || e.from.is_some() || e.to.is_some() || e.title.is_some() {
+                    return Err(at("is a slate, which has no file, from, to or title"));
                 }
                 let seconds = e.seconds.ok_or_else(|| at("is a slate and needs seconds"))?;
                 if !(seconds > 0.0 && seconds <= MOST_SLATE) {
@@ -242,6 +271,11 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     }
     if let Some(item) = &b.item {
         item_file(s, item, &file)?;
+    }
+    match (&b.item, b.title) {
+        (Some(item), Some(title)) => disc_title(s, item, title, "title")?,
+        (None, Some(_)) => return Err(mismatch("title is a title of a disc item: it goes with item")),
+        _ => {}
     }
     if b.media.is_some() {
         disc(s, b)?;
@@ -286,6 +320,10 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         return Err(mismatch("mpegts records a stream source to a file: give stream, and not live"));
     }
     let mut to_data = None;
+    let append = b.output.as_ref().is_some_and(|o| o.append == Some(true));
+    if append && !(record && b.output.as_ref().and_then(|o| o.to.as_deref()).is_some_and(|t| t.starts_with("folder:"))) {
+        return Err(mismatch("append goes on at the end of a recording: mpegts to folder:<setting>/<relative path>"));
+    }
     if let Some(o) = &b.output {
         let hls = o.format == F::Hls;
         if (picture || record) && (o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some()) {
@@ -343,7 +381,11 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
                 relative(rest, "output.to")?;
                 let picked = s.settings.get(setting).and_then(serde_json::Value::as_str).unwrap_or("");
                 let base = if picked.is_empty() { data.to_path_buf() } else { PathBuf::from(picked) };
-                return Ok(Made::Recording { to: to.to_owned(), file: base.join(rest) });
+                let file = base.join(rest);
+                if append && !file.is_file() {
+                    return Err(gone("file to append to", rest));
+                }
+                return Ok(Made::Recording { to: to.to_owned(), file, append });
             }
             to => {
                 let p = to.strip_prefix("data:").ok_or_else(|| mismatch("output.to is stream or data:<relative path>"))?;
@@ -371,13 +413,15 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     }
     if record {
         let p = to_data.unwrap_or_default();
-        return Ok(Made::Recording { to: format!("data:{p}"), file: data.join(p) });
+        return Ok(Made::Recording { to: format!("data:{p}"), file: data.join(p), append: false });
     }
     Ok(match (still, to_data) {
         (true, Some(p)) => Made::Data(p),
         (true, None) => Made::Still,
         (_, Some(p)) => Made::Data(p),
-        _ => Made::Session { live: b.live.is_some() },
+        _ => {
+            Made::Session { live: b.live.is_some(), titles: b.title.into_iter().chain(b.playout.iter().filter_map(|e| e.title)).collect() }
+        }
     })
 }
 

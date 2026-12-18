@@ -13,6 +13,12 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - **A `screens` template** for a module with no program.
   - A module's command names an operation with `call`, in place of a method and a path.
   - A module's `theme` can be left out, and has no `scope`: it is always the module's ID.
+- **Host API for recordings:**
+  - `putWake` and `deleteWake` (capability `jobs`, at most 64): the host starts the module at a time and sends the event `wake.due`. A wake that came due while the host was off fires at its start.
+  - `putActivity` and `deleteActivity` (capability `jobs`, at most 16): what the module is doing, on the host's Tasks page, until its process stops.
+  - `getFolderSpace`: the free and total bytes of the volume a folder setting is on (`files.read` or `files.write`).
+  - `transcode`: `output.append` goes on at the end of a recording, and `title` chooses a disc's title, in the request and in a playout entry.
+  - New codes WM4022 and WM4023. A call may name several capabilities with `|`, and any of them is enough.
 - **Fixed:** an update that moved something to another part of the page could lose it.
 
 ## 0.6.1-alpha

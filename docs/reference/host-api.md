@@ -647,6 +647,76 @@ Needs the capability `native.run`.
 
 Answers 204: nothing.
 
+## putWake
+
+`PUT /v1/wakes/{key}`
+
+Ask the host to start the module at a time, and tell it with the event wake.due.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The wake's name: 1 to 64 characters of a-z, 0-9 and -. |
+
+Takes `WakePut`. Answers 204: nothing.
+
+## deleteWake
+
+`DELETE /v1/wakes/{key}`
+
+Take a wake away.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The wake's name. |
+
+Answers 204: nothing.
+
+## putActivity
+
+`PUT /v1/activities/{key}`
+
+Show something the module is doing on the host's Tasks page, or change what is shown.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The activity's name: 1 to 64 characters of a-z, 0-9 and -. |
+
+Takes `ActivityPut`. Answers 204: nothing.
+
+## deleteActivity
+
+`DELETE /v1/activities/{key}`
+
+Take an activity off the Tasks page.
+
+Needs the capability `jobs`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `key` | path | yes | The activity's name. |
+
+Answers 204: nothing.
+
+## getFolderSpace
+
+`GET /v1/folders/{setting}/space`
+
+The free and total space of the volume a folder setting points at.
+
+Needs the capability `files.read` or `files.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `setting` | path | yes | The name of a setting with format folder. |
+
+Answers 200: `FolderSpace`.
+
 ## Events
 
 | Event | Data | |
@@ -662,3 +732,4 @@ Answers 204: nothing.
 | `settings.changed` | `SettingsChanged` | Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. |
 | `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |
 | `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |
+| `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
