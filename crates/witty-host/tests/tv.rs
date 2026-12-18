@@ -1970,7 +1970,7 @@ async fn a_transcode_reads_a_feature_providers_route() {
     let one = c.transcode(&rec("data:rec/a.ts", false)).await.unwrap();
     let session = one.session.unwrap();
     assert_eq!(h.session_feature_read(&session).map(|r| r.route), Some("/stream/3".into()));
-    assert_eq!(std::fs::read(h.data().join("rec/a.ts")).unwrap(), route);
+    assert_eq!(std::fs::read(h.data().join("rec/a.ts")).unwrap(), [0x47, 1, 2, 3]);
     c.end_transcode(&session).await.unwrap();
     let live = tr(
         json!({"feature": {"name": "example.weather", "route": "/stream/3"}, "live": {"window": 60}, "output": {"format": "mpegts", "to": "data:b.ts"}}),
