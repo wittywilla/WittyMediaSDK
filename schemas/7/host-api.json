@@ -514,10 +514,10 @@
         }
       }
     },
-    "/v1/images/{path}": {
+    "/v1/pictures/{id}": {
       "get": {
-        "operationId": "getImage",
-        "summary": "An image the host keeps, such as a poster.",
+        "operationId": "getPicture",
+        "summary": "A picture the host keeps, by its id.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -525,7 +525,7 @@
         "x-witty-capability": "library.read",
         "parameters": [
           {
-            "name": "path",
+            "name": "id",
             "in": "path",
             "schema": {
               "type": "string"
@@ -1659,9 +1659,9 @@
         }
       }
     },
-    "/v1/items/{id}/images/{kind}": {
+    "/v1/items/{id}/pictures/{kind}": {
       "put": {
-        "operationId": "putItemImage",
+        "operationId": "putItemPicture",
         "summary": "Set a picture of an item of a library this module holds.",
         "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. An item of another library is refused with 403 and WM4009.",
         "x-witty-since": "7.0",
@@ -1683,10 +1683,16 @@
             "name": "kind",
             "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "poster",
+                "backdrop",
+                "logo",
+                "thumbnail"
+              ]
             },
             "required": true,
-            "description": "primary, backdrop, thumb or logo."
+            "description": "poster, backdrop, logo or thumbnail."
           }
         ],
         "requestBody": {
@@ -1701,8 +1707,15 @@
           }
         },
         "responses": {
-          "204": {
-            "description": "Done."
+          "200": {
+            "description": "The new picture's id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureMade"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1710,7 +1723,7 @@
         }
       },
       "delete": {
-        "operationId": "deleteItemImage",
+        "operationId": "deleteItemPicture",
         "summary": "Remove a picture of an item of a library this module holds.",
         "x-witty-since": "7.0",
         "tags": [
@@ -1730,10 +1743,16 @@
             "name": "kind",
             "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "poster",
+                "backdrop",
+                "logo",
+                "thumbnail"
+              ]
             },
             "required": true,
-            "description": "primary, backdrop, thumb or logo."
+            "description": "poster, backdrop, logo or thumbnail."
           }
         ],
         "responses": {
@@ -2960,9 +2979,8 @@
             "type": "string",
             "format": "date-time"
           },
-          "poster": {
-            "type": "string",
-            "description": "An image path for GET /v1/images."
+          "pictures": {
+            "$ref": "#/components/schemas/ItemPictures"
           },
           "parent": {
             "type": "string"
@@ -3014,6 +3032,29 @@
           "kind",
           "title"
         ]
+      },
+      "ItemPictures": {
+        "type": "object",
+        "properties": {
+          "poster": {
+            "type": "string",
+            "description": "The upright cover."
+          },
+          "backdrop": {
+            "type": "string",
+            "description": "The wide picture behind the item."
+          },
+          "logo": {
+            "type": "string",
+            "description": "The title drawn as a logo."
+          },
+          "thumbnail": {
+            "type": "string",
+            "description": "A small picture, a frame or a tile."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Picture ids. An app draws one at /api/v2/pictures/<id> (the server's getPicture); a module reads it with getPicture. One that is left out doesn't exist."
       },
       "ItemFile": {
         "type": "object",
@@ -6226,7 +6267,7 @@
           "image": {
             "type": "string",
             "maxLength": 1024,
-            "description": "A picture: a relative path in this module's data folder, or an item's image as GET /v1/images says it, items/<id>/<kind>."
+            "description": "A picture: a relative path in this module's data folder, or an item's picture, items/<id>/<kind>."
           },
           "next": {
             "$ref": "#/components/schemas/SlateNext"
@@ -6362,6 +6403,20 @@
           "playing"
         ],
         "description": "How busy playback is."
+      },
+      "PictureMade": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The picture's id."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "description": "The id a picture was given."
       }
     },
     "responses": {

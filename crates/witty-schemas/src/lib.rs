@@ -1157,7 +1157,7 @@ mod tests {
         needs(&["listPlaces", "listFolder"], "files.browse");
         needs(&["getItem", "listItems"], "library.read");
         needs(
-            &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemImage", "deleteItemImage"],
+            &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemPicture", "deleteItemPicture"],
             "library.write",
         );
         needs(&["itemsAllowed"], "library.read");

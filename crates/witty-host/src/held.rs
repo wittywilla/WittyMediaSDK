@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use witty_api::{
     Problem,
-    host::{Item, Library, LibraryEntry, LibraryItemId, LibraryNew},
+    host::{Item, ItemPictures, Library, LibraryEntry, LibraryItemId, LibraryNew},
 };
 
 /// The number the first library or item the module makes gets: above every made-up id.
@@ -36,13 +36,19 @@ pub struct HeldItem {
     pub path: String,
     /// What apps see.
     pub item: Item,
-    /// The pictures it has, by kind, with their type.
+    /// The pictures it has, by kind, with their id and type.
     #[serde(skip)]
-    pub images: BTreeMap<String, (&'static str, Vec<u8>)>,
+    pub images: BTreeMap<String, (String, &'static str, Vec<u8>)>,
 }
 
-/// The pictures an item has.
+/// The kinds of picture the view bridge asks for.
 pub const IMAGE_KINDS: [&str; 4] = ["primary", "backdrop", "thumb", "logo"];
+
+/// The pictures an item has, by the names of its `pictures`.
+pub const PICTURE_KINDS: [&str; 4] = ["poster", "backdrop", "logo", "thumbnail"];
+
+/// The first picture id: above every item id, so a picture never looks like an item.
+pub const FIRST_PICTURE: u64 = 5000;
 
 fn not_held(what: &str, id: &str) -> Problem {
     Problem::new(403, "WM4009", "The module doesn't hold it", format!("the {what} {id:?} isn't in a library this module holds"))
@@ -207,11 +213,11 @@ impl State {
         self.save()
     }
 
-    /// Sets a picture of an item of a held library.
-    pub fn put_image(&mut self, id: &str, kind: &str, content_type: Option<&str>, data: Vec<u8>) -> Result<(), Problem> {
+    /// Sets a picture of an item of a held library. Gives the picture's id.
+    pub fn put_picture(&mut self, id: &str, kind: &str, content_type: Option<&str>, data: Vec<u8>) -> Result<String, Problem> {
         let (a, b) = self.held_item(id)?;
-        if !IMAGE_KINDS.contains(&kind) {
-            return Err(Problem::mismatch("kind is primary, backdrop, thumb or logo"));
+        if !PICTURE_KINDS.contains(&kind) {
+            return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail"));
         }
         if data.len() > MOST_IMAGE {
             return Err(Problem::new(413, "WM3003", "The body is too large", "at most 2 MB"));
@@ -222,27 +228,57 @@ impl State {
         if said.as_deref().is_some_and(|t| t != found) {
             return Err(wrong(format!("Content-Type says {}, but the picture is {found}", said.unwrap_or_default())));
         }
+        self.next_picture = self.next_picture.max(FIRST_PICTURE - 1) + 1;
+        let pid = self.next_picture.to_string();
         let it = &mut self.held[a].items[b];
-        it.images.insert(kind.into(), (found, data));
-        if kind == "primary" {
-            it.item.poster = Some(format!("items/{id}/primary"));
-        }
-        Ok(())
+        it.images.insert(kind.into(), (pid.clone(), found, data));
+        let pictures = it.item.pictures.get_or_insert_with(Default::default);
+        let slot = picture_slot(pictures, kind);
+        *slot = Some(pid.clone());
+        Ok(pid)
     }
 
     /// Removes a picture of an item of a held library.
-    pub fn delete_image(&mut self, id: &str, kind: &str) -> Result<(), Problem> {
+    pub fn delete_picture(&mut self, id: &str, kind: &str) -> Result<(), Problem> {
         let (a, b) = self.held_item(id)?;
+        if !PICTURE_KINDS.contains(&kind) {
+            return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail"));
+        }
         let it = &mut self.held[a].items[b];
         it.images.remove(kind).ok_or_else(|| missing("picture", kind))?;
-        if kind == "primary" {
-            it.item.poster = None;
+        if let Some(p) = it.item.pictures.as_mut() {
+            *picture_slot(p, kind) = None;
+        }
+        if it.item.pictures.as_ref().is_some_and(|p| *p == ItemPictures::default()) {
+            it.item.pictures = None;
         }
         Ok(())
     }
 
-    /// A picture of a held item, with its type.
+    /// A picture of a held item for the view bridge's kind (primary, backdrop, thumb or logo), with its type.
     pub fn image(&self, id: &str, kind: &str) -> Option<(&'static str, Vec<u8>)> {
-        self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == id)?.images.get(kind).cloned()
+        let kind = match kind {
+            "primary" => "poster",
+            "thumb" => "thumbnail",
+            k => k,
+        };
+        let found = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == id)?.images.get(kind)?;
+        Some((found.1, found.2.clone()))
+    }
+
+    /// A picture of a held item by its id, with its type.
+    pub fn picture(&self, id: &str) -> Option<(&'static str, Vec<u8>)> {
+        let mut all = self.held.iter().flat_map(|h| &h.items).flat_map(|i| i.images.values());
+        all.find(|(pid, _, _)| pid == id).map(|(_, kind, bytes)| (*kind, bytes.clone()))
+    }
+}
+
+/// The place in an item's pictures for a kind.
+fn picture_slot<'a>(p: &'a mut ItemPictures, kind: &str) -> &'a mut Option<String> {
+    match kind {
+        "poster" => &mut p.poster,
+        "backdrop" => &mut p.backdrop,
+        "logo" => &mut p.logo,
+        _ => &mut p.thumbnail,
     }
 }

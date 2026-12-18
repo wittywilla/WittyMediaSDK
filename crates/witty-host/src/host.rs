@@ -52,6 +52,8 @@ pub struct State {
     pub held: Vec<Held>,
     /// Counts the ids the host gives to what the module makes.
     pub next_id: u64,
+    /// Counts the ids the host gives to pictures a module sets, from 5000.
+    pub next_picture: u64,
     /// The module's audit rows, oldest first.
     pub audit: Vec<AuditRow>,
     /// The transcode sessions that are running.
@@ -691,13 +693,21 @@ impl HostApi for Api {
         self.0.get().ok_or_else(gone)?.state().put_history(&item, &b)
     }
 
-    async fn put_item_image(&self, _: Claims, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> Result<(), Problem> {
+    async fn put_item_picture(
+        &self,
+        _: Claims,
+        headers: HeaderMap,
+        id: String,
+        kind: String,
+        data: Vec<u8>,
+    ) -> Result<PictureMade, Problem> {
         let kind_of = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
-        self.0.get().ok_or_else(gone)?.state().put_image(&id, &kind, kind_of, data)
+        let made = self.0.get().ok_or_else(gone)?.state().put_picture(&id, &kind, kind_of, data)?;
+        Ok(PictureMade { id: made })
     }
 
-    async fn delete_item_image(&self, _: Claims, id: String, kind: String) -> Result<(), Problem> {
-        self.0.get().ok_or_else(gone)?.state().delete_image(&id, &kind)
+    async fn delete_item_picture(&self, _: Claims, id: String, kind: String) -> Result<(), Problem> {
+        self.0.get().ok_or_else(gone)?.state().delete_picture(&id, &kind)
     }
 
     async fn items_allowed(&self, _: Claims, b: AllowedRequest) -> Result<Allowed, Problem> {
@@ -766,10 +776,9 @@ impl HostApi for Api {
         Ok(ranged(&headers, bytes))
     }
 
-    async fn get_image(&self, _: Claims, _: HeaderMap, path: String) -> Result<Response, Problem> {
+    async fn get_picture(&self, _: Claims, _: HeaderMap, id: String) -> Result<Response, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let found = path.strip_prefix("items/").and_then(|r| r.split_once('/')).and_then(|(id, kind)| h.state().image(id, kind));
-        let (kind, bytes) = found.ok_or_else(|| missing("image", &path))?;
+        let (kind, bytes) = h.state().picture(&id).ok_or_else(|| missing("picture", &id))?;
         Ok(([(header::CONTENT_TYPE, kind)], bytes).into_response())
     }
 
