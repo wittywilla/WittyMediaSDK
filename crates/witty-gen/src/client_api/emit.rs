@@ -198,6 +198,10 @@ pub(super) fn server(api: &Api) -> Result<String, String> {
             for (name, _) in arguments(op) {
                 let source = match name.as_str() {
                     "query" => "call.query()?".to_owned(),
+                    "body" if !op.upload.is_empty() => {
+                        let types: Vec<String> = op.upload.iter().map(|t| format!("{t:?}")).collect();
+                        format!("call.upload(&[{}]).await?", types.join(", "))
+                    }
                     "body" => "call.body().await?".to_owned(),
                     _ => {
                         let wire = op.path_params.iter().find(|p| snake(p) == name).cloned().unwrap_or_default();
@@ -235,6 +239,11 @@ pub(super) fn client(api: &Api) -> Result<String, String> {
         }
         let mut args = String::from("&self");
         for (name, kind) in arguments(op) {
+            if name == "body" && !op.upload.is_empty() {
+                // Bytes sent as they are, and what they are.
+                args.push_str(", content_type: &str, body: bytes::Bytes");
+                continue;
+            }
             let kind = if kind == "String" { "&str".to_owned() } else { format!("&{kind}") };
             let _ = write!(args, ", {name}: {kind}");
         }
@@ -254,7 +263,7 @@ pub(super) fn client(api: &Api) -> Result<String, String> {
             address = format!("with_query({address}, query)?");
         }
         let name = snake(&op.id);
-        if op.raw && op.body.is_none() {
+        if op.raw && op.body.is_none() && op.upload.is_empty() {
             // A stream or a file isn't read into memory here: the app opens the address itself.
             // An id can't be `.` or `..`, so even the address can be refused.
             let address = address.strip_suffix('?').unwrap_or(&address).to_owned();
@@ -271,6 +280,20 @@ pub(super) fn client(api: &Api) -> Result<String, String> {
             (false, true) => "send",
             (false, false) => "send_empty",
         };
+        if !op.upload.is_empty() {
+            let send = match send {
+                "exchange" => "upload_raw",
+                "send" => "upload",
+                _ => "upload_empty",
+            };
+            let _ = writeln!(
+                out,
+                "pub async fn {}({args}) -> Result<{answer}, Error> {{\nself.{send}(Method::{}, {address}, content_type, body).await\n}}\n",
+                ident(&name),
+                op.method
+            );
+            continue;
+        }
         let _ = writeln!(
             out,
             "pub async fn {}({args}) -> Result<{answer}, Error> {{\nself.{send}(Method::{}, {address}, {body}).await\n}}\n",
@@ -290,6 +313,9 @@ fn arguments(op: &Operation) -> Vec<(String, String)> {
     }
     if let Some(body) = &op.body {
         args.push(("body".into(), body.clone()));
+    }
+    if !op.upload.is_empty() {
+        args.push(("body".into(), "rt::Upload".into()));
     }
     args
 }
