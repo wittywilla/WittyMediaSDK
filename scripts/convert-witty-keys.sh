@@ -1,54 +1,61 @@
 #!/usr/bin/env bash
-# For the owner, once, on their own machine: moves every repository's WITTY_KEY secret from the old
-# PEM form to the one-line form witty reads now. It is the same key, so every public key, and every
-# store's trust in it, stays as it is.
+# The one switch-over of the project's signing key, for the owner to run once, on their own machine,
+# when the server's release signing and the catalogue's `witty catalog sign` are both on Rust.
 #
-# Nothing here reads a secret from GitHub (it can't be read back). The key comes from your own PEM
-# file, which this script never prints or sends anywhere but `gh secret set`.
+# It converts the project's PEM key into the one-line form witty reads now. It is the same key, so
+# every public key, and every store's trust in it, stays as it is. Then, asking before each change:
+#   - every module repository gets it as WITTY_KEY in its release environment, and loses its old
+#     WMS_SIGNING_KEY there;
+#   - WittyMediaServer (a repository secret) and WittyModuleCatalog (its release environment) get it
+#     as WMS_SIGNING_KEY, the name their workflows read.
 #
-#   scripts/convert-witty-keys.sh                 lists the repositories that have the secret
-#   scripts/convert-witty-keys.sh <pem-file>      converts the key in <pem-file>, then asks, for each
-#                                                 of those repositories, whether to set it there
+# Nothing reads a secret from GitHub (it can't be read back): the key comes from your own PEM file,
+# and goes nowhere but `gh secret set`.
 #
-# WITTY_SECRET picks the secret (WITTY_KEY by default). WMS_SIGNING_KEY (the catalogue's and the
-# server release's key) moves only once the workflow that uses it signs with witty, not with the
-# old Go tools, which read only the PEM form.
+#   scripts/convert-witty-keys.sh               shows what it would change
+#   scripts/convert-witty-keys.sh <pem-file>    makes the changes, asking before each
 #
-# Needs: gh (signed in as the owner), and witty from WittyModule's sdk/witty-0.10 or later.
-# Delete this script, with `witty key convert`, once every key is moved.
+# Needs: bash, gh (signed in as the owner), and witty from WittyModule's sdk/witty-0.10 or later.
+# Delete this script, with `witty key convert`, once it has run.
 set -euo pipefail
 
 owner="${WITTY_OWNER:-wittywilla}"
-secret="${WITTY_SECRET:-WITTY_KEY}"
+# Not modules: they keep the secret's name and place.
+others=(WittyMediaServer WittyModuleCatalog)
 
-# Which repositories have the secret, and where: in one of their environments or the repository
-# itself. gh shows secret names only, never their values.
-repos=()
+is_other() {
+  local o
+  for o in "${others[@]}"; do [ "$o" = "$1" ] && return 0; done
+  return 1
+}
+
+# Every place that holds the old key: repo|environment|secret, the environment blank for a
+# repository secret. gh gives secret names only, never their values.
+places=()
 while read -r repo; do
-  envs="$(gh api "repos/$owner/$repo/environments" --jq '.environments[].name' 2>/dev/null || true)"
-  for env in $envs ""; do
-    if [ -n "$env" ]; then
-      names="$(gh secret list -R "$owner/$repo" --env "$env" 2>/dev/null | cut -f1 || true)"
-    else
-      names="$(gh secret list -R "$owner/$repo" 2>/dev/null | cut -f1 || true)"
-    fi
-    if grep -qx "$secret" <<<"$names"; then
-      repos+=("$repo|$env")
-    fi
+  for env in $(gh api "repos/$owner/$repo/environments" --jq '.environments[].name' 2>/dev/null || true); do
+    for s in $(gh api "repos/$owner/$repo/environments/$env/secrets" --jq '.secrets[].name' 2>/dev/null || true); do
+      [ "$s" = WMS_SIGNING_KEY ] && places+=("$repo|$env|$s")
+    done
+  done
+  for s in $(gh api "repos/$owner/$repo/actions/secrets" --jq '.secrets[].name' 2>/dev/null || true); do
+    [ "$s" = WMS_SIGNING_KEY ] && places+=("$repo||$s")
   done
 done < <(gh repo list "$owner" --no-archived --limit 400 --json name --jq '.[].name' | sort)
 
-if [ ${#repos[@]} -eq 0 ]; then
-  echo "No repository of $owner has a $secret secret."
-  exit 0
-fi
-echo "Repositories with a $secret secret:"
-for r in "${repos[@]}"; do
-  repo="${r%%|*}" env="${r#*|}"
-  echo "  $owner/$repo${env:+ (environment $env)}"
+where() { echo "$owner/$1${2:+ (environment $2)}"; }
+
+echo "The old key is in:"
+for p in "${places[@]}"; do
+  IFS='|' read -r repo env _ <<<"$p"
+  if is_other "$repo"; then
+    echo "  $(where "$repo" "$env"): WMS_SIGNING_KEY is replaced by the converted key"
+  else
+    echo "  $(where "$repo" "$env"): WITTY_KEY is set to the converted key, then WMS_SIGNING_KEY is deleted"
+  fi
 done
 
-[ $# -ge 1 ] || { echo; echo "Run again with your PEM key file to convert and set it."; exit 0; }
+[ $# -ge 1 ] || { echo; echo "Run again with the project's PEM key file to make these changes."; exit 0; }
 pem="$1"
 [ -f "$pem" ] || { echo "$pem isn't a file" >&2; exit 1; }
 
@@ -63,14 +70,31 @@ if [ -n "$keep" ]; then
   (umask 077; cp "$dir/witty.key" "$keep")
 fi
 
-for r in "${repos[@]}"; do
-  repo="${r%%|*}" env="${r#*|}"
-  read -r -p "Set $secret in $owner/$repo${env:+ (environment $env)}? [y/N] " yes
-  [ "$yes" = y ] || continue
-  if [ -n "$env" ]; then
-    gh secret set "$secret" -R "$owner/$repo" --env "$env" < "$dir/witty.key"
+set_secret() { # name repo env
+  if [ -n "$3" ]; then
+    gh secret set "$1" -R "$owner/$2" --env "$3" < "$dir/witty.key"
   else
-    gh secret set "$secret" -R "$owner/$repo" < "$dir/witty.key"
+    gh secret set "$1" -R "$owner/$2" < "$dir/witty.key"
+  fi
+}
+
+for p in "${places[@]}"; do
+  IFS='|' read -r repo env _ <<<"$p"
+  if is_other "$repo"; then
+    read -r -p "Replace WMS_SIGNING_KEY in $(where "$repo" "$env")? [y/N] " yes
+    [ "$yes" = y ] && set_secret WMS_SIGNING_KEY "$repo" "$env"
+    continue
+  fi
+  read -r -p "Set WITTY_KEY in $(where "$repo" "$env")? [y/N] " yes
+  [ "$yes" = y ] || continue
+  set_secret WITTY_KEY "$repo" "$env"
+  read -r -p "Delete the old WMS_SIGNING_KEY there? [y/N] " yes
+  if [ "$yes" = y ]; then
+    if [ -n "$env" ]; then
+      gh secret delete WMS_SIGNING_KEY -R "$owner/$repo" --env "$env"
+    else
+      gh secret delete WMS_SIGNING_KEY -R "$owner/$repo"
+    fi
   fi
 done
-echo "Done. A release run in each repository now signs with the same key."
+echo "Done. Every release run now signs with the same key, in its new form."

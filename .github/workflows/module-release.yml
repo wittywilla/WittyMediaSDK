@@ -152,11 +152,6 @@ jobs:
             echo "::error::The secret WITTY_KEY is missing, and an unsigned release can't be installed. Nothing was published. Add it to the release environment (witty keygen makes it), then run this again."
             exit 1
           fi
-          case "$SIGNING_KEY" in
-            *"-----BEGIN"*)
-              echo "::error::The secret WITTY_KEY is a key in the old PEM form, which witty no longer reads. Nothing was published. The owner converts it once with scripts/convert-witty-keys.sh in WittyModule (the same key, so the public key stays), then run this again."
-              exit 1;;
-          esac
           key="$RUNNER_TEMP/module.key"
           trap 'rm -f "$key"' EXIT
           (umask 077; printf '%s\n' "$SIGNING_KEY" > "$key")
