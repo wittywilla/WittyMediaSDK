@@ -1873,9 +1873,12 @@ pub struct Slate {
     /// A line to show.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// A picture: a relative path in this module's data folder, or an item's picture, items/\<id>/\<kind>.
+    /// A picture: a relative path in this module's data folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// A picture of an item, by the id it has in Item.pictures (getPicture). An unknown id is refused with 404.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
     /// next
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<SlateNext>,
@@ -1886,9 +1889,12 @@ pub struct Slate {
 pub struct SlateNext {
     /// What comes next.
     pub title: String,
-    /// Its picture, as Slate.image says.
+    /// Its picture, a path in the data folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Its picture, by id, as Slate.picture says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
     /// When it starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Timestamp>,
