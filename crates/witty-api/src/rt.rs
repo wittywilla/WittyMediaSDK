@@ -437,33 +437,55 @@ impl Call {
             .map_err(|e| Problem::mismatch(format!("this call opens a WebSocket: {e}")))
     }
 
-    /// The body.
-    pub async fn body<T: DeserializeOwned>(self) -> Result<T, Problem> {
-        let b = read(self.body, MAX_BODY).await?;
-        serde_json::from_slice(&b).map_err(|e| Problem::mismatch(e.to_string()))
+    /// The body's bytes, at most [`MAX_BODY`], for [`decode`]. Not generic: every route shares it.
+    pub async fn bytes(self) -> Result<Vec<u8>, Problem> {
+        read(self.body, MAX_BODY).await
     }
+}
+
+/// A JSON body read with [`Call::bytes`].
+pub fn decode<T: DeserializeOwned>(b: &[u8]) -> Result<T, Problem> {
+    serde_json::from_slice(b).map_err(|e| Problem::mismatch(e.to_string()))
 }
 
 fn value<T: FromStr>(name: &str, v: &str) -> Result<T, Problem> {
     v.parse().map_err(|_| Problem::mismatch(format!("{name} can't be {v:?}")))
 }
 
-/// Routes an operation: the guard first, then the answer.
-pub fn on<A, C, G, F, R>(op: &'static Operation, api: &Arc<A>, guard: &G, answer: F) -> MethodRouter
+/// The check of every call of a router, which learns who makes it. [`on`] takes it shared, so that
+/// it is compiled once for the router and not once for each route.
+pub type Guard<C> = Arc<dyn Fn(&'static Operation, &Parts) -> Result<C, Problem> + Send + Sync>;
+
+/// One route past the guard: it reads the call, asks the API and writes the answer.
+type Answer = Arc<dyn Fn(Parts, Body) -> Result<Later<Result<Response, Problem>>, Problem> + Send + Sync>;
+
+/// Routes an operation: the guard first, then the answer. Only what is the route's own is generic
+/// here: reading its parameters and body, the call of the API and writing its answer. The handler
+/// is [`route`]'s, one for every route.
+pub fn on<A, C, F, R>(op: &'static Operation, api: &Arc<A>, guard: &Guard<C>, answer: F) -> MethodRouter
 where
     A: Send + Sync + 'static,
     C: Send + 'static,
-    G: Fn(&'static Operation, &Parts) -> Result<C, Problem> + Clone + Send + Sync + 'static,
-    F: Fn(Arc<A>, C, Call) -> R + Clone + Send + Sync + 'static,
+    F: Fn(Arc<A>, C, Call) -> R + Send + Sync + 'static,
     R: Future<Output = Result<Response, Problem>> + Send + 'static,
 {
     let (api, guard) = (api.clone(), guard.clone());
+    route(
+        op,
+        Arc::new(move |parts: Parts, body: Body| -> Result<Later<Result<Response, Problem>>, Problem> {
+            let ctx = guard(op, &parts)?;
+            Ok(Box::pin(answer(api.clone(), ctx, Call { op, parts, body })))
+        }),
+    )
+}
+
+fn route(op: &'static Operation, answer: Answer) -> MethodRouter {
     let method =
         Method::from_bytes(op.method.as_bytes()).ok().and_then(|m| MethodFilter::try_from(m).ok()).expect("a method of the generator's");
     let handler = move |r: Request<Body>| async move {
         let (parts, body) = r.into_parts();
-        match guard(op, &parts) {
-            Ok(ctx) => answer(api, ctx, Call { op, parts, body }).await.unwrap_or_else(IntoResponse::into_response),
+        match answer(parts, body) {
+            Ok(answering) => answering.await.unwrap_or_else(IntoResponse::into_response),
             Err(p) => p.into_response(),
         }
     };
@@ -473,7 +495,11 @@ where
 /// A good answer with JSON.
 pub fn json<T: Serialize>(op: &'static Operation, v: &T) -> Result<Response, Problem> {
     let b = serde_json::to_vec(v).map_err(|e| Problem::new(500, "WM3004", "Something went wrong", e.to_string()))?;
-    Ok((status(op), [(CONTENT_TYPE, HeaderValue::from_static("application/json"))], b).into_response())
+    Ok(json_bytes(op, b))
+}
+
+fn json_bytes(op: &'static Operation, b: Vec<u8>) -> Response {
+    (status(op), [(CONTENT_TYPE, HeaderValue::from_static("application/json"))], b).into_response()
 }
 
 /// A good answer with nothing in it.

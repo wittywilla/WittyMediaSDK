@@ -4004,8 +4004,9 @@ pub trait HostApi: Send + Sync + 'static {
 pub fn router<A, G>(api: Arc<A>, guard: G) -> Router
 where
     A: HostApi,
-    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Clone + Send + Sync + 'static,
+    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,
 {
+    let guard: rt::Guard<A::Ctx> = Arc::new(guard);
     Router::new()
         .route(HELLO.path, rt::on(&HELLO, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&HELLO, &api.hello(ctx).await?)
@@ -4020,7 +4021,7 @@ where
             rt::json(&LIST_LIBRARIES, &api.list_libraries(ctx).await?)
         }))
         .route(CREATE_LIBRARY.path, rt::on(&CREATE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&CREATE_LIBRARY, &api.create_library(ctx, body).await?)
         }))
         .route(RESCAN_LIBRARY.path, rt::on(&RESCAN_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
@@ -4050,7 +4051,7 @@ where
         }))
         .route(UPDATE_ITEM.path, rt::on(&UPDATE_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&UPDATE_ITEM, &api.update_item(ctx, id, body).await?)
         }))
         .route(DELETE_ITEM.path, rt::on(&DELETE_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
@@ -4060,7 +4061,7 @@ where
         }))
         .route(SET_PLAY_ROUTE.path, rt::on(&SET_PLAY_ROUTE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.set_play_route(ctx, id, body).await?;
             rt::empty(&SET_PLAY_ROUTE)
         }))
@@ -4077,19 +4078,19 @@ where
             api.get_picture(ctx, rt_call.headers(), id).await
         }))
         .route(TRANSCODE.path, rt::on(&TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&TRANSCODE, &api.transcode(ctx, body).await?)
         }))
         .route(GET_SETTINGS.path, rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
         }))
         .route(PUT_SETTINGS.path, rt::on(&PUT_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.put_settings(ctx, body).await?;
             rt::empty(&PUT_SETTINGS)
         }))
         .route(PUT_MY_SETTINGS.path, rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.put_my_settings(ctx, body).await?;
             rt::empty(&PUT_MY_SETTINGS)
         }))
@@ -4113,7 +4114,7 @@ where
             let q = PutStoreParams {
                 if_match: rt_call.header("If-Match")?,
             };
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&PUT_STORE, &api.put_store(ctx, key, q, body).await?)
         }))
         .route(DELETE_STORE.path, rt::on(&DELETE_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
@@ -4122,12 +4123,12 @@ where
             rt::empty(&DELETE_STORE)
         }))
         .route(NOTIFY.path, rt::on(&NOTIFY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.notify(ctx, body).await?;
             rt::empty(&NOTIFY)
         }))
         .route(JOB_PROGRESS.path, rt::on(&JOB_PROGRESS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.job_progress(ctx, body).await?;
             rt::empty(&JOB_PROGRESS)
         }))
@@ -4141,11 +4142,11 @@ where
         .route(CALL_FEATURE.path, rt::on(&CALL_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let name = rt_call.path(0, "name")?;
             let call = rt_call.path(1, "call")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&CALL_FEATURE, &api.call_feature(ctx, name, call, body).await?)
         }))
         .route(EMIT_EVENT.path, rt::on(&EMIT_EVENT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.emit_event(ctx, body).await?;
             rt::empty(&EMIT_EVENT)
         }))
@@ -4179,7 +4180,7 @@ where
         }))
         .route(PUT_HISTORY.path, rt::on(&PUT_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let item = rt_call.path(0, "item")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.put_history(ctx, item, body).await?;
             rt::empty(&PUT_HISTORY)
         }))
@@ -4203,21 +4204,21 @@ where
         }))
         .route(CHANGE_TRANSCODE.path, rt::on(&CHANGE_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let session = rt_call.path(0, "session")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.change_transcode(ctx, session, body).await?;
             rt::empty(&CHANGE_TRANSCODE)
         }))
         .route(CREATE_TICKET.path, rt::on(&CREATE_TICKET, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&CREATE_TICKET, &api.create_ticket(ctx, body).await?)
         }))
         .route(ITEMS_ALLOWED.path, rt::on(&ITEMS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&ITEMS_ALLOWED, &api.items_allowed(ctx, body).await?)
         }))
         .route(RENAME_LIBRARY.path, rt::on(&RENAME_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&RENAME_LIBRARY, &api.rename_library(ctx, id, body).await?)
         }))
         .route(DELETE_LIBRARY.path, rt::on(&DELETE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
@@ -4227,7 +4228,7 @@ where
         }))
         .route(PUT_LIBRARY_ITEMS.path, rt::on(&PUT_LIBRARY_ITEMS, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&PUT_LIBRARY_ITEMS, &api.put_library_items(ctx, id, body).await?)
         }))
         .route(PUT_ITEM_PICTURE.path, rt::on(&PUT_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| async move {
@@ -4243,12 +4244,12 @@ where
             rt::empty(&DELETE_ITEM_PICTURE)
         }))
         .route(START_SESSION.path, rt::on(&START_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&START_SESSION, &api.start_session(ctx, body).await?)
         }))
         .route(CHANGE_SESSION.path, rt::on(&CHANGE_SESSION, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.change_session(ctx, id, body).await?;
             rt::empty(&CHANGE_SESSION)
         }))
@@ -4258,7 +4259,7 @@ where
             rt::empty(&END_SESSION)
         }))
         .route(ADD_AUDIT.path, rt::on(&ADD_AUDIT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.add_audit(ctx, body).await?;
             rt::empty(&ADD_AUDIT)
         }))
@@ -4270,7 +4271,7 @@ where
             rt::json(&LIST_AUDIT, &api.list_audit(ctx, q).await?)
         }))
         .route(VERIFY_NATIVE.path, rt::on(&VERIFY_NATIVE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&VERIFY_NATIVE, &api.verify_native(ctx, body).await?)
         }))
         .route(REMOVE_NATIVE.path, rt::on(&REMOVE_NATIVE, &api, &guard, |api, ctx, rt_call: Call| async move {
@@ -4280,7 +4281,7 @@ where
         }))
         .route(PUT_WAKE.path, rt::on(&PUT_WAKE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let key = rt_call.path(0, "key")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.put_wake(ctx, key, body).await?;
             rt::empty(&PUT_WAKE)
         }))
@@ -4294,7 +4295,7 @@ where
         }))
         .route(PUT_ACTIVITY.path, rt::on(&PUT_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| async move {
             let key = rt_call.path(0, "key")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.put_activity(ctx, key, body).await?;
             rt::empty(&PUT_ACTIVITY)
         }))
@@ -4308,7 +4309,7 @@ where
             rt::json(&GET_FOLDER_SPACE, &api.get_folder_space(ctx, setting).await?)
         }))
         .route(RATINGS_ALLOWED.path, rt::on(&RATINGS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&RATINGS_ALLOWED, &api.ratings_allowed(ctx, body).await?)
         }))
         .route(GET_SERVER.path, rt::on(&GET_SERVER, &api, &guard, |api, ctx, _: Call| async move {

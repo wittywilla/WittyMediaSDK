@@ -797,8 +797,9 @@ pub trait ModuleApi: Send + Sync + 'static {
 pub fn router<A, G>(api: Arc<A>, guard: G) -> Router
 where
     A: ModuleApi,
-    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Clone + Send + Sync + 'static,
+    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,
 {
+    let guard: rt::Guard<A::Ctx> = Arc::new(guard);
     Router::new()
         .route(READY.path, rt::on(&READY, &api, &guard, |api, ctx, _: Call| async move {
             rt::json(&READY, &api.ready(ctx).await?)
@@ -807,17 +808,17 @@ where
             rt::json(&HEALTH, &api.health(ctx).await?)
         }))
         .route(LIFECYCLE_INSTALL.path, rt::on(&LIFECYCLE_INSTALL, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.lifecycle_install(ctx, body).await?;
             rt::empty(&LIFECYCLE_INSTALL)
         }))
         .route(LIFECYCLE_UPGRADE.path, rt::on(&LIFECYCLE_UPGRADE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.lifecycle_upgrade(ctx, body).await?;
             rt::empty(&LIFECYCLE_UPGRADE)
         }))
         .route(LIFECYCLE_MIGRATE.path, rt::on(&LIFECYCLE_MIGRATE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.lifecycle_migrate(ctx, body).await?;
             rt::empty(&LIFECYCLE_MIGRATE)
         }))
@@ -841,7 +842,7 @@ where
             rt::empty(&LIFECYCLE_RESTORE)
         }))
         .route(LIFECYCLE_UNINSTALL.path, rt::on(&LIFECYCLE_UNINSTALL, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.lifecycle_uninstall(ctx, body).await?;
             rt::empty(&LIFECYCLE_UNINSTALL)
         }))
@@ -850,7 +851,7 @@ where
         }))
         .route(RUN_JOB.path, rt::on(&RUN_JOB, &api, &guard, |api, ctx, rt_call: Call| async move {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&RUN_JOB, &api.run_job(ctx, id, body).await?)
         }))
         .route(RUN_CHECK.path, rt::on(&RUN_CHECK, &api, &guard, |api, ctx, rt_call: Call| async move {
@@ -858,26 +859,26 @@ where
             rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
         }))
         .route(SCAN_IDENTIFY.path, rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&SCAN_IDENTIFY, &api.scan_identify(ctx, body).await?)
         }))
         .route(SCAN_DESCRIBE.path, rt::on(&SCAN_DESCRIBE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&SCAN_DESCRIBE, &api.scan_describe(ctx, body).await?)
         }))
         .route(UI_SOURCE.path, rt::on(&UI_SOURCE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let source = rt_call.path(0, "source")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&UI_SOURCE, &api.ui_source(ctx, source, body).await?)
         }))
         .route(ANSWER_FEATURE.path, rt::on(&ANSWER_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
             let name = rt_call.path(0, "name")?;
             let call = rt_call.path(1, "call")?;
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             rt::json(&ANSWER_FEATURE, &api.answer_feature(ctx, name, call, body).await?)
         }))
         .route(DELIVER_EVENT.path, rt::on(&DELIVER_EVENT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
+            let body = rt::decode(&rt_call.bytes().await?)?;
             api.deliver_event(ctx, body).await?;
             rt::empty(&DELIVER_EVENT)
         }))

@@ -282,9 +282,9 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
     );
     put!(
         out,
-        "pub fn router<A, G>(api: Arc<A>, guard: G) -> Router\nwhere\n    A: {api},\n    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Clone + Send + Sync + 'static,\n{{"
+        "pub fn router<A, G>(api: Arc<A>, guard: G) -> Router\nwhere\n    A: {api},\n    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,\n{{"
     );
-    put!(out, "    Router::new()");
+    put!(out, "    let guard: rt::Guard<A::Ctx> = Arc::new(guard);\n    Router::new()");
     for op in &d.ops {
         let mut given = vec!["ctx".to_owned()];
         let mut read = String::new();
@@ -310,7 +310,7 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
             given.push("q".into());
         }
         if op.body.is_some() {
-            put!(read, "            let body = rt_call.body().await?;");
+            put!(read, "            let body = rt::decode(&rt_call.bytes().await?)?;");
             given.push("body".into());
         }
         if op.raw_body {
