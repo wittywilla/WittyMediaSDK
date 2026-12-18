@@ -22,22 +22,34 @@ still saves every named control in one command.
 | `check` | a tick box at the row's start; rows whose checks share a `name` are one choice of many | bool (the Form sends the chosen `option`s as a list) |
 | `radio` | a round button at the row's start; rows whose radios share a `name` are one choice of one | bool (the Form sends the chosen `option`) |
 | `field` | typed text; `input` says what kind | string or number |
+| `secret` | a password, or a pin (`input: "pin"`): always masked | never sent to an app; `hasValue` says one is stored |
 | `slider` | a number between `min` and `max` | number |
 | `path` | a folder or file on the server: a field with **Browse** | string, or string list when `multiple` |
 | `colour` | `#rrggbb`, with a swatch; `allowEmpty` keeps "none" | string |
 | `list` | rows of the same few fields, each removable, and **Add** | list of objects, by the `item` controls' names |
 
-- **`field.input`**: `text`, `number`, `url`, `search`, `email`, `password`, `pin`, `time` (`HH:MM`),
-  `date` (`YYYY-MM-DD`). A time or a date is in the server's time zone, the one its schedules run
-  in, whatever the viewer's is. `password` and `pin` are masked. `autocomplete` passes the platform hint
-  (`current-password`, `new-password`, `one-time-code`).
+- **`field.input`**: `text`, `number`, `url`, `search`, `email`, `time` (`HH:MM`), `date`
+  (`YYYY-MM-DD`). A time or a date is in the server's time zone, the one its schedules run in,
+  whatever the viewer's is. `autocomplete` passes the platform hint (`current-password`,
+  `new-password`, `one-time-code`).
+- **A secret is a type, not a flag.** A password or a pin is `type: "secret"` (`input` is
+  `password`, the default, or `pin`), never a `field`, so an app that doesn't know it draws nothing
+  rather than plain text. A `field` with `input: "password"` or `"pin"` is dropped before an app
+  sees it.
 - **A stored secret** (`hasValue: true`, with no `value`) shows as set ("••••••••", read as "Set").
   It sends nothing unless someone types a new one, so a secret never comes back from the server.
-- **Masking.** A `password` or `pin` is drawn as eight dots whatever its length, and its
-  accessibility entry has `secret: true` and `input`. While it is typed, an app draws a dot a
-  character, says it as "password, 6 characters" (never the characters), and shows a number pad for
-  a `pin` (and a `number`). `reveal: true` lets someone show it while typing, with a Show/Hide
-  button the app draws in its text box; without it, there is none.
+- **Masking, in every app.** A secret is drawn as eight dots whatever its length, and its
+  accessibility entry has `secret: true` and `input`. While it is typed, an app:
+  - draws a dot a character, and says it as "password, 6 characters", never the characters;
+  - shows a number pad for a `pin` (and for a `number` field);
+  - turns off spelling checks, autocorrect, predictive text and the keyboard's history
+    (`autocomplete` passes only the hint the control gives), and lets nothing be copied or cut
+    out of it;
+  - offers Show and Hide in its text box only when the control says `reveal: true`.
+- **A secret never comes back.** A server and a module never put a secret's value in a page: the
+  SDK takes any `value` off a secret and sends `hasValue` (set or not set) instead. A Form sends a
+  secret only when someone typed one; left empty, it means keep the one stored. The golden case
+  `forms-secret-phone` holds every renderer to this.
 - **`unit`** follows a field's or slider's number: "kbps", "minutes".
 - **Checks**, made by the app as someone types and again by the server on save: `required`,
   `pattern` (a regular expression always matched against the whole text, with `patternHint` saying

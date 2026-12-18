@@ -1116,7 +1116,7 @@ impl<'d> Pen<'_, 'd> {
         if let Some(c) = control {
             // What the control is, and for one that is on or off whether it is.
             let kind = c.text("type");
-            let secret = kind == "field" && matches!(c.text("input"), "password" | "pin");
+            let secret = kind == "secret";
             // A stored secret is said as set; its value never is.
             let set = secret && (c.flag("hasValue", false) || !c.text("value").is_empty());
             let label = join(&[p.text("title"), p.text("subtitle"), if set { "Set" } else { "" }, error]);
@@ -1126,8 +1126,8 @@ impl<'d> Pen<'_, 'd> {
                 let a = &mut o.access[i];
                 a.checked = matches!(kind, "switch" | "check" | "radio").then(|| c.flag("value", false));
                 a.disabled = !on;
-                if kind == "field" {
-                    a.input = c.text("input");
+                if matches!(kind, "field" | "secret") {
+                    a.input = if secret && c.text("input") != "pin" { "password" } else { c.text("input") };
                     a.secret = secret;
                     a.reveal = secret && c.flag("reveal", false);
                 }
@@ -1235,7 +1235,7 @@ impl<'d> Pen<'_, 'd> {
                 let browse = if kind == "path" { self.browse(c, on, end, r) } else { 0.0 };
                 let end = end - browse;
                 let value = c.id("value");
-                let secret = matches!(c.text("input"), "password" | "pin");
+                let secret = kind == "secret";
                 let shown = if kind == "select" {
                     objects(c, "options").find(|o| o.id("value") == value).map_or(Cow::Owned(value), |o| text_of(o, "label"))
                 } else if secret {

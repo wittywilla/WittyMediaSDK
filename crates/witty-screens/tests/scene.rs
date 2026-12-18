@@ -413,7 +413,7 @@ fn settings_page() -> Document {
         "root": {"type": "Page", "id": "page", "children": [{"type": "List", "id": "rows", "children": [
             row("on", "Remote access", serde_json::json!({"type": "switch", "name": "remote", "value": false}), 1),
             row("port", "Port", serde_json::json!({"type": "field", "name": "port", "input": "number", "value": 8096, "showIf": {"name": "remote"}}), 2),
-            row("secret", "Password", serde_json::json!({"type": "field", "name": "password", "input": "password", "hasValue": true, "reveal": true}), 3),
+            row("secret", "Password", serde_json::json!({"type": "secret", "name": "password", "hasValue": true, "reveal": true}), 3),
             row("daily", "Every day", serde_json::json!({"type": "radio", "name": "when", "option": "daily", "value": true}), 4),
             row("weekly", "Every week", serde_json::json!({"type": "radio", "name": "when", "option": "weekly", "value": false}), 5),
             row("media", "Media", serde_json::json!({"type": "check", "name": "parts", "option": "media", "value": false}), 6),

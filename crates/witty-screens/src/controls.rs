@@ -73,7 +73,7 @@ pub fn form_values(form: &Node) -> Props {
             }
             if let Some(c) = control(n).filter(|c| !c.text("name").is_empty()) {
                 let name = c.text("name");
-                let secret = matches!(c.text("input"), "password" | "pin");
+                let secret = c.text("type") == "secret";
                 match c.text("type") {
                     "check" | "radio" => {
                         out.entry(name.to_owned()).or_insert_with(|| value_of(rows, name));
@@ -128,8 +128,8 @@ mod tests {
             children: vec![
                 row(json!({"type": "switch", "name": "remote", "value": false})),
                 row(json!({"type": "field", "name": "port", "value": 8096, "showIf": {"name": "remote"}})),
-                row(json!({"type": "field", "name": "password", "input": "password", "hasValue": true})),
-                row(json!({"type": "field", "name": "pin", "input": "pin", "value": "1234"})),
+                row(json!({"type": "secret", "name": "password", "input": "password", "hasValue": true})),
+                row(json!({"type": "secret", "name": "pin", "input": "pin", "value": "1234"})),
                 row(json!({"type": "radio", "name": "when", "option": "daily", "value": false})),
                 row(json!({"type": "radio", "name": "when", "option": "weekly", "value": true})),
             ],

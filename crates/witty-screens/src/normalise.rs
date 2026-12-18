@@ -622,7 +622,7 @@ pub(crate) fn control_role(kind: &str) -> &'static str {
 /// A row's control in words, for the normalised layout.
 fn control(c: &Props, enabled: bool) -> String {
     let kind = c.text("type");
-    let secret = matches!(c.text("input"), "password" | "pin");
+    let secret = kind == "secret";
     let value = c.get("value");
     let words = |v: Option<&Value>| match v {
         Some(Value::String(s)) => s.clone(),

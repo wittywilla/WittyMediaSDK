@@ -847,7 +847,9 @@ wire! {
 wire! {
     /// A control drawn in a list row.
     Control {
-        /// switch, select, field, slider, check, radio, path or colour.
+        /// switch, select, field, secret, slider, check, radio, path or colour. A secret is a
+        /// password or a pin: a kind of its own, so an app that doesn't know it draws nothing
+        /// rather than plain text.
         #[serde(rename = "type")]
         kind: String,
         ;
@@ -879,14 +881,16 @@ wire! {
         max_length: i64,
         /// Whether a field has more than one line.
         multiline: bool,
-        /// What a field takes: text, number, url, search, email, password, pin, time (HH:MM) or
-        /// date (YYYY-MM-DD). A password or a pin is masked.
+        /// What a field takes: text, number, url, search, email, time (HH:MM) or date
+        /// (YYYY-MM-DD); what a secret is: password (the default) or pin.
         input: String,
         /// The platform's hint for filling it in: current-password, new-password, one-time-code.
         autocomplete: String,
         /// A secret is stored: it shows as set and sends nothing unless a new one is typed. A
         /// secret's value is never sent to an app.
         has_value: bool,
+        /// A secret may be shown while it is typed: the app offers Show and Hide.
+        reveal: bool,
         /// It must have a value.
         required: bool,
         /// A regular expression the whole of a field's text must match.

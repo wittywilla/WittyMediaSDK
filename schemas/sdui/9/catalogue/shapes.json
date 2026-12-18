@@ -286,7 +286,7 @@
   },
   {
     "name": "Control",
-    "description": "The control a list row carries: a switch, a select, a field or a slider.",
+    "description": "The control a list row carries: a switch, a select, a field, a secret (a password or a pin, always masked), a slider, a check, a radio, a path or a colour.",
     "fields": [
       {
         "name": "type",
@@ -307,8 +307,28 @@
             "label": "field"
           },
           {
+            "value": "secret",
+            "label": "secret"
+          },
+          {
             "value": "slider",
             "label": "slider"
+          },
+          {
+            "value": "check",
+            "label": "check"
+          },
+          {
+            "value": "radio",
+            "label": "radio"
+          },
+          {
+            "value": "path",
+            "label": "path"
+          },
+          {
+            "value": "colour",
+            "label": "colour"
           }
         ]
       },
@@ -383,8 +403,39 @@
           {
             "value": "search",
             "label": "search"
+          },
+          {
+            "value": "email",
+            "label": "email"
+          },
+          {
+            "value": "time",
+            "label": "time"
+          },
+          {
+            "value": "date",
+            "label": "date"
+          },
+          {
+            "value": "password",
+            "label": "password"
+          },
+          {
+            "value": "pin",
+            "label": "pin"
           }
-        ]
+        ],
+        "help": "A field's kind of text; a secret's kind: password (the default) or pin."
+      },
+      {
+        "name": "hasValue",
+        "type": "bool",
+        "label": "A secret is stored"
+      },
+      {
+        "name": "reveal",
+        "type": "bool",
+        "label": "A secret may be shown while typed"
       },
       {
         "name": "disabled",

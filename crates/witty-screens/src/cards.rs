@@ -156,8 +156,12 @@ pub(crate) fn portable(pattern: &str) -> bool {
 /// A control as an app is sent it, or none when it can't be drawn. A secret's value never leaves
 /// the server: it says only that one is stored.
 pub(crate) fn clean_control(c: Option<&Control>) -> Option<Control> {
-    let kinds = ["switch", "select", "field", "slider", "check", "radio", "path", "colour"];
+    let kinds = ["switch", "select", "field", "secret", "slider", "check", "radio", "path", "colour"];
     let mut c = c.filter(|c| kinds.contains(&c.kind.as_str()))?.clone();
+    // A password or a pin is a secret, never a field: an app would draw a field's text plainly.
+    if c.kind == "field" && matches!(c.input.as_str(), "password" | "pin") {
+        return None;
+    }
     // A check or a radio stands for a value, and is one of a named choice.
     if matches!(c.kind.as_str(), "check" | "radio") && (c.option.is_empty() || c.name.is_empty()) {
         return None;
@@ -173,9 +177,15 @@ pub(crate) fn clean_control(c: Option<&Control>) -> Option<Control> {
         }
         _ => {}
     }
-    if matches!(c.input.as_str(), "password" | "pin") {
+    if c.kind == "secret" {
+        // A secret's value never leaves the server: only whether one is stored.
         let stored = c.value.take().is_some_and(|v| v.as_str().is_none_or(|s| !s.is_empty()));
         c.has_value |= stored;
+        if c.input != "pin" {
+            c.input = "password".into();
+        }
+    } else {
+        c.reveal = false;
     }
     if !c.kind.eq("path") {
         (c.browse, c.pick, c.root, c.multiple) = (None, String::new(), String::new(), false);
