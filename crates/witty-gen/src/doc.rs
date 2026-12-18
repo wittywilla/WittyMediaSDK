@@ -198,6 +198,11 @@ impl Op {
     pub(crate) fn in_path(&self) -> impl Iterator<Item = &Param> {
         self.params.iter().filter(|p| p.place == Place::Path)
     }
+    /// Whether the call upgrades to a WebSocket (`x-witty-websocket`): the client side is made by
+    /// hand, and the server side is given the upgrade.
+    pub(crate) fn websocket(&self) -> bool {
+        self.ext.get("x-witty-websocket").is_some_and(|v| *v == true)
+    }
     pub(crate) fn others(&self) -> impl Iterator<Item = &Param> {
         self.params.iter().filter(|p| p.place != Place::Path)
     }
@@ -383,7 +388,8 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
     }
     let (mut status, mut answer, mut stream) = (0, None, false);
     for (code, a) in o["responses"].as_object().ok_or("needs responses")? {
-        if !code.starts_with('2') {
+        // The good answer is a 2xx, or 101 for an operation that upgrades to a WebSocket.
+        if !code.starts_with('2') && code != "101" {
             continue; // every error is a problem
         }
         if status != 0 {

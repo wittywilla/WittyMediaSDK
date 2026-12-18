@@ -2132,6 +2132,45 @@
           }
         }
       }
+    },
+    "/v1/sockets/{operationId}": {
+      "get": {
+        "operationId": "openSocket",
+        "summary": "Open a two-way WebSocket from this process to another process of the module.",
+        "description": "A WebSocket upgrade, because a handshake is a GET. operationId is a route of the module's own routes document that says x-witty-socket, the one a view's socket opens, and the process that answers it (x-witty-process, else the main process) is the other end; the host starts it on demand and keeps it from an idle stop while the socket is open. The header witty-socket says what stands in the route's path and its query, as base64url JSON ({\"path\":{...},\"query\":{...}}); without it there are none. Text and binary messages go both ways, held to the same limits as a view's socket (message size 1 MB, idle ping and close, 64 open at once: WM5007, WM5008, WM5009). It is only for the module's own processes, with their own token, and a process can't open a socket to itself: that and a route that isn't an x-witty-socket route are 400 and WM3002, an operation the module doesn't have is 404 and WM3007, and a process that won't open it is 502 and WM3005. The SDK's HostSockets::socket makes the call and gives a Socket.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "host"
+        ],
+        "x-witty-websocket": true,
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "path",
+            "description": "The route's operationId.",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "witty-socket",
+            "in": "header",
+            "description": "What stands in the route's path and its query, as base64url JSON.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching Protocols: the connection is a WebSocket."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "webhooks": {

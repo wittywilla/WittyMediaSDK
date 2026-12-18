@@ -11,7 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-axum = { workspace = true, features = ["http1","tokio","json","query"] }
+axum = { workspace = true, features = ["http1","tokio","json","query","ws"] }
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true

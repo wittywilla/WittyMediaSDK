@@ -41,7 +41,7 @@ mod sockets;
 
 pub use context::{Cx, HostToken};
 pub use server::{Module, boxed};
-pub use sockets::{MAX_MESSAGE, Message, Opened, Sender, Socket};
+pub use sockets::{HostSockets, MAX_MESSAGE, Message, Opened, Sender, Socket};
 pub use witty_api::{
     Problem, Timestamp,
     host::{self, HostClient, events},
