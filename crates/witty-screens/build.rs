@@ -4,7 +4,8 @@
 //! Packs the catalogue into the crate: each part as compact JSON, deflated, and unpacked when it
 //! is first used. Each built-in page is packed on its own, so that a server reads only the pages
 //! it is asked for. Without the `help` feature the words only an editor shows (help, examples,
-//! how each form factor draws a component) are left out, so a server never holds them.
+//! how each form factor draws a component, how it is read aloud) are left out, so a server never
+//! holds them.
 
 use serde_json::Value;
 use std::io::Write;
@@ -12,7 +13,8 @@ use std::path::{Path, PathBuf};
 
 /// The parts that hold an editor's words, and those words.
 const HELPED: [&str; 4] = ["components", "sources", "shapes", "conditions"];
-const EDITORS_WORDS: [&str; 6] = ["help", "a11y", "example", "renders", "states", "description"];
+/// Each may be left out of what holds it; a component's description can't, so it stays.
+const EDITORS_WORDS: [&str; 5] = ["help", "a11y", "example", "renders", "states"];
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it"));
