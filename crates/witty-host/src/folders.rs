@@ -91,6 +91,22 @@ pub fn refuse(path: &str, own: &[PathBuf], libraries: &[&str]) -> Option<&'stati
     None
 }
 
+/// The free and total bytes of the volume a folder is on, as the computer says: the folder, or the
+/// nearest one above it that is there (a folder to be made is on the same volume), and the mounted
+/// volume whose path is the longest start of it. Nothing if the computer names no such volume.
+pub fn space(path: &str) -> Option<(u64, u64)> {
+    let real = Path::new(path.trim()).ancestors().find_map(|a| a.canonicalize().ok())?;
+    #[cfg(windows)]
+    let real = {
+        // canonicalize gives \\?\C:\…, and volumes are named C:\.
+        let s = real.to_string_lossy();
+        s.strip_prefix(r"\\?\").filter(|r| !r.starts_with("UNC")).map_or(real.clone(), PathBuf::from)
+    };
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let on = disks.list().iter().filter(|d| real.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len())?;
+    Some((on.available_space(), on.total_space()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,20 +140,4 @@ mod tests {
             assert_eq!(refuse(fine, &own, &libs), None, "{fine}");
         }
     }
-}
-
-/// The free and total bytes of the volume a folder is on, as the computer says: the folder, or the
-/// nearest one above it that is there (a folder to be made is on the same volume), and the mounted
-/// volume whose path is the longest start of it. Nothing if the computer names no such volume.
-pub fn space(path: &str) -> Option<(u64, u64)> {
-    let real = Path::new(path.trim()).ancestors().find_map(|a| a.canonicalize().ok())?;
-    #[cfg(windows)]
-    let real = {
-        // canonicalize gives \\?\C:\…, and volumes are named C:\.
-        let s = real.to_string_lossy();
-        s.strip_prefix(r"\\?\").filter(|r| !r.starts_with("UNC")).map_or(real.clone(), PathBuf::from)
-    };
-    let disks = sysinfo::Disks::new_with_refreshed_list();
-    let on = disks.list().iter().filter(|d| real.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len())?;
-    Some((on.available_space(), on.total_space()))
 }

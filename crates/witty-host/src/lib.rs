@@ -406,10 +406,10 @@ impl WittyHost {
                         e.nudge();
                     }
                     // What a process showed on the Tasks page goes when it stops or crashes.
-                    if matches!(state, State::Stopped | State::Waiting | State::Disabled) {
-                        if let Some(h) = this.get().and_then(Weak::get) {
-                            h.state().activities.retain(|_, a| a.process != changed.1);
-                        }
+                    if matches!(state, State::Stopped | State::Waiting | State::Disabled)
+                        && let Some(h) = this.get().and_then(Weak::get)
+                    {
+                        h.state().activities.retain(|_, a| a.process != changed.1);
                     }
                 }),
             };
@@ -727,10 +727,10 @@ impl WittyHost {
             let mut s = self.state();
             let keys: Vec<String> = s.wakes.iter().filter(|(_, w)| w.at <= now).map(|(k, _)| k.clone()).collect();
             let due: Vec<_> = keys.into_iter().filter_map(|k| s.wakes.remove(&k).map(|w| (k, w))).collect();
-            if !due.is_empty() {
-                if let Err(e) = s.save() {
-                    self.0.record.log("", &format!("the wakes can't be kept: {e}"));
-                }
+            if !due.is_empty()
+                && let Err(e) = s.save()
+            {
+                self.0.record.log("", &format!("the wakes can't be kept: {e}"));
             }
             due
         };
