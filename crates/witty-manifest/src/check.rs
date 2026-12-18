@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 use crate::{Contribution, FILE, Manifest, Opens, Run};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -10,7 +10,7 @@ use std::{
     sync::LazyLock,
 };
 use witty_diag::{Code, Diagnostic, pointer};
-use witty_gen::Doc;
+use witty_doc::Doc;
 
 macro_rules! codes {
     ($($id:ident $title:literal $explain:literal $fix:literal)*) => {
@@ -169,7 +169,7 @@ pub fn files(dir: &Path, pattern: &str) -> Vec<String> {
             r if r.starts_with('*') => ("[^/]*".to_owned(), 1),
             r => {
                 let n = r.chars().next().map_or(1, char::len_utf8);
-                (regex::escape(&r[..n]), n)
+                (regex_lite::escape(&r[..n]), n)
             }
         };
         re += &part;

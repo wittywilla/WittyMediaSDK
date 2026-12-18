@@ -9,7 +9,7 @@ use axum::{
     http::{HeaderMap, HeaderName, Request, Response, header},
 };
 use witty_api::{Problem, module::Person};
-use witty_gen::{Doc, Op};
+use witty_doc::{Doc, Op};
 
 /// Who may call a route, from its `x-witty-auth`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -20,7 +20,7 @@ pub struct Project {
     /// Its manifest.
     pub manifest: Manifest,
     /// Its routes.
-    pub routes: Option<witty_gen::Doc>,
+    pub routes: Option<witty_doc::Doc>,
 }
 
 /// Runs every check that needs nothing built. The project is there unless the manifest itself is

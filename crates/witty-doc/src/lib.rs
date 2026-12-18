@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Reading a document.
+//! Reading an OpenAPI 3.1 document into the model the host, the generator and the engine share. It
+//! is small on purpose: a server and a module read their routes with it, so it takes only serde_json.
 
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -195,10 +196,12 @@ pub struct Op {
 }
 
 impl Op {
-    pub(crate) fn in_path(&self) -> impl Iterator<Item = &Param> {
+    /// The parameters in the path.
+    pub fn in_path(&self) -> impl Iterator<Item = &Param> {
         self.params.iter().filter(|p| p.place == Place::Path)
     }
-    pub(crate) fn others(&self) -> impl Iterator<Item = &Param> {
+    /// The parameters that aren't in the path.
+    pub fn others(&self) -> impl Iterator<Item = &Param> {
         self.params.iter().filter(|p| p.place != Place::Path)
     }
 }
@@ -269,7 +272,7 @@ impl Doc {
         Ok(d)
     }
 
-    /// Reads the media server's own contract, for [`client_api`](crate::client_api), which checks
+    /// Reads the media server's own contract, for `witty-gen`'s client_api, which checks
     /// the rest of its rules. It allows two things [`load`](Self::load) doesn't: a parameter that is
     /// a named schema, and a raw answer.
     pub fn load_contract(text_: &str) -> Result<Self> {

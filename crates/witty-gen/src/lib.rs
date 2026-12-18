@@ -14,11 +14,10 @@
 //! is refused by name.
 
 pub mod client_api;
-mod doc;
 mod rust;
 
-pub use doc::{Doc, Event, Kind, Limits, NamedSchema, Op, Param, Place, Prop, Schema};
 pub use rust::rust;
+use witty_doc::Doc;
 
 /// Every file of the SDK that comes from the schemas: its path in this repository, and its text.
 /// `cargo test -p witty-gen` checks that the committed files are these, and writes them when

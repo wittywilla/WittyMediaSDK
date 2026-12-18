@@ -4,7 +4,7 @@
 //! Every English text a screen can show, for translators. It is read from the catalogue and from
 //! the renderer's own source, so nothing has to be listed by hand.
 
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use witty_screens::catalogue::catalogue;

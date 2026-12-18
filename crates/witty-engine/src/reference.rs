@@ -7,7 +7,7 @@
 
 use serde_json::Value;
 use std::fmt::Write;
-use witty_gen::{Doc, Place};
+use witty_doc::{Doc, Place};
 
 /// Every page: its path in this repository, and its text.
 pub fn pages() -> Vec<(&'static str, String)> {

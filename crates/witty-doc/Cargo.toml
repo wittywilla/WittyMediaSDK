@@ -1,0 +1,14 @@
+[package]
+name = "witty-doc"
+description = "The OpenAPI 3.1 document model of the Witty module API: what a host and a module read their routes from"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true

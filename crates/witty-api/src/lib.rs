@@ -15,5 +15,6 @@ pub mod module;
 pub mod rt;
 mod settings;
 pub mod socket;
+pub mod wire;
 
 pub use rt::{Caller, Operation, Problem, Timestamp};

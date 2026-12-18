@@ -3,8 +3,9 @@
 
 //! Writing Rust.
 
-use crate::{Doc, Kind, Op, Param, Place, Schema, pascal, snake};
+use crate::{pascal, snake};
 use std::fmt::Write;
+use witty_doc::{Doc, Kind, Op, Param, Place, Schema};
 
 macro_rules! put {
     ($out:expr, $($arg:tt)*) => { writeln!($out, $($arg)*).expect("a String takes everything") };
