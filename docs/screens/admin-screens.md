@@ -117,7 +117,8 @@ A command that fails answers a Problem (`application/problem+json`: `title`, `de
 a layer, as a banner at its top in the "danger" tone, `title` as its heading, `detail` under it and
 `fix` as a second line ("What to do: ..."); anywhere else, as the short note, `title` alone, with the
 whole Problem read out to a screen reader. The banner stays until the next command or until it is
-closed. A 422 Problem whose `errors` names controls is shown as `Answer.errors` instead.
+closed. A Problem is only for a failure: what someone typed that can't be kept is answered 200 with
+`Answer.errors`, which keeps the form open.
 
 ## Live sections
 

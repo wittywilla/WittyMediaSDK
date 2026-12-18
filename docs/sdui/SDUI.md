@@ -271,8 +271,9 @@ An app carries out a command by posting it: `POST /api/v2/commands/{op}` with
 `item` exactly as sent (`"5"`, `"show-5"`). The server's own commands are bare
 (`watched.set`); a module's are `<module>:<name>` (`wittyplay:room.create`). The
 answer is always 200 with an `Answer` (what to show, set, replace, refresh, open
-or close; `{refresh: true}` when there is nothing more to say); a failure is a
-Problem, and a command not carried out yet answers 501. No app knows a command's
+or close; `{refresh: true}` when there is nothing more to say; what someone typed
+that can't be kept, as `errors` by control name, with the form left open); a
+failure is a Problem, and a command not carried out yet answers 501. No app knows a command's
 route.
 
 The catalogue's `method`, `path`, `body` and `params` are the server's own map

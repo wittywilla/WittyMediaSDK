@@ -552,6 +552,88 @@ impl Item {
     }
 }
 
+/// Building an answer: `Answer::refresh().with_message("Saved", "success")`.
+impl Answer {
+    /// Ask for the page again, and nothing more.
+    pub fn refresh() -> Self {
+        Self { refresh: Some(Value::Bool(true)), ..Self::default() }
+    }
+
+    /// Ask for these sections again, through the section route.
+    pub fn refresh_sections<S: Into<String>>(ids: impl IntoIterator<Item = S>) -> Self {
+        Self::default().with_sections(ids)
+    }
+
+    /// A short note, shown for a moment: tone is "", "success", "warning" or "danger".
+    pub fn message(text: impl Into<String>, tone: impl Into<String>) -> Self {
+        Self::default().with_message(text, tone)
+    }
+
+    /// What someone typed that can't be kept, by control name. The form stays open.
+    pub fn errors<N: Into<String>, M: Into<String>>(errors: impl IntoIterator<Item = (N, M)>) -> Self {
+        Self::default().with_errors(errors)
+    }
+
+    /// An action to run next, such as a follow-up form as a layer.
+    pub fn go(action: Action) -> Self {
+        Self::default().with_go(action)
+    }
+
+    /// Close the layer the command came from.
+    pub fn close() -> Self {
+        Self { close: true, ..Self::default() }
+    }
+
+    /// And ask for the page again.
+    pub fn with_refresh(mut self) -> Self {
+        self.refresh = Some(Value::Bool(true));
+        self
+    }
+
+    /// And ask for these sections again.
+    pub fn with_sections<S: Into<String>>(mut self, ids: impl IntoIterator<Item = S>) -> Self {
+        let ids: Vec<Value> = ids.into_iter().map(|s| Value::String(s.into())).collect();
+        self.refresh = Some(Value::Array(ids));
+        self
+    }
+
+    /// And show a short note.
+    pub fn with_message(mut self, text: impl Into<String>, tone: impl Into<String>) -> Self {
+        (self.message, self.tone) = (text.into(), tone.into());
+        self
+    }
+
+    /// And these errors.
+    pub fn with_errors<N: Into<String>, M: Into<String>>(mut self, errors: impl IntoIterator<Item = (N, M)>) -> Self {
+        self.errors.extend(errors.into_iter().map(|(n, m)| (n.into(), m.into())));
+        self
+    }
+
+    /// And set this control of the page under it.
+    pub fn with_set(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.set.insert(name.into(), value.into());
+        self
+    }
+
+    /// And swap these nodes in for the page's nodes with the same IDs.
+    pub fn with_replace(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.replace.extend(nodes);
+        self
+    }
+
+    /// And then run this.
+    pub fn with_go(mut self, action: Action) -> Self {
+        self.go = Some(action);
+        self
+    }
+
+    /// And close the layer.
+    pub fn with_close(mut self) -> Self {
+        self.close = true;
+        self
+    }
+}
+
 impl Action {
     /// Opens a place in the app.
     pub fn navigate(to: impl Into<String>) -> Self {
