@@ -232,6 +232,13 @@ try {
       assert.match(said, /A host refuses this file/, `${name} ${type}`)
     }
     assert.match(await run("witty.save({ name: 'big.csv', type: 'text/csv', data: 'x'.repeat(64 * 1024 * 1024 + 1) }).then(() => 'taken', (e) => e.message)", pick), /64 MB/, 'the bridge itself refuses a file over 8 MB')
+    // Copying and opening a link: refused unless they are what the bridge allows.
+    for (const bad of ["witty.copy({ text: 'x'.repeat(1024 * 1024 + 1) })", "witty.copy({})", "witty.open({ url: 'javascript:alert(1)' })", "witty.open({ url: 'ftp://example.com/a' })", "witty.open({ url: 'https://example.com/' + 'a'.repeat(2048) })"]) {
+      assert.match(await run(`${bad}.then(() => 'taken', (e) => e.message)`, pick), /refuse|is a string|address of at most|more than 1 MiB/i, bad.slice(0, 40))
+    }
+    assert.equal(typeof (await run("witty.copy({ text: 'hello' })", pick)).copied, 'boolean', 'copy answers copied')
+    await run("window.open = () => null", undefined).catch(() => {})
+    assert.deepEqual(await run("witty.open({ url: 'mailto:someone@example.com' })", pick), { opened: true })
     assert.match(await run("witty.close().then(() => 'closed')", pick), /closed/)
     assert.match(await text(), /closed without giving anything/)
     // A text that isn't an object is not given.

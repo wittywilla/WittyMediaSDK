@@ -276,6 +276,28 @@ export async function connect({ timeout = 10000 } = {}) {
       return ask('save', { name, type, data }, data instanceof ArrayBuffer ? [data] : [])
     },
     /**
+     * Puts text on the person's clipboard, at most 1 MiB (more is refused). Never use
+     * `navigator.clipboard` in a view: the app does it where it can, and otherwise shows its own
+     * "Press Ctrl+C to copy" with the text selected, so every app behaves the same.
+     * @param {{ text: string }} what
+     * @returns {Promise<{ copied: boolean }>} `copied` is false when the person was left to copy it
+     */
+    copy: ({ text }) => {
+      if (typeof text !== 'string') return refuse('text is a string')
+      if (new TextEncoder().encode(text).length > 1024 * 1024) return refuse('The text is more than 1 MiB')
+      return ask('copy', { text })
+    },
+    /**
+     * Opens a link outside the app, in the system browser or mail app, under the host's link
+     * rules. Only `http:`, `https:` and `mailto:` addresses, at most 2 KiB (anything else is refused).
+     * @param {{ url: string }} what
+     * @returns {Promise<{ opened: boolean }>} `opened` is false when the host's link rules refuse the link
+     */
+    open: ({ url }) => {
+      if (typeof url !== 'string' || url.length > 2048 || !/^(https?:\/\/|mailto:)\S+$/.test(url)) return refuse('url is an http:, https: or mailto: address of at most 2 KiB')
+      return ask('open', { url })
+    },
+    /**
      * Opens a WebSocket to one of the module's own routes that says `x-witty-socket`, as the
      * person looking, and returns the browser's `WebSocket`. The host passes the messages both
      * ways to the module's process. A message is at most 1 MB, a host closes a socket that is

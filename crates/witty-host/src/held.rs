@@ -213,9 +213,32 @@ impl State {
         self.save()
     }
 
-    /// Sets a picture of an item of a held library. Gives the picture's id.
+    /// Where a module may put pictures: an item of a library it holds, or one its scan hook
+    /// identified. Anything else is 403 with WM4009, and an item that isn't there is 404.
+    fn picture_target(&self, id: &str, kind: &str) -> Result<Option<(usize, usize)>, Problem> {
+        let target = match self.held_item(id) {
+            Ok(at) => Some(at),
+            Err(e) if self.identified.contains(id) && self.item(id).is_some() => {
+                drop(e);
+                None
+            }
+            Err(e) => return Err(e),
+        };
+        if self.admin_pictures.contains(&(id.to_owned(), kind.to_owned())) {
+            return Err(Problem::new(
+                409,
+                "WM4025",
+                "An administrator's picture stays",
+                format!("an administrator set the {kind} of item {id:?} by hand, and that wins over a module's"),
+            )
+            .fix("Leave it alone, or ask the administrator to remove theirs."));
+        }
+        Ok(target)
+    }
+
+    /// Sets a picture of an item of a held library, or one the scan hook identified. Gives the picture's id.
     pub fn put_picture(&mut self, id: &str, kind: &str, content_type: Option<&str>, data: Vec<u8>) -> Result<String, Problem> {
-        let (a, b) = self.held_item(id)?;
+        let target = self.picture_target(id, kind)?;
         if !PICTURE_KINDS.contains(&kind) {
             return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail"));
         }
@@ -230,6 +253,13 @@ impl State {
         }
         self.next_picture = self.next_picture.max(FIRST_PICTURE - 1) + 1;
         let pid = self.next_picture.to_string();
+        let Some((a, b)) = target else {
+            // An identified item isn't kept between runs: its picture stays in memory.
+            self.identified_images.insert((id.to_owned(), kind.to_owned()), (pid.clone(), found, data));
+            let item = self.item_for_change(id).ok_or_else(|| missing("item", id))?;
+            *picture_slot(item.pictures.get_or_insert_with(Default::default), kind) = Some(pid.clone());
+            return Ok(pid);
+        };
         if let Some(dir) = self.picture_dir() {
             std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(&pid), &data)).map_err(|e| failed("pictures", e))?;
         }
@@ -243,12 +273,23 @@ impl State {
         Ok(pid)
     }
 
-    /// Removes a picture of an item of a held library.
+    /// Removes a picture of an item of a held library, or one the scan hook identified.
     pub fn delete_picture(&mut self, id: &str, kind: &str) -> Result<(), Problem> {
-        let (a, b) = self.held_item(id)?;
+        let target = self.picture_target(id, kind)?;
         if !PICTURE_KINDS.contains(&kind) {
             return Err(Problem::mismatch("kind is poster, backdrop, logo or thumbnail"));
         }
+        let Some((a, b)) = target else {
+            self.identified_images.remove(&(id.to_owned(), kind.to_owned())).ok_or_else(|| missing("picture", kind))?;
+            let item = self.item_for_change(id).ok_or_else(|| missing("item", id))?;
+            if let Some(p) = item.pictures.as_mut() {
+                *picture_slot(p, kind) = None;
+            }
+            if item.pictures.as_ref().is_some_and(|p| *p == ItemPictures::default()) {
+                item.pictures = None;
+            }
+            return Ok(());
+        };
         let it = &mut self.held[a].items[b];
         let (old, _, _) = it.images.remove(kind).ok_or_else(|| missing("picture", kind))?;
         if let Some(p) = it.item.pictures.as_mut() {
@@ -299,13 +340,16 @@ impl State {
 
     /// A picture of a held item by its kind (poster, backdrop, logo or thumbnail), with its type.
     pub fn image(&self, id: &str, kind: &str) -> Option<(&'static str, Vec<u8>)> {
+        if let Some(found) = self.identified_images.get(&(id.to_owned(), kind.to_owned())) {
+            return Some((found.1, found.2.clone()));
+        }
         let found = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == id)?.images.get(kind)?;
         Some((found.1, found.2.clone()))
     }
 
     /// A picture of a held item by its id, with its type.
     pub fn picture(&self, id: &str) -> Option<(&'static str, Vec<u8>)> {
-        let mut all = self.held.iter().flat_map(|h| &h.items).flat_map(|i| i.images.values());
+        let mut all = self.held.iter().flat_map(|h| &h.items).flat_map(|i| i.images.values()).chain(self.identified_images.values());
         all.find(|(pid, _, _)| pid == id).map(|(_, kind, bytes)| (*kind, bytes.clone()))
     }
 }

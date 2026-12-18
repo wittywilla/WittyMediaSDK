@@ -540,7 +540,7 @@ What to do: Ask only for items that have a clip (a live photo's item says so), a
 
 ## WM4009
 
-**The module doesn't hold it.** A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.
+**The module doesn't hold it.** A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403. A module may also set and remove the pictures of the items its scan hook identified.
 
 What to do: Make the library with createLibrary and change that one.
 
@@ -621,6 +621,12 @@ What to do: Remove an activity that is over with deleteActivity, or show one lin
 **Library not installed.** findLibrary: the module lists the library in its libraries permission, but the host found no installed copy in the system's library locations.
 
 What to do: Install the library on the server's computer, or let the module do without it.
+
+## WM4025
+
+**An administrator's picture stays.** An administrator set this picture of the item by hand, and a picture set by hand wins over a module's. putItemPicture and deleteItemPicture for it are refused with 409, and nothing changes.
+
+What to do: Leave the picture alone, or ask the administrator to remove theirs.
 
 ## WM4030
 

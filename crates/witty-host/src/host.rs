@@ -90,6 +90,13 @@ pub struct State {
     /// The items the module's scan hook identified.
     #[serde(skip)]
     pub identified: std::collections::BTreeSet<String>,
+    /// Pictures the module put on items its scan hook identified, by item and kind: the picture's
+    /// id, type and bytes.
+    #[serde(skip)]
+    pub identified_images: BTreeMap<(String, String), (String, &'static str, Vec<u8>)>,
+    /// The pictures (item and kind) an administrator set by hand, which a module's own never replaces.
+    #[serde(skip)]
+    pub admin_pictures: std::collections::BTreeSet<(String, String)>,
     /// The items the module's scan hook described.
     #[serde(skip)]
     pub described: std::collections::BTreeSet<String>,
@@ -221,6 +228,7 @@ impl State {
         s.playing = o.playing;
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
+        s.admin_pictures = o.admin_pictures.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
             s.play_routes.insert(item.clone(), SetRoute { route: route.clone(), by: by.clone() });
         }
@@ -401,7 +409,7 @@ impl State {
         self.all_items().find(|i| i.id == id)
     }
 
-    fn item_for_change(&mut self, id: &str) -> Option<&mut Item> {
+    pub(crate) fn item_for_change(&mut self, id: &str) -> Option<&mut Item> {
         let held = self.held.iter_mut().flat_map(|h| h.items.iter_mut()).map(|i| &mut i.item);
         self.items.iter_mut().chain(held).find(|i| i.id == id)
     }

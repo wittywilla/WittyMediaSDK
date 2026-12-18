@@ -858,6 +858,29 @@ fn entry(path: &str, title: &str) -> LibraryEntry {
     LibraryEntry { path: path.into(), kind: "channel".into(), title: title.into(), ..Default::default() }
 }
 
+/// Pictures of items the scan hook identified, and what an administrator set by hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_identified_item_takes_a_picture_and_an_administrators_stays() {
+    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().identified(&["7", "8"]).admin_picture("8", "poster"));
+    let c = h.client(None);
+    // An identified item takes a poster, shows it, and gives it up.
+    let poster = c.put_item_picture("7", "poster", "image/png", png(10)).await.unwrap().id;
+    let shown = c.get_item("7", &GetItemParams::default()).await.unwrap().pictures.unwrap();
+    assert_eq!(shown.poster.as_deref(), Some(poster.as_str()));
+    assert_eq!(c.get_picture(&poster, HeaderMap::new()).await.unwrap().status(), 200);
+    c.delete_item_picture("7", "poster").await.unwrap();
+    assert!(c.get_item("7", &GetItemParams::default()).await.unwrap().pictures.is_none());
+    // An item that is neither held nor identified is 403, and one that isn't there is 404.
+    assert_eq!(refused(c.put_item_picture("1", "poster", "image/png", png(10)).await), (403, "WM4009".into()));
+    assert_eq!(refused(c.delete_item_picture("1", "poster").await), (403, "WM4009".into()));
+    assert_eq!(refused(c.put_item_picture("nope", "poster", "image/png", png(10)).await).0, 404);
+    // A picture an administrator set by hand stays: only that kind.
+    assert_eq!(refused(c.put_item_picture("8", "poster", "image/png", png(10)).await), (409, "WM4025".into()));
+    assert_eq!(refused(c.delete_item_picture("8", "poster").await), (409, "WM4025".into()));
+    c.put_item_picture("8", "backdrop", "image/png", png(10)).await.unwrap();
+    h.stop().await;
+}
+
 fn png(extra: usize) -> Vec<u8> {
     let mut b = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     b.resize(8 + extra, 0);

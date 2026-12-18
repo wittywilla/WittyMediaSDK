@@ -539,6 +539,15 @@ function bridge(f, name) {
     },
     media: (p) => ask('POST', '/api/media', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
     socket: (p) => ask('POST', '/api/socket', { person, view: name, operationId: p.operationId, path: p.path ?? {}, query: p.query ?? {} }),
+    copy: async (p) => {
+      if (typeof p.text !== 'string' || new TextEncoder().encode(p.text).length > 1024 * 1024) throw new Failed('A host refuses this: text is a string of at most 1 MiB')
+      try { await navigator.clipboard.writeText(p.text); return { copied: true } } catch { return { copied: false } }
+    },
+    open: (p) => {
+      if (typeof p.url !== 'string' || p.url.length > 2048 || !/^(https?:\/\/|mailto:)\S+$/.test(p.url)) throw new Failed('A host refuses this: url is an http:, https: or mailto: address of at most 2 KiB')
+      window.open(p.url, '_blank', 'noopener')
+      return { opened: true }
+    },
     save: (p) => {
       // The same limits as witty-schemas' saveParams, which a host checks too.
       const text = typeof p.data === 'string'

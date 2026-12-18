@@ -1779,7 +1779,7 @@
       "put": {
         "operationId": "putItemPicture",
         "summary": "Set a picture of an item of a library this module holds.",
-        "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. An item of another library is refused with 403 and WM4009.",
+        "description": "The body is the picture, at most 2 MB: PNG, JPEG or WebP, checked by its first bytes, and Content-Type must agree. For items of a library this module holds and items its scan hook identified; others are refused with 403 and WM4009. A picture an administrator set by hand stays: the module's PUT is refused with 409 and WM4025.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -1835,6 +1835,7 @@
       "delete": {
         "operationId": "deleteItemPicture",
         "summary": "Remove a picture of an item of a library this module holds.",
+        "description": "For items of a library this module holds and items its scan hook identified; others are refused with 403 and WM4009. A picture an administrator set by hand stays: the module's DELETE is refused with 409 and WM4025.",
         "x-witty-since": "7.0",
         "tags": [
           "library"

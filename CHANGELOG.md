@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **View bridge `witty.copy({ text })` and `witty.open({ url })`:** copy to the clipboard (at most 1 MiB; `{ copied }`, with the app's own "Press Ctrl+C to copy" when it can't) and open an `http:`, `https:` or `mailto:` link outside the app (at most 2 KiB; `{ opened }`). Views never use `navigator.clipboard`.
 - **The reader bridge is file, progress, report and the book half:** `witty.reader.annotations.*`, `witty.reader.settings.*` and `witty.reader.define` are gone (with WM4017 and WM4018), and so is their store in `witty-host`. A reader module keeps annotations, bookmarks, settings and definitions itself, in routes the view calls with `witty.call`.
 - **Readers that take books apart:** `extends.readers[].book: true` makes the module answer the book half of `witty.reader.*` (info, page, chapter, search) with four `x-witty-auth: host` routes (WM1033 when one is missing or wrong), and `readItemFile` takes an optional `Range` (206, at most 4 MiB a call, 416 past the end). `witty-host` asks those routes through `reader_ask`, `reader_page` and `reader_chapter` (now async).
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.

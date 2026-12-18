@@ -18,7 +18,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "theme", "resize", "image", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.progress", "reader.report"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "theme", "resize", "image", "pickImage", "close", "save", "copy", "open", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.progress", "reader.report"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -36,6 +36,8 @@
         { "if": { "properties": { "method": { "const": "pickImage" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/pickImageParams" } } } },
         { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } },
         { "if": { "properties": { "method": { "const": "save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/saveParams" } } } },
+        { "if": { "properties": { "method": { "const": "copy" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/copyParams" } } } },
+        { "if": { "properties": { "method": { "const": "open" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/openParams" } } } },
         { "if": { "properties": { "method": { "const": "socket" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/socketParams" } } } },
         { "if": { "properties": { "method": { "const": "media" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/mediaParams" } } } },
         { "if": { "properties": { "method": { "const": "reader.page" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/readerPageParams" } } } },
@@ -177,6 +179,34 @@
       "type": "object",
       "additionalProperties": { "type": ["string", "number", "boolean"] },
       "x-witty-max-bytes": 4096
+    },
+    "copyParams": {
+      "description": "Puts text on the person's clipboard. The app does it where it can, and otherwise shows its own \"Press Ctrl+C to copy\" with the text selected. A view never uses navigator.clipboard, so every app behaves the same. At most 1 MiB. The answer is copyResult.",
+      "type": "object",
+      "required": ["text"],
+      "properties": { "text": { "type": "string", "x-witty-max-bytes": 1048576 } },
+      "additionalProperties": false
+    },
+    "copyResult": {
+      "description": "copied is false when the app could only show the text for the person to copy.",
+      "type": "object",
+      "required": ["copied"],
+      "properties": { "copied": { "type": "boolean" } },
+      "additionalProperties": false
+    },
+    "openParams": {
+      "description": "Opens a link outside the app, in the system browser or mail app, under the host's link rules. Only http:, https: and mailto: addresses, at most 2 KiB. The answer is openResult.",
+      "type": "object",
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "maxLength": 2048, "pattern": "^(https?://|mailto:)[^\\s]+$" } },
+      "additionalProperties": false
+    },
+    "openResult": {
+      "description": "opened is false when the host's link rules refuse the link.",
+      "type": "object",
+      "required": ["opened"],
+      "properties": { "opened": { "type": "boolean" } },
+      "additionalProperties": false
     },
     "navigateParams": {
       "description": "Opens another view of this module (view) or a page of the app (page, an SDUI page id), with params. Exactly one of view and page.",

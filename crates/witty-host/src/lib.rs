@@ -190,6 +190,12 @@ pub const CODES: &[Code] = &[
         fix: "Install the library on the server's computer, or let the module do without it.",
     },
     Code {
+        code: "WM4025",
+        title: "An administrator's picture stays",
+        explain: "An administrator set this picture of the item by hand, and a picture set by hand wins over a module's. putItemPicture and deleteItemPicture for it are refused with 409, and nothing changes.",
+        fix: "Leave the picture alone, or ask the administrator to remove theirs.",
+    },
+    Code {
         code: "WM4020",
         title: "That folder can't be written to",
         explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
@@ -232,6 +238,8 @@ pub struct Options {
     pub identified: Vec<String>,
     /// Items the module's scan hook described, made by [`described`](Self::described).
     pub described: Vec<String>,
+    /// Pictures (item, kind) an administrator set by hand, made by [`admin_picture`](Self::admin_picture).
+    pub admin_pictures: Vec<(String, String)>,
     /// Play routes another module set, made by [`play_route_by`](Self::play_route_by).
     pub routes_by: Vec<(String, String, String)>,
     /// Disc detail given to items, made by [`disc`](Self::disc).
@@ -312,6 +320,7 @@ impl Options {
             item_files: vec![],
             identified: vec![],
             described: vec![],
+            admin_pictures: vec![],
             routes_by: vec![],
             discs: vec![],
             provided: vec![],
@@ -344,6 +353,15 @@ impl Options {
     #[must_use]
     pub fn identified(mut self, ids: &[&str]) -> Self {
         self.identified.extend(ids.iter().map(|i| (*i).to_owned()));
+        self
+    }
+
+    /// Marks the picture of this kind (`poster`, `backdrop`, `logo` or `thumbnail`) of an item as one
+    /// an administrator set by hand. It stays: a module's `putItemPicture` or `deleteItemPicture`
+    /// for it is refused with 409 and WM4025, as a server does.
+    #[must_use]
+    pub fn admin_picture(mut self, item: &str, kind: &str) -> Self {
+        self.admin_pictures.push((item.to_owned(), kind.to_owned()));
         self
     }
 
