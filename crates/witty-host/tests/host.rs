@@ -157,9 +157,14 @@ async fn child() {
             s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             Ok(())
         })
-        .socket("peer", |_, mut s| async move {
+        .socket("peer", |cx, mut s| async move {
             let me = std::env::var(witty::env::PROCESS).unwrap_or_default();
             while let Some(Message::Text(t)) = s.recv().await {
+                if t == "settings" {
+                    let got = cx.host_as_module().get_settings().await;
+                    s.send(got.map_or_else(|p| p.to_string(), |v| v.values["colour"].to_string())).await?;
+                    continue;
+                }
                 s.send(format!("{me} heard {t} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             }
             Ok(())
@@ -1637,4 +1642,67 @@ async fn the_dictionary_is_missing_when_a_host_has_none() {
     assert!(call(&without, 1, "read", Some("11"), "reader.search", json!({"q": "fog"})).is_ok());
     with.stop().await;
     without.stop().await;
+}
+
+/// Repeats the first call of a process started on demand, many at once and under load, and
+/// reports how long each took. Runs only with WITTY_FIRST_CALL_RUNS.
+#[tokio::test(flavor = "multi_thread")]
+async fn first_call_stress() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use witty::HostSockets;
+    let Some(runs) = std::env::var("WITTY_FIRST_CALL_RUNS").ok().and_then(|s| s.parse::<usize>().ok()) else { return };
+    let burn: usize = std::env::var("WITTY_FIRST_CALL_BURN").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let wide: usize = std::env::var("WITTY_FIRST_CALL_WIDE").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
+    let stop = Arc::new(AtomicBool::new(false));
+    for _ in 0..burn {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let mut x = 0_u64;
+            while !stop.load(Ordering::Relaxed) {
+                x = x.wrapping_mul(31).wrapping_add(7);
+                std::hint::black_box(x);
+            }
+        });
+    }
+    let mut slow = 0;
+    for round in 0..runs {
+        let mut all = vec![];
+        for i in 0..wide {
+            all.push(tokio::spawn(async move {
+                let (_d, h) = start(json!({}), |_| {});
+                let t = std::time::Instant::now();
+                let route = tokio::time::timeout(Duration::from_secs(70), ask(&h, 1, "settings")).await;
+                let route_took = t.elapsed();
+                let t = std::time::Instant::now();
+                let sock = tokio::time::timeout(Duration::from_secs(70), async {
+                    let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.map_err(|p| p.to_string())?;
+                    s.send("settings").await.map_err(|p| p.to_string())?;
+                    Ok::<_, String>(s.recv().await)
+                })
+                .await;
+                let sock_took = t.elapsed();
+                let bad = route_took > Duration::from_secs(5) || sock_took > Duration::from_secs(5);
+                eprintln!(
+                    "round {round} host {i}: route {route_took:?} {:?} | socket {sock_took:?} {:?}",
+                    route.as_ref().map(|r| r.1["values"]["colour"].clone()),
+                    sock
+                );
+                if bad {
+                    for e in h.record().since(0) {
+                        eprintln!("  {} {:?} {} {}", e.time, e.kind, e.process, e.data);
+                    }
+                }
+                h.stop().await;
+                bad
+            }));
+        }
+        for a in all {
+            slow += usize::from(a.await.unwrap());
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    assert_eq!(slow, 0, "{slow} slow first calls");
 }
