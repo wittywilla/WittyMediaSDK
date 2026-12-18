@@ -168,7 +168,7 @@ mod tests {
         assert_eq!(a.errors["port"], "Use a number from 1 to 65535");
         assert_eq!(a.set["port"], serde_json::json!(8080));
         assert_eq!(Answer::refresh_sections(["recent", "all"]).refresh, Some(serde_json::json!(["recent", "all"])));
-        assert!(Answer::close().close && Answer::go(Action::navigate("/settings")).go.is_some());
+        assert!(Answer::close().close && Answer::go(crate::Action::navigate("/settings")).go.is_some());
         let json = serde_json::to_value(Answer::message("Done", "")).unwrap();
         assert_eq!(json, serde_json::json!({"message": "Done"}), "only what is set is sent");
     }

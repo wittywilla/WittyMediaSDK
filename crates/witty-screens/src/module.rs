@@ -207,13 +207,13 @@ pub fn valid_module_id(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
-/// The module a name such as `wittyplay.recent` belongs to; "" for the server's own.
 /// The module a command belongs to: `wittyplay` for `wittyplay:room.create`. The server's own
 /// commands (`watched.set`) have none.
 pub fn command_module(op: &str) -> &str {
     op.split_once(':').map(|(m, _)| m).filter(|m| valid_module_id(m)).unwrap_or("")
 }
 
+/// The module a name such as `wittyplay.recent` belongs to; "" for the server's own.
 pub fn module_of(name: &str) -> &str {
     name.split_once('.').map(|(m, _)| m).filter(|m| valid_module_id(m)).unwrap_or("")
 }
