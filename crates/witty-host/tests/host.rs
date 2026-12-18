@@ -157,9 +157,14 @@ async fn child() {
             s.send(format!("{who} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             Ok(())
         })
-        .socket("peer", |_, mut s| async move {
+        .socket("peer", |cx, mut s| async move {
             let me = std::env::var(witty::env::PROCESS).unwrap_or_default();
             while let Some(Message::Text(t)) = s.recv().await {
+                if t == "settings" {
+                    let got = cx.host_as_module().get_settings().await;
+                    s.send(got.map_or_else(|p| p.to_string(), |v| v.values["colour"].to_string())).await?;
+                    continue;
+                }
                 s.send(format!("{me} heard {t} id={:?} x={:?}", s.path("id"), s.query("x"))).await?;
             }
             Ok(())
@@ -1637,4 +1642,63 @@ async fn the_dictionary_is_missing_when_a_host_has_none() {
     assert!(call(&without, 1, "read", Some("11"), "reader.search", json!({"q": "fog"})).is_ok());
     with.stop().await;
     without.stop().await;
+}
+
+/// The first call of a process started on demand is answered at once, with several hosts starting
+/// at the same time on a busy computer and few threads: measuring what a module uses and starting
+/// it must never hold up the runtime that answers the calls.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_call_of_a_started_process() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    };
+    use witty::HostSockets;
+    let stop = Arc::new(AtomicBool::new(false));
+    for _ in 0..8 {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let mut x = 0_u64;
+            while !stop.load(Ordering::Relaxed) {
+                x = std::hint::black_box(x.wrapping_mul(31).wrapping_add(7));
+            }
+        });
+    }
+    // The longest this runtime went without running a timer.
+    let worst = Arc::new(AtomicU64::new(0));
+    let ticker = {
+        let worst = worst.clone();
+        tokio::spawn(async move {
+            let mut last = std::time::Instant::now();
+            loop {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                worst.fetch_max(last.elapsed().as_millis() as u64, Ordering::Relaxed);
+                last = std::time::Instant::now();
+            }
+        })
+    };
+    for round in 0..2 {
+        let mut all = vec![];
+        for _ in 0..3 {
+            all.push(tokio::spawn(async move {
+                let (_d, h) = start(json!({}), |_| {});
+                let first = tokio::time::timeout(Duration::from_secs(5), async {
+                    let mut s = h.client(None).socket("peer", &[("id", "a")], &[]).await.map_err(|p| p.to_string())?;
+                    s.send("settings").await.map_err(|p| p.to_string())?;
+                    Ok::<_, String>(s.recv().await)
+                })
+                .await;
+                h.stop().await;
+                first
+            }));
+        }
+        for a in all {
+            let first = a.await.unwrap();
+            assert!(matches!(first, Ok(Ok(Some(_)))), "round {round}: the first call of a started process: {first:?}");
+        }
+    }
+    ticker.abort();
+    stop.store(true, Ordering::Relaxed);
+    let worst = worst.load(Ordering::Relaxed);
+    assert!(worst < 3000, "the runtime stood still for {worst} ms");
 }
