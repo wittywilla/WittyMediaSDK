@@ -1201,10 +1201,12 @@ impl WittyHost {
 
     /// Forwards an app's page command to the module that owns it, as a person. `name` is the
     /// command without the `<module>:` prefix. A command the module doesn't have is 404 WM4001.
-    pub async fn command(&self, person: Option<&Person>, name: &str, r: &module::CommandRequest) -> Result<module::CommandAnswer, Problem> {
+    /// What the module answers must be an SDUI Answer, or it is a 502 that says why not.
+    pub async fn command(&self, person: Option<&Person>, name: &str, r: &module::CommandRequest) -> Result<witty_screens::Answer, Problem> {
         let main = self.0.o.manifest.main().unwrap_or("main");
         let l = self.process("")?.acquire().await?;
-        l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await
+        let body = l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await?;
+        answer_of(name, body)
     }
 
     /// Sends an event to the module, if it subscribes to it. It is delivered soon, and again later
@@ -1538,5 +1540,27 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(1100)).await;
         assert_eq!(h.check_ticket(&t, "/a").unwrap_err().code, "WM2001");
         h.stop().await;
+    }
+}
+
+/// A module's answer to a page command, as the SDUI Answer it must be.
+fn answer_of(command: &str, body: module::CommandAnswer) -> Result<witty_screens::Answer, Problem> {
+    let v = Value::Object(body.into_iter().collect());
+    serde_json::from_value(v).map_err(|e| {
+        Problem::new(502, "WM3005", "The module's answer is wrong", format!("the command {command:?} didn't answer an SDUI Answer: {e}"))
+    })
+}
+
+#[cfg(test)]
+mod answers {
+    use super::*;
+
+    #[test]
+    fn a_command_answer_is_an_sdui_answer_or_an_error_that_says_why() {
+        let ok = answer_of("save", [("refresh".to_owned(), Value::Bool(true))].into()).unwrap();
+        assert_eq!(ok, witty_screens::Answer::refresh());
+        let bad = answer_of("save", [("refesh".to_owned(), Value::Bool(true))].into()).unwrap_err();
+        assert_eq!(bad.status, 502);
+        assert!(bad.detail.contains("refesh") && bad.detail.contains("save"), "{}", bad.detail);
     }
 }
