@@ -159,14 +159,14 @@ colours ([Theme scopes](SDUI.md#theme-scopes)).
 | `tokens` | map | no | The colours the module would like: colour token → colour. A token must be one of the theme engine's colour tokens (such as `accent`; see [Themes](THEMES.md)), and a colour `#rrggbb`, `#rrggbbaa`, `rgb()` or `rgba()`. |
 
 The module's tokens are the bottom layer. An administrator's overrides for the scope
-(`PUT /api/v1/theme/modules/{scope}`) replace them token by token. The result reaches
+(on the look screen) replace them token by token. The result reaches
 apps two ways:
 
 - in every rendered document, as `tokens` on each node in the scope and as
   `document.theme` for a page in it ([Theme scopes](SDUI.md#theme-scopes));
-- in `GET /api/v1/theme`, under `modules.<module>`: `tokens` is the whole palette with
-  the module's and the administrator's colours over it, and `overrides` is the
-  administrator's alone. Each look in `variants` has its own `modules` too.
+- in the looks (`GET /api/v2/looks`), under `modules.<module>`: `tokens` is the whole
+  palette with the module's and the administrator's colours over it, and `overrides` is
+  the administrator's alone.
 
 A module's page and every section it inserts default to its scope, and so does every
 item its sources give.
@@ -330,7 +330,7 @@ sends it with its real type, `X-Content-Type-Options: nosniff`, a sandboxing
 404, and anything that isn't a picture a 502.
 
 So an item's picture is `"images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"}`.
-An item may also point at the server's own pictures (`/api/items/42/poster`).
+An item may also point at the server's own pictures (`/api/v2/pictures/p42-poster`).
 
 ## Components
 
@@ -350,7 +350,7 @@ the catalogue components it stands for.
 | `pageKinds` | list | no | The kinds of page it may be used on. Empty: any. |
 | `section` | object | yes | The template: a [section](SDUI.md#the-model-in-one-page) of a catalogue component. |
 
-In the catalogue (`GET /api/v1/sdui/catalog`) a module's component appears with
+In the catalogue (the witty-screens crate and `schemas/sdui/9/catalogue/`; there is no route for it) a module's component appears with
 `"category": "module"`, `"module": "<module>"`, `"expands": "<catalogue component>"`, the
 focus and form factors of that component, and an example.
 
@@ -420,7 +420,7 @@ television.
 
 ## Commands
 
-A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>.<name>` and carried out by a request to the module's own routes, under `/api/v2/modules/<module>/`; the server lists them in its catalogue (`GET /api/v1/sdui/catalog`) beside its own, so every app runs them exactly as it runs the server's, with nothing to update.
+A module's pages and items run commands: the server's own (a row's switch, Watch later), and the module's own, which it declares under `commands`. Each is named `<module>.<name>` and carried out by a request to the module's own routes, under `/api/v2/modules/<module>/`; the server lists them in its catalogue (the catalogue has no route in 0.10) beside its own, so every app runs them exactly as it runs the server's, with nothing to update.
 
 ```json
 "commands": [
@@ -503,7 +503,7 @@ A preset is a section offered in the page editor's gallery, under the module's n
 | `description` | string | no | At most 500 characters. |
 | `section` | object | yes | The section the editor adds. Checked as a section of a `custom` page. |
 
-`GET /api/v1/sdui/presets` lists them with `"kind": "section"` and `"module": "<module>"`.
+The presets (`schemas/sdui/9/catalogue/`) list them with `"kind": "section"` and `"module": "<module>"`.
 
 ## Navigation
 
@@ -572,7 +572,7 @@ The kinds, and what a value must be (`sdui.CheckSetting`):
 | `enum` | A choice of `options`: a picker, a list with a tick, or segments when there are few. | One of the options' `value`s. |
 | `int` | A number field or a stepper, with `unit`, between `min` and `max`. | A whole number between `min` and `max`. |
 | `string` | A one-line text field. | One line of text: at most `maxLength` characters, with no NUL, escape, carriage return or line feed. |
-| `secret` | A secure text field, never filled in. Say "Set" when it is in `secretsSet`, with a way to change or clear it. | As `string`. |
+| `secret` | A secure text field, never filled in. Say "Set" when it has a value, with a way to change or clear it. | As `string`. |
 | `info` | A line of text to read. | It has no value. |
 
 ### Scopes
@@ -589,39 +589,32 @@ default applies. A value of a row the module no longer has is ignored.
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /api/v1/sdui/modules/settings` | Anyone signed in | The modules in use that have a settings page this profile may see: `{"modules": [{"module", "label", "icon", "url"}]}`. What Settings → Modules lists. |
-| `GET /api/v1/sdui/modules/{module}/settings` | Anyone signed in | The module's settings for this profile. |
-| `PUT /api/v1/sdui/modules/{module}/settings` | Administrators | Changes `server` values. |
-| `PUT /api/v1/sdui/modules/{module}/settings/personal` | Anyone signed in | Changes this profile's `profile` values. |
+| `GET /api/v2/modules/{moduleId}/settings/{page}` | Anyone signed in | The settings page for this profile: `{page, values}`. |
+| `PUT /api/v2/modules/{moduleId}/settings/{page}` | Anyone signed in; administrators for `server` | Takes `{scope: "server"\|"profile", values}`. `server` values are for administrators. |
+
+The list of modules that have a settings page is not served yet as its own route; the
+Settings screen is a server screen.
 
 `GET` answers:
 
 ```json
-{ "module": "wittyboardgames", "label": "Board games",
-  "pages": [ { "id": "wittyboardgames", "title": "Board games", "icon": "game", "groups": [ … ] } ],
-  "values": { "household": 4, "ages": "all" },
-  "secretsSet": [ "apiKey" ],
-  "editable": true }
+{ "page": "wittyboardgames", "values": { "household": 4, "ages": "all" } }
 ```
 
 | Field | What it is |
 |---|---|
-| `module` | The module's ID. |
-| `label` | `theme.label`, else the module's name from its manifest. Show it as the module's title. |
-| `pages` | The settings pages this profile may see: `admin` pages only for administrators. |
-| `values` | Every value with its default: the `server` values, then this profile's `profile` values. **Secrets are never sent.** A profile that isn't an administrator gets only the values of rows on pages it can see. |
-| `secretsSet` | For administrators, the keys of the secrets that have a value. Empty for everyone else. |
-| `editable` | The profile may change `server` values: it is an administrator. |
+| `page` | The settings page's ID. |
+| `values` | Every value of the page with its default: the `server` values, then this profile's `profile` values. **Secrets are never sent.** A profile that isn't an administrator gets only the values of rows on pages it can see. |
 
-Both `PUT`s take `{"values": {"<key>": <value>, …}}`, at most 64 KiB, and answer the same
+The `PUT` takes `{"scope": "server" | "profile", "values": {"<key>": <value>, …}}`, at most 64 KiB, and answers the same
 view as `GET`. Only the keys named change; `null` removes a saved value, so the default
 applies again. Every value is checked first, and nothing is saved if one is wrong. A 400
 says why, in words to show beside the row:
 
 - `<key>: the module has no such setting`;
-- `<key>: each profile sets this for itself` (a `profile` key sent to the server's route);
-- `<key>: only an administrator sets this, for the whole server` (a `server` key sent to
-  the personal route);
+- `<key>: each profile sets this for itself` (a `profile` key sent with scope `server`);
+- `<key>: only an administrator sets this, for the whole server` (a `server` key sent with
+  scope `profile`);
 - what `CheckSetting` says: `household is between 1 and 12`, `ages is one of all, kids`,
   `listUrl is at most 300 characters`, `listUrl is one line of plain text`, … .
 
@@ -647,13 +640,13 @@ the app's own:
 
 - **The app's style, not the module's.** The same controls, fonts, spacing and colours as
   the rest of that app's Settings. No module colours here.
-- **Read-only when not `editable`.** A `server` row shown to someone who isn't an
+- **Read-only for a profile that isn't an administrator.** A `server` row shown to someone who isn't an
   administrator is drawn as a value, not a control.
 - **Save as it changes**, as the app's other settings do: a switch or a choice at once, a
-  text field when it is done. A `server` row goes to the server's route, a `profile` row
-  to the personal one. Draw the answer, which is the new state. On a 400, keep the old
+  text field when it is done. A `server` row is saved with scope `server`, a `profile` row
+  with scope `profile`. Draw the answer, which is the new state. On a 400, keep the old
   value and show the message by the row.
-- **Secrets** are never shown or filled in. Show whether one is set (`secretsSet`), with
+- **Secrets** are never shown or filled in. Show whether one is set, with
   a field to type a new one and a way to clear it (`null`).
 - `help` is the row's secondary text or note; `unit` follows a number.
 
@@ -747,25 +740,23 @@ from, and (in `internal/server/sdui_modules.go`):
 | Sources | Answered by the module's helper, through the profile's limits. |
 | Views | Offered by `NativeView`; sent to an app that has them. |
 | Menu entries | Before Settings, unless the menu already has them. |
-| Theme | Under the administrator's overrides for the scope; in documents and in `/api/v1/theme`. |
-| Catalogue | `GET /api/v1/sdui/catalog` lists every module's components, sources and views, with `module` set; its ETag changes when modules do. |
-| Editor | `GET /api/v1/sdui/config/pages` lists the modules' pages with `"source": "module"` and `"module"`; presets are in the gallery. |
+| Theme | Under the administrator's overrides for the scope; in documents and in the looks (`GET /api/v2/looks`). |
+| Catalogue | The catalogue (in the witty-screens crate and `schemas/sdui/9/catalogue/`; no route) lists every module's components, sources and views, with `module` set. |
+| Editor | The editor lists the modules' pages with `"source": "module"` and `"module"`; presets are in the gallery (not served yet in 0.10). |
 
 ## HTTP API
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /api/v1/sdui/modules` | Administrators | `{"modules": [ … ]}`: every module in use, with its whole `sdui.json`. What the editor shows where pages, rows and entries come from. |
-| `GET /api/v2/modules/{module}/files/images/{name}` | Anyone signed in | A picture the module's cards show ([Pictures](#pictures)). |
-| `GET /api/v1/sdui/modules/settings` | Anyone signed in | The modules with settings this profile sees ([Routes](#routes)). |
-| `GET /api/v1/sdui/modules/{module}/settings` | Anyone signed in | The module's settings for this profile ([Routes](#routes)). |
-| `PUT /api/v1/sdui/modules/{module}/settings` | Administrators | The server's values. |
-| `PUT /api/v1/sdui/modules/{module}/settings/personal` | Anyone signed in | This profile's own values. |
+| `GET /api/v2/modules/{moduleId}/files/{path}` | Anyone signed in | A file of the module's package: a picture the module's cards show ([Pictures](#pictures)) or another declared asset. |
+| `GET`, `PUT /api/v2/modules/{moduleId}/settings/{page}` | Anyone signed in | The module's settings for this profile, and changes to them ([Routes](#routes)). |
+| `/api/v2/modules/{moduleId}/{path}` | As the module says | The module's own routes. `files/` and `settings/` are reserved. |
 
-Every route also answers without `/v1`. A module that isn't in use, or one the profile is
-kept from, is a 404 on the routes that name a module.
+The list of every module in use, with its whole `sdui.json`, is not served yet in 0.10.
+A module that isn't in use, or one the profile is kept from, is a 404 on the routes that
+name a module.
 
-Every 0.9 server merges modules' SDUI and has the picture and settings routes.
+The server's contract is `api/client/*.yaml` on WittyMediaServer.
 
 ## What apps need to do
 
@@ -784,16 +775,15 @@ The tasks for each app:
    props }`, where `host` is the object a module's pages get and `view` the view's ID;
    when the bundle or the export is missing, it draws the node's children, the fallback,
    as for any view it doesn't have, and so it does when the view fails while drawing.
-   `GET /api/v1/modules/web` names each bundle's views (`views`), so the app knows
+   The module's package names each bundle's views (`views`), so the app knows
    them without loading the bundle. A native
    app sends a module's view only if it really draws it; usually it sends none, and its
    users see the fallback.
 2. **Draw module settings in Settings → Modules**, as in [Drawing them in an app](#drawing-them-in-an-app),
-   `GET /api/v1/sdui/modules/settings` lists the
-   modules with settings the profile may see, for any profile; for each, `GET …/settings`
-   gives the pages and values.
-3. **Read module palettes from `/api/v1/theme`**: `modules.<module>.tokens` (and each
-   variant's `modules`) for anything of a module the app draws outside a document, such
+   The list of modules with settings is not
+   served yet in 0.10 (the Settings screen is a server screen); for each page,
+   `GET /api/v2/modules/{moduleId}/settings/{page}` gives the values.
+3. **Read module palettes from the looks** (`GET /api/v2/looks`): `modules.<module>.tokens` for anything of a module the app draws outside a document, such
    as a module's own screen or a web bundle's view. Inside a document, nodes already carry
    `tokens`.
 4. Nothing else changes: `scope` and `tokens` on nodes, fallbacks, states and paging are
@@ -868,7 +858,7 @@ keeps a household's board games. Part by part:
 
 **The theme.** `{"scope": "wittyboardgames", "label": "Board games", "tokens": {"accent": "#2E7D32"}}`.
 Everything of the module is green unless an administrator sets
-`PUT /api/v1/theme/modules/wittyboardgames` to something else. "Board games" is its name
+the look screen's override for `wittyboardgames` to something else. "Board games" is its name
 in the theme editor and in Settings → Modules.
 
 **The source.** `wittyboardgames.shelf` gives `game` items in the `square` style, takes

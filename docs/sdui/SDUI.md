@@ -14,7 +14,8 @@ same thing for tools:
 
 - [`sdui.schema.json`](sdui.schema.json): a JSON Schema of everything sent and
   accepted, written from the code;
-- `GET /api/v1/sdui/catalog`: the catalogue as data, for editors;
+- `schemas/sdui/9/catalogue/`: the catalogue as JSON files, for editors (it also
+  ships inside the witty-screens crate; there is no route for it);
 - [`pkg/sdui/conformance`](../pkg/sdui/conformance/README.md): fixtures that
   pin the contract down case by case, for renderers' test suites.
 
@@ -148,7 +149,7 @@ are in [`pkg/sdui/conformance/fixtures`](../pkg/sdui/conformance/fixtures/index.
           "action": { "type": "navigate", "to": "/item/103" },
           "props": { "style": "progress", "shape": "landscape", "title": "Film 3", "subtitle": "1993",
                      "progress": 0.42, "remaining": "1 hr 1 min left", "itemId": "103", "kind": "movie", "playId": "103",
-                     "image": { "url": "/api/items/103/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop" } } } ] },
+                     "image": { "url": "/api/v2/pictures/p103-backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop" } } } ] },
     { "type": "Shelf", "id": "recent-2", "state": "deferred",
       "props": { "title": "Recently added in Shows", "cardStyle": "poster", "cardSize": "m",
                  "card": { "width": 250, "height": 375, "aspect": "2/3", "shape": "poster" },
@@ -455,9 +456,10 @@ own props as they are now. Never ask for the same cursor twice at once.
   [Theme scopes](#theme-scopes).
 - Each component and card style says in the catalogue which tokens it is
   drawn with (`tokens`: colours by part, text roles, shape tokens), and
-  `GET /api/v1/theme` has the values: colours (with the profile's own and
-  the colours derived from each override), `shape` (corner radii and the
-  focus ring, in points) and `type` (typefaces and weights). A renderer
+  the rendered document and menu carry the values (the Document's theme and
+  tokens; `GET /api/v2/looks` lists the looks): colours (with the profile's
+  own and the colours derived from each override), `shape` (corner radii and
+  the focus ring, in points) and `type` (typefaces and weights). A renderer
   draws from those and has no colour, corner or typeface of its own: see
   [THEMES.md](THEMES.md#sdui-tokens) and the [table](#theme-tokens). A
   node's `tokens` are what its scope's palette has that the account's
@@ -574,7 +576,7 @@ TypeScript. A renderer conforms when every fixture passes.
 
 ## Navigation
 
-`GET /api/v1/sdui/navigation` answers the main menu for the profile and
+`POST /api/v2/menu` answers the main menu for the profile and
 device:
 
 ```json
@@ -635,8 +637,8 @@ hide and pin what isn't `locked`, and PUTs the result to `url`:
   "density": "compact", "cardSize": { "recent-1": "l" }, "defaultTab": { "views": "artists" } }
 ```
 
-- `GET`, `PUT` and `DELETE` on `pages/{page}/personal` and
-  `navigation/personal`. Only ever the caller's own.
+- `GET`, `PUT` and `DELETE` on `/api/v2/screens/{id}/personal` and
+  `/api/v2/menu/personal`. Only ever the caller's own.
 - Who may: any profile whose **`editLayout`** feature switch is on (it is by
   default; whoever manages a profile can turn it off with the other
   parental switches: [PROFILES.md](PROFILES.md)), unless the server's
@@ -649,7 +651,7 @@ hide and pin what isn't `locked`, and PUTs the result to `url`:
   quarters, as the device has it, or at five quarters. `cardSize` is `s`,
   `m` or `l` for a section.
 - The arrangement lives with the profile's other interface choices (the
-  same store `/api/v1/me/ui` reads, under `sdui`) and goes when the profile
+  profile's stored settings, under `sdui`) and goes when the profile
   does. Home's order and hidden rows from before pages were server-driven
   carry over: the built-in Home's sections have the same IDs.
 
@@ -694,7 +696,7 @@ and a section with `"when": {"flag": "screenTimeUp"}` is shown. The player is
 the app's own screen, so there is no page to refuse: the playback routes
 answer 403 with `code: "screen-time"`, as they do for any app. While there is
 time left nothing in a page changes with the clock, so its ETag holds; ask
-`GET /me/screen-time` for the time left.
+the server for the time left (not served yet in 0.10).
 
 Every 0.9 server does all this.
 
@@ -744,7 +746,7 @@ node ID may hold, so each copy's ID ends with a hash of the name rather than
 the name itself (`in-series-1f0c4a7d2b9e3c11`). Only the server uses it, to
 find the copy again for its next page.
 
-`GET /music/albums` and `GET /music/artists` answer a books library too: its
+The music albums and artists answers also cover a books library: its
 series (each with its author and how many books) and its authors. They used
 to answer nothing for one.
 
@@ -860,11 +862,11 @@ corners, finish, type set, density and motion it wears, how its Home starts, and
 of changes to pages that the server makes itself. There are fourteen, the same on every
 app: `lumen` (the default), `rail`, `stage`, `aero`, `classic`, `classicCable`,
 `classicSatellite`, `compact`, `paper`, `marquee`, `crossbar`, `bigpicture`,
-`dashboard` and `retro`. `GET /sdui/experiences` has each as data (the reference table
+`dashboard` and `retro`. `schemas/sdui/9/catalogue/experiences.json` has each as data (the reference table
 [Experiences](#experiences-1) below is written from the same files,
 `pkg/sdui/experiences/*.json`).
 
-**`wire`: the layout a chooser draws.** Each experience in `GET /sdui/experiences` has `wire`, a map from form
+**`wire`: the layout a chooser draws.** Each experience in `experiences.json` has `wire`, a map from form
 factor (`tv`, `phone`, `tablet`, `desktop`, `web`, `headset`) to the layout in a few words, so a picker shows the
 layout a person is choosing and not only its colours (the existing `preview` is the colour swatch). It is worked
 out from the experience's own data (its menu on that form factor, its page changes, its effects), never written
@@ -895,16 +897,16 @@ theme, built in or imported.
 
 **What decides it.** In order: what an administrator *requires* of the profile; the
 profile's own choice for the device; the administrator's default for the form factor;
-`lumen`. Requirements (`PUT /sdui/config/experience`, body `{default, allowed,
+`lumen`. Requirements (set by an administrator; not served yet in 0.10; body `{default, allowed,
 required: {everyone, kids, profiles: {"<id>": ...}}, profileThemes}`) are `{experience,
 theme}`, either part or both, for everyone, for every kids profile or for one profile;
 the most specific wins part by part. The server stamps each with who set it and when.
-A required look is sent finished: `GET /sdui/experience` answers `choice.required`
-(`{value, by, at, scope}`) and `editable: false`, `PUT /sdui/experience` answers 403, and
+A required look is sent finished: the answer for the profile carries `choice.required`
+(`{value, by, at, scope}`) and `editable: false`, choosing answers 403, and
 the theme engine's `look` has `requiredExperience` and `requiredTheme`, so every client
 shows it locked ("Required by Willow"). `allowed` limits what profiles may pick and never
 overrides a requirement. Each profile chooses its own for each device
-(`PUT /sdui/experience {experience}`; `DELETE` to follow the server again). An app names
+(`{experience}`; a delete to follow the server again; not served yet in 0.10). An app names
 itself with `device=` (or `X-WMS-Device`): a stable name of its own, letters, digits, `-`
 and `_`, never anything that identifies the hardware. `experience=` (or `X-WMS-Experience`)
 on a page, the navigation or the theme draws that one request with another experience, so
@@ -929,7 +931,7 @@ edges.
 (`brand`, `nav`, `search`, `profile`, `clock`, `dock`, `legend`, `hero`), each with a
 `position` and `visible` (and the hero a `style`); the experience sets them, the
 administrator overrides them for everyone (`placements` in the policy, by experience) and a
-profile for its own device (`PUT /sdui/placements`), and the server sends the merged result in
+profile for its own device (not served yet in 0.10), and the server sends the merged result in
 `layout.shell.placements`, so a renderer only draws it. The menu and You are locked: they can't
 be hidden, so Settings and the way out are always there. Page sections are arranged by the
 page's own personalisation (reorder, hide, pin, density, card size). The layout editor is each
@@ -972,7 +974,7 @@ holds one. A page or a section may say which **scope** it belongs to:
 
 A scope is a module's ID (`wittytv`, `wittymusic`, `wittyplay`) or a name
 of the administrator's own (`family`, `evening`). The colour overrides set
-for it with `PUT /api/v1/theme/modules/{scope}` (the theme engine's module
+for it in the look (the theme engine's module
 overrides, which accept any well-formed name) are sent as the node's
 `tokens`, and as `document.theme.tokens` for a page's scope. Items carry
 their own scope too: a channel's card is in `wittytv` wherever it appears.
@@ -992,21 +994,27 @@ is. The validator refuses a link that is neither.
 
 ## HTTP API
 
-Every route is under `/api/v1/sdui`, on every 0.9 server. Route by route:
-[CLIENT-API.md](CLIENT-API.md#server-driven-ui) and `docs/openapi.json`.
+Every route is under `/api/v2`, on every 0.10 server. Route by route: the
+server's contract, `api/client/*.yaml` on WittyMediaServer.
 
 ### For every app
 
 | Route | What it does |
 |---|---|
-| `GET /sdui/catalog` | The catalogue, as data. `ETag`. |
-| `GET /sdui/navigation` | The main menu for this profile and device. `ETag`. |
-| `GET /sdui/pages/{page}` | A page, rendered. `{page}` is a kind (`home`, `library`, `detail`, `search`, ...) or one page's ID. `ETag`; 304 with `If-None-Match`. 404 for a page, library or title that isn't there or isn't this profile's to see. |
-| `GET /sdui/pages/{page}/diff?since=<etag>` | Patches from the render the client has, or the whole document. |
-| `GET /sdui/pages/{page}/sections/{section}/items?cursor=` | A page of a section's items. The address comes from the page. |
-| `GET`, `PUT`, `DELETE /sdui/pages/{page}/personal` | The profile's own arrangement of a page. |
-| `GET`, `PUT`, `DELETE /sdui/navigation/personal` | And of the main menu. |
-| `GET /sdui/topshelf` | [Top Shelf](#top-shelf) content for a tvOS extension. |
+| `POST /api/v2/menu` | The main menu for this profile and device (renderMenu). |
+| `POST /api/v2/screens/{id}` | A page, rendered (renderScreen). `{id}` is a kind (`home`, `library`, `detail`, `search`, ...) or one page's ID. `ETag`; 304 with `If-None-Match`. 404 for a page, library or title that isn't there or isn't this profile's to see. |
+| `POST /api/v2/screens/{id}/sections/{s}/items` | A page of a section's items. With no cursor it answers the whole section. The address comes from the page. |
+| `GET`, `PUT`, `DELETE /api/v2/screens/{id}/personal` | The profile's own arrangement of a page. |
+| `GET`, `PUT`, `DELETE /api/v2/menu/personal` | And of the main menu. |
+| `GET /api/v2/looks` | The looks (themes), for the picker. |
+| `PUT /api/v2/looks/current` | Picks a look (chooseLook). |
+| `GET`, `PUT /api/v2/modules/{moduleId}/settings/{page}` | A module's settings page ([SDUI-MODULES.md](SDUI-MODULES.md#routes)). |
+| `GET /api/v2/modules/{moduleId}/files/{path}` | A file of a module's package: an image or another declared asset. |
+| `POST /api/v2/uploads?action=<screen>/<name>` | An upload for a command. |
+
+Not served yet in 0.10: diffs, the Top Shelf answer, and the editor's routes
+below. The catalogue has no route: it ships inside the witty-screens crate
+and as JSON files under `schemas/sdui/9/catalogue/` in this repository.
 
 Which page a route in the app is, and with which parameters, is the
 [Routes](#routes) table, also in the catalogue: a renderer needs one router
@@ -1018,34 +1026,34 @@ the same for every request that renders the same tree. Send it back as
 
 ### Diffs
 
-`GET /sdui/pages/{page}/diff?since=<etag>`, with the same parameters as the
-page, answers 304 when `since` is current; `{"etag", "since", "patches":
-[...]}` when the server still has the render `since` names (it keeps each
-account's last 6, at most 128 in all, 32 or 12 on a small machine; in
-memory); `{"etag", "document": {...}}` otherwise. See
+Diffs are not served yet in 0.10. A request for a page with `since=<etag>`,
+with the same parameters as the page, answers 304 when `since` is current;
+`{"etag", "since", "patches": [...]}` when the server still has the render
+`since` names (it keeps each account's last 6, at most 128 in all, 32 or 12
+on a small machine; in memory); `{"etag", "document": {...}}` otherwise. See
 [Patch protocol](#patch-protocol).
 
 ### The editor's contract
 
 Everything an editor needs is data; it hard-codes nothing about components.
+The editor's routes are not served yet in 0.10. They are for administrators
+only, and are these:
 
-| Route (administrators only) | What it does |
+| What | What it does |
 |---|---|
-| `GET /sdui/catalog` | Components, card styles, sources, conditions, page kinds, icons, device profiles: each with label, description, icon, category and, for every property, type, label, help, default, choices, range and where it applies. Build the palette and the property forms from it. |
-| `GET /sdui/config/pages` | Every page in force with its `source`: `builtin`, `changed` or `custom`. `?target=draft` for the draft's. |
-| `GET /sdui/config/pages/{id}` | The page as authored, the built-in page it would reset to, and the validator's issues. |
-| `PUT /sdui/config/pages/{id}` | Save one page. |
-| `DELETE /sdui/config/pages/{id}` | Reset a built-in page to default, or delete one of your own. 404 for a page that is in neither. |
-| `GET`, `PUT`, `DELETE /sdui/config/navigation` | The navigation; DELETE resets it. |
-| `POST /sdui/validate` | Check `{"page"}`, `{"navigation"}` or `{"config"}` without saving. With `?target=draft` a navigation may name the draft's pages. |
-| `GET /sdui/presets`, `POST /sdui/presets/{id}/apply` | The gallery; apply a page preset. |
-| `GET`, `PUT`, `DELETE /sdui/draft`, `POST /sdui/draft/publish`, `POST /sdui/draft/preview` | The draft. |
-| `GET /sdui/export`, `POST /sdui/import` | A page or the whole configuration as a file. |
-| `GET`, `PUT /sdui/config`, `GET /sdui/config/history`, `GET /sdui/config/diff`, `POST /sdui/config/rollback/{rev}` | The whole file, its last 10 revisions, what differs between two (`{from, to, fromDraft, toDraft, changes}`; for the draft, the revision it was begun from with `toDraft: true`), and going back. |
+| The catalogue | Components, card styles, sources, conditions, page kinds, icons, device profiles: each with label, description, icon, category and, for every property, type, label, help, default, choices, range and where it applies. Build the palette and the property forms from it. In 0.10 it is `schemas/sdui/9/catalogue/`, not a route. |
+| The pages in force | Every page with its `source`: `builtin`, `changed` or `custom`. `target=draft` for the draft's. |
+| One page | The page as authored, the built-in page it would reset to, and the validator's issues. Save it. Reset a built-in page to default, or delete one of your own. 404 for a page that is in neither. |
+| The navigation | Read and save it; delete resets it. |
+| Validate | Check `{"page"}`, `{"navigation"}` or `{"config"}` without saving. With `target=draft` a navigation may name the draft's pages. |
+| Presets | The gallery; apply a page preset. In 0.10 the presets are in `schemas/sdui/9/catalogue/`. |
+| The draft | Read, save, throw away, publish and preview. |
+| Export and import | A page or the whole configuration as a file. |
+| The whole file | Read and save it, its last 10 revisions, what differs between two (`{from, to, fromDraft, toDraft, changes}`; for the draft, the revision it was begun from with `toDraft: true`), and going back. |
 
 **Saving.** A change to the published configuration needs `If-Match` with
 the ETag it was made against: 428 without, 412 when someone saved in
-between (read again, redo the change). With `?target=draft` the change goes
+between (read again, redo the change). With `target=draft` the change goes
 to the draft instead and `If-Match` is optional.
 
 **Validation.** A refused save answers 400 with every problem:
@@ -1067,15 +1075,15 @@ in words; `fix` says what to do. `severity` `warning` doesn't stop a save
 #### Draft and preview
 
 `ui_config.draft.json` is a second configuration nobody is shown. Any page,
-navigation, preset or import route with `?target=draft` writes to it (it
-starts as a copy of the published one). `POST /sdui/draft/preview` answers
+navigation, preset or import request with `target=draft` writes to it (it
+starts as a copy of the published one). Previewing answers
 `{"token", "expiresAt"}`: a random token, good for two hours, **for the
 administrator who asked and nobody else**. That administrator's apps send
 it as `preview=<token>` (or `X-WMS-SDUI-Preview`) with the page and
-navigation routes and are served the draft, with `meta.source: "draft"`, on
-a real phone or television. Anyone else sending it gets 403. `POST
-/sdui/draft/publish` applies the draft to the configuration, as a new
-revision, and ends every preview; `DELETE /sdui/draft` throws it away.
+navigation requests and are served the draft, with `meta.source: "draft"`, on
+a real phone or television. Anyone else sending it gets 403. Publishing
+applies the draft to the configuration, as a new
+revision, and ends every preview; Throwing the draft away drops it.
 
 **Publishing merges.** The draft remembers the published revision it was
 begun from (`baseRevision`). Publishing does not copy the draft over what is
@@ -1095,12 +1103,12 @@ the draft's ETag.
 
 #### Presets, import and export
 
-`GET /sdui/presets` lists [ready-made pages and sections](#presets). A page
-preset is applied in one step (`POST /sdui/presets/{id}/apply`), then
+The presets list [ready-made pages and sections](#presets). A page
+preset is applied in one step, then
 edited like any page; a section preset is a section for the editor to drop
-into a page. `GET /sdui/export?page=<id>` (or without `page`, everything)
+into a page. Exporting a page (or, with no page, everything)
 answers a file `{"format": "wittymedia-ui", "formatVersion": 2, "kind":
-"page" | "config", ...}`; `POST /sdui/import` takes one, into the draft
+"page" | "config", ...}`; Importing takes one, into the draft
 unless `target=published`. `dryRun=1` reports the issues and what would
 change, and changes nothing.
 
@@ -1140,7 +1148,7 @@ own window, is one of the three renderers.
   (`routes.ts`): an address that is a page is asked for and drawn; anything
   else is one of the app's own screens. The side menu, the top bar, a
   phone's bottom bar and TV mode's top menu are drawn from
-  `GET /sdui/navigation`.
+  the main menu (`POST /api/v2/menu`).
 - **What it says it is.** `platform` `web` (or `desktop`
   inside the desktop app), and a form factor from the window: TV mode is
   `tv` (`deviceClass` by the screen), a window under 600 points is `phone`,
@@ -1221,17 +1229,17 @@ own window, is one of the three renderers.
 - **Customise and the editor.** `document.personal` drives "Customise this
   page"; the menu's `personal` drives "Arrange the menu" in Settings,
   Appearance. The administrator's editor is Settings, Pages & menu, built
-  from `GET /sdui/catalog`. Both are described for the people using them in
+  from the catalogue (`schemas/sdui/9/catalogue/`). Both are described for the people using them in
   [PAGES.md](PAGES.md).
-- **What carried over.** Home's order and hidden rows (`/me/ui` `home`) are
-  read by the server. The web app's own menu arrangement (`/me/ui` `nav`)
-  is moved once: its order and hidden entries become `navigation/personal`,
+- **What carried over.** Home's order and hidden rows (the profile's stored `home` settings) are
+  read by the server. The web app's own menu arrangement (the profile's stored `nav` settings)
+  is moved once: its order and hidden entries become the menu's personal arrangement,
   how the menu is drawn (grouping, overflow, folding) stays a choice of the
   web app's own (`navLook`), and the old record is removed.
 
 ## Top Shelf
 
-`GET /sdui/topshelf` answers what a tvOS Top Shelf extension shows: what
+The Top Shelf answer (not served yet in 0.10) is what a tvOS Top Shelf extension shows: what
 the profile was in the middle of, then what is new in the first libraries
 it may open.
 
@@ -1239,7 +1247,7 @@ it may open.
 { "version": 1, "style": "sectioned", "expiresInSec": 900,
   "sections": [ { "title": "Continue watching", "items": [
     { "id": "12", "title": "Film 3", "shape": "wide", "progress": 0.4,
-      "image": { "url": "/api/items/12/backdrop?w=908", "width": 908, "height": 512, "aspect": "16/9" },
+      "image": { "url": "/api/v2/pictures/p12-backdrop?w=908", "width": 908, "height": 512, "aspect": "16/9" },
       "displayRoute": "/item/12", "playRoute": "/watch/12" } ] } ] }
 ```
 
@@ -1346,8 +1354,9 @@ and without `meta.generatedAt` and `meta.etag`; `ETag(doc)` is `W/"sha256-`
   additive, and keeps the revision it came in. Client and server must be built
   for the same revision. Unknown props and actions are ignored, an unknown
   card style is drawn as its shape.
-- **Where a client gets the card styles.** From `GET /api/sdui/catalog`, which it
-  fetches at sign-in and when the revision changes (the web app does). A table of
+- **Where a client gets the card styles.** From the catalogue (the witty-screens crate, or the JSON files under
+  `schemas/sdui/9/catalogue/`; there is no route), which it
+  takes in when the revision changes. A table of
   them built into the app is only for offline tests, and a conformance test must
   check it against the catalogue the server serves (see the
   [conformance kit](../pkg/sdui/conformance/README.md)), so a change to what a
@@ -1358,8 +1367,8 @@ and without `meta.generatedAt` and `meta.etag`; `ETag(doc)` is `W/"sha256-`
 
 ### The music table
 
-`GET /api/sdui/catalog` carries `music` (`pkg/sdui/data/music.json`): the mini player's controls (`miniPlayer`), the karaoke controls, and `visualizer.defaultOn` (whether the full player opens with the visualizer; it doesn't).
-The visualizer's effects and their controls are WittyVisualizer's own, not the catalogue's: an app lists the effects from the module's settings page (`GET /api/sdui/modules/wittyvisualizer/settings`, the `effect` row's options, the same as its `effects/*.glsl`) and saves a person's choices there (`speedPct`, `colour`, `intensity` and the rest are its settings keys). Without the module there is no visualizer.
+The catalogue carries `music` (`pkg/sdui/data/music.json`): the mini player's controls (`miniPlayer`), the karaoke controls, and `visualizer.defaultOn` (whether the full player opens with the visualizer; it doesn't).
+The visualizer's effects and their controls are WittyVisualizer's own, not the catalogue's: an app lists the effects from the module's settings page (`GET /api/v2/modules/wittyvisualizer/settings/{page}`, the `effect` row's options, the same as its `effects/*.glsl`) and saves a person's choices there (`speedPct`, `colour`, `intensity` and the rest are its settings keys). Without the module there is no visualizer.
 
 ## Reference
 
@@ -2502,7 +2511,7 @@ Focus: takes none. Accessibility: Role: img with alt as its label; hidden when a
   "id": "pic",
   "component": "Image",
   "props": {
-    "src": "/api/collections/4/cover",
+    "src": "/api/v2/pictures/c4-cover",
     "alt": "Family films",
     "aspect": "21/9"
   }
@@ -2779,7 +2788,7 @@ The width of a medium (`m`) card in points; small is 80% and large 125%, rounded
 
 ### Theme tokens
 
-Every colour, typeface and corner comes from the theme: colours from `GET /api/v1/theme` `tokens` (with a node's scope `tokens` over them), corners from its `shape`, typefaces and weights from its `type`, sizes from `layout.text`. A renderer has none of its own. Each component and card style has `tokens` in the catalogue: which colour token each part is drawn in, which text role each piece of text takes, and which shape token rounds each part. [THEMES.md](THEMES.md#sdui-tokens) explains them.
+Every colour, typeface and corner comes from the theme: colours from the document's theme `tokens` (and `GET /api/v2/looks`) (with a node's scope `tokens` over them), corners from its `shape`, typefaces and weights from its `type`, sizes from `layout.text`. A renderer has none of its own. Each component and card style has `tokens` in the catalogue: which colour token each part is drawn in, which text role each piece of text takes, and which shape token rounds each part. [THEMES.md](THEMES.md#sdui-tokens) explains them.
 
 Text roles: `badge` (body family, strong weight), `body` (body family, body weight), `caption` (body family, body weight), `display` (display family, heading weight), `heading` (display family, heading weight), `pageTitle` (display family, heading weight), `title` (body family, strong weight).
 
@@ -3821,10 +3830,10 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 
 | `op` | What it does | Request |
 |---|---|---|
-| `watchLater.add` | Adds the title to the profile's Watch later list. | `POST /api/v1/collections/watch-later/items` with `{"items":["{item}"]}` |
-| `watchLater.remove` | Takes the title off the profile's Watch later list. | `DELETE /api/v1/collections/watch-later/items` with `{"items":["{item}"]}` |
-| `watched.set` | Marks the title watched; for a show, every episode. | `POST /api/v1/items/{item}/progress` with `{"watched":true}` |
-| `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. | `DELETE /api/v1/items/{item}/progress` |
+| `watchLater.add` | Adds the title to the profile's Watch later list. | `POST /api/v2/collections/watch-later/items` with `{"items":["{item}"]}` (not served yet in 0.10) |
+| `watchLater.remove` | Takes the title off the profile's Watch later list. | `DELETE /api/v2/collections/watch-later/items` with `{"items":["{item}"]}` (not served yet in 0.10) |
+| `watched.set` | Marks the title watched; for a show, every episode. | `POST /api/v2/items/{item}/watched` (not served yet in 0.10) |
+| `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. | `DELETE /api/v2/items/{item}/watched` (not served yet in 0.10) |
 | `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. |  |
 | `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. |  |
 | `wittyplay.room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. | `POST /api/v2/modules/wittyplay/play/{item}/room` with `{"open":true}` |
@@ -3842,28 +3851,28 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 | `wittyplay.kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. | `PUT /api/v2/modules/wittyplay/games/online/kids/{item}` with `{"friends":"{friends}"}`; `friends` (ints, required) |
 | `wittyplay.screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. | `POST /api/v2/modules/wittyplay/play/{item}/screenshot` |
 | `wittyplay.memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). | `DELETE /api/v2/modules/wittyplay/games/{item}/shots/{name}`; `name` (string, required) |
-| `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. | `POST /api/collections` with `{"name":"{name}","kind":"smart","rule":"{rule}"}`; `name` (string, required); `rule` (object, required) |
-| `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). | `PUT /api/creators/{item}/subscribe` with `{"on":"{on}"}`; `on` (bool, required) |
-| `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. | `POST /api/items/{item}/comments` with `{"body":"{text}"}`; `text` (string, required) |
-| `comment.delete` | Deletes a comment (item: its ID): its writer's, or any as an administrator. | `DELETE /api/comments/{item}` |
-| `library.scan` | Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts. | `POST /api/libraries/{item}/scan` with `{"mode":"changes"}` |
-| `library.rescan` | Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm). | `POST /api/libraries/{item}/scan` with `{"mode":"full"}` |
-| `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. | `POST /api/libraries/{item}/forget-metadata` with `{"files":true,"details":true,"rescan":true}` |
-| `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. | `POST /api/libraries/forget-metadata` with `{"files":true,"details":true,"rescan":true}` |
-| `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. | `POST /api/libraries` with `{"name":"{name}","type":"{type}","paths":["{path}"]}`; `name` (string, required); `type` (string, required); `path` (string, required) |
-| `meta.match` | Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source. | `POST /api/meta/{target}/{title}/match` with `{"source":"{source}","id":"{ref}"}`; `target` (string, required); `title` (string, required); `source` (string, required); `ref` (string, required) |
-| `meta.unmatch` | Administrators: leaves the title params.target params.title unmatched; scans don't look it up again. | `DELETE /api/meta/{target}/{title}/match`; `target` (string, required); `title` (string, required) |
-| `collection.add` | Puts the title (item) in the profile's list params.collection. | `POST /api/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) |
-| `collection.remove` | Takes the title (item) off the profile's list params.collection. | `DELETE /api/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) |
-| `collection.create` | Makes a list of the profile's own, named params.name. | `POST /api/collections` with `{"name":"{name}","kind":"manual"}`; `name` (string, required) |
-| `session.end` | Signs out the device params.session. | `DELETE /api/sessions/{session}`; `session` (string, required) |
-| `sessions.endOthers` | Signs out every device of the profile but this one. | `DELETE /api/sessions` |
-| `search.forgetRecent` | Forgets the profile's recent searches. | `DELETE /api/v1/search/recent` |
-| `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. | `DELETE /api/me/history` |
+| `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. | `POST /api/v2/collections` with `{"name":"{name}","kind":"smart","rule":"{rule}"}`; `name` (string, required); `rule` (object, required) (not served yet in 0.10) |
+| `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). | `PUT /api/v2/creators/{item}/subscribe` with `{"on":"{on}"}`; `on` (bool, required) (not served yet in 0.10) |
+| `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. | `POST /api/v2/items/{item}/comments` with `{"body":"{text}"}`; `text` (string, required) (not served yet in 0.10) |
+| `comment.delete` | Deletes a comment (item: its ID): its writer's, or any as an administrator. | `DELETE /api/v2/comments/{item}` (not served yet in 0.10) |
+| `library.scan` | Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts. | `POST /api/v2/libraries/{item}/scan` with `{"mode":"changes"}` |
+| `library.rescan` | Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm). | `POST /api/v2/libraries/{item}/scan` with `{"mode":"full"}` |
+| `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. | `POST /api/v2/libraries/{item}/forget-metadata` with `{"files":true,"details":true,"rescan":true}` (not served yet in 0.10) |
+| `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. | `POST /api/v2/libraries/forget-metadata` with `{"files":true,"details":true,"rescan":true}` (not served yet in 0.10) |
+| `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. | `POST /api/v2/libraries` with `{"name":"{name}","type":"{type}","paths":["{path}"]}`; `name` (string, required); `type` (string, required); `path` (string, required) |
+| `meta.match` | Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source. | `POST /api/v2/meta/{target}/{title}/match` with `{"source":"{source}","id":"{ref}"}`; `target` (string, required); `title` (string, required); `source` (string, required); `ref` (string, required) (not served yet in 0.10) |
+| `meta.unmatch` | Administrators: leaves the title params.target params.title unmatched; scans don't look it up again. | `DELETE /api/v2/meta/{target}/{title}/match`; `target` (string, required); `title` (string, required) (not served yet in 0.10) |
+| `collection.add` | Puts the title (item) in the profile's list params.collection. | `POST /api/v2/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) (not served yet in 0.10) |
+| `collection.remove` | Takes the title (item) off the profile's list params.collection. | `DELETE /api/v2/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) (not served yet in 0.10) |
+| `collection.create` | Makes a list of the profile's own, named params.name. | `POST /api/v2/collections` with `{"name":"{name}","kind":"manual"}`; `name` (string, required) (not served yet in 0.10) |
+| `session.end` | Signs out the device params.session. | `DELETE /api/v2/sessions/{session}`; `session` (string, required) |
+| `sessions.endOthers` | Signs out every device of the profile but this one. | `DELETE /api/v2/sessions` (not served yet in 0.10) |
+| `search.forgetRecent` | Forgets the profile's recent searches. | `DELETE /api/v2/search/recent` (not served yet in 0.10) |
+| `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. | `DELETE /api/v2/me/history` (not served yet in 0.10) |
 | `rewind.open` | Client-handled, in the game player: opens the player's rewind panel. No request. |  |
 | `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. |  |
 | `refresh` | Asks for the page again. |  |
-| `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. | `POST /api/setup/module-steps/skip` with `{"module":"{module}","step":"{step}"}`; `module` (string, required); `step` (string, required) |
+| `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. | `POST /api/v2/setup/module-steps/skip` with `{"module":"{module}","step":"{step}"}`; `module` (string, required); `step` (string, required) (not served yet in 0.10) |
 
 ### Experiences
 
