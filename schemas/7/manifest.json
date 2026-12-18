@@ -1070,7 +1070,7 @@
           }
         },
         "visualizer": {
-          "description": "Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings.",
+          "description": "Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings, and applies its flash guard.",
           "type": "object",
           "minProperties": 1,
           "additionalProperties": false,
@@ -1079,13 +1079,18 @@
               "$ref": "#/$defs/path"
             },
             "library": {
-              "$ref": "#/$defs/path"
+              "$ref": "#/$defs/path",
+              "description": "The shader library: a file, or a folder with one file per shading language (`lib.wgsl`, `lib.glsl`); an app takes the one for its renderer by its extension."
             },
             "transitions": {
               "$ref": "#/$defs/path"
             },
             "palettes": {
               "$ref": "#/$defs/path"
+            },
+            "guard": {
+              "$ref": "#/$defs/path",
+              "description": "The flash guard: a JSON file with the photosensitivity limits every app must apply to this module's effects (how often and how much the picture may flash). An app that can't apply it doesn't show the effects."
             }
           }
         }
