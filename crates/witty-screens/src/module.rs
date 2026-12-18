@@ -281,7 +281,11 @@ impl ModuleSet {
                 s.sources.entry(x.kind.clone()).or_insert_with(own);
             }
             let routes = format!("/api/v2/modules/{m}/");
-            for c in ui.commands.iter().filter(|c| command_module(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty())) {
+            for c in ui
+                .commands
+                .iter()
+                .filter(|c| command_module(&c.op) == m && (c.path.starts_with(&routes) || !c.call.is_empty() || c.ui_command()))
+            {
                 s.commands.entry(c.op.clone()).or_insert_with(|| CommandSpec { module: m.clone(), ..c.clone() });
             }
             for p in ui.pages.iter().filter(|p| owns_id(m, &p.id)) {

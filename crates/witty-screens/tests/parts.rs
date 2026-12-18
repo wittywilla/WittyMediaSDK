@@ -565,3 +565,20 @@ fn an_item_links_only_to_a_page_there_is() {
     assert!(!text.contains("/nowhere/7"), "a dead address is dropped");
     assert!(text.contains("\"/item/7\""), "a page's address stays");
 }
+
+/// A module's command with no call and no path is run by its uiCommand: it is kept, it is valid,
+/// and a body of its own is refused.
+#[test]
+fn a_module_command_without_a_route_is_its_ui_command() {
+    let ui = |command: serde_json::Value| -> witty_screens::ModuleUi {
+        serde_json::from_value(serde_json::json!({"sdui": 9, "module": "madeuptv", "commands": [command]})).unwrap()
+    };
+    let plain = ui(serde_json::json!({"op": "madeuptv:guide.shift", "label": "Later", "description": "Moves the guide on."}));
+    let issues = witty_screens::validate_module(&plain, "madeuptv", &[]);
+    assert!(!witty_screens::has_errors(&issues), "{issues:?}");
+    let set = ModuleSet::new(vec![plain]);
+    assert!(set.command("madeuptv:guide.shift").is_some_and(|c| c.ui_command()), "the command is kept");
+    let bodied =
+        ui(serde_json::json!({"op": "madeuptv:guide.shift", "label": "Later", "description": "Moves the guide on.", "body": "{}"}));
+    assert!(witty_screens::has_errors(&witty_screens::validate_module(&bodied, "madeuptv", &[])), "a body needs a route");
+}

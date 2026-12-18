@@ -1442,8 +1442,13 @@ impl Validator<'_> {
             }
             names.add(self, format!("{p}/op"), "command", &c.op);
             self.described(&p, &c.label, &c.description);
-            let called = !c.call.is_empty();
-            if called && !(c.method.is_empty() && c.path.is_empty()) {
+            // Neither call nor path: the module's own uiCommand runs it.
+            let called = !c.call.is_empty() || c.ui_command();
+            if c.ui_command() && !c.body.is_empty() {
+                let fix = "Take body out: the module's uiCommand is given the screen, item and params.";
+                self.err(format!("{p}/body"), fix, "a command without a call or a path has no body of its own");
+            }
+            if !c.call.is_empty() && !(c.method.is_empty() && c.path.is_empty()) {
                 let fix = "Keep call, and take method and path out.";
                 self.err(format!("{p}/call"), fix, "a command that names an operation has no method or path of its own");
             }

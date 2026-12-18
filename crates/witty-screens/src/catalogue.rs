@@ -245,9 +245,11 @@ wire! {
         label: String,
         ;
         /// In a module's file: the operationId of the module's own route it calls, in place of a
-        /// method and a path. A server fills those in from the module's routes document. The
-        /// catalogue's own commands have none of call, method, path or body: the server runs each
-        /// with a handler of its own.
+        /// method and a path. A server fills those in from the module's routes document. With no
+        /// call or path: the module's uiCommand (`POST /v1/ui/commands/{name}`), given
+        /// `{screen, section?, item?, params?}` and answering an Answer. The catalogue's own
+        /// commands have none of call, method, path or body: the server runs each with a handler
+        /// of its own.
         call: String,
         /// In a module's file: the request's method.
         method: String,
@@ -523,7 +525,14 @@ pub fn page_kind(name: &str) -> Option<&'static PageKindSpec> {
     catalogue().page_kinds.iter().find(|k| k.kind == name)
 }
 
-/// A command of the server's by its name.
+impl CommandSpec {
+    /// A module's command with no call and no route of its own: its uiCommand runs it.
+    pub fn ui_command(&self) -> bool {
+        self.call.is_empty() && self.method.is_empty() && self.path.is_empty()
+    }
+}
+
+/// A command of the server's, by its name.
 pub fn command(op: &str) -> Option<&'static CommandSpec> {
     catalogue().commands.iter().find(|c| c.op == op)
 }
