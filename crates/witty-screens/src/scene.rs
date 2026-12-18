@@ -502,9 +502,10 @@ pub struct Stop<'d> {
     /// What selecting it does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<Cow<'d, Action>>,
-    /// What renaming it does: F2 on a keyboard, while it has the focus.
+    /// What renaming it does: F2 on a keyboard, while it has the focus. Boxed: few stops have one,
+    /// and a stop is kept small.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rename: Option<Cow<'d, Action>>,
+    pub rename: Option<Box<Action>>,
 }
 
 /// What assistive technology is told about a node.

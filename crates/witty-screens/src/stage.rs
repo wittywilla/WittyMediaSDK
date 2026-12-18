@@ -1088,7 +1088,7 @@ impl<'d> Pen<'_, 'd> {
         if n.focus.is_some() || n.action.is_some() {
             self.stop("", r, corner, n.action.as_ref().map(Cow::Borrowed));
             if let Some(s) = self.out.as_mut().and_then(|o| o.stops.last_mut()).filter(|_| track) {
-                s.rename = action_in(p, "rename");
+                s.rename = action_in(p, "rename").map(|a| Box::new(a.into_owned()));
             }
         }
         r.h
