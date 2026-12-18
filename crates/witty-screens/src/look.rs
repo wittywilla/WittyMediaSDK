@@ -5,7 +5,7 @@
 //! device, else the server's, else the app's.
 
 use crate::catalogue::{catalogue, experience};
-use crate::{EnumOption, Issue, RegionPlacements, Severity, suggest, validate_placements};
+use crate::{EnumOption, Issue, RegionPlacements, Severity, suggest};
 use std::collections::BTreeMap;
 
 /// The look of a server nobody changed.
@@ -125,6 +125,7 @@ impl ExperiencePolicy {
             .collect()
     }
 
+    #[cfg(feature = "tools")]
     /// Checks what an administrator chose.
     pub fn validate(&self) -> Vec<Issue> {
         let all: Vec<_> = catalogue().experiences.iter().map(|e| e.id.clone()).collect();
@@ -162,7 +163,7 @@ impl ExperiencePolicy {
             err(format!("/default/{ff}"), suggest(ff, form_factors), format!("{ff:?} is not a form factor"));
         }
         for (id, placements) in known {
-            out.extend(validate_placements(placements, &format!("/placements/{id}")));
+            out.extend(crate::validate_placements(placements, &format!("/placements/{id}")));
         }
         out
     }

@@ -12,8 +12,11 @@
 //! The crate does no input or output and knows no module: data comes through a [`Resolver`], and
 //! modules bring their own components, sources and commands as a [`ModuleSet`].
 
+#![cfg_attr(not(feature = "tools"), allow(dead_code, unused_imports))]
+
 #[macro_use]
 mod wire;
+#[cfg(feature = "tools")]
 pub mod canned;
 mod cards;
 pub mod catalogue;
@@ -29,10 +32,12 @@ mod look;
 mod model;
 mod module;
 mod nav;
+#[cfg(any(feature = "tools", feature = "scene"))]
 mod normalise;
 mod props;
 mod render;
 mod route;
+mod rules;
 #[cfg(feature = "scene")]
 pub mod scene;
 mod settings;
@@ -40,6 +45,7 @@ mod settings;
 mod stage;
 mod summary;
 mod topshelf;
+#[cfg(feature = "tools")]
 mod validate;
 
 pub use cards::{format_runtime, remaining};
@@ -58,17 +64,20 @@ pub use look::*;
 pub use model::*;
 pub use module::*;
 pub use nav::*;
+#[cfg(any(feature = "tools", feature = "scene"))]
 pub use normalise::{Element, Normalised, NormalisedFocus, NormalisedPage, normalise, plain_text};
 pub use props::{Props, PropsExt};
 pub use render::{
     Each, RenderContext, RenderError, Resolver, SectionItems, SourceError, SourceRequest, SourceResult, render, render_section,
 };
 pub use route::{Found, RouteSpec};
+pub use rules::*;
 pub use settings::*;
 #[cfg(feature = "scene")]
 pub use stage::{DockScene, Stage, side_dock_width};
 pub use summary::*;
 pub use topshelf::*;
+#[cfg(feature = "tools")]
 pub use validate::*;
 pub use wire::to_readable;
 
