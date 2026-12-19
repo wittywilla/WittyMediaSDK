@@ -1842,7 +1842,7 @@ async fn a_persons_limits_decide_which_ratings_are_allowed() {
     let rating = |system: &str, value: &str| witty::host::RatingValue { system: system.into(), value: value.into() };
     let ask = |person: i64, ratings: Vec<witty::host::RatingValue>| {
         let c = c.clone();
-        async move { c.ratings_allowed(&witty::host::RatingsAllowedRequest { person, ratings }).await.map(|a| a.allowed) }
+        async move { c.ratings_allowed(&witty::host::RatingsAllowedRequest { person: person.to_string(), ratings }).await.map(|a| a.allowed) }
     };
     let all = vec![
         rating("us-tv", "TV-Y"),
