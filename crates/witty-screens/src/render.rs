@@ -3,7 +3,9 @@
 
 //! Rendering: a page, as it is written, becomes a document for one profile on one device.
 
-use crate::cards::{clean_actions, clean_control, count_text, first_image, format_runtime, in_progress, round3, titles_text, top_genres};
+use crate::cards::{
+    clean_actions, clean_control, count_text, first_image, format_runtime, in_progress, round3, sound, titles_text, top_genres,
+};
 use crate::catalogue::{self, CardStyleSpec, SourceSpec, card_style, catalogue, component};
 use crate::experience::{merge_placements, object, shell_for, styled, zoned};
 use crate::{
@@ -75,6 +77,9 @@ pub struct SourceResult {
     pub selected: String,
     /// What these show is changing now: ask again after this many seconds. 0: it isn't.
     pub refresh_sec: i64,
+    /// How the source's own settings say it is shown, over the section's props: a TimeGrid takes
+    /// preview, previewSize and previewSound from here.
+    pub options: Props,
 }
 
 /// One thing a section is repeated over.
@@ -429,6 +434,12 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
 
 /// Answers `Ok` with what a source gave, `Err` when the page's subject is missing, and the
 /// failure inside for anything else, which is the section's alone.
+/// The marks a time grid's slot may carry.
+const SLOT_FLAGS: [&str; 6] = ["new", "live", "recording", "reminder", "encrypted", "favourite"];
+
+/// Where clocks are read with twelve hours.
+const TWELVE_HOURS: [&str; 9] = ["en", "en-US", "en-CA", "en-AU", "en-NZ", "en-PH", "en-IN", "hi", "hi-IN"];
+
 fn or_missing<T>(r: Result<T, SourceError>) -> Result<Result<T, String>, RenderError> {
     match r {
         Ok(v) => Ok(Ok(v)),
@@ -809,6 +820,7 @@ impl<'a> Renderer<'a> {
             "Hero" => self.hero(n, at)?,
             "SeasonList" => self.seasons(n, at)?,
             "TrackList" => self.tracks(n, at)?,
+            "TimeGrid" => self.time_grid(n, at)?,
             "Credits" => self.credits(n, at, false)?,
             "Banner" => self.banner(n, at)?,
             "DetailHeader" => self.header(n, at)?,
@@ -864,10 +876,25 @@ impl<'a> Renderer<'a> {
             }
             "SearchBox" => {
                 copy(&mut n.props, p, &["placeholder", "autofocus"]);
-                if !self.ctx.var("query").is_empty() {
-                    n.props.insert("query".into(), self.ctx.var("query").into());
+                n.props.insert("clearLabel".into(), "Clear the search".into());
+                if p.text("target").is_empty() {
+                    if !self.ctx.var("query").is_empty() {
+                        n.props.insert("query".into(), self.ctx.var("query").into());
+                    }
+                    n.action = Some(Box::new(Action::navigate("/search")));
+                } else {
+                    // In place: the app asks for this page again with search set, after the pause.
+                    n.props.insert("target".into(), p.text("target").into());
+                    n.props.insert("param".into(), "search".into());
+                    let or = |key: &str, usual: i64, low: i64, high: i64| {
+                        if p.contains_key(key) { p.loose_int(key).clamp(low, high) } else { usual }
+                    };
+                    n.props.insert("debounceMs".into(), or("debounceMs", 300, 150, 2000).into());
+                    n.props.insert("minLength".into(), or("minLength", 2, 1, 10).into());
+                    if !self.ctx.param("search").is_empty() {
+                        n.props.insert("query".into(), self.ctx.param("search").into());
+                    }
                 }
-                n.action = Some(Box::new(Action::navigate("/search")));
                 true
             }
             "Divider" => {
@@ -883,7 +910,7 @@ impl<'a> Renderer<'a> {
                 fill!("title");
                 n.props.insert("submitLabel".into(), p.text_or("submitLabel", "Save").into());
                 copy(&mut n.props, p, &["cancelLabel"]);
-                n.action = Some(Box::new(Action::command(p.text("op"), self.resolve(&p.id("item"), each))));
+                n.action = Some(Box::new(self.command_of(p, self.resolve(&p.id("item"), each))));
                 self.children(n, at, depth)? && !p.text("op").is_empty()
             }
             "Stack" | "Split" | "Tab" => {
@@ -931,13 +958,42 @@ impl<'a> Renderer<'a> {
     }
 
     /// What a button-like section does: the one of op, back, to, native and url that is set.
+    /// The command a section runs: its op, item and params, the questions asked first (confirm,
+    /// reauth, phrase), and with `upload` a file asked for and sent before it runs.
+    fn command_of(&self, p: &Props, item: String) -> Action {
+        let mut a = Action::command(p.text("op"), item);
+        a.confirm = p.text("confirm").into();
+        a.phrase = p.text("phrase").into();
+        if matches!(p.text("reauth"), "password" | "passwordAndCode") {
+            a.reauth = p.text("reauth").into();
+        }
+        a.params = p.object("params").into_iter().flatten().map(|(k, v)| (k.clone(), self.resolve_value(v))).collect();
+        if let Some(u) = p.object("upload") {
+            a.kind = "upload".into();
+            for key in ["name", "accept", "maxMb"] {
+                if let Some(v) = u.get(key) {
+                    a.params.insert(key.into(), v.clone());
+                }
+            }
+        }
+        a
+    }
+
     fn link(&self, p: &Props) -> Option<Action> {
         let item = || self.resolve(&p.id("item"), None);
         if !p.text("op").is_empty() {
-            let mut a = Action::command(p.text("op"), item());
-            a.confirm = p.text("confirm").into();
-            a.params = p.object("params").into_iter().flatten().map(|(k, v)| (k.clone(), self.resolve_value(v))).collect();
-            return Some(a);
+            return Some(self.command_of(p, item())).filter(sound);
+        }
+        if !p.text("download").is_empty() {
+            let mut a = Action { kind: "download".into(), url: p.text("download").into(), ..Action::default() };
+            if !p.text("filename").is_empty() {
+                a.params.insert("filename".into(), p.text("filename").into());
+            }
+            return Some(a).filter(sound);
+        }
+        if !p.text("copy").is_empty() {
+            let text = self.fill(p.text("copy"), None, None);
+            return Some(Action { kind: "copy".into(), ..Action::default() }.with("text", text)).filter(sound);
         }
         if p.flag("back", false) {
             return Some(Action { kind: "back".into(), ..Action::default() });
@@ -1470,6 +1526,147 @@ impl<'a> Renderer<'a> {
         Ok(true)
     }
 
+    /// Fills a TimeGrid: its window of time, the times along its top, and one row per item, each
+    /// holding the slots of its schedule that are in the window.
+    fn time_grid(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
+        let (s, p) = (at.sec, &at.sec.props);
+        let phone = self.ctx.profile.form_factor == "phone";
+        let span = p.int("span", if phone { 90 } else { 120 }).clamp(30, 360) * 60;
+        let now = self.ctx.now.timestamp().as_second();
+        let asked = self.fill(p.text("start"), at.each.as_ref(), Some(&s.source));
+        let start = asked.trim().parse::<i64>().ok().filter(|t| *t > 0).unwrap_or(now - now.rem_euclid(1800));
+        let end = start + span;
+        // The source is told the window, so that it sends only what is in it.
+        let mut source = s.source.clone();
+        source.insert("from".into(), start.into());
+        source.insert("to".into(), end.into());
+        let rows = match p.int("rowsPerPage", 0) {
+            r if r > 0 => r.min(500) as usize,
+            _ => 500,
+        };
+        let Ok((res, _)) = or_missing(self.ask(&source, at.each.as_ref(), 0, rows))? else { return Ok(false) };
+        if res.items.is_empty() {
+            return Ok(false);
+        }
+        self.eager += 1;
+        copy(&mut n.props, p, &["shift"]);
+        // The preview: the source's settings over the page's choice. Phones have no room for it.
+        let pick = |key: &str| res.options.get(key).or_else(|| p.get(key)).cloned();
+        let mode = pick("preview").and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "highlight".into());
+        let preview = !phone && matches!(mode.as_str(), "highlight" | "last");
+        if preview {
+            let size = pick("previewSize").and_then(|v| v.as_str().map(str::to_owned)).filter(|s| matches!(s.as_str(), "s" | "m" | "l"));
+            let settle = pick("settleMs").and_then(|v| v.as_i64()).unwrap_or(600).clamp(300, 3000);
+            let sound = pick("previewSound").and_then(|v| v.as_bool()).unwrap_or(false);
+            n.props.insert(
+                "preview".into(),
+                json!({"mode": mode, "size": size.unwrap_or_else(|| "m".into()), "settleMs": settle, "sound": sound}),
+            );
+        }
+        n.props.insert("start".into(), start.into());
+        n.props.insert("end".into(), end.into());
+        n.props.insert("now".into(), now.into());
+        let ticks: Vec<Value> = (0..)
+            .map(|i| start - start.rem_euclid(1800) + i * 1800)
+            .skip_while(|t| *t < start)
+            .take_while(|t| *t < end)
+            .map(|t| json!({"at": t, "label": self.time_of_day(t)}))
+            .collect();
+        n.props.insert("ticks".into(), ticks.into());
+        let limit = self.l.text_limits.title;
+        for it in &res.items {
+            let mut row =
+                Node { component: "TimeRow".into(), id: self.unique_id(&format!("{}:{}", n.id, safe_id(&it.id))), ..Node::default() };
+            row.props = object(json!({"title": truncate(&it.title, limit), "itemId": it.id}));
+            if !it.number.is_empty() {
+                row.props.insert("number".into(), it.number.clone().into());
+            }
+            if let Some((_, src)) = first_image(it, &["logo"]) {
+                row.props.insert("logo".into(), self.picture(src, 120, "", "logo"));
+            }
+            if it.dim {
+                row.props.insert("dim".into(), true.into());
+            }
+            if preview {
+                row.props.insert("preview".into(), self.row_preview(it, now));
+            }
+            for pr in it.schedule.iter().filter(|pr| pr.end > start && pr.start < end && pr.end > pr.start) {
+                let key = if pr.id.is_empty() { format!("{}", pr.start) } else { safe_id(&pr.id) };
+                let id = self.unique_id(&format!("{}:{key}", row.id));
+                let gap = pr.kind == "gap";
+                let mut slot = Node { component: "TimeSlot".into(), id, ..Node::default() };
+                slot.props = object(json!({"title": truncate(&pr.title, limit), "start": pr.start, "end": pr.end}));
+                let time = format!("{} to {}", self.time_of_day(pr.start), self.time_of_day(pr.end));
+                slot.props.insert("time".into(), time.into());
+                if !pr.subtitle.is_empty() {
+                    slot.props.insert("subtitle".into(), truncate(&pr.subtitle, self.l.text_limits.subtitle).into());
+                }
+                if gap {
+                    slot.props.insert("kind".into(), "gap".into());
+                }
+                let flags: Vec<&String> = pr.flags.iter().filter(|f| SLOT_FLAGS.contains(&f.as_str())).collect();
+                if !flags.is_empty() {
+                    slot.props.insert("flags".into(), json!(flags));
+                }
+                if !gap && pr.start <= now && now < pr.end {
+                    slot.props.insert("progress".into(), round3((now - pr.start) as f64 / (pr.end - pr.start) as f64));
+                }
+                if !pr.id.is_empty() {
+                    slot.props.insert("itemId".into(), pr.id.clone().into());
+                }
+                let actions = clean_actions(&pr.actions);
+                if !actions.is_empty() {
+                    slot.props.insert("actions".into(), json!(actions));
+                }
+                slot.action = pr.action.clone().filter(sound).map(Box::new);
+                row.children.push(slot);
+            }
+            n.children.push(row);
+        }
+        n.props.insert("count".into(), n.children.len().into());
+        if res.more {
+            n.props.insert("more".into(), json!({"url": self.more_url(&n.id, res.items.len(), &[])}));
+        }
+        Ok(true)
+    }
+
+    /// What a time grid's preview shows for a channel: what is on now, its picture, and the live
+    /// stream to play once the highlight settles. A gap now shows the back-soon slate.
+    fn row_preview(&self, it: &Item, now: i64) -> Value {
+        let on = it.schedule.iter().find(|pr| pr.start <= now && now < pr.end);
+        let gap = on.is_some_and(|pr| pr.kind == "gap");
+        let mut m = json!({"title": truncate(on.map_or(&it.title, |pr| &pr.title), self.l.text_limits.title)});
+        if let Some(pr) = on.filter(|pr| !pr.subtitle.is_empty()) {
+            m["text"] = truncate(&pr.subtitle, self.l.text_limits.subtitle).into();
+        }
+        if let Some((_, src)) = first_image(it, &["backdrop", "still", "poster", "logo"]) {
+            m["picture"] = self.picture(src, self.l.canvas.width.clamp(430, 960), "16:9", "backdrop");
+        }
+        if gap {
+            m["slate"] = true.into();
+            m["slateText"] = "Back soon".into();
+        } else if it.live.starts_with('/') && !it.dim && valid_route(&it.live) {
+            m["live"] = it.live.clone().into();
+        }
+        m
+    }
+
+    /// A moment as the person's clock says it: "8:30 PM" where clocks have twelve hours, "20:30"
+    /// elsewhere, in the time zone of the page.
+    fn time_of_day(&self, at: i64) -> String {
+        let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
+        let z = t.to_zoned(self.ctx.now.time_zone().clone());
+        let (h, m) = (z.hour(), z.minute());
+        let locale = self.ctx.locale.as_str();
+        let twelve = locale.is_empty() || TWELVE_HOURS.iter().any(|l| locale.eq_ignore_ascii_case(l));
+        if twelve {
+            let hour = if h % 12 == 0 { 12 } else { h % 12 };
+            format!("{hour}:{m:02} {}", if h < 12 { "AM" } else { "PM" })
+        } else {
+            format!("{h:02}:{m:02}")
+        }
+    }
+
     fn track(&mut self, parent: &str, it: &Item, i: usize) -> Node {
         let mut n = Node { component: "Track".into(), id: self.unique_id(&format!("{parent}:{}", safe_id(&it.id))), ..Node::default() };
         let number = if it.track == 0 { i as i64 + 1 } else { it.track };
@@ -1621,17 +1818,21 @@ impl<'a> Renderer<'a> {
                 fields.push(m);
             }
         }
-        let sorts = list_or_default("FilterBar", p, "sorts");
+        let sorts = self.sort_options(p);
         let shown = !fields.is_empty() || sorts.len() > 1;
         if !fields.is_empty() {
             n.props.insert("fields".into(), fields.into());
         }
         if let Some(usual) = sorts.first() {
-            let all = component("FilterBar").and_then(|c| c.prop("sorts")).map_or(&[][..], |p| &p.options);
-            let options: Vec<_> = sorts.iter().filter_map(|s| all.iter().find(|o| o.value == *s)).collect();
-            let now = sorts.iter().find(|s| *s == self.ctx.param("sort")).unwrap_or(usual);
-            let mut m = json!({"value": now, "options": options});
-            if self.ctx.param("desc") == "1" {
+            let now = sorts.iter().find(|o| o["value"] == self.ctx.param("sort")).unwrap_or(usual);
+            // Turned around by the page's parameter, else as the order starts.
+            let desc = match self.ctx.param("desc") {
+                "1" => true,
+                "0" => false,
+                _ => now["descFirst"] == true,
+            };
+            let mut m = json!({"value": now["value"], "options": sorts});
+            if desc {
                 m["desc"] = true.into();
             }
             n.props.insert("sort".into(), m);
@@ -1640,6 +1841,34 @@ impl<'a> Renderer<'a> {
             n.props.insert("showCount".into(), true.into());
         }
         Ok(shown)
+    }
+
+    /// A FilterBar's orders: the server's it names, then the page's own (a module's fields).
+    fn sort_options(&self, p: &Props) -> Vec<Value> {
+        let all = component("FilterBar").and_then(|c| c.prop("sorts")).map_or(&[][..], |p| &p.options);
+        let server = list_or_default("FilterBar", p, "sorts");
+        let mut out: Vec<Value> = server
+            .iter()
+            .filter_map(|s| all.iter().find(|o| o.value == *s))
+            .map(|o| {
+                let mut m = json!({"value": o.value, "label": o.label});
+                if matches!(o.value.as_str(), "added" | "released" | "rating" | "year") {
+                    m["descFirst"] = true.into();
+                }
+                m
+            })
+            .collect();
+        for o in p.array("ownSorts").iter().filter_map(Value::as_object) {
+            let (value, label) = (o.text("value"), o.text("label"));
+            if sort_value(value) && !label.is_empty() && !out.iter().any(|x| x["value"] == value) {
+                let mut m = json!({"value": value, "label": self.fill(label, None, None)});
+                if o.flag("descFirst", false) {
+                    m["descFirst"] = true.into();
+                }
+                out.push(m);
+            }
+        }
+        out
     }
 
     /// Gives each FilterBar the count of what its grid found.
@@ -2047,6 +2276,11 @@ fn replace_each(s: &str, pairs: &[(&str, &str)]) -> String {
 }
 
 /// The characters of `s` an ID may have.
+/// Whether a page's own order can be sent as sort: a short name of letters and digits.
+pub(crate) fn sort_value(s: &str) -> bool {
+    (1..=32).contains(&s.len()) && s.starts_with(|c: char| c.is_ascii_lowercase()) && s.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
 pub(crate) fn safe_id(s: &str) -> String {
     let out: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')).take(48).collect();
     if out.is_empty() { "x".into() } else { out }

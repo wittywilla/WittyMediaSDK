@@ -143,12 +143,17 @@
         "type": "list",
         "label": "Choices",
         "required": true,
-        "shape": "Option"
+        "shape": "SortOption"
       },
       {
         "name": "value",
         "type": "string",
         "label": "The choice in use"
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Descending now"
       }
     ]
   },
@@ -457,6 +462,93 @@
         "label": "A secret may be shown while typed"
       },
       {
+        "name": "option",
+        "type": "string",
+        "label": "A check's or radio's value inside its group"
+      },
+      {
+        "name": "required",
+        "type": "bool",
+        "label": "It must have a value"
+      },
+      {
+        "name": "pattern",
+        "type": "string",
+        "label": "A regular expression the whole of a field's text must match"
+      },
+      {
+        "name": "patternHint",
+        "type": "string",
+        "label": "The pattern in words, shown when it isn't matched"
+      },
+      {
+        "name": "minLength",
+        "type": "int",
+        "label": "The fewest characters of a field"
+      },
+      {
+        "name": "matches",
+        "type": "string",
+        "label": "Another control whose value this one must have: type it again"
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "label": "What is wrong with it now"
+      },
+      {
+        "name": "pick",
+        "type": "enum",
+        "label": "A path's: folder or file",
+        "options": [
+          {
+            "value": "folder",
+            "label": "folder"
+          },
+          {
+            "value": "file",
+            "label": "file"
+          }
+        ]
+      },
+      {
+        "name": "root",
+        "type": "string",
+        "label": "Where a path's picker starts"
+      },
+      {
+        "name": "browse",
+        "type": "action",
+        "label": "A path's: the server's picker screen"
+      },
+      {
+        "name": "multiple",
+        "type": "bool",
+        "label": "A path's: more than one may be chosen"
+      },
+      {
+        "name": "allowEmpty",
+        "type": "bool",
+        "label": "A colour's: it may be left empty, for none"
+      },
+      {
+        "name": "showIf",
+        "type": "object",
+        "label": "Its row shows only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "enabledIf",
+        "type": "object",
+        "label": "It can be changed only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "save",
+        "type": "action",
+        "label": "A command run as soon as it changes"
+      },
+      {
         "name": "disabled",
         "type": "bool",
         "label": "Dimmed and out of focus"
@@ -701,6 +793,158 @@
         "name": "params",
         "type": "object",
         "label": "Command parameters"
+      }
+    ]
+  },
+  {
+    "name": "TimeTick",
+    "description": "A time along the top of a TimeGrid.",
+    "fields": [
+      {
+        "name": "at",
+        "type": "time",
+        "label": "When, in seconds since 1970",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "How it is written: \"8:30 PM\", \"20:30\"",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "ControlCondition",
+    "description": "When a control shows or can be changed: while another control of its Form has a value.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The other control's name",
+        "required": true
+      },
+      {
+        "name": "equals",
+        "type": "any",
+        "label": "The value it must have; left out: any value that isn't empty, false or 0"
+      },
+      {
+        "name": "not",
+        "type": "bool",
+        "label": "It must not"
+      }
+    ]
+  },
+  {
+    "name": "Upload",
+    "description": "A file a button asks for and sends before it runs its command.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The upload's name on its screen",
+        "required": true
+      },
+      {
+        "name": "accept",
+        "type": "list",
+        "label": "What files it takes: types (video/*, image/png) or endings (.zip)"
+      },
+      {
+        "name": "maxMb",
+        "type": "int",
+        "label": "The largest file, in megabytes"
+      }
+    ]
+  },
+  {
+    "name": "SortOption",
+    "description": "One order of a filter bar's sort menu.",
+    "fields": [
+      {
+        "name": "value",
+        "type": "string",
+        "label": "Sent as sort",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Label",
+        "required": true
+      },
+      {
+        "name": "descFirst",
+        "type": "bool",
+        "label": "Starts descending"
+      }
+    ]
+  },
+  {
+    "name": "GuidePreview",
+    "description": "How a time grid's preview behaves.",
+    "fields": [
+      {
+        "name": "mode",
+        "type": "string",
+        "label": "highlight or last",
+        "required": true
+      },
+      {
+        "name": "size",
+        "type": "string",
+        "label": "s, m or l",
+        "required": true
+      },
+      {
+        "name": "settleMs",
+        "type": "int",
+        "label": "Wait before playing, in milliseconds",
+        "required": true
+      },
+      {
+        "name": "sound",
+        "type": "bool",
+        "label": "Plays with sound"
+      }
+    ]
+  },
+  {
+    "name": "ChannelPreview",
+    "description": "What a time grid's preview shows for one channel.",
+    "fields": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What is on",
+        "required": true
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "More about it"
+      },
+      {
+        "name": "picture",
+        "type": "object",
+        "label": "Its picture",
+        "shape": "Picture"
+      },
+      {
+        "name": "live",
+        "type": "string",
+        "label": "The live stream's route"
+      },
+      {
+        "name": "slate",
+        "type": "bool",
+        "label": "Nothing on now: the back-soon slate"
+      },
+      {
+        "name": "slateText",
+        "type": "string",
+        "label": "The slate's words"
       }
     ]
   }

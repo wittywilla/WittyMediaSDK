@@ -198,7 +198,12 @@ impl Sample<'_> {
         match kind {
             "channel" => {
                 (it.number, it.subtitle) = ((i + 2).to_string(), String::new());
-                it.now = Some(Programme { title: title(TITLES[(i + 3) % TITLES.len()]), start: EVENING as _, end: (EVENING + 3600) as _ });
+                it.now = Some(Programme {
+                    title: title(TITLES[(i + 3) % TITLES.len()]),
+                    start: EVENING as _,
+                    end: (EVENING + 3600) as _,
+                    ..Programme::default()
+                });
             }
             "person" => {
                 (it.title, it.subtitle) = (PEOPLE[i % PEOPLE.len()].into(), "Friend".into());

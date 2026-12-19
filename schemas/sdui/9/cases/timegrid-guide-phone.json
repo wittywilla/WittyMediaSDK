@@ -1,0 +1,511 @@
+{
+  "sdui": 9,
+  "id": "timegrid-guide-phone",
+  "title": "A module's guide on a phone, with a twelve-hour clock",
+  "checks": ["a phone shows 90 minutes, and writes times with twelve hours in en-US"],
+  "input": {
+    "page": {
+      "id": "madeuptv",
+      "kind": "custom",
+      "title": "Guide",
+      "sections": [
+        {
+          "id": "guide",
+          "component": "TimeGrid",
+          "props": {"title": "Guide", "start": "{params.at}", "shift": {"type": "navigate", "to": "/page/madeuptv"}},
+          "source": {"type": "madeuptv.guide"}
+        }
+      ],
+      "icon": "guide"
+    },
+    "request": {
+      "formFactor": "phone",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "ios",
+      "locale": "en-US",
+      "libraryKinds": ["movies", "shows"],
+      "features": ["live-tv"],
+      "modules": ["madeuptv"]
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {"type": "madeuptv.guide"},
+          "items": [
+            {
+              "id": "c1",
+              "kind": "channel",
+              "title": "Harbour One",
+              "number": "1",
+              "images": {"logo": "/api/v2/modules/madeuptv/files/logos/c1.png"},
+              "schedule": [
+                {
+                  "title": "Morning Tide",
+                  "start": 1794421800,
+                  "end": 1794426300,
+                  "id": "c1-a",
+                  "subtitle": "Part two",
+                  "flags": ["live"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-a"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-a"}}}
+                  ]
+                },
+                {
+                  "title": "The Lantern Hour",
+                  "start": 1794426300,
+                  "end": 1794429900,
+                  "id": "c1-b",
+                  "subtitle": "Episode 4",
+                  "flags": ["new", "recording"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-b"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-b"}}}
+                  ]
+                },
+                {
+                  "title": "Night Garden",
+                  "start": 1794429900,
+                  "end": 1794434400,
+                  "id": "c1-c",
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-c"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-c"}}}
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "kind": "channel",
+              "title": "Copper Kite TV",
+              "number": "2.1",
+              "images": {"logo": "/api/v2/modules/madeuptv/files/logos/c2.png"},
+              "schedule": [
+                {
+                  "title": "Paper Rivers",
+                  "start": 1794423600,
+                  "end": 1794427200,
+                  "id": "c2-a",
+                  "flags": ["reminder"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-a"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-a"}}}
+                  ]
+                },
+                {"title": "", "start": 1794427200, "end": 1794429000, "id": "c2-gap", "kind": "gap"},
+                {
+                  "title": "Seven Lanterns Live",
+                  "start": 1794429000,
+                  "end": 1794436200,
+                  "id": "c2-b",
+                  "flags": ["live", "favourite"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-b"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-b"}}}
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "c3",
+              "kind": "channel",
+              "title": "Moss and Stone",
+              "number": "3",
+              "schedule": [
+                {
+                  "title": "Quiet Orchard",
+                  "start": 1794424500,
+                  "end": 1794431700,
+                  "id": "c3-a",
+                  "subtitle": "Season 2, episode 9",
+                  "flags": ["encrypted", "premiere"],
+                  "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c3"}},
+                  "actions": [
+                    {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c3-a"}}},
+                    {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c3-a"}}}
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "c4",
+              "kind": "channel",
+              "title": "Locked Channel",
+              "number": "40",
+              "schedule": [{"title": "A Made-Up Film", "start": 1794425400, "end": 1794432600, "id": "c4-a"}],
+              "dim": true
+            }
+          ]
+        }
+      ]
+    },
+    "moduleUI": [
+      {
+        "sdui": 9,
+        "module": "madeuptv",
+        "sources": [
+          {
+            "type": "madeuptv.guide",
+            "label": "The guide",
+            "yields": ["channel"],
+            "cardStyle": "landscape",
+            "description": "Each channel and what is on it, in the window asked for.",
+            "icon": "guide",
+            "params": [{"name": "from", "type": "int", "label": "From"}, {"name": "to", "type": "int", "label": "To"}]
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "madeuptv", "kind": "custom", "title": "Guide", "icon": "guide", "route": "/page/madeuptv"},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Guide"},
+        "children": [
+          {
+            "type": "TimeGrid",
+            "id": "guide",
+            "props": {
+              "shift": {"type": "navigate", "to": "/page/madeuptv"},
+              "start": 1794425400,
+              "end": 1794430800,
+              "now": 1794425400,
+              "ticks": [{"at": 1794425400, "label": "7:30 PM"}, {"at": 1794427200, "label": "8:00 PM"}, {"at": 1794429000, "label": "8:30 PM"}],
+              "count": 4
+            },
+            "children": [
+              {
+                "type": "TimeRow",
+                "id": "guide:c1",
+                "props": {
+                  "title": "Harbour One",
+                  "itemId": "c1",
+                  "number": "1",
+                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c1.png?w=480", "width": 480, "height": 480, "aspect": "", "kind": "logo"}
+                },
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c1:c1-a",
+                    "props": {
+                      "title": "Morning Tide",
+                      "start": 1794421800,
+                      "end": 1794426300,
+                      "time": "6:30 PM to 7:45 PM",
+                      "subtitle": "Part two",
+                      "flags": ["live"],
+                      "progress": 0.8,
+                      "itemId": "c1-a",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-a"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-a"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                    "focus": {"order": 1, "group": "guide", "default": true}
+                  },
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c1:c1-b",
+                    "props": {
+                      "title": "The Lantern Hour",
+                      "start": 1794426300,
+                      "end": 1794429900,
+                      "time": "7:45 PM to 8:45 PM",
+                      "subtitle": "Episode 4",
+                      "flags": ["new", "recording"],
+                      "itemId": "c1-b",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-b"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-b"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                    "focus": {"order": 2, "group": "guide"}
+                  },
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c1:c1-c",
+                    "props": {
+                      "title": "Night Garden",
+                      "start": 1794429900,
+                      "end": 1794434400,
+                      "time": "8:45 PM to 10:00 PM",
+                      "itemId": "c1-c",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c1-c"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c1-c"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c1"}},
+                    "focus": {"order": 3, "group": "guide"}
+                  }
+                ]
+              },
+              {
+                "type": "TimeRow",
+                "id": "guide:c2",
+                "props": {
+                  "title": "Copper Kite TV",
+                  "itemId": "c2",
+                  "number": "2.1",
+                  "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=480", "width": 480, "height": 480, "aspect": "", "kind": "logo"}
+                },
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c2:c2-a",
+                    "props": {
+                      "title": "Paper Rivers",
+                      "start": 1794423600,
+                      "end": 1794427200,
+                      "time": "7:00 PM to 8:00 PM",
+                      "flags": ["reminder"],
+                      "progress": 0.5,
+                      "itemId": "c2-a",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-a"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-a"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
+                    "focus": {"order": 4, "group": "guide"}
+                  },
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c2:c2-gap",
+                    "props": {"title": "", "start": 1794427200, "end": 1794429000, "time": "8:00 PM to 8:30 PM", "kind": "gap", "itemId": "c2-gap"}
+                  },
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c2:c2-b",
+                    "props": {
+                      "title": "Seven Lanterns Live",
+                      "start": 1794429000,
+                      "end": 1794436200,
+                      "time": "8:30 PM to 10:30 PM",
+                      "flags": ["live", "favourite"],
+                      "itemId": "c2-b",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-b"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-b"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
+                    "focus": {"order": 5, "group": "guide"}
+                  }
+                ]
+              },
+              {
+                "type": "TimeRow",
+                "id": "guide:c3",
+                "props": {"title": "Moss and Stone", "itemId": "c3", "number": "3"},
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c3:c3-a",
+                    "props": {
+                      "title": "Quiet Orchard",
+                      "start": 1794424500,
+                      "end": 1794431700,
+                      "time": "7:15 PM to 9:15 PM",
+                      "subtitle": "Season 2, episode 9",
+                      "flags": ["encrypted"],
+                      "progress": 0.125,
+                      "itemId": "c3-a",
+                      "actions": [
+                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c3-a"}}},
+                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c3-a"}}}
+                      ]
+                    },
+                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c3"}},
+                    "focus": {"order": 6, "group": "guide"}
+                  }
+                ]
+              },
+              {
+                "type": "TimeRow",
+                "id": "guide:c4",
+                "props": {"title": "Locked Channel", "itemId": "c4", "number": "40", "dim": true},
+                "children": [
+                  {
+                    "type": "TimeSlot",
+                    "id": "guide:c4:c4-a",
+                    "props": {
+                      "title": "A Made-Up Film",
+                      "start": 1794425400,
+                      "end": 1794432600,
+                      "time": "7:30 PM to 9:30 PM",
+                      "progress": 0,
+                      "itemId": "c4-a"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "phone",
+        "scale": 3,
+        "breakpoint": "compact",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 40, "xs": 4},
+        "text": {"badge": 11, "body": 16, "caption": 13, "display": 28, "heading": 22, "pageTitle": 28, "title": 17},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 120, "m": 96, "s": 76}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 120, "m": 96, "s": 76}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 38, "m": 30, "s": 24}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"}
+        },
+        "hero": {"width": 430, "height": 242},
+        "peek": 0.12,
+        "dock": {"placement": "sheet", "height": 0, "hintSize": 12},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 5,
+          "shelfItems": 12,
+          "gridItems": 30,
+          "listItems": 30,
+          "pageSize": 30,
+          "heroItems": 5,
+          "repeats": 10
+        },
+        "textLimits": {"title": 80, "subtitle": 80, "synopsis": 140, "overview": 400},
+        "externalLinks": true
+      },
+      "personal": {
+        "editable": true,
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
+        "sections": [{"id": "guide", "title": "Guide"}],
+        "url": "/api/v2/screens/madeuptv/personal"
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-cace9473166b47dcd541b9d55a753ced\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Guide", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Guide"},
+        {"id": "guide", "type": "TimeGrid", "depth": 1, "role": "grid", "label": "Schedule", "cards": 4},
+        {"id": "guide:c1", "type": "TimeRow", "depth": 2, "role": "row", "label": "1 Harbour One", "cards": 3},
+        {
+          "id": "guide:c1:c1-a",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Morning Tide, Part two, 6:30 PM to 7:45 PM, Live, On now",
+          "text": {"subtitle": "Part two", "title": "Morning Tide"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {
+          "id": "guide:c1:c1-b",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "The Lantern Hour, Episode 4, 7:45 PM to 8:45 PM, New, Recording",
+          "text": {"subtitle": "Episode 4", "title": "The Lantern Hour"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {
+          "id": "guide:c1:c1-c",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Night Garden, 8:45 PM to 10:00 PM",
+          "text": {"title": "Night Garden"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {"id": "guide:c2", "type": "TimeRow", "depth": 2, "role": "row", "label": "2.1 Copper Kite TV", "cards": 3},
+        {
+          "id": "guide:c2:c2-a",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Paper Rivers, 7:00 PM to 8:00 PM, Reminder set, On now",
+          "text": {"title": "Paper Rivers"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {"id": "guide:c2:c2-gap", "type": "TimeSlot", "depth": 3, "role": "gridcell", "label": "8:00 PM to 8:30 PM"},
+        {
+          "id": "guide:c2:c2-b",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Seven Lanterns Live, 8:30 PM to 10:30 PM, Live, Favourite",
+          "text": {"title": "Seven Lanterns Live"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {"id": "guide:c3", "type": "TimeRow", "depth": 2, "role": "row", "label": "3 Moss and Stone", "cards": 1},
+        {
+          "id": "guide:c3:c3-a",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "Quiet Orchard, Season 2, episode 9, 7:15 PM to 9:15 PM, Encrypted, On now",
+          "text": {"subtitle": "Season 2, episode 9", "title": "Quiet Orchard"},
+          "lines": {"title": 1},
+          "action": "command madeuptv:watch"
+        },
+        {"id": "guide:c4", "type": "TimeRow", "depth": 2, "role": "row", "label": "40 Locked Channel", "cards": 1},
+        {
+          "id": "guide:c4:c4-a",
+          "type": "TimeSlot",
+          "depth": 3,
+          "role": "gridcell",
+          "label": "A Made-Up Film, 7:30 PM to 9:30 PM, On now",
+          "text": {"title": "A Made-Up Film"},
+          "lines": {"title": 1}
+        }
+      ],
+      "focus": {
+        "order": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-a", "guide:c2:c2-b", "guide:c3:c3-a"],
+        "default": "guide:c1:c1-a",
+        "groups": {"guide": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-a", "guide:c2:c2-b", "guide:c3:c3-a"]}
+      }
+    }
+  }
+}

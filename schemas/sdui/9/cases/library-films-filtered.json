@@ -1429,10 +1429,11 @@
                 "value": "rating",
                 "options": [
                   {"value": "title", "label": "Title"},
-                  {"value": "added", "label": "Date added"},
-                  {"value": "newest", "label": "Newest release"},
-                  {"value": "rating", "label": "Rating"}
-                ]
+                  {"value": "added", "label": "Date added", "descFirst": true},
+                  {"value": "released", "label": "Release date", "descFirst": true},
+                  {"value": "rating", "label": "Rating", "descFirst": true}
+                ],
+                "desc": true
               },
               "count": 7,
               "countText": "7 titles"
@@ -1622,7 +1623,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-4d80f2676d880e74c392413c5a28bb5e\"",
+        "etag": "W/\"sha256-e703a9e0c08ccc8515fe3a08c53c17af\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

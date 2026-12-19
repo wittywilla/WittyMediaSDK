@@ -167,7 +167,7 @@ fn views(l: &MenuLibrary) -> Vec<MenuView> {
         _ => &[
             ("recent", "Recently added", "plus", "sort", "added"),
             ("rating", "Top rated", "star", "sort", "rating"),
-            ("newest", "Newest releases", "calendar", "sort", "newest"),
+            ("newest", "Newest releases", "calendar", "sort", "released"),
             ("all", "All", "list", "sort", "title"),
         ],
     };

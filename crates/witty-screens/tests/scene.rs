@@ -486,3 +486,23 @@ fn controls_follow_their_conditions_and_keep_secrets() {
     assert_eq!(sent.get("when"), Some(&serde_json::json!("daily")));
     assert!(!sent.contains_key("password"), "an untouched secret is not sent");
 }
+
+/// A guide's preview plays the highlighted channel's stream, muted, in one box; a channel with
+/// nothing on shows the slate and plays nothing; moving the highlight never moves the grid.
+#[test]
+fn a_guide_previews_the_highlighted_channel() {
+    let (_, doc, window) = documents().into_iter().find(|(id, ..)| id == "timegrid-guide-tv").expect("the guide case");
+    let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
+    let grid = doc.root.children.iter().find(|n| n.component == "TimeGrid").unwrap();
+    let first = stage.scene(&View::default(), &mut RoughMeasure);
+    assert_eq!(first.live.len(), 1, "one stream at a time");
+    let live = &first.live[0];
+    assert_eq!((live.route, live.muted, live.settle_ms, live.keep), ("/m/madeuptv/watch/c1", true, 800, false));
+    // The highlight on the second channel, whose programme now is a gap.
+    let gap = grid.children.iter().find(|r| r.id.ends_with(":c2")).unwrap();
+    let mut view = View::default();
+    view.remembered.insert(grid.id.clone(), gap.children[0].id.clone());
+    let second = stage.scene(&view, &mut RoughMeasure);
+    assert!(second.live.is_empty(), "nothing plays over the slate");
+    assert_eq!(first.height, second.height, "the grid stays put");
+}

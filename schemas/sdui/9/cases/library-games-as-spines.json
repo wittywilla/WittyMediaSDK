@@ -170,9 +170,9 @@
                 "value": "title",
                 "options": [
                   {"value": "title", "label": "Title"},
-                  {"value": "added", "label": "Date added"},
-                  {"value": "newest", "label": "Newest release"},
-                  {"value": "rating", "label": "Rating"}
+                  {"value": "added", "label": "Date added", "descFirst": true},
+                  {"value": "released", "label": "Release date", "descFirst": true},
+                  {"value": "rating", "label": "Rating", "descFirst": true}
                 ]
               },
               "count": 8,
@@ -413,7 +413,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-8a7547af663034cdd02427b98807ceaf\"",
+        "etag": "W/\"sha256-ff27ea243b070c8aadb81c291dcd9631\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
