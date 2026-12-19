@@ -85,6 +85,20 @@ pub struct Library {
     /// Whether the server reads the .nfo file that sits beside an item to fill in what it knows, an administrator's choice for this library. False unless an administrator turned it on.
     #[serde(rename = "readNfo")]
     pub read_nfo: bool,
+    /// The library's folders, as absolute paths on the server's computer. Given only to a module that holds library.write (a library it holds has none); left out otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    /// When the library was made.
+    #[serde(rename = "createdAt")]
+    pub created_at: Timestamp,
+    /// When the last scan of the library ended. Left out when it has never been scanned.
+    #[serde(rename = "lastScanAt", default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<Timestamp>,
+    /// How many items the library has.
+    #[serde(rename = "itemCount")]
+    pub item_count: i64,
+    /// Whether a scan of the library is going on now, as getLibraryScan tells in more detail.
+    pub scanning: bool,
 }
 
 /// Libraries
