@@ -33,6 +33,12 @@ impl Cx {
         &self.module
     }
 
+    /// The module's id, as its manifest says (`WITTY_MODULE`). [`crate::routes_base`] is where the
+    /// server serves its routes.
+    pub fn module_id(&self) -> &'static str {
+        crate::module_id()
+    }
+
     /// Who asked.
     pub fn person(&self) -> Option<&module::Person> {
         self.request.person.as_ref()

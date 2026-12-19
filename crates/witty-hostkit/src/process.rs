@@ -387,7 +387,8 @@ impl Process {
         cmd.args(args).current_dir(&c.dir).env_clear().envs(basics()).envs(c.env.iter().cloned());
         cmd.env(witty_api::wire::env::HOST_SOCKET, &c.host)
             .env(witty_api::wire::env::MODULE_SOCKET, &c.socket)
-            .env(witty_api::wire::env::PROCESS, &c.name);
+            .env(witty_api::wire::env::PROCESS, &c.name)
+            .env(witty_api::wire::env::MODULE, &c.module);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]
         cmd.process_group(0);

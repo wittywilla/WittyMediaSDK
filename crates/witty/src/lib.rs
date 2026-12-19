@@ -67,6 +67,19 @@ pub mod web {
     };
 }
 
+/// The module's id, as its manifest says: what the host gives in `WITTY_MODULE`. Empty when the
+/// program wasn't started by a host.
+pub fn module_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| std::env::var(env::MODULE).unwrap_or_default())
+}
+
+/// Where the server serves the module's own routes: `/api/v2/modules/<id>`, with no `/` at the end.
+/// A route `/hello` of the routes document is `{routes_base()}/hello` to an app or a view.
+pub fn routes_base() -> String {
+    format!("/api/v2/modules/{}", module_id())
+}
+
 /// The module's data folder, which it has with the `data` capability.
 pub fn data() -> Option<std::path::PathBuf> {
     std::env::var_os(env::DATA).filter(|v| !v.is_empty()).map(Into::into)

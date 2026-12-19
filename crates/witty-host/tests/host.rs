@@ -40,6 +40,7 @@ async fn child() {
             "device" => json!(cx.device()),
             w if w.starts_with("find-") => json!(cx.host_as_module().find_library(&w[5..]).await?),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
+            "module-id" => json!([cx.module_id(), witty::module_id(), witty::routes_base(), std::env::var(witty::env::MODULE).ok()]),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
             w if w.starts_with("ids=") => {
@@ -293,6 +294,8 @@ async fn the_host_api() {
     let (_d, h) = start(json!({}), |o| o.refuse = vec!["secrets".into(), "store".into()]);
     let (admin, sam) = (0, 1);
     assert_eq!(ask(&h, sam, "hello").await.1["module"], "test");
+    // The process knows its module's id, and where the server serves its routes.
+    assert_eq!(ask(&h, sam, "module-id").await.1, json!(["test", "test", "/api/v2/modules/test", "test"]));
     let (_, items) = ask(&h, sam, "items").await;
     assert_eq!((items["items"].as_array().unwrap().len(), &items["next"]), (2, &json!("2")));
     assert_eq!(ask(&h, admin, "users").await.1["users"].as_array().unwrap().len(), 3);
