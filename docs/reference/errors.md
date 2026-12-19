@@ -418,6 +418,12 @@ What to do: Make the helper's program buildable for that platform (a build entry
 
 What to do: Take the file out of the module.
 
+## WM1042
+
+**A Windows program that needs the Visual C++ runtime.** A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too.
+
+What to do: Build it with the C runtime linked statically: for Rust, RUSTFLAGS="-C target-feature=+crt-static" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
