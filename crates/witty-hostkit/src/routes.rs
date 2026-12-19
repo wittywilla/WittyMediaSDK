@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn lets_in_whom_it_should() {
         let r = routes();
-        let who = |admin| Person { id: 1, admin, ..Default::default() };
+        let who = |admin| Person { id: "1".into(), admin, ..Default::default() };
         for (path, person, ticket, want) in [
             ("/a/1", Some(who(false)), false, 200),
             ("/a/1", None, true, 401),

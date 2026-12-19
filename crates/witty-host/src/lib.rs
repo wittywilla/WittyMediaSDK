@@ -206,6 +206,18 @@ pub const CODES: &[Code] = &[
         fix: "Install the library on the server's computer, or let the module do without it.",
     },
     Code {
+        code: "WM4050",
+        title: "A reaction needs a person",
+        explain: "putItemReaction sets the reaction of the person the call acts for, and the reaction filter of listItems reads it, so a call that acts for nobody (a job or an event) can't use them. It is refused with 400 and changes nothing.",
+        fix: "Call it from a route a person called, with their token. A job that must react for someone can't: keep that in the module's own store.",
+    },
+    Code {
+        code: "WM4051",
+        title: "A reaction is -1, 0 or 1",
+        explain: "A reaction is 1 (likes the item), -1 (dislikes it) or 0 (none, which takes it away). The reaction filter of listItems is 1 or -1. Another value is refused with 400 and changes nothing.",
+        fix: "Send -1, 0 or 1, and ask for 1 or -1 when filtering.",
+    },
+    Code {
         code: "WM4033",
         title: "Too many tasks",
         explain: "A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.",
@@ -267,6 +279,9 @@ pub struct Options {
     /// Whether the server's owner agreed to download logos, which `getServer` says, made by
     /// [`logo_consent`](Self::logo_consent). No, by default, as on a new server.
     pub logo_consent: bool,
+    /// The people the host has, made by [`people`](Self::people). None means the made-up
+    /// [`people()`]: Alex, Sam and Robin.
+    pub people: Vec<Person>,
 }
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
@@ -343,6 +358,7 @@ impl Options {
             provided_routes: vec![],
             playing: 0,
             logo_consent: false,
+            people: vec![],
         }
     }
 
@@ -447,6 +463,15 @@ impl Options {
         self
     }
 
+    /// Gives the host these people in place of the made-up [`people()`], each with settings and
+    /// reader data of their own. `limited` and the module's parental features are filled in as for
+    /// the made-up ones.
+    #[must_use]
+    pub fn people(mut self, people: Vec<Person>) -> Self {
+        self.people = people;
+        self
+    }
+
     /// Adds an item whose files hold these bytes, or gives the files of the item that has the id
     /// (a made-up one, say) these. `readItemFile` then serves them, with ranges, by index or by path.
     #[must_use]
@@ -457,10 +482,22 @@ impl Options {
     }
 }
 
-/// The people every WittyHost has.
+/// The people every WittyHost has, unless [`Options::people`] says others: Alex the administrator,
+/// Sam under 13 and Robin under 16, with no games. Their ids are `"1"`, `"2"` and `"3"`.
 pub fn people() -> [Person; 3] {
-    let one = |id, name: &str, admin| Person { id, name: name.into(), admin, limited: made::limited(id), ..Default::default() };
-    [one(1, "Alex (admin)", true), one(2, "Sam", false), one(3, "Robin", false)]
+    let one = |id: &str, name: &str, admin| {
+        let mut p = Person {
+            id: id.into(),
+            name: name.into(),
+            admin,
+            max_age: made::ceiling(id),
+            kinds_off: made::kinds_off(id),
+            ..Default::default()
+        };
+        p.limited = made::limited(&p);
+        p
+    };
+    [one("1", "Alex (admin)", true), one("2", "Sam", false), one("3", "Robin", false)]
 }
 
 /// A running host. Clones are the same one. [`stop`](Self::stop) it when done.
@@ -722,7 +759,7 @@ impl WittyHost {
     fn known(&self, p: &Person) -> Person {
         let mut p = p.clone();
         if let Some(k) = self.state().people.iter().find(|k| k.id == p.id) {
-            (p.limited, p.limits) = (k.limited, k.limits.clone());
+            (p.limited, p.limits, p.max_age, p.kinds_off) = (k.limited, k.limits.clone(), k.max_age, k.kinds_off.clone());
         }
         p
     }
@@ -860,15 +897,15 @@ impl WittyHost {
     }
 
     /// The play sessions that are running, with who plays each.
-    pub fn plays(&self) -> Vec<(String, i64)> {
-        self.state().plays.iter().map(|(k, p)| (k.clone(), p.person)).collect()
+    pub fn plays(&self) -> Vec<(String, String)> {
+        self.state().plays.iter().map(|(k, p)| (k.clone(), p.person.clone())).collect()
     }
 
     /// Counts screen time a person used. When it comes to their limit the server ends their play
     /// sessions, and tells the module with session.stopped.
-    pub fn spend_screen_time(&self, person: i64, seconds: f64) {
+    pub fn spend_screen_time(&self, person: &str, seconds: f64) {
         let mut s = self.state();
-        let used = s.screen.entry(person).or_default();
+        let used = s.screen.entry(person.to_owned()).or_default();
         *used += seconds;
         let over = made::screen_time(person).is_some_and(|max| *used >= max);
         drop(s);
@@ -965,12 +1002,12 @@ impl WittyHost {
     }
 
     /// Signs a person out: their play sessions end, and no new one starts.
-    pub fn sign_out(&self, person: i64) {
-        self.state().signed_out.insert(person);
+    pub fn sign_out(&self, person: &str) {
+        self.state().signed_out.insert(person.to_owned());
         self.stop_plays(person, "signed-out");
     }
 
-    fn stop_plays(&self, person: i64, reason: &str) {
+    fn stop_plays(&self, person: &str, reason: &str) {
         let mut s = self.state();
         let ended: Vec<String> = s.plays.iter().filter(|(_, p)| p.person == person).map(|(k, _)| k.clone()).collect();
         for k in &ended {
@@ -1003,7 +1040,7 @@ impl WittyHost {
     /// Opens the module's side of a socket for a ticket from [`socket_url`](Self::socket_url).
     /// `from` is the person the connection is known to be from, when the host knows: a ticket
     /// made for another is refused. Join it to the view's with [`sockets::Opened::relay`].
-    pub async fn open_socket(&self, ticket: &str, operation: &str, from: Option<i64>) -> Result<sockets::Opened, Problem> {
+    pub async fn open_socket(&self, ticket: &str, operation: &str, from: Option<&str>) -> Result<sockets::Opened, Problem> {
         let id = &self.0.o.manifest.id;
         let (person, w) = self.0.sockets.read(&self.0.signer, id, ticket, operation, from)?;
         let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
@@ -1075,7 +1112,7 @@ impl WittyHost {
         ws: axum::extract::ws::WebSocketUpgrade,
         operation: &str,
         ticket: &str,
-        from: Option<i64>,
+        from: Option<&str>,
     ) -> axum::response::Response {
         use axum::response::IntoResponse;
         match self.open_socket(ticket, operation, from).await {
@@ -1104,7 +1141,7 @@ impl WittyHost {
         &self,
         ticket: &str,
         operation: &str,
-        from: Option<i64>,
+        from: Option<&str>,
         r: &axum::http::HeaderMap,
     ) -> Result<Response<Body>, Problem> {
         let id = &self.0.o.manifest.id;
@@ -1423,7 +1460,7 @@ impl WittyHost {
     }
 
     /// What one person has set for themselves, with the defaults.
-    pub fn person_settings(&self, person: i64) -> BTreeMap<String, Value> {
+    pub fn person_settings(&self, person: &str) -> BTreeMap<String, Value> {
         self.state().person_values(person)
     }
 
@@ -1433,7 +1470,7 @@ impl WittyHost {
     }
 
     /// Changes what a person has set for themselves, as they would, and tells the module.
-    pub fn set_person_settings(&self, person: i64, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
+    pub fn set_person_settings(&self, person: &str, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let keys: Vec<&String> = changed.keys().collect();
         let data = json!({ "keys": keys });
         self.state().set_person_settings(person, changed)?;
@@ -1457,11 +1494,22 @@ impl WittyHost {
         s.save()
     }
 
+    /// Sets what a person reacted to an item as they would (1 likes, -1 dislikes, 0 takes it
+    /// away), and tells the module with `item.reaction.changed` when it changed. An unknown item
+    /// or person is 404, another value is 400 with WM4051.
+    pub fn react(&self, item: &str, person: &str, value: i64) -> Result<(), Problem> {
+        let changed = self.state().react(item, person, value)?;
+        if changed {
+            self.send(api::events::ITEM_REACTION_CHANGED, json!({"item": item, "person": person, "value": value}));
+        }
+        Ok(())
+    }
+
     /// Removes a person, and tells the module.
-    pub fn delete_person(&self, id: i64) {
+    pub fn delete_person(&self, id: &str) {
         let mut s = self.state();
         s.people.retain(|p| p.id != id);
-        if s.mine.remove(&id).is_some() {
+        if s.mine.remove(id).is_some() {
             let _ = s.save();
         }
         drop(s);

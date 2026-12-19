@@ -35,7 +35,11 @@ impl host::HostApi for Host {
     async fn get_settings(&self, token: String) -> Result<host::Settings, Problem> {
         // Only a person's token has a person's own values.
         let person = if token == "sams" { [("volume".to_owned(), 8.into())].into() } else { Default::default() };
-        Ok(host::Settings { values: [("token".to_owned(), token.into()), ("volume".to_owned(), 5.into())].into(), person })
+        Ok(host::Settings {
+            values: [("token".to_owned(), token.into()), ("volume".to_owned(), 5.into())].into(),
+            person,
+            ..Default::default()
+        })
     }
     async fn renew_token(&self, _: String) -> Result<host::Token, Problem> {
         self.0.fetch_add(1, Ordering::SeqCst);
@@ -95,7 +99,7 @@ async fn start(m: Module, lasts: Duration) -> Running {
 fn asked(path: &str, token: Option<&str>) -> Request<Body> {
     let cx = RequestContext {
         request: "r1".into(),
-        person: Some(Person { id: 1, name: "Sam".into(), ..Default::default() }),
+        person: Some(Person { id: "1".into(), name: "Sam".into(), ..Default::default() }),
         ..Default::default()
     };
     let mut r = Request::builder().uri(format!("http://m{path}")).header("authorization", "Bearer s3cret");

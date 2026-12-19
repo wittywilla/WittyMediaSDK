@@ -34,7 +34,9 @@
         "audit",
         "native.run",
         "scans.read",
-        "tasks"
+        "tasks",
+        "reactions.read",
+        "reactions.write"
       ]
     }
   },
@@ -205,6 +207,18 @@
       "name": "scans.read",
       "risk": "medium",
       "summary": "Hear when a library scan starts, how far it has got and when it ends, which shows what the server is scanning and how much it finds.",
+      "since": "7.0"
+    },
+    {
+      "name": "reactions.read",
+      "risk": "medium",
+      "summary": "See which items a person liked or disliked, and hear when they change one.",
+      "since": "7.0"
+    },
+    {
+      "name": "reactions.write",
+      "risk": "medium",
+      "summary": "Record that a person liked or disliked an item, or take that back.",
       "since": "7.0"
     },
     {

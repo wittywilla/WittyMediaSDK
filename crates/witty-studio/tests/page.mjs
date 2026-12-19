@@ -166,14 +166,14 @@ try {
   assert.equal(await run('witty.pickImage({ kind: "logo", query: "sample" }).then((r) => JSON.stringify(r))', view), '{"ref":"logo-1"}', 'the chooser answers a logo')
   assert.equal(await run('witty.pickImage({ kind: "poster" }).then(() => "answered", () => "refused")', view), 'refused', 'only a logo is chosen for now')
   // A picture of the server loads in the view, from the address the bridge gives, and another address doesn't.
-  const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: '1', kind: 'thumbnail', width: 120 }) }).then((r) => r.json()).then((j) => j.url)")
+  const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: '2', item: '1', kind: 'thumbnail', width: 120 }) }).then((r) => r.json()).then((j) => j.url)")
   const loads = (src) =>
     run(`new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = ${JSON.stringify(src)} })`, view)
   assert.equal(await loads(picture), 120, 'a view shows its item picture')
   assert.equal(await loads(picture.replace('/1/', '/2/')), 0, 'and not one for another item')
   assert.equal(await loads('http://localhost:9/other.png'), 0, 'nor one from another host')
   // A motion clip loads in a <video> of the view, from its address, and not from another item.
-  const ask = (item) => run(`fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: ${JSON.stringify(item)}, kind: 'motion' }) }).then((r) => r.json())`)
+  const ask = (item) => run(`fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: '2', item: ${JSON.stringify(item)}, kind: 'motion' }) }).then((r) => r.json())`)
   const clip = (await ask('5')).url
   assert.match(clip, /\/api\/items\/5\/motion\?ticket=/, 'a photo has a motion address')
   assert.equal((await ask('1')).code, 'WM4008', 'an item with no clip gets the error')
@@ -315,7 +315,7 @@ try {
     // The address as a frame's own source isn't allowed by the view's rules, which is why the text is fetched.
     assert.equal(await run(`(async () => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(url)}; await new Promise((ok) => { f.onload = ok; f.onerror = ok; document.body.append(f); setTimeout(ok, 1500) }); try { return f.contentDocument?.body?.textContent?.includes('long way') ? 'read' : 'empty' } catch { return 'blocked' } })()`, epub).then((v) => v !== 'read'), true, 'a frame can\'t load the chapter by address')
     assert.equal(await run("fetch('http://localhost:9/x').then(() => 'reached', () => 'refused')", epub), 'refused', 'fetch reaches the readers\' addresses only')
-    const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 2, item: '1' }) }).then((r) => r.json()).then((j) => j.url)")
+    const picture = await run("fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: '2', item: '1' }) }).then((r) => r.json()).then((j) => j.url)")
     assert.equal(await run(`fetch(${JSON.stringify(picture)}).then(() => 'reached', () => 'refused')`, epub), 'refused', 'not the server\'s other addresses')
     assert.equal(await run("host.epub.search('fog').then((h) => h.length)", epub), 2)
     assert.equal(await run("host.define('fog').then((d) => d[0].word)", epub), 'fog')

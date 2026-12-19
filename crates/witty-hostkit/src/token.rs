@@ -116,7 +116,7 @@ mod tests {
     use witty_api::host;
 
     fn claims(person: bool) -> Claims {
-        let person = person.then(|| Person { id: 1, ..Default::default() });
+        let person = person.then(|| Person { id: "1".into(), ..Default::default() });
         Claims { module: "a".into(), process: "main".into(), person, capabilities: vec!["library.read".into()] }
     }
 

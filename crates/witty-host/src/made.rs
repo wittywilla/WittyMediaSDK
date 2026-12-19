@@ -9,6 +9,7 @@ use witty_api::host::{
     DiscTitle, Item, ItemCollection, ItemDetail, ItemDetailSource, ItemDisc, ItemDiscFormat, ItemFile, ItemMarkers, ItemShow, ItemWatched,
     Library, MarkerFrom, MarkerSpan,
 };
+use witty_api::module::{Person, PersonKindsOff};
 
 /// The size of each made-up file, in bytes.
 pub const FILE_SIZE: i64 = 64 << 10;
@@ -100,23 +101,28 @@ pub fn items() -> Vec<Item> {
     .collect()
 }
 
-/// The age ceiling of a person's profile, when it has one: Sam is under 13, Robin under 16.
-pub fn ceiling(person: i64) -> Option<i64> {
+/// The age ceiling of a made-up person's profile, when it has one: Sam is under 13, Robin under 16.
+pub fn ceiling(person: &str) -> Option<i64> {
     match person {
-        2 => Some(12),
-        3 => Some(15),
+        "2" => Some(12),
+        "3" => Some(15),
         _ => None,
     }
 }
 
 /// The screen time a person has in a day, in seconds, when it is limited: Robin an hour.
-pub fn screen_time(person: i64) -> Option<f64> {
-    (person == 3).then_some(3600.0)
+pub fn screen_time(person: &str) -> Option<f64> {
+    (person == "3").then_some(3600.0)
 }
 
-/// The kinds of play that are turned off for a person's profile: Robin plays no games.
-pub fn kind_off(person: i64, kind: &str) -> bool {
-    person == 3 && kind == "game"
+/// The kinds of play that are turned off for a made-up person's profile: Robin plays no games.
+pub fn kinds_off(person: &str) -> Vec<PersonKindsOff> {
+    if person == "3" { vec![PersonKindsOff::Game] } else { vec![] }
+}
+
+/// Whether a kind of play (game, video, music or read) is turned off for a person's profile.
+pub fn kind_off(person: &Person, kind: &str) -> bool {
+    person.kinds_off.iter().any(|k| format!("{k:?}").eq_ignore_ascii_case(kind))
 }
 
 /// What is known about a made-up item: the youngest age is raised for item 2 and item 3.
@@ -197,27 +203,27 @@ fn collection(n: i64) -> ItemCollection {
 
 /// Whether a person's profile is limited: it has an age ceiling, or a kind switched off. A
 /// module's parental features that are off count too, which the host adds.
-pub fn limited(person: i64) -> bool {
-    ceiling(person).is_some() || kind_off(person, "game")
+pub fn limited(person: &Person) -> bool {
+    person.max_age.is_some() || !person.kinds_off.is_empty()
 }
 
 /// Whether a module's parental feature is off for a person: Sam has the first one the module
-/// declares off, Robin has all of them off, and the administrator none.
-pub fn parental_off(person: i64, position: usize) -> bool {
+/// declares off, Robin and the test kid have all of them off, and the administrator none.
+pub fn parental_off(person: &str, position: usize) -> bool {
     match person {
-        2 => position == 0,
-        3 => true,
+        "2" => position == 0,
+        "3" | "kid" => true,
         _ => false,
     }
 }
 
 /// What a made-up person has watched: Sam finished item 1 and is partway into item 2.
-pub fn watched(person: i64, item: &str) -> ItemWatched {
-    let one = |done, position, at| ItemWatched { person, done, position, at };
+pub fn watched(person: &str, item: &str) -> ItemWatched {
+    let one = |done, position, at| ItemWatched { person: person.to_owned(), done, position, at };
     let at = "2026-12-01T20:00:00Z".parse::<Timestamp>().ok();
     match (person, item) {
-        (2, "1") => one(true, None, at),
-        (2, "2") => one(false, Some(1200.0), at),
+        ("2", "1") => one(true, None, at),
+        ("2", "2") => one(false, Some(1200.0), at),
         _ => one(false, None, None),
     }
 }

@@ -929,6 +929,12 @@ mod tests {
             ),
             (json!({"events":{"subscribe":["task.cancelled"]}}), vec!["WM2002 /events/subscribe/0"]),
             (json!({"events":{"subscribe":["task.cancelled"]},"permissions":[{"capability":"tasks","why":why}]}), vec![]),
+            (json!({"events":{"subscribe":["item.reaction.changed"]}}), vec!["WM2002 /events/subscribe/0"]),
+            (
+                json!({"events":{"subscribe":["item.reaction.changed"]},"permissions":[{"capability":"reactions.write","why":why}]}),
+                vec!["WM2002 /events/subscribe/0"],
+            ),
+            (json!({"events":{"subscribe":["item.reaction.changed"]},"permissions":[{"capability":"reactions.read","why":why}]}), vec![]),
             (json!({"events":{"subscribe":["library.exploded"]}}), vec!["WM3012 /events/subscribe/0"]),
             (json!({"events":{"subscribe":["othermodule.done"]}}), vec![]),
             (json!({"events":{"subscribe":["othermodule.done-now"]}}), vec![]),

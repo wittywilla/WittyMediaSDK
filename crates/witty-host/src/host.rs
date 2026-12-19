@@ -28,11 +28,15 @@ use witty_hostkit::token::{self, Claims};
 pub struct State {
     pub settings: BTreeMap<String, Value>,
     /// What each person has set for themselves, by the person's id: only what they changed.
-    pub mine: BTreeMap<i64, BTreeMap<String, Value>>,
+    pub mine: BTreeMap<String, BTreeMap<String, Value>>,
     pub secrets: BTreeMap<String, String>,
     pub store: BTreeMap<String, (i64, Value)>,
     /// What modules recorded of how far each person got in each item (putHistory), by person and item.
-    pub history: BTreeMap<i64, BTreeMap<String, Recorded>>,
+    pub history: BTreeMap<String, BTreeMap<String, Recorded>>,
+    /// What each person reacted to each item (putItemReaction): -1, or 1; 0 is left out. By person and item.
+    pub reactions: BTreeMap<String, BTreeMap<String, i64>>,
+    /// The keys an administrator set (putSettings, [`WittyHost::set_settings`](crate::WittyHost::set_settings)), not the ones that only have their default.
+    pub set: std::collections::BTreeSet<String>,
     #[serde(skip)]
     pub people: Vec<Person>,
     #[serde(skip)]
@@ -73,10 +77,10 @@ pub struct State {
     pub plays: BTreeMap<String, Play>,
     /// The screen time each person has used, in seconds.
     #[serde(skip)]
-    pub screen: BTreeMap<i64, f64>,
+    pub screen: BTreeMap<String, f64>,
     /// The people who are signed out.
     #[serde(skip)]
-    pub signed_out: std::collections::BTreeSet<i64>,
+    pub signed_out: std::collections::BTreeSet<String>,
     /// Who may see statistics, and how many readings have been given.
     #[serde(skip)]
     pub stats: crate::stats::Stats,
@@ -264,12 +268,12 @@ pub struct Recorded {
 
 /// The made-up people as a module sees them: with the module's own parental features that are
 /// off for each, as the qualified ids `<module id>.<id>`.
-fn module_people(m: &witty_manifest::Manifest) -> Vec<Person> {
+fn module_people(m: &witty_manifest::Manifest, given: &[Person]) -> Vec<Person> {
     let declared: Vec<String> = m.declares.parental.iter().map(|n| format!("{}.{}", m.id, n.id)).collect();
-    let mut all: Vec<Person> = people().into();
+    let mut all: Vec<Person> = if given.is_empty() { people().into() } else { given.to_vec() };
     for p in &mut all {
-        p.limits = declared.iter().enumerate().filter(|(i, _)| made::parental_off(p.id, *i)).map(|(_, id)| id.clone()).collect();
-        p.limited |= !p.limits.is_empty();
+        p.limits = declared.iter().enumerate().filter(|(i, _)| made::parental_off(&p.id, *i)).map(|(_, id)| id.clone()).collect();
+        p.limited = made::limited(p) || !p.limits.is_empty();
     }
     all
 }
@@ -283,7 +287,7 @@ fn sample() -> Vec<u8> {
 #[derive(Debug, Clone)]
 pub struct Play {
     /// Who plays.
-    pub person: i64,
+    pub person: String,
     /// Where they are.
     pub position: Option<f64>,
     /// Whether it is paused.
@@ -297,7 +301,7 @@ impl State {
             Some(Ok(b)) => serde_json::from_slice(&b).map_err(|e| failed("host.json", e))?,
             _ => Self::default(),
         };
-        (s.file, s.people, s.items, s.libraries) = (file, module_people(&o.manifest), made::items(), made::libraries());
+        (s.file, s.people, s.items, s.libraries) = (file, module_people(&o.manifest, &o.people), made::items(), made::libraries());
         for f in &o.item_files {
             s.give(f);
         }
@@ -583,10 +587,53 @@ impl State {
     }
 
     /// What a person has: the defaults, and what they set.
-    pub fn person_values(&self, person: i64) -> BTreeMap<String, Value> {
+    pub fn person_values(&self, person: &str) -> BTreeMap<String, Value> {
         let mut all = self.person_defaults();
-        all.extend(self.mine.get(&person).cloned().unwrap_or_default());
+        all.extend(self.mine.get(person).cloned().unwrap_or_default());
         all
+    }
+
+    /// The keys a person set themselves: not the ones that only have their default.
+    pub fn person_set(&self, person: &str) -> Vec<String> {
+        self.mine.get(person).map(|m| m.keys().cloned().collect()).unwrap_or_default()
+    }
+
+    /// The keys an administrator set: not the ones that only have their default.
+    pub fn admin_set(&self) -> Vec<String> {
+        self.set.iter().cloned().collect()
+    }
+
+    /// What a person reacted to an item: 1, -1, or 0 for none.
+    pub fn reaction(&self, person: &str, item: &str) -> i64 {
+        self.reactions.get(person).and_then(|r| r.get(item)).copied().unwrap_or(0)
+    }
+
+    /// Records what a person reacted to an item (1, -1, or 0 to take it away). An unknown item or
+    /// person is 404, a value that isn't -1, 0 or 1 is 400 with WM4051. Gives whether it changed.
+    pub fn react(&mut self, item: &str, person: &str, value: i64) -> Result<bool, Problem> {
+        if !(-1..=1).contains(&value) {
+            return Err(bad_reaction());
+        }
+        if self.item(item).is_none() {
+            return Err(missing("item", item));
+        }
+        if !self.people.iter().any(|p| p.id == person) {
+            return Err(missing("person", person));
+        }
+        if self.reaction(person, item) == value {
+            return Ok(false);
+        }
+        let mine = self.reactions.entry(person.to_owned()).or_default();
+        if value == 0 {
+            mine.remove(item);
+            if mine.is_empty() {
+                self.reactions.remove(person);
+            }
+        } else {
+            mine.insert(item.to_owned(), value);
+        }
+        self.save()?;
+        Ok(true)
     }
 
     /// The made-up libraries.
@@ -672,9 +719,9 @@ impl State {
     }
 
     /// What a person has watched of an item: what is made up, with what a module recorded over it.
-    pub fn watched(&self, person: i64, item: &str) -> ItemWatched {
+    pub fn watched(&self, person: &str, item: &str) -> ItemWatched {
         let mut w = made::watched(person, item);
-        if let Some(r) = self.history.get(&person).and_then(|h| h.get(item)) {
+        if let Some(r) = self.history.get(person).and_then(|h| h.get(item)) {
             w.position = r.position.or(w.position);
             w.done = r.done.unwrap_or(w.done);
             w.at = Some(jiff::Timestamp::now());
@@ -688,7 +735,7 @@ impl State {
             return Err(missing("item", item));
         }
         if !self.people.iter().any(|p| p.id == b.person) {
-            return Err(missing("person", &b.person.to_string()));
+            return Err(missing("person", &b.person));
         }
         if b.position.is_none() && b.done.is_none() {
             return Err(Problem::mismatch("history needs a position, done, or both"));
@@ -696,20 +743,21 @@ impl State {
         if b.position.is_some_and(|p| !p.is_finite() || p < 0.0) {
             return Err(Problem::mismatch("position is seconds, 0 or more"));
         }
-        let r = self.history.entry(b.person).or_default().entry(item.to_owned()).or_default();
+        let r = self.history.entry(b.person.clone()).or_default().entry(item.to_owned()).or_default();
         r.position = b.position.or(r.position);
         r.done = b.done.or(r.done);
         self.save()
     }
 
     /// An item as asked for: with its detail, and what a person has watched of it.
-    pub fn shown(&self, item: &Item, detail: bool, watched_by: &[i64]) -> Item {
+    pub fn shown(&self, item: &Item, detail: bool, watched_by: &[String], reaction_of: Option<&str>) -> Item {
         let mut i = item.clone();
         i.play_route = self.play_routes.get(&item.id).map(|r| r.route.clone());
         if detail {
             i.detail = Some(self.detail(item));
         }
-        i.watched = watched_by.iter().map(|p| self.watched(*p, &item.id)).collect();
+        i.watched = watched_by.iter().map(|p| self.watched(p, &item.id)).collect();
+        i.reaction = reaction_of.map(|p| self.reaction(p, &item.id));
         i
     }
 
@@ -738,6 +786,7 @@ impl State {
             return Err(Problem::mismatch(format!("the module has no settings schema ({k})")));
         }
         self.settings = all;
+        self.set.extend(changed.keys().cloned());
         self.save()
     }
 
@@ -759,7 +808,7 @@ impl State {
 
     /// Changes what a person has set for themselves. A null takes a value away, so the default
     /// applies again.
-    pub fn set_person_settings(&mut self, person: i64, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
+    pub fn set_person_settings(&mut self, person: &str, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let Some(schema) = &self.schema else {
             let k = changed.keys().next().map_or(String::new(), |k| format!(" ({k})"));
             return Err(Problem::mismatch(format!("the module has no settings schema{k}")));
@@ -773,7 +822,7 @@ impl State {
             };
             return Err(Problem::mismatch(format!("{k} {how}")));
         }
-        let mut own = self.mine.get(&person).cloned().unwrap_or_default();
+        let mut own = self.mine.get(person).cloned().unwrap_or_default();
         for (k, v) in changed {
             if v.is_null() {
                 own.remove(&k);
@@ -786,9 +835,9 @@ impl State {
             return Err(Problem::mismatch(format!("{}: {}", m.pointer, m.message)));
         }
         if own.is_empty() {
-            self.mine.remove(&person);
+            self.mine.remove(person);
         } else {
-            self.mine.insert(person, own);
+            self.mine.insert(person.to_owned(), own);
         }
         self.save()
     }
@@ -818,7 +867,7 @@ fn missing(what: &str, id: &str) -> Problem {
 
 /// The people whose history is asked for, a list of ids with commas between: at most 50, each a
 /// known person, and the call needs history.read.
-fn watched_by(s: &State, c: &Claims, who: Option<&str>) -> Result<Vec<i64>, Problem> {
+fn watched_by(s: &State, c: &Claims, who: Option<&str>) -> Result<Vec<String>, Problem> {
     let ids: Vec<&str> = who.into_iter().flat_map(|w| w.split(',')).map(str::trim).filter(|i| !i.is_empty()).collect();
     if ids.is_empty() {
         return Ok(vec![]);
@@ -832,20 +881,18 @@ fn watched_by(s: &State, c: &Claims, who: Option<&str>) -> Result<Vec<i64>, Prob
     }
     let mut out = Vec::with_capacity(ids.len());
     for i in ids {
-        let p: i64 =
-            i.parse().map_err(|_| Problem::mismatch(format!("watchedBy is people's ids with commas between, and {i:?} isn't one")))?;
-        if !s.people.iter().any(|x| x.id == p) {
+        if !s.people.iter().any(|x| x.id == i) {
             return Err(missing("person", i));
         }
-        if !out.contains(&p) {
-            out.push(p);
+        if !out.iter().any(|o| o == i) {
+            out.push(i.to_owned());
         }
     }
     Ok(out)
 }
 
 /// The person a call is made for: the one it acts for, or when it acts for nobody, any known person.
-fn acting_for(h: &crate::WittyHost, c: &Claims, person: i64) -> Result<Person, Problem> {
+fn acting_for(h: &crate::WittyHost, c: &Claims, person: &str) -> Result<Person, Problem> {
     if let Some(p) = &c.person {
         return if p.id == person {
             Ok(p.clone())
@@ -853,7 +900,42 @@ fn acting_for(h: &crate::WittyHost, c: &Claims, person: i64) -> Result<Person, P
             Err(Problem::new(403, "WM2003", "Not for this person", "the call acts for another person, and can't name someone else"))
         };
     }
-    h.state().people.iter().find(|p| p.id == person).cloned().ok_or_else(|| missing("person", &person.to_string()))
+    h.state().people.iter().find(|p| p.id == person).cloned().ok_or_else(|| missing("person", person))
+}
+
+/// The person whose reaction a call may read: the one it acts for, when it has reactions.read.
+fn reacting(c: &Claims) -> Option<&str> {
+    c.person.as_ref().filter(|_| c.capabilities.iter().any(|x| x == "reactions.read")).map(|p| p.id.as_str())
+}
+
+/// The reaction listItems filters by, with the person it is for: it needs reactions.read and a
+/// person, and the value is 1 or -1.
+fn reaction_filter<'a>(c: &Claims, value: Option<i64>, person: Option<&'a str>) -> Result<Option<(&'a str, i64)>, Problem> {
+    let Some(v) = value else { return Ok(None) };
+    if !c.capabilities.iter().any(|x| x == "reactions.read") {
+        return Err(Problem::new(403, "WM2003", "The module may not do this", "reaction needs the capability reactions.read")
+            .fix("Ask for reactions.read in witty.json's permissions."));
+    }
+    let Some(person) = person else { return Err(no_reaction_person("the reaction filter")) };
+    if v != 1 && v != -1 {
+        return Err(bad_reaction());
+    }
+    Ok(Some((person, v)))
+}
+
+fn no_reaction_person(what: &str) -> Problem {
+    Problem::new(
+        400,
+        "WM4050",
+        "A reaction needs a person",
+        format!("{what} is for the person the call acts for, and this call acts for nobody"),
+    )
+    .fix("Call it from a route a person called, not from a job or an event.")
+}
+
+fn bad_reaction() -> Problem {
+    Problem::new(400, "WM4051", "A reaction is -1, 0 or 1", "1 likes an item, -1 dislikes it and 0 takes the reaction away")
+        .fix("Send -1, 0 or 1 (and ask for 1 or -1 in the reaction filter).")
 }
 
 /// A page of a list: the cursor is how many came before it.
@@ -990,7 +1072,10 @@ impl HostApi for Api {
         };
         let state = h.state();
         let watched_by = watched_by(&state, &c, q.watched_by.as_deref())?;
-        let shown = |i: &Item| state.shown(i, q.detail == Some(true), &watched_by);
+        let reaction_of = reacting(&c).map(str::to_owned);
+        let wanted = reaction_filter(&c, q.reaction, reaction_of.as_deref())?;
+        let fits = |i: &&Item| fits(i) && wanted.is_none_or(|(p, v)| state.reaction(p, &i.id) == v);
+        let shown = |i: &Item| state.shown(i, q.detail == Some(true), &watched_by, reaction_of.as_deref());
         let all: Vec<Item> = match q.ids.as_deref() {
             None => state.all_items().filter(fits).map(shown).collect(),
             Some(ids) => {
@@ -1011,7 +1096,7 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let s = h.state();
         let watched_by = watched_by(&s, &c, q.watched_by.as_deref())?;
-        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), &watched_by)).ok_or_else(|| missing("item", &id))
+        s.item(&id).map(|i| s.shown(i, q.detail == Some(true), &watched_by, reacting(&c))).ok_or_else(|| missing("item", &id))
     }
 
     async fn update_item(&self, _: Claims, id: String, b: ItemPatch) -> Result<Item, Problem> {
@@ -1028,6 +1113,11 @@ impl HostApi for Api {
         };
         h.send(events::LIBRARY_ITEM_CHANGED, json!({"item": item.id, "library": item.library, "kind": item.kind}));
         Ok(item)
+    }
+
+    async fn put_item_reaction(&self, c: Claims, id: String, b: ItemReaction) -> Result<(), Problem> {
+        let Some(person) = &c.person else { return Err(no_reaction_person("putItemReaction")) };
+        self.0.get().ok_or_else(gone)?.react(&id, &person.id, b.value)
     }
 
     async fn set_play_route(&self, c: Claims, id: String, b: PlayRoute) -> Result<(), Problem> {
@@ -1084,10 +1174,10 @@ impl HostApi for Api {
             return Err(Problem::mismatch("items has more than 500 ids"));
         }
         let s = h.state();
-        if !s.people.iter().any(|p| p.id == b.person) {
-            return Err(missing("person", &b.person.to_string()));
-        }
-        let ceiling = made::ceiling(b.person);
+        let Some(who) = s.people.iter().find(|p| p.id == b.person) else {
+            return Err(missing("person", &b.person));
+        };
+        let ceiling = who.max_age;
         let ok = |id: &String| {
             s.item(id).is_some_and(|i| {
                 let min = s.detail(i).min_age;
@@ -1105,12 +1195,12 @@ impl HostApi for Api {
         if b.ratings.iter().any(|r| r.system.chars().count() > 32 || r.value.chars().count() > 32) {
             return Err(Problem::mismatch("a rating's system and value are at most 32 characters"));
         }
-        if !h.state().people.iter().any(|p| p.id == b.person) {
-            return Err(missing("person", &b.person.to_string()));
-        }
+        let Some(who) = h.state().people.iter().find(|p| p.id == b.person).cloned() else {
+            return Err(missing("person", &b.person));
+        };
         let ok = |r: &RatingValue| match made::rating_age(&r.system, &r.value) {
-            Some(age) => made::ceiling(b.person).is_none_or(|c| age <= c),
-            None => !made::limited(b.person),
+            Some(age) => who.max_age.is_none_or(|c| age <= c),
+            None => !made::limited(&who),
         };
         Ok(RatingsAllowed { allowed: b.ratings.iter().map(ok).collect() })
     }
@@ -1244,7 +1334,7 @@ impl HostApi for Api {
             return Err(Problem::mismatch("ttl is 1 to 21600 seconds (6 hours)"));
         }
         let person = match b.person {
-            Some(p) => Some(acting_for(&h, &c, p)?),
+            Some(p) => Some(acting_for(&h, &c, &p)?),
             None => c.person.clone(),
         };
         let ticket = h.mint_ticket(&b.path, person, std::time::Duration::from_secs(b.ttl as u64));
@@ -1253,7 +1343,7 @@ impl HostApi for Api {
 
     async fn start_session(&self, c: Claims, b: PlayStart) -> Result<PlaySession, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let person = acting_for(&h, &c, b.person)?;
+        let person = acting_for(&h, &c, &b.person)?;
         if b.title.trim().is_empty() || b.title.chars().count() > 200 {
             return Err(Problem::mismatch("title is 1 to 200 characters"));
         }
@@ -1266,15 +1356,15 @@ impl HostApi for Api {
         if s.signed_out.contains(&person.id) {
             return Err(refuse("WM4014", "The person is signed out", "nobody can play for a person who is signed out"));
         }
-        if made::kind_off(person.id, &kind) {
+        if made::kind_off(&person, &kind) {
             return Err(refuse("WM4013", "That kind of play is off", &format!("{kind} is turned off for this profile")));
         }
-        if made::screen_time(person.id).is_some_and(|max| s.screen.get(&person.id).copied().unwrap_or(0.0) >= max) {
+        if made::screen_time(&person.id).is_some_and(|max| s.screen.get(&person.id).copied().unwrap_or(0.0) >= max) {
             return Err(refuse("WM4012", "Screen time is used up", "this person has no screen time left today"));
         }
         s.next_id += 1;
         let id = format!("play-{}", s.next_id);
-        s.plays.insert(id.clone(), Play { person: person.id, position: None, paused: false });
+        s.plays.insert(id.clone(), Play { person: person.id.clone(), position: None, paused: false });
         Ok(PlaySession { session: id })
     }
 
@@ -1311,8 +1401,8 @@ impl HostApi for Api {
             return Err(Problem::mismatch("detail is at most 2 KB and target at most 256 characters"));
         }
         let person = match b.person {
-            Some(p) => Some(acting_for(&h, &c, p)?.id),
-            None => c.person.as_ref().map(|p| p.id),
+            Some(p) => Some(acting_for(&h, &c, &p)?.id),
+            None => c.person.as_ref().map(|p| p.id.clone()),
         };
         let mut s = h.state();
         s.audit.push(AuditRow { time: jiff::Timestamp::now(), action: b.action, target: b.target, detail: b.detail, person });
@@ -1330,8 +1420,10 @@ impl HostApi for Api {
 
     async fn get_settings(&self, c: Claims) -> Result<Settings, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let person = c.person.map(|p| h.state().person_values(p.id)).unwrap_or_default();
-        Ok(Settings { values: h.settings(), person })
+        let s = h.state();
+        let person = c.person.as_ref().map(|p| s.person_values(&p.id)).unwrap_or_default();
+        let person_set = c.person.as_ref().map(|p| s.person_set(&p.id)).unwrap_or_default();
+        Ok(Settings { values: s.values(), set: s.admin_set(), person, person_set })
     }
 
     async fn put_settings(&self, c: Claims, b: SettingsPut) -> Result<(), Problem> {
@@ -1351,7 +1443,7 @@ impl HostApi for Api {
             )
             .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
         };
-        self.0.get().ok_or_else(gone)?.set_person_settings(p.id, b.values)
+        self.0.get().ok_or_else(gone)?.set_person_settings(&p.id, b.values)
     }
 
     async fn list_places(&self, c: Claims) -> Result<Places, Problem> {
@@ -1550,7 +1642,7 @@ impl HostApi for Api {
 
     async fn list_users(&self, _: Claims) -> Result<Users, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let one = |p: &Person| User { id: p.id, name: p.name.clone(), admin: p.admin, avatar: None };
+        let one = |p: &Person| User { id: p.id.clone(), name: p.name.clone(), admin: p.admin, avatar: None };
         let users = h.state().people.iter().map(one).collect();
         Ok(Users { users })
     }

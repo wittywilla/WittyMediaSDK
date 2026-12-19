@@ -1124,6 +1124,11 @@ mod tests {
             with(&|d| d["calls"][0]["examples"] = json!([{"request": {"text": "x"}, "problem": {"status": 404, "code": "WM4001"}}])),
             []
         );
+        // An example may run as one of witty test's three people, and no other.
+        for who in ["admin", "adult", "kid"] {
+            assert_eq!(with(&|d| d["calls"][0]["examples"][0]["as"] = json!(who)), [], "{who}");
+        }
+        assert!(with(&|d| d["calls"][0]["examples"][0]["as"] = json!("owner")).iter().any(|m| m.pointer == "/calls/0/examples/0/as"));
         for (what, at) in [
             (with(&|d| drop(d.as_object_mut().unwrap().remove("calls"))), ""),
             (with(&|d| d["name"] = json!("Echo")), "/name"),
@@ -1173,6 +1178,10 @@ mod tests {
             "library.write",
         );
         needs(&["itemsAllowed"], "library.read");
+        needs(&["putItemReaction"], "reactions.write");
+        let hook = &parse(HOST_API)["webhooks"]["item.reaction.changed"]["post"];
+        assert_eq!(hook["x-witty-capability"], "reactions.read", "hearing a reaction needs reactions.read");
+        assert_eq!(hook["x-witty-event"], "item.reaction.changed");
         needs(&["endTranscode"], "transcode");
         needs(&["startSession", "changeSession", "endSession"], "sessions");
         needs(&["addAudit", "listAudit"], "audit");
@@ -1190,6 +1199,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_person_has_a_string_id_an_age_ceiling_and_kinds_off() {
+        let api = parse(MODULE_API);
+        let person = &api["components"]["schemas"]["Person"];
+        assert_eq!(
+            (person["properties"]["id"]["type"].as_str(), person["properties"]["id"]["maxLength"].as_i64()),
+            (Some("string"), Some(128))
+        );
+        assert_eq!(person["properties"]["maxAge"]["type"], "integer");
+        assert_eq!(person["properties"]["kindsOff"]["items"]["enum"], json!(["game", "video", "music", "read"]));
+        let required: Vec<&str> = person["required"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(required.contains(&"kindsOff") && !required.contains(&"maxAge"), "{required:?}");
+        // No person id of the Host API is a number any more.
+        let host = parse(HOST_API);
+        for (name, schema) in host["components"]["schemas"].as_object().unwrap() {
+            for key in ["person", "user", "userId"] {
+                // (Settings.person is what the person set: an object.)
+                if let Some(p) = schema["properties"].get(key).filter(|p| p["type"] != "object") {
+                    assert_eq!(p["type"], "string", "{name}.{key}");
+                }
+            }
+        }
+        let set = &host["components"]["schemas"]["Settings"];
+        assert!(set["properties"]["set"].is_object() && set["properties"]["personSet"].is_object());
+        assert!(set["required"].as_array().unwrap().contains(&json!("set")));
     }
 
     #[test]
