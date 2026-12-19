@@ -45,9 +45,14 @@ fn memory(_: u32) -> Option<(u64, u64)> {
 /// Measures a program and everything it started, looking only at those and never at the CPU and
 /// memory of the other processes of the computer.
 pub fn of(pid: u32) -> Usage {
-    let tree = tree(pid);
+    of_these(&tree(pid))
+}
+
+/// Measures these processes together: a program and what it started, as the caller knows them
+/// (on Windows, the processes of its job).
+pub fn of_these(tree: &[u32]) -> Usage {
     let mut sum = Usage::default();
-    for (p, (cpu, held)) in tree.iter().zip(read(&tree)) {
+    for (p, (cpu, held)) in tree.iter().zip(read(tree)) {
         let Some((now, peak)) = memory(*p).or(held) else { continue };
         sum.memory += now;
         sum.peak += peak;
@@ -58,7 +63,7 @@ pub fn of(pid: u32) -> Usage {
 
 /// A program and everything it started, down to the last.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn tree(pid: u32) -> Vec<u32> {
+pub(crate) fn tree(pid: u32) -> Vec<u32> {
     let mut tree = vec![pid];
     let mut i = 0;
     while let Some(p) = tree.get(i).copied() {
@@ -72,10 +77,13 @@ fn tree(pid: u32) -> Vec<u32> {
     tree
 }
 
-/// Windows has no list of what a process started, only each one's parent. One listing of the
-/// processes gives those without looking into any of them.
+/// Windows has no list of what a process started, only each one's parent, and that is a number
+/// kept from when it started: Windows gives a number out again soon after its process ends, so a
+/// process whose parent ended long ago can name ours. A child counts only when it started after
+/// its parent did. The host measures a module by its job instead ([`of_these`]); this is for a
+/// program outside one.
 #[cfg(windows)]
-fn tree(pid: u32) -> Vec<u32> {
+pub(crate) fn tree(pid: u32) -> Vec<u32> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let mut s = System::new();
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks());
@@ -84,10 +92,11 @@ fn tree(pid: u32) -> Vec<u32> {
     while let Some(p) = tree.get(i).copied() {
         i += 1;
         let of = sysinfo::Pid::from_u32(p);
+        let Some(born) = s.process(of).map(sysinfo::Process::start_time) else { continue };
         tree.extend(
             s.processes()
                 .iter()
-                .filter(|(id, q)| q.parent() == Some(of) && !tree.contains(&id.as_u32()))
+                .filter(|(id, q)| q.parent() == Some(of) && q.start_time() >= born && !tree.contains(&id.as_u32()))
                 .map(|(id, _)| id.as_u32())
                 .collect::<Vec<_>>(),
         );

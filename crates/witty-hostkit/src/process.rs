@@ -604,7 +604,8 @@ impl Process {
 
     /// What it uses now, with everything it started.
     pub fn usage(&self) -> Option<Usage> {
-        self.pid().map(usage::of)
+        let l = self.now().run.clone()?;
+        Some(usage::of_these(&l.members()))
     }
 }
 
@@ -626,8 +627,8 @@ impl Meter {
     }
 
     async fn read(&mut self, l: &Life, log: &Told<String>) {
-        let pid = l.pid;
-        let Ok(u) = tokio::task::spawn_blocking(move || usage::of(pid)).await else { return };
+        let members = l.members();
+        let Ok(u) = tokio::task::spawn_blocking(move || usage::of_these(&members)).await else { return };
         if let Some(most) = self.memory.filter(|m| u.memory > *m) {
             // A short peak is let through, unless it is far over.
             if self.over || u.memory > most + most / 2 {
@@ -742,6 +743,21 @@ fn lower(_: u32) {}
 /// Windows has nothing to send: the closed standard input is how a process hears.
 #[cfg(windows)]
 fn terminate(_: u32) {}
+
+impl Life {
+    /// The program's processes: on Windows those of its job, which the system keeps, so no other
+    /// program is ever counted; elsewhere the program and what it started, as the system lists them.
+    fn members(&self) -> Vec<u32> {
+        #[cfg(windows)]
+        if let Some(list) = self.job.lock().expect("never held over a panic").as_ref().and_then(|j| j.query_process_id_list().ok()) {
+            let list: Vec<u32> = list.into_iter().filter_map(|p| u32::try_from(p).ok()).collect();
+            if !list.is_empty() {
+                return list;
+            }
+        }
+        usage::tree(self.pid)
+    }
+}
 
 /// On Windows the job ends with its [`Life`], and everything in it.
 #[cfg(windows)]
