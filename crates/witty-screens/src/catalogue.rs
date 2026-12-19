@@ -553,19 +553,7 @@ fn unpack(packed: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A component's command property (Button's op, Notice's dismissOp) takes any of the catalogue's
-/// commands, pending ones too: the catalogue's list of them is the one list.
-static COMPONENTS_PART: LazyLock<Vec<ComponentSpec>> = LazyLock::new(|| {
-    let mut all: Vec<ComponentSpec> = part!("components");
-    let ops: Vec<EnumOption> =
-        COMMANDS_PART.iter().map(|c| EnumOption { value: c.op.clone(), label: c.label.clone(), ..EnumOption::default() }).collect();
-    for p in all.iter_mut().flat_map(|c| c.props.iter_mut().chain(c.rendered.iter_mut())) {
-        if matches!(p.name.as_str(), "op" | "dismissOp") && p.kind == "enum" {
-            p.options.clone_from(&ops);
-        }
-    }
-    all
-});
+static COMPONENTS_PART: LazyLock<Vec<ComponentSpec>> = LazyLock::new(|| part!("components"));
 static CARD_STYLES_PART: LazyLock<Vec<CardStyleSpec>> = LazyLock::new(|| part!("cardStyles"));
 static SOURCES_PART: LazyLock<Vec<SourceSpec>> = LazyLock::new(|| part!("sources"));
 static CONDITIONS_PART: LazyLock<Vec<ConditionSpec>> = LazyLock::new(|| part!("conditions"));
@@ -671,6 +659,18 @@ include!(concat!(env!("OUT_DIR"), "/stock_pages.rs"));
 /// The built-in pages, each read when it is first asked for.
 static STOCK_READ: LazyLock<Box<[std::sync::OnceLock<Page>]>> =
     LazyLock::new(|| STOCK_PAGES.iter().map(|_| std::sync::OnceLock::new()).collect());
+
+/// The choices of a command property (Button's op, Notice's dismissOp): the catalogue's commands,
+/// pending ones too. The components don't hold them, so that what renders stays small; the
+/// validator, the schemas and an editor's catalogue ([`crate::ModuleSet::catalogue`]) ask here.
+pub fn command_choices() -> Vec<EnumOption> {
+    catalogue().commands.iter().map(|c| EnumOption { value: c.op.clone(), label: c.label.clone(), ..EnumOption::default() }).collect()
+}
+
+/// Whether a property of a component takes a command.
+pub fn takes_command(p: &PropSpec) -> bool {
+    matches!(p.name.as_str(), "op" | "dismissOp") && p.kind == "enum"
+}
 
 /// A built-in page by its ID. Only that page is read.
 pub fn stock_page(id: &str) -> Option<&'static Page> {

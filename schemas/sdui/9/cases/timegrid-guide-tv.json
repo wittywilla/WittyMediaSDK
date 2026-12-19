@@ -24,7 +24,7 @@
             "start": "{params.at}",
             "shift": {
               "type": "navigate",
-              "route": "/page/madeuptv"
+              "to": "/page/madeuptv"
             }
           },
           "source": {

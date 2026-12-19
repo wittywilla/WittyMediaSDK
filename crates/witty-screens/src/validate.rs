@@ -744,7 +744,7 @@ impl<'m> Validator<'m> {
         let name = &spec.name;
         match spec.kind.as_str() {
             "enum" => {
-                let all = choices(&spec.options);
+                let all = if catalogue::takes_command(spec) { choices(&catalogue::command_choices()) } else { choices(&spec.options) };
                 let own = matches!(name.as_str(), "op" | "dismissOp") && self.modules.command(s).is_some();
                 if !own && !all.iter().any(|a| a == s) {
                     self.err(path, suggest(s, &all), format!("{s:?} is not a choice for {name}; the choices are {}", all.join(", ")));

@@ -262,7 +262,10 @@ fn property(p: &PropSpec) -> Value {
         // A view is one of the catalogue's or a module's own, <module>.<name>; a command likewise,
         // <module>:<op>.
         "enum" if p.name == "view" => json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*\\."}]}),
-        "enum" if p.name == "op" => json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*:"}]}),
+        "enum" if witty_screens::catalogue::takes_command(p) => {
+            let ops: Vec<String> = witty_screens::catalogue::command_choices().into_iter().map(|o| o.value).collect();
+            json!({"type": "string", "anyOf": [{"enum": ops}, {"pattern": "^[a-z][a-z0-9-]*:"}]})
+        }
         "enum" if !p.options.is_empty() => json!({"type": "string", "enum": options()}),
         "enumList" if !p.options.is_empty() => json!({"type": "array", "items": {"type": "string", "enum": options()}}),
         "enumList" | "stringList" => json!({"type": "array", "items": {"type": "string"}}),

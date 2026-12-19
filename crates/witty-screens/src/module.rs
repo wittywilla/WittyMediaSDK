@@ -455,6 +455,13 @@ impl ModuleSet {
             c.commands.extend(ui.commands.iter().filter_map(|x| self.commands.get(&x.op)).cloned());
         }
         c.commands.extend(self.commands.values().filter(|x| x.module.is_empty()).cloned());
+        // An editor offers every command a page may run: the catalogue's, the server's own and
+        // the modules'.
+        let ops: Vec<EnumOption> =
+            c.commands.iter().map(|x| EnumOption { value: x.op.clone(), label: x.label.clone(), ..EnumOption::default() }).collect();
+        for p in c.components.iter_mut().flat_map(|x| x.props.iter_mut()).filter(|p| crate::catalogue::takes_command(p)) {
+            p.options.clone_from(&ops);
+        }
         c.lists.native_views.extend(self.views.iter().cloned());
         let view = c.components.iter_mut().filter(|x| x.kind == "NativeView").flat_map(|x| &mut x.props).find(|p| p.name == "view");
         if let Some(view) = view {

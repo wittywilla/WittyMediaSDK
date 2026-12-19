@@ -3477,7 +3477,7 @@
         "start": "{params.at}",
         "shift": {
           "type": "navigate",
-          "route": "/m/made-up/guide"
+          "to": "/m/made-up/guide"
         }
       },
       "source": {
