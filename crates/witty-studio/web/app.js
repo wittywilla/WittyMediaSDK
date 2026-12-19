@@ -499,6 +499,7 @@ function bridge(f, name) {
     },
     theme: () => look,
     notify: (p) => toast(String(p.text)),
+    key: (p) => (toast(`The view handed back ${p.key}`), {}),
     navigate: (p) => {
       const why = needOne(p, 'view', 'page') ?? badParams(p.params)
       if (why) throw new Failed(`A host refuses this: ${why}`)

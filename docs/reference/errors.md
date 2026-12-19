@@ -864,9 +864,9 @@ What to do: Take opt-level out of [profile.release], or set it to 3. Keep lto = 
 
 ## WM7001
 
-**View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.
+**View reaches outside its package.** The view's page loads a script, style or frame from another address, or by a path that starts with /. Views run with a policy that blocks other addresses, and the app opens a view at a signed address of its own files, where a path from / leads nowhere, so that part would be missing.
 
-What to do: Put the file in the view's folder and refer to it with a relative path.
+What to do: Put the file in the view's folder and refer to it with a relative path (witty.js, not /witty.js).
 
 ## WM7002
 

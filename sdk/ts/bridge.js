@@ -73,6 +73,9 @@ function badParams(params) {
  * Connects to the host. It fails after `timeout` milliseconds, which is what happens when the page
  * isn't in a host's frame.
  */
+/** The keys a view hands back to the app when it doesn't use them. */
+const HANDED_BACK = new Set(['Escape', 'GoBack', 'BrowserBack', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaRewind', 'MediaFastForward'])
+
 export async function connect({ timeout = 10000 } = {}) {
   const port = await new Promise((resolve, reject) => {
     const late = setTimeout(() => {
@@ -127,6 +130,13 @@ export async function connect({ timeout = 10000 } = {}) {
 
   const hello = await ask('hello')
   applyTokens(hello.theme?.tokens)
+  // A key the view didn't use goes back to the app: Escape and Back are the app's Back, and the
+  // media keys its player's. The view keeps a key by calling preventDefault on its keydown; this
+  // looks after every handler of the page has had it.
+  addEventListener('keydown', (e) => {
+    if (!HANDED_BACK.has(e.key) || e.repeat) return
+    setTimeout(() => e.defaultPrevented || ask('key', { key: e.key }).catch(() => {}), 0)
+  })
   return {
     /**
      * Who is looking (`person`: `{ id, name, profile?, admin }`), in which language and theme, and

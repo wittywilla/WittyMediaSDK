@@ -82,14 +82,19 @@ A module's `settings.json` properties marked `"x-witty-scope": "person"` are set
 `witty.on('back', fn)` and `witty.on('control', fn)` are asked, not told: the host sends a request and waits for the view's answer, up to a second.
 
 - **`back`**: the person went back (a back button, a remote's back key, a swipe). A listener that returns `true` (or a promise of `true`) says the view handled it (it closed a panel, say), and the host does nothing more. Anything else, or no listener, and the host goes back itself.
-- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (0 or more) and 0 to 1 for `volume`, and is left out for the rest. Return `true` when handled.
+- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `skip`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (to that time, 0 or more), seconds for `skip` (from where it is, negative to go back, as Rewind and Fast-forward send), and 0 to 1 for `volume`, and is left out for the rest. Return `true` when handled.
 
 ```js
 witty.on('control', ({ action, value }) => {
   if (action === 'pause') { video.pause(); return true }
   if (action === 'seek') { video.currentTime = value; return true }
+  if (action === 'skip') { video.currentTime += value; return true }
 })
 ```
+
+**Keys the view doesn't use** go back to the app. A keydown of Escape, the Back keys (`GoBack`, `BrowserBack`) or a media key (`MediaPlayPause`, `MediaTrackNext`, `MediaRewind` and the rest) whose default the view didn't prevent is sent to the host (`key`), after every handler of the page has had it: Escape and Back are then the app's own Back, without asking the view `back` again, and the media keys go to the app's player. A view that uses a key calls `event.preventDefault()` on it.
+
+**Addresses in a view are relative.** The app opens a view at a signed address of its files that is good for up to an hour, so `src="witty.js"` and `href="style.css"` work and an absolute `/api/v2/modules/...` path doesn't. `witty check` says WM7001 for a path that starts with `/`.
 
 ## The host kit
 

@@ -18,12 +18,13 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "theme", "resize", "image", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "key", "theme", "resize", "image", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
       "allOf": [
         { "if": { "properties": { "method": { "const": "call" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/callParams" } } } },
+        { "if": { "properties": { "method": { "const": "key" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/keyParams" } } } },
         { "if": { "properties": { "method": { "const": "navigate" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/navigateParams" } } } },
         { "if": { "properties": { "method": { "const": "play" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/playParams" } } } },
         { "if": { "properties": { "method": { "const": "cast" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/castParams" } } } },
@@ -105,17 +106,18 @@
       ]
     },
     "controlParams": {
-      "description": "What the person asked of the player (a remote's key, the lock screen, a headset): while the view is the active player. value is seconds for seek (to that time), 0 to 1 for volume, and not there for the rest.",
+      "description": "What the person asked of the player (a remote's key, the lock screen, a headset): while the view is the active player. value is seconds for seek (to that time), seconds for skip (from where it is: negative goes back, as a remote's Rewind does), 0 to 1 for volume, and not there for the rest.",
       "type": "object",
       "required": ["action"],
       "properties": {
-        "action": { "enum": ["play", "pause", "seek", "stop", "next", "previous", "volume"] },
+        "action": { "enum": ["play", "pause", "seek", "skip", "stop", "next", "previous", "volume"] },
         "value": { "type": "number" }
       },
       "additionalProperties": false,
       "allOf": [
         { "if": { "properties": { "action": { "const": "seek" } }, "required": ["action"] }, "then": { "required": ["value"], "properties": { "value": { "minimum": 0 } } } },
         { "if": { "properties": { "action": { "const": "volume" } }, "required": ["action"] }, "then": { "required": ["value"], "properties": { "value": { "minimum": 0, "maximum": 1 } } } },
+        { "if": { "properties": { "action": { "const": "skip" } }, "required": ["action"] }, "then": { "required": ["value"], "properties": { "value": { "minimum": -86400, "maximum": 86400 } } } },
         { "if": { "properties": { "action": { "enum": ["play", "pause", "stop", "next", "previous"] } }, "required": ["action"] }, "then": { "properties": { "value": false } } }
       ]
     },
@@ -267,6 +269,13 @@
     "callResult": {
       "description": "What call answers: the route's JSON, or for a route whose response content type is one of x-witty-binary-types, its bytes as an ArrayBuffer (transferred to the view). The view may show them with a blob: address, which its img-src and media-src allow.",
       "x-witty-binary-types": ["image/*", "audio/*", "video/*", "application/octet-stream"]
+    },
+    "keyParams": {
+      "description": "A key the view didn't use, handed back to the app: a keydown in this list whose default the view didn't prevent. Escape, GoBack and BrowserBack are the app's own Back, without asking the view back again; the media keys go to the app's player. The host answers {}.",
+      "type": "object",
+      "required": ["key"],
+      "properties": { "key": { "enum": ["Escape", "GoBack", "BrowserBack", "MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop", "MediaTrackNext", "MediaTrackPrevious", "MediaRewind", "MediaFastForward"] } },
+      "additionalProperties": false
     },
     "notifyParams": {
       "description": "A toast in the app.",

@@ -59,7 +59,7 @@ codes! {
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
     WM3011 "Route without access rules" "Every route says who may call it, in x-witty-auth. Without it the host wouldn't know whom to let in." "Add \"x-witty-auth\": \"user\", \"admin\", \"ticket\" or \"host\" to the operation."
     WM3012 "Unknown event" "The module subscribes to an event the host doesn't send, or keeps data about people without hearing when one is deleted." "Use an event from the Host API's webhooks (witty schema host-api), or <module>.<event> for another module's."
-    WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path."
+    WM7001 "View reaches outside its package" "The view's page loads a script, style or frame from another address, or by a path that starts with /. Views run with a policy that blocks other addresses, and the app opens a view at a signed address of its own files, where a path from / leads nowhere, so that part would be missing." "Put the file in the view's folder and refer to it with a relative path (witty.js, not /witty.js)."
     WM7002 "Nothing to show on some TVs" "The view is a web page, and Apple TV can't show one. People there would find an entry that opens nothing." "Name an SDUI page in fallback. If the view is of no use on a TV, set fallback to false, and the apps there leave it out."
 }
 
@@ -441,7 +441,7 @@ impl Checker<'_> {
 
     fn views(&mut self) {
         static OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r#"(?i)<(?:script|link|iframe|img|video|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*["']?((?:https?:)?//[^"'\s>]+)"#)
+            Regex::new(r#"(?i)<(?:script|link|iframe|img|video|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*["']?((?:https?:)?//[^"'\s>]+|/[^/"'\s>][^"'\s>]*)"#)
                 .expect("it is one")
         });
         for (name, v) in &self.m.views {
@@ -1444,6 +1444,13 @@ mod tests {
         let found = check(d.path(), None).found;
         assert_eq!((found[0].code.as_str(), found[0].pointer.as_str(), found[0].line > 0), ("WM3011", "/paths/~1hello/get", true));
         assert_eq!((found[1].code.as_str(), found[1].line), ("WM7001", 2));
+        std::fs::write(
+            d.path().join("web/index.html"),
+            "<script src=\"/api/v2/modules/x/witty.js\"></script>\n<script src=\"witty.js\"></script>",
+        )
+        .unwrap();
+        let sevens: Vec<_> = check(d.path(), None).found.into_iter().filter(|f| f.code == "WM7001").map(|f| f.line).collect();
+        assert_eq!(sevens, [1], "a path from / is outside; a relative one is fine");
 
         std::fs::write(d.path().join(FILE), "{").unwrap();
         assert_eq!(check(d.path(), None).found[0].code, "WM1002");
