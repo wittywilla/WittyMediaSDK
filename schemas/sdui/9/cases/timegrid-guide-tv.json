@@ -296,7 +296,7 @@
                   "number": "2.1",
                   "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=120", "width": 120, "height": 120, "aspect": "", "kind": "logo"},
                   "preview": {
-                    "title": "Paper Rivers",
+                    "title": "",
                     "picture": {
                       "url": "/api/v2/modules/madeuptv/files/stills/c2.jpg?w=960",
                       "width": 960,
@@ -304,33 +304,15 @@
                       "aspect": "16:9",
                       "kind": "backdrop"
                     },
-                    "live": "/m/madeuptv/watch/c2"
+                    "slate": true,
+                    "slateText": "Back soon"
                   }
                 },
                 "children": [
                   {
                     "type": "TimeSlot",
-                    "id": "guide:c2:c2-a",
-                    "props": {
-                      "title": "Paper Rivers",
-                      "start": 1794423600,
-                      "end": 1794427200,
-                      "time": "19:00 to 20:00",
-                      "flags": ["reminder"],
-                      "progress": 0.5,
-                      "itemId": "c2-a",
-                      "actions": [
-                        {"id": "record", "label": "Record", "action": {"type": "command", "op": "madeuptv:record", "params": {"programme": "c2-a"}}},
-                        {"id": "remind", "label": "Remind me", "action": {"type": "command", "op": "madeuptv:remind", "params": {"programme": "c2-a"}}}
-                      ]
-                    },
-                    "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
-                    "focus": {"order": 4, "group": "guide"}
-                  },
-                  {
-                    "type": "TimeSlot",
                     "id": "guide:c2:c2-gap",
-                    "props": {"title": "", "start": 1794427200, "end": 1794429000, "time": "20:00 to 20:30", "kind": "gap", "itemId": "c2-gap"}
+                    "props": {"title": "", "start": 1794425400, "end": 1794429000, "time": "19:30 to 20:30", "kind": "gap", "itemId": "c2-gap"}
                   },
                   {
                     "type": "TimeSlot",
@@ -348,7 +330,7 @@
                       ]
                     },
                     "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c2"}},
-                    "focus": {"order": 5, "group": "guide"}
+                    "focus": {"order": 4, "group": "guide"}
                   }
                 ]
               },
@@ -391,7 +373,7 @@
                       ]
                     },
                     "action": {"type": "command", "op": "madeuptv:watch", "params": {"channel": "c3"}},
-                    "focus": {"order": 6, "group": "guide"}
+                    "focus": {"order": 5, "group": "guide"}
                   }
                 ]
               },
@@ -496,7 +478,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-a49edd166a22189287fda04f0d489744\"",
+        "etag": "W/\"sha256-61d8b45d58d8af801671edd118068cef\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -537,18 +519,8 @@
           "lines": {"title": 1},
           "action": "command madeuptv:watch"
         },
-        {"id": "guide:c2", "type": "TimeRow", "depth": 2, "role": "row", "label": "2.1 Copper Kite TV", "cards": 3},
-        {
-          "id": "guide:c2:c2-a",
-          "type": "TimeSlot",
-          "depth": 3,
-          "role": "gridcell",
-          "label": "Paper Rivers, 19:00 to 20:00, Reminder set, On now",
-          "text": {"title": "Paper Rivers"},
-          "lines": {"title": 1},
-          "action": "command madeuptv:watch"
-        },
-        {"id": "guide:c2:c2-gap", "type": "TimeSlot", "depth": 3, "role": "gridcell", "label": "20:00 to 20:30"},
+        {"id": "guide:c2", "type": "TimeRow", "depth": 2, "role": "row", "label": "2.1 Copper Kite TV", "cards": 2},
+        {"id": "guide:c2:c2-gap", "type": "TimeSlot", "depth": 3, "role": "gridcell", "label": "19:30 to 20:30"},
         {
           "id": "guide:c2:c2-b",
           "type": "TimeSlot",
@@ -584,9 +556,9 @@
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}
       ],
       "focus": {
-        "order": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-a", "guide:c2:c2-b", "guide:c3:c3-a"],
+        "order": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-b", "guide:c3:c3-a"],
         "default": "guide:c1:c1-a",
-        "groups": {"guide": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-a", "guide:c2:c2-b", "guide:c3:c3-a"]}
+        "groups": {"guide": ["guide:c1:c1-a", "guide:c1:c1-b", "guide:c1:c1-c", "guide:c2:c2-b", "guide:c3:c3-a"]}
       }
     }
   }

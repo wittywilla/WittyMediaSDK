@@ -4006,6 +4006,32 @@
         {"if": {"properties": {"type": {"const": "search"}}}, "then": {"$ref": "#/$defs/SearchSource"}},
         {"if": {"properties": {"type": {"const": "recentSearches"}}}, "then": {"$ref": "#/$defs/RecentSearchesSource"}}
       ]
+    },
+    "Upload": {
+      "description": "A file a button asks for and sends before it runs its command.",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "The upload's name on its screen"},
+        "accept": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "What files it takes: types (video/*, image/png) or endings (.zip)"
+        },
+        "maxMb": {"type": "integer", "description": "The largest file, in megabytes"}
+      },
+      "additionalProperties": false,
+      "required": ["name"]
+    },
+    "SortOption": {
+      "description": "One order of a filter bar's sort menu.",
+      "type": "object",
+      "properties": {
+        "value": {"type": "string", "description": "Sent as sort"},
+        "label": {"type": "string", "description": "Label"},
+        "descFirst": {"type": "boolean", "description": "Starts descending"}
+      },
+      "additionalProperties": false,
+      "required": ["value", "label"]
     }
   },
   "$id": "https://schemas.wittymediaserver.com/sdui/9/page.json"
