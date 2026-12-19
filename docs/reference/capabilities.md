@@ -32,3 +32,4 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `sessions` | low | Tell the server that a person starts and stops playing, so their screen time and now playing count it. | 7.0 |
 | `audit` | low | Write rows in the server's audit trail, which an administrator reads, and read back its own. | 7.0 |
 | `native.run` | high | Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable. | 7.0 |
+| `native.userLibrary` | high | Load one library file an administrator supplies, chosen in the module's settings, in its helper processes. Opt-in: an administrator turns it on by itself, and the module asks for it as optional. Consent says: "A library you supply, at your own risk." | 7.0 |
