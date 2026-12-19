@@ -290,30 +290,58 @@ pub(crate) struct Normaliser<'d> {
     pub(crate) page: &'d str,
 }
 
-impl Element {
+/// An element being worked out. A light one is made only for what a renderer needs of it, its
+/// role, its label, its progress and whether it plays, so what it says in parts is left unmade.
+struct Draft {
+    e: Element,
+    light: bool,
+}
+
+impl std::ops::Deref for Draft {
+    type Target = Element;
+    fn deref(&self) -> &Element {
+        &self.e
+    }
+}
+
+impl std::ops::DerefMut for Draft {
+    fn deref_mut(&mut self) -> &mut Element {
+        &mut self.e
+    }
+}
+
+/// What a renderer needs of an element to tell assistive technology of it.
+pub(crate) struct Name {
+    pub(crate) role: String,
+    pub(crate) label: String,
+    pub(crate) progress: Option<i64>,
+    pub(crate) playing: bool,
+}
+
+impl Draft {
     fn says(&mut self, part: &str, text: &str) {
-        if !text.is_empty() {
-            self.text.insert(part.into(), text.into());
+        if !self.light && !text.is_empty() {
+            self.e.text.insert(part.into(), text.into());
         }
     }
 
     /// The most lines a part takes. A part with no text has none to limit.
     fn at_most(&mut self, part: &str, lines: i64) {
-        if lines > 0 && self.text.contains_key(part) {
-            self.lines.insert(part.into(), lines);
+        if !self.light && lines > 0 && self.e.text.contains_key(part) {
+            self.e.lines.insert(part.into(), lines);
         }
     }
 
     fn named(&mut self, role: &str, label: &str) {
-        self.role = role.into();
-        self.label = label.into();
+        self.e.role = role.into();
+        self.e.label = label.into();
     }
 
     fn size(&mut self, style: &str, size: Option<&Props>) {
-        if let Some(c) = size {
-            self.card_style = style.into();
-            self.card_width = c.int("width", 0);
-            self.card_height = c.int("height", 0);
+        if let (false, Some(c)) = (self.light, size) {
+            self.e.card_style = style.into();
+            self.e.card_width = c.int("width", 0);
+            self.e.card_height = c.int("height", 0);
         }
     }
 }
@@ -330,22 +358,38 @@ impl Normaliser<'_> {
     }
 
     pub(crate) fn element(&self, n: &Node, depth: usize, parent: Option<&Node>) -> Element {
-        let p = &n.props;
-        let mut e = Element {
-            id: n.id.clone(),
-            kind: n.component.clone(),
-            depth,
-            role: "none".into(),
-            state: n.state.clone(),
-            scope: n.scope.clone(),
-            action: describe(n.action.as_deref()),
-            ..Element::default()
+        let mut e = Draft {
+            e: Element {
+                id: n.id.clone(),
+                kind: n.component.clone(),
+                depth,
+                role: "none".into(),
+                state: n.state.clone(),
+                scope: n.scope.clone(),
+                action: describe(n.action.as_deref()),
+                ..Element::default()
+            },
+            light: false,
         };
+        self.describe(&mut e, n, parent);
+        e.e
+    }
+
+    /// Only what `element` names a node: the same answer for the role, the label, the progress and
+    /// whether it plays, without the rest.
+    pub(crate) fn name(&self, n: &Node, parent: Option<&Node>) -> Name {
+        let mut e = Draft { e: Element { role: "none".into(), ..Element::default() }, light: true };
+        self.describe(&mut e, n, parent);
+        Name { role: e.e.role, label: e.e.label, progress: e.e.progress, playing: e.e.playing }
+    }
+
+    fn describe(&self, e: &mut Draft, n: &Node, parent: Option<&Node>) {
+        let p = &n.props;
         let held = Some(n.children.len());
         let title = p.text("title");
         match n.component.as_str() {
             "Page" => e.named("main", title),
-            "Shelf" | "Carousel" | "Grid" => self.collection(&mut e, n),
+            "Shelf" | "Carousel" | "Grid" => self.collection(e, n),
             "List" | "NumberedRow" => {
                 e.cards = held;
                 e.named("list", p.text_or("title", self.page));
@@ -356,7 +400,7 @@ impl Normaliser<'_> {
                     e.says("numbers", &n.children.iter().map(|c| c.props.text("number")).collect::<Vec<_>>().join(" "));
                 }
             }
-            "Card" => card(&mut e, n, parent),
+            "Card" => card(e, n, parent),
             "Hero" => {
                 e.named("region", p.text_or("title", "Featured"));
                 e.cards = held;
@@ -449,8 +493,8 @@ impl Normaliser<'_> {
                     e.toggle = describe(p.get("tickAll").and_then(|v| Action::deserialize(v).ok()).as_ref());
                 }
             }
-            "Credits" => self.credits(&mut e, n),
-            "Track" => track(&mut e, p, parent),
+            "Credits" => self.credits(e, n),
+            "Track" => track(e, p, parent),
             "TimeGrid" => {
                 e.named("grid", if title.is_empty() { "Schedule" } else { title });
                 e.cards = held;
@@ -551,10 +595,9 @@ impl Normaliser<'_> {
             }
             _ => {}
         }
-        e
     }
 
-    fn collection(&self, e: &mut Element, n: &Node) {
+    fn collection(&self, e: &mut Draft, n: &Node) {
         let p = &n.props;
         e.cards = Some(n.children.len());
         e.size(p.text("cardStyle"), p.object("card"));
@@ -588,7 +631,7 @@ impl Normaliser<'_> {
         }
     }
 
-    fn credits(&self, e: &mut Element, n: &Node) {
+    fn credits(&self, e: &mut Draft, n: &Node) {
         let p = &n.props;
         e.named("region", p.text("title"));
         e.cards = Some(n.children.len());
@@ -609,7 +652,7 @@ impl Normaliser<'_> {
     }
 }
 
-fn track(e: &mut Element, p: &Props, parent: Option<&Node>) {
+fn track(e: &mut Draft, p: &Props, parent: Option<&Node>) {
     let none = Props::new();
     let list = parent.map_or(&none, |n| &n.props);
     let mut parts = Vec::new();
@@ -694,11 +737,11 @@ pub(crate) fn tick_label(p: &Props) -> String {
     }
 }
 
-fn card(e: &mut Element, n: &Node, parent: Option<&Node>) {
+fn card(e: &mut Draft, n: &Node, parent: Option<&Node>) {
     // A playlist without pictures draws its rows with none.
     let pictured = parent.is_none_or(|s| s.props.flag("playlistPictures", true));
     let p = &n.props;
-    if pictured {
+    if pictured && !e.light {
         e.image = image(p, "image");
     }
     if parent.is_some_and(|n| n.component == "Hero") {
@@ -709,7 +752,9 @@ fn card(e: &mut Element, n: &Node, parent: Option<&Node>) {
         e.says("synopsis", p.text("synopsis"));
         e.at_most("title", 2);
         e.at_most("synopsis", 3);
-        e.buttons = objects(p, "actions").map(|b| starred(b, "label", "primary")).collect();
+        if !e.light {
+            e.buttons = objects(p, "actions").map(|b| starred(b, "label", "primary")).collect();
+        }
         e.action.clear();
         return;
     }
@@ -718,6 +763,13 @@ fn card(e: &mut Element, n: &Node, parent: Option<&Node>) {
     let usual = ["title".to_owned(), "subtitle".to_owned()];
     let (shows, title_lines, subtitle_lines) =
         card_style(p.text("style")).map_or((&usual[..], 1, 1), |s| (&s.shows[..], s.title_lines, s.subtitle_lines));
+    if e.light {
+        // Told of by its progress alone.
+        if shows.iter().any(|s| s == "progress") {
+            e.progress = percent(p);
+        }
+        return;
+    }
     if let Some(rank) = p.num("rank") {
         e.says("rank", &rank.to_string());
         e.shows.push("rank".into());
