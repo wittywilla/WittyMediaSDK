@@ -44,6 +44,7 @@ mod settings;
 #[cfg(feature = "scene")]
 mod stage;
 mod summary;
+pub mod themes;
 mod topshelf;
 #[cfg(feature = "tools")]
 mod validate;

@@ -117,7 +117,7 @@ impl Theme {
 
     /// The house theme, for previews and tests.
     pub fn sample() -> Self {
-        Self::from_json(include_str!("../../../schemas/sdui/9/sample-theme.json")).expect("the sample theme is a theme")
+        Self::named(crate::themes::DEFAULT_THEME).expect("the house theme is built in")
     }
 
     /// This theme with the colours a scope changes.

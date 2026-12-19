@@ -434,6 +434,8 @@ pub struct Catalogue {
     pub profiles: Part<BTreeMap<String, Layout>>,
     /// What the theme tokens of components mean.
     pub theme: Part<Value>,
+    /// The built-in themes and the design tables every theme shares.
+    pub themes: Part<crate::themes::ThemeSet>,
     /// The looks of live TV.
     pub tv_themes: Part<Value>,
     /// The keys of the remote.
@@ -566,6 +568,7 @@ static SHAPES_PART: LazyLock<Vec<ShapeSpec>> = LazyLock::new(|| part!("shapes"))
 static EXPERIENCES_PART: LazyLock<Vec<Experience>> = LazyLock::new(|| part!("experiences"));
 static PROFILES_PART: LazyLock<BTreeMap<String, Layout>> = LazyLock::new(|| part!("profiles"));
 static THEME_PART: LazyLock<Value> = LazyLock::new(|| part!("theme"));
+static THEMES_PART: LazyLock<crate::themes::ThemeSet> = LazyLock::new(|| part!("themes"));
 static TV_THEMES_PART: LazyLock<Value> = LazyLock::new(|| part!("tvThemes"));
 static REMOTE_PART: LazyLock<Value> = LazyLock::new(|| part!("remote"));
 static TV_LEVELS_PART: LazyLock<Value> = LazyLock::new(|| part!("tvLevels"));
@@ -594,6 +597,7 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
     experiences: Part::Packed(&EXPERIENCES_PART),
     profiles: Part::Packed(&PROFILES_PART),
     theme: Part::Packed(&THEME_PART),
+    themes: Part::Packed(&THEMES_PART),
     tv_themes: Part::Packed(&TV_THEMES_PART),
     remote: Part::Packed(&REMOTE_PART),
     tv_levels: Part::Packed(&TV_LEVELS_PART),
@@ -686,7 +690,7 @@ pub fn stock_page(id: &str) -> Option<&'static Page> {
 pub fn read_all() {
     let c = catalogue();
     let _ = (&*c.components, &*c.card_styles, &*c.sources, &*c.conditions, &*c.page_kinds, &*c.routes, &*c.commands);
-    let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.tv_themes);
+    let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.themes, &*c.tv_themes);
     let _ = (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists);
     stock_page_ids().for_each(|id| {
         let _ = stock_page(id);
