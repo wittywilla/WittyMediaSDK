@@ -85,7 +85,7 @@ object! {
         limits: Limits,
     }
     /// What a process may use.
-    Limits { memory: String, cpu: Option<f64>, processes: Option<u32>, files: Option<u32>, disk: String, }
+    Limits { memory: String, cpu: Option<f64>, processes: Option<u32>, files: Option<u32>, disk: String, reason: String, }
     /// The module's SDUI documents.
     Ui { documents: Vec<String>, }
     /// A custom view.

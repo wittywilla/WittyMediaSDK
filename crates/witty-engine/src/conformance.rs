@@ -85,6 +85,10 @@ pub struct Used {
     /// low-end budget doesn't count it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub opt_in: bool,
+    /// The manifest says why it needs its memory (`limits.reason`), so the module's low-end total
+    /// doesn't count it either. Its own limit still holds it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reasoned: bool,
     /// CPU time until it was ready, in milliseconds.
     pub start_cpu_ms: u64,
     /// The share of a core it used with nothing to do.
@@ -267,7 +271,9 @@ impl Run<'_> {
                     let u = p.usage().unwrap_or_default();
                     let budget = witty_manifest::size(&self.p.manifest.processes[name].limits.memory).unwrap_or_default();
                     let opt_in = !self.p.manifest.processes[name].opt_in.is_empty();
-                    self.used.insert(name.clone(), Used { start_cpu_ms: u.cpu.as_millis() as u64, budget, opt_in, ..Default::default() });
+                    let reasoned = !self.p.manifest.processes[name].limits.reason.is_empty();
+                    let start_cpu_ms = u.cpu.as_millis() as u64;
+                    self.used.insert(name.clone(), Used { start_cpu_ms, budget, opt_in, reasoned, ..Default::default() });
                 }
             }
         }
@@ -722,7 +728,7 @@ fn over_budget(used: &BTreeMap<String, Used>) -> Vec<String> {
             bad.push(format!("{name} held {:.1} MB of the {} MB it declares", u.peak_memory as f64 / 1048576.0, u.budget >> 20));
         }
     }
-    let all: u64 = used.values().filter(|u| !u.opt_in).map(|u| u.budget).sum();
+    let all: u64 = used.values().filter(|u| !u.opt_in && !u.reasoned).map(|u| u.budget).sum();
     if all > low_end::MEMORY {
         bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
     }
@@ -800,6 +806,16 @@ mod budget_tests {
         assert!(over_budget(&used).is_empty());
         used.get_mut("bdj").unwrap().opt_in = false;
         assert!(over_budget(&used)[0].contains("464 MB in all"));
+    }
+
+    #[test]
+    fn a_process_that_says_why_is_not_counted_in_the_total() {
+        let mut used = BTreeMap::from([("main".to_owned(), process(64, false)), ("convert".to_owned(), process(512, false))]);
+        assert!(over_budget(&used)[0].contains("576 MB in all"));
+        used.get_mut("convert").unwrap().reasoned = true;
+        assert!(over_budget(&used).is_empty(), "a reason takes it out of the total");
+        used.get_mut("convert").unwrap().peak_memory = 500 << 20;
+        assert!(over_budget(&used)[0].starts_with("convert held"), "its own limit still holds it");
     }
 
     #[test]
