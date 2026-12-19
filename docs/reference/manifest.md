@@ -158,6 +158,7 @@ In `limits`:
 | `processes` | integer | no |  |
 | `files` | integer | no |  |
 | `disk` | [size](#size) | no | Quota of the module's data folder. |
+| `reason` | string | no | Why the process needs this much while it works (converting a large book, say), shown to administrators. A process with a reason isn't counted in the module's low-end total; its memory limit still holds it, and with nothing to do it must still use next to nothing. |
 
 ## view
 

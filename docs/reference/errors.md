@@ -664,6 +664,18 @@ What to do: Download into the data folder (WITTY_DATA), and pass the path from t
 
 What to do: End a task with patchTask (state done or failed) first, or show one task for several things.
 
+## WM4050
+
+**A reaction needs a person.** putItemReaction sets the reaction of the person the call acts for, and the reaction filter of listItems reads it, so a call that acts for nobody (a job or an event) can't use them. It is refused with 400 and changes nothing.
+
+What to do: Call it from a route a person called, with their token. A job that must react for someone can't: keep that in the module's own store.
+
+## WM4051
+
+**A reaction is -1, 0 or 1.** A reaction is 1 (likes the item), -1 (dislikes it) or 0 (none, which takes it away). The reaction filter of listItems is 1 or -1. Another value is refused with 400 and changes nothing.
+
+What to do: Send -1, 0 or 1, and ask for 1 or -1 when filtering.
+
 ## WM5001
 
 **The process didn't start.** The program ended, or didn't answer that it was ready, before its time was up.
