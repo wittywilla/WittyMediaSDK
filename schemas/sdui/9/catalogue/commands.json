@@ -459,6 +459,11 @@
     "description": "Asks for the page again."
   },
   {
+    "op": "section.retry",
+    "label": "Try a section again",
+    "description": "Client-handled, from the Try again button of a section that could not be loaded: asks params.url (the section's more.url) again, as it does for the rest of the section's items, and draws what it answers in place of the message (params.node is the section)."
+  },
+  {
     "op": "setup.skip",
     "label": "Dismiss",
     "description": "Administrators: puts off a module's setup step (params.module, params.step), so \"Finish setting up\" leaves Home; the step stays in the module's Settings.",

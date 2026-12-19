@@ -58,6 +58,7 @@ pub fn texts() -> Value {
     parts.iter().for_each(|p| walk(p, "", &mut all));
     let names: BTreeSet<&str> = c.components.iter().map(|c| c.kind.as_str()).collect();
     SOURCES.iter().for_each(|s| written(s, &names, &mut all));
+    all.extend(c.words.words.values().filter_map(|w| w.get("en")).cloned());
     json!({"$comment": "Every English text a screen can show. Made by `witty screens gen`. Braces stand for a value.", "texts": all})
 }
 
