@@ -5,6 +5,9 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Scan visibility** (capability `scans.read`, medium): the events `library.scan.started` and `library.scan.progress` (at most 1 a second for each scan), `scan` on `library.scan.finished`, `getLibraryScan` (`GET /v1/libraries/{id}/scan`, `library.read`) and `cancelLibraryScan` (`DELETE`, for a library the module holds, WM4009). `witty check` refuses the events without the capability. `witty-host`: `scan_started`, `scan_progress`, `scan_finished`.
+- **Scan grouping:** `extends.scan.batch` makes the host send each folder to `scanIdentifyBatch` (1 to 512 files, one result each in order, else WM3002) in place of `scanIdentify` (`Module::scan_identify_batch`; WM1034); `extends.scan.hashes` sends `Identify.hashes` (`crc32`, `md5`, `sha1`; WM1035); `Identified.artwork` names sibling pictures the host takes in as the item's; `Library.readNfo`.
+- **Tasks** (capability `tasks`, low): `createTask` and `patchTask` show a task on the Tasks page (at most 16 open, then 429 with WM4033; open tasks fail when the module stops), and the event `task.cancelled` tells the module an administrator cancelled it. `witty-host`: `tasks`, `cancel_task`, `client_as_module`.
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.

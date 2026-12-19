@@ -418,6 +418,42 @@
         }
       }
     },
+    "/v1/scan/identify-batch": {
+      "post": {
+        "operationId": "scanIdentifyBatch",
+        "summary": "Say whether each file of a folder belongs to the module, and what it is, all at once.",
+        "description": "Used in place of scanIdentify when the manifest says extends.scan.batch: the host sends one call for each folder, with 1 to 512 files (more files of a folder come in several calls). The answer has one Identified for each file, in the same order and as many; anything else is a WM3002 from the host.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "scan"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifyBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifiedBatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/scan/describe": {
       "post": {
         "operationId": "scanDescribe",
@@ -837,6 +873,9 @@
           "modified": {
             "type": "string",
             "format": "date-time"
+          },
+          "hashes": {
+            "$ref": "#/components/schemas/Hashes"
           }
         },
         "additionalProperties": false,
@@ -870,6 +909,9 @@
             },
             "maxItems": 64,
             "description": "Files that belong to this one, as a cue sheet belongs to its BIN or WAV, or a picture to its clip: paths relative to the library's folder, in the same folder as the file, at most 64. The host makes them one item whose files list this file and then these in order, and doesn't scan them as items of their own. A name is matched as readScanFile matches a sibling: the exact name first, then the one file in that folder whose name differs only in ASCII case, so a module passes the name as its sheet spells it; the item lists the file's real name. A name that matches no file, or two, is left out."
+          },
+          "artwork": {
+            "$ref": "#/components/schemas/Artwork"
           }
         },
         "additionalProperties": false,
@@ -1125,6 +1167,95 @@
           "name",
           "admin",
           "limited"
+        ]
+      },
+      "Hashes": {
+        "type": "object",
+        "properties": {
+          "crc32": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}$"
+          },
+          "md5": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "sha1": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Hashes of the whole file, in lower case hex: only the ones the manifest's extends.scan.hashes asks for, and only for a file sent to this module. The host caches them by the file's path, size and modified time, so a file that hasn't changed is read once for all scans."
+      },
+      "Artwork": {
+        "type": "object",
+        "properties": {
+          "poster": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "backdrop": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "logo": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "thumbnail": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "additionalProperties": false,
+        "description": "Pictures that sit beside the file, each the name of a sibling file in the same folder (a name only, no folder), found as readScanFile finds a sibling: the exact name first, then the one file in that folder whose name differs only in ASCII case. The host imports each as the item's picture of that kind when it makes the item. A picture an administrator set by hand wins, and a name that matches no file, or two, or a file that can't be read or isn't a picture the host takes (PNG, JPEG or WebP, at most 2 MB), is skipped without an error."
+      },
+      "IdentifyBatch": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string",
+            "description": "The folder the files are in, relative to the library's folder; empty for the library's own folder."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Identify"
+            },
+            "minItems": 1,
+            "maxItems": 512
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "kind",
+          "folder",
+          "files"
+        ],
+        "description": "The files of one folder, sent once for each folder, in place of one scanIdentify call for each file, when the manifest says extends.scan.batch."
+      },
+      "IdentifiedBatch": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Identified"
+            },
+            "description": "One answer for each file, in the order the files were sent, as many as there were. Any other count is a WM3002 from the host, and the host takes in none of the folder's files."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "results"
         ]
       }
     },

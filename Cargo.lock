@@ -2859,10 +2859,12 @@ name = "witty-host"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
+ "crc32fast",
  "futures-util",
  "jiff",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "sysinfo",
  "tempfile",
