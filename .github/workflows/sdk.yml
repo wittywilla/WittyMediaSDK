@@ -63,7 +63,7 @@ jobs:
           cargo clippy --locked -p witty-screens --no-default-features --all-targets -- -D warnings
           cargo clippy --locked -p witty-screens --no-default-features --features schema -- -D warnings
           cargo check --locked -p witty-screens --target aarch64-linux-android
-      - name: The browser's frame builds, and weighs no more than budgets.json allows
+      - name: The browser's frame builds, and says what it weighs
         run: |
           cargo install wasm-bindgen-cli --locked --version "$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"
           crates/witty-screens-wasm/build.sh

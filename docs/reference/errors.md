@@ -838,6 +838,12 @@ What to do: Sign with the module's own key. Give witty.json a summary and a repo
 
 What to do: Widen server in witty.json, or release a version of the module that runs on that server.
 
+## WM6030
+
+**Built for size, not speed.** The module's release profile sets opt-level "s" or "z", which makes a smaller program that runs slower. A small computer needs it fast more than small.
+
+What to do: Take opt-level out of [profile.release], or set it to 3. Keep lto = true and codegen-units = 1.
+
 ## WM7001
 
 **View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.
@@ -858,6 +864,6 @@ What to do: Read what the test found. Each is described in the SDK's documentati
 
 ## WM8002
 
-**Over the low-end profile.** The module uses more than a small computer can spare, so it would slow down everything else on one.
+**Over the low-end profile.** With nothing to do, a process uses more than next to nothing (an error), or while it works the module uses more than a small computer can spare (a warning, never a failure: a feature that needs more keeps it).
 
-What to do: Start on demand, stream in place of reading whole files, bound caches, and use few threads.
+What to do: Idle: stop timers and threads that run for nothing, and start on demand. Busy: stream in place of reading whole files, bound caches and use few threads, or declare what the feature needs.

@@ -19,7 +19,7 @@
 //! `writeOnly`, `$comment`, `contentMediaType`, `contentEncoding`, and any `x-` word) are ignored.
 
 use crate::Mismatch;
-use regex_lite::Regex;
+use regex::Regex;
 use serde_json::{Number, Value};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
