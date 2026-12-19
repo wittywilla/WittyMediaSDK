@@ -1145,7 +1145,8 @@
     },
     "states": {
       "error": "The picture's place filled with token bg3 and the item kind's icon.",
-      "loading": "A grey rounded rectangle of the card's shape."
+      "loading": "A grey rounded rectangle of the card's shape.",
+      "empty": "No picture to draw: the shape filled with token surface and the item kind's icon (a library icon when it has none) in token hintText. The title still stands under it, and the card takes focus and acts as any other."
     },
     "a11y": "Role: button (link on the web). Label: the props its style shows, in the style's order, joined by \", \": progress as \"<n> percent watched\", watched as \"Watched\", unwatched as \"<n> unwatched\", badges as written, a channel as \"Channel <number>, <title>, now <now.title>, next <next.title>\".",
     "tokens": {
@@ -1231,6 +1232,10 @@
       "desktop": "Text tabs with an underline in token accent, left-aligned; arrow keys move between them, Enter selects.",
       "phone": "A segmented control (segments) or a scrolling row of text tabs with an underline (tabs); swiping the content sideways changes tab.",
       "tv": "A row of pills centred above the content; left and right move between them and the content changes as focus moves; down enters the content."
+    },
+    "states": {
+      "loading": "After a tab is chosen the page is asked for again with tab=<id>: the chosen tab is drawn selected at once and the earlier content stays, dimmed, until the answer arrives.",
+      "empty": "A tab whose sections all have nothing to show keeps its place in the bar, with an empty panel."
     },
     "a11y": "Role: tablist; each Tab is a tab with selected state; the content is its tabpanel.",
     "example": {
@@ -1867,6 +1872,11 @@
     ],
     "renders": {
       "all": "A panel at elevation 1 with its title in the heading size. continue holds a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data."
+    },
+    "states": {
+      "empty": "Left out of the grid by the server when its source has nothing: no panel and no gap are drawn.",
+      "error": "Left out in the same way; the other widgets keep their cells.",
+      "loading": "The panel and its heading, with grey rows where the cards will be."
     },
     "a11y": "Role: region, labelled by the title.",
     "example": {
@@ -3574,6 +3584,7 @@
         "label": "Item"
       }
     ],
+    "a11y": "Role: row, in the grid. Label: the channel, \"<number> <name>\"; the row's gridcells are its slots, so a reader hears the channel first and then each programme with its time. A dimmed row is read as unavailable.",
     "tokens": {
       "colors": {
         "accent": "accent",
@@ -3715,6 +3726,7 @@
         "label": "Item"
       }
     ],
+    "a11y": "Role: gridcell, in its row. Label: \"<title>, <subtitle>, <time>, <flags>\", then \"On now\" while it is: the programme, then when it is on, the channel being the row's name. A slot with a progress is the one on now.",
     "tokens": {
       "colors": {
         "accent": "accent",
@@ -4251,6 +4263,10 @@
     ],
     "renders": {
       "all": "A rounded block in token bg2 with a 4-point bar at its leading edge in the tone's colour (accent, ok, warn, danger), the icon, title in the title size, text in body, and the button at the end (below on a phone). With dismiss, a second, quieter button beside the first (after it; below it on a phone) runs dismiss.op with dismiss.params, then the page is asked for again. It takes focus only when it has a button; on a TV each button is its own focus stop, the main one first."
+    },
+    "states": {
+      "busy": "While its button's command runs the button shows a spinner and ignores presses; the notice keeps its place.",
+      "dismissed": "Once dismiss.op has run, the page is asked for again and the notice is gone from it."
     },
     "a11y": "Role: status (alert for warning and danger). Label: \"<title>. <text>\".",
     "example": {
@@ -4819,8 +4835,20 @@
         "default": false
       }
     ],
+    "rendered": [
+      {
+        "name": "disabled",
+        "type": "bool",
+        "label": "Disabled",
+        "help": "The button's command is not carried out by the server yet: it is drawn but cannot be pressed."
+      }
+    ],
     "renders": {
       "all": "The platform's own button: filled in token accent with accentFg text (primary), outlined (secondary) or text only (ghost); at least 44 points tall on touch devices, 66 on a television."
+    },
+    "states": {
+      "busy": "While its command runs the button keeps its size, shows a spinner where its icon is, ignores presses and is read as busy; it is as before once the command answers.",
+      "disabled": "Drawn as any button, but pressing it does nothing and assistive technology reads it as disabled. The server sets props.disabled on a button whose command it does not carry out yet."
     },
     "a11y": "Role: button (link on the web when it navigates). Label: the label.",
     "example": {
@@ -4950,6 +4978,10 @@
     "renders": {
       "all": "The picture at the content width (at most 960 points) in its aspect, asked for at the width in props.image. Focusable only with a to."
     },
+    "states": {
+      "loading": "A rectangle of the aspect filled with token surface (rounded when rounded), no spinner, until the picture arrives.",
+      "error": "The same rectangle filled with token bg3 with the photo icon in token hintText. Its alt text is still its label."
+    },
     "a11y": "Role: img with alt as its label; hidden when alt is empty and it isn't a link.",
     "example": {
       "id": "pic",
@@ -5057,6 +5089,9 @@
       "desktop": "A search field at most 560 points wide with a clear button while it holds text. With a target, the grid under it narrows as the person types, after the pause; Escape clears it.",
       "phone": "A search field under the title with a clear button while it holds text. With a target, the grid narrows as the person types, after the pause, without leaving the page.",
       "tv": "A search field the remote reaches first; OK opens the keyboard, and with a target the grid under it narrows as letters are typed, after the pause. Back clears it, then leaves."
+    },
+    "states": {
+      "searching": "From the pause after the last letter until the answer arrives, the clear button's icon is a spinner. The field stays editable, and with a target the grid keeps its items, dimmed, until the new ones arrive."
     },
     "a11y": "Role: searchbox labelled \"Search\". With a target, it controls the grid it searches, and the count of what is found is announced politely when it changes.",
     "example": {
@@ -5391,6 +5426,9 @@
         "help": "Its place in a numbered row, counted on across pages."
       }
     ],
+    "states": {
+      "disabled": "A row whose control's conditions don't hold: its words and control in token hintText, the control off and read as disabled, no stop for focus. Its own action, if it has one, still works."
+    },
     "a11y": "Role: button when it opens something, else text. Label: \"<title>, <subtitle>, <trailing>\".",
     "tokens": {
       "colors": {

@@ -864,6 +864,10 @@ impl<'a> Renderer<'a> {
                 n.props.insert("label".into(), self.fill(p.text("label"), each, None).into());
                 copy(&mut n.props, p, &["icon", "variant"]);
                 n.action = self.link(p).map(Box::new);
+                // A command the server doesn't carry out yet is drawn, and can't be pressed.
+                if catalogue::command(p.text("op")).is_some_and(|c| c.pending) {
+                    n.props.insert("disabled".into(), true.into());
+                }
                 n.action.is_some()
             }
             "ListItem" => {
@@ -2192,7 +2196,7 @@ fn header_buttons(loc: &str, it: &Item, want: &[String]) -> Vec<Value> {
 }
 
 /// The line of facts about an item, leaving out what it doesn't have.
-fn facts(loc: &str, it: &Item, want: &[&str]) -> Vec<Value> {
+pub(crate) fn facts(loc: &str, it: &Item, want: &[&str]) -> Vec<Value> {
     let prefixed = |id: &str, v: &str| if v.is_empty() { String::new() } else { words::fill(loc, id, &[("value", v)]) };
     let value = |f: &str| match f {
         "year" if it.year > 0 => it.year.to_string(),

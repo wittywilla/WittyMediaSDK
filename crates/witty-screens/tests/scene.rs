@@ -486,3 +486,40 @@ fn controls_follow_their_conditions_and_keep_secrets() {
     assert_eq!(sent.get("when"), Some(&serde_json::json!("daily")));
     assert!(!sent.contains_key("password"), "an untouched secret is not sent");
 }
+
+/// Gives every slide of every hero a logo with this address.
+fn logos(n: &mut Node, url: &str) {
+    if n.component == "Hero" {
+        for slide in &mut n.children {
+            slide.props.insert("logo".into(), serde_json::json!({"url": url, "width": 100, "height": 50, "aspect": "", "kind": "logo"}));
+        }
+    }
+    n.children.iter_mut().for_each(|c| logos(c, url));
+}
+
+fn first_slide_title(n: &Node) -> Option<String> {
+    if n.component == "Hero" {
+        return n.children.first().map(|c| c.props.get("title").and_then(|t| t.as_str()).unwrap_or("").to_owned());
+    }
+    n.children.iter().find_map(first_slide_title)
+}
+
+/// What a hero slide draws in place of its title: the logo's art when the logo has an address, and
+/// the title's words when it has none.
+#[test]
+fn a_hero_falls_back_to_its_title_when_its_logo_has_no_address() {
+    let (mut doc, window) = one("home-desktop");
+    let title = first_slide_title(&doc.root).expect("the case has a hero");
+    let drawn = |doc: &Document| {
+        let s = Stage::new(doc, &window, &Theme::sample(), &mut RoughMeasure).scene(&View::default(), &mut RoughMeasure);
+        let said = s.pieces.iter().filter(|p| matches!(&p.paint, Paint::Text { text, .. } if *text == title)).count();
+        let art = s.pieces.iter().filter(|p| matches!(&p.paint, Paint::Picture { url, .. } if url.contains("logo-art"))).count();
+        (said, art)
+    };
+    logos(&mut doc.root, "/api/logo-art.png");
+    let (with_said, with_art) = drawn(&doc);
+    logos(&mut doc.root, "");
+    let (without_said, without_art) = drawn(&doc);
+    assert!(with_art > 0 && without_art == 0, "a logo with an address is drawn, one without isn't");
+    assert_eq!(without_said, with_said + 1, "the title's words take the logo's place");
+}

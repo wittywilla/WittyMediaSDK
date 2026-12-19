@@ -205,6 +205,12 @@ fn join_words(words: &[&str]) -> String {
     words.iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join(" ")
 }
 
+/// Whether a picture property has an address to draw: a logo with none is left out, and the title's
+/// words stand in its place.
+fn has_picture(p: &Props, key: &str) -> bool {
+    p.object(key).is_some_and(|m| !m.text("url").is_empty())
+}
+
 fn action_in<'d>(p: &'d Props, key: &str) -> Option<Cow<'d, Action>> {
     Action::deserialize(p.get(key)?).ok().map(Cow::Owned)
 }
@@ -673,7 +679,7 @@ impl<'d> Pen<'_, 'd> {
             label: text_of(&n.props, "label"),
             icon: n.props.text("icon"),
             style,
-            action: n.action.as_deref().map(Cow::Borrowed),
+            action: n.action.as_deref().filter(|_| !n.props.flag("disabled", false)).map(Cow::Borrowed),
         }
     }
 
@@ -1577,7 +1583,7 @@ impl<'d> Pen<'_, 'd> {
     fn hero_words(&mut self, p: &'d Props, r: Rect, draw: bool) -> f32 {
         let kept = if draw { None } else { self.out.take() };
         let (mut y, gap) = (r.y, self.space("s"));
-        if p.contains_key("logo") && draw | p.contains_key("logo") {
+        if has_picture(p, "logo") {
             let h = (r.w * 0.3).min(140.0);
             self.picture(p, "logo", Rect { y, h, w: r.w * 0.8, ..r }, 0.0, false);
             y += h + gap;
@@ -1635,7 +1641,7 @@ impl<'d> Pen<'_, 'd> {
                 }
             }
         }
-        if let Some(i) = images.filter(|i| i.contains_key("logo")) {
+        if let Some(i) = images.filter(|i| has_picture(i, "logo")) {
             let h = (words.w * 0.25).min(120.0);
             self.picture(i, "logo", Rect::new(words.x, y, (words.w * 0.6).min(480.0), h), 0.0, false);
             y += h + gap;
