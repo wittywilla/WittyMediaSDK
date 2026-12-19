@@ -448,6 +448,12 @@ What to do: Put the ports on a network.listen.lan permission, or ask for network
 
 What to do: Ask the bridge for a new address with socket(), and connect at once.
 
+## WM2010
+
+**Not a name the module may write.** writeBeside and deleteBeside take a file name that matches one of the patterns in the beside list of the module's files.writeBeside permission: an exact name, or *. and an extension, matched without regard to ASCII case. This name matches none, so the module may not write it or delete it.
+
+What to do: Write a name the list allows, or list the name in the permission's beside in witty.json (the administrator sees the list at install).
+
 ## WM3000
 
 **It failed without saying why.** The other side answered with an error that isn't a problem document.
@@ -657,6 +663,18 @@ What to do: Download the file again from where the publisher put it, and check t
 **Not a file of the data folder.** verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.
 
 What to do: Download into the data folder (WITTY_DATA), and pass the path from there.
+
+## WM4034
+
+**Not a plain file name.** A file beside an item is named by a plain file name: not empty, not . or .., at most 255 bytes, with no /, \ or : and no control character. The name in the request is another thing, such as a path.
+
+What to do: Give the file's name alone. A module writes beside an item, never in another folder.
+
+## WM4035
+
+**Not a file the module wrote.** A module may overwrite or delete only a file it wrote itself with writeBeside, which the host records. A file of that name is already there and the module didn't write it (a person's own file, or one another program made), or is no longer a plain file, so it stays as it is.
+
+What to do: Pick another name, or let the person move their file away.
 
 ## WM5001
 

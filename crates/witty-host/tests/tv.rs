@@ -2149,6 +2149,12 @@ async fn a_module_reads_the_files_beside_a_sheet_it_was_asked_about() {
     h.stop().await;
 }
 
+/// The test module offers a feature, which needs this capability.
+fn with_provide(mut p: Vec<Value>) -> Vec<Value> {
+    p.push(permission("features.provide"));
+    p
+}
+
 fn beside_permission(list: &[&str]) -> Value {
     json!({"capability": "files.writeBeside", "why": "The test needs it.", "beside": list})
 }
@@ -2164,7 +2170,7 @@ async fn put_beside(c: &witty::host::HostClient, id: &str, name: &str, bytes: &[
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_writes_beside_an_item_only_under_names_it_lists() {
-    let (_d, h) = start(&[beside_permission(&["*.nfo", "cover.jpg"])], json!({}), |_| {});
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo", "cover.jpg"])]), json!({}), |_| {});
     let c = h.client(None);
     let folder = h.item_folder("2").unwrap();
     // It is written in the item's folder, read back, and replaced by the module's next write.
@@ -2208,7 +2214,7 @@ async fn a_module_writes_beside_an_item_only_under_names_it_lists() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_changes_only_the_files_it_wrote() {
-    let (_d, h) = start(&[beside_permission(&["*.nfo", "cover.jpg"])], json!({}), |_| {});
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo", "cover.jpg"])]), json!({}), |_| {});
     let c = h.client(None);
     let folder = h.item_folder("2").unwrap();
     // A file a person has there is neither overwritten, deleted nor read.
@@ -2248,7 +2254,7 @@ async fn a_module_changes_only_the_files_it_wrote() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_beside_an_item_is_at_most_8_mib() {
-    let (_d, h) = start(&[beside_permission(&["*.nfo"])], json!({}), |_| {});
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo"])]), json!({}), |_| {});
     let c = h.client(None);
     let most = 8usize << 20;
     put_beside(&c, "2", "big.nfo", &vec![7; most]).await.unwrap();
@@ -2260,7 +2266,7 @@ async fn a_file_beside_an_item_is_at_most_8_mib() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_lists_the_encoders_it_can_open() {
-    let (_d, h) = start(&[permission("transcode")], json!({}), |_| {});
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), |_| {});
     let one = Encoder { name: "libx264".into(), codec: "h264".into(), api: EncoderApi::Software, hardware: false };
     assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, vec![one.clone()], "software h264 by default");
     assert_eq!(refused(h.client_with(None, &caps(&["library.read"])).get_encoders().await), (403, "WM2003".into()));
@@ -2268,9 +2274,9 @@ async fn the_host_lists_the_encoders_it_can_open() {
     let hevc = Encoder { name: "hevc_videotoolbox".into(), codec: "hevc".into(), api: EncoderApi::Videotoolbox, hardware: true };
     let made = vec![nvenc.clone(), hevc.clone(), one];
     let given = made.clone();
-    let (_d, h) = start(&[permission("transcode")], json!({}), move |o| *o = o.clone().encoders(given));
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), move |o| *o = o.clone().encoders(given));
     assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, made);
-    let (_d, h) = start(&[permission("transcode")], json!({}), |o| o.encoders = vec![]);
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), |o| o.encoders = vec![]);
     assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, vec![], "none is an answer too");
     let v = serde_json::to_value(&nvenc).unwrap();
     assert_eq!(v, json!({"name": "h264_nvenc", "codec": "h264", "api": "nvenc", "hardware": true}));
@@ -2287,7 +2293,7 @@ async fn the_host_lists_the_encoders_it_can_open() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_helper_with_direct_reads_asks_where_an_item_is() {
-    let (_d, h) = start(&[permission("media.read.direct"), beside_permission(&["*.nfo"])], json!({}), |_| {});
+    let (_d, h) = start(&with_provide(vec![permission("media.read.direct"), beside_permission(&["*.nfo"])]), json!({}), |_| {});
     let c = h.client(None);
     let at = c.get_item_location("2").await.unwrap().path;
     let path = std::path::Path::new(&at);
@@ -2307,7 +2313,8 @@ async fn a_helper_with_direct_reads_asks_where_an_item_is() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_doctor_asks_the_module_for_its_checks() {
     use witty::module::DoctorCheckStatus as S;
-    let (_d, h) = start(&[permission("store")], json!({"extends": {"doctor": true}}), |o| o.doctor_within = Duration::from_secs(4));
+    let (_d, h) =
+        start(&with_provide(vec![permission("store")]), json!({"extends": {"doctor": true}}), |o| o.doctor_within = Duration::from_secs(4));
     let a = h.doctor().await.unwrap();
     assert_eq!(a.checks.len(), 2);
     assert_eq!((a.checks[0].id.as_str(), a.checks[0].status), ("c1", S::Pass));
@@ -2336,6 +2343,6 @@ async fn the_doctor_asks_the_module_for_its_checks() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_without_extends_doctor_has_no_doctor() {
-    let (_d, h) = start(&[permission("store")], json!({}), |_| {});
+    let (_d, h) = start(&with_provide(vec![permission("store")]), json!({}), |_| {});
     assert_eq!(refused(h.doctor().await), (404, "WM3007".into()));
 }
