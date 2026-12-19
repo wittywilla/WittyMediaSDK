@@ -127,6 +127,7 @@ A value of the type: string.
 | `devices` | list of string | no | For devices: device classes. |
 | `features` | list of [featureName](#featurename) | no | For features.provide and features.use: the feature names. |
 | `ports` | list of object | no | For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port. |
+| `beside` | list of string | no | For files.writeBeside: the names it may write beside an item, at most 16: an exact name with no separator (cover.jpg) or *. and 1 to 16 letters or digits (*.nfo). A name is matched without regard to ASCII case. Shown at consent. witty check says WM1043 for files.writeBeside with no list or a list on another capability, and WM1044 for an entry that isn't one. |
 
 In `ports`:
 
@@ -205,6 +206,7 @@ What happens when a person picks an entry: a call to one of the module's operati
 | `readers` | list of object | no |  |
 | `setup` | list of object | no |  |
 | `visualizer` | object | no | Files for the apps' visualizer, in the package: each is a file or a folder. The host serves them to apps as module assets, so the visualizer lists the effects, library, transitions and palettes the module brings, and applies its flash guard. |
+| `doctor` | boolean | no | The module answers GET /v1/doctor with checks of its own, which the diagnostics show under it. |
 
 In `menus`:
 

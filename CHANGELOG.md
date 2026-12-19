@@ -5,6 +5,11 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Four additions to the Host API and Module API 7:**
+  - **`writeBeside`** (`PUT/GET/DELETE /v1/items/{id}/beside/{name}`, capability `files.writeBeside`, medium risk): a module writes, reads and deletes small files (at most 8 MiB) beside an item, only under the names its permission's `beside` lists (`*.ext` or an exact name, at most 16). It overwrites or deletes only files it wrote, else 409 WM4035. New codes WM2010, WM4034 and WM4035; `witty check` says WM1043 and WM1044. `witty-host` writes into `h.item_folder(id)`.
+  - **`getEncoders`** (`GET /v1/system/encoders`, capability `transcode`): the encoders the host's FFmpeg can really open, each with `name`, `codec`, `api` (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, `amf`, `v4l2m2m` or `software`) and `hardware`. `Options::encoders` sets them in `witty-host`.
+  - **`extends.doctor`** and the Module API's `GET /v1/doctor`: at most 32 checks (`pass`, `warn`, `fail`, with `detail` and `fix`). `Module::doctor`, `ModuleClient::doctor()` and `WittyHost::doctor()`, which waits 5 seconds and shows a module that can't answer as one failed check.
+  - **`media.read.direct`** (high risk, opt-in) and `getItemLocation` (`GET /v1/items/{id}/location`): the absolute path of an item's file or folder, for a helper process that opens it with a native library. The sandbox gives that process read-only access to the library folders ([SANDBOX.md](docs/SANDBOX.md)).
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.

@@ -5,6 +5,7 @@
 //! from a few made-up people and items, starts and limits the module's processes as
 //! WittyMediaServer does, and keeps a record of every call, event and log line.
 
+mod beside;
 mod browse;
 mod folders;
 mod held;
@@ -178,6 +179,24 @@ pub const CODES: &[Code] = &[
         fix: "Download into the data folder (WITTY_DATA), and pass the path from there.",
     },
     Code {
+        code: "WM2010",
+        title: "Not a name the module may write",
+        explain: "writeBeside and deleteBeside take a file name that matches one of the patterns in the beside list of the module's files.writeBeside permission: an exact name, or *. and an extension, matched without regard to ASCII case. This name matches none, so the module may not write it or delete it.",
+        fix: "Write a name the list allows, or list the name in the permission's beside in witty.json (the administrator sees the list at install).",
+    },
+    Code {
+        code: "WM4034",
+        title: "Not a plain file name",
+        explain: "A file beside an item is named by a plain file name: not empty, not . or .., at most 255 bytes, with no /, \\ or : and no control character. The name in the request is another thing, such as a path.",
+        fix: "Give the file's name alone. A module writes beside an item, never in another folder.",
+    },
+    Code {
+        code: "WM4035",
+        title: "Not a file the module wrote",
+        explain: "A module may overwrite or delete only a file it wrote itself with writeBeside, which the host records. A file of that name is already there and the module didn't write it (a person's own file, or one another program made), or is no longer a plain file, so it stays as it is.",
+        fix: "Pick another name, or let the person move their file away.",
+    },
+    Code {
         code: "WM4021",
         title: "The view's storage is full",
         explain: "A view keeps at most 64 KB with witty.storage, for each device, person, module and view, counting every key and value written out as JSON. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
@@ -254,7 +273,18 @@ pub struct Options {
     pub provided_routes: Vec<ProvidedRoute>,
     /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
     pub playing: u32,
+    /// The encoders `getEncoders` lists, made by [`encoders`](Self::encoders).
+    pub encoders: Vec<witty_api::host::Encoder>,
+    /// How long [`WittyHost::doctor`] waits for the module: 5 seconds, which tests shorten with
+    /// [`doctor_within`](Self::doctor_within).
+    pub doctor_within: Duration,
 }
+
+/// How long the host waits for the module's doctor: 5 seconds. A module that is slower shows as one failed check.
+pub const DOCTOR_WITHIN: Duration = Duration::from_secs(5);
+
+/// The most checks a doctor may answer.
+pub const DOCTOR_MOST: usize = 32;
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
 pub const FAKE_PROVIDER: &str = "fake-provider";
@@ -329,6 +359,13 @@ impl Options {
             provided: vec![],
             provided_routes: vec![],
             playing: 0,
+            encoders: vec![witty_api::host::Encoder {
+                name: "libx264".into(),
+                codec: "h264".into(),
+                api: witty_api::host::EncoderApi::Software,
+                hardware: false,
+            }],
+            doctor_within: DOCTOR_WITHIN,
         }
     }
 
@@ -418,6 +455,21 @@ impl Options {
         self
     }
 
+    /// Says which encoders the host's FFmpeg can open, as `getEncoders` lists them. By default there
+    /// is one, the software H.264 encoder.
+    #[must_use]
+    pub fn encoders(mut self, list: Vec<witty_api::host::Encoder>) -> Self {
+        self.encoders = list;
+        self
+    }
+
+    /// Makes [`WittyHost::doctor`] wait this long for the module in place of 5 seconds.
+    #[must_use]
+    pub fn doctor_within(mut self, within: Duration) -> Self {
+        self.doctor_within = within;
+        self
+    }
+
     /// Starts with this many play sessions active on the server, which `getActivity` then answers
     /// (see [`WittyHost::set_playing`]).
     #[must_use]
@@ -488,6 +540,7 @@ impl WittyHost {
         std::fs::create_dir_all(&data).map_err(|e| failed("the data folder", e))?;
         let mut state = host::State::load(&o)?;
         state.own = vec![o.keep.clone().unwrap_or_else(|| run.path().join("keep")), o.dir.clone()];
+        state.library_dir = Some(std::path::absolute(run.path().join("library")).map_err(|e| failed("the library folder", e))?);
 
         let signer = Arc::new(Signer::default());
         let record = Record::default();
@@ -1152,6 +1205,59 @@ impl WittyHost {
             "problem": answer.as_ref().err().map(ToString::to_string)});
         self.0.record.add(Kind::Check, &check.process, d);
         answer
+    }
+
+    /// Asks the module's doctor for its checks, as an administrator's diagnostics do, and waits at
+    /// most 5 seconds ([`Options::doctor_within`] shortens it). A module that doesn't say
+    /// `extends.doctor` has none: 404. Anything that keeps the module from answering well is itself
+    /// the answer, as one failed check: the time ran out, the process didn't start or answered with a
+    /// problem, or it gave more than 32 checks.
+    pub async fn doctor(&self) -> Result<module::DoctorAnswer, Problem> {
+        if !self.0.o.manifest.extends.doctor {
+            return Err(Problem::new(404, "WM3007", "There is no such operation", "the module doesn't say extends.doctor"));
+        }
+        let within = self.0.o.doctor_within;
+        let name = self.0.o.manifest.main().unwrap_or("main");
+        let start = Instant::now();
+        self.0.record.add(Kind::Check, name, json!({"check": "doctor", "state": "started"}));
+        let answer = tokio::time::timeout(within, async {
+            let l = self.process("")?.acquire().await?;
+            let c = module::ModuleClient(l.client(&self.asked(None, name, within))?.0.within(within));
+            c.doctor().await
+        })
+        .await;
+        let failed = |detail: String, fix: &str| module::DoctorAnswer {
+            checks: vec![module::DoctorCheck {
+                id: "doctor".into(),
+                title: "The module's own checks".into(),
+                status: module::DoctorCheckStatus::Fail,
+                detail: Some(detail),
+                fix: Some(fix.into()),
+            }],
+        };
+        let answer = match answer {
+            Err(_) => failed(
+                format!("It didn't answer within {} seconds.", within.as_secs_f64()),
+                "Look at the module's log, and run the checks again.",
+            ),
+            Ok(Err(p)) => failed(format!("It couldn't answer: {p}"), "Look at the module's log, and run the checks again."),
+            Ok(Ok(a)) if a.checks.len() > DOCTOR_MOST => failed(
+                format!("It answered {} checks, and at most {DOCTOR_MOST} are shown.", a.checks.len()),
+                "Report this to the module's publisher.",
+            ),
+            Ok(Ok(a)) => a,
+        };
+        let worst = |s: module::DoctorCheckStatus| answer.checks.iter().filter(|c| c.status == s).count();
+        let d = json!({"check": "doctor", "state": "done", "ms": start.elapsed().as_millis() as u64, "checks": answer.checks.len(),
+            "fail": worst(module::DoctorCheckStatus::Fail), "warn": worst(module::DoctorCheckStatus::Warn)});
+        self.0.record.add(Kind::Check, name, d);
+        Ok(answer)
+    }
+
+    /// The absolute path of an item's folder in the test library, made when it isn't there: where
+    /// `writeBeside` puts files, and what `getItemLocation` answers.
+    pub fn item_folder(&self, id: &str) -> Result<PathBuf, Problem> {
+        self.state().item_folder(id)
     }
 
     /// Asks the module for a page of one of its SDUI sources, as a person.

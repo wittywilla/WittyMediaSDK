@@ -382,6 +382,18 @@ What to do: Name an optional permission of the module, list it in the process's 
 
 What to do: Give the route another path.
 
+## WM1043
+
+**files.writeBeside and beside go together.** The capability files.writeBeside lets a module write files beside an item, and only under the names its beside list gives, so a permission for it has to list at least one, and beside is for no other capability. Without a list nothing could be written, and a list on another permission would show people names that mean nothing.
+
+What to do: List the names in the files.writeBeside permission's beside, or take the capability out. Take beside off any other permission.
+
+## WM1044
+
+**A beside pattern that isn't one.** An entry of beside is an exact file name with no separator (cover.jpg), or *. and 1 to 16 letters or digits (*.nfo), and the list has at most 16 entries with none twice, without regard to ASCII case. Anything else, such as *, *.*, a path, .., or a pattern that is wider than a file name, is refused, because a module could then write over what isn't its own.
+
+What to do: Write each entry as *.ext or as one plain file name, and list a name once.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

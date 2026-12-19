@@ -800,6 +800,75 @@ Open a two-way WebSocket from this process to another process of the module.
 
 Answers 101: nothing.
 
+## writeBeside
+
+`PUT /v1/items/{id}/beside/{name}`
+
+Write a small file beside an item, under a name the module's beside list allows.
+
+Needs the capability `files.writeBeside`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `name` | path | yes | The file's name: a plain name (not empty, not . or .., no / or \, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010. |
+
+Answers 204: nothing.
+
+## readBeside
+
+`GET /v1/items/{id}/beside/{name}`
+
+Read a file the module wrote beside an item.
+
+Needs the capability `files.writeBeside`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `name` | path | yes | The file's name: a plain name (not empty, not . or .., no / or \, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010. |
+
+Answers 200: a stream of bytes.
+
+## deleteBeside
+
+`DELETE /v1/items/{id}/beside/{name}`
+
+Delete a file the module wrote beside an item.
+
+Needs the capability `files.writeBeside`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+| `name` | path | yes | The file's name: a plain name (not empty, not . or .., no / or \, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010. |
+
+Answers 204: nothing.
+
+## getItemLocation
+
+`GET /v1/items/{id}/location`
+
+The absolute path of an item's file or folder, for a helper process that opens it directly.
+
+Needs the capability `media.read.direct`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: `ItemLocation`.
+
+## getEncoders
+
+`GET /v1/system/encoders`
+
+The video encoders the host's FFmpeg can really open.
+
+Needs the capability `transcode`.
+
+Answers 200: `EncoderList`.
+
 ## Events
 
 | Event | Data | |

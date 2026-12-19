@@ -1972,6 +1972,33 @@ pub struct PictureMade {
     pub id: String,
 }
 
+/// Where an item's file or folder is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemLocation {
+    /// An absolute path on the server's computer, with the system's own separators.
+    pub path: String,
+}
+
+/// A video encoder the host can open.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Encoder {
+    /// The encoder's name in FFmpeg, such as h264_nvenc or libx264.
+    pub name: String,
+    /// The codec it makes, such as h264, hevc or av1.
+    pub codec: String,
+    /// What does the work: a hardware interface, or software on the processor.
+    pub api: EncoderApi,
+    /// Whether a hardware encoder does the work: false only for software.
+    pub hardware: bool,
+}
+
+/// The encoders of getEncoders.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EncoderList {
+    /// encoders
+    pub encoders: Vec<Encoder>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -2114,6 +2141,33 @@ pub enum TranscodeEndedReason {
     /// `refused`
     #[serde(rename = "refused")]
     Refused,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EncoderApi {
+    /// `nvenc`
+    #[default]
+    #[serde(rename = "nvenc")]
+    Nvenc,
+    /// `qsv`
+    #[serde(rename = "qsv")]
+    Qsv,
+    /// `vaapi`
+    #[serde(rename = "vaapi")]
+    Vaapi,
+    /// `videotoolbox`
+    #[serde(rename = "videotoolbox")]
+    Videotoolbox,
+    /// `amf`
+    #[serde(rename = "amf")]
+    Amf,
+    /// `v4l2m2m`
+    #[serde(rename = "v4l2m2m")]
+    V4l2m2m,
+    /// `software`
+    #[serde(rename = "software")]
+    Software,
 }
 
 /// What a call of `listItems` may say beyond its path.
@@ -2291,6 +2345,11 @@ pub const OPERATIONS: &[&Operation] = &[
     &RATINGS_ALLOWED,
     &GET_SERVER,
     &OPEN_SOCKET,
+    &WRITE_BESIDE,
+    &READ_BESIDE,
+    &DELETE_BESIDE,
+    &GET_ITEM_LOCATION,
+    &GET_ENCODERS,
 ];
 
 /// GET /v1/hello
@@ -2933,6 +2992,56 @@ pub const OPEN_SOCKET: Operation = Operation {
     status: 101,
 };
 
+/// PUT /v1/items/{id}/beside/{name}
+pub const WRITE_BESIDE: Operation = Operation {
+    id: "writeBeside",
+    method: "PUT",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/items/{id}/beside/{name}
+pub const READ_BESIDE: Operation = Operation {
+    id: "readBeside",
+    method: "GET",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/items/{id}/beside/{name}
+pub const DELETE_BESIDE: Operation = Operation {
+    id: "deleteBeside",
+    method: "DELETE",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/items/{id}/location
+pub const GET_ITEM_LOCATION: Operation = Operation {
+    id: "getItemLocation",
+    method: "GET",
+    path: "/v1/items/{id}/location",
+    capability: "media.read.direct",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/system/encoders
+pub const GET_ENCODERS: Operation = Operation {
+    id: "getEncoders",
+    method: "GET",
+    path: "/v1/system/encoders",
+    capability: "transcode",
+    since: "7.0",
+    status: 200,
+};
+
 /// The events a host sends to the modules that subscribe to them.
 pub mod events {
     /// A library scan finished. Its data is a [`ScanFinished`](super::ScanFinished).
@@ -3539,6 +3648,47 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Write a small file beside an item, under a name the module's beside list allows.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn write_beside(&self, id: &str, name: &str, content_type: &str, data: Vec<u8>) -> Result<(), Problem> {
+        let mut rt_call = self.0.call(&WRITE_BESIDE, &[id, name]);
+        rt_call = rt_call.raw(content_type, data);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Read a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn read_beside(&self, id: &str, name: &str, headers: HeaderMap) -> Result<Response, Problem> {
+        let rt_call = self.0.call(&READ_BESIDE, &[id, name]).headers(headers);
+        rt_call.stream(None::<&()>).await
+    }
+
+    /// Delete a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn delete_beside(&self, id: &str, name: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_BESIDE, &[id, name]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// The absolute path of an item's file or folder, for a helper process that opens it directly.
+    ///
+    /// Needs the capability `media.read.direct`.
+    pub async fn get_item_location(&self, id: &str) -> Result<ItemLocation, Problem> {
+        let rt_call = self.0.call(&GET_ITEM_LOCATION, &[id]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The video encoders the host's FFmpeg can really open.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn get_encoders(&self) -> Result<EncoderList, Problem> {
+        let rt_call = self.0.call(&GET_ENCODERS, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
 }
 
 /// The side that answers the WittyMediaServer Host API. An operation that isn't overridden answers that nothing does.
@@ -4038,6 +4188,46 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("openSocket")) }
     }
 
+    /// Write a small file beside an item, under a name the module's beside list allows.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn write_beside(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, name: String, data: Vec<u8>) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, headers, id, name, data,);
+        async { Err(Problem::not_answered("writeBeside")) }
+    }
+
+    /// Read a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn read_beside(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, name: String) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id, name,);
+        async { Err(Problem::not_answered("readBeside")) }
+    }
+
+    /// Delete a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn delete_beside(&self, ctx: Self::Ctx, id: String, name: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, name,);
+        async { Err(Problem::not_answered("deleteBeside")) }
+    }
+
+    /// The absolute path of an item's file or folder, for a helper process that opens it directly.
+    ///
+    /// Needs the capability `media.read.direct`.
+    fn get_item_location(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<ItemLocation, Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("getItemLocation")) }
+    }
+
+    /// The video encoders the host's FFmpeg can really open.
+    ///
+    /// Needs the capability `transcode`.
+    fn get_encoders(&self, ctx: Self::Ctx) -> impl Future<Output = Result<EncoderList, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getEncoders")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -4527,6 +4717,43 @@ where
             Ok(Box::pin(async move {
                 let upgrade = rt_upgrade.await?;
                 api.open_socket(ctx, operation_id, q, upgrade).await
+            }))
+        }),
+        rt::on(&WRITE_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            let rt_raw = rt_call.raw(8388608);
+            Ok(Box::pin(async move {
+                let (headers, data) = rt_raw.await?;
+                api.write_beside(ctx, headers, id, name, data).await?;
+                rt::empty(&WRITE_BESIDE)
+            }))
+        }),
+        rt::on(&READ_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_beside(ctx, headers, id, name).await
+            }))
+        }),
+        rt::on(&DELETE_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            Ok(Box::pin(async move {
+                api.delete_beside(ctx, id, name).await?;
+                rt::empty(&DELETE_BESIDE)
+            }))
+        }),
+        rt::on(&GET_ITEM_LOCATION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                rt::json(&GET_ITEM_LOCATION, &api.get_item_location(ctx, id).await?)
+            }))
+        }),
+        rt::on(&GET_ENCODERS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_ENCODERS, &api.get_encoders(ctx).await?)
             }))
         }),
     ])

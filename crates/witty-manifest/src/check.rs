@@ -229,7 +229,11 @@ pub fn plain_name(n: &str) -> bool {
 pub fn beside_name(list: &[String], name: &str) -> bool {
     plain_name(name)
         && list.iter().any(|p| match p.strip_prefix("*.") {
-            Some(ext) => name.len() > ext.len() + 1 && name.as_bytes()[name.len() - ext.len() - 1] == b'.' && name.as_bytes()[name.len() - ext.len()..].eq_ignore_ascii_case(ext.as_bytes()),
+            Some(ext) => {
+                name.len() > ext.len() + 1
+                    && name.as_bytes()[name.len() - ext.len() - 1] == b'.'
+                    && name.as_bytes()[name.len() - ext.len()..].eq_ignore_ascii_case(ext.as_bytes())
+            }
             None => p.eq_ignore_ascii_case(name),
         })
 }
@@ -875,10 +879,7 @@ mod tests {
             (beside(json!([long])), vec![]),
             (beside(json!([])), vec!["WM1043 /permissions/0"]),
             (json!({"permissions": [{"capability": "files.writeBeside", "why": why}]}), vec!["WM1043 /permissions/0"]),
-            (
-                json!({"permissions": [{"capability": "notify", "why": why, "beside": ["*.nfo"]}]}),
-                vec!["WM1043 /permissions/0/beside"],
-            ),
+            (json!({"permissions": [{"capability": "notify", "why": why, "beside": ["*.nfo"]}]}), vec!["WM1043 /permissions/0/beside"]),
             (beside(json!(seventeen)), vec!["WM1044 /permissions/0/beside"]),
             (beside(json!(["*"])), vec!["WM1044 /permissions/0/beside/0"]),
             (beside(json!(["*.*"])), vec!["WM1044 /permissions/0/beside/0"]),

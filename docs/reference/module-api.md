@@ -184,3 +184,11 @@ Takes `FeatureCall`. Answers 200: `FeatureAnswer`.
 An event the module subscribes to. At least once: dedupe by id.
 
 Takes `Event`. Answers 204: nothing.
+
+## doctor
+
+`GET /v1/doctor`
+
+What the module finds when it looks at itself and its surroundings.
+
+Answers 200: `DoctorAnswer`.

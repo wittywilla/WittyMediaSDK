@@ -244,7 +244,12 @@ async fn the_doctor_answers_its_checks_and_is_missing_when_left_out() {
     let m = Module::new().doctor(|_| async {
         Ok(DoctorAnswer {
             checks: vec![
-                DoctorCheck { id: "disc-reader".into(), title: "The disc reader".into(), status: DoctorCheckStatus::Pass, ..Default::default() },
+                DoctorCheck {
+                    id: "disc-reader".into(),
+                    title: "The disc reader".into(),
+                    status: DoctorCheckStatus::Pass,
+                    ..Default::default()
+                },
                 DoctorCheck {
                     id: "keys".into(),
                     title: "The key database".into(),
@@ -258,7 +263,10 @@ async fn the_doctor_answers_its_checks_and_is_missing_when_left_out() {
     let r = start(m, Duration::from_secs(900)).await;
     let a = r.client.doctor().await.unwrap();
     assert_eq!(a.checks.len(), 2);
-    assert_eq!((a.checks[1].id.as_str(), a.checks[1].status, a.checks[1].fix.as_deref()), ("keys", DoctorCheckStatus::Warn, Some("Update it.")));
+    assert_eq!(
+        (a.checks[1].id.as_str(), a.checks[1].status, a.checks[1].fix.as_deref()),
+        ("keys", DoctorCheckStatus::Warn, Some("Update it."))
+    );
     let r = start(Module::new(), Duration::from_secs(900)).await;
     assert_eq!(r.client.doctor().await.unwrap_err().code, "WM3001");
 }

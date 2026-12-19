@@ -49,6 +49,12 @@ pub struct State {
     /// The files a test put beside the sent ones ([`WittyHost::scan_folder_file`](crate::WittyHost::scan_folder_file)).
     #[serde(skip)]
     beside: Vec<Sent>,
+    /// The files the module wrote beside items (writeBeside), as (item id, file name). Only these may
+    /// the module read, overwrite or delete.
+    pub wrote: std::collections::BTreeSet<(String, String)>,
+    /// Where the test library's item folders are: the folder of an item is `item-<id>` in it.
+    #[serde(skip)]
+    pub library_dir: Option<PathBuf>,
     /// How far a test moved the clock on ([`WittyHost::advance`](crate::WittyHost::advance)).
     #[serde(skip)]
     skew: Duration,
@@ -583,6 +589,11 @@ fn read_feature(h: &crate::WittyHost, name: &str, route: &str) -> Result<transco
     Ok(transcode::FeatureRead { feature: name.to_owned(), route: route.to_owned(), bytes: found.bytes.clone() })
 }
 
+/// What the module's files.writeBeside permission lists in beside.
+fn beside_list(h: &crate::WittyHost) -> Vec<String> {
+    h.manifest().permission("files.writeBeside").map(|p| p.beside.clone()).unwrap_or_default()
+}
+
 fn missing(what: &str, id: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
 }
@@ -842,6 +853,37 @@ impl HostApi for Api {
             None => !made::limited(b.person),
         };
         Ok(RatingsAllowed { allowed: b.ratings.iter().map(ok).collect() })
+    }
+
+    async fn write_beside(&self, _: Claims, _: HeaderMap, id: String, name: String, data: Vec<u8>) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let list = beside_list(&h);
+        h.state().write_beside(&list, &id, &name, &data)
+    }
+
+    async fn read_beside(&self, _: Claims, headers: HeaderMap, id: String, name: String) -> Result<Response, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let bytes = h.state().read_beside(&id, &name)?;
+        Ok(ranged(&headers, bytes))
+    }
+
+    async fn delete_beside(&self, _: Claims, id: String, name: String) -> Result<(), Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        let list = beside_list(&h);
+        h.state().delete_beside(&list, &id, &name)
+    }
+
+    async fn get_item_location(&self, _: Claims, id: String) -> Result<ItemLocation, Problem> {
+        // TODO(helper): only a process that says `helper: true` may ask, when the manifest has that flag;
+        // until then the capability media.read.direct is what lets a call in.
+        let h = self.0.get().ok_or_else(gone)?;
+        let path = h.state().item_folder(&id)?;
+        Ok(ItemLocation { path: path.to_string_lossy().into_owned() })
+    }
+
+    async fn get_encoders(&self, _: Claims) -> Result<EncoderList, Problem> {
+        let h = self.0.get().ok_or_else(gone)?;
+        Ok(EncoderList { encoders: h.0.o.encoders.clone() })
     }
 
     async fn get_server(&self, _: Claims) -> Result<ServerInfo, Problem> {

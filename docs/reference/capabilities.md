@@ -33,3 +33,5 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `sessions` | low | Tell the server that a person starts and stops playing, so their screen time and now playing count it. | 7.0 |
 | `audit` | low | Write rows in the server's audit trail, which an administrator reads, and read back its own. | 7.0 |
 | `native.run` | high | Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable. | 7.0 |
+| `files.writeBeside` | medium | Write, read and delete small files beside an item, such as a sheet or a description, only under the names the module lists in beside. It changes only files it wrote itself. | 7.0 |
+| `media.read.direct` | high | For a helper process only: ask for the path of an item's file or folder, and open it directly, read-only, with a native library such as a disc reader. Opt-in: an administrator has to grant it. | 7.0 |

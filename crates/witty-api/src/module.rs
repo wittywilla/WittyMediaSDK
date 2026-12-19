@@ -275,6 +275,30 @@ pub struct Person {
     pub limited: bool,
 }
 
+/// One thing the module looked at.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DoctorCheck {
+    /// A name that stays the same, for what a person reports.
+    pub id: String,
+    /// What was looked at, in a few words.
+    pub title: String,
+    /// status
+    pub status: DoctorCheckStatus,
+    /// What was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// What to do about it, for warn and fail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+/// What the module found, at most 32 checks.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DoctorAnswer {
+    /// checks
+    pub checks: Vec<DoctorCheck>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
@@ -356,6 +380,21 @@ pub enum DevicePlatform {
     Web,
 }
 
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DoctorCheckStatus {
+    /// `pass`
+    #[default]
+    #[serde(rename = "pass")]
+    Pass,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &READY,
@@ -378,6 +417,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &UI_COMMAND,
     &ANSWER_FEATURE,
     &DELIVER_EVENT,
+    &DOCTOR,
 ];
 
 /// GET /.well-known/witty/ready
@@ -580,6 +620,16 @@ pub const DELIVER_EVENT: Operation = Operation {
     status: 204,
 };
 
+/// GET /v1/doctor
+pub const DOCTOR: Operation = Operation {
+    id: "doctor",
+    method: "GET",
+    path: "/v1/doctor",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
 /// Calls the WittyMediaServer Module API.
 #[derive(Debug, Clone)]
 pub struct ModuleClient(pub Caller);
@@ -703,6 +753,12 @@ impl ModuleClient {
     pub async fn deliver_event(&self, body: &Event) -> Result<(), Problem> {
         let rt_call = self.0.call(&DELIVER_EVENT, &[]);
         rt_call.empty(Some(body)).await
+    }
+
+    /// What the module finds when it looks at itself and its surroundings.
+    pub async fn doctor(&self) -> Result<DoctorAnswer, Problem> {
+        let rt_call = self.0.call(&DOCTOR, &[]);
+        rt_call.json(None::<&()>).await
     }
 
 }
@@ -830,6 +886,12 @@ pub trait ModuleApi: Send + Sync + 'static {
     fn deliver_event(&self, ctx: Self::Ctx, body: Event) -> impl Future<Output = Result<(), Problem>> + Send {
         let _ = (ctx, body,);
         async { Err(Problem::not_answered("deliverEvent")) }
+    }
+
+    /// What the module finds when it looks at itself and its surroundings.
+    fn doctor(&self, ctx: Self::Ctx) -> impl Future<Output = Result<DoctorAnswer, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("doctor")) }
     }
 
 }
@@ -979,6 +1041,11 @@ where
                 let body = rt::decode(&rt_body.await?)?;
                 api.deliver_event(ctx, body).await?;
                 rt::empty(&DELIVER_EVENT)
+            }))
+        }),
+        rt::on(&DOCTOR, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&DOCTOR, &api.doctor(ctx).await?)
             }))
         }),
     ])
