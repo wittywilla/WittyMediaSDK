@@ -104,6 +104,9 @@ pub struct State {
     /// The scans a test says are running, by library ([`WittyHost::scan_started`](crate::WittyHost::scan_started)).
     #[serde(skip)]
     pub scans: BTreeMap<String, ScanRun>,
+    /// When each library's last scan ended.
+    #[serde(skip)]
+    pub scanned: BTreeMap<String, jiff::Timestamp>,
     /// Counts the ids of scans.
     #[serde(skip)]
     pub next_scan: u64,
@@ -334,7 +337,7 @@ impl State {
             return;
         }
         if !self.libraries.iter().any(|l| l.id == f.library) {
-            self.libraries.push(Library { id: f.library.clone(), name: f.library.clone(), kind: f.kind.clone(), read_nfo: false });
+            self.libraries.push(Library { id: f.library.clone(), name: f.library.clone(), kind: f.kind.clone(), ..Default::default() });
         }
         self.items.push(Item {
             id: f.id.clone(),
@@ -478,7 +481,9 @@ impl State {
 
     /// Ends a scan, and gives it.
     pub fn end_scan(&mut self, library: &str) -> Result<ScanRun, Problem> {
-        self.scans.remove(library).ok_or_else(|| missing("scan of the library", library))
+        let run = self.scans.remove(library).ok_or_else(|| missing("scan of the library", library))?;
+        self.scanned.insert(library.into(), jiff::Timestamp::now());
+        Ok(run)
     }
 
     /// Makes a task, for a module's process.
@@ -588,6 +593,19 @@ impl State {
     /// The made-up items.
     pub fn made_items(&self) -> &[Item] {
         &self.items
+    }
+
+    /// A library as a module sees it: with how many items it has, whether it is being scanned, when it
+    /// was last scanned and, for a module that may see them, its folders.
+    pub fn library_view(&self, l: &Library, paths: bool) -> Library {
+        let mut l = l.clone();
+        l.item_count = self.all_items().filter(|i| i.library == l.id).count() as i64;
+        l.scanning = self.scans.contains_key(&l.id);
+        l.last_scan_at = self.scanned.get(&l.id).copied();
+        if paths {
+            l.paths = made::LIBRARY_FOLDERS.iter().filter(|(id, _)| *id == l.id).map(|(_, f)| (*f).to_owned()).collect();
+        }
+        l
     }
 
     /// Takes a library and its items away, and gives its kind.
@@ -901,9 +919,11 @@ impl HostApi for Api {
         n.remove(&name)
     }
 
-    async fn list_libraries(&self, _: Claims) -> Result<Libraries, Problem> {
+    async fn list_libraries(&self, c: Claims) -> Result<Libraries, Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        let libraries = h.state().all_libraries();
+        let paths = c.capabilities.iter().any(|x| x == "library.write");
+        let s = h.state();
+        let libraries = s.all_libraries().iter().map(|l| s.library_view(l, paths)).collect();
         Ok(Libraries { libraries })
     }
 

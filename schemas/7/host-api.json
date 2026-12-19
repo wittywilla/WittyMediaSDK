@@ -3270,6 +3270,34 @@
             "type": "boolean",
             "default": false,
             "description": "Whether the server reads the .nfo file that sits beside an item to fill in what it knows, an administrator's choice for this library. False unless an administrator turned it on."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "description": "The library's folders, as absolute paths on the server's computer. Given only to a module that holds library.write (a library it holds has none); left out otherwise."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the library was made."
+          },
+          "lastScanAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the last scan of the library ended. Left out when it has never been scanned."
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "How many items the library has."
+          },
+          "scanning": {
+            "type": "boolean",
+            "description": "Whether a scan of the library is going on now, as getLibraryScan tells in more detail."
           }
         },
         "additionalProperties": false,
@@ -3277,7 +3305,10 @@
           "id",
           "name",
           "kind",
-          "readNfo"
+          "readNfo",
+          "createdAt",
+          "itemCount",
+          "scanning"
         ]
       },
       "Libraries": {

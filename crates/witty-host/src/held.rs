@@ -123,7 +123,13 @@ impl State {
                 "a library has a name of 1 to 100 characters and a kind of lowercase letters, digits and dashes",
             ));
         }
-        let library = Library { id: self.take_id().to_string(), name: name.into(), kind: b.kind.clone(), read_nfo: false };
+        let library = Library {
+            id: self.take_id().to_string(),
+            name: name.into(),
+            kind: b.kind.clone(),
+            created_at: jiff::Timestamp::now(),
+            ..Default::default()
+        };
         self.held.push(Held { library: library.clone(), items: vec![] });
         self.save()?;
         Ok(library)

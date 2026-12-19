@@ -2210,6 +2210,18 @@ async fn a_scan_is_told_as_it_goes_and_asked_after() {
     assert!(!c.get_library_scan("101").await.unwrap().running);
     assert_eq!(h.scan_finished("101").unwrap_err().code, "WM4001");
 
+    // The library says so too: its folders to a module that may write libraries, and when it was last scanned.
+    let libs = c.list_libraries().await.unwrap().libraries;
+    let films = libs.iter().find(|l| l.id == "101").unwrap();
+    assert_eq!(films.paths, ["/media/films"]);
+    assert!(!films.scanning && films.last_scan_at.is_some() && films.created_at.as_second() > 0);
+    assert!(libs.iter().any(|l| l.item_count > 0));
+    assert!(libs.iter().find(|l| l.id == "102").unwrap().last_scan_at.is_none(), "never scanned");
+    h.scan_started("102").unwrap();
+    assert!(c.list_libraries().await.unwrap().libraries.iter().find(|l| l.id == "102").unwrap().scanning);
+    let reader = h.client_with(None, &caps(&["library.read"]));
+    assert!(reader.list_libraries().await.unwrap().libraries.iter().all(|l| l.paths.is_empty()), "no folders without library.write");
+
     // Asking needs library.read.
     let without = h.client_with(None, &caps(&["tasks"]));
     assert_eq!(refused(without.get_library_scan("101").await), (403, "WM2003".into()));
