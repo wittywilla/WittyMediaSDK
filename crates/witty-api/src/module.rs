@@ -265,8 +265,8 @@ pub struct Device {
 /// Person
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Person {
-    /// id
-    pub id: i64,
+    /// The profile's id: a string the server keeps for the profile for as long as it exists.
+    pub id: String,
     /// name
     pub name: String,
     /// admin
@@ -279,6 +279,12 @@ pub struct Person {
     pub limits: Vec<String>,
     /// The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this.
     pub limited: bool,
+    /// The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none.
+    #[serde(rename = "maxAge", default, skip_serializing_if = "Option::is_none")]
+    pub max_age: Option<i64>,
+    /// The kinds of media (game, video, music, read) this profile may not use. Empty when none is off.
+    #[serde(rename = "kindsOff")]
+    pub kinds_off: Vec<PersonKindsOff>,
 }
 
 /// Hashes of the whole file, in lower case hex: only the ones the manifest's extends.scan.hashes asks for, and only for a file sent to this module. The host caches them by the file's path, size and modified time, so a file that hasn't changed is read once for all scans.
@@ -411,6 +417,24 @@ pub enum DevicePlatform {
     /// `web`
     #[serde(rename = "web")]
     Web,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PersonKindsOff {
+    /// `game`
+    #[default]
+    #[serde(rename = "game")]
+    Game,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `read`
+    #[serde(rename = "read")]
+    Read,
 }
 
 /// Every operation of this API.

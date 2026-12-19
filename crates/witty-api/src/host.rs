@@ -152,6 +152,9 @@ pub struct Item {
     /// The route the item plays with, when a module set one (setPlayRoute). The server adds t=\<resume seconds>.
     #[serde(rename = "playRoute", default, skip_serializing_if = "Option::is_none")]
     pub play_route: Option<String>,
+    /// The reaction of the person the call acts for: 1 liked, -1 disliked, 0 none. Only there with the capability reactions.read and a person on the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<i64>,
 }
 
 /// Picture ids. An app draws one at /api/v2/pictures/\<id> (the server's getPicture); a module reads it with getPicture. One that is left out doesn't exist.
@@ -327,6 +330,11 @@ pub struct Settings {
     /// What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub person: BTreeMap<String, Value>,
+    /// The keys an administrator really set: not the ones whose value is only the default.
+    pub set: Vec<String>,
+    /// The keys the person the call acts for really set themselves: not the ones whose value is only the default. Only there when the call carries a person.
+    #[serde(rename = "personSet", default, skip_serializing_if = "Vec::is_empty")]
+    pub person_set: Vec<String>,
 }
 
 /// Settings of one person: only properties with x-witty-scope person.
@@ -415,7 +423,7 @@ pub struct Progress {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct User {
     /// id
-    pub id: i64,
+    pub id: String,
     /// name
     pub name: String,
     /// admin
@@ -534,7 +542,7 @@ pub struct ItemChange {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UserDeleted {
     /// user
-    pub user: i64,
+    pub user: String,
 }
 
 /// PlaybackChange
@@ -543,7 +551,7 @@ pub struct PlaybackChange {
     /// item
     pub item: String,
     /// user
-    pub user: i64,
+    pub user: String,
     /// position
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
@@ -917,7 +925,7 @@ pub struct StatsStream {
     pub id: String,
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// device
@@ -962,7 +970,7 @@ pub struct StatsGame {
     pub id: String,
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// title
@@ -1254,7 +1262,7 @@ pub struct StatsReportWatched {
 pub struct StatsReportBandwidth {
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// bytes
@@ -1480,7 +1488,7 @@ pub struct ItemDetail {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemWatched {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// Watched to the end.
     pub done: bool,
     /// Seconds into the item the person got to.
@@ -1630,7 +1638,7 @@ pub struct TicketRequest {
     pub ttl: i64,
     /// The person the module's route then acts for. Only the person the call itself acts for, when it acts for one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub person: Option<i64>,
+    pub person: Option<String>,
 }
 
 /// A signed ticket.
@@ -1646,7 +1654,7 @@ pub struct RouteTicket {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AllowedRequest {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// Item ids, at most 500.
     pub items: Vec<String>,
 }
@@ -1717,7 +1725,7 @@ pub struct PlayStart {
     /// title
     pub title: String,
     /// Who plays.
-    pub person: i64,
+    pub person: String,
 }
 
 /// A play session.
@@ -1760,7 +1768,7 @@ pub struct AuditEntry {
     pub detail: Option<String>,
     /// Who did it, when it isn't the person the call acts for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub person: Option<i64>,
+    pub person: Option<String>,
 }
 
 /// One row of the module's audit trail.
@@ -1778,7 +1786,7 @@ pub struct AuditRow {
     pub detail: Option<String>,
     /// person
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub person: Option<i64>,
+    pub person: Option<String>,
 }
 
 /// A page of audit rows.
@@ -1865,7 +1873,7 @@ pub struct TranscodeEnded {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HistoryPut {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// Seconds into the item the person got to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
@@ -1963,7 +1971,7 @@ pub struct SlateNext {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RatingsAllowedRequest {
     /// The person's id.
-    pub person: i64,
+    pub person: String,
     /// The ratings to check, 1 to 200.
     pub ratings: Vec<RatingValue>,
 }
@@ -1993,6 +2001,9 @@ pub struct ServerInfo {
     pub name: String,
     /// The server's version.
     pub version: String,
+    /// Whether the server's owner agreed to download logos (of channels and titles) from outside picture services. Until they do, the server refuses every such lookup, so a module can skip it and say where to agree (the server's settings). A module keeps no consent of its own.
+    #[serde(rename = "logoConsent")]
+    pub logo_consent: bool,
 }
 
 /// How busy playback is.
@@ -2073,6 +2084,24 @@ pub struct TaskPatch {
 pub struct TaskCancelled {
     /// The task's id, as createTask gave it.
     pub id: String,
+}
+
+/// The reaction of the person the call acts for to an item.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemReaction {
+    /// 1 likes the item, -1 dislikes it, 0 takes the reaction away.
+    pub value: i64,
+}
+
+/// A person's reaction to an item changed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemReactionChanged {
+    /// The item's id.
+    pub item: String,
+    /// The person's id.
+    pub person: String,
+    /// The reaction now: 1, -1 or 0 (none).
+    pub value: i64,
 }
 
 /// One of these.
@@ -2251,8 +2280,10 @@ pub struct ListItemsParams {
     pub cursor: Option<String>,
     /// true adds the typed detail object to each item.
     pub detail: Option<bool>,
-    /// People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    /// People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
     pub watched_by: Option<String>,
+    /// 1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050.
+    pub reaction: Option<i64>,
 }
 
 /// What a call of `getItem` may say beyond its path.
@@ -2260,7 +2291,7 @@ pub struct ListItemsParams {
 pub struct GetItemParams {
     /// true adds the typed detail object to each item.
     pub detail: Option<bool>,
-    /// People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    /// People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
     pub watched_by: Option<String>,
 }
 
@@ -2358,6 +2389,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &UPDATE_ITEM,
     &DELETE_ITEM,
     &SET_PLAY_ROUTE,
+    &PUT_ITEM_REACTION,
     &READ_ITEM_FILE,
     &READ_SCAN_FILE,
     &GET_PICTURE,
@@ -2541,6 +2573,16 @@ pub const SET_PLAY_ROUTE: Operation = Operation {
     method: "PUT",
     path: "/v1/items/{id}/play-route",
     capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/items/{id}/reaction
+pub const PUT_ITEM_REACTION: Operation = Operation {
+    id: "putItemReaction",
+    method: "PUT",
+    path: "/v1/items/{id}/reaction",
+    capability: "reactions.write",
     since: "7.0",
     status: 204,
 };
@@ -3109,6 +3151,8 @@ pub mod events {
     pub const LIBRARY_ITEM_CHANGED: &str = "library.item.changed";
     /// An item was removed. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_REMOVED: &str = "library.item.removed";
+    /// A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. Its data is a [`ItemReactionChanged`](super::ItemReactionChanged).
+    pub const ITEM_REACTION_CHANGED: &str = "item.reaction.changed";
     /// An administrator removed a library. Its data is a [`LibraryRemoved`](super::LibraryRemoved).
     pub const LIBRARY_REMOVED: &str = "library.removed";
     /// An account was deleted: remove everything kept about it. Its data is a [`UserDeleted`](super::UserDeleted).
@@ -3137,6 +3181,7 @@ pub mod events {
         LIBRARY_ITEM_ADDED,
         LIBRARY_ITEM_CHANGED,
         LIBRARY_ITEM_REMOVED,
+        ITEM_REACTION_CHANGED,
         LIBRARY_REMOVED,
         USER_DELETED,
         PLAYBACK_STARTED,
@@ -3242,6 +3287,9 @@ impl HostClient {
         if let Some(v) = &q.watched_by {
             rt_call = rt_call.query("watchedBy", &v.to_string());
         }
+        if let Some(v) = &q.reaction {
+            rt_call = rt_call.query("reaction", &v.to_string());
+        }
         rt_call.json(None::<&()>).await
     }
 
@@ -3280,6 +3328,14 @@ impl HostClient {
     /// Needs the capability `library.write`.
     pub async fn set_play_route(&self, id: &str, body: &PlayRoute) -> Result<(), Problem> {
         let rt_call = self.0.call(&SET_PLAY_ROUTE, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Set the reaction of the person this call acts for to an item.
+    ///
+    /// Needs the capability `reactions.write`.
+    pub async fn put_item_reaction(&self, id: &str, body: &ItemReaction) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_ITEM_REACTION, &[id]);
         rt_call.empty(Some(body)).await
     }
 
@@ -3847,6 +3903,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("setPlayRoute")) }
     }
 
+    /// Set the reaction of the person this call acts for to an item.
+    ///
+    /// Needs the capability `reactions.write`.
+    fn put_item_reaction(&self, ctx: Self::Ctx, id: String, body: ItemReaction) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("putItemReaction")) }
+    }
+
     /// Read one of an item's files, by its index or its relative path. Supports Range.
     ///
     /// Needs the capability `media.read`.
@@ -4340,6 +4404,7 @@ where
                 cursor: rt_call.query("cursor")?,
                 detail: rt_call.query("detail")?,
                 watched_by: rt_call.query("watchedBy")?,
+                reaction: rt_call.query("reaction")?,
             };
             Ok(Box::pin(async move {
                 rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
@@ -4377,6 +4442,15 @@ where
                 let body = rt::decode(&rt_body.await?)?;
                 api.set_play_route(ctx, id, body).await?;
                 rt::empty(&SET_PLAY_ROUTE)
+            }))
+        }),
+        rt::on(&PUT_ITEM_REACTION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_item_reaction(ctx, id, body).await?;
+                rt::empty(&PUT_ITEM_REACTION)
             }))
         }),
         rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| {

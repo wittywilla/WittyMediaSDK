@@ -744,7 +744,7 @@ impl Run<'_> {
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
         let left: Vec<String> = self.h.stored().into_iter().filter(about).collect();
-        wrong(vec![format!("after user.deleted for the account "adult", the store still has {}", left.join(", "))])
+        wrong(vec![format!("after user.deleted for the account adult, the store still has {}", left.join(", "))])
     }
 
     async fn memory(&mut self) -> Checked {
