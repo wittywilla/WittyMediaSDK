@@ -5,6 +5,9 @@
 //! makes of what it is given. The validator itself ([`crate::validate_page`] and the rest) comes
 //! with the `tools` feature.
 
+use crate::Personal;
+use crate::catalogue::catalogue;
+use crate::render::safe_id;
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
@@ -127,4 +130,74 @@ pub(crate) fn edit_distance(a: &str, b: &str) -> usize {
         }
     }
     row[b.len()]
+}
+
+/// Issues as they are found.
+#[derive(Default)]
+struct Issues(Vec<Issue>);
+
+impl Issues {
+    fn err(&mut self, path: impl Into<String>, fix: impl Into<String>, message: impl Into<String>) {
+        self.0.push(Issue { path: path.into(), severity: Severity::Error, message: message.into(), fix: fix.into() });
+    }
+
+    fn choice(&mut self, path: impl Into<String>, what: &str, value: &str, allowed: &[String]) {
+        if !value.is_empty() && !allowed.iter().any(|a| a == value) {
+            let message = format!("{value:?} is not a choice for {what}; the choices are {}", allowed.join(", "));
+            self.err(path, suggest(value, allowed), message);
+        }
+    }
+}
+
+/// Checks the spacing a profile chose for every page: empty, or one of the catalogue's densities.
+pub fn validate_density(density: &str) -> Vec<Issue> {
+    let mut v = Issues::default();
+    v.choice("/density", "density", density, &catalogue().lists.densities);
+    v.0
+}
+
+/// Checks what a profile sent about its own arrangement of a page.
+pub fn validate_personal(p: &Personal) -> Vec<Issue> {
+    let mut v = Issues::default();
+    let safe = |id: &str| !id.is_empty() && id.len() <= limits::NODE_ID && (id.len() > 48 || safe_id(id) == id);
+    for (field, list) in [("order", &p.order), ("hidden", &p.hidden), ("pinned", &p.pinned)] {
+        let most = limits::CHILDREN * 2;
+        if list.len() > most {
+            v.err(format!("/{field}"), "", format!("{field} names at most {most} sections"));
+        }
+        for (i, id) in list.iter().enumerate().filter(|(_, id)| !safe(id)) {
+            v.err(format!("/{field}/{i}"), "", format!("{id:?} is not a section's ID"));
+        }
+    }
+    v.choice("/density", "density", &p.density, &catalogue().lists.densities);
+    for (field, n) in [("cardSize", p.card_size.len()), ("defaultTab", p.default_tab.len()), ("view", p.view.len())] {
+        if n > limits::CHILDREN {
+            v.err(format!("/{field}"), "", "too many sections");
+        }
+    }
+    for (id, _) in p.card_size.iter().filter(|(id, size)| !safe(id) || !catalogue().lists.card_sizes.contains(size)) {
+        v.err(format!("/cardSize/{id}"), "", "a card size is s, m or l, for a section's ID");
+    }
+    for (id, _) in p.default_tab.iter().filter(|(id, tab)| !safe(id) || !safe(tab)) {
+        v.err(format!("/defaultTab/{id}"), "", "a default tab is a tab's ID, for a Tabs section's ID");
+    }
+    if p.top.len() > limits::NAV_ITEMS {
+        v.err("/top", "", format!("the top menu has at most {} libraries", limits::NAV_ITEMS));
+    }
+    for (i, id) in p.top.iter().enumerate().filter(|(_, id)| !safe(id)) {
+        v.err(format!("/top/{i}"), "", format!("{id:?} is not a library's ID"));
+    }
+    if !matches!(p.overflow.as_str(), "" | "more" | "scroll") {
+        v.err(
+            "/overflow",
+            "Choose more or scroll.",
+            format!("{:?} is not a choice for overflow; the choices are more, scroll", p.overflow),
+        );
+    }
+    for (id, _) in
+        p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards" | "cases" | "carts" | "spines"))
+    {
+        v.err(format!("/view/{id}"), "", "a view is grid, list, cards, cases, carts or spines, for a section's ID");
+    }
+    v.0
 }
