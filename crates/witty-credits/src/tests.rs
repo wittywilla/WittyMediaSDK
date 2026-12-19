@@ -139,7 +139,7 @@ fn falls_back_to_the_standard_texts() {
     assert!(!standard("MIT OR GPL-3.0-only").contains("GNU"));
     assert_eq!(standard("MIT AND GPL-3.0-only"), "", "both are needed, and one has no text");
     let both = standard("Apache-2.0 AND LGPL-2.1-only AND LGPL-2.1-or-later");
-    assert_eq!(both.matches("GNU LESSER GENERAL PUBLIC LICENSE\n").count(), 1, "one text once");
+    assert_eq!(both.matches("Version 2.1, February 1999").count(), 1, "one text once");
 }
 
 fn native(name: &str, license: &str, source: &str, offer: Option<&str>) -> Native {
