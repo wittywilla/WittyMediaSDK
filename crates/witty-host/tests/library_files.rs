@@ -80,7 +80,7 @@ async fn items_of(c: &HostClient, library: &str) -> Vec<witty::host::Item> {
 
 fn added(w: Written) -> witty::host::Item {
     match w {
-        Written::Added(i) => i,
+        Written::Added(i) => *i,
         Written::Pending => panic!("it should not be pending"),
     }
 }

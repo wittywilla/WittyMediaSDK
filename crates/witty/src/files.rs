@@ -27,14 +27,14 @@ use tokio::io::AsyncReadExt;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Written {
     /// The scan took 30 seconds or less: the item it made of the file.
-    Added(Item),
+    Added(Box<Item>),
     /// The scan takes longer: the event `library.item.added` follows when it is done.
     Pending,
 }
 
 fn read(a: LibraryFileWritten) -> Result<Written, Problem> {
     match (a.item, a.pending) {
-        (Some(item), _) => Ok(Written::Added(item)),
+        (Some(item), _) => Ok(Written::Added(Box::new(item))),
         (None, Some(true)) => Ok(Written::Pending),
         _ => Err(Problem::new(502, "WM3006", "The answer doesn't match the contract", "putLibraryFile gave neither an item nor pending")),
     }

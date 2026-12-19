@@ -207,7 +207,7 @@ fn reach(url: &str, m: &Manifest, c: &Claims) -> Result<(), Problem> {
     });
     // With network.internet any name is fine (it is held to public addresses when it is connected to), and
     // so is a public address.
-    let internet = has("network.internet") && host.parse::<IpAddr>().is_none_or(witty_hostkit::egress::is_public);
+    let internet = has("network.internet") && host.parse::<IpAddr>().ok().is_none_or(witty_hostkit::egress::is_internet);
     if any || listed || internet { Ok(()) } else { Err(refuse(format!("{host} isn't one of the hosts the module may reach"))) }
 }
 

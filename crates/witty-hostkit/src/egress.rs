@@ -114,6 +114,8 @@ impl Allowed {
                     // Addresses with an IPv4 address inside are as that one is.
                     0x64 if s[1] == 0xff9b => public(v4(s[6], s[7])),
                     0x2002 => public(v4(s[1], s[2])),
+                    // Documentation (2001:db8::/32) and benchmarking (2001:2::/48).
+                    0x2001 if s[1] == 0xdb8 || (s[1] == 2 && s[2] == 0) => false,
                     _ => !a.is_unique_local() && s[..6] != [0; 6],
                 }
             }
@@ -121,17 +123,38 @@ impl Allowed {
     }
 }
 
-/// Whether an address is one a module with `network.internet` may reach: not private, loopback,
-/// link-local, shared (100.64.0.0/10), unique-local, multicast or unspecified.
-pub fn is_public(ip: IpAddr) -> bool {
+/// Whether an address is on the public internet, as `network.internet` means it: not private,
+/// loopback, link-local, shared (100.64.0.0/10), unique-local, multicast, unspecified, reserved, nor
+/// one of the ranges set aside for documentation and benchmarks. An IPv4 address written as IPv6
+/// (`::ffff:a.b.c.d`, NAT64, 6to4) is judged as the IPv4 address inside it.
+pub fn is_internet(ip: IpAddr) -> bool {
     Allowed::Internet.address(ip)
+}
+
+/// Resolves a name for a connection to the internet, and fails unless **every** address it has is
+/// on the internet, so a name can't mix a private address in with public ones. Connect to the
+/// addresses this gives, never to the name again, so a second lookup can't give another answer.
+/// Call it again for every redirect.
+///
+/// # Errors
+/// The name doesn't resolve (`NotFound`), or an address is not the internet's (`PermissionDenied`).
+pub async fn resolve_internet(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await?.collect();
+    if found.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, format!("{host} has no address")));
+    }
+    if let Some(bad) = found.iter().find(|a| !is_internet(a.ip())) {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{host} is at {}, which is not on the internet", bad.ip())));
+    }
+    Ok(found)
 }
 
 fn public(a: Ipv4Addr) -> bool {
     let [x, y, ..] = a.octets();
     let shared = x == 100 && (64..128).contains(&y);
     let testing = x == 198 && (y == 18 || y == 19);
-    !(a.is_private() || a.is_loopback() || a.is_link_local() || x == 0 || x >= 224 || shared || testing)
+    let docs = matches!(a.octets(), [192, 0, 2, _] | [198, 51, 100, _] | [203, 0, 113, _] | [192, 0, 0, _]);
+    !(a.is_private() || a.is_loopback() || a.is_link_local() || x == 0 || x >= 224 || shared || testing || docs)
 }
 
 /// One way out that was asked for.
@@ -346,11 +369,26 @@ impl Way {
         Ok(())
     }
 
+    /// Whether a connection is one a test lets through to the test's own server.
+    fn is_local_test(&self, _port: u16) -> bool {
+        #[cfg(test)]
+        return self.local && self.only.is_none_or(|p| p == _port);
+        #[cfg(not(test))]
+        false
+    }
+
     /// Connects to a host, if it may be reached: to the very address that was checked.
     async fn reach(&self, host: &str, port: u16) -> Result<TcpStream, (&'static str, Option<String>)> {
         const NO: &str = "403 Forbidden";
         if !self.allowed.name(host) {
             return Err((NO, Some("witty.json doesn't list it for network".into())));
+        }
+        if matches!(self.allowed, Allowed::Internet) && !self.is_local_test(port) {
+            let may = resolve_internet(host, port).await.map_err(|e| match e.kind() {
+                io::ErrorKind::PermissionDenied => (NO, Some("it is at an address that is not on the internet".into())),
+                _ => ("502 Bad Gateway", None),
+            })?;
+            return TcpStream::connect(may.as_slice()).await.map_err(|_| ("502 Bad Gateway", None));
         }
         let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await.map_err(|_| ("502 Bad Gateway", None))?.collect();
         let good = |a: &&SocketAddr| {
@@ -532,7 +570,19 @@ mod tests {
     fn the_internet_is_every_public_address_and_no_other() {
         let internet = Allowed::Internet;
         assert!(internet.name("anything.example.com") && internet.name("93.184.215.14") && internet.name("fd00::1"));
-        for ip in ["93.184.215.14", "8.8.8.8", "2606:2800:21f:cb07::1", "64:ff9b::5db8:d70e", "100.63.255.255", "100.128.0.1"] {
+        for ip in [
+            "93.184.215.14",
+            "8.8.8.8",
+            "198.51.101.1",
+            "203.0.114.1",
+            "192.0.3.1",
+            "2001:db9::1",
+            "2001:3::1",
+            "2606:2800:21f:cb07::1",
+            "64:ff9b::5db8:d70e",
+            "100.63.255.255",
+            "100.128.0.1",
+        ] {
             assert!(internet.address(ip.parse().unwrap()), "{ip}");
         }
         for ip in [
@@ -559,15 +609,44 @@ mod tests {
             "0.0.0.0",
             "::",
             "255.255.255.255",
+            // reserved, documentation and benchmark ranges
+            "240.0.0.1",
+            "192.0.2.1",
+            "198.51.100.7",
+            "203.0.113.9",
+            "192.0.0.8",
+            "198.18.0.1",
+            "198.19.255.255",
+            "2001:db8::1",
+            "2001:2::1",
             // an IPv4 address written as IPv6, or inside one
             "::ffff:10.0.0.1",
             "::ffff:127.0.0.1",
             "::ffff:100.64.0.1",
             "64:ff9b::a00:1",
             "2002:a00:1::",
+            "::ffff:192.168.0.1",
+            "::ffff:169.254.169.254",
+            "::ffff:0.0.0.0",
+            "::ffff:224.0.0.1",
+            "::ffff:203.0.113.9",
         ] {
             assert!(!internet.address(ip.parse().unwrap()), "{ip}");
+            assert!(!is_internet(ip.parse().unwrap()), "{ip}");
         }
+        assert!(is_internet("::ffff:8.8.8.8".parse().unwrap()), "an IPv4 address written as IPv6 is judged as the IPv4");
+    }
+
+    #[tokio::test]
+    async fn a_name_is_resolved_for_the_internet_only_if_every_address_of_it_is() {
+        for host in ["localhost", "127.0.0.1", "::1", "10.1.2.3", "192.168.0.9", "169.254.169.254", "::ffff:127.0.0.1", "[::ffff:10.0.0.1]"]
+        {
+            let e = resolve_internet(host.trim_matches(['[', ']']), 80).await.expect_err(host);
+            assert_eq!(e.kind(), io::ErrorKind::PermissionDenied, "{host}");
+        }
+        let ok = resolve_internet("8.8.8.8", 443).await.unwrap();
+        assert_eq!(ok, ["8.8.8.8:443".parse::<SocketAddr>().unwrap()]);
+        assert!(resolve_internet("no-such-name.invalid", 80).await.is_err());
     }
 
     #[tokio::test]

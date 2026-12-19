@@ -5,7 +5,7 @@
 //! The WittyMediaServer Host API, version 7.0.0.
 
 use crate::rt::{self, Call, Caller, Operation, Problem, Timestamp};
-use axum::{Router, http::{HeaderMap, request::Parts}, response::Response};
+use axum::{Router, body::Body, http::{HeaderMap, request::Parts}, response::Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, future::Future, sync::Arc};
@@ -1628,6 +1628,9 @@ pub struct LibraryNew {
     pub name: String,
     /// The library's kind, such as movies or commercials: any kind a module or the server declares.
     pub kind: String,
+    /// Give the library a folder, in the server's library storage, for putLibraryFile to write into. An administrator may move it. Without it the library has none, and no file can be written into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<bool>,
 }
 
 /// A held library's new name.
@@ -1652,6 +1655,9 @@ pub struct LibraryEntry {
     /// Module-specific fields, namespaced \<module>.\<name>.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+    /// The item's rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes, so apps hold the item to each person's age limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<RatingValue>,
 }
 
 /// The whole set of a held library's items, at most 20000.
@@ -1668,6 +1674,17 @@ pub struct LibraryItemId {
 
 /// Each entry's path, with its id.
 pub type LibraryItemIds = Vec<LibraryItemId>;
+
+/// What putLibraryFile made: the item when the scan was quick (201), or pending (202).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryFileWritten {
+    /// item
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<Item>,
+    /// True when the scan hasn't finished: the item comes with the event library.item.added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
+}
 
 /// Someone starts playing, so the server counts it as theirs.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -2233,6 +2250,8 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIST_LIBRARIES,
     &CREATE_LIBRARY,
     &RESCAN_LIBRARY,
+    &PUT_LIBRARY_FILE,
+    &DELETE_LIBRARY_FILE,
     &LIST_ITEMS,
     &GET_ITEM,
     &UPDATE_ITEM,
@@ -2351,6 +2370,26 @@ pub const RESCAN_LIBRARY: Operation = Operation {
     capability: "library.write",
     since: "7.0",
     status: 202,
+};
+
+/// PUT /v1/libraries/{id}/files/{path}
+pub const PUT_LIBRARY_FILE: Operation = Operation {
+    id: "putLibraryFile",
+    method: "PUT",
+    path: "/v1/libraries/{id}/files/{path}",
+    capability: "library.files.write",
+    since: "7.0",
+    status: 201,
+};
+
+/// DELETE /v1/libraries/{id}/files/{path}
+pub const DELETE_LIBRARY_FILE: Operation = Operation {
+    id: "deleteLibraryFile",
+    method: "DELETE",
+    path: "/v1/libraries/{id}/files/{path}",
+    capability: "library.files.write",
+    since: "7.0",
+    status: 204,
 };
 
 /// GET /v1/items
@@ -3026,6 +3065,23 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Write a new file into a library's folder, and have the host scan it.
+    ///
+    /// Needs the capability `library.files.write`.
+    pub async fn put_library_file(&self, id: &str, path: &str, length: u64, data: Body) -> Result<LibraryFileWritten, Problem> {
+        let mut rt_call = self.0.call(&PUT_LIBRARY_FILE, &[id, path]);
+        rt_call = rt_call.upload(length, data);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Take away a file this module wrote with putLibraryFile, and its item.
+    ///
+    /// Needs the capability `library.files.write`.
+    pub async fn delete_library_file(&self, id: &str, path: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_LIBRARY_FILE, &[id, path]);
+        rt_call.empty(None::<&()>).await
+    }
+
     /// Items, a page at a time.
     ///
     /// Needs the capability `library.read`.
@@ -3588,6 +3644,22 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("rescanLibrary")) }
     }
 
+    /// Write a new file into a library's folder, and have the host scan it.
+    ///
+    /// Needs the capability `library.files.write`.
+    fn put_library_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, path: String, data: Body) -> impl Future<Output = Result<(u16, LibraryFileWritten), Problem>> + Send {
+        let _ = (ctx, headers, id, path, data,);
+        async { Err(Problem::not_answered("putLibraryFile")) }
+    }
+
+    /// Take away a file this module wrote with putLibraryFile, and its item.
+    ///
+    /// Needs the capability `library.files.write`.
+    fn delete_library_file(&self, ctx: Self::Ctx, id: String, path: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, path,);
+        async { Err(Problem::not_answered("deleteLibraryFile")) }
+    }
+
     /// Items, a page at a time.
     ///
     /// Needs the capability `library.read`.
@@ -4080,6 +4152,23 @@ where
             let id = rt_call.path(0, "id")?;
             Ok(Box::pin(async move {
                 rt::json(&RESCAN_LIBRARY, &api.rescan_library(ctx, id).await?)
+            }))
+        }),
+        rt::on(&PUT_LIBRARY_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let path = rt_call.path(1, "path")?;
+            let (headers, data) = rt_call.upload();
+            Ok(Box::pin(async move {
+                let (rt_status, rt_answer) = api.put_library_file(ctx, headers, id, path, data).await?;
+                rt::json_at(&PUT_LIBRARY_FILE, rt_status, &rt_answer)
+            }))
+        }),
+        rt::on(&DELETE_LIBRARY_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let path = rt_call.path(1, "path")?;
+            Ok(Box::pin(async move {
+                api.delete_library_file(ctx, id, path).await?;
+                rt::empty(&DELETE_LIBRARY_FILE)
             }))
         }),
         rt::on(&LIST_ITEMS, &api, &guard, |api, ctx, rt_call: Call| {
