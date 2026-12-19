@@ -191,7 +191,7 @@ struct Run<'a> {
 /// `"as": "adult"` to run as one; routes run as `admin` and `adult`.
 pub fn test_people() -> [witty_api::module::Person; 3] {
     use witty_api::module::{Person, PersonKindsOff};
-    let one = |id: &str, name: &str, admin, max_age, kinds_off: Vec<PersonKindsOff>| {
+    let one = |id: &str, name: &str, admin: bool, max_age: Option<i64>, kinds_off: Vec<PersonKindsOff>| {
         let limited = max_age.is_some() || !kinds_off.is_empty();
         Person { id: id.into(), name: name.into(), admin, max_age, kinds_off, limited, ..Default::default() }
     };
