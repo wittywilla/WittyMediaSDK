@@ -382,6 +382,18 @@ What to do: Name an optional permission of the module, list it in the process's 
 
 What to do: Give the route another path.
 
+## WM1034
+
+**Batches that nothing sends.** The scan hook says batch, so the host would send each folder's files to scanIdentifyBatch, but it doesn't set identify, so no file is ever sent to the module.
+
+What to do: Set identify to true, or take batch out. A module that says batch answers scanIdentifyBatch (Module::scan_identify_batch) and needs no scanIdentify.
+
+## WM1035
+
+**Hashes that nothing receives.** The scan hook lists hashes to send in Identify.hashes, but it doesn't set identify, so no file is ever sent to the module and nothing would be hashed.
+
+What to do: Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -645,6 +657,12 @@ What to do: Download the file again from where the publisher put it, and check t
 **Not a file of the data folder.** verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.
 
 What to do: Download into the data folder (WITTY_DATA), and pass the path from there.
+
+## WM4033
+
+**Too many tasks.** A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.
+
+What to do: End a task with patchTask (state done or failed) first, or show one task for several things.
 
 ## WM5001
 
