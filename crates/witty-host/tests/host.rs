@@ -39,6 +39,7 @@ async fn child() {
             "grants" => json!(h.grants().await?),
             "device" => json!(cx.device()),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
+            "bundled-env" => json!([std::env::var(witty::env::BUNDLED).ok(), std::env::var(witty::env::USER_LIBRARY).ok()]),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
             w if w.starts_with("ids=") => {
@@ -229,6 +230,17 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    // A helper process answers the socket nat, and may be given the library an administrator supplies.
+    let helper = m["processes"].get("helper").is_some();
+    let mut routes: Value = serde_json::from_str(&routes).unwrap();
+    if helper {
+        m["permissions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"capability": "native.userLibrary", "why": "The test needs it.", "optional": true}));
+        routes["paths"]["/nat"] = json!({"get": {"operationId": "nat", "x-witty-auth": "user", "x-witty-socket": true, "x-witty-process": "helper", "responses": {"204": {}}}});
+    }
+    let routes = routes.to_string();
     if native {
         m["native"] = json!("native.json");
         m["permissions"].as_array_mut().unwrap().push(ask("native.run"));
@@ -1010,6 +1022,95 @@ async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
     s.send("hi").await.unwrap();
     assert!(s.recv().await.is_some());
     drop(s);
+    h.stop().await;
+}
+
+// ---- helpers and bundled native code
+
+/// The helper program `cargo test` built from examples/test_helper.rs.
+fn test_helper() -> std::path::PathBuf {
+    let deps = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+    let examples = deps.parent().unwrap().join("examples");
+    examples.join(if cfg!(windows) { "test_helper.exe" } else { "test_helper" })
+}
+
+/// Puts the helper program in a folder, as `helper`.
+fn put_helper(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::copy(test_helper(), dir.join(if cfg!(windows) { "helper.exe" } else { "helper" })).unwrap();
+}
+
+async fn ask_helper(h: &WittyHost, name: &str) -> Value {
+    use witty::HostSockets;
+    let mut s = h.client(None).socket("nat", &[], &[]).await.unwrap();
+    s.send(name).await.unwrap();
+    let Some(Message::Text(t)) = s.recv().await else { panic!("the helper said nothing") };
+    serde_json::from_str(&t).unwrap()
+}
+
+fn with_helper(user_library_capability: bool) -> Value {
+    let permissions = if user_library_capability { json!(["native.userLibrary"]) } else { json!([]) };
+    json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"limits": {"memory": "400MB", "cpu": 0.5}, "permissions": []},
+        "helper": {"helper": true, "limits": {"memory": "100MB", "cpu": 0.5}, "permissions": permissions}}})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_helper_starts_from_the_bundled_folder_and_alone_gets_it() {
+    let lib_dir = tempfile::tempdir().unwrap();
+    let lib = lib_dir.path().join(if cfg!(windows) { "theirs.dll" } else { "libtheirs.so" });
+    std::fs::write(&lib, b"a library").unwrap();
+    let platform = witty_hostkit::process::platform();
+    let mut bundled = std::path::PathBuf::new();
+    let (_d, h) = start(with_helper(true), |o| {
+        bundled = o.dir.join("bundled").join(&platform);
+        put_helper(&bundled);
+        std::fs::write(bundled.join("libpart.so.2"), b"part").unwrap();
+        o.user_library = Some(lib.clone());
+    });
+    let said = ask_helper(&h, "libpart.so.2").await;
+    let dir = bundled.to_string_lossy().into_owned();
+    assert_eq!(said["process"], "helper");
+    assert_eq!(said["bundled"], dir.as_str());
+    assert_eq!(said["userLibrary"], lib.to_string_lossy().as_ref());
+    assert_eq!(said["path"], bundled.join("libpart.so.2").to_string_lossy().as_ref());
+    let ld = if cfg!(target_os = "linux") { json!(dir) } else { json!(null) };
+    assert_eq!(said["ldLibraryPath"], ld, "on Linux the bundled folder, and nothing else");
+    for outside in ["../witty.json", "libnone.so", "..", "sub/libpart.so.2"] {
+        assert_eq!(ask_helper(&h, outside).await["path"], json!(null), "{outside}");
+    }
+    // The module's other processes get none of it.
+    assert_eq!(ask(&h, 1, "bundled-env").await.1, json!([null, null]));
+    h.stop().await;
+
+    // Refused, or not the helper's to have: no user library.
+    let (_d, h) = start(with_helper(true), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib.clone());
+        o.refuse = vec!["native.userLibrary".into()];
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "refused");
+    h.stop().await;
+    let (_d, h) = start(with_helper(false), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib.clone());
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "the helper doesn't list it");
+    h.stop().await;
+
+    // A library that isn't there is never given.
+    let (_d, h) = start(with_helper(true), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib_dir.path().join("gone.so"));
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "not there");
+    h.stop().await;
+
+    // Options::bundled_dir puts the folder elsewhere, and the helper is started from there.
+    let elsewhere = tempfile::tempdir().unwrap();
+    put_helper(elsewhere.path());
+    let (_d, h) = start(with_helper(true), |o| o.bundled_dir = Some(elsewhere.path().into()));
+    assert_eq!(ask_helper(&h, "x").await["bundled"], elsewhere.path().to_string_lossy().as_ref());
     h.stop().await;
 }
 

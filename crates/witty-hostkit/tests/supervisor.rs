@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 use witty::{Module, Problem, Timestamp, module::JobRun};
-use witty_hostkit::process::{Asked, Config, Policy, Process, State};
+use witty_hostkit::process::{Asked, Config, Helper, Policy, Process, State};
 
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
@@ -42,6 +42,11 @@ async fn child() {
                     let names: Vec<String> = std::env::vars().map(|(k, _)| k).collect();
                     Err(Problem::new(400, "X1", "env", names.join(" ")))
                 })
+                .job("helper-env", |_, _| async {
+                    let get = |k: &str| std::env::var(k).unwrap_or_else(|_| "-".into());
+                    let said = [witty::env::BUNDLED, "LD_LIBRARY_PATH", witty::env::USER_LIBRARY].map(get).join("|");
+                    Err(Problem::new(400, "X1", "env", said))
+                })
                 .job("grow", |_, _| async {
                     let mut kept = vec![];
                     loop {
@@ -60,13 +65,16 @@ async fn child() {
 
 struct Run {
     p: Process,
-    #[cfg_attr(windows, expect(dead_code))]
     log: Arc<Mutex<Vec<String>>>,
     states: Arc<Mutex<Vec<State>>>,
     _dir: tempfile::TempDir,
 }
 
 fn run(how: &str, always: bool, change: impl FnOnce(&mut Policy)) -> Run {
+    run_as(how, always, change, None)
+}
+
+fn run_as(how: &str, always: bool, change: impl FnOnce(&mut Policy), helper: Option<Helper>) -> Run {
     let dir = tempfile::tempdir().unwrap();
     let (log, states) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
     let mut policy = Policy { pause: Duration::from_millis(50), stop: Duration::from_millis(500), ..Default::default() };
@@ -84,6 +92,7 @@ fn run(how: &str, always: bool, change: impl FnOnce(&mut Policy)) -> Run {
         always,
         unless: None,
         policy,
+        helper,
         token: Arc::new(|| ("t".into(), Timestamp::now() + Duration::from_secs(900))),
         log: Arc::new(move |line| l.lock().unwrap().push(line)),
         changed: Arc::new(move |(state, _)| s.lock().unwrap().push(state)),
@@ -130,6 +139,40 @@ async fn it_gets_little_of_the_hosts_environment() {
     let e = job(&r.p, "env").await.unwrap_err();
     assert!(e.detail.contains("WITTY_PROCESS") && e.detail.contains("PATH"), "{e}");
     assert!(!e.detail.contains("CARGO"), "{e}");
+    r.p.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_helper_gets_its_bundled_folder_and_the_users_library_and_no_other() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join(if cfg!(windows) { "mine.dll" } else { "libmine.so" });
+    std::fs::write(&lib, b"a library").unwrap();
+    let bundled = d.path().join("bundled").join(witty_hostkit::process::platform());
+    let env = async |user_library: Option<std::path::PathBuf>| {
+        let r = run_as("module", false, |_| {}, Some(Helper { dir: bundled.clone(), user_library }));
+        let e = job(&r.p, "env").await.unwrap_err();
+        assert!(!e.detail.contains("CARGO"), "{e}");
+        let said = job(&r.p, "helper-env").await.unwrap_err().detail;
+        let log = r.log.lock().unwrap().join("\n");
+        r.p.stop().await;
+        (said.split('|').map(str::to_owned).collect::<Vec<_>>(), log)
+    };
+    let dir = bundled.to_string_lossy().into_owned();
+    let ld = if cfg!(target_os = "linux") { dir.clone() } else { "-".into() };
+    let (said, _) = env(Some(lib.clone())).await;
+    assert_eq!(said, [dir.clone(), ld.clone(), lib.to_string_lossy().into_owned()]);
+    let (said, _) = env(None).await;
+    assert_eq!(said, [dir.clone(), ld.clone(), "-".to_owned()]);
+    // A library that isn't there, a folder, or a path that isn't absolute is never given, and
+    // the log says why.
+    for wrong in [d.path().join("gone.so"), d.path().to_path_buf(), std::path::PathBuf::from("libmine.so")] {
+        let (said, log) = env(Some(wrong.clone())).await;
+        assert_eq!(said, [dir.clone(), ld.clone(), "-".to_owned()], "{}", wrong.display());
+        assert!(log.contains("The library an administrator supplied isn't given"), "{log}");
+    }
+    // Any other process gets none of it.
+    let r = run("module", false, |_| {});
+    assert_eq!(job(&r.p, "helper-env").await.unwrap_err().detail, "-|-|-");
     r.p.stop().await;
 }
 

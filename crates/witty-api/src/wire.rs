@@ -24,6 +24,12 @@ pub mod env {
     /// The module's native folder, with the `native.run` capability: the only folder whose files
     /// may be run or loaded.
     pub const NATIVE: &str = "WITTY_NATIVE";
+    /// For a helper process (`helper: true`) only: the package's folder of bundled native files
+    /// for this platform, `bundled/<os>-<arch>/`. On Linux it is also all of `LD_LIBRARY_PATH`.
+    pub const BUNDLED: &str = "WITTY_BUNDLED";
+    /// For a helper process with `native.userLibrary` only: the absolute path of the one library
+    /// file an administrator supplied, when it is there.
+    pub const USER_LIBRARY: &str = "WITTY_USER_LIBRARY";
 }
 
 /// The headers of a host's calls.
