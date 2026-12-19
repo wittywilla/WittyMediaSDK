@@ -107,6 +107,9 @@ pub struct State {
     /// not the busyness of a server.
     #[serde(skip)]
     pub playing: u32,
+    /// Whether the owner agreed to download logos, from [`Options::logo_consent`](crate::Options::logo_consent).
+    #[serde(skip)]
+    pub logo_consent: bool,
 }
 
 /// How long after scanIdentify sent a file the module may read it: ten minutes.
@@ -216,6 +219,7 @@ impl State {
         s.restore_pictures();
         s.discs = o.discs.iter().cloned().collect();
         s.playing = o.playing;
+        s.logo_consent = o.logo_consent;
         s.identified = o.identified.iter().cloned().collect();
         s.described = o.described.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
@@ -848,7 +852,8 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         // The host listens on a local socket, not on the network: the address says so.
         let address = format!("witty-host://{}", witty_api::rt::escape(&h.0.at));
-        Ok(ServerInfo { address, name: "witty-host".into(), version: env!("CARGO_PKG_VERSION").into() })
+        let logo_consent = h.state().logo_consent;
+        Ok(ServerInfo { address, name: "witty-host".into(), version: env!("CARGO_PKG_VERSION").into(), logo_consent })
     }
 
     async fn read_item_file(

@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- `getServer` says `logoConsent`: whether the owner agreed to download logos, which the server enforces; a module keeps no consent of its own. `Options::logo_consent` sets it in witty-host.
 - The view host follows the server's: `witty.storage` is per person and module (shared by its views, synchronised, 64 KiB a value, 1 MiB in all); media and image addresses last up to an hour, a socket address 60 seconds and one connection; `hello.person.id` is a string; module routes can't start with `views/` or `storage/` (WM1032).
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.

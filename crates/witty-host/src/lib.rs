@@ -254,6 +254,9 @@ pub struct Options {
     pub provided_routes: Vec<ProvidedRoute>,
     /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
     pub playing: u32,
+    /// Whether the server's owner agreed to download logos, which `getServer` says, made by
+    /// [`logo_consent`](Self::logo_consent). No, by default, as on a new server.
+    pub logo_consent: bool,
 }
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
@@ -329,6 +332,7 @@ impl Options {
             provided: vec![],
             provided_routes: vec![],
             playing: 0,
+            logo_consent: false,
         }
     }
 
@@ -423,6 +427,13 @@ impl Options {
     #[must_use]
     pub fn playing(mut self, n: u32) -> Self {
         self.playing = n;
+        self
+    }
+
+    /// Says the server's owner agreed (or not) to download logos, as `getServer` answers.
+    #[must_use]
+    pub fn logo_consent(mut self, agreed: bool) -> Self {
+        self.logo_consent = agreed;
         self
     }
 

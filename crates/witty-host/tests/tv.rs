@@ -1850,6 +1850,10 @@ async fn the_server_says_where_it_is_and_what() {
     let s = h.client_with(None, &[]).get_server().await.unwrap();
     assert_eq!((s.name.as_str(), s.version.as_str()), ("witty-host", env!("CARGO_PKG_VERSION")));
     assert!(s.address.starts_with("witty-host://") && !s.address.contains(['\\', ' ']), "{}", s.address);
+    assert!(!s.logo_consent, "a new server hasn't agreed to download logos");
+    h.stop().await;
+    let (_d, h) = start(&everything(), json!({}), |o| o.logo_consent = true);
+    assert!(h.client_with(None, &[]).get_server().await.unwrap().logo_consent);
     h.stop().await;
 }
 
