@@ -14,9 +14,9 @@ A module needs nothing from a server except what it names:
 A server that offers less refuses the module and says why. An app too old to draw an extension
 point hides it and never breaks.
 
-The template module, [`template/wittyhello`](../template/wittyhello), uses every extension point. Its
-tests show that a module built only from WittyModule's public packages passes every check a server
-makes and answers every call a server makes. To start a new module, copy that folder.
+Start a new module with `witty new <folder>` (`-t service` for one with a program, `-t view` for
+one that is only pages). `witty check` and `witty test` then hold it to every check a server makes
+and every call a server makes.
 
 ## Contents
 
@@ -221,7 +221,7 @@ The server's job runner owns the schedule:
 - It shows each run in Tasks.
 - A job reports its progress through the host API's `Task`. An error it returns is shown in Tasks.
 
-In Go, answer jobs with `service.Config.Jobs`, a map from job id to function.
+In Rust, answer a job with `Module::job(id, |cx, run| async { ... })`.
 
 ### Resting while people watch
 
@@ -448,7 +448,7 @@ directly.
 |---|---|---|
 | `name` | yes | Dotted lower case: `tv.guide`, `player.pip`, `disc.playback`. The first part names the area, not the module, so another module can offer a replacement |
 | `version` | yes | The contract's semantic version. A change that breaks callers raises the major |
-| `calls` | for a service | The calls it answers. The service answers `feature.call` (`wittymodule.CallFeature`) with a `FeatureCall`; in Go, `service.Config.Features` |
+| `calls` | for a service | The calls it answers. The module answers each with `Module::feature(name, call, |cx, request| async { ... })` |
 | `web` | for a web part | The module's web bundle registers the feature for other bundles (`register(host)` returns `features`, and `host.features.get(name)` finds it) |
 | `label` | no | What the store shows |
 
@@ -464,15 +464,15 @@ directly.
 
 - **One provider per name.** A second module offering the same name can't be turned on while the
   first is. The administrator chooses which one to keep, and the store says so.
-- **Calls go through the host:** `POST /host/v1/features/{name}/{call}` (`host.Client.CallFeature`).
+- **Calls go through the host:** `POST /v1/features/{name}/{call}` (`callFeature`, `client.call_feature(name, call, &body)` in Rust).
   The server checks the caller lists the feature in `uses`, and that the version in use is in the
   caller's range. It then passes the call to the provider, with who is calling and the person it is
   for.
 - **The provider checks the person's access with the host.** It never takes the caller's word: the
   caller is another module.
-- **Asking first.** `GET /host/v1/features/{name}` (`host.Client.Feature`) says whether a feature is
+- **Asking first.** `GET /v1/features/{name}` (`getFeature`, `client.get_feature(name)`) says whether a feature is
   there, at what version and from which module. An optional feature that isn't there is
-  `host.ErrNoFeature`.
+  a 404 `Problem`.
 - **Everyone can see it.** Administrators see every feature in use and who offers it at
   `GET /api/v2/features`, and the store shows each module's `provides` and `uses`.
 
