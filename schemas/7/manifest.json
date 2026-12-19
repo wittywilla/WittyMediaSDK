@@ -1034,6 +1034,59 @@
             }
           }
         },
+        "diagnose": {
+          "description": "Folders or files an administrator may have the module look at and report on, such as a disc copied to a folder or a disc image: the server offers it in its diagnostics for each kind, makes a task, and sends POST /v1/diagnose of the module API (Module::diagnose). The module needs the capability diagnose, which gives read-only access to the path picked for that task only, and subscribes to task.cancelled to stop when the administrator cancels.",
+          "type": "object",
+          "required": [
+            "kinds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "description": "The process that answers it; the main one when left out.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            },
+            "kinds": {
+              "description": "What may be picked, 1 to 32 kinds, each named once.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "title"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/localId"
+                  },
+                  "title": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "markers": {
+                    "description": "Names of folders or files, such as VIDEO_TS or BDMV, at least one of which a picked folder has directly inside it to be this kind. Plain names: no / or \\, not . or ..",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "extensions": {
+                    "description": "File name endings of a picked file of this kind, such as .iso: a dot and 1 to 10 lower case letters or digits.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "options": {
+              "description": "A JSON Schema file of the choices an administrator makes for a diagnose, in the form of the settings schema: an object with properties. They come in DiagnoseRequest.options.",
+              "type": "string"
+            }
+          }
+        },
         "players": {
           "type": "array",
           "maxItems": 8,

@@ -1211,9 +1211,9 @@ impl HostApi for Api {
                 s.recordings.insert(id.clone(), feature);
                 Ok(TranscodeStream { session: Some(id), url: to })
             }
-            transcode::Made::Session { live, titles, hls } => {
+            transcode::Made::Session { live, titles, hls, length } => {
                 let limits = transcode::Limits { max_height: b.max_height, max_kbps: None };
-                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature });
+                s.streams.insert(id.clone(), transcode::Stream { last: Instant::now(), live, titles, hls, limits, feature, length });
                 Ok(TranscodeStream { url: format!("/api/v2/playbacks/{id}/index.m3u8"), session: Some(id) })
             }
         }

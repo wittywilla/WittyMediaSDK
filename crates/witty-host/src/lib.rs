@@ -389,9 +389,10 @@ impl Options {
     }
 
     /// Gives an item (a made-up one, or one added with [`item_files`](Self::item_files)) the
-    /// detail of a disc: whether it is copy-protected, and its titles as (index, duration in
-    /// seconds). The first title that is longest is the main one. A transcode with a `title`
-    /// of the item then checks it against these.
+    /// detail of a disc: whether it is copy-protected, and its titles as (id, duration in
+    /// seconds): the id is the module's stable title id, never a position, so the ids needn't be
+    /// 0 to n in order. The first title that is longest is the main one. A transcode or a playout
+    /// entry with a `title` of the item then checks it against these ids.
     #[must_use]
     pub fn disc(mut self, id: &str, titles: &[(u32, f64)], encrypted: bool) -> Self {
         use witty_api::host::{DiscTitle, ItemDisc, ItemDiscFormat};
@@ -401,7 +402,7 @@ impl Options {
             main_title: main.map(|m| i64::from(m.0)),
             chapters: None,
             encrypted,
-            titles: titles.iter().map(|(index, duration)| DiscTitle { index: i64::from(*index), duration: *duration }).collect(),
+            titles: titles.iter().map(|(id, duration)| DiscTitle { id: i64::from(*id), duration: *duration }).collect(),
         };
         self.discs.retain(|(i, _)| i != id);
         self.discs.push((id.into(), disc));
@@ -836,13 +837,14 @@ impl WittyHost {
             .get_mut(session)
             .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no session {session:?}")))?;
         st.last = Instant::now();
-        Ok(transcode::playlist(session, st.live))
+        Ok(transcode::playlist(session, st.live, st.length))
     }
 
     /// A segment of a transcode session, which counts as asking for it.
     pub fn segment(&self, session: &str, n: usize) -> Result<Vec<u8>, Problem> {
         self.playlist(session)?;
-        if n >= transcode::SEGMENTS {
+        let length = self.state().streams.get(session).and_then(|s| s.length);
+        if n >= transcode::segments(length).len() {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no segment {n}")));
         }
         Ok(transcode::segment())

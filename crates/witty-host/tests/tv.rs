@@ -244,7 +244,7 @@ async fn items_carry_details_and_what_a_person_watched() {
     assert_eq!(d.source, Some(witty::host::ItemDetailSource::DiscFolder));
     let disc = d.disc.unwrap();
     assert_eq!((disc.main_title, disc.chapters, disc.encrypted, disc.titles.len()), (Some(1), Some(12), false, 2));
-    assert_eq!(disc.titles[0].index, 1);
+    assert_eq!(disc.titles[0].id, 1);
     let ep = c.get_item("12", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
     assert!(ep.updated_at.is_some());
     let d = ep.detail.unwrap();
@@ -589,6 +589,44 @@ async fn a_network_stream_is_one_the_module_may_reach() {
     assert!(c2.transcode(&by("http://192.168.1.2/a")).await.is_ok());
     h.stop().await;
     h2.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn length_stops_a_stream_where_it_says() {
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    // From item, input or media: the playlist stops at the cut and ends there.
+    let media = json!({"type": "clip", "container": "mpeg", "files": ["BDMV/STREAM/00001.m2ts"], "extents": [[0, 0, 100]],
+        "segments": [{"bytes": 100, "startSec": 0, "durationSec": 1}], "durationSec": 1});
+    for ask in [
+        json!({"item": "1", "start": 5, "length": 1.5}),
+        json!({"input": "a.wav", "length": 1.5}),
+        json!({"item": "7", "media": media, "start": 0, "length": 1.5}),
+    ] {
+        let s = c.transcode(&tr(ask.clone())).await.unwrap().session.unwrap();
+        let list = h.playlist(&s).unwrap();
+        let lines: Vec<&str> = list.lines().collect();
+        assert_eq!(lines.last(), Some(&"#EXT-X-ENDLIST"), "{ask}");
+        assert!(list.contains("#EXTINF:1.000,") && list.contains("#EXTINF:0.500,") && list.contains("segment-1.ts"), "{list}");
+        assert!(!list.contains("segment-2.ts"), "nothing after the cut: {list}");
+        assert!(h.segment(&s, 1).is_ok());
+        assert_eq!(h.segment(&s, 2).unwrap_err().status, 404, "{ask}");
+    }
+    // Without length the whole of it plays.
+    let whole = c.transcode(&tr(json!({"item": "1"}))).await.unwrap().session.unwrap();
+    assert!(h.playlist(&whole).unwrap().contains("segment-2.ts"));
+    // More than 0, and only with item, input or media.
+    for bad in [
+        json!({"item": "1", "length": 0}),
+        json!({"item": "1", "length": -3}),
+        json!({"item": "1", "length": 5, "live": {"window": 60}}),
+        json!({"item": "1", "length": 5, "still": true}),
+        json!({"playout": [{"item": "1"}], "length": 5}),
+        json!({"stream": {"url": "https://tv.example.com/a.m3u8"}, "length": 5}),
+    ] {
+        assert_eq!(refused(c.transcode(&tr(bad.clone())).await), (400, "WM3002".into()), "{bad}");
+    }
+    h.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1697,7 +1735,7 @@ async fn a_disc_given_to_an_item_checks_its_titles() {
     };
     let d = detail("21").await;
     assert_eq!(
-        (d.encrypted, d.main_title, d.titles.iter().map(|t| (t.index, t.duration)).collect::<Vec<_>>()),
+        (d.encrypted, d.main_title, d.titles.iter().map(|t| (t.id, t.duration)).collect::<Vec<_>>()),
         (true, Some(1), vec![(1, 5400.0), (3, 600.0)])
     );
     assert_eq!(detail("1").await.titles.len(), 1);
@@ -1707,6 +1745,25 @@ async fn a_disc_given_to_an_item_checks_its_titles() {
     assert_eq!(h.session_titles(list.session.as_ref().unwrap()), Some(vec![1, 2]));
     assert_eq!(refused(c.transcode(&tr(json!({"item": "21", "title": 2}))).await).0, 400, "the disc has no title 2");
     assert_eq!(refused(c.transcode(&tr(json!({"item": "2", "title": 1}))).await).0, 400, "a film has no disc detail");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_playout_title_is_a_title_id_not_a_position() {
+    // Ids as a disc module gives them: not 0 to n, and not in order.
+    let (_d, h) = start(&everything(), json!({}), |o| *o = o.clone().disc("1", &[(7, 5400.0), (3, 600.0), (0, 30.0)], false));
+    let c = h.client(None);
+    let list = |title: i64| tr(json!({"playout": [{"item": "1", "title": title}]}));
+    for id in [7, 3, 0] {
+        let s = c.transcode(&list(id)).await.unwrap();
+        assert_eq!(h.session_titles(s.session.as_ref().unwrap()), Some(vec![id]), "title {id}");
+    }
+    // 1 and 2 would be positions in the list; neither is an id the disc has.
+    for missing in [1, 2, 5] {
+        assert_eq!(refused(c.transcode(&list(missing)).await), (400, "WM3002".into()), "title {missing}");
+    }
+    assert_eq!(refused(c.transcode(&tr(json!({"item": "1", "title": 2}))).await).0, 400, "the request's title is an id too");
+    assert!(c.transcode(&tr(json!({"item": "1", "title": 7}))).await.is_ok());
     h.stop().await;
 }
 

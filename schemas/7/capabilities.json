@@ -34,7 +34,8 @@
         "audit",
         "native.run",
         "scans.read",
-        "tasks"
+        "tasks",
+        "diagnose"
       ]
     }
   },
@@ -211,6 +212,12 @@
       "name": "tasks",
       "risk": "low",
       "summary": "Show a task on the server's Tasks page with its progress and result, and be told when an administrator cancels it.",
+      "since": "7.0"
+    },
+    {
+      "name": "diagnose",
+      "risk": "medium",
+      "summary": "Look at a folder or file an administrator picks for a diagnose, read-only and for that task only, and report what it finds on the Tasks page.",
       "since": "7.0"
     }
   ]

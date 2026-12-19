@@ -54,6 +54,8 @@ pub struct Stream {
     /// The route of a shared feature's provider it reads, when its source is a `feature`. It goes
     /// with the session.
     pub feature: Option<FeatureRead>,
+    /// Where it stops, in seconds after its start: the request's `length`. The playlist ends there.
+    pub length: Option<f64>,
 }
 
 /// What a session reads from a feature provider's route: the feature, the route's path and the
@@ -126,6 +128,8 @@ pub enum Made {
         titles: Vec<i64>,
         /// Whether it is an HLS playlist.
         hls: bool,
+        /// Where it stops, in seconds after its start.
+        length: Option<f64>,
     },
     /// One picture.
     Still,
@@ -225,16 +229,17 @@ fn item_file(s: &State, item: &str, which: &serde_json::Value) -> Result<(), Pro
     }
 }
 
-/// Checks the title of a disc item: it needs disc detail, and the title is one of the disc's.
+/// Checks the title of a disc item: it needs disc detail, and the title is the id of one of the
+/// disc's (`disc.titles[].id`, the module's stable title id), never a position in the list.
 fn disc_title(s: &State, item: &str, title: i64, what: &str) -> Result<(), Problem> {
-    if title < 1 {
-        return Err(mismatch(format!("{what} starts at 1")));
+    if title < 0 {
+        return Err(mismatch(format!("{what} is a title id, 0 or more")));
     }
     let i = s.item(item).ok_or_else(|| gone("item", item))?;
     let Some(disc) = s.detail(i).disc else {
         return Err(mismatch(format!("{what}: the item {item:?} has no disc detail, so it has no titles")));
     };
-    if disc.titles.iter().any(|t| t.index == title) {
+    if disc.titles.iter().any(|t| t.id == title) {
         Ok(())
     } else {
         Err(mismatch(format!("{what}: the disc {item:?} has no title {title}")))
@@ -376,6 +381,15 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     }
     if b.max_height.is_some_and(|h| h < 1) || b.angle.is_some_and(|a| a < 1) || b.start.is_some_and(|t| t < 0.0 || !t.is_finite()) {
         return Err(mismatch("maxHeight and angle start at 1, and start at 0"));
+    }
+    if let Some(length) = b.length {
+        if !(length > 0.0 && length.is_finite()) {
+            return Err(mismatch("length is a number of seconds more than 0"));
+        }
+        let others = b.live.is_some() || !b.playout.is_empty() || b.stream.is_some() || b.feature.is_some() || b.route.is_some();
+        if b.item.is_none() && b.input.is_none() || others || b.still == Some(true) {
+            return Err(mismatch("length stops a stream of item, input or media: not with live, playout, stream, feature, route or still"));
+        }
     }
     if let Some(item) = &b.item {
         item_file(s, item, &file)?;
@@ -551,6 +565,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
                 live: b.live.is_some(),
                 titles: b.title.into_iter().chain(b.playout.iter().filter_map(|e| e.title)).collect(),
                 hls,
+                length: b.length,
             }
         }
     })
@@ -570,14 +585,27 @@ pub fn check_limits(b: &TranscodeLimits) -> Result<(), Problem> {
     Ok(())
 }
 
-/// A playlist of a few tiny fixed segments. A live one has no end.
-pub fn playlist(session: &str, live: bool) -> String {
+/// A playlist of a few tiny fixed segments of a second each. A live one has no end. One with a
+/// `length` stops there: the segments up to the cut, the last one as long as what is left, and then
+/// the end.
+pub fn playlist(session: &str, live: bool, length: Option<f64>) -> String {
     let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n");
-    for n in 0..SEGMENTS {
-        out += &format!("#EXTINF:1.0,\n/api/v2/playbacks/{session}/segment-{n}.ts\n");
+    for (n, seconds) in segments(length).into_iter().enumerate() {
+        out += &format!("#EXTINF:{seconds:.3},\n/api/v2/playbacks/{session}/segment-{n}.ts\n");
     }
     if !live {
         out += "#EXT-X-ENDLIST\n";
+    }
+    out
+}
+
+/// How long each segment of a session is: [`SEGMENTS`] of a second, or fewer when `length` cuts it.
+pub fn segments(length: Option<f64>) -> Vec<f64> {
+    let mut left = length.unwrap_or(f64::INFINITY);
+    let mut out = vec![];
+    while out.len() < SEGMENTS && left > 0.0 {
+        out.push(left.min(1.0));
+        left -= 1.0;
     }
     out
 }

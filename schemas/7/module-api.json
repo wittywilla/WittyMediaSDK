@@ -383,6 +383,35 @@
         }
       }
     },
+    "/v1/diagnose": {
+      "post": {
+        "operationId": "diagnose",
+        "summary": "Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.",
+        "description": "The host makes a task on its Tasks page first, and sends its id. The module answers 202 at once and does the work after: it reports with patchTask (PATCH /v1/tasks/{task} of the Host API: progress and detail), and ends the task with {state: done, report: DiagnoseReport}, or failed with a result. Needs the capability diagnose, which gives read-only access to path for this task only. When the administrator cancels, the host sends task.cancelled with the task's id: the module stops, and patches {state: cancelled} within 10 seconds. A task that has had no patch for 60 seconds is failed by the host with WM4060.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnoseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/scan/identify": {
       "post": {
         "operationId": "scanIdentify",
@@ -1257,6 +1286,37 @@
         "required": [
           "results"
         ]
+      },
+      "DiagnoseRequest": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "The id of the task the host made for it, to patch with patchTask."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The name of one of extends.diagnose.kinds."
+          },
+          "path": {
+            "type": "string",
+            "description": "The absolute path of the folder or file the administrator picked, which the module may read for this task only."
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "What the administrator chose, as extends.diagnose.options describes it. Empty when it has none."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "kind",
+          "path"
+        ],
+        "description": "A diagnose to start."
       }
     },
     "responses": {
