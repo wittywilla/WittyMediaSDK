@@ -77,6 +77,9 @@ pub struct SourceResult {
     pub selected: String,
     /// What these show is changing now: ask again after this many seconds. 0: it isn't.
     pub refresh_sec: i64,
+    /// How the source's own settings say it is shown, over the section's props: a TimeGrid takes
+    /// preview, previewSize and previewSound from here.
+    pub options: Props,
 }
 
 /// One thing a section is repeated over.
@@ -1547,6 +1550,19 @@ impl<'a> Renderer<'a> {
         }
         self.eager += 1;
         copy(&mut n.props, p, &["shift"]);
+        // The preview: the source's settings over the page's choice. Phones have no room for it.
+        let pick = |key: &str| res.options.get(key).or_else(|| p.get(key)).cloned();
+        let mode = pick("preview").and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "highlight".into());
+        let preview = !phone && matches!(mode.as_str(), "highlight" | "last");
+        if preview {
+            let size = pick("previewSize").and_then(|v| v.as_str().map(str::to_owned)).filter(|s| matches!(s.as_str(), "s" | "m" | "l"));
+            let settle = pick("settleMs").and_then(|v| v.as_i64()).unwrap_or(600).clamp(300, 3000);
+            let sound = pick("previewSound").and_then(|v| v.as_bool()).unwrap_or(false);
+            n.props.insert(
+                "preview".into(),
+                json!({"mode": mode, "size": size.unwrap_or_else(|| "m".into()), "settleMs": settle, "sound": sound}),
+            );
+        }
         n.props.insert("start".into(), start.into());
         n.props.insert("end".into(), end.into());
         n.props.insert("now".into(), now.into());
@@ -1570,6 +1586,9 @@ impl<'a> Renderer<'a> {
             }
             if it.dim {
                 row.props.insert("dim".into(), true.into());
+            }
+            if preview {
+                row.props.insert("preview".into(), self.row_preview(it, now));
             }
             for pr in it.schedule.iter().filter(|pr| pr.end > start && pr.start < end && pr.end > pr.start) {
                 let key = if pr.id.is_empty() { format!("{}", pr.start) } else { safe_id(&pr.id) };
@@ -1609,6 +1628,27 @@ impl<'a> Renderer<'a> {
             n.props.insert("more".into(), json!({"url": self.more_url(&n.id, res.items.len(), &[])}));
         }
         Ok(true)
+    }
+
+    /// What a time grid's preview shows for a channel: what is on now, its picture, and the live
+    /// stream to play once the highlight settles. A gap now shows the back-soon slate.
+    fn row_preview(&self, it: &Item, now: i64) -> Value {
+        let on = it.schedule.iter().find(|pr| pr.start <= now && now < pr.end);
+        let gap = on.is_some_and(|pr| pr.kind == "gap");
+        let mut m = json!({"title": truncate(on.map_or(&it.title, |pr| &pr.title), self.l.text_limits.title)});
+        if let Some(pr) = on.filter(|pr| !pr.subtitle.is_empty()) {
+            m["text"] = truncate(&pr.subtitle, self.l.text_limits.subtitle).into();
+        }
+        if let Some((_, src)) = first_image(it, &["backdrop", "still", "poster", "logo"]) {
+            m["picture"] = self.picture(src, self.l.canvas.width.clamp(430, 960), "16:9", "backdrop");
+        }
+        if gap {
+            m["slate"] = true.into();
+            m["slateText"] = "Back soon".into();
+        } else if it.live.starts_with('/') && !it.dim && valid_route(&it.live) {
+            m["live"] = it.live.clone().into();
+        }
+        m
     }
 
     /// A moment as the person's clock says it: "8:30 PM" where clocks have twelve hours, "20:30"

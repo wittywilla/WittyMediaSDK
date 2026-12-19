@@ -3400,7 +3400,7 @@
   {
     "type": "TimeGrid",
     "label": "Time grid",
-    "description": "A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide.",
+    "description": "A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide. With a preview, the highlighted channel plays live above it in the app's own shared player, muted, once the highlight settles; one stream at a time, and a device that can't play it keeps the picture.",
     "icon": "guide",
     "category": "media",
     "authored": true,
@@ -3441,6 +3441,62 @@
         "help": "How many rows a page asks its source for: 25, 50, 75 or 100. Else all.",
         "min": 1,
         "max": 500
+      },
+      {
+        "name": "preview",
+        "type": "enum",
+        "label": "Preview",
+        "help": "Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. A source's own settings (its answer's options) win over this. Phones show none.",
+        "default": "highlight",
+        "options": [
+          {
+            "value": "off",
+            "label": "None"
+          },
+          {
+            "value": "highlight",
+            "label": "The highlighted channel"
+          },
+          {
+            "value": "last",
+            "label": "The last channel highlighted"
+          }
+        ]
+      },
+      {
+        "name": "previewSize",
+        "type": "enum",
+        "label": "Preview size",
+        "default": "m",
+        "options": [
+          {
+            "value": "s",
+            "label": "Small"
+          },
+          {
+            "value": "m",
+            "label": "Medium"
+          },
+          {
+            "value": "l",
+            "label": "Large"
+          }
+        ]
+      },
+      {
+        "name": "previewSound",
+        "type": "bool",
+        "label": "Preview with sound",
+        "default": false
+      },
+      {
+        "name": "settleMs",
+        "type": "int",
+        "label": "Wait before playing",
+        "help": "How long the highlight stays on a channel before its stream starts, in milliseconds.",
+        "default": 600,
+        "min": 300,
+        "max": 3000
       }
     ],
     "rendered": [
@@ -3473,6 +3529,12 @@
         "name": "count",
         "type": "int",
         "label": "Rows"
+      },
+      {
+        "name": "preview",
+        "type": "object",
+        "label": "The preview's settings",
+        "shape": "GuidePreview"
       }
     ],
     "renders": {
@@ -3605,7 +3667,15 @@
         "focusGap": "focusOffset",
         "slot": "row"
       }
-    }
+    },
+    "rendered": [
+      {
+        "name": "preview",
+        "type": "object",
+        "label": "What the preview shows for it",
+        "shape": "ChannelPreview"
+      }
+    ]
   },
   {
     "type": "TimeSlot",

@@ -880,5 +880,72 @@
         "label": "Starts descending"
       }
     ]
+  },
+  {
+    "name": "GuidePreview",
+    "description": "How a time grid's preview behaves.",
+    "fields": [
+      {
+        "name": "mode",
+        "type": "string",
+        "label": "highlight or last",
+        "required": true
+      },
+      {
+        "name": "size",
+        "type": "string",
+        "label": "s, m or l",
+        "required": true
+      },
+      {
+        "name": "settleMs",
+        "type": "int",
+        "label": "Wait before playing, in milliseconds",
+        "required": true
+      },
+      {
+        "name": "sound",
+        "type": "bool",
+        "label": "Plays with sound"
+      }
+    ]
+  },
+  {
+    "name": "ChannelPreview",
+    "description": "What a time grid's preview shows for one channel.",
+    "fields": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What is on",
+        "required": true
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "More about it"
+      },
+      {
+        "name": "picture",
+        "type": "object",
+        "label": "Its picture",
+        "shape": "Picture"
+      },
+      {
+        "name": "live",
+        "type": "string",
+        "label": "The live stream's route"
+      },
+      {
+        "name": "slate",
+        "type": "bool",
+        "label": "Nothing on now: the back-soon slate"
+      },
+      {
+        "name": "slateText",
+        "type": "string",
+        "label": "The slate's words"
+      }
+    ]
   }
 ]

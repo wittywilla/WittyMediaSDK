@@ -13,8 +13,8 @@
 use crate::catalogue::{card_style, catalogue};
 use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, slot_label, tick_label};
 use crate::scene::{
-    Access, Align, Colour, Family, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted,
-    When, Window,
+    Access, Align, Colour, Family, Live, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View,
+    Wanted, When, Window,
 };
 use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
 use serde::Deserialize;
@@ -1361,7 +1361,8 @@ impl<'d> Pen<'_, 'd> {
             return 0.0;
         }
         let head = self.heading(p, r);
-        let top = r.y + head;
+        let preview = self.guide_preview(n, Rect { y: r.y + head, ..r });
+        let top = r.y + head + preview;
         let (pad, line) = (self.space("s"), self.style("caption").line);
         let col = if self.compact() {
             64.0_f32
@@ -1398,6 +1399,59 @@ impl<'d> Pen<'_, 'd> {
         }
         self.want(p);
         y - r.y
+    }
+
+    /// A time grid's preview, above it: the highlighted channel's picture and what is on, and the
+    /// box its live stream plays in once the highlight settles. The same height whatever is
+    /// highlighted, so moving the highlight never moves the grid.
+    fn guide_preview(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let Some(set) = n.props.object("preview") else { return 0.0 };
+        let share = match set.text("size") {
+            "s" => 0.28,
+            "l" => 0.5,
+            _ => 0.38,
+        };
+        let h = (self.window.height * share).round().clamp(120.0, 540.0);
+        if !self.drawing() || !self.near(r.y, h) {
+            return h + self.space("m");
+        }
+        // The row the highlight is on, or was last on: else the first.
+        let prefix = format!("{}:", n.id);
+        let on = self.view.remembered.values().find(|v| v.starts_with(&prefix)).map(String::as_str);
+        let row = on.and_then(|id| n.children.iter().find(|c| id.starts_with(&format!("{}:", c.id)) || id == c.id)).or(n.children.first());
+        let Some(row) = row else { return h + self.space("m") };
+        let Some(p) = row.props.object("preview") else { return h + self.space("m") };
+        let corner = self.theme.corner("card");
+        let wide = (h * 16.0 / 9.0).min(r.w * 0.6);
+        let pic = Rect::new(r.x, r.y, wide, h);
+        self.fill(pic, self.role("surface"), corner);
+        if p.flag("slate", false) {
+            self.text(
+                text_of(p, "slateText"),
+                "title",
+                "secondaryText",
+                Rect::new(pic.x, pic.y + h / 2.0 - 16.0, pic.w, 0.0),
+                1,
+                Align::Centre,
+            );
+        } else {
+            self.picture(p, "picture", pic, corner, true);
+            if let Some(out) = self.out.as_mut().filter(|_| !p.text("live").is_empty()) {
+                out.live.push(Live {
+                    node: row.id.as_str(),
+                    rect: pic,
+                    route: p.text("live"),
+                    muted: !set.flag("sound", false),
+                    settle_ms: set.int("settleMs", 600),
+                    keep: set.text("mode") == "last",
+                });
+            }
+        }
+        let gap = self.space("l");
+        let words = Rect::new(r.x + wide + gap, r.y, (r.w - wide - gap).max(0.0), h);
+        let used = self.text(text_of(p, "title"), "title", "text", words, 2, Align::Start);
+        self.text(text_of(p, "text"), "body", "secondaryText", Rect { y: words.y + used + self.space("s"), ..words }, 3, Align::Start);
+        h + self.space("m")
     }
 
     /// One row of a time grid: its number, logo and name, then its slots.

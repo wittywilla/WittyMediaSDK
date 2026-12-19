@@ -66,7 +66,8 @@
               "title": "Harbour One",
               "number": "1",
               "images": {
-                "logo": "/api/v2/modules/madeuptv/files/logos/c1.png"
+                "logo": "/api/v2/modules/madeuptv/files/logos/c1.png",
+                "backdrop": "/api/v2/modules/madeuptv/files/stills/c1.jpg"
               },
               "schedule": [
                 {
@@ -189,7 +190,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "live": "/m/madeuptv/watch/c1"
             },
             {
               "id": "c2",
@@ -197,7 +199,8 @@
               "title": "Copper Kite TV",
               "number": "2.1",
               "images": {
-                "logo": "/api/v2/modules/madeuptv/files/logos/c2.png"
+                "logo": "/api/v2/modules/madeuptv/files/logos/c2.png",
+                "backdrop": "/api/v2/modules/madeuptv/files/stills/c2.jpg"
               },
               "schedule": [
                 {
@@ -288,7 +291,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "live": "/m/madeuptv/watch/c2"
             },
             {
               "id": "c3",
@@ -338,7 +342,11 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "live": "/m/madeuptv/watch/c3",
+              "images": {
+                "backdrop": "/api/v2/modules/madeuptv/files/stills/c3.jpg"
+              }
             },
             {
               "id": "c4",
@@ -353,9 +361,17 @@
                   "start": 1794425400,
                   "end": 1794432600
                 }
-              ]
+              ],
+              "live": "/m/madeuptv/watch/c4",
+              "images": {
+                "backdrop": "/api/v2/modules/madeuptv/files/stills/c4.jpg"
+              }
             }
-          ]
+          ],
+          "options": {
+            "previewSize": "l",
+            "settleMs": 800
+          }
         }
       ]
     },

@@ -817,6 +817,9 @@ wire! {
         schedule: Vec<Programme>,
         /// It is shown but can't be had now: a channel the person may not watch.
         dim: bool,
+        /// A channel's live stream, as a route in the app (`/m/madeuptv/watch/7`): a time grid's
+        /// preview plays it, muted, once the highlight has settled on the channel.
+        live: String,
     }
 }
 
