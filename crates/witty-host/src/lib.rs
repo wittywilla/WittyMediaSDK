@@ -179,9 +179,9 @@ pub const CODES: &[Code] = &[
     },
     Code {
         code: "WM4021",
-        title: "The view's storage is full",
-        explain: "A view keeps at most 64 KB with witty.storage, for each device, person, module and view, counting every key and value written out as JSON. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
-        fix: "Remove what the view no longer needs with storage.remove, or keep less.",
+        title: "The module's storage is full",
+        explain: "witty.storage keeps at most 1 MiB for each person and module, shared by all the module's views and synchronised between the person's devices, counting every key and value written out as JSON, and at most 64 KiB a value. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
+        fix: "Remove what the module's views no longer need with storage.remove, or keep less.",
     },
     Code {
         code: "WM4022",
@@ -254,6 +254,9 @@ pub struct Options {
     pub provided_routes: Vec<ProvidedRoute>,
     /// How many play sessions are active on the server at the start, made by [`playing`](Self::playing).
     pub playing: u32,
+    /// Whether the server's owner agreed to download logos, which `getServer` says, made by
+    /// [`logo_consent`](Self::logo_consent). No, by default, as on a new server.
+    pub logo_consent: bool,
 }
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
@@ -329,6 +332,7 @@ impl Options {
             provided: vec![],
             provided_routes: vec![],
             playing: 0,
+            logo_consent: false,
         }
     }
 
@@ -423,6 +427,13 @@ impl Options {
     #[must_use]
     pub fn playing(mut self, n: u32) -> Self {
         self.playing = n;
+        self
+    }
+
+    /// Says the server's owner agreed (or not) to download logos, as `getServer` answers.
+    #[must_use]
+    pub fn logo_consent(mut self, agreed: bool) -> Self {
+        self.logo_consent = agreed;
         self
     }
 

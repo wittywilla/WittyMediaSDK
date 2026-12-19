@@ -6516,13 +6516,18 @@
           "version": {
             "type": "string",
             "description": "The server's version."
+          },
+          "logoConsent": {
+            "type": "boolean",
+            "description": "Whether the server's owner agreed to download logos (of channels and titles) from outside picture services. Until they do, the server refuses every such lookup, so a module can skip it and say where to agree (the server's settings). A module keeps no consent of its own."
           }
         },
         "additionalProperties": false,
         "required": [
           "address",
           "name",
-          "version"
+          "version",
+          "logoConsent"
         ],
         "description": "Who the server is and where people reach it."
       },

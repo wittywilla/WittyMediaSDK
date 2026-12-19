@@ -58,13 +58,13 @@ struct Door {
     studio: Studio,
     /// The screen editor of each file opened so far, so each file is watched once.
     editors: Mutex<BTreeMap<PathBuf, Router>>,
-    /// What views keep with `storage`, by person, module and view. Studio is one device, and keeps it
-    /// in memory: it is gone when Studio stops.
+    /// What views keep with `storage`, by person and module (every view of the module shares it).
+    /// Studio keeps it in memory: it is gone when Studio stops.
     storage: Mutex<Kept>,
 }
 
-/// What views keep: by person, module and view, then by key.
-type Kept = BTreeMap<(i64, String, String), BTreeMap<String, Value>>;
+/// What views keep: by person and module, then by key.
+type Kept = BTreeMap<(i64, String), BTreeMap<String, Value>>;
 
 /// The scripts of the host kit (`kit/view/`), embedded when Studio is built.
 mod kit {
@@ -466,13 +466,12 @@ async fn view_settings(State(d): Shared, Json(s): Json<ViewSettings>) -> Answer 
 #[derive(Deserialize)]
 struct Keep {
     person: i64,
-    view: String,
     op: String,
     key: Option<String>,
     value: Option<Value>,
 }
 
-/// A view's `storage`, for a made-up person, this module and the view.
+/// A view's `storage`, for a made-up person and this module, which all its views share.
 async fn view_storage(State(d): Shared, Json(k): Json<Keep>) -> Answer {
     known_person(k.person)?;
     let module = running(&d)?.manifest().id.clone();
@@ -481,13 +480,13 @@ async fn view_storage(State(d): Shared, Json(k): Json<Keep>) -> Answer {
         _ => Err(Problem::mismatch("key is 1 to 128 characters")),
     };
     let mut all = d.storage.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mine = all.entry((k.person, module, k.view.clone())).or_default();
+    let mine = all.entry((k.person, module)).or_default();
     Ok(Json(match k.op.as_str() {
         "get" => mine.get(&key()?).map_or_else(|| json!({}), |v| json!({ "value": v })),
         "set" => {
             let (key, value) = (key()?, k.value.unwrap_or(Value::Null));
             witty_schemas::storage_fits(mine, &key, &value).map_err(|why| {
-                Problem::new(413, "WM4021", "The view's storage is full", why).fix("Remove what the view no longer needs.")
+                Problem::new(413, "WM4021", "The module's storage is full", why).fix("Remove what the module's views no longer need.")
             })?;
             mine.insert(key, value);
             json!({})
@@ -1350,20 +1349,22 @@ mod tests {
         assert_eq!(store(2, "home", "get", json!("a"), Value::Null).await.1, json!({"value": {"n": [1]}}));
         assert_eq!(store(2, "home", "get", json!("b"), Value::Null).await.1, json!({"value": null}));
         assert_eq!(store(2, "home", "keys", Value::Null, Value::Null).await.1, json!({"keys": ["a", "b"]}));
-        // Scoped to the person and the view.
+        // Scoped to the person, and shared by the module's views.
         assert_eq!(store(3, "home", "get", json!("a"), Value::Null).await.1, json!({}));
-        assert_eq!(store(2, "plain", "get", json!("a"), Value::Null).await.1, json!({}));
-        // Limits: the key, and 64 KB in all, which changes nothing when it is gone over.
+        assert_eq!(store(2, "plain", "get", json!("a"), Value::Null).await.1, json!({"value": {"n": [1]}}));
+        // Limits: the key, and 64 KB a value, which changes nothing when it is gone over.
         assert_eq!(store(2, "home", "set", json!(""), json!(1)).await.0, 400);
         assert_eq!(store(2, "home", "set", json!("k".repeat(129)), json!(1)).await.0, 400);
         assert_eq!(store(2, "home", "set", json!("k".repeat(128)), json!(1)).await.0, 200);
         let (status, v) = store(2, "home", "set", json!("big"), json!("x".repeat(64 * 1024))).await;
         assert_eq!((status, v["code"].as_str()), (413, Some("WM4021")), "{v}");
         assert_eq!(store(2, "home", "get", json!("big"), Value::Null).await.1, json!({}));
-        assert_eq!(store(2, "home", "set", json!("big"), json!("x".repeat(60 * 1024))).await.0, 200);
-        assert_eq!(store(2, "home", "set", json!("big2"), json!("x".repeat(10 * 1024))).await.0, 413, "every key counts");
-        assert_eq!(store(2, "home", "remove", json!("big"), Value::Null).await.0, 200);
-        assert_eq!(store(2, "home", "set", json!("big2"), json!("x".repeat(10 * 1024))).await.0, 200);
+        for i in 0..15 {
+            assert_eq!(store(2, "home", "set", json!(format!("big{i}")), json!("x".repeat(60 * 1024))).await.0, 200);
+        }
+        assert_eq!(store(2, "home", "set", json!("more"), json!("x".repeat(60 * 1024))).await.0, 413, "1 MiB in all");
+        assert_eq!(store(2, "home", "remove", json!("big0"), Value::Null).await.0, 200);
+        assert_eq!(store(2, "home", "set", json!("more"), json!("x".repeat(60 * 1024))).await.0, 200);
         assert_eq!(store(9, "home", "keys", Value::Null, Value::Null).await.0, 400);
         assert_eq!(store(2, "home", "wipe", Value::Null, Value::Null).await.0, 400);
     }

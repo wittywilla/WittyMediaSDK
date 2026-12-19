@@ -378,7 +378,7 @@ What to do: Name an optional permission of the module, list it in the process's 
 
 ## WM1032
 
-**A route where the server's own pages are.** Under /api/v2/modules/&lt;id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either.
+**A route where the server's own pages are.** Under /api/v2/modules/&lt;id>/ the server itself answers files/ (the files witty.json declares), settings/ (the module's settings pages), views/ (the module's views) and storage/ (what its views keep), so a route of the module can't start with any of them.
 
 What to do: Give the route another path.
 
@@ -606,9 +606,9 @@ What to do: Pick a folder of its own, away from the system, the server and the l
 
 ## WM4021
 
-**The view's storage is full.** A view keeps at most 64 KB with witty.storage, for each device, person, module and view, counting every key and value written out as JSON. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.
+**The module's storage is full.** witty.storage keeps at most 1 MiB for each person and module, shared by all the module's views and synchronised between the person's devices, counting every key and value written out as JSON, and at most 64 KiB a value. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.
 
-What to do: Remove what the view no longer needs with storage.remove, or keep less.
+What to do: Remove what the module's views no longer need with storage.remove, or keep less.
 
 ## WM4022
 

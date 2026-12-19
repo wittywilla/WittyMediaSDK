@@ -127,7 +127,7 @@
         "module": { "type": "string" },
         "view": { "type": "string" },
         "params": { "type": "object", "description": "What opened the view: an item, a library, a run's arguments. At most 16 KB of JSON. A view opened by an extends.actions entry with run: {view} is given {item} (the entry is on: item) or {library} (on: library): the id of what the person acted on.", "x-witty-max-bytes": 16384 },
-        "person": { "type": "object", "description": "Who is looking: the person's id, name and profile (the profile's name, when it has one), and whether they administer the server.", "required": ["id", "name", "admin"], "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "profile": { "type": "string" }, "admin": { "type": "boolean" } }, "additionalProperties": false },
+        "person": { "type": "object", "description": "Who is looking: the person's id (a string, as the server's ids are), name and profile (the profile's name, when it has one), and whether they administer the server.", "required": ["id", "name", "admin"], "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 128 }, "name": { "type": "string" }, "profile": { "type": "string" }, "admin": { "type": "boolean" } }, "additionalProperties": false },
         "device": { "enum": ["tv", "phone", "tablet", "desktop", "web"], "description": "What the view runs on. tv means the app runs as the 10-foot UI, which a remote's keys drive: big targets, focus that moves with the arrow keys, no pointer." },
         "platform": { "enum": ["web", "ios", "tvos", "macos", "android", "androidtv", "windows", "linux"] },
         "theme": { "$ref": "#/$defs/theme" },
@@ -247,7 +247,7 @@
     "storageKeysResult": {
       "type": "object",
       "required": ["keys"],
-      "properties": { "keys": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/storageKey" } } },
+      "properties": { "keys": { "type": "array", "maxItems": 4096, "items": { "$ref": "#/$defs/storageKey" } } },
       "additionalProperties": false
     },
     "settingsResult": {
@@ -293,7 +293,7 @@
       "additionalProperties": false
     },
     "imageResult": {
-      "description": "A short-lived address, good for at most 10 minutes, that serves the picture to this view for the person looking, as an <img> source (a <video> source for a motion clip). Ask again when it has run out.",
+      "description": "A signed address, good for up to an hour, that serves the picture to this view for the person looking, as an <img> source (a <video> source for a motion clip). Ask again when it has run out.",
       "type": "object",
       "required": ["url"],
       "properties": { "url": { "type": "string", "format": "uri", "pattern": "^https?://" } },
@@ -329,7 +329,7 @@
       "additionalProperties": false
     },
     "socketResult": {
-      "description": "A short-lived signed address, good for 60 seconds to connect (the open connection then lasts), for this person, view and route. The view opens it with new WebSocket(url): the host passes the messages both ways to the module's process. The view's connect-src allows exactly this address's prefix.",
+      "description": "A short-lived signed address, good for 60 seconds and one connection (the open connection then lasts), for this person, view and route. The view opens it with new WebSocket(url): the host passes the messages both ways to the module's process. The view's connect-src allows exactly this address's prefix.",
       "type": "object",
       "required": ["url"],
       "properties": { "url": { "type": "string", "format": "uri", "pattern": "^wss?://" } },
@@ -347,7 +347,7 @@
       "additionalProperties": false
     },
     "mediaResult": {
-      "description": "A signed address, good for about 10 minutes, for this person, view and route: the host passes the request, with its Range, to the module's route and the answer back as it comes. It is a source for <audio> and <video>, and the view's media-src (and img-src) allow exactly this address's prefix. Ask again when it has run out.",
+      "description": "A signed address, good for up to an hour, for this person, view and route: the host passes the request, with its Range, to the module's route and the answer back as it comes. It is a source for <audio> and <video>, and the view's media-src (and img-src) allow exactly this address's prefix. Ask again when it has run out.",
       "type": "object",
       "required": ["url"],
       "properties": { "url": { "type": "string", "format": "uri", "pattern": "^https?://" } },
