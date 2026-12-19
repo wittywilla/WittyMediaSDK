@@ -60,7 +60,7 @@ mod tests {
             ],
         };
         assert_eq!(g.port("network.listen.lan", PortRangeProtocol::Udp), Some(9100));
-        assert_eq!(g.ports("network.listen.lan", PortRangeProtocol::Tcp), [8100..=8101]);
+        assert_eq!(g.ports("network.listen.lan", PortRangeProtocol::Tcp), vec![8100..=8101]);
         assert_eq!(g.port("network.listen.local", PortRangeProtocol::Udp), None, "not granted");
         assert_eq!(g.port("network.listen.wan", PortRangeProtocol::Udp), None, "not asked for");
         assert!(g.granted("network.listen.lan") && !g.granted("network.listen.local"));
