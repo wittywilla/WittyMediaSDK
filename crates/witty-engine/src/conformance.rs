@@ -222,6 +222,8 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "routes.refuse" "A request that makes no sense is refused, not a failure" routes_refuse
         "jobs.run" "Every job runs" jobs
         "checks.run" "Every check answers, whether it finds something or not" checks
+        "diagnose.report" "A diagnose of each kind ends done with a report within a minute" diagnose
+        "diagnose.cancel" "A diagnose that is cancelled stops within 10 seconds" diagnose_cancel
         "scan.identify" "A module that identifies files answers for one with its endings" identify
         "scan.facets" "A module with facets fills in every one" facets
         "features.answer" "A module that provides a feature answers every call of its contract" features
@@ -477,6 +479,71 @@ impl Run<'_> {
             self.measure();
         }
         wrong(bad)
+    }
+
+    /// A temporary folder or file of a diagnose kind: a folder with its markers in it, or a file with
+    /// its first ending.
+    fn diagnosed(k: &witty_manifest::DiagnoseKind) -> std::io::Result<(tempfile::TempDir, PathBuf)> {
+        let d = tempfile::tempdir()?;
+        let at = match (k.markers.is_empty(), k.extensions.first()) {
+            (true, Some(ext)) => {
+                let f = d.path().join(format!("test{ext}"));
+                std::fs::write(&f, [0_u8; 2048])?;
+                f
+            }
+            _ => {
+                let folder = d.path().join("picked");
+                for m in &k.markers {
+                    std::fs::create_dir_all(folder.join(m))?;
+                }
+                std::fs::create_dir_all(&folder)?;
+                folder
+            }
+        };
+        Ok((d, at))
+    }
+
+    async fn diagnose(&mut self) -> Checked {
+        let Some(d) = self.p.manifest.extends.diagnose.clone() else {
+            return skip("the module diagnoses nothing");
+        };
+        let mut bad = vec![];
+        for k in &d.kinds {
+            let (_keep, at) = Self::diagnosed(k).map_err(|e| Found::Wrong(vec![format!("a folder for {}: {e}", k.name)]))?;
+            // An administrator is waiting for it: a minute.
+            let within = Duration::from_secs(60);
+            let answer = async {
+                let task = self.h.start_diagnose(&k.name, &at, json!({})).await?;
+                self.h.wait_task(&task, within).await
+            };
+            match answer.await {
+                Err(p) => bad.push(format!("{}: {p}", k.name)),
+                Ok(t) if t.state != witty_host::TaskState::Done => {
+                    bad.push(format!("{} ended {:?}: {}", k.name, t.state, t.result.unwrap_or_default()));
+                }
+                Ok(t) if t.report.is_none() => bad.push(format!("{} ended done with no report", k.name)),
+                Ok(_) => {}
+            }
+            self.measure();
+        }
+        wrong(bad)
+    }
+
+    async fn diagnose_cancel(&mut self) -> Checked {
+        let Some(k) = self.p.manifest.extends.diagnose.as_ref().and_then(|d| d.kinds.first()).cloned() else {
+            return skip("the module diagnoses nothing");
+        };
+        let (_keep, at) = Self::diagnosed(&k).map_err(|e| Found::Wrong(vec![format!("a folder for {}: {e}", k.name)]))?;
+        let task = self.h.start_diagnose(&k.name, &at, json!({})).await?;
+        if self.h.cancel_task(&task).is_err() {
+            // It ended before it could be cancelled: nothing to stop.
+            return Ok(());
+        }
+        let t = self.h.wait_task(&task, Duration::from_secs(11)).await?;
+        match t.state {
+            witty_host::TaskState::Cancelled | witty_host::TaskState::Done => Ok(()),
+            s => wrong(vec![format!("{} was cancelled and ended {s:?}: {}", k.name, t.result.unwrap_or_default())]),
+        }
     }
 
     /// The client for the process of the scan hook.

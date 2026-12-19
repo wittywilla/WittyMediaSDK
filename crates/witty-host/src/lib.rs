@@ -206,6 +206,12 @@ pub const CODES: &[Code] = &[
         fix: "Install the library on the server's computer, or let the module do without it.",
     },
     Code {
+        code: "WM4060",
+        title: "A diagnose went quiet",
+        explain: "The host made a task for a diagnose (extends.diagnose), and the module said nothing of it with patchTask for 60 seconds, or didn't end it within 10 seconds of task.cancelled. The host failed the task, and a later patch of it is refused with 409.",
+        fix: "Report progress with patchTask (Cx::task_progress) at least every minute, and stop and patch {state: cancelled} within 10 seconds of task.cancelled. The witty runtime does the second by itself.",
+    },
+    Code {
         code: "WM4033",
         title: "Too many tasks",
         explain: "A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.",
@@ -1381,19 +1387,105 @@ impl WittyHost {
     /// Every task the module's processes made with createTask, oldest first, with how each stands:
     /// running, or ended. What a process left open is failed when it stops or crashes.
     pub fn tasks(&self) -> Vec<Task> {
-        self.state().tasks.clone()
+        let mut s = self.state();
+        s.stall();
+        s.tasks.clone()
+    }
+
+    /// Starts a diagnose as the server does when an administrator picks a folder or file for one of
+    /// the kinds of the manifest's `extends.diagnose`: the host makes a cancellable task, and sends
+    /// the module POST /v1/diagnose with the task's id, the kind, the path and `options`. Gives the
+    /// task's id. Wait for it with [`wait_task`](Self::wait_task), cancel it with
+    /// [`cancel_task`](Self::cancel_task), or use [`diagnose`](Self::diagnose), which does both.
+    /// A kind the manifest doesn't list is 404.
+    pub async fn start_diagnose(&self, kind: &str, path: &Path, options: Value) -> Result<String, Problem> {
+        let m = &self.0.o.manifest;
+        let d = m
+            .extends
+            .diagnose
+            .as_ref()
+            .ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", "the manifest has no extends.diagnose"))?;
+        let k = d
+            .kinds
+            .iter()
+            .find(|k| k.name == kind)
+            .ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", format!("the diagnose kind {kind:?}")))?;
+        let options = match options {
+            Value::Object(o) => o.into_iter().collect(),
+            Value::Null => BTreeMap::new(),
+            _ => return Err(Problem::mismatch("options is an object")),
+        };
+        let name = if d.process.is_empty() { m.main().unwrap_or("main").to_owned() } else { d.process.clone() };
+        let task = self.state().begin_diagnose(&m.id, &name, &format!("Diagnose: {}", k.title))?;
+        let r = module::DiagnoseRequest { task: task.clone(), kind: kind.into(), path: path.to_string_lossy().into_owned(), options };
+        self.0.record.add(Kind::Check, &name, json!({"diagnose": kind, "task": task, "state": "started"}));
+        let sent = async {
+            let l = self.process(&name)?.acquire().await?;
+            l.client(&self.asked(None, &name, Duration::from_secs(30)))?.diagnose(&r).await
+        }
+        .await;
+        if let Err(p) = sent {
+            let failed = api::TaskPatch {
+                state: Some(api::TaskPatchState::Failed),
+                result: Some(p.to_string().chars().take(200).collect()),
+                ..Default::default()
+            };
+            drop(self.state().patch_task(&m.id, &task, &failed));
+            return Err(p);
+        }
+        Ok(task)
+    }
+
+    /// Waits until a task has ended, at most `within`, and gives it as it ended. The host fails a
+    /// diagnose that goes quiet or doesn't stop when cancelled ([`Durations`]) while it waits.
+    pub async fn wait_task(&self, id: &str, within: Duration) -> Result<Task, Problem> {
+        let start = Instant::now();
+        loop {
+            let found = {
+                let mut s = self.state();
+                s.stall();
+                s.tasks.iter().find(|t| t.id == id).cloned()
+            };
+            let t = found.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no task {id:?}")))?;
+            if t.state != TaskState::Running {
+                return Ok(t);
+            }
+            if start.elapsed() > within {
+                return Err(Problem::new(504, "WM4060", "A diagnose went quiet", format!("the task {id:?} hadn't ended after {within:?}")));
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// Diagnoses a folder or file as one of the manifest's kinds, as the server does, and waits for
+    /// the report: [`start_diagnose`](Self::start_diagnose), then [`wait_task`](Self::wait_task)
+    /// for at most an hour. A task that failed is a problem with its result (WM4060 when the host
+    /// failed it for going quiet), and one that was cancelled is a 409.
+    pub async fn diagnose(&self, kind: &str, path: &Path, options: Value) -> Result<api::DiagnoseReport, Problem> {
+        let task = self.start_diagnose(kind, path, options).await?;
+        let t = self.wait_task(&task, Duration::from_secs(3600)).await?;
+        let why = t.result.clone().unwrap_or_default();
+        match t.state {
+            TaskState::Done => t.report.ok_or_else(|| Problem::mismatch("the diagnose ended without a report")),
+            TaskState::Cancelled => Err(Problem::new(409, "WM4001", "It was cancelled", why)),
+            _ if t.stalled => Err(Problem::new(504, "WM4060", "A diagnose went quiet", why)),
+            _ => Err(Problem::new(502, "WM3004", "The module failed", why)),
+        }
     }
 
     /// Cancels a task as an administrator does from the Tasks page: the module is sent the event
     /// `task.cancelled` with the task's id, and must still end the task itself. A task that isn't
     /// running, or wasn't made with `cancellable`, is refused.
     pub fn cancel_task(&self, id: &str) -> Result<(), Problem> {
-        let s = self.state();
+        let mut s = self.state();
+        s.stall();
         let t = s.tasks.iter().find(|t| t.id == id && t.state == TaskState::Running);
         let t = t.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no running task {id:?}")))?;
         if !t.cancellable {
             return Err(Problem::mismatch(format!("the task {id:?} can't be cancelled")));
         }
+        // A diagnose has a while to stop, and then the host fails it.
+        s.cancelling(id);
         drop(s);
         self.send(api::events::TASK_CANCELLED, json!({"id": id}));
         Ok(())

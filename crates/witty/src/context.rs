@@ -72,6 +72,18 @@ impl Cx {
         self.module.upload(id).await
     }
 
+    /// Reports how far a task has got, from 0 to 1, with a line of what is going on: for a diagnose
+    /// (`DiagnoseRequest::task`), or a task the module made. A diagnose that says nothing for a
+    /// minute is failed by the host.
+    pub async fn task_progress(&self, task: &str, done: f64, detail: &str) -> Result<(), Problem> {
+        let p = host::TaskPatch {
+            progress: Some(done.clamp(0.0, 1.0)),
+            detail: Some(detail.chars().take(200).collect()).filter(|d: &String| !d.is_empty()),
+            ..Default::default()
+        };
+        self.module.patch_task(task, &p).await
+    }
+
     /// Reports how far a job has got, from 0 to 1.
     pub async fn progress(&self, run: &module::JobRun, done: f64, note: &str) -> Result<(), Problem> {
         let p = host::Progress {

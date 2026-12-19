@@ -52,6 +52,8 @@ codes! {
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares), settings/ (the module's settings pages), views/ (the module's views) and storage/ (what its views keep), so a route of the module can't start with any of them." "Give the route another path."
     WM1034 "Batches that nothing sends" "The scan hook says batch, so the host would send each folder's files to scanIdentifyBatch, but it doesn't set identify, so no file is ever sent to the module." "Set identify to true, or take batch out. A module that says batch answers scanIdentifyBatch (Module::scan_identify_batch) and needs no scanIdentify."
     WM1035 "Hashes that nothing receives" "The scan hook lists hashes to send in Identify.hashes, but it doesn't set identify, so no file is ever sent to the module and nothing would be hashed." "Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once."
+    WM1072 "A diagnose that can't be answered" "extends.diagnose has the host send POST /v1/diagnose of the module API (Module::diagnose) to the process it names, which reports with patchTask and stops when told task.cancelled. That process needs the capability diagnose among its own permissions, the module subscribes to task.cancelled, and options, when given, is a settings-like JSON Schema: an object with properties." "Give the process the diagnose permission, subscribe to task.cancelled, and make options {\"type\": \"object\", \"properties\": {...}}, or take options out."
+    WM1073 "Diagnose kinds that can't be offered" "extends.diagnose.kinds lists 1 to 32 kinds of folder or file an administrator may pick. A marker is the plain name of a folder or file directly inside a picked folder, such as VIDEO_TS or BDMV: not empty, with no / or \\, and not . or ..; an extension is a dot and 1 to 10 lower case letters or digits, such as .iso." "List 1 to 32 kinds, with plain names as markers and endings such as .iso as extensions."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -571,6 +573,9 @@ impl Checker<'_> {
                 self.bad(&WM1008, &pointer!["settingsPages", i, "id"], format!("{:?} is already a settings page", g.id));
             }
         }
+        if let Some(d) = &e.diagnose {
+            self.diagnose(d);
+        }
         let mut seen = HashSet::new();
         for (i, c) in e.checks.iter().enumerate() {
             if !seen.insert(&c.id) {
@@ -597,6 +602,57 @@ impl Checker<'_> {
                         Some(true) => {}
                     }
                 }
+            }
+        }
+    }
+
+    /// extends.diagnose: its process can answer it and be told to stop, its kinds can be offered,
+    /// and its options are a settings-like schema.
+    fn diagnose(&mut self, d: &crate::Diagnose) {
+        const MOST_KINDS: usize = 32;
+        self.process(&d.process, "/extends/diagnose/process");
+        self.needs("diagnose", "/extends/diagnose", "diagnosing what an administrator picks");
+        let name = if d.process.is_empty() { self.m.main().unwrap_or("main").to_owned() } else { d.process.clone() };
+        if self.m.processes.contains_key(&name) && !self.m.capabilities(&name).iter().any(|c| c == "diagnose") {
+            self.bad(
+                &WM1072,
+                "/extends/diagnose/process",
+                format!("the process {name:?} that answers it doesn't have the diagnose permission"),
+            );
+        }
+        if !self.m.events.subscribe.iter().any(|s| s.r#type == "task.cancelled") {
+            self.bad(&WM1072, "/extends/diagnose", "nothing tells the module to stop a diagnose: subscribe to task.cancelled");
+        }
+        if d.kinds.is_empty() || d.kinds.len() > MOST_KINDS {
+            self.bad(&WM1073, "/extends/diagnose/kinds", format!("{} kinds: from 1 to {MOST_KINDS}", d.kinds.len()));
+        }
+        static ENDING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\.[a-z0-9]{1,10}$").expect("it is one"));
+        let plain = |m: &str| !m.is_empty() && m != "." && m != ".." && !m.contains(['/', '\\']) && !m.chars().any(char::is_control);
+        let mut seen = HashSet::new();
+        for (i, k) in d.kinds.iter().enumerate() {
+            if !seen.insert(&k.name) {
+                self.bad(&WM1008, &pointer!["extends", "diagnose", "kinds", i, "name"], format!("{:?} is already a kind", k.name));
+            }
+            for (j, m) in k.markers.iter().enumerate() {
+                if !plain(m) {
+                    self.bad(&WM1073, &pointer!["extends", "diagnose", "kinds", i, "markers", j], format!("{m:?} isn't a plain name"));
+                }
+            }
+            for (j, x) in k.extensions.iter().enumerate() {
+                if !ENDING.is_match(x) {
+                    self.bad(
+                        &WM1073,
+                        &pointer!["extends", "diagnose", "kinds", i, "extensions", j],
+                        format!("{x:?} isn't an ending such as .iso"),
+                    );
+                }
+            }
+        }
+        if !d.options.is_empty() {
+            self.schema(&d.options, "/extends/diagnose/options");
+            let read = std::fs::read_to_string(self.dir.join(&d.options)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+            if read.is_some_and(|s| s["type"] != "object" || !s["properties"].is_object()) {
+                self.bad(&WM1072, "/extends/diagnose/options", format!("{} isn't an object with properties, as settings are", d.options));
             }
         }
     }
@@ -632,7 +688,10 @@ impl Checker<'_> {
             if HOST.keys().any(|h| h.split('.').next() == Some(first)) {
                 match HOST.get(&s.r#type) {
                     None => self.bad(&WM3012, &at, format!("the host doesn't send {}", s.r#type)),
-                    Some(c) if !c.is_empty() => self.needs(c, &at, &format!("hearing {}", s.r#type)),
+                    // One of several capabilities, such as tasks|diagnose.
+                    Some(c) if !c.is_empty() && !c.split('|').any(|one| self.m.permission(one).is_some()) => {
+                        self.needs(&c.replace('|', " or "), &at, &format!("hearing {}", s.r#type));
+                    }
                     Some(_) => {}
                 }
             } else if let Some(f) = feature {
@@ -1151,6 +1210,55 @@ mod tests {
         ] {
             std::fs::write(d.path().join("api.json"), ROUTES.replace(r#""/hello""#, &format!("{path:?}"))).unwrap();
             assert_eq!(codes(d.path()), want, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_diagnose_can_be_answered_stopped_and_offered() {
+        let why = "It looks at discs an administrator picks.";
+        let kinds = json!([{"name": "dvd", "title": "DVD folder", "markers": ["VIDEO_TS"]}, {"name": "iso", "title": "Disc image", "extensions": [".iso"]}]);
+        let good = |diagnose: Value| {
+            json!({"extends": {"diagnose": diagnose}, "events": {"subscribe": ["task.cancelled"]},
+                "permissions": [{"capability": "diagnose", "why": why}]})
+        };
+        let d = module(good(json!({"kinds": kinds})));
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        // With a settings-like schema of options.
+        std::fs::write(d.path().join("options.json"), r#"{"type":"object","properties":{"deep":{"type":"boolean"}}}"#).unwrap();
+        let d2 = module(good(json!({"kinds": kinds, "options": "options.json"})));
+        std::fs::copy(d.path().join("options.json"), d2.path().join("options.json")).unwrap();
+        assert_eq!(codes(d2.path()), Vec::<String>::new());
+        std::fs::write(d2.path().join("options.json"), r#"{"type":"string"}"#).unwrap();
+        assert_eq!(codes(d2.path()), ["WM1072 /extends/diagnose/options"]);
+        // Nothing to stop it with, a process without the permission, or none for the module.
+        let mut m = good(json!({"kinds": kinds}));
+        m["events"]["subscribe"] = json!([]);
+        assert_eq!(codes(module(m).path()), ["WM1072 /extends/diagnose"]);
+        let mut m = good(json!({"kinds": kinds}));
+        m["processes"] = json!({"main": {"permissions": [], "limits": {"memory": "32MB", "cpu": 0.5}}});
+        assert_eq!(codes(module(m).path()), ["WM1072 /extends/diagnose/process"]);
+        let mut m = good(json!({"kinds": kinds}));
+        m["permissions"] = json!([{"capability": "tasks", "why": why}]);
+        assert_eq!(codes(module(m).path()), ["WM2002 /extends/diagnose", "WM1072 /extends/diagnose/process"]);
+        // task.cancelled is heard with tasks or with diagnose.
+        let mut m = good(json!({"kinds": kinds}));
+        m["permissions"] = json!([{"capability": "notify", "why": why}]);
+        m["extends"] = json!({});
+        assert_eq!(codes(module(m).path()), ["WM2002 /events/subscribe/0"]);
+        // Kinds that can't be offered.
+        for (k, want) in [
+            (json!([]), "WM1073 /extends/diagnose/kinds"),
+            (json!((0..33).map(|i| json!({"name": format!("k{i}"), "title": "K"})).collect::<Vec<_>>()), "WM1073 /extends/diagnose/kinds"),
+            (json!([{"name": "a", "title": "A", "markers": ["VIDEO_TS/VOB"]}]), "WM1073 /extends/diagnose/kinds/0/markers/0"),
+            (json!([{"name": "a", "title": "A", "markers": ["BDMV", ".."]}]), "WM1073 /extends/diagnose/kinds/0/markers/1"),
+            (json!([{"name": "a", "title": "A", "markers": [""]}]), "WM1073 /extends/diagnose/kinds/0/markers/0"),
+            (json!([{"name": "a", "title": "A", "markers": ["a\\b"]}]), "WM1073 /extends/diagnose/kinds/0/markers/0"),
+            (json!([{"name": "a", "title": "A", "extensions": ["iso"]}]), "WM1073 /extends/diagnose/kinds/0/extensions/0"),
+            (json!([{"name": "a", "title": "A", "extensions": [".ISO"]}]), "WM1073 /extends/diagnose/kinds/0/extensions/0"),
+            (json!([{"name": "a", "title": "A", "extensions": [".toolongending"]}]), "WM1073 /extends/diagnose/kinds/0/extensions/0"),
+            (json!([{"name": "a", "title": "A"}, {"name": "a", "title": "B"}]), "WM1008 /extends/diagnose/kinds/1/name"),
+        ] {
+            assert_eq!(codes(module(good(json!({"kinds": k}))).path()), [want], "{k}");
         }
     }
 

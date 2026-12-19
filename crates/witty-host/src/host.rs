@@ -207,6 +207,8 @@ pub enum TaskState {
     Done,
     /// It ended badly, or the module stopped.
     Failed,
+    /// The module stopped it when it was cancelled.
+    Cancelled,
 }
 
 /// A task a module shows on the server's Tasks page.
@@ -230,6 +232,39 @@ pub struct Task {
     pub state: TaskState,
     /// A line on how it ended.
     pub result: Option<String>,
+    /// The host made it for a diagnose (`extends.diagnose`), for the module to end with a report.
+    pub diagnose: bool,
+    /// What the diagnose found, given with state done.
+    pub report: Option<DiagnoseReport>,
+    /// The host failed it with WM4060: it had no patch for too long, or didn't stop when cancelled.
+    pub stalled: bool,
+    /// When it was last patched (or made), by the host's clock.
+    pub last: Instant,
+    /// When it was cancelled, by the host's clock.
+    pub cancelled_at: Option<Instant>,
+}
+
+/// The most checks a diagnose report may have.
+pub const MOST_CHECKS: usize = 500;
+
+/// Checks a diagnose report against its schema's limits.
+fn report_fits(r: &DiagnoseReport) -> Result<(), Problem> {
+    let bad = |why: String| Err(Problem::mismatch(format!("report: {why}")));
+    if !(1..=200).contains(&r.summary.chars().count()) {
+        return bad("summary is 1 to 200 characters".into());
+    }
+    if r.checks.len() > MOST_CHECKS {
+        return bad(format!("{} checks, and it holds at most {MOST_CHECKS}", r.checks.len()));
+    }
+    for (i, c) in r.checks.iter().enumerate() {
+        let id = c.id.len() <= 64
+            && c.id.starts_with(|x: char| x.is_ascii_lowercase() || x.is_ascii_digit())
+            && c.id.chars().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '.' || x == '-');
+        if !id || !(1..=120).contains(&c.title.chars().count()) || c.detail.as_ref().is_some_and(|d| d.chars().count() > 1000) {
+            return bad(format!("checks[{i}]: an id of a-z, 0-9, . and -, a title of 1 to 120 characters, a detail of at most 1000"));
+        }
+    }
+    Ok(())
 }
 
 /// A picture an identified file named in `artwork`, which the host took in as its item's picture.
@@ -600,6 +635,7 @@ impl State {
         }
         self.next_task += 1;
         let id = format!("task-{}", self.next_task);
+        let last = self.now();
         self.tasks.push(Task {
             id: id.clone(),
             module: module.into(),
@@ -610,8 +646,53 @@ impl State {
             progress: None,
             state: TaskState::Running,
             result: None,
+            diagnose: false,
+            report: None,
+            stalled: false,
+            last,
+            cancelled_at: None,
         });
         Ok(id)
+    }
+
+    /// Makes the task of a diagnose, which the module may cancel and ends with a report.
+    pub fn begin_diagnose(&mut self, module: &str, process: &str, title: &str) -> Result<String, Problem> {
+        let title: String = title.chars().take(80).collect();
+        let id = self.create_task(module, process, &TaskNew { title, detail: None, cancellable: Some(true) })?;
+        if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id) {
+            t.diagnose = true;
+        }
+        Ok(id)
+    }
+
+    /// Fails the diagnose tasks that went quiet (no patch within [`Durations::diagnose_stall`]) or
+    /// didn't stop when cancelled (within [`Durations::diagnose_cancel`]), with WM4060.
+    ///
+    /// [`Durations::diagnose_stall`]: crate::Durations::diagnose_stall
+    /// [`Durations::diagnose_cancel`]: crate::Durations::diagnose_cancel
+    pub fn stall(&mut self) {
+        let (now, d) = (self.now(), self.durations);
+        for t in self.tasks.iter_mut().filter(|t| t.diagnose && t.state == TaskState::Running) {
+            let quiet = now.saturating_duration_since(t.last) > d.diagnose_stall;
+            let deaf = t.cancelled_at.is_some_and(|c| now.saturating_duration_since(c) > d.diagnose_cancel);
+            if quiet || deaf {
+                t.state = TaskState::Failed;
+                t.stalled = true;
+                t.result = Some(if deaf {
+                    format!("WM4060: it didn't stop within {:?} of being cancelled", d.diagnose_cancel)
+                } else {
+                    format!("WM4060: nothing was heard of it for {:?}", d.diagnose_stall)
+                });
+            }
+        }
+    }
+
+    /// Notes that a diagnose task was cancelled: the module has a while to end it.
+    pub fn cancelling(&mut self, id: &str) {
+        let now = self.now();
+        if let Some(t) = self.tasks.iter_mut().find(|t| t.id == id && t.diagnose) {
+            t.cancelled_at = Some(now);
+        }
     }
 
     /// Changes a task of a module that is still running. One that has ended, or that another module
@@ -623,14 +704,30 @@ impl State {
         if b.detail.as_ref().is_some_and(|d| d.chars().count() > 200) || b.result.as_ref().is_some_and(|d| d.chars().count() > 200) {
             return Err(Problem::mismatch("detail and result are at most 200 characters"));
         }
+        self.stall();
+        let now = self.now();
+        if self.tasks.iter().any(|t| t.id == id && t.module == module && t.stalled) {
+            return Err(Problem::new(409, "WM4060", "A diagnose went quiet", format!("the host failed the task {id:?} already"))
+                .fix("Report progress with patchTask at least every minute, and stop within 10 seconds of task.cancelled."));
+        }
         let t = self.tasks.iter_mut().find(|t| t.id == id && t.module == module && t.state == TaskState::Running);
         let t = t.ok_or_else(|| missing("task", id))?;
+        match (&b.report, t.diagnose, b.state) {
+            (Some(_), false, _) => return Err(Problem::mismatch("report is for the task of a diagnose only")),
+            (Some(_), true, s) if s != Some(TaskPatchState::Done) => return Err(Problem::mismatch("report comes with state done")),
+            (None, true, Some(TaskPatchState::Done)) => return Err(Problem::mismatch("a diagnose ends done with its report")),
+            (Some(r), ..) => report_fits(r)?,
+            _ => {}
+        }
         t.progress = b.progress.or(t.progress);
         t.detail = b.detail.clone().or_else(|| t.detail.take());
         t.result = b.result.clone().or_else(|| t.result.take());
+        t.report = b.report.clone().or_else(|| t.report.take());
+        t.last = now;
         match b.state {
             Some(TaskPatchState::Done) => t.state = TaskState::Done,
             Some(TaskPatchState::Failed) => t.state = TaskState::Failed,
+            Some(TaskPatchState::Cancelled) => t.state = TaskState::Cancelled,
             Some(TaskPatchState::Running) | None => {}
         }
         Ok(())

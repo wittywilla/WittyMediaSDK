@@ -115,6 +115,10 @@ object! {
     Scan { library_kinds: Vec<String>, process: String, describe: bool, identify: bool, batch: bool, extensions: Vec<String>, hashes: Vec<String>, facets: Vec<Facet>, }
     /// A question an administrator's diagnostics ask the module.
     Check { id: String, label: String, process: String, }
+    /// Folders or files an administrator may have the module diagnose.
+    Diagnose { process: String, kinds: Vec<DiagnoseKind>, options: String, }
+    /// One kind of folder or file a diagnose takes.
+    DiagnoseKind { name: String, title: String, markers: Vec<String>, extensions: Vec<String>, }
     /// A way to group and filter the library, filled in by the module's `scanDescribe`.
     Facet { id: String, label: String, }
     /// A player or reader: a view for media kinds or file formats.
@@ -127,6 +131,7 @@ object! {
         jobs: Vec<Job>,
         scan: Option<Scan>,
         checks: Vec<Check>,
+        diagnose: Option<Diagnose>,
         players: Vec<Opens>,
         readers: Vec<Opens>,
         setup: Vec<Contribution>,

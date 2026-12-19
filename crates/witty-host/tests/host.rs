@@ -196,6 +196,29 @@ async fn child() {
         })
         .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
+        .diagnose(|cx, r| async move {
+            use witty::host::{DiagnoseCheck, DiagnoseCheckStatus as S, DiagnoseReport};
+            let check = |id: &str, status| DiagnoseCheck { id: id.into(), title: id.to_uppercase(), status, detail: None };
+            match r.kind.as_str() {
+                "dvd" => {
+                    cx.task_progress(&r.task, 0.5, "Looking for VIDEO_TS").await?;
+                    let has = std::path::Path::new(&r.path).join("VIDEO_TS").is_dir();
+                    let summary = format!("{} {}", if has { "fine" } else { "no VIDEO_TS" }, serde_json::to_string(&r.options).unwrap());
+                    Ok(DiagnoseReport { summary, checks: vec![check("video-ts", if has { S::Ok } else { S::Fail })] })
+                }
+                // Says how it goes until it is stopped.
+                "slow" => loop {
+                    cx.task_progress(&r.task, 0.1, "Slow").await?;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                },
+                // Says nothing, ever.
+                "quiet" => std::future::pending::<Result<DiagnoseReport, Problem>>().await,
+                "big" => {
+                    Ok(DiagnoseReport { summary: "Many".into(), checks: (0..501).map(|i| check(&format!("c{i}"), S::Warn)).collect() })
+                }
+                _ => Err(Problem::new(500, "WM3004", "It broke", "on purpose")),
+            }
+        })
         .command("take", |cx, r| async move {
             // A file a person uploaded for the page's action, read as it comes.
             let mut u = cx.upload(&r).await?;
@@ -329,7 +352,12 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         "extends":{"jobs":[{"id":"tidy","label":"Tidy","process":"main","byHand":true}],
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
-    m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    // "+permissions" are added to the test's own; anything else replaces what is there.
+    let mut more = more.as_object().unwrap().clone();
+    if let Some(Value::Array(extra)) = more.remove("+permissions") {
+        m["permissions"].as_array_mut().unwrap().extend(extra);
+    }
+    m.as_object_mut().unwrap().extend(more);
     if native {
         m["native"] = json!("native.json");
         m["permissions"].as_array_mut().unwrap().push(ask("native.run"));
@@ -1507,6 +1535,62 @@ async fn a_save_streams_a_route_to_disk_with_no_cap_and_resumes() {
     assert_eq!(h.save(Some(&sam), "big", &none, &none, &to).await.unwrap_err().status, 400);
     assert_eq!(h.save(Some(&sam), "nope", &none, &none, &to).await.unwrap_err().status, 404);
     assert_eq!(h.save(None, "export", &none, &small, &to).await.unwrap_err().status, 401);
+    h.stop().await;
+}
+
+// ---- Diagnose
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_diagnose_reports_stops_when_cancelled_and_fails_when_it_goes_quiet() {
+    use witty::host::{DiagnoseCheckStatus, TaskPatch, TaskPatchState};
+    use witty_host::{Durations, TaskState};
+    let why = "The test needs it.";
+    let kinds: Vec<Value> = ["slow", "quiet", "bad", "big"].iter().map(|k| json!({"name": k, "title": k})).collect();
+    let mut all = vec![json!({"name": "dvd", "title": "DVD folder", "markers": ["VIDEO_TS"]})];
+    all.extend(kinds);
+    let more = json!({"+permissions": [{"capability": "diagnose", "why": why}],
+        "events": {"subscribe": ["user.deleted", "task.cancelled"], "emit": [{"type": "done", "schema": "done.json"}]},
+        "extends": {"diagnose": {"kinds": all}}});
+    let (d, h) = start(more, |o| o.durations = Durations { diagnose_stall: Duration::from_secs(2), ..Durations::default() });
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+
+    // A report, with the path and options the module was given.
+    let disc = d.path().join("disc");
+    std::fs::create_dir_all(disc.join("VIDEO_TS")).unwrap();
+    let r = h.diagnose("dvd", &disc, json!({"deep": true})).await.unwrap();
+    assert_eq!(r.summary, r#"fine {"deep":true}"#);
+    assert_eq!((r.checks.len(), r.checks[0].status), (1, DiagnoseCheckStatus::Ok));
+    let t = h.tasks().into_iter().last().unwrap();
+    assert_eq!((t.state, t.diagnose, t.progress, t.title.as_str()), (TaskState::Done, true, Some(0.5), "Diagnose: DVD folder"));
+    let r = h.diagnose("dvd", d.path(), Value::Null).await.unwrap();
+    assert_eq!((r.summary.as_str(), r.checks[0].status), ("no VIDEO_TS {}", DiagnoseCheckStatus::Fail));
+    // A failure, a report with more than 500 checks, and a kind the manifest doesn't have.
+    let p = h.diagnose("bad", d.path(), Value::Null).await.unwrap_err();
+    assert!(p.status == 502 && p.detail.contains("on purpose"), "{p:?}");
+    let p = h.diagnose("big", d.path(), Value::Null).await.unwrap_err();
+    assert!(p.status == 502 && p.detail.contains("500"), "{p:?}");
+    assert_eq!(h.diagnose("nope", d.path(), Value::Null).await.unwrap_err().status, 404);
+
+    // Cancelled: the module stops, and ends the task as cancelled within 10 seconds.
+    let slow = h.start_diagnose("slow", d.path(), Value::Null).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // A diagnose ends done only with its report.
+    let done = TaskPatch { state: Some(TaskPatchState::Done), ..Default::default() };
+    assert_eq!(h.client(None).patch_task(&slow, &done).await.unwrap_err().status, 400);
+    h.cancel_task(&slow).unwrap();
+    let t = h.wait_task(&slow, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(t.state, TaskState::Cancelled, "{t:?}");
+    assert!(!t.stalled);
+
+    // Quiet for longer than the host waits: failed with WM4060, and a later patch is 409.
+    let quiet = h.start_diagnose("quiet", d.path(), Value::Null).await.unwrap();
+    let t = h.wait_task(&quiet, Duration::from_secs(10)).await.unwrap();
+    assert!(t.state == TaskState::Failed && t.stalled && t.result.as_deref().is_some_and(|r| r.contains("WM4060")), "{t:?}");
+    let late = TaskPatch { progress: Some(0.9), ..Default::default() };
+    let p = h.client(None).patch_task(&quiet, &late).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (409, "WM4060"));
+    let p = h.diagnose("quiet", d.path(), Value::Null).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (504, "WM4060"));
     h.stop().await;
 }
 
