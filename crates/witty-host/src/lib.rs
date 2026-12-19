@@ -267,6 +267,34 @@ pub struct Options {
     /// Whether the server's owner agreed to download logos, which `getServer` says, made by
     /// [`logo_consent`](Self::logo_consent). No, by default, as on a new server.
     pub logo_consent: bool,
+    /// How long the host keeps what it hands over for a while. The defaults are a real host's;
+    /// tests shorten them.
+    pub durations: Durations,
+}
+
+/// How long the host keeps what it hands over for a while, and waits for a module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Durations {
+    /// How long an upload may be read after the command it was given to answered: 10 minutes.
+    pub upload_after_answer: Duration,
+    /// The longest an upload is kept after it came, whatever happens: 1 hour.
+    pub upload_most: Duration,
+    /// How long a running diagnose task may go without a patch before the host fails it with
+    /// WM4060: 60 seconds.
+    pub diagnose_stall: Duration,
+    /// How long a module has to end a diagnose task it was told to cancel: 10 seconds.
+    pub diagnose_cancel: Duration,
+}
+
+impl Default for Durations {
+    fn default() -> Self {
+        Self {
+            upload_after_answer: Duration::from_secs(600),
+            upload_most: Duration::from_secs(3600),
+            diagnose_stall: Duration::from_secs(60),
+            diagnose_cancel: Duration::from_secs(10),
+        }
+    }
 }
 
 /// The id of the made-up module that provides the features [`Options::provide`] makes.
@@ -343,6 +371,7 @@ impl Options {
             provided_routes: vec![],
             playing: 0,
             logo_consent: false,
+            durations: Durations::default(),
         }
     }
 
@@ -1420,11 +1449,51 @@ impl WittyHost {
     /// Forwards an app's page command to the module that owns it, as a person. `name` is the
     /// command without the `<module>:` prefix. A command the module doesn't have is 404 WM4001.
     /// What the module answers must be an SDUI Answer, or it is a 502 that says why not.
+    ///
+    /// A request whose `params.upload` is the id of an [`upload`](Self::upload) gives that upload to
+    /// the module, as the server does for an action that takes a file: from then only this module
+    /// may read it with readUpload, until a while after the command answered
+    /// ([`Durations`]).
     pub async fn command(&self, person: Option<&Person>, name: &str, r: &module::CommandRequest) -> Result<witty_screens::Answer, Problem> {
         let main = self.0.o.manifest.main().unwrap_or("main");
-        let l = self.process("")?.acquire().await?;
-        let body = l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await?;
-        answer_of(name, body)
+        let upload = r.params.get("upload").and_then(Value::as_str);
+        if let Some(id) = upload {
+            self.state().give_upload(id, &self.0.o.manifest.id);
+        }
+        let answer = async {
+            let l = self.process("")?.acquire().await?;
+            l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await
+        }
+        .await;
+        if let Some(id) = upload {
+            self.state().upload_answered(id);
+        }
+        answer_of(name, answer?)
+    }
+
+    /// Keeps a file as if a person had uploaded it to the server for one of the module's page
+    /// actions, and gives its id. Run a command with it in `params.upload` ([`command`](Self::command),
+    /// or [`upload_command`](Self::upload_command)) to give it to the module. `name` is sanitised as
+    /// the server does: no folders, no control characters, at most 255 characters.
+    pub fn upload(&self, bytes: Vec<u8>, name: &str, content_type: &str) -> String {
+        self.state().add_upload(bytes, name, content_type)
+    }
+
+    /// Runs a page command of `screen` with an upload in `params.upload`, as the server does when an
+    /// app uploads a file for one of the page's actions.
+    pub async fn upload_command(
+        &self,
+        person: Option<&Person>,
+        name: &str,
+        screen: &str,
+        upload: &str,
+    ) -> Result<witty_screens::Answer, Problem> {
+        let r = module::CommandRequest {
+            screen: screen.into(),
+            params: [("upload".to_owned(), Value::from(upload))].into(),
+            ..Default::default()
+        };
+        self.command(person, name, &r).await
     }
 
     /// Sends an event to the module, if it subscribes to it. It is delivered soon, and again later

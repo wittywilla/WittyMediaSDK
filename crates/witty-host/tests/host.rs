@@ -40,6 +40,19 @@ async fn child() {
             "device" => json!(cx.device()),
             w if w.starts_with("find-") => json!(cx.host_as_module().find_library(&w[5..]).await?),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
+            // upload-<id>, or upload-<id>-<from>-<to>: what the module reads of an upload.
+            w if w.starts_with("upload-") => {
+                let p: Vec<&str> = w[7..].split('~').collect();
+                let mut u = match p.as_slice() {
+                    [id, from, to] => h.upload_part(id, from.parse().unwrap(), to.parse().ok()).await?,
+                    _ => h.upload(p[0]).await?,
+                };
+                let mut bytes = vec![];
+                while let Some(piece) = u.next().await {
+                    bytes.extend_from_slice(&piece?);
+                }
+                json!({"name": u.name, "type": u.content_type, "length": u.length, "bytes": bytes})
+            }
             "module-id" => json!([cx.module_id(), witty::module_id(), witty::routes_base(), std::env::var(witty::env::MODULE).ok()]),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
@@ -183,6 +196,15 @@ async fn child() {
         })
         .socket("flood", |_, s| async move { s.send(vec![7_u8; 5000]).await })
         .job("tidy", |cx, run| async move { cx.progress(&run, 0.5, "half").await })
+        .command("take", |cx, r| async move {
+            // A file a person uploaded for the page's action, read as it comes.
+            let mut u = cx.upload(&r).await?;
+            let mut n = 0;
+            while let Some(piece) = u.next().await {
+                n += piece?.len();
+            }
+            Ok(witty::Answer::message(format!("{} {} {n}", u.name, u.content_type), "success"))
+        })
         .check("up", |_| async {
             Ok(witty::module::CheckResult { ok: false, detail: Some("nothing answered".into()), fix: Some("Start it.".into()) })
         })
@@ -1485,6 +1507,61 @@ async fn a_save_streams_a_route_to_disk_with_no_cap_and_resumes() {
     assert_eq!(h.save(Some(&sam), "big", &none, &none, &to).await.unwrap_err().status, 400);
     assert_eq!(h.save(Some(&sam), "nope", &none, &none, &to).await.unwrap_err().status, 404);
     assert_eq!(h.save(None, "export", &none, &small, &to).await.unwrap_err().status, 401);
+    h.stop().await;
+}
+
+// ---- Uploads
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_is_read_only_by_the_module_its_command_got_it_and_only_for_a_while() {
+    use witty_host::Durations;
+    let (_d, h) = start(json!({}), |o| {
+        o.durations = Durations { upload_after_answer: Duration::from_secs(2), upload_most: Duration::from_secs(8), ..Durations::default() }
+    });
+    let sam = 1;
+    let bytes: Vec<u8> = (0..300_000_u32).map(|i| (i % 253) as u8).collect();
+    let id = h.upload(bytes.clone(), "C:\\Users\\sam/clips/Bóat\u{7}trip.mp4", "video/mp4");
+    // Not before a command of the module got it.
+    assert_eq!(ask(&h, sam, &format!("upload-{id}")).await.1["code"], "WM4001");
+    // The command reads it as it comes, with its sanitised name and its type.
+    let a = h.upload_command(people().get(sam), "take", "clips", &id).await.unwrap();
+    assert_eq!(serde_json::to_value(&a).unwrap()["message"], "Bóattrip.mp4 video/mp4 300000");
+    // And the module may read it after the command answered: the whole, with its length,
+    let (status, v) = ask(&h, sam, &format!("upload-{id}")).await;
+    assert_eq!(
+        (status, v["name"].as_str(), v["type"].as_str(), v["length"].as_u64()),
+        (200, Some("Bóattrip.mp4"), Some("video/mp4"), Some(300_000))
+    );
+    assert_eq!(serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap(), bytes);
+    // or a range of it.
+    let v = ask(&h, sam, &format!("upload-{id}~1000~1999")).await.1;
+    assert_eq!(
+        (v["length"].as_u64(), serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap()),
+        (Some(1000), bytes[1000..2000].to_vec())
+    );
+    let v = ask(&h, sam, &format!("upload-{id}~299990~x")).await.1;
+    assert_eq!(serde_json::from_value::<Vec<u8>>(v["bytes"].clone()).unwrap(), bytes[299_990..].to_vec());
+    assert_eq!(ask(&h, sam, &format!("upload-{id}~400000~x")).await.0, 416);
+    // The name header, as the module gets it from the host itself.
+    let r = h.client(None).read_upload(&id, Default::default()).await.unwrap();
+    assert_eq!(r.headers()["witty-upload-name"], "B%C3%B3attrip.mp4");
+    assert_eq!(r.headers()["content-type"], "video/mp4");
+    // Another module may not, and it looks the same as one that isn't there.
+    let other = h.client_as_module("other", &[]);
+    assert_eq!(other.upload(&id).await.unwrap_err().code, "WM4001");
+    assert_eq!(other.upload(&id).await.unwrap_err().status, 404);
+    assert_eq!(h.client(None).upload("upload-nope").await.unwrap_err().code, "WM4001");
+    // A while after the command answered, it is gone.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(ask(&h, sam, &format!("upload-{id}")).await.1["code"], "WM4001");
+    // And never more than its most after it came, however lately a command answered. (The host's
+    // clock is moved on for the wait before the command.)
+    let late = h.upload(b"late".to_vec(), "late.txt", "text/plain");
+    h.advance(Duration::from_secs(7));
+    h.upload_command(people().get(sam), "take", "clips", &late).await.unwrap();
+    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.0, 200);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.1["code"], "WM4001", "8 s after it came, 1.5 s after the answer");
     h.stop().await;
 }
 

@@ -65,6 +65,13 @@ impl Cx {
         self.request.deadline
     }
 
+    /// Reads the file a person uploaded for a page command, which the command was given in
+    /// `params.upload`, as it comes. A request with no upload is a 400.
+    pub async fn upload(&self, r: &module::CommandRequest) -> Result<witty_api::Upload, Problem> {
+        let id = r.params.get("upload").and_then(serde_json::Value::as_str).ok_or_else(|| Problem::missing("params.upload"))?;
+        self.module.upload(id).await
+    }
+
     /// Reports how far a job has got, from 0 to 1.
     pub async fn progress(&self, run: &module::JobRun, done: f64, note: &str) -> Result<(), Problem> {
         let p = host::Progress {

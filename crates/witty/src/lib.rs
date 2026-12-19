@@ -48,7 +48,7 @@ pub use server::{Module, boxed};
 pub use sockets::{HostSockets, Message, Sender, Socket};
 pub use witty_api::wire::{Boot, MAX_MESSAGE, Opened, env, headers};
 pub use witty_api::{
-    Problem, Timestamp,
+    Problem, Timestamp, Upload,
     host::{self, HostClient, events},
     module, rt, socket,
 };
