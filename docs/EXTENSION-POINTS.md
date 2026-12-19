@@ -32,6 +32,7 @@ makes and answers every call a server makes. To start a new module, copy that fo
 - [Player controls](#player-controls)
 - [Background jobs](#background-jobs)
 - [API routes](#api-routes)
+- [Bundled native code](#bundled-native-code)
 - [Shared features](#shared-features)
 - [How every app draws them](#how-every-app-draws-them)
 - [Rules every extension point follows](#rules-every-extension-point-follows)
@@ -429,6 +430,97 @@ the response: its body is the bytes, and its `Content-Range` says which were giv
   server does and lets it read those files, `h.scan_folder_file(library, path, bytes)`, which puts a file beside them
   without sending it, and `h.advance(duration)`, which moves the clock on to try
   the 10 minutes.
+
+## Bundled native code
+
+A module's users install nothing: a native library the module needs comes in its package, and
+every part of it is credited, GPL parts above all.
+
+**The helper.** A module program is a static musl program on Linux, which can't load a shared
+library. Native code therefore runs in a **helper**: one of the module's `processes` that says
+`"helper": true`. `witty pack` builds a helper dynamically linked, with the system's C library on
+Linux (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) and for the normal target on
+Windows and macOS, and puts its program under `bundled/<os>-<arch>/` in place of `bin/`. A helper
+whose build entry is a command gets `WITTY_HELPER=1` and `WITTY_TARGET`. A helper with no build
+entry and no `Cargo.toml` is the program the module already has at
+`bundled/<os>-<arch>/<name>`. The host starts a helper like any process (on demand or always,
+with the same memory cap and sandbox), and the module reaches it only over a socket between its
+processes (`x-witty-process` with `x-witty-socket`, opened with `GET /v1/sockets/{operationId}`).
+The module's other programs never load native code.
+
+```json
+"processes": {
+  "main": { "limits": { "memory": "64MB", "cpu": 0.5 } },
+  "decoder": { "helper": true, "limits": { "memory": "256MB", "cpu": 1 } }
+}
+```
+
+**What a helper is given**, and no other process:
+
+- `WITTY_BUNDLED`: the package's `bundled/<os>-<arch>/`. In Rust, `witty::bundled::path("libexample.so.2")`
+  gives the absolute path of a file there, and refuses a name with a path in it, `.` and `..`.
+- On Linux, `LD_LIBRARY_PATH` set to that folder alone. The host never adds a system library
+  folder. Bundled libraries find each other by rpath `$ORIGIN` (Linux), `@loader_path` (macOS),
+  or the same folder (Windows: `LoadLibraryEx` with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`).
+- `WITTY_USER_LIBRARY`: the one library file an administrator supplied, read in Rust with
+  `witty::bundled::user_library()`. It comes from the one settings property that says
+  `"x-witty-user-library": true` (a string the server sets), and needs the high-risk, opt-in
+  capability `native.userLibrary`, asked for as optional; consent says "A library you supply, at
+  your own risk". The host gives it only to a helper granted that capability, and only when the
+  path is absolute and names a regular file that is there; otherwise the helper gets nothing, and
+  the module's log says why. That file is outside the package, so WM1041 doesn't apply to it.
+
+**`bundled` entries** credit every native part, in `witty.json`:
+
+```json
+"bundled": [{
+  "name": "libexample",
+  "version": "2.1.0",
+  "license": "LGPL-2.1-or-later",
+  "source": "https://example.org/releases/libexample-2.1.0.tar.xz",
+  "text": "licenses/libexample.txt",
+  "files": {
+    "linux-x64": ["bundled/linux-x64/libexample.so.2"],
+    "windows-x64": ["bundled/windows-x64/example-2.dll"]
+  }
+}]
+```
+
+`license` is an SPDX expression, `source` an https address of this very version's source,
+`text` the licence's full text in the module, `offer` (optional) a written offer of the source
+in the module. `files` lists, per platform (`linux-x64`, `linux-arm64`, `macos-x64`,
+`macos-arm64`, `windows-x64`, `windows-arm64`), the files under `bundled/<platform>/`. An entry
+without `files` credits a part linked statically into a program, or code the module downloads
+at run time (the `native.json` list of `native.run` names what may run; its parts are credited
+here).
+
+**Linux.** A part linked into a static musl module program is linked at build time (its
+`build.rs`); a shared library is loaded only by a helper. An LGPL part linked statically into an
+AGPL module is fine, as the whole is AGPL. A module under another licence keeps LGPL parts in
+shared libraries a helper loads, or offers what is needed to relink.
+
+**Credits.** `witty pack` writes `credits.json` and `CREDITS.md` at the root of every package:
+each `bundled` entry, then every crate each program built with cargo links for its target
+(found with `cargo metadata`, without dev- and build-dependencies and procedural macros), each
+with its licence and full licence text: the crate's own `LICENSE*`, `LICENCE*`, `COPYING*`,
+`NOTICE*` or `UNLICENSE` files, or the standard SPDX text for its licence. `credits.json` is
+`{"credits": 1, "entries": [{name, version, license, source, kind, text, offer?}]}`, with `kind`
+`native` or `crate`; the server's module page reads it. The crate `witty-credits` does all of
+this, and an app can use it from a build script or an xtask.
+
+**`witty pack`** puts `bundled/<platform>/` only into that platform's package, never another's,
+and the signature covers it as any file.
+
+**What `witty check` and `witty pack` refuse:**
+
+| Code | What |
+| --- | --- |
+| WM1036 | A `.dll`, `.so`, `.so.N` or `.dylib` anywhere in the package, or a file under `bundled/`, that no entry lists (a helper's own program aside); or an entry that lists a file that isn't there or isn't under its platform's folder |
+| WM1037 | An entry without `name`, `version`, `license`, `source` or `text`, a licence that isn't SPDX, or a `text` or `offer` that isn't there |
+| WM1038 | A GPL, LGPL or AGPL part with neither an https `source` nor an `offer` |
+| WM1039 | A linked crate with no licence text either way |
+| WM1040 | A helper with no program for a platform being packed, or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
+| WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
 
 ## Shared features
 
