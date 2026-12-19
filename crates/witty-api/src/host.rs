@@ -1993,6 +1993,9 @@ pub struct ServerInfo {
     pub name: String,
     /// The server's version.
     pub version: String,
+    /// Whether the server's owner agreed to download logos (of channels and titles) from outside picture services. Until they do, the server refuses every such lookup, so a module can skip it and say where to agree (the server's settings). A module keeps no consent of its own.
+    #[serde(rename = "logoConsent")]
+    pub logo_consent: bool,
 }
 
 /// How busy playback is.

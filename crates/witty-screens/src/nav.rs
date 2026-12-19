@@ -167,7 +167,7 @@ fn views(l: &MenuLibrary) -> Vec<MenuView> {
         _ => &[
             ("recent", "Recently added", "plus", "sort", "added"),
             ("rating", "Top rated", "star", "sort", "rating"),
-            ("newest", "Newest releases", "calendar", "sort", "newest"),
+            ("newest", "Newest releases", "calendar", "sort", "released"),
             ("all", "All", "list", "sort", "title"),
         ],
     };
@@ -281,7 +281,7 @@ pub fn render_navigation<'p>(
             }
         }
     }
-    let personal = ctx.can_personalise.then(|| arrange(&mut items, own, ff));
+    let personal = ctx.can_personalise.then(|| arrange(&mut items, own, ff, &ctx.base_path));
     let overflow = own.map_or("", |p| p.overflow.as_str());
     let overflow = if overflow == "scroll" { "scroll" } else { "more" };
     if overflow == "more" {
@@ -298,7 +298,7 @@ pub fn render_navigation<'p>(
 
 /// Puts the entries in the profile's order and takes out those it hid. Answers the list to
 /// arrange, hidden ones marked.
-fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str) -> PersonalInfo {
+fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str, base: &str) -> PersonalInfo {
     let nothing = Personal::default();
     let own = own.unwrap_or(&nothing);
     items.sort_by_key(|e| own.order.iter().position(|id| *id == e.id).unwrap_or(usize::MAX));
@@ -314,7 +314,7 @@ fn arrange(items: &mut Vec<MenuEntry>, own: Option<&Personal>, form_factor: &str
             .map(String::from)
             .collect(),
         sections,
-        url: "/api/v2/menu/personal".into(),
+        url: format!("{base}/menu/personal"),
         ..PersonalInfo::default()
     }
 }

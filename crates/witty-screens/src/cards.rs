@@ -135,10 +135,38 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
 pub(crate) fn sound(a: &Action) -> bool {
     match a.kind.as_str() {
         "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
-        "upload" => !a.params.text("name").is_empty() && !a.op.is_empty(),
+        // A title, or a stream this server made: exactly one, the stream a path under /api/v2/.
+        "play" => a.item.is_empty() != a.url.is_empty() && (a.url.is_empty() || stream_path(&a.url)),
+        "upload" => !a.params.text("name").is_empty() && !a.op.is_empty() && a.params.get("accept").is_none_or(accepts),
         "copy" => !a.params.text("text").is_empty(),
         _ => true,
     }
+}
+
+/// Whether a stream to play is a path of this server's: under /api/v2/, with nothing that
+/// leaves it.
+pub(crate) fn stream_path(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    url.starts_with("/api/v2/")
+        && url.len() <= 2048
+        && !url.contains('\\')
+        && !url.to_ascii_lowercase().contains("%2e")
+        && !url.to_ascii_lowercase().contains("%2f")
+        && !url.to_ascii_lowercase().contains("%5c")
+        && path.split('/').all(|seg| !matches!(seg, "." | ".."))
+        && url.chars().all(|c| c.is_ascii_graphic())
+}
+
+/// Whether an upload's accept is a list of file types (video/*, image/png) or endings (.zip).
+pub(crate) fn accepts(v: &serde_json::Value) -> bool {
+    let kind = |s: &str| {
+        let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-');
+        match s.split_once('/') {
+            Some((a, b)) => !a.is_empty() && a.chars().all(ok) && (b == "*" || (!b.is_empty() && b.chars().all(ok))),
+            None => s.len() > 1 && s.starts_with('.') && s[1..].chars().all(|c| c.is_ascii_alphanumeric()),
+        }
+    };
+    v.as_array().is_some_and(|l| !l.is_empty() && l.len() <= 20 && l.iter().all(|x| x.as_str().is_some_and(|s| s.len() <= 100 && kind(s))))
 }
 
 /// Whether a field's pattern reads alike in Rust and in JavaScript: no lookaround and no
@@ -150,7 +178,7 @@ pub(crate) fn portable(pattern: &str) -> bool {
     let b = pattern.as_bytes();
     let backreference = b.windows(2).any(|w| w[0] == b'\\' && ((w[1].is_ascii_digit() && w[1] != b'0') || w[1] == b'k'));
     let lookaround = ["(?=", "(?!", "(?<=", "(?<!"].iter().any(|l| pattern.contains(l));
-    !backreference && !lookaround && regex_lite::Regex::new(&format!("^(?:{pattern})$")).is_ok()
+    !backreference && !lookaround && regex::Regex::new(&format!("^(?:{pattern})$")).is_ok()
 }
 
 /// A control as an app is sent it, or none when it can't be drawn. A secret's value never leaves
@@ -301,7 +329,7 @@ impl Renderer<'_> {
         if !it.play_id.is_empty() && it.can.iter().any(|c| c == "play") {
             set("playId", it.play_id.clone().into());
         }
-        n.action = it.action.clone().or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route))).map(Box::new);
+        n.action = it.action.clone().filter(sound).or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route))).map(Box::new);
         self.scope(&mut n, &it.scope);
         n
     }

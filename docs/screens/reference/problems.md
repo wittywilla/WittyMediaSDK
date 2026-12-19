@@ -202,6 +202,12 @@ The page asks the server again every few seconds. That keeps a small computer, a
 
 **Fix:** Ask less often: 30 seconds or more, or not at all.
 
+## SD4009: A command no one serves
+
+Something on the page, written or from the sample data, runs a command that is neither one of the catalogue's nor this module's own. Pressing it gets an answer of 404.
+
+**Fix:** Use a command from the catalogue, such as settings.save, or declare it in the module's commands as <module>:<op>.
+
 ## SD5001: Renderer draws it differently
 
 What this build makes of the case isn't what the case says, so screens would look different from the ones that were agreed.

@@ -207,9 +207,15 @@ fn refine(defs: &mut Map<String, Value>) {
     if let Some(a) = defs.get_mut("Action") {
         a["properties"]["type"]["enum"] = names(c.actions.iter().map(|a| a.kind.as_str()));
     }
-    if defs.contains_key("Node") {
-        for s in &c.shapes {
-            defs.insert(s.name.clone(), object(s.fields.iter(), &s.description, true));
+    // A document draws the shapes; a page's settings may also take one (a FilterBar's own sorts).
+    // What nothing refers to is swept out after.
+    let drawn = defs.contains_key("Node");
+    for s in &c.shapes {
+        let def = object(s.fields.iter(), &s.description, true);
+        if drawn {
+            defs.insert(s.name.clone(), def);
+        } else {
+            defs.entry(s.name.clone()).or_insert(def);
         }
     }
 }
@@ -262,7 +268,10 @@ fn property(p: &PropSpec) -> Value {
         // A view is one of the catalogue's or a module's own, <module>.<name>; a command likewise,
         // <module>:<op>.
         "enum" if p.name == "view" => json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*\\."}]}),
-        "enum" if p.name == "op" => json!({"type": "string", "anyOf": [{"enum": options()}, {"pattern": "^[a-z][a-z0-9-]*:"}]}),
+        "enum" if witty_screens::catalogue::takes_command(p) => {
+            let ops: Vec<String> = witty_screens::catalogue::command_choices().into_iter().map(|o| o.value).collect();
+            json!({"type": "string", "anyOf": [{"enum": ops}, {"pattern": "^[a-z][a-z0-9-]*:"}]})
+        }
         "enum" if !p.options.is_empty() => json!({"type": "string", "enum": options()}),
         "enumList" if !p.options.is_empty() => json!({"type": "array", "items": {"type": "string", "enum": options()}}),
         "enumList" | "stringList" => json!({"type": "array", "items": {"type": "string"}}),

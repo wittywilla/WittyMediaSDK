@@ -620,6 +620,27 @@ pub struct Scene<'d> {
     pub access: Vec<Access<'d>>,
     /// What to ask the server for now.
     pub wanted: Vec<Wanted<'d>>,
+    /// Where a live picture plays over what is painted: the app puts its own shared player there,
+    /// one at a time. One it can't play leaves the painted picture showing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub live: Vec<Live<'d>>,
+}
+
+/// A live stream to play in a box of the page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Live<'d> {
+    /// The node it belongs to.
+    pub node: &'d str,
+    /// Where it plays, on the page.
+    pub rect: Rect,
+    /// The route of the stream in the app.
+    pub route: &'d str,
+    /// Played without sound.
+    pub muted: bool,
+    /// How long the highlight stays put before it starts, in milliseconds.
+    pub settle_ms: i64,
+    /// Kept playing when focus leaves (a guide's "last"), not stopped.
+    pub keep: bool,
 }
 
 /// A way to move focus.

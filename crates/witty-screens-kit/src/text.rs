@@ -53,7 +53,7 @@ pub fn texts() -> Value {
         json!(c.page_kinds),
         json!(c.lists),
         json!(c.stock_pages),
-        c.tv_levels.clone(),
+        (*c.tv_levels).clone(),
     ];
     parts.iter().for_each(|p| walk(p, "", &mut all));
     let names: BTreeSet<&str> = c.components.iter().map(|c| c.kind.as_str()).collect();

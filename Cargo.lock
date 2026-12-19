@@ -2956,6 +2956,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "flate2",
  "jiff",
+ "regex",
  "regex-lite",
  "schemars",
  "serde",

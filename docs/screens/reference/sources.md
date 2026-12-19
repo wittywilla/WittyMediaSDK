@@ -162,7 +162,7 @@ Gives: movie, show, disc.
 | `resolution` | `4k`, `1080p`, `720p`, `sd` | Resolution |
 | `watched` | `no`, `yes` | Watched |
 | `titles` | `video`, `show`, `disc` | Only |
-| `sort` | `title`, `added`, `newest`, `oldest`, `rating`, `shuffle` | Order |
+| `sort` | `title`, `added`, `released`, `creator`, `year`, `rating`, `shuffle` | Order |
 | `desc` | bool | Reverse the order Default: `false`. |
 | `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
@@ -177,7 +177,7 @@ Gives: movie, show.
 |---|---|---|
 | `genre` (required) | string | Genre |
 | `library` | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
-| `sort` | `title`, `added`, `newest`, `oldest`, `rating`, `shuffle` | Order |
+| `sort` | `title`, `added`, `released`, `creator`, `year`, `rating`, `shuffle` | Order |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## studio
@@ -191,7 +191,7 @@ Gives: movie, show.
 | `studio` | string | Studio |
 | `network` | string | Network |
 | `library` | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
-| `sort` | `title`, `added`, `newest`, `oldest`, `rating`, `shuffle` | Order |
+| `sort` | `title`, `added`, `released`, `creator`, `year`, `rating`, `shuffle` | Order |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## tag
@@ -204,7 +204,7 @@ Gives: movie, show.
 |---|---|---|
 | `tag` (required) | string | Tag |
 | `library` | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
-| `sort` | `title`, `added`, `newest`, `oldest`, `rating`, `shuffle` | Order |
+| `sort` | `title`, `added`, `released`, `creator`, `year`, `rating`, `shuffle` | Order |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## collection
