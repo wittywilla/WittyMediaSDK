@@ -18,9 +18,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The crates a server links, and the one a module links. A module made by `witty new` depends on
-# `witty` alone, so its tree is `witty`'s.
-server_crates=(witty-hostkit witty-host witty-manifest witty-schemas witty-api witty-doc)
+# The crates a server links (and an app that embeds a module: witty-host and witty-viewhost), and
+# the one a module links. A module made by `witty new` depends on `witty` alone, so its tree is
+# `witty`'s.
+server_crates=(witty-hostkit witty-host witty-viewhost witty-manifest witty-schemas witty-api witty-doc)
 module_crates=(witty)
 layering='^(witty-gen) '
 heavy='^(h2|serde_path_to_error|tracing-subscriber|zopfli|bumpalo|libz-rs-sys|zlib-rs|pkcs8|pem-rfc7468) '
@@ -44,7 +45,7 @@ for c in "${server_crates[@]}" "${module_crates[@]}"; do
 done
 
 # The server must not link the module's runtime, nor what only it needs.
-for c in witty-hostkit witty-host; do
+for c in witty-hostkit witty-host witty-viewhost; do
   found="$(cargo tree --locked -e normal -p "$c" --prefix none | sed 's/ (\*)$//' | sort -u | grep -E "$server_only_banned" || true)"
   if [ -n "$found" ]; then
     echo "::error::$c links a module's runtime:"

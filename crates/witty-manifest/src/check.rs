@@ -127,8 +127,31 @@ pub fn parse(text: &str) -> Result<Manifest, Vec<Diagnostic>> {
     if wrong.is_empty() { serde_json::from_value(doc).map_err(bad) } else { Err(wrong) }
 }
 
-/// Reads and checks the module in a folder.
+/// What [`check_with`] checks besides the manifest itself.
+#[derive(Debug, Clone, Copy)]
+pub struct CheckOptions {
+    /// The views' built files: that each view's folder and page are there, and that the page loads
+    /// nothing from another address (WM7001). Off for a module whose views aren't built yet, such as
+    /// one an app embeds before its views are.
+    pub views: bool,
+    /// Checks each SDUI document; without one, each is only read as JSON.
+    pub ui: Option<UiCheck>,
+}
+
+impl Default for CheckOptions {
+    fn default() -> Self {
+        Self { views: true, ui: None }
+    }
+}
+
+/// Reads and checks the module in a folder: everything, as [`check_with`] does with the views on.
 pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
+    check_with(dir, CheckOptions { views: true, ui })
+}
+
+/// Reads and checks the module in a folder, with what `o` says.
+pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
+    let ui = o.ui;
     let none = |found| Checked { manifest: None, routes: None, found };
     let text = match std::fs::read_to_string(dir.join(FILE)) {
         Ok(t) => t,
@@ -147,7 +170,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     c.native();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
-    c.views();
+    c.views(o.views);
     let gets = routes
         .iter()
         .flat_map(|d| &d.ops)
@@ -439,7 +462,7 @@ impl Checker<'_> {
         Some(d)
     }
 
-    fn views(&mut self) {
+    fn views(&mut self, built: bool) {
         static OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r#"(?i)<(?:script|link|iframe|img|video|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*["']?((?:https?:)?//[^"'\s>]+)"#)
                 .expect("it is one")
@@ -464,6 +487,9 @@ impl Checker<'_> {
                 if let Err(why) = https_origin(h) {
                     self.bad(&WM1015, &pointer!["views", name, "images", i], format!("{h:?} {why}"));
                 }
+            }
+            if !built {
+                continue;
             }
             let at = pointer!["views", name, "root"];
             let page = format!("{}/index.html", v.root.trim_end_matches('/'));
@@ -1411,6 +1437,19 @@ mod tests {
         }
         let d = module(provides.clone());
         assert_eq!(codes(d.path()), ["WM1004 /provides/0/contract"], "a contract that isn't there");
+    }
+
+    #[test]
+    fn a_check_without_the_views_needs_no_built_view() {
+        // A view whose folder isn't built yet, and one whose page loads from another address.
+        let d = module(json!({"views":{"a":{"root":"web","fallback":"home"},"b":{"root":"later","fallback":"home"},"c":{"root":"web"}}}));
+        std::fs::write(d.path().join("web/index.html"), "<script src='https://cdn.example.com/x.js'></script>").unwrap();
+        let all = |o: CheckOptions| check_with(d.path(), o).found.into_iter().map(|d| d.code).collect::<Vec<_>>();
+        let everything = all(CheckOptions::default());
+        assert!(everything.contains(&"WM1004".to_owned()) && everything.contains(&"WM7001".to_owned()), "{everything:?}");
+        assert_eq!(check(d.path(), None).found.len(), everything.len(), "check is check_with everything on");
+        // Off, the built files aren't looked for, and what the manifest says of its views still is.
+        assert_eq!(all(CheckOptions { views: false, ui: None }), ["WM7002"]);
     }
 
     #[test]

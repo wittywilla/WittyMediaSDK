@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Embeds the host kit (`kit/view/` of the repository) in the program, so that Studio serves it
+//! Embeds the host kit (`kit/view/` of the repository) in the program, so that a view host serves it
 //! from `/api/kit/` wherever it runs: scripts only, by their names.
 
 use std::{env, fmt::Write, fs, path::Path};

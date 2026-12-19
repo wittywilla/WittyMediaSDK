@@ -3,7 +3,7 @@
 
 //! The Host API, from made-up people and items.
 
-use crate::{Kind, Options, Weak, failed, held::Held, made, people, transcode};
+use crate::{Kind, Options, Weak, disk::ScanBytes, failed, held::Held, made, people, transcode};
 use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -55,6 +55,13 @@ pub struct State {
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
+    /// The folder of each folder library, by the library's id: its items' files are read from there.
+    #[serde(skip)]
+    pub disk: BTreeMap<String, PathBuf>,
+    /// The hashes a scan made of a folder library's files, by library and path, with the size and
+    /// modified time they were made for: a file that hasn't changed isn't read again.
+    #[serde(skip)]
+    pub hashed: BTreeMap<(String, String), (u64, Option<jiff::Timestamp>, module::Hashes)>,
     #[serde(skip)]
     libraries: Vec<Library>,
     /// The libraries the module holds, with their items.
@@ -209,7 +216,7 @@ pub struct Sent {
     library: String,
     path: String,
     at: Instant,
-    bytes: Vec<u8>,
+    bytes: ScanBytes,
 }
 
 /// The most wakes a module may have.
@@ -262,9 +269,14 @@ pub struct Recorded {
     pub done: Option<bool>,
 }
 
-/// The made-up people as a module sees them: with the module's own parental features that are
-/// off for each, as the qualified ids `<module id>.<id>`.
-fn module_people(m: &witty_manifest::Manifest) -> Vec<Person> {
+/// The people as a module sees them: the ones [`Options::people`] gave, as they are, or the made-up
+/// ones, with the module's own parental features that are off for each, as the qualified ids
+/// `<module id>.<id>`.
+fn module_people(o: &Options) -> Vec<Person> {
+    if let Some(given) = &o.people {
+        return given.clone();
+    }
+    let m = &o.manifest;
     let declared: Vec<String> = m.declares.parental.iter().map(|n| format!("{}.{}", m.id, n.id)).collect();
     let mut all: Vec<Person> = people().into();
     for p in &mut all {
@@ -297,7 +309,11 @@ impl State {
             Some(Ok(b)) => serde_json::from_slice(&b).map_err(|e| failed("host.json", e))?,
             _ => Self::default(),
         };
-        (s.file, s.people, s.items, s.libraries) = (file, module_people(&o.manifest), made::items(), made::libraries());
+        (s.file, s.people) = (file, module_people(o));
+        // A host with folder libraries has those, and none of the made-up ones.
+        if o.folders.is_empty() {
+            (s.items, s.libraries) = (made::items(), made::libraries());
+        }
         for f in &o.item_files {
             s.give(f);
         }
@@ -378,7 +394,7 @@ impl State {
     }
 
     /// Records a file the host sends to scanIdentify: the module may read it for ten minutes.
-    pub fn send_scan_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+    pub fn send_scan_file(&mut self, library: &str, path: &str, bytes: ScanBytes) {
         let now = self.now();
         self.sent.retain(|f| now.saturating_duration_since(f.at) <= SCAN_READ_FOR && !(f.library == library && f.path == path));
         self.sent.push(Sent { library: library.into(), path: path.into(), at: now, bytes });
@@ -386,17 +402,25 @@ impl State {
 
     /// Registers a file that sits in a library without being sent to scanIdentify, such as the data
     /// file a sheet names. A module may read it as a sibling of a file that was sent.
-    pub fn add_scan_folder_file(&mut self, library: &str, path: &str, bytes: Vec<u8>) {
+    pub fn add_scan_folder_file(&mut self, library: &str, path: &str, bytes: ScanBytes) {
         self.beside.retain(|f| !(f.library == library && f.path == path));
         self.beside.push(Sent { library: library.into(), path: path.into(), at: self.now(), bytes });
+    }
+
+    /// Puts every file of a folder library beside the ones a scan sends, in place of the ones of
+    /// the scan before, so the module may read the siblings of a file it was asked about.
+    pub fn set_scan_folder_files(&mut self, library: &str, files: Vec<(String, ScanBytes)>) {
+        let at = self.now();
+        self.beside.retain(|f| f.library != library);
+        self.beside.extend(files.into_iter().map(|(path, bytes)| Sent { library: library.into(), path, at, bytes }));
     }
 
     /// The bytes of a file a module may read: a file of a library that was sent to scanIdentify within
     /// [`SCAN_READ_FOR`], or a file directly in the same folder as such a file, found by its name. The
     /// path is compared as text against what was sent, never looked up on a disk, and a name with a
     /// folder, `..`, `.` or `\\` in it is never a sibling.
-    pub fn scan_file(&self, library: &str, path: &str) -> Option<&[u8]> {
-        self.scan_entry(library, path).map(|f| f.bytes.as_slice())
+    pub fn scan_file(&self, library: &str, path: &str) -> Option<ScanBytes> {
+        self.scan_entry(library, path).map(|f| f.bytes.clone())
     }
 
     /// The file [`scan_file`](Self::scan_file) finds, with the name it really has.
@@ -441,16 +465,12 @@ impl State {
             let Some(name) = name.as_deref().filter(|n| !n.is_empty() && !n.contains(['/', '\\'])) else { continue };
             let at = if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") };
             let Some(found) = self.scan_entry(library, &at) else { continue };
-            if found.bytes.len() > crate::held::MOST_IMAGE || crate::held::image_type(&found.bytes).is_none() {
+            let size = found.bytes.len();
+            let head = found.bytes.read(0, 16).unwrap_or_default();
+            if size > crate::held::MOST_IMAGE || crate::held::image_type(&head).is_none() {
                 continue;
             }
-            let taken = ScanArtwork {
-                library: library.into(),
-                path: path.into(),
-                kind: kind.into(),
-                file: found.path.clone(),
-                size: found.bytes.len(),
-            };
+            let taken = ScanArtwork { library: library.into(), path: path.into(), kind: kind.into(), file: found.path.clone(), size };
             self.artwork.retain(|a| !(a.library == library && a.path == path && a.kind == kind));
             self.artwork.push(taken);
         }
@@ -608,8 +628,50 @@ impl State {
         l.last_scan_at = self.scanned.get(&l.id).copied();
         if paths {
             l.paths = made::LIBRARY_FOLDERS.iter().filter(|(id, _)| *id == l.id).map(|(_, f)| (*f).to_owned()).collect();
+            l.paths.extend(self.disk.get(&l.id).map(|f| f.to_string_lossy().into_owned()));
         }
         l
+    }
+
+    /// Adds a folder library, with no items until it is scanned.
+    pub fn add_folder_library(&mut self, l: Library, folder: PathBuf) -> Result<(), Problem> {
+        if self.all_libraries().iter().any(|o| o.id == l.id) {
+            return Err(Problem::new(
+                409,
+                "WM4001",
+                "It is there already",
+                format!("the folder {} is a library already", folder.display()),
+            ));
+        }
+        self.disk.insert(l.id.clone(), folder);
+        self.libraries.push(l);
+        Ok(())
+    }
+
+    /// The file of an item of a folder library on the disk, when the item is one: `path` is one of
+    /// the item's own, relative to its library's folder.
+    pub fn disk_file(&self, item: &Item, path: &str) -> Option<PathBuf> {
+        self.disk.get(&item.library).map(|root| root.join(path))
+    }
+
+    /// Puts what a scan of a folder library found in place of what it had, and gives the ids that
+    /// were added, changed and removed. A library that went while it was scanned takes nothing.
+    pub fn replace_folder_items(&mut self, library: &str, found: Vec<Item>) -> (Vec<Item>, Vec<Item>, Vec<Item>) {
+        if !self.disk.contains_key(library) {
+            return Default::default();
+        }
+        let (old, rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut self.items).into_iter().partition(|i| i.library == library);
+        self.items = rest;
+        let added = found.iter().filter(|n| !old.iter().any(|o| o.id == n.id)).cloned().collect();
+        let changed = found.iter().filter(|n| old.iter().any(|o| o.id == n.id && o != *n)).cloned().collect();
+        let removed = old.iter().filter(|o| !found.iter().any(|n| n.id == o.id)).cloned().collect();
+        self.items.extend(found);
+        (added, changed, removed)
+    }
+
+    /// The items a folder library has now.
+    pub fn folder_items(&self, library: &str) -> Vec<Item> {
+        self.items.iter().filter(|i| i.library == library).cloned().collect()
     }
 
     /// Takes a library and its items away, and gives its kind.
@@ -619,6 +681,9 @@ impl State {
         }
         let at = self.libraries.iter().position(|l| l.id == id).ok_or_else(|| missing("library", id))?;
         self.items.retain(|i| i.library != id);
+        self.disk.remove(id);
+        self.hashed.retain(|(l, _), _| l != id);
+        self.beside.retain(|f| f.library != id);
         Ok(self.libraries.remove(at).kind)
     }
 
@@ -744,7 +809,8 @@ impl State {
     /// Refuses a folder the module writes to (format folder, x-witty-access write) that is a system
     /// folder, the server's own or a library's. Empty means the data folder, which is fine.
     fn check_write_folders(&self, schema: &Value, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
-        let libraries: Vec<&str> = made::LIBRARY_FOLDERS.iter().map(|(_, f)| *f).collect();
+        let on_disk: Vec<String> = self.disk.values().map(|f| f.to_string_lossy().into_owned()).collect();
+        let libraries: Vec<&str> = made::LIBRARY_FOLDERS.iter().map(|(_, f)| *f).chain(on_disk.iter().map(String::as_str)).collect();
         for (k, v) in changed {
             let p = &schema["properties"][k];
             let write = p["format"] == "folder" && p["x-witty-access"] == "write";
@@ -935,6 +1001,18 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         if !h.state().all_libraries().iter().any(|l| l.id == id) {
             return Err(missing("library", &id));
+        }
+        // A folder library is scanned for real, after the answer.
+        if h.state().disk.contains_key(&id) {
+            let (weak, library) = (self.0.clone(), id.clone());
+            tokio::spawn(async move {
+                if let Some(h) = weak.get()
+                    && let Err(p) = h.rescan(&library).await
+                {
+                    h.0.record.log("", &format!("the library {library} couldn't be scanned: {p}"));
+                }
+            });
+            return Ok(ScanStarted { task: format!("scan-{id}") });
         }
         // A scan the test host runs at once: it starts, and it ends with nothing found.
         let scan = {
@@ -1141,7 +1219,13 @@ impl HostApi for Api {
             }
             None => item.files.iter().find(|f| f.index == index).ok_or_else(|| missing("file", &index.to_string()))?.path.clone(),
         };
-        let bytes = self.0.get().ok_or_else(gone)?.state().file_bytes(&item.id, &path);
+        let h = self.0.get().ok_or_else(gone)?;
+        let on_disk = h.state().disk_file(&item, &path);
+        if let Some(file) = on_disk {
+            // Streamed from the disk, a piece at a time.
+            return crate::disk::serve_file(&file, &headers).await;
+        }
+        let bytes = h.state().file_bytes(&item.id, &path);
         Ok(ranged(&headers, bytes))
     }
 
@@ -1155,16 +1239,17 @@ impl HostApi for Api {
             return Err(bad());
         }
         let h = self.0.get().ok_or_else(gone)?;
-        let s = h.state();
-        let all = s.scan_file(&q.library, &q.path).ok_or_else(|| missing("file", &q.path))?;
+        let all = h.state().scan_file(&q.library, &q.path).ok_or_else(|| missing("file", &q.path))?;
         let len = all.len();
         if from >= len {
             return Err(Problem::new(416, "WM3002", "The request doesn't match the contract", format!("the file has {len} bytes")));
         }
         let last = to.map_or(len - 1, |t| t.min(len - 1)).min(from + SCAN_READ_MOST - 1);
+        let part =
+            all.read(from, last + 1 - from).map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("{}: {e}", q.path)))?;
         let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
         let range = (header::CONTENT_RANGE, format!("bytes {from}-{last}/{len}"));
-        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], all[from..=last].to_vec()).into_response())
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], part).into_response())
     }
 
     async fn get_picture(&self, _: Claims, _: HeaderMap, id: String) -> Result<Response, Problem> {
@@ -1687,25 +1772,14 @@ impl HostApi for Api {
 fn ranged(h: &HeaderMap, all: Vec<u8>) -> Response {
     let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
     let takes = (header::ACCEPT_RANGES, "bytes".to_owned());
-    let Some(r) = h.get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("bytes=")) else {
-        return ([kind, takes], all).into_response();
-    };
-    let (from, to) = r.split_once('-').unwrap_or((r, ""));
-    let len = all.len();
-    if len == 0 {
-        return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, "bytes */0")]).into_response();
+    match crate::disk::span(h, all.len() as u64) {
+        Err(refused) => refused,
+        Ok(None) => ([kind, takes], all).into_response(),
+        Ok(Some((from, to))) => {
+            let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{}", all.len()));
+            (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from as usize..=to as usize].to_vec()).into_response()
+        }
     }
-    let (from, to) = match (from.parse::<usize>(), to.parse::<usize>()) {
-        (Ok(f), Ok(t)) => (f, t.min(len - 1)),
-        (Ok(f), Err(_)) => (f, len - 1),
-        (Err(_), Ok(last)) => (len.saturating_sub(last), len - 1),
-        _ => (1, 0),
-    };
-    if from > to || from >= len {
-        return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response();
-    }
-    let range = (header::CONTENT_RANGE, format!("bytes {from}-{to}/{len}"));
-    (StatusCode::PARTIAL_CONTENT, [kind, takes, range], all[from..=to].to_vec()).into_response()
 }
 
 /// A play route, and the module that set it.
