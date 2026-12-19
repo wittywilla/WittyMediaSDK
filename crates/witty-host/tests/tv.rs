@@ -305,8 +305,8 @@ async fn item_files_read_in_ranges_of_at_most_four_mib() {
     assert_eq!((r.status().as_u16(), r.headers()[header::CONTENT_RANGE].to_str().unwrap()), (206, "bytes 100-199/5242880"));
     assert_eq!(body(r).await, big[100..200]);
     // Past the end is 416.
-    assert_eq!(get(Some("bytes=5242880-")).await.unwrap().status(), 416);
-    assert_eq!(get(Some("bytes=9999999-10000000")).await.unwrap().status(), 416);
+    assert_eq!(refused(get(Some("bytes=5242880-")).await).0, 416);
+    assert_eq!(refused(get(Some("bytes=9999999-10000000")).await).0, 416);
     // A 5 MiB range is cut to 4 MiB, and Content-Range says what was given.
     let r = get(Some("bytes=0-")).await.unwrap();
     assert_eq!((r.status().as_u16(), r.headers()[header::CONTENT_RANGE].to_str().unwrap()), (206, "bytes 0-4194303/5242880"));

@@ -96,7 +96,7 @@ pub const CODES: &[Code] = &[
     Code {
         code: "WM4009",
         title: "The module doesn't hold it",
-        explain: "A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403.",
+        explain: "A module changes, fills, empties and removes only the libraries it made with createLibrary, and the items in them. A library or item of the server's own, or of another module, is refused with 403. A module may also set and remove the pictures of the items its scan hook identified.",
         fix: "Make the library with createLibrary and change that one.",
     },
     Code {

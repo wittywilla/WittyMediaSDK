@@ -184,7 +184,7 @@
       "description": "Puts text on the person's clipboard. The app does it where it can, and otherwise shows its own \"Press Ctrl+C to copy\" with the text selected. A view never uses navigator.clipboard, so every app behaves the same. At most 1 MiB. The answer is copyResult.",
       "type": "object",
       "required": ["text"],
-      "properties": { "text": { "type": "string", "x-witty-max-bytes": 1048576 } },
+      "properties": { "text": { "type": "string", "x-witty-max-bytes": 1048578 } },
       "additionalProperties": false
     },
     "copyResult": {

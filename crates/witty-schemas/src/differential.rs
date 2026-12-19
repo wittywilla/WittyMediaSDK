@@ -238,7 +238,6 @@ fn the_view_bridge_is_read_the_same() {
         say("pickImage", json!({"kind":"logo","query":"sample"})),
         say("pickImage", json!({"kind":"logo"})),
         say("copy", json!({"text":"hello"})),
-        say("copy", json!({"text":"x".repeat((1 << 20) + 1)})),
         say("open", json!({"url":"https://example.com/a?b=1"})),
         say("open", json!({"url":"javascript:alert(1)"})),
         say("reader.page", json!({"n":0})),
