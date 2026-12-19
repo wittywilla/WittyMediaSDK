@@ -195,6 +195,114 @@
         }
       }
     },
+    "/v1/libraries/{id}/files/{path}": {
+      "put": {
+        "operationId": "putLibraryFile",
+        "summary": "Write a new file into a library's folder, and have the host scan it.",
+        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.files.write",
+        "x-witty-stream-body": true,
+        "x-witty-chosen-status": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The library.",
+            "required": true
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The file's path in the library's folder, as one segment: 1 to 8 names with %2F between them.",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The file is written and scanned: its item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFileWritten"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The file is written, and the scan is still going: pending is true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFileWritten"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteLibraryFile",
+        "summary": "Take away a file this module wrote with putLibraryFile, and its item.",
+        "description": "Only a file this module wrote: the host records each. Any other file, or one that is gone, is 404 and WM4001, so a module can't learn what else is in the folder. The path is written as in putLibraryFile. The item the scan made of the file goes with it.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "library.files.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The library.",
+            "required": true
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The file's path, as in putLibraryFile.",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/items": {
       "get": {
         "operationId": "listItems",
@@ -5841,6 +5949,10 @@
             "type": "string",
             "description": "The library's kind, such as movies or commercials: any kind a module or the server declares.",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "Give the library a folder, in the server's library storage, for putLibraryFile to write into. An administrator may move it. Without it the library has none, and no file can be written into it."
           }
         },
         "additionalProperties": false,
@@ -5896,6 +6008,10 @@
               "description": "Any JSON value."
             },
             "description": "Module-specific fields, namespaced <module>.<name>."
+          },
+          "rating": {
+            "$ref": "#/components/schemas/RatingValue",
+            "description": "The item's rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes, so apps hold the item to each person's age limit."
           }
         },
         "additionalProperties": false,
@@ -5938,6 +6054,20 @@
           "$ref": "#/components/schemas/LibraryItemId"
         },
         "description": "Each entry's path, with its id."
+      },
+      "LibraryFileWritten": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "True when the scan hasn't finished: the item comes with the event library.item.added."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What putLibraryFile made: the item when the scan was quick (201), or pending (202)."
       },
       "PlayStart": {
         "type": "object",

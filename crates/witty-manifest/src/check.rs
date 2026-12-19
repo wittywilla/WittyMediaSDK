@@ -30,7 +30,7 @@ codes! {
     WM1007 "Unknown operation" "An entry calls an operation that isn't in the module's routes document, so picking it would always fail." "Use an operationId from the routes document, or add the operation."
     WM1008 "Duplicate id" "Two entries of the same extension point have the same id. Hosts and apps tell entries apart by it." "Give each entry an id of its own."
     WM1009 "Nothing runs it" "The manifest declares something only a process can answer, and the module has no process for it." "Add a process named main, or remove what needs one."
-    WM1010 "A job that never runs" "The job has no schedule, doesn't run at start and can't be started by hand." "Give it every, at, atStart or byHand."
+    WM1010 "A job that never runs" "The job has no schedule, doesn't run at start and can't be started by hand." "Give it every, at, after, atStart or byHand."
     WM1011 "Extensions that nothing sends" "The scan hook lists file name endings but doesn't set identify, so the host would never send those files to the module." "Set identify to true, or take extensions out."
     WM1012 "Facets that nothing fills" "The scan hook declares facets but doesn't set describe, so nothing would fill them in and they would always be empty." "Set describe to true and put each facet's id in the fields of the answer, or take facets out."
     WM1013 "Unknown settings scope" "A property of the settings schema has an x-witty-scope the host doesn't know. A host would treat the setting as the server's, and people would never see it." "Use \"person\" for a setting each person sets for themselves, \"server\" for one an admin sets, or leave x-witty-scope out."
@@ -50,6 +50,8 @@ codes! {
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either." "Give the route another path."
+    WM1050 "A library setting that isn't one" "A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server." "Make it {\"type\": \"string\", \"format\": \"library\", \"x-witty-access\": \"write\"}, without x-witty-scope person, and ask for library.files.write."
+    WM1051 "A job that waits too long, or not at all" "A job's after says how long after the module starts it first runs. It is a duration such as 90s, 10m or 2h, from 1ms to 24h: a job that waits longer than a day, or none, is a mistake, since a host that restarts often would never run it." "Write a duration of at most 24h, such as 15m. For a job that runs when the module starts, say atStart."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -513,8 +515,15 @@ impl Checker<'_> {
                 self.bad(&WM1008, &pointer!["extends", "jobs", i, "id"], format!("{:?} is already a job", j.id));
             }
             self.process(&j.process, &pointer!["extends", "jobs", i, "process"]);
-            if j.every.is_empty() && j.at.is_empty() && !j.at_start && !j.by_hand {
+            if j.every.is_empty() && j.after.is_empty() && j.at.is_empty() && !j.at_start && !j.by_hand {
                 self.bad(&WM1010, &pointer!["extends", "jobs", i], format!("the job {:?} never runs", j.id));
+            }
+            if !j.after.is_empty() && !crate::duration(&j.after).is_some_and(|d| !d.is_zero() && d <= crate::JOB_AFTER_MOST) {
+                self.bad(
+                    &WM1051,
+                    &pointer!["extends", "jobs", i, "after"],
+                    format!("the job {:?} waits {:?}, which isn't from 1ms to 24h", j.id, j.after),
+                );
             }
         }
         if let Some(s) = &e.scan {
@@ -684,8 +693,25 @@ impl Checker<'_> {
                         &format!("{at}/x-witty-egress"),
                         format!("{k}: an address the module may reach is a server setting, a string of format uri"),
                     );
+                } else if self.m.permission("network").is_none() && self.m.permission("network.internet").is_none() {
+                    self.bad(
+                        &WM2002,
+                        "/settings",
+                        format!("reaching the address in the setting {k} needs the capability network or network.internet"),
+                    );
+                }
+            }
+            if p["format"] == "library" {
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                if p["type"] == "string" && p.get("x-witty-access").and_then(Value::as_str) == Some("write") && !person {
+                    self.needs("library.files.write", "/settings", &format!("the library setting {k}"));
                 } else {
-                    self.needs("network", "/settings", &format!("reaching the address in the setting {k}"));
+                    self.bad_in(
+                        &WM1050,
+                        &file,
+                        &at,
+                        format!("{k}: a library setting is a string the server sets, with x-witty-access write"),
+                    );
                 }
             }
             if p["format"] == "folder" {
@@ -747,6 +773,9 @@ impl Checker<'_> {
                     None => drop(self.json(&f)),
                 }
             }
+        }
+        if self.m.library_files.is_some() {
+            self.needs("library.files.write", "/libraryFiles", "the limit of the files it writes into libraries");
         }
         if let Some(d) = &self.m.data {
             if !d.migrations.is_empty() {
@@ -1244,6 +1273,99 @@ mod tests {
         }
         std::fs::write(d.path().join("settings.json"), required.to_string()).unwrap();
         assert_eq!(codes(d.path()), ["WM1014 /properties/a"]);
+    }
+
+    #[test]
+    fn a_library_an_administrator_picks_is_written_to_and_its_files_have_a_limit() {
+        let why = "Writes the files it makes.";
+        let files = json!({"capability":"library.files.write","why":why});
+        let d = module(json!({"settings":"settings.json"}));
+        let with = |props: Value| std::fs::write(d.path().join("settings.json"), json!({"type":"object","properties":props}).to_string());
+        for (props, want) in [
+            (json!({"radio":{"type":"string","format":"library","x-witty-access":"write"}}), vec!["WM2002 /settings"]),
+            (json!({"radio":{"type":"string","format":"library"}}), vec!["WM1050 /properties/radio"]),
+            (json!({"radio":{"type":"string","format":"library","x-witty-access":"read"}}), vec!["WM1050 /properties/radio"]),
+            (json!({"radio":{"type":"integer","format":"library","x-witty-access":"write"}}), vec!["WM1050 /properties/radio"]),
+            (
+                json!({"radio":{"type":"string","format":"library","x-witty-access":"write","x-witty-scope":"person"}}),
+                vec!["WM1050 /properties/radio"],
+            ),
+        ] {
+            with(props.clone()).unwrap();
+            assert_eq!(codes(d.path()), want, "{props}");
+        }
+        let d = module(json!({"settings":"settings.json","permissions":[files.clone()]}));
+        std::fs::write(
+            d.path().join("settings.json"),
+            json!({"type":"object","properties":{"radio":{"type":"string","format":"library","x-witty-access":"write"}}}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new(), "asked for, it is fine");
+
+        // The most a file may be is the manifest's to say, and asks for the capability.
+        let limit = |n: Value, permissions: Value| json!({"libraryFiles":{"maxBytes":n},"permissions":permissions});
+        assert_eq!(codes(module(limit(json!(1000), json!([]))).path()), ["WM2002 /libraryFiles"]);
+        for n in [json!(1), json!(4_294_967_296_u64), json!(68_719_476_736_u64)] {
+            assert_eq!(codes(module(limit(n.clone(), json!([files.clone()]))).path()), Vec::<String>::new(), "{n}");
+        }
+        for n in [json!(0), json!(-1), json!(68_719_476_737_u64), json!("4GB"), json!(1.5)] {
+            let found = codes(module(limit(n.clone(), json!([files.clone()]))).path());
+            assert!(!found.is_empty() && found.iter().all(|c| c.starts_with("WM1003")), "{n}: {found:?}");
+        }
+        let m = witty_manifest_of(json!({"libraryFiles":{}}));
+        assert_eq!(m.library_file_most(), 4 << 30, "four GiB without a word");
+        assert_eq!(witty_manifest_of(json!({"libraryFiles":{"maxBytes":5000}})).library_file_most(), 5000);
+    }
+
+    /// A manifest with more than the plain one has.
+    fn witty_manifest_of(more: Value) -> Manifest {
+        let mut m = json!({"id":"hello","name":"Hello","version":"1.0.0-alpha","publisher":"someone","license":"MIT",
+            "status":"stable","api":"7","server":">=0.10.0-alpha"});
+        m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        parse(&m.to_string()).unwrap()
+    }
+
+    #[test]
+    fn a_job_may_wait_up_to_a_day_after_the_module_starts() {
+        let job = |after: &str| json!({"extends":{"jobs":[{"id":"a","label":"A","process":"main","after":after}]}});
+        for ok in ["1ms", "90s", "15m", "2h", "24h", "1440m", "86400s"] {
+            assert_eq!(codes(module(job(ok)).path()), Vec::<String>::new(), "{ok}: a schedule of its own");
+        }
+        for (bad, want) in [("25h", "WM1051"), ("1441m", "WM1051"), ("86401s", "WM1051"), ("0s", "WM1051"), ("0ms", "WM1051")] {
+            let found = codes(module(job(bad)).path());
+            assert_eq!(found, [format!("{want} /extends/jobs/0/after")], "{bad}");
+        }
+        for bad in ["2d", "1.5h", "-1m", "", "soon"] {
+            let found = codes(module(job(bad)).path());
+            assert!(found.iter().any(|c| c.starts_with("WM1003")), "{bad}: {found:?}");
+        }
+        // It combines with every, and leaves a job with neither it nor any other schedule at WM1010.
+        let both = json!({"extends":{"jobs":[{"id":"a","label":"A","process":"main","after":"5m","every":"1h"}]}});
+        assert_eq!(codes(module(both).path()), Vec::<String>::new());
+        let none = json!({"extends":{"jobs":[{"id":"a","label":"A","process":"main"}]}});
+        assert_eq!(codes(module(none).path()), ["WM1010 /extends/jobs/0"]);
+    }
+
+    #[test]
+    fn the_internet_is_a_capability_of_its_own() {
+        let why = "Fetches pictures from the web.";
+        let net = |more: Value| {
+            let mut p = json!({"capability":"network.internet","why":why});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            json!({"permissions":[p]})
+        };
+        assert_eq!(codes(module(net(json!({}))).path()), Vec::<String>::new());
+        for more in [json!({"hosts":["example.com"]}), json!({"any":true})] {
+            assert!(codes(module(net(more.clone())).path()).iter().all(|c| c.starts_with("WM1003")), "{more}: it has no list of hosts");
+            assert!(!codes(module(net(more.clone())).path()).is_empty(), "{more}");
+        }
+        // An address an administrator typed may be reached with it.
+        let mut m = net(json!({}));
+        m["settings"] = json!("settings.json");
+        let d = module(m);
+        let schema = json!({"type":"object","properties":{"feed":{"type":"string","format":"uri","x-witty-egress":true}}});
+        std::fs::write(d.path().join("settings.json"), schema.to_string()).unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
     }
 
     #[test]

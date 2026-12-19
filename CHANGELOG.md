@@ -5,6 +5,12 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Library files, the internet, a job's delay and an entry's rating** (module API 7):
+  - `putLibraryFile` and `deleteLibraryFile` (`PUT`/`DELETE /v1/libraries/{id}/files/{path}`, capability `library.files.write`): a module streams a file into a held library made with `folder: true`, or one an administrator picked in a setting of `format: library`. Never replaces, 8 names at most, no links, `libraryFiles.maxBytes` in the manifest (4 GiB, at most 64 GiB), 201 with the item or 202 when the scan is slow. Rust: `witty::files`. New codes WM1050, WM1051, WM4043 to WM4048.
+  - `network.internet`: a way out to the public internet only; private, loopback, link-local, CGNAT, unique-local, multicast and unspecified addresses are refused after DNS and at each redirect.
+  - A job's `after` (up to `24h`): the first run waits that long after the module starts. WittyHost's test host runs such jobs by its clock, so `advance` moves them.
+  - `LibraryEntry.rating` (`{system, value}`): the age limit holds a held library's items.
+  - witty-gen: an operation may stream its request body (`x-witty-stream-body`) and may answer with a chosen 2xx status (`x-witty-chosen-status`).
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.

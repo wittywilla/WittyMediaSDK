@@ -107,6 +107,32 @@ pub struct State {
     /// not the busyness of a server.
     #[serde(skip)]
     pub playing: u32,
+    /// Where the folders of the libraries the module holds are made (a library made with
+    /// `folder: true` gets one named for its id).
+    #[serde(skip)]
+    pub files_root: Option<PathBuf>,
+    /// The folder each library has, by library id: a held library's own, and the ones a test gave
+    /// with [`WittyHost::give_library_folder`](crate::WittyHost::give_library_folder).
+    #[serde(skip)]
+    pub folders: BTreeMap<String, PathBuf>,
+    /// The libraries that are read-only.
+    #[serde(skip)]
+    pub read_only: std::collections::BTreeSet<String>,
+    /// The files the module wrote into libraries (putLibraryFile), by library and path: only these
+    /// may it take away.
+    pub written: std::collections::BTreeSet<(String, String)>,
+    /// How many bytes the disk has room for, when a test says so; `None` is as much as there is.
+    #[serde(skip)]
+    pub room: Option<u64>,
+    /// Whether a scan of a new file takes longer than the host waits for.
+    #[serde(skip)]
+    pub slow_scan: bool,
+    /// The files whose scan hasn't finished: library, path and size.
+    #[serde(skip)]
+    pub scanning: Vec<(String, String, u64)>,
+    /// When each job that has an `after` runs next, by its id, on the host's clock.
+    #[serde(skip)]
+    pub job_next: BTreeMap<String, Instant>,
 }
 
 /// How long after scanIdentify sent a file the module may read it: ten minutes.
@@ -270,7 +296,31 @@ impl State {
         if let Some(disc) = self.discs.get(&item.id) {
             d.disc = Some(disc.clone());
         }
+        // The rating the module gave an item it holds is its certificate, and sets its youngest age.
+        let rated = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == item.id).and_then(|i| i.rating.as_ref());
+        if let Some(r) = rated {
+            d.certificate = Some(r.value.clone());
+            d.min_age = made::rating_age(&r.system, &r.value).or(d.min_age);
+        }
         d
+    }
+
+    /// Adds an item to the made-up ones: a file a module wrote into a library an administrator picked.
+    pub(crate) fn push_item(&mut self, item: Item) {
+        self.items.push(item);
+    }
+
+    /// Takes away the made-up items that fit.
+    pub(crate) fn remove_made_item(&mut self, fits: &dyn Fn(&Item) -> bool) {
+        self.items.retain(|i| !fits(i));
+    }
+
+    /// Where the libraries' folders are, and the ones the module holds that have one.
+    pub fn set_files_root(&mut self, root: PathBuf) {
+        for h in self.held.iter().filter(|h| h.folder) {
+            self.folders.insert(h.library.id.clone(), root.join(&h.library.id));
+        }
+        self.files_root = Some(root);
     }
 
     /// What a file of an item holds: what a test gave it, or the made-up bytes every file has.
@@ -386,7 +436,9 @@ impl State {
     /// Takes a library and its items away, and gives its kind.
     pub fn remove_library(&mut self, id: &str) -> Result<String, Problem> {
         if let Some(at) = self.held.iter().position(|h| h.library.id == id) {
-            return Ok(self.held.remove(at).library.kind);
+            let kind = self.held.remove(at).library.kind;
+            self.forget_files(id);
+            return Ok(kind);
         }
         let at = self.libraries.iter().position(|l| l.id == id).ok_or_else(|| missing("library", id))?;
         self.items.retain(|i| i.library != id);
@@ -788,6 +840,21 @@ impl HostApi for Api {
 
     async fn put_history(&self, _: Claims, item: String, b: HistoryPut) -> Result<(), Problem> {
         self.0.get().ok_or_else(gone)?.state().put_history(&item, &b)
+    }
+
+    async fn put_library_file(
+        &self,
+        _: Claims,
+        headers: HeaderMap,
+        id: String,
+        path: String,
+        data: axum::body::Body,
+    ) -> Result<(u16, LibraryFileWritten), Problem> {
+        crate::files::put(&self.0.get().ok_or_else(gone)?, &headers, &id, &path, data).await
+    }
+
+    async fn delete_library_file(&self, _: Claims, id: String, path: String) -> Result<(), Problem> {
+        crate::files::delete(&self.0.get().ok_or_else(gone)?, &id, &path)
     }
 
     async fn put_item_picture(

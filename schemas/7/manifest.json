@@ -261,6 +261,19 @@
       "description": "The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run.",
       "$ref": "#/$defs/path"
     },
+    "libraryFiles": {
+      "description": "What the module may write into a library's folder with putLibraryFile (capability library.files.write).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxBytes": {
+          "description": "The most bytes one file may be. Without it 4 GiB (4294967296); at most 64 GiB (68719476736). The host refuses a longer file, by its Content-Length, before it reads any of it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 68719476736
+        }
+      }
+    },
     "locales": {
       "description": "Folder of <lang>.json string tables.",
       "$ref": "#/$defs/path"
@@ -901,6 +914,10 @@
                 "pattern": "^[a-z][a-z0-9-]{0,31}$"
               },
               "every": {
+                "$ref": "#/$defs/duration"
+              },
+              "after": {
+                "description": "How long after the module starts the job first runs, at most 24h (such as 90s, 10m or 2h). On its own the job runs once, each time the module starts; with every it goes on every that often after the first run.",
                 "$ref": "#/$defs/duration"
               },
               "at": {

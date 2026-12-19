@@ -8,6 +8,7 @@
       "enum": [
         "library.read",
         "library.write",
+        "library.files.write",
         "media.read",
         "transcode",
         "notify",
@@ -20,6 +21,7 @@
         "features.use",
         "events.emit",
         "network",
+        "network.internet",
         "network.listen.lan",
         "programs",
         "libraries",
@@ -47,6 +49,12 @@
       "name": "library.write",
       "risk": "medium",
       "summary": "Change items and posters, keep held libraries, and start rescans.",
+      "since": "7.0"
+    },
+    {
+      "name": "library.files.write",
+      "risk": "high",
+      "summary": "Write new files into the folder of a library it holds, or of one an administrator picks for it, and have the host scan them. It never replaces or reads a file, and takes away only files it wrote.",
       "since": "7.0"
     },
     {
@@ -119,6 +127,12 @@
       "name": "network",
       "risk": "high",
       "summary": "Make outbound connections: only to the hosts it lists, unless it asks for any host.",
+      "since": "7.0"
+    },
+    {
+      "name": "network.internet",
+      "risk": "high",
+      "summary": "Make outbound connections to any host on the internet, and to nothing on this computer or the home network: the host refuses private, loopback, link-local, shared, unique-local, multicast and unspecified addresses, after looking a name up and at every redirect.",
       "since": "7.0"
     },
     {

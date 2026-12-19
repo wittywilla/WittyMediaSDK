@@ -6,6 +6,7 @@
 //! WittyMediaServer does, and keeps a record of every call, event and log line.
 
 mod browse;
+mod files;
 mod folders;
 mod held;
 mod host;
@@ -206,6 +207,42 @@ pub const CODES: &[Code] = &[
         title: "That folder can't be written to",
         explain: "A setting with format folder and x-witty-access write is a folder the module writes to, and the server refuses to save one that is a system folder (such as /, /etc, /usr, C:\\Windows or C:\\Program Files), the server's own folder (where it keeps the module's data, or the module's package), a library's folder, or one with any of those inside it. An empty value means the module's data folder, and is fine. Saving the settings (putSettings, or an administrator) is refused with 400 and nothing changes.",
         fix: "Pick a folder of its own, away from the system, the server and the libraries.",
+    },
+    Code {
+        code: "WM4043",
+        title: "The file is there already",
+        explain: "putLibraryFile never replaces a file: the path names a file or folder that is there, or has a file where a folder would go. Nothing was written.",
+        fix: "Write the file under another name, or take the old one away first with deleteLibraryFile, which only takes away files this module wrote.",
+    },
+    Code {
+        code: "WM4044",
+        title: "The library takes no files",
+        explain: "putLibraryFile writes into the folder of a library, and this one is read-only or has no folder: a held library has one only when it was made with folder: true. Nothing was written.",
+        fix: "Make the library with createLibrary and folder: true, or ask the administrator for a library that isn't read-only.",
+    },
+    Code {
+        code: "WM4045",
+        title: "No room for the file",
+        explain: "The disk the library's folder is on has no room for the file. It is answered with 507, and what was written is taken away.",
+        fix: "Free some space, or write to a library on another disk.",
+    },
+    Code {
+        code: "WM4046",
+        title: "The file is over the module's limit",
+        explain: "The Content-Length of a putLibraryFile is more than libraryFiles.maxBytes of the manifest, which is 4 GiB when it says nothing and at most 64 GiB. It is refused before a byte of the body is read.",
+        fix: "Raise libraryFiles.maxBytes in witty.json, up to 64 GiB, or write a smaller file.",
+    },
+    Code {
+        code: "WM4047",
+        title: "A file with no length",
+        explain: "putLibraryFile needs Content-Length, so the host can say no to a file that is too big or won't fit before it takes any of it. A body sent in chunks, with no length, is refused with 411.",
+        fix: "Send the file's size in Content-Length. The SDK's client does.",
+    },
+    Code {
+        code: "WM4048",
+        title: "The module may not write there",
+        explain: "putLibraryFile writes only into a library the module holds (one it made with createLibrary) or one an administrator picked for it in a setting of format library with x-witty-access write. This library is neither.",
+        fix: "Write to a library of the module's own, or ask the administrator to pick this one in the module's settings.",
     },
 ];
 
@@ -465,6 +502,8 @@ struct Inner {
     tasks: Mutex<Vec<JoinHandle<()>>>,
     /// Rung when a wake is put, so the timer looks again at what is next.
     bell: Arc<tokio::sync::Notify>,
+    /// Rung when the clock is moved on, so the jobs' timer looks again.
+    tick: Arc<tokio::sync::Notify>,
     _run: tempfile::TempDir,
 }
 
@@ -488,6 +527,14 @@ impl WittyHost {
         std::fs::create_dir_all(&data).map_err(|e| failed("the data folder", e))?;
         let mut state = host::State::load(&o)?;
         state.own = vec![o.keep.clone().unwrap_or_else(|| run.path().join("keep")), o.dir.clone()];
+        state.set_files_root(o.keep.clone().unwrap_or_else(|| run.path().join("keep")).join("libraries"));
+        // A job with an `after` first runs that long after the host starts, by the host's clock.
+        let started = state.now();
+        for j in o.manifest.extends.jobs.iter().filter(|j| !j.after.is_empty()) {
+            if let Some(after) = witty_manifest::duration(&j.after) {
+                state.job_next.insert(j.id.clone(), started + after);
+            }
+        }
 
         let signer = Arc::new(Signer::default());
         let record = Record::default();
@@ -509,9 +556,15 @@ impl WittyHost {
             }
         }
         let out = o.manifest.permission("network").filter(|_| !o.refuse.iter().any(|c| c == "network"));
-        let egress = out.map(|p| {
+        let internet = o.manifest.permission("network.internet").filter(|_| !o.refuse.iter().any(|c| c == "network.internet"));
+        let allowed = match (out, internet) {
+            (Some(p), _) if p.any => Some(Allowed::Any),
+            (_, Some(_)) => Some(Allowed::Internet),
+            (Some(p), None) => Some(Allowed::Hosts(p.hosts.clone())),
+            (None, None) => None,
+        };
+        let egress = allowed.map(|allowed| {
             let record = record.clone();
-            let allowed = if p.any { Allowed::Any } else { Allowed::Hosts(p.hosts.clone()) };
             Egress::start(allowed, move |a| record.add(Kind::Network, "", json!({"host": a.host, "port": a.port, "refused": a.refused})))
         });
         let egress = egress.transpose().map_err(|e| failed("the way out to the network", e))?;
@@ -535,7 +588,7 @@ impl WittyHost {
             if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
-            if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
+            if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network" || c == "network.internet")) {
                 env.extend(e.env());
             }
             let claims = Claims { module: o.manifest.id.clone(), process: name.clone(), person: None, capabilities };
@@ -588,6 +641,7 @@ impl WittyHost {
             _egress: egress,
             tasks: Mutex::default(),
             bell: Arc::default(),
+            tick: Arc::default(),
             _run: run,
         }));
         drop(this.set(h.weak()));
@@ -609,6 +663,7 @@ impl WittyHost {
             tasks.push(tokio::spawn(deliver(h.weak(), name.clone(), events.clone())));
         }
         tasks.push(tokio::spawn(wake_timer(h.weak(), h.0.bell.clone())));
+        tasks.push(tokio::spawn(job_timer(h.weak(), h.0.tick.clone())));
         for j in h.0.o.manifest.extends.jobs.iter().filter(|j| j.at_start) {
             let (h, id) = (h.weak(), j.id.clone());
             tasks.push(tokio::spawn(async move {
@@ -687,7 +742,7 @@ impl WittyHost {
         let token = person.map(|p| {
             let mut capabilities = granted(&self.0.o, process);
             // What both the module and the person may do.
-            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+            capabilities.retain(|c| p.admin || !["library.write", "library.files.write", "users.read"].contains(&c.as_str()));
             let claims = Claims { module: self.0.o.manifest.id.clone(), process: process.into(), person: Some(p.clone()), capabilities };
             self.0.signer.mint(claims, token::DELEGATED).0
         });
@@ -719,15 +774,28 @@ impl WittyHost {
 
     /// Like [`client`](Self::client), with these capabilities and no others.
     pub fn client_with(&self, person: Option<&Person>, capabilities: &[String]) -> api::HostClient {
+        let (http, bearer) = self.http_with(person, capabilities);
+        api::HostClient(witty_api::rt::Caller::new(http, bearer))
+    }
+
+    /// An HTTP client of this host's socket, and the headers that sign a call as the module's main
+    /// process with everything it was granted: for tests that send what the SDK's client wouldn't,
+    /// such as a body with no length.
+    pub fn raw_http(&self) -> (witty_api::rt::Http, axum::http::HeaderMap) {
+        let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
+        self.http_with(None, &granted(&self.0.o, &name))
+    }
+
+    fn http_with(&self, person: Option<&Person>, capabilities: &[String]) -> (witty_api::rt::Http, axum::http::HeaderMap) {
         let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
         let mut capabilities = capabilities.to_vec();
         if let Some(p) = person {
-            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+            capabilities.retain(|c| p.admin || !["library.write", "library.files.write", "users.read"].contains(&c.as_str()));
         }
         let claims = Claims { module: self.0.o.manifest.id.clone(), process: name, person: person.map(|p| self.known(p)), capabilities };
         let t = self.0.signer.mint(claims, token::PROCESS).0;
         let bearer = witty_api::rt::bearer(&t).expect("a token is a header");
-        api::HostClient(witty_api::rt::Caller::new(witty_api::rt::Http::new(&self.0.at), bearer))
+        (witty_api::rt::Http::new(&self.0.at), bearer)
     }
 
     /// Calls one of the module's routes as a person, as an app would: `/hello`, not `/http/hello`.
@@ -1194,9 +1262,80 @@ impl WittyHost {
     }
 
     /// Moves the clock the host goes by on, so a test needn't wait: for how long ago a file was sent
-    /// to scanIdentify, which ends a module's right to read it after ten minutes.
+    /// to scanIdentify, which ends a module's right to read it after ten minutes, and for a job's
+    /// `after`, which runs the job when its time has come on this clock.
     pub fn advance(&self, by: Duration) {
         self.state().advance(by);
+        self.0.tick.notify_one();
+    }
+
+    /// Runs the jobs whose `after` has come by the host's clock, as its timer does when the time
+    /// comes: each runs once for `after`, and goes on every `every` after that, if it has one.
+    /// Gives how many ran. For tests, which needn't wait for the timer.
+    pub async fn run_due_jobs(&self) -> usize {
+        let due: Vec<String> = {
+            let mut s = self.state();
+            let now = s.now();
+            let due: Vec<String> = s.job_next.iter().filter(|(_, at)| **at <= now).map(|(id, _)| id.clone()).collect();
+            for id in &due {
+                let every = self.0.o.manifest.extends.jobs.iter().find(|j| j.id == *id).and_then(|j| witty_manifest::duration(&j.every));
+                if let Some(every) = every.filter(|e| !e.is_zero()) {
+                    s.job_next.insert(id.clone(), now + every);
+                } else {
+                    s.job_next.remove(id);
+                }
+            }
+            due
+        };
+        for id in &due {
+            drop(self.run_job(id, module::JobRunWhy::Schedule).await);
+        }
+        due.len()
+    }
+
+    /// The folder a library has, if it has one: a held library made with `folder: true`, or one a test
+    /// gave with [`give_library_folder`](Self::give_library_folder).
+    pub fn library_folder(&self, library: &str) -> Option<PathBuf> {
+        self.state().folders.get(library).cloned()
+    }
+
+    /// Gives a library a folder, as the server has for a library an administrator picked for the
+    /// module: the folder is made if it isn't there.
+    pub fn give_library_folder(&self, library: &str, folder: &Path) -> Result<(), Problem> {
+        std::fs::create_dir_all(folder).map_err(|e| failed("the library's folder", e))?;
+        self.state().folders.insert(library.to_owned(), folder.to_owned());
+        Ok(())
+    }
+
+    /// Makes a library read-only, or writable again: a module can write no file into one.
+    pub fn set_library_read_only(&self, library: &str, read_only: bool) {
+        let mut s = self.state();
+        if read_only {
+            s.read_only.insert(library.to_owned());
+        } else {
+            s.read_only.remove(library);
+        }
+    }
+
+    /// Says how many bytes the disk has room for, so a test can fill it; `None` is as much as there is.
+    pub fn set_free_space(&self, bytes: Option<u64>) {
+        self.state().room = bytes;
+    }
+
+    /// Makes the scan of a file written into a library take longer than the host waits: the module
+    /// is answered with `pending`, and [`finish_scans`](Self::finish_scans) makes the items.
+    pub fn set_slow_scan(&self, slow: bool) {
+        self.state().slow_scan = slow;
+    }
+
+    /// Finishes the scans that were slow: each file's item is made, and `library.item.added` is
+    /// sent for it. Gives how many.
+    pub fn finish_scans(&self) -> usize {
+        let items = self.state().finish_scans();
+        for i in &items {
+            self.send(api::events::LIBRARY_ITEM_ADDED, json!({"item": i.id, "library": i.library, "kind": i.kind}));
+        }
+        items.len()
     }
 
     /// Forwards an app's page command to the module that owns it, as a person. `name` is the
@@ -1475,6 +1614,32 @@ async fn wake_timer(h: Weak, bell: Arc<tokio::sync::Notify>) {
             None => {
                 drop(host);
                 bell.notified().await;
+            }
+        }
+    }
+}
+
+/// Runs the jobs that have an `after` when it comes, by the host's clock, which a test may move on.
+async fn job_timer(h: Weak, tick: Arc<tokio::sync::Notify>) {
+    loop {
+        let Some(host) = h.get() else { return };
+        let (now, next) = {
+            let s = host.state();
+            (s.now(), s.job_next.values().min().copied())
+        };
+        match next {
+            Some(at) if at <= now => {
+                host.run_due_jobs().await;
+                continue;
+            }
+            Some(at) => {
+                drop(host);
+                let wait = at.saturating_duration_since(now).min(LONGEST_SLEEP);
+                tokio::select! { () = tokio::time::sleep(wait) => {}, () = tick.notified() => {} }
+            }
+            None => {
+                drop(host);
+                tick.notified().await;
             }
         }
     }

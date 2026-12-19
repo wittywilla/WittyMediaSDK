@@ -1160,6 +1160,7 @@ mod tests {
             &["createLibrary", "renameLibrary", "deleteLibrary", "putLibraryItems", "deleteItem", "putItemPicture", "deleteItemPicture"],
             "library.write",
         );
+        needs(&["putLibraryFile", "deleteLibraryFile"], "library.files.write");
         needs(&["itemsAllowed"], "library.read");
         needs(&["endTranscode"], "transcode");
         needs(&["startSession", "changeSession", "endSession"], "sessions");

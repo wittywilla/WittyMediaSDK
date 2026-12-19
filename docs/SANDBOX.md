@@ -72,6 +72,21 @@ The sandbox lets the process load only those libraries from the system's library
 - **Siblings.** A module may also read a plain file directly in the folder of a path that was sent (the data file a sheet names). The server resolves the folder from the sent path, never from the request, and takes only the file name from the module: a name that is empty, `.` or `..`, or has a `/` or `\\` in it, or a request whose folder isn't the sent path's folder, is 404. It opens no directory listing, so a module can't see what else is there, and refuses links: a symlink or junction that resolves outside the library is 404, the same answer as a missing file. A sibling is readable only while the sent file in that folder is within its 10 minutes. With no file of the exact name, the server takes the one file in that folder whose name differs only in ASCII case (a sheet made on another system names `FILM.BIN` for `film.bin`); when two do, neither, 404. The same rule finds the files a claim lists in `Identified.files`, and the item gets their real names. It looks the name up itself, in that one folder, and the folder part of the request must match exactly.
 - **Cap every call at 1 MiB.** A larger range is cut to 1 MiB (`Content-Range` says what was given); `Range` is required, so a call can't ask for a whole file; a start past the end is 416.
 
+## Writing a file into a library: `putLibraryFile`
+
+`PUT /v1/libraries/{id}/files/{path}` (`library.files.write`) is the one place a module's bytes reach a library's folder. The server's side of it:
+
+- **Build the path itself.** Split `path` into names and refuse the request unless there are 1 to 8, each plain: not empty, `.` or `..`, no `/`, `\`, `:` or NUL, at most 255 bytes. Join them to the library's folder, which the server chose, never to anything from the request.
+- **No links.** Make each folder on the way and open the file with create-new semantics, refusing a symlink or junction at every step (`O_NOFOLLOW`, or a check of each parent before and after); the real path of the parent must stay inside the library's folder. A file is never replaced, so there is no step that truncates or overwrites.
+- **Which library.** Only a held library of this module with a folder, or one an administrator picked in a `format: library`, `x-witty-access: write` setting. Check this before any byte is read.
+- **Limits first.** `Content-Length` is required and checked against `libraryFiles.maxBytes` (default 4 GiB, at most 64 GiB) and the volume's free space before the body is read, and the stream is cut at the length it said. A write that fails leaves no partial file.
+- **Delete** removes only a file this module wrote, from the host's own record, never from a path the module names alone.
+- **The scan, not the module, makes the item.** A module cannot make an item for a file by any other route.
+
+## Reaching the internet: `network.internet`
+
+The module's egress proxy resolves the name itself and connects to the address it resolved, so a name that changes between lookups cannot reach a private address. With `network.internet` it refuses loopback, private (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), CGNAT (100.64/10), unique-local (fc00::/7), multicast, unspecified and IPv4-mapped forms of any of these, at every connection. A redirect is a new connection and is checked the same way.
+
 ## Native code the module downloads
 
 A signed package covers everything that runs. A module that downloads native code, such as emulator cores, keeps that rule by listing what it may run:

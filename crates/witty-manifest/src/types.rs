@@ -54,6 +54,7 @@ object! {
         settings: String,
         settings_pages: Vec<SettingsPage>,
         native: String,
+        library_files: Option<LibraryFiles>,
         locales: String,
         build: BTreeMap<String, Build>,
     }
@@ -110,7 +111,7 @@ object! {
         confirm: String,
     }
     /// Work the host schedules.
-    Job { id: String, label: String, process: String, every: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
+    Job { id: String, label: String, process: String, every: String, after: String, at: String, at_start: bool, timeout: String, by_hand: bool, }
     /// The library kinds the module scans.
     Scan { library_kinds: Vec<String>, process: String, describe: bool, identify: bool, extensions: Vec<String>, facets: Vec<Facet>, }
     /// A question an administrator's diagnostics ask the module.
@@ -161,6 +162,8 @@ object! {
     Emit { r#type: String, schema: String, }
     /// What the module keeps.
     Data { format: Option<u32>, migrations: String, backup: String, export: bool, uninstall: String, personal: bool, }
+    /// What the module may write into a library's folder.
+    LibraryFiles { max_bytes: Option<u64>, }
     /// How one process is made.
     Build { kind: String, main: String, command: Vec<String>, }
 }
@@ -247,6 +250,22 @@ pub fn duration(s: &str) -> Option<Duration> {
         "m" => n.checked_mul(60).map(Duration::from_secs),
         "h" => n.checked_mul(3600).map(Duration::from_secs),
         _ => None,
+    }
+}
+
+/// The most a file written into a library may be, when the manifest says nothing: 4 GiB.
+pub const LIBRARY_FILE_DEFAULT: u64 = 4 << 30;
+
+/// The most `libraryFiles.maxBytes` may be: 64 GiB.
+pub const LIBRARY_FILE_MOST: u64 = 64 << 30;
+
+/// The longest a job's `after` may be: 24 hours.
+pub const JOB_AFTER_MOST: Duration = Duration::from_secs(24 * 3600);
+
+impl Manifest {
+    /// The most bytes one file written into a library may be.
+    pub fn library_file_most(&self) -> u64 {
+        self.library_files.as_ref().and_then(|l| l.max_bytes).unwrap_or(LIBRARY_FILE_DEFAULT).min(LIBRARY_FILE_MOST)
     }
 }
 

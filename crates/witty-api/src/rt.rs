@@ -8,7 +8,7 @@ use axum::{
     body::Body,
     http::{
         HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, Uri,
-        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE},
+        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE},
         request::Parts,
     },
     response::{IntoResponse, Response},
@@ -250,7 +250,7 @@ impl Caller {
                 None => uri.push_str(segment),
             }
         }
-        Outgoing { caller: self, op, uri, headers: Ok(HeaderMap::new()), raw: None }
+        Outgoing { caller: self, op, uri, headers: Ok(HeaderMap::new()), raw: None, upload: None }
     }
 }
 
@@ -263,6 +263,7 @@ pub struct Outgoing<'a> {
     uri: String,
     headers: Result<HeaderMap, Problem>,
     raw: Option<(String, Vec<u8>)>,
+    upload: Option<(u64, Body)>,
 }
 
 impl Outgoing<'_> {
@@ -292,6 +293,14 @@ impl Outgoing<'_> {
         self
     }
 
+    /// Gives the body as a stream of exactly this many bytes of `application/octet-stream`, sent as
+    /// they are read, with `Content-Length`. Such a call has no time limit of its own: a file can
+    /// take as long as it takes, and the caller ends it by dropping it.
+    pub fn upload(mut self, length: u64, data: Body) -> Self {
+        self.upload = Some((length, data));
+        self
+    }
+
     /// Adds headers.
     pub fn headers(mut self, more: HeaderMap) -> Self {
         if let Ok(h) = &mut self.headers {
@@ -301,10 +310,16 @@ impl Outgoing<'_> {
     }
 
     /// Sends it, and gives a good answer as it comes.
-    pub async fn stream<B: Serialize>(self, body: Option<&B>) -> Result<Response, Problem> {
+    pub async fn stream<B: Serialize>(mut self, body: Option<&B>) -> Result<Response, Problem> {
         let mut headers = self.headers?;
         headers.extend(self.caller.auth.headers(self.op).await?);
         let body = match (body, self.raw) {
+            _ if self.upload.is_some() => {
+                let (length, data) = self.upload.take().unwrap_or_default();
+                headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+                headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
+                data
+            }
             (None, Some((kind, data))) => {
                 headers.insert(CONTENT_TYPE, HeaderValue::from_str(&kind).map_err(|_| Problem::mismatch("the content type isn't one"))?);
                 data.into()
@@ -346,8 +361,11 @@ impl Outgoing<'_> {
     }
 
     async fn whole<B: Serialize>(self, body: Option<&B>) -> Result<Vec<u8>, Problem> {
-        let (op, time) = (self.op, self.caller.time);
+        let (op, time, uploads) = (self.op, self.caller.time, self.upload.is_some());
         let all = async { read(self.stream(body).await?.into_body(), MAX_BODY).await };
+        if uploads {
+            return all.await;
+        }
         tokio::time::timeout(time, all).await.map_err(|_| Problem::unreachable(format!("{} took more than {time:?}", op.id)))?
     }
 
@@ -451,6 +469,12 @@ impl Call {
         })
     }
 
+    /// The body as it arrives, with the headers: for a call whose body is a stream (a file), which
+    /// the code that answers it reads a piece at a time.
+    pub fn upload(self) -> (HeaderMap, Body) {
+        (self.parts.headers, self.body)
+    }
+
     /// The WebSocket upgrade the call asks for.
     pub fn upgrade(self) -> Later<Result<axum::extract::ws::WebSocketUpgrade, Problem>> {
         use axum::extract::FromRequestParts;
@@ -544,6 +568,17 @@ pub fn json<T: Serialize>(op: &'static Operation, v: &T) -> Result<Response, Pro
 
 fn json_bytes(op: &'static Operation, b: Vec<u8>) -> Response {
     (status(op), [(CONTENT_TYPE, HeaderValue::from_static("application/json"))], b).into_response()
+}
+
+/// A good answer with JSON, with the status the answering code chose from the operation's own: for
+/// an operation that says `x-witty-chosen-status`. A status that isn't a 2xx is a failure of the code.
+#[inline(never)]
+pub fn json_at<T: Serialize>(op: &'static Operation, status: u16, v: &T) -> Result<Response, Problem> {
+    let b = serde_json::to_vec(v).map_err(|e| Problem::new(500, "WM3004", "Something went wrong", e.to_string()))?;
+    let code = StatusCode::from_u16(status).ok().filter(|c| c.is_success()).ok_or_else(|| {
+        Problem::new(500, "WM3004", "Something went wrong", format!("{} answered with {status}, which isn't a good answer", op.id))
+    })?;
+    Ok((code, [(CONTENT_TYPE, HeaderValue::from_static("application/json"))], b).into_response())
 }
 
 /// A good answer with nothing in it.
