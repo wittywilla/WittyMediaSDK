@@ -2294,9 +2294,9 @@ async fn only_the_hashes_a_scan_asks_for_are_sent_with_each_file() {
     // Without batch: one scanIdentify call for each file, with just the md5.
     let scan = json!({"libraryKinds": ["games"], "process": "main", "identify": true, "hashes": ["md5"]});
     let (_d, h) = start(&everything(), json!({"extends": {"scan": scan}}), |_| {});
-    let named = h.scan_identify("games", "games", &[("a.bin", b"abc"), ("b.bin", b"")]).await.unwrap();
+    let named = h.scan_identify("games", "games", &[("a.bin", b"abc"), ("b.bin", b"a")]).await.unwrap();
     assert_eq!(hashes(named[0].group.as_deref()), json!({"md5": "900150983cd24fb0d6963f7d28e17f72"}));
-    assert_eq!(hashes(named[1].group.as_deref()), json!({"md5": "d41d8cd98f00b204e9800998ecf8427e"}));
+    assert_eq!(hashes(named[1].group.as_deref()), json!({"md5": "0cc175b9c0f1b6a831c399e269772661"}));
     h.stop().await;
     // With none asked for, none are sent.
     let scan = json!({"libraryKinds": ["games"], "process": "main", "identify": true});
