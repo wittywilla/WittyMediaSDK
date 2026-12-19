@@ -19,6 +19,7 @@ const witty = await connect()
 | `witty.resize(height)` | For a view inside another page. |
 | `witty.close(result)` | Closes the view. A view that gives something closes with its result, below. |
 | `witty.image(item, { kind, width })` | The address of an item's picture, below. |
+| `witty.images(items, { kind, width })` | The addresses of up to 200 items' pictures in one call, for a grid: `{ images: [{ item, url } or { item, error }] }`, in order. |
 | `witty.pickImage({ kind: "logo", query? })` | Opens the host's logo chooser, below. |
 | `witty.save({ name, type, data })` | Saves a file the view made, below. |
 | `witty.storage.get/set/remove/keys` | What the module keeps for the person, below. |

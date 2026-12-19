@@ -18,7 +18,7 @@
       "properties": {
         "jsonrpc": { "const": "2.0" },
         "id": { "$ref": "#/$defs/id" },
-        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "key", "theme", "resize", "image", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
+        "method": { "enum": ["hello", "call", "navigate", "play", "cast", "notify", "key", "theme", "resize", "image", "images", "pickImage", "close", "save", "socket", "media", "storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get", "settings.save", "reader.info", "reader.page", "reader.file", "reader.chapter", "reader.search", "reader.annotations.list", "reader.annotations.add", "reader.annotations.update", "reader.annotations.remove", "reader.progress", "reader.define", "reader.settings.get", "reader.settings.save", "reader.report"] },
         "params": { "type": "object" }
       },
       "additionalProperties": false,
@@ -34,6 +34,7 @@
         { "if": { "properties": { "method": { "const": "notify" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/notifyParams" } } } },
         { "if": { "properties": { "method": { "const": "resize" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/resizeParams" } } } },
         { "if": { "properties": { "method": { "const": "image" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imageParams" } } } },
+        { "if": { "properties": { "method": { "const": "images" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/imagesParams" } } } },
         { "if": { "properties": { "method": { "const": "pickImage" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/pickImageParams" } } } },
         { "if": { "properties": { "method": { "const": "close" } }, "required": ["method"] }, "then": { "properties": { "params": { "$ref": "#/$defs/closeParams" } } } },
         { "if": { "properties": { "method": { "const": "save" } }, "required": ["method"] }, "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/saveParams" } } } },
@@ -298,6 +299,35 @@
         "item": { "type": "string", "minLength": 1, "maxLength": 200 },
         "kind": { "enum": ["poster", "backdrop", "logo", "thumbnail", "motion"], "description": "Which picture, by the names of the Host API's item pictures: the poster or cover (the default), the wide backdrop, the logo, or a small thumbnail; or motion, the item's motion clip (a live photo's video), an address to use as a <video> source. An item with no clip is answered with an error (WM4008), not an address." },
         "width": { "type": "integer", "minimum": 1, "maximum": 4096, "description": "The width wanted in pixels; the host may give a smaller picture, never a larger one than it has. Ignored for motion." }
+      },
+      "additionalProperties": false
+    },
+    "imagesParams": {
+      "description": "Asks for the addresses of many items' pictures at once, a screenful of a grid: the same kind and width for each. The host answers with imagesResult, one entry for each item in the same order.",
+      "type": "object",
+      "required": ["items"],
+      "properties": {
+        "items": { "type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+        "kind": { "enum": ["poster", "backdrop", "logo", "thumbnail"], "description": "As image's kind, without motion. The default is poster." },
+        "width": { "type": "integer", "minimum": 1, "maximum": 4096 }
+      },
+      "additionalProperties": false
+    },
+    "imagesResult": {
+      "description": "One entry for each item asked for, in the same order: {item, url} with a signed address as image gives, or {item, error} for an item the person may not see, that doesn't exist or has no such picture. One item's error doesn't fail the call.",
+      "type": "object",
+      "required": ["images"],
+      "properties": {
+        "images": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "oneOf": [
+              { "type": "object", "required": ["item", "url"], "properties": { "item": { "type": "string" }, "url": { "type": "string", "format": "uri", "pattern": "^https?://" } }, "additionalProperties": false },
+              { "type": "object", "required": ["item", "error"], "properties": { "item": { "type": "string" }, "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } }, "additionalProperties": false } }, "additionalProperties": false }
+            ]
+          }
+        }
       },
       "additionalProperties": false
     },

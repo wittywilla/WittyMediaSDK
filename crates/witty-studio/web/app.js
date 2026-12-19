@@ -531,6 +531,16 @@ function bridge(f, name) {
       return a
     },
     image: (p) => ask('POST', '/api/image', { person, item: p.item, kind: p.kind, width: p.width }),
+    images: async (p) => ({
+      images: await Promise.all(
+        p.items.map((item) =>
+          ask('POST', '/api/image', { person, item, kind: p.kind, width: p.width }).then(
+            ({ url }) => ({ item, url }),
+            (e) => ({ item, error: { code: e.problem?.code ?? 'WM4001', message: e.message } }),
+          ),
+        ),
+      ),
+    }),
     pickImage: (p) => {
       // The same limits as witty-schemas' pickImageParams, which a host checks too.
       if (p.kind !== 'logo') throw new Failed('A host chooses only logos for now: kind is "logo"')

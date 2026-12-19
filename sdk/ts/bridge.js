@@ -249,6 +249,17 @@ export async function connect({ timeout = 10000 } = {}) {
     image: (item, { kind, width } = {}) =>
       ask('image', { item, ...(kind && { kind }), ...(width !== undefined && { width: Math.min(4096, Math.max(1, Math.round(width))) }) }),
     /**
+     * The addresses of many items' pictures at once, for a grid: one call for a screenful of
+     * tiles, at most 200 items. Each entry is `{ item, url }`, or `{ item, error: { code, message } }`
+     * for an item that can't be shown; one item's error doesn't fail the rest. `kind` and `width`
+     * are as for `image`, without motion.
+     * @param {string[]} items
+     * @param {{ kind?: 'poster' | 'backdrop' | 'logo' | 'thumbnail', width?: number }} [opts]
+     * @returns {Promise<{ images: Array<{ item: string, url?: string, error?: { code: string, message: string } }> }>}
+     */
+    images: (items, { kind, width } = {}) =>
+      ask('images', { items: [...new Set(items)].slice(0, 200), ...(kind && { kind }), ...(width !== undefined && { width: Math.min(4096, Math.max(1, Math.round(width))) }) }),
+    /**
      * Opens the host's own chooser for a picture, where the person searches, uploads or chooses
      * none. Answers `{ ref }` for a logo of the host, `{ none: true }` when they chose none, or
      * `null` when they cancelled. `kind` is only "logo" for now, and `query` (at most 100
