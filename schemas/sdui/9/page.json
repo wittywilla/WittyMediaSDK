@@ -43,7 +43,7 @@
         "type": {
           "description": "navigate, play, native, external, back or command.",
           "type": "string",
-          "enum": ["navigate", "play", "native", "external", "back", "command"]
+          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy"]
         },
         "to": {"description": "The route (navigate) or the app's own screen (native).", "type": "string"},
         "item": {"description": "The title to play, or to act on.", "type": "string"},
@@ -93,6 +93,7 @@
                 "SeasonList",
                 "TrackList",
                 "Credits",
+                "TimeGrid",
                 "Banner",
                 "Text",
                 "Notice",
@@ -191,6 +192,10 @@
         {
           "if": {"properties": {"component": {"const": "Credits"}}, "required": ["component"]},
           "then": {"properties": {"props": {"$ref": "#/$defs/CreditsSettings"}}}
+        },
+        {
+          "if": {"properties": {"component": {"const": "TimeGrid"}}, "required": ["component"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/TimeGridSettings"}}}
         },
         {
           "if": {"properties": {"component": {"const": "Banner"}}, "required": ["component"]},
@@ -829,7 +834,7 @@
       "additionalProperties": false
     },
     "FilterBarSettings": {
-      "description": "The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show (\"1 title\", \"12 titles\").",
+      "description": "The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show (\"1 title\", \"12 titles\"). Each order can be turned around; the bar sends desc=1 for descending and desc=0 for ascending, and an order that starts descending (the latest release first) says so with descFirst.",
       "type": "object",
       "properties": {
         "target": {
@@ -861,9 +866,15 @@
         },
         "sorts": {
           "type": "array",
-          "items": {"type": "string", "enum": ["title", "added", "newest", "oldest", "rating", "shuffle"]},
-          "description": "The orders offered; the first is the default.",
-          "default": ["title", "added", "newest", "rating"]
+          "items": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "shuffle"]},
+          "description": "The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending.",
+          "default": ["title", "added", "released", "rating"]
+        },
+        "ownSorts": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/SortOption"},
+          "description": "Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default.",
+          "default": []
         },
         "showCount": {"type": "boolean", "description": "The number of titles found.", "default": true}
       },
@@ -1018,6 +1029,49 @@
           "enum": ["s", "m", "l"],
           "description": "Small, medium or large cards. A profile may choose its own.",
           "default": "m"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TimeGridSettings": {
+      "description": "A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide. With a preview, the highlighted channel plays live above it in the app's own shared player, muted, once the highlight settles; one stream at a time, and a device that can't play it keeps the picture.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Heading"},
+        "span": {
+          "type": "integer",
+          "description": "How much of the timeline is in view at once. Else 120 (90 on a phone).",
+          "minimum": 30,
+          "maximum": 360
+        },
+        "start": {
+          "type": "string",
+          "description": "The time at the grid's left edge, in seconds since 1970, or \"now\". Usually \"{params.at}\", so that the page's address says where the person is. Else now, back to the last half hour."
+        },
+        "shift": {
+          "$ref": "#/$defs/Action",
+          "description": "What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or \"now\". Usually a navigate to the same page with ?at=."
+        },
+        "rowsPerPage": {
+          "type": "integer",
+          "description": "How many rows a page asks its source for: 25, 50, 75 or 100. Else all.",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "preview": {
+          "type": "string",
+          "enum": ["off", "highlight", "last"],
+          "description": "Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. A source's own settings (its answer's options) win over this. Phones show none.",
+          "default": "highlight"
+        },
+        "previewSize": {"type": "string", "enum": ["s", "m", "l"], "description": "Preview size", "default": "m"},
+        "previewSound": {"type": "boolean", "description": "Preview with sound", "default": false},
+        "settleMs": {
+          "type": "integer",
+          "description": "How long the highlight stays on a channel before its stream starts, in milliseconds.",
+          "default": 600,
+          "minimum": 300,
+          "maximum": 3000
         }
       },
       "additionalProperties": false
@@ -1200,27 +1254,14 @@
           "anyOf": [
             {
               "enum": [
+                "queue.next",
+                "queue.add",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
                 "watched.clear",
                 "selectTab",
                 "control.open",
-                "wittyplay.room.create",
-                "wittyplay.room.join",
-                "wittyplay.room.invite",
-                "wittyplay.state.save",
-                "wittyplay.state.load",
-                "wittyplay.state.delete",
-                "wittyplay.controller.assign",
-                "wittyplay.room.leave",
-                "wittyplay.room.close",
-                "wittyplay.online.set",
-                "wittyplay.online.share",
-                "wittyplay.online.appear",
-                "wittyplay.kids.friends",
-                "wittyplay.screenshot.keep",
-                "wittyplay.memory.delete",
                 "collection.createSmart",
                 "creator.subscribe",
                 "comment.add",
@@ -1242,12 +1283,14 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
-                "setup.skip"
+                "setup.skip",
+                "setup.done",
+                "settings.save"
               ]
             },
             {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
-          "description": "One of the catalogue's commands; the page is asked for again after it."
+          "description": "One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
         },
         "item": {"type": ["string", "integer"], "description": "The item the command acts on, such as $item."},
         "params": {"type": "object", "description": "The command's other values by name, each a text or a $variable."},
@@ -1264,52 +1307,46 @@
         },
         "dismissOp": {
           "type": "string",
-          "enum": [
-            "watchLater.add",
-            "watchLater.remove",
-            "watched.set",
-            "watched.clear",
-            "selectTab",
-            "control.open",
-            "wittyplay.room.create",
-            "wittyplay.room.join",
-            "wittyplay.room.invite",
-            "wittyplay.state.save",
-            "wittyplay.state.load",
-            "wittyplay.state.delete",
-            "wittyplay.controller.assign",
-            "wittyplay.room.leave",
-            "wittyplay.room.close",
-            "wittyplay.online.set",
-            "wittyplay.online.share",
-            "wittyplay.online.appear",
-            "wittyplay.kids.friends",
-            "wittyplay.screenshot.keep",
-            "wittyplay.memory.delete",
-            "collection.createSmart",
-            "creator.subscribe",
-            "comment.add",
-            "comment.delete",
-            "library.scan",
-            "library.rescan",
-            "library.forgetMetadata",
-            "libraries.forgetMetadata",
-            "library.create",
-            "meta.match",
-            "meta.unmatch",
-            "collection.add",
-            "collection.remove",
-            "collection.create",
-            "session.end",
-            "sessions.endOthers",
-            "search.forgetRecent",
-            "history.clear",
-            "rewind.open",
-            "controller.remap",
-            "refresh",
-            "setup.skip"
+          "anyOf": [
+            {
+              "enum": [
+                "queue.next",
+                "queue.add",
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "setup.skip",
+                "setup.done",
+                "settings.save"
+              ]
+            },
+            {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
-          "description": "The command the dismiss button runs; the page is asked for again after it."
+          "description": "The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
         },
         "dismissParams": {"type": "object", "description": "The dismiss command's values by name, each a text or a $variable."}
       },
@@ -1439,27 +1476,14 @@
           "anyOf": [
             {
               "enum": [
+                "queue.next",
+                "queue.add",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
                 "watched.clear",
                 "selectTab",
                 "control.open",
-                "wittyplay.room.create",
-                "wittyplay.room.join",
-                "wittyplay.room.invite",
-                "wittyplay.state.save",
-                "wittyplay.state.load",
-                "wittyplay.state.delete",
-                "wittyplay.controller.assign",
-                "wittyplay.room.leave",
-                "wittyplay.room.close",
-                "wittyplay.online.set",
-                "wittyplay.online.share",
-                "wittyplay.online.appear",
-                "wittyplay.kids.friends",
-                "wittyplay.screenshot.keep",
-                "wittyplay.memory.delete",
                 "collection.createSmart",
                 "creator.subscribe",
                 "comment.add",
@@ -1481,12 +1505,14 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
-                "setup.skip"
+                "setup.skip",
+                "setup.done",
+                "settings.save"
               ]
             },
             {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
-          "description": "One of the catalogue's commands; the page is asked for again after it."
+          "description": "One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
         },
         "item": {"type": ["string", "integer"], "description": "The item the command acts on, such as $item."},
         "params": {"type": "object", "description": "The command's other values by name, each a text or a $variable."},
@@ -1495,6 +1521,19 @@
           "description": "A question the app asks before the command runs, such as Delete this memory?",
           "maxLength": 120
         },
+        "reauth": {
+          "type": "string",
+          "enum": ["password", "passwordAndCode"],
+          "description": "Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm."
+        },
+        "phrase": {"type": "string", "description": "What someone must type before the button works, such as the server's name."},
+        "upload": {
+          "$ref": "#/$defs/Upload",
+          "description": "A file the app asks for and sends before running op: name (the server finds the size limit by it), accept (such as .zip) and maxMb. op then gets params.upload."
+        },
+        "download": {"type": "string", "description": "A file on this server to save: a path beginning /api/.", "maxLength": 600},
+        "filename": {"type": "string", "description": "The download's file name."},
+        "copy": {"type": "string", "description": "A text put on the clipboard; the app says Copied."},
         "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false}
       },
       "additionalProperties": false
@@ -1513,11 +1552,29 @@
       "additionalProperties": false
     },
     "SearchBoxSettings": {
-      "description": "The field people type a search into. On the search page it holds the current search; anywhere else it opens the search page.",
+      "description": "The field people type a search into. With a target, it searches the Grid it names on its own page, in place, as the person types: after a pause it asks for the page again with search set, and only the target and its filter bar change. The source matches on the server, so a library of any size is searched whole. Without a target it opens the search page, and on the search page it holds the current search.",
       "type": "object",
       "properties": {
         "placeholder": {"type": "string", "description": "Prompt", "maxLength": 80},
-        "autofocus": {"type": "boolean", "description": "Focus starts in the field.", "default": false}
+        "autofocus": {"type": "boolean", "description": "Focus starts in the field.", "default": false},
+        "target": {
+          "type": "string",
+          "description": "The Grid on this page it searches in place. Its source must be filterable. Left out, it opens the search page."
+        },
+        "debounceMs": {
+          "type": "integer",
+          "description": "How long after the last keystroke the search is sent, in milliseconds.",
+          "default": 300,
+          "minimum": 150,
+          "maximum": 2000
+        },
+        "minLength": {
+          "type": "integer",
+          "description": "A shorter search shows everything again rather than searching.",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 10
+        }
       },
       "additionalProperties": false
     },
@@ -1632,27 +1689,14 @@
           "anyOf": [
             {
               "enum": [
+                "queue.next",
+                "queue.add",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
                 "watched.clear",
                 "selectTab",
                 "control.open",
-                "wittyplay.room.create",
-                "wittyplay.room.join",
-                "wittyplay.room.invite",
-                "wittyplay.state.save",
-                "wittyplay.state.load",
-                "wittyplay.state.delete",
-                "wittyplay.controller.assign",
-                "wittyplay.room.leave",
-                "wittyplay.room.close",
-                "wittyplay.online.set",
-                "wittyplay.online.share",
-                "wittyplay.online.appear",
-                "wittyplay.kids.friends",
-                "wittyplay.screenshot.keep",
-                "wittyplay.memory.delete",
                 "collection.createSmart",
                 "creator.subscribe",
                 "comment.add",
@@ -1674,12 +1718,14 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
-                "setup.skip"
+                "setup.skip",
+                "setup.done",
+                "settings.save"
               ]
             },
             {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
-          "description": "One of the catalogue's commands; the page is asked for again after it."
+          "description": "One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
         },
         "item": {"type": ["string", "integer"], "description": "The item the command acts on, such as $item."},
         "params": {"type": "object", "description": "The command's other values by name, each a text or a $variable."},
@@ -1708,27 +1754,14 @@
           "anyOf": [
             {
               "enum": [
+                "queue.next",
+                "queue.add",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
                 "watched.clear",
                 "selectTab",
                 "control.open",
-                "wittyplay.room.create",
-                "wittyplay.room.join",
-                "wittyplay.room.invite",
-                "wittyplay.state.save",
-                "wittyplay.state.load",
-                "wittyplay.state.delete",
-                "wittyplay.controller.assign",
-                "wittyplay.room.leave",
-                "wittyplay.room.close",
-                "wittyplay.online.set",
-                "wittyplay.online.share",
-                "wittyplay.online.appear",
-                "wittyplay.kids.friends",
-                "wittyplay.screenshot.keep",
-                "wittyplay.memory.delete",
                 "collection.createSmart",
                 "creator.subscribe",
                 "comment.add",
@@ -1750,14 +1783,23 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
-                "setup.skip"
+                "setup.skip",
+                "setup.done",
+                "settings.save"
               ]
             },
             {"pattern": "^[a-z][a-z0-9-]*:"}
           ],
-          "description": "The command Save runs, one of the catalogue's commands."
+          "description": "The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json)."
         },
-        "item": {"type": ["string", "integer"], "description": "The command's item, such as $item."}
+        "item": {"type": ["string", "integer"], "description": "The command's item, such as $item."},
+        "confirm": {"type": "string", "description": "A yes or no question before it is sent."},
+        "reauth": {
+          "type": "string",
+          "enum": ["password", "passwordAndCode"],
+          "description": "Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm."
+        },
+        "phrase": {"type": "string", "description": "What someone must type before the button works, such as the server's name."}
       },
       "additionalProperties": false
     },
@@ -2302,7 +2344,7 @@
         "resolution": {"type": "string", "enum": ["4k", "1080p", "720p", "sd"], "description": "Resolution"},
         "watched": {"type": "string", "enum": ["no", "yes"], "description": "Watched"},
         "titles": {"type": "string", "enum": ["video", "show", "disc"], "description": "Only"},
-        "sort": {"type": "string", "enum": ["title", "added", "newest", "oldest", "rating", "shuffle"], "description": "Order"},
+        "sort": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "shuffle"], "description": "Order"},
         "desc": {"type": "boolean", "description": "Reverse the order", "default": false},
         "filterable": {
           "type": "boolean",
@@ -2350,7 +2392,7 @@
           "type": ["string", "integer"],
           "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
         },
-        "sort": {"type": "string", "enum": ["title", "added", "newest", "oldest", "rating", "shuffle"], "description": "Order"},
+        "sort": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "shuffle"], "description": "Order"},
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
@@ -2394,7 +2436,7 @@
           "type": ["string", "integer"],
           "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
         },
-        "sort": {"type": "string", "enum": ["title", "added", "newest", "oldest", "rating", "shuffle"], "description": "Order"},
+        "sort": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "shuffle"], "description": "Order"},
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
@@ -2436,7 +2478,7 @@
           "type": ["string", "integer"],
           "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
         },
-        "sort": {"type": "string", "enum": ["title", "added", "newest", "oldest", "rating", "shuffle"], "description": "Order"},
+        "sort": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "shuffle"], "description": "Order"},
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",

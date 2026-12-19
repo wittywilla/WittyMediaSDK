@@ -2119,7 +2119,7 @@ impl<'d> Pen<'_, 'd> {
         self.text(text, "body", ink, Rect::new(r.x + 20.0 + line, y, box_.w - 32.0 - line - clear, 0.0), 1, Align::Start);
         self.stop("", box_, corner, None);
         if !typed.is_empty() {
-            self.icon("close", Rect::new(r.x + box_.w - 12.0 - line, y, line, line), "secondaryText");
+            self.icon("close", Rect::new(r.x + box_.w - 12.0 - line, y, line, line), "icon");
         }
         h
     }

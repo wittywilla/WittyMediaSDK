@@ -321,7 +321,12 @@
           {
             "type": "SearchBox",
             "id": "q",
-            "props": {"placeholder": "Films, shows, music, books, games, people, channels", "autofocus": true, "query": "exam"},
+            "props": {
+              "placeholder": "Films, shows, music, books, games, people, channels",
+              "autofocus": true,
+              "clearLabel": "Clear the search",
+              "query": "exam"
+            },
             "action": {"type": "navigate", "to": "/search"},
             "focus": {"order": 1, "default": true}
           },
@@ -602,7 +607,7 @@
         "sections": [{"id": "q", "title": "Search box"}, {"id": "narrow", "title": "Filter and sort", "empty": true}, {"id": "scope", "title": "Tabs"}],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-450d8149eab95ae2d2f6e4786ae8c0d7\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-9dde7c1e94864f8787b66f872c9d4562\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
@@ -615,6 +620,7 @@
           "role": "searchbox",
           "label": "Search",
           "text": {"placeholder": "Films, shows, music, books, games, people, channels", "query": "exam"},
+          "buttons": ["Clear the search"],
           "action": "navigate /search"
         },
         {"id": "scope", "type": "Tabs", "depth": 1, "role": "tablist", "label": "Search", "cards": 9},

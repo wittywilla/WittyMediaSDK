@@ -207,9 +207,15 @@ fn refine(defs: &mut Map<String, Value>) {
     if let Some(a) = defs.get_mut("Action") {
         a["properties"]["type"]["enum"] = names(c.actions.iter().map(|a| a.kind.as_str()));
     }
-    if defs.contains_key("Node") {
-        for s in &c.shapes {
-            defs.insert(s.name.clone(), object(s.fields.iter(), &s.description, true));
+    // A document draws the shapes; a page's settings may also take one (a FilterBar's own sorts).
+    // What nothing refers to is swept out after.
+    let drawn = defs.contains_key("Node");
+    for s in &c.shapes {
+        let def = object(s.fields.iter(), &s.description, true);
+        if drawn {
+            defs.insert(s.name.clone(), def);
+        } else {
+            defs.entry(s.name.clone()).or_insert(def);
         }
     }
 }

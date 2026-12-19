@@ -220,7 +220,7 @@
           {
             "type": "SearchBox",
             "id": "q",
-            "props": {"placeholder": "Films, shows, music, books, games, people, channels", "autofocus": true},
+            "props": {"placeholder": "Films, shows, music, books, games, people, channels", "autofocus": true, "clearLabel": "Clear the search"},
             "action": {"type": "navigate", "to": "/search"},
             "focus": {"order": 1, "default": true}
           },
@@ -321,7 +321,7 @@
         ],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-e1195659ee3fb4a3afe5f311e29e4379\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-fb5994633293556aa2bc7273769323ad\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},
