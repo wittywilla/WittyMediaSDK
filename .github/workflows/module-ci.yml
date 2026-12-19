@@ -103,6 +103,43 @@ jobs:
 
   # A change to the module needs a new version, because a tag never moves. This compares with the
   # tag of the version in witty.json, so the tags are fetched.
+  # A module whose package.json has a "browser" script checks its views in a real browser:
+  # headless Chrome, with CHROME set to it, and never a sound (CHROME_FLAGS mutes it). Under CI
+  # the scripts may pass --no-sandbox, as a container has no room for Chrome's own sandbox.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Has it browser checks?
+        id: has
+        run: |
+          if [ -f package.json ] && node -e 'process.exit(require("./package.json").scripts?.browser ? 0 : 1)'; then
+            echo "browser=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The module has no browser script in package.json, so there is nothing to check in a browser."
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.has.outputs.browser == 'true'
+        with:
+          node-version: 22
+      - name: Build the views and check them in Chrome
+        if: steps.has.outputs.browser == 'true'
+        env:
+          CI: "true"
+          CHROME_FLAGS: --headless=new --mute-audio --autoplay-policy=user-gesture-required --no-first-run
+        run: |
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          if [ -z "$CHROME" ]; then echo "::error::No Chrome on this runner"; exit 1; fi
+          export CHROME
+          if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
+          if node -e 'process.exit(require("./package.json").scripts?.build ? 0 : 1)'; then npm run build; fi
+          npm run browser
+
   needs-bump:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

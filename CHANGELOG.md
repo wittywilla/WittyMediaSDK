@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- `module-ci.yml` checks a module's views in headless Chrome when its package.json has a `browser` script (`CHROME`, muted `CHROME_FLAGS`, `CI`).
 - `module-ci.yml` installs a webview's Linux libraries when the module's Cargo.lock has one, and takes a `linux-packages` input for others.
 - `witty check` refuses a module workflow that sets up Go or runs the API 6 `wittymodule` tool (WM1071).
 - `witty new` and `witty workflows` add `.github/workflows/withdraw.yml`, which calls `module-withdraw.yml`: withdraw or restore a version from the Actions tab, signed in the `release` environment and committed.

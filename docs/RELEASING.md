@@ -12,6 +12,11 @@ place.
 
 A module that was made before, or ported from API 6, gets the same files with `witty workflows` (below).
 
+**Views in a browser.** A module whose `package.json` has a `browser` script gets a job that builds it (`npm run
+build`, when there is one) and runs `npm run browser` on Ubuntu with headless Chrome. `CHROME` is the browser's
+path, `CHROME_FLAGS` the flags to start it with (headless, muted, no autoplay), and `CI` is set, so the script may add
+`--no-sandbox`. Nothing to write in `ci.yml`: the job finds the script.
+
 **System libraries on Linux.** `module-ci.yml` installs a webview's libraries (`libwebkit2gtk-4.1-dev`,
 `libgtk-3-dev`) when the module's `Cargo.lock` has `wry` or `webkit2gtk`. Others go in its `linux-packages` input,
 in the module's `ci.yml` (`with: { linux-packages: "libudev-dev" }`); `witty workflows` then sees the file as
