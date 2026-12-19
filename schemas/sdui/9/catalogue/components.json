@@ -5586,18 +5586,19 @@
     },
     "a11y": "Role: form, labelled by the title. Each control is labelled by its row's title and described by its subtitle and why; Save announces the result politely.",
     "example": {
-      "id": "privacy",
+      "id": "new-library",
       "component": "Form",
       "props": {
-        "title": "Games",
-        "op": "wittyplay:online.set"
+        "title": "Add a library",
+        "op": "library.create",
+        "submitLabel": "Add"
       },
       "children": [
         {
           "id": "rows",
           "component": "List",
           "source": {
-            "type": "wittyplay.privacy"
+            "type": "newLibrary"
           }
         }
       ]
