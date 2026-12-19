@@ -94,12 +94,21 @@ Values only one kind uses go in its `params`, so every action stays small.
   Commands stay JSON. `params.name` is the action's name on its screen: the server finds the action's own
   `maxMb` by it (413 when the file is larger), and the ID belongs to that action and the person
   who uploaded, used once, for an hour. An upload without a name is dropped.
+- A **Button** says any of these itself: `download` (a path) with `filename`, `copy` (a text), or
+  `upload: {name, accept, maxMb}` next to its `op`. A Button and a Form both take `confirm`, `reauth`
+  and `phrase`.
 - **`confirm`** stays the yes/no question. Next to it:
   - `reauth: password | passwordAndCode`: before running, the app asks for the person's password,
     and their sign-in code for `passwordAndCode`, and sends them as
     `params.confirm = {password, code}`. The server says which kind, because only it knows whether
     the account has a second factor.
   - `phrase`: the text someone must type before the button works ("type the server's name").
+
+A server's own commands beyond the catalogue's (its admin screens', such as `admin.backup.check`)
+are told to the page checker and the renderer with `ModuleSet::with_server_commands`: bare names,
+taken like the catalogue's. The page checker itself (`validate_page` and the rest) comes with
+witty-screens' default `tools` feature; a server that checks pages turns it on. What a server checks
+on every PUT, a profile's own arrangement and density, is there without it.
 
 ## How a command is run
 

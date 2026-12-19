@@ -892,7 +892,7 @@ impl<'a> Renderer<'a> {
                 fill!("title");
                 n.props.insert("submitLabel".into(), p.text_or("submitLabel", "Save").into());
                 copy(&mut n.props, p, &["cancelLabel"]);
-                n.action = Some(Box::new(Action::command(p.text("op"), self.resolve(&p.id("item"), each))));
+                n.action = Some(Box::new(self.command_of(p, self.resolve(&p.id("item"), each))));
                 self.children(n, at, depth)? && !p.text("op").is_empty()
             }
             "Stack" | "Split" | "Tab" => {
@@ -940,13 +940,42 @@ impl<'a> Renderer<'a> {
     }
 
     /// What a button-like section does: the one of op, back, to, native and url that is set.
+    /// The command a section runs: its op, item and params, the questions asked first (confirm,
+    /// reauth, phrase), and with `upload` a file asked for and sent before it runs.
+    fn command_of(&self, p: &Props, item: String) -> Action {
+        let mut a = Action::command(p.text("op"), item);
+        a.confirm = p.text("confirm").into();
+        a.phrase = p.text("phrase").into();
+        if matches!(p.text("reauth"), "password" | "passwordAndCode") {
+            a.reauth = p.text("reauth").into();
+        }
+        a.params = p.object("params").into_iter().flatten().map(|(k, v)| (k.clone(), self.resolve_value(v))).collect();
+        if let Some(u) = p.object("upload") {
+            a.kind = "upload".into();
+            for key in ["name", "accept", "maxMb"] {
+                if let Some(v) = u.get(key) {
+                    a.params.insert(key.into(), v.clone());
+                }
+            }
+        }
+        a
+    }
+
     fn link(&self, p: &Props) -> Option<Action> {
         let item = || self.resolve(&p.id("item"), None);
         if !p.text("op").is_empty() {
-            let mut a = Action::command(p.text("op"), item());
-            a.confirm = p.text("confirm").into();
-            a.params = p.object("params").into_iter().flatten().map(|(k, v)| (k.clone(), self.resolve_value(v))).collect();
-            return Some(a);
+            return Some(self.command_of(p, item())).filter(sound);
+        }
+        if !p.text("download").is_empty() {
+            let mut a = Action { kind: "download".into(), url: p.text("download").into(), ..Action::default() };
+            if !p.text("filename").is_empty() {
+                a.params.insert("filename".into(), p.text("filename").into());
+            }
+            return Some(a).filter(sound);
+        }
+        if !p.text("copy").is_empty() {
+            let text = self.fill(p.text("copy"), None, None);
+            return Some(Action { kind: "copy".into(), ..Action::default() }.with("text", text)).filter(sound);
         }
         if p.flag("back", false) {
             return Some(Action { kind: "back".into(), ..Action::default() });

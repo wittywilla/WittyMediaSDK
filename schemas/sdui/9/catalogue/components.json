@@ -4748,6 +4748,54 @@
         "maxLength": 120
       },
       {
+        "name": "reauth",
+        "type": "enum",
+        "label": "Ask for the password again",
+        "help": "Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm.",
+        "options": [
+          {
+            "value": "password",
+            "label": "Password"
+          },
+          {
+            "value": "passwordAndCode",
+            "label": "Password and sign-in code"
+          }
+        ]
+      },
+      {
+        "name": "phrase",
+        "type": "text",
+        "label": "Words to type first",
+        "help": "What someone must type before the button works, such as the server's name."
+      },
+      {
+        "name": "upload",
+        "type": "object",
+        "label": "Send a file first",
+        "help": "A file the app asks for and sends before running op: name (the server finds the size limit by it), accept (such as .zip) and maxMb. op then gets params.upload.",
+        "shape": "Upload"
+      },
+      {
+        "name": "download",
+        "type": "route",
+        "label": "Download",
+        "help": "A file on this server to save: a path beginning /api/.",
+        "maxLength": 600
+      },
+      {
+        "name": "filename",
+        "type": "string",
+        "label": "Saved as",
+        "help": "The download's file name."
+      },
+      {
+        "name": "copy",
+        "type": "text",
+        "label": "Copy",
+        "help": "A text put on the clipboard; the app says Copied."
+      },
+      {
         "name": "back",
         "type": "bool",
         "label": "Goes back",
@@ -5365,6 +5413,34 @@
         "type": "ref",
         "label": "Item",
         "help": "The command's item, such as $item."
+      },
+      {
+        "name": "confirm",
+        "type": "text",
+        "label": "Ask first",
+        "help": "A yes or no question before it is sent."
+      },
+      {
+        "name": "reauth",
+        "type": "enum",
+        "label": "Ask for the password again",
+        "help": "Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm.",
+        "options": [
+          {
+            "value": "password",
+            "label": "Password"
+          },
+          {
+            "value": "passwordAndCode",
+            "label": "Password and sign-in code"
+          }
+        ]
+      },
+      {
+        "name": "phrase",
+        "type": "text",
+        "label": "Words to type first",
+        "help": "What someone must type before the button works, such as the server's name."
       }
     ],
     "renders": {

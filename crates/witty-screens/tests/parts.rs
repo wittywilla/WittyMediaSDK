@@ -5,6 +5,7 @@
 //! and what is refused.
 
 use std::collections::BTreeMap;
+use witty_screens::PropsExt;
 use witty_screens::canned::Case;
 use witty_screens::catalogue::stock_page;
 use witty_screens::{
@@ -581,4 +582,36 @@ fn a_module_command_without_a_route_is_its_ui_command() {
     let bodied =
         ui(serde_json::json!({"op": "madeuptv:guide.shift", "label": "Later", "description": "Moves the guide on.", "body": "{}"}));
     assert!(witty_screens::has_errors(&witty_screens::validate_module(&bodied, "madeuptv", &[])), "a body needs a route");
+}
+
+/// The server's own commands are taken like the catalogue's, and a Button says what it does
+/// itself: a download, a copy, or a file sent before its command, asked for a password first.
+#[test]
+fn a_server_command_and_a_buttons_own_actions_are_taken() {
+    let page: witty_screens::Page = serde_json::from_value(serde_json::json!({
+        "id": "backups", "kind": "custom", "title": "Backups",
+        "sections": [
+            {"id": "check", "component": "Button", "props": {"label": "Check", "op": "admin.backup.check", "reauth": "password"}},
+            {"id": "get", "component": "Button", "props": {"label": "Download", "download": "/api/v2/backups/3", "filename": "backup.zip"}},
+            {"id": "key", "component": "Button", "props": {"label": "Copy", "copy": "made-up-key"}},
+            {"id": "restore", "component": "Button",
+             "props": {"label": "Restore", "op": "admin.backup.restore", "upload": {"name": "restore", "accept": ".zip", "maxMb": 512}}}
+        ]
+    }))
+    .unwrap();
+    let none = ModuleSet::default();
+    let refused: Vec<_> = witty_screens::validate_page(&page, &none).into_iter().filter(|i| i.path.contains("props/op")).collect();
+    assert_eq!(refused.len(), 2, "without them, the server's own commands are unknown: {refused:?}");
+    let spec = |op: &str| witty_screens::catalogue::CommandSpec { op: op.into(), label: op.into(), ..Default::default() };
+    let set = ModuleSet::default().with_server_commands([spec("admin.backup.check"), spec("admin.backup.restore"), spec("x:y")]);
+    let issues = witty_screens::validate_page(&page, &set);
+    assert!(!witty_screens::has_errors(&issues), "{issues:?}");
+    let ctx = witty_screens::RenderContext { ui: Some(&set), ..Default::default() };
+    let doc = witty_screens::render(&page, &ctx).unwrap();
+    let action = |id: &str| doc.root.children.iter().find(|n| n.id == id).and_then(|n| n.action.as_deref().cloned()).unwrap();
+    assert_eq!((action("check").kind.as_str(), action("check").reauth.as_str()), ("command", "password"));
+    assert_eq!((action("get").kind.as_str(), action("get").url.as_str()), ("download", "/api/v2/backups/3"));
+    assert_eq!(action("key").kind, "copy");
+    let up = action("restore");
+    assert_eq!((up.kind.as_str(), up.op.as_str(), up.params.text("name")), ("upload", "admin.backup.restore", "restore"));
 }

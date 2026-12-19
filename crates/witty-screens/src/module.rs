@@ -305,6 +305,18 @@ impl ModuleSet {
         s
     }
 
+    /// Tells the set the server's own commands that aren't the catalogue's: its admin screens'
+    /// (`admin.backup.check`). Each is bare, routed by the server itself, and checked and run like
+    /// the catalogue's. A name with a colon is a module's, and one the catalogue has is the
+    /// catalogue's: neither is taken. Call it after [`ModuleSet::new`].
+    #[must_use]
+    pub fn with_server_commands(mut self, commands: impl IntoIterator<Item = CommandSpec>) -> Self {
+        for c in commands.into_iter().filter(|c| !c.op.is_empty() && !c.op.contains(':') && command(&c.op).is_none()) {
+            self.commands.entry(c.op.clone()).or_insert(CommandSpec { module: String::new(), ..c });
+        }
+        self
+    }
+
     /// Tells the set the web views a module's manifest declares (`views` in its witty.json), as
     /// (name, title) pairs. A view's ID is `<module>.<name>` and its label is the title, or the name
     /// when there is none. Call it for each module, after [`ModuleSet::new`]; an ID already known
@@ -442,6 +454,7 @@ impl ModuleSet {
             c.sources.extend(ui.sources.iter().filter_map(|x| self.source(&x.kind)).cloned());
             c.commands.extend(ui.commands.iter().filter_map(|x| self.commands.get(&x.op)).cloned());
         }
+        c.commands.extend(self.commands.values().filter(|x| x.module.is_empty()).cloned());
         c.lists.native_views.extend(self.views.iter().cloned());
         let view = c.components.iter_mut().filter(|x| x.kind == "NativeView").flat_map(|x| &mut x.props).find(|p| p.name == "view");
         if let Some(view) = view {

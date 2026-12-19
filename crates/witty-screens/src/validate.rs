@@ -552,12 +552,22 @@ impl<'m> Validator<'m> {
         self.repeat(s, sp, depth, parent);
         // What opens something names exactly one place.
         if matches!(kind, "Button" | "ListItem" | "Notice" | "Banner" | "Image") {
-            let n = ["to", "native", "url", "op"].iter().filter(|k| !p.text(k).is_empty()).count() + usize::from(p.flag("back", false));
+            let n = ["to", "native", "url", "op", "download", "copy"].iter().filter(|k| !p.text(k).is_empty()).count()
+                + usize::from(p.flag("back", false));
             if n > 1 {
-                self.err(at("props"), "Keep one of to, native, url, op and back.", format!("a {label} opens one thing, not {n}"));
+                let fix = "Keep one of to, native, url, op, download, copy and back.";
+                self.err(at("props"), fix, format!("a {label} opens one thing, not {n}"));
+            }
+            if p.object("upload").is_some_and(|u| u.text("name").is_empty() || p.text("op").is_empty()) {
+                let fix = "Give upload a name (the server finds its size limit by it) and an op to run with the file.";
+                self.err(at("props/upload"), fix, "an upload needs a name and a command");
+            }
+            if p.text("download").starts_with("//") || (!p.text("download").is_empty() && !p.text("download").starts_with('/')) {
+                let fix = "Use a path on this server, such as /api/v2/backups/3; external opens pages elsewhere.";
+                self.err(at("props/download"), fix, "a download is of a path on this server");
             }
             if n == 0 && kind == "Button" {
-                let fix = "Set to (a place in the app), native (a screen of the app), url (a web page), op (a command) or back.";
+                let fix = "Set to (a place in the app), native (a screen of the app), url (a web page), op (a command), download (a file), copy (a text) or back.";
                 self.err(at("props"), fix, "the button doesn't open anything");
             }
             if kind == "Notice" && (n > 0) == p.text("buttonLabel").is_empty() {

@@ -830,5 +830,27 @@
         "label": "It must not"
       }
     ]
+  },
+  {
+    "name": "Upload",
+    "description": "A file a button asks for and sends before it runs its command.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The upload's name on its screen",
+        "required": true
+      },
+      {
+        "name": "accept",
+        "type": "string",
+        "label": "What files it takes, such as .zip"
+      },
+      {
+        "name": "maxMb",
+        "type": "int",
+        "label": "The largest file, in megabytes"
+      }
+    ]
   }
 ]
