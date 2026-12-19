@@ -511,6 +511,10 @@ impl Normaliser<'_> {
                 e.named("searchbox", "Search");
                 e.says("placeholder", p.text("placeholder"));
                 e.says("query", p.text("query"));
+                e.says("controls", p.text("target"));
+                if !p.text("query").is_empty() {
+                    e.buttons.push(p.text_or("clearLabel", "Clear the search").into());
+                }
             }
             "ListItem" => {
                 let c = p.object("control");

@@ -400,21 +400,26 @@ impl<'m> Validator<'m> {
         self.targets(list, path, &grids);
     }
 
-    /// What a FilterBar or a Dock acts on must be a Grid of the same list.
+    /// What a FilterBar, a SearchBox or a Dock acts on must be a Grid of the same list.
     fn targets(&mut self, list: &[Section], path: &str, grids: &BTreeMap<String, bool>) {
         for (i, s) in list.iter().enumerate() {
             let sp = format!("{path}/{i}");
             let (at, target) = (format!("{sp}/props/target"), s.props.text("target"));
             let ids = || grids.keys().cloned().collect::<Vec<_>>();
             match (s.component.as_str(), grids.get(target)) {
-                ("FilterBar" | "Dock", None) if !target.is_empty() => {
-                    let what = if s.component == "Dock" { "dock" } else { "filter bar" };
+                ("FilterBar" | "Dock" | "SearchBox", None) if !target.is_empty() => {
+                    let what = match s.component.as_str() {
+                        "Dock" => "dock",
+                        "SearchBox" => "search box",
+                        _ => "filter bar",
+                    };
                     let fix = or(suggest(target, &ids()), "Set target to the ID of a Grid section on this page.");
                     self.err(at, fix, format!("the {what}'s target {target:?} is not a Grid on this page"));
                 }
-                ("FilterBar", Some(false)) => {
+                ("FilterBar" | "SearchBox", Some(false)) => {
                     let fix = "Set \"filterable\": true on the grid's source (the browse source has it).";
-                    self.err(at, fix, format!("the grid {target:?} doesn't follow filters"));
+                    let does = if s.component == "SearchBox" { "can't be searched in place" } else { "doesn't follow filters" };
+                    self.err(at, fix, format!("the grid {target:?} {does}"));
                 }
                 ("Dock", None) if !s.props.array("controls").is_empty() => {
                     self.err(at, "Name the Grid the controls act on, or remove the controls.", "a dock's generated controls need a target");
@@ -550,6 +555,9 @@ impl<'m> Validator<'m> {
         }
         self.theme_scope(at("scope"), &s.scope);
         self.repeat(s, sp, depth, parent);
+        if kind == "FilterBar" {
+            self.own_sorts(p, &at("props/ownSorts"));
+        }
         // What opens something names exactly one place.
         if matches!(kind, "Button" | "ListItem" | "Notice" | "Banner" | "Image") {
             let n = ["to", "native", "url", "op", "download", "copy"].iter().filter(|k| !p.text(k).is_empty()).count()
@@ -611,6 +619,44 @@ impl<'m> Validator<'m> {
                 let message = format!("a {label} holds only {}, not {}", spec.children.join(" and "), c.component);
                 self.err(format!("{sp}/children/{j}/component"), format!("Use {}.", spec.children.join(" or ")), message);
             }
+        }
+    }
+
+    /// A page's own orders: a short name each, sent as sort, a label, none twice or the server's.
+    fn own_sorts(&mut self, p: &Props, at: &str) {
+        let list = p.array("ownSorts");
+        if list.len() > 12 {
+            self.err(at, "Offer the twelve most useful.", format!("a filter bar offers at most 12 orders of its own, not {}", list.len()));
+        }
+        let server = list_or_default_sorts();
+        for (i, o) in list.iter().enumerate() {
+            let at = format!("{at}/{i}");
+            let Some(o) = o.as_object() else {
+                self.err(&at, "Write {\"value\": \"series\", \"label\": \"Series\"}.", "an order is an object");
+                continue;
+            };
+            let value = o.text("value");
+            if !crate::render::sort_value(value) {
+                self.err(
+                    format!("{at}/value"),
+                    "Use a short name of letters and digits, such as series.",
+                    format!("{value:?} can't be sent as sort"),
+                );
+            } else if server.iter().any(|s| s == value) {
+                self.err(
+                    format!("{at}/value"),
+                    format!("Put {value:?} in sorts instead."),
+                    format!("{value:?} is one of the server's orders"),
+                );
+            } else if list[..i].iter().any(|x| x.get("value").and_then(Value::as_str) == Some(value)) {
+                self.err(format!("{at}/value"), "Remove the repeat.", format!("{value:?} is listed twice"));
+            }
+            if o.text("label").is_empty() {
+                self.err(format!("{at}/label"), "Say what it orders by, such as Series.", "an order needs a label");
+            }
+        }
+        if list.is_empty() && p.texts("sorts").is_some_and(|s| s.is_empty()) {
+            self.warn(at, "Name an order in sorts or ownSorts, or leave sorts out.", "the filter bar offers no order");
         }
     }
 
@@ -1635,4 +1681,9 @@ impl Validator<'_> {
 
 fn names_of(sections: &[Section]) -> Vec<String> {
     names(sections, |s| &s.id)
+}
+
+/// The server's orders a FilterBar may name.
+fn list_or_default_sorts() -> Vec<String> {
+    component("FilterBar").and_then(|c| c.prop("sorts")).map(|p| p.options.iter().map(|o| o.value.clone()).collect()).unwrap_or_default()
 }

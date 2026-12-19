@@ -800,6 +800,14 @@
             "label": "Oldest release"
           },
           {
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
             "value": "rating",
             "label": "Score"
           },
@@ -888,6 +896,14 @@
             "label": "Oldest release"
           },
           {
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
             "value": "rating",
             "label": "Score"
           },
@@ -966,6 +982,14 @@
             "label": "Oldest release"
           },
           {
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
+          },
+          {
             "value": "rating",
             "label": "Score"
           },
@@ -1036,6 +1060,14 @@
           {
             "value": "oldest",
             "label": "Oldest release"
+          },
+          {
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",

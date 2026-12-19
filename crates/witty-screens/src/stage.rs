@@ -2060,8 +2060,13 @@ impl<'d> Pen<'_, 'd> {
         self.icon("search", Rect::new(r.x + 12.0, y, line, line), "icon");
         let typed = p.text("query");
         let (text, ink) = if typed.is_empty() { (p.text_or("placeholder", "Search"), "hintText") } else { (typed, "text") };
-        self.text(text, "body", ink, Rect::new(r.x + 20.0 + line, y, box_.w - 32.0 - line, 0.0), 1, Align::Start);
+        // While it holds a search, a clear button at the far end takes it away.
+        let clear = if typed.is_empty() { 0.0 } else { line + 12.0 };
+        self.text(text, "body", ink, Rect::new(r.x + 20.0 + line, y, box_.w - 32.0 - line - clear, 0.0), 1, Align::Start);
         self.stop("", box_, corner, None);
+        if !typed.is_empty() {
+            self.icon("close", Rect::new(r.x + box_.w - 12.0 - line, y, line, line), "secondaryText");
+        }
         h
     }
 

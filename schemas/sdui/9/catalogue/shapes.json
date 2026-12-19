@@ -143,12 +143,17 @@
         "type": "list",
         "label": "Choices",
         "required": true,
-        "shape": "Option"
+        "shape": "SortOption"
       },
       {
         "name": "value",
         "type": "string",
         "label": "The choice in use"
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Descending now"
       }
     ]
   },
@@ -850,6 +855,29 @@
         "name": "maxMb",
         "type": "int",
         "label": "The largest file, in megabytes"
+      }
+    ]
+  },
+  {
+    "name": "SortOption",
+    "description": "One order of a filter bar's sort menu.",
+    "fields": [
+      {
+        "name": "value",
+        "type": "string",
+        "label": "Sent as sort",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Label",
+        "required": true
+      },
+      {
+        "name": "descFirst",
+        "type": "bool",
+        "label": "Starts descending"
       }
     ]
   }

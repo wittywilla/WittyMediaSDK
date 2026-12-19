@@ -873,10 +873,25 @@ impl<'a> Renderer<'a> {
             }
             "SearchBox" => {
                 copy(&mut n.props, p, &["placeholder", "autofocus"]);
-                if !self.ctx.var("query").is_empty() {
-                    n.props.insert("query".into(), self.ctx.var("query").into());
+                n.props.insert("clearLabel".into(), "Clear the search".into());
+                if p.text("target").is_empty() {
+                    if !self.ctx.var("query").is_empty() {
+                        n.props.insert("query".into(), self.ctx.var("query").into());
+                    }
+                    n.action = Some(Box::new(Action::navigate("/search")));
+                } else {
+                    // In place: the app asks for this page again with search set, after the pause.
+                    n.props.insert("target".into(), p.text("target").into());
+                    n.props.insert("param".into(), "search".into());
+                    let or = |key: &str, usual: i64, low: i64, high: i64| {
+                        if p.contains_key(key) { p.loose_int(key).clamp(low, high) } else { usual }
+                    };
+                    n.props.insert("debounceMs".into(), or("debounceMs", 300, 150, 2000).into());
+                    n.props.insert("minLength".into(), or("minLength", 2, 1, 10).into());
+                    if !self.ctx.param("search").is_empty() {
+                        n.props.insert("query".into(), self.ctx.param("search").into());
+                    }
                 }
-                n.action = Some(Box::new(Action::navigate("/search")));
                 true
             }
             "Divider" => {
@@ -1763,17 +1778,21 @@ impl<'a> Renderer<'a> {
                 fields.push(m);
             }
         }
-        let sorts = list_or_default("FilterBar", p, "sorts");
+        let sorts = self.sort_options(p);
         let shown = !fields.is_empty() || sorts.len() > 1;
         if !fields.is_empty() {
             n.props.insert("fields".into(), fields.into());
         }
         if let Some(usual) = sorts.first() {
-            let all = component("FilterBar").and_then(|c| c.prop("sorts")).map_or(&[][..], |p| &p.options);
-            let options: Vec<_> = sorts.iter().filter_map(|s| all.iter().find(|o| o.value == *s)).collect();
-            let now = sorts.iter().find(|s| *s == self.ctx.param("sort")).unwrap_or(usual);
-            let mut m = json!({"value": now, "options": options});
-            if self.ctx.param("desc") == "1" {
+            let now = sorts.iter().find(|o| o["value"] == self.ctx.param("sort")).unwrap_or(usual);
+            // Turned around by the page's parameter, else as the order starts.
+            let desc = match self.ctx.param("desc") {
+                "1" => true,
+                "0" => false,
+                _ => now["descFirst"] == true,
+            };
+            let mut m = json!({"value": now["value"], "options": sorts});
+            if desc {
                 m["desc"] = true.into();
             }
             n.props.insert("sort".into(), m);
@@ -1782,6 +1801,34 @@ impl<'a> Renderer<'a> {
             n.props.insert("showCount".into(), true.into());
         }
         Ok(shown)
+    }
+
+    /// A FilterBar's orders: the server's it names, then the page's own (a module's fields).
+    fn sort_options(&self, p: &Props) -> Vec<Value> {
+        let all = component("FilterBar").and_then(|c| c.prop("sorts")).map_or(&[][..], |p| &p.options);
+        let server = list_or_default("FilterBar", p, "sorts");
+        let mut out: Vec<Value> = server
+            .iter()
+            .filter_map(|s| all.iter().find(|o| o.value == *s))
+            .map(|o| {
+                let mut m = json!({"value": o.value, "label": o.label});
+                if matches!(o.value.as_str(), "added" | "newest" | "rating" | "year") {
+                    m["descFirst"] = true.into();
+                }
+                m
+            })
+            .collect();
+        for o in p.array("ownSorts").iter().filter_map(Value::as_object) {
+            let (value, label) = (o.text("value"), o.text("label"));
+            if sort_value(value) && !label.is_empty() && !out.iter().any(|x| x["value"] == value) {
+                let mut m = json!({"value": value, "label": self.fill(label, None, None)});
+                if o.flag("descFirst", false) {
+                    m["descFirst"] = true.into();
+                }
+                out.push(m);
+            }
+        }
+        out
     }
 
     /// Gives each FilterBar the count of what its grid found.
@@ -2189,6 +2236,11 @@ fn replace_each(s: &str, pairs: &[(&str, &str)]) -> String {
 }
 
 /// The characters of `s` an ID may have.
+/// Whether a page's own order can be sent as sort: a short name of letters and digits.
+pub(crate) fn sort_value(s: &str) -> bool {
+    (1..=32).contains(&s.len()) && s.starts_with(|c: char| c.is_ascii_lowercase()) && s.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
 pub(crate) fn safe_id(s: &str) -> String {
     let out: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')).take(48).collect();
     if out.is_empty() { "x".into() } else { out }
