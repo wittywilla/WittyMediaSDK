@@ -237,9 +237,10 @@ says how many, never who or what. In `witty-host`, `Options::playing(n)` sets th
 ## API routes
 
 `witty.json` `routes`, an OpenAPI 3.1 document. The server mounts each route at
-`/api/v2/modules/<id>/<path>`. The server answers two paths there itself, so a route can't start
+`/api/v2/modules/<id>/<path>`. The server answers four paths there itself, so a route can't start
 with them (`witty check` says WM1032): `files/`, the files `witty.json` declares (`extends.*` files and
-asset folders, such as a module's own pictures), and `settings/`, the module's settings pages.
+asset folders, such as a module's own pictures), `settings/`, the module's settings pages, `views/`,
+the module's views, and `storage/`, what its views keep.
 A playback the host starts for a module is at `/api/v2/playbacks/<session>/index.m3u8`, and a still
 at `/api/v2/stills/<id>.jpg`. Before the module hears of a request, the server checks:
 

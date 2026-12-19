@@ -179,9 +179,9 @@ pub const CODES: &[Code] = &[
     },
     Code {
         code: "WM4021",
-        title: "The view's storage is full",
-        explain: "A view keeps at most 64 KB with witty.storage, for each device, person, module and view, counting every key and value written out as JSON. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
-        fix: "Remove what the view no longer needs with storage.remove, or keep less.",
+        title: "The module's storage is full",
+        explain: "witty.storage keeps at most 1 MiB for each person and module, shared by all the module's views and synchronised between the person's devices, counting every key and value written out as JSON, and at most 64 KiB a value. A set that would go over is refused and changes nothing. A key is 1 to 128 characters.",
+        fix: "Remove what the module's views no longer need with storage.remove, or keep less.",
     },
     Code {
         code: "WM4022",

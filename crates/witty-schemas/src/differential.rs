@@ -258,7 +258,7 @@ fn the_view_bridge_is_read_the_same() {
         ("readerParams", json!({"item":"11","format":"epub","start":2.25,"key":"11","book":{"title":"A made-up novel","year":null}})),
         (
             "helloResult",
-            json!({"api":"7.0","module":"m","view":"v","person":{"id":2,"name":"Sam","profile":"Sam","admin":true},"device":"tv","theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en","params":{"library":"12"}}),
+            json!({"api":"7.0","module":"m","view":"v","person":{"id":"2","name":"Sam","profile":"Sam","admin":true},"device":"tv","theme":{"mode":"dark","tokens":{"surface":"#111","surfaceRaised":"#222","text":"#eee","textMuted":"#999","accent":"#38f","onAccent":"#fff","border":"#333","field":"#181818","danger":"#e55","focus":"#8cf","radius":8,"font":"system-ui, sans-serif"}},"locale":"en","params":{"library":"12"}}),
         ),
         ("readerFileResult", json!({"url":"http://127.0.0.1:8080/api/reader/10/file?ticket=t","size":412})),
         ("imageResult", json!({"url":"http://127.0.0.1:8080/api/reader/9/page/0?ticket=t"})),
