@@ -150,7 +150,7 @@ pub(crate) fn portable(pattern: &str) -> bool {
     let b = pattern.as_bytes();
     let backreference = b.windows(2).any(|w| w[0] == b'\\' && ((w[1].is_ascii_digit() && w[1] != b'0') || w[1] == b'k'));
     let lookaround = ["(?=", "(?!", "(?<=", "(?<!"].iter().any(|l| pattern.contains(l));
-    !backreference && !lookaround && regex_lite::Regex::new(&format!("^(?:{pattern})$")).is_ok()
+    !backreference && !lookaround && regex::Regex::new(&format!("^(?:{pattern})$")).is_ok()
 }
 
 /// A control as an app is sent it, or none when it can't be drawn. A secret's value never leaves

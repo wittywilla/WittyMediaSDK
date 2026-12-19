@@ -37,6 +37,9 @@ serde = { version = "1", default-features = false, features = ["derive", "std"] 
 serde_json = { version = "1", features = ["preserve_order"] }
 jsonschema = { version = "0.66", default-features = false }
 regex-lite = { version = "0.1", default-features = false, features = ["std", "string"] }
+# Settings and manifest `pattern`s: the full engine, with Unicode classes, so every pattern a
+# module writes works.
+regex = "1"
 schemars = { version = "1.2", features = ["preserve_order", "jiff02"] }
 thiserror = "2"
 sha2 = "0.10"
