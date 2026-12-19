@@ -321,7 +321,7 @@ fn an_overlay_bar_is_see_through_until_the_page_scrolls() {
         lay(&c, &FrameState { current: "home".into(), scrolled, ..FrameState::default() })
     };
     let (before, after) = (on(false, "stage"), on(true, "stage"));
-    assert!(before.overlays() && after.overlays(), "the bar lies over the page");
+    assert!(before.overlays && after.overlays, "the bar lies over the page");
     assert_eq!(before.insets, after.insets, "scrolling changes nothing about where things are");
 
     let (fades, fills) = nav_surface(&before);
@@ -332,7 +332,7 @@ fn an_overlay_bar_is_see_through_until_the_page_scrolls() {
 
     // Every other look keeps its surface whether the page is scrolled or not.
     let plain_look = on(false, "lumen");
-    assert!(!plain_look.overlays());
+    assert!(!plain_look.overlays);
     for scrolled in [false, true] {
         let (fades, fills) = nav_surface(&on(scrolled, "lumen"));
         assert_eq!(fades, 0, "scrolled {scrolled}");
