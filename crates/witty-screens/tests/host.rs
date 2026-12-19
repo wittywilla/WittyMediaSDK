@@ -44,9 +44,13 @@ fn a_server_holds_little_of_the_catalogue() {
     let s = region.change();
     let pages = s.bytes_deallocated.saturating_sub(s.bytes_allocated);
     let total = (page + nav).saturating_sub(pages);
-    let help = if cfg!(feature = "help") { "with the editor's words" } else { "as a server builds it" };
+    let help = match (cfg!(feature = "help"), cfg!(feature = "scene")) {
+        (true, _) => "with the editor's words",
+        (false, true) => "as an app builds it",
+        (false, false) => "as a server builds it",
+    };
     println!("{help}: the catalogue holds {total} bytes after a home page and a menu ({page} + {nav}, less the {pages} they held)");
-    if !cfg!(feature = "help") {
+    if !cfg!(feature = "help") && !cfg!(feature = "scene") {
         assert!(total <= SERVER_BYTES, "a server holds {total} bytes of the catalogue; the most is {SERVER_BYTES}");
     }
 }

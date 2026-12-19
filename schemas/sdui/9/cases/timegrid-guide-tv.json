@@ -384,7 +384,8 @@
                 "type": "int",
                 "label": "To"
               }
-            ]
+            ],
+            "cardStyle": "landscape"
           }
         ]
       }
