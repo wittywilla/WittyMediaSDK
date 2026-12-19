@@ -394,6 +394,12 @@ What to do: Set identify to true, or take batch out. A module that says batch an
 
 What to do: Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once.
 
+## WM1071
+
+**A workflow that brings back the Go tool.** A workflow in .github/workflows sets up Go or runs the wittymodule tool of module API 6. Modules of API 7 are made with the witty CLI alone, and the old tool can't check, pack or sign them.
+
+What to do: Delete the workflow, and run witty workflows --force for ci.yml, release.yml and withdraw.yml, which install only witty.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.

@@ -52,6 +52,7 @@ codes! {
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares), settings/ (the module's settings pages), views/ (the module's views) and storage/ (what its views keep), so a route of the module can't start with any of them." "Give the route another path."
     WM1034 "Batches that nothing sends" "The scan hook says batch, so the host would send each folder's files to scanIdentifyBatch, but it doesn't set identify, so no file is ever sent to the module." "Set identify to true, or take batch out. A module that says batch answers scanIdentifyBatch (Module::scan_identify_batch) and needs no scanIdentify."
     WM1035 "Hashes that nothing receives" "The scan hook lists hashes to send in Identify.hashes, but it doesn't set identify, so no file is ever sent to the module and nothing would be hashed." "Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once."
+    WM1071 "A workflow that brings back the Go tool" "A workflow in .github/workflows sets up Go or runs the wittymodule tool of module API 6. Modules of API 7 are made with the witty CLI alone, and the old tool can't check, pack or sign them." "Delete the workflow, and run witty workflows --force for ci.yml, release.yml and withdraw.yml, which install only witty."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -157,6 +158,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     c.extends(&ops, &gets);
     c.features();
     c.events();
+    c.workflows();
     c.rest(ui);
     let found = c.found;
     Checked { manifest: Some(m), routes, found }
@@ -437,6 +439,32 @@ impl Checker<'_> {
             }
         }
         Some(d)
+    }
+
+    /// The module's own GitHub workflows: none may set up Go or run the API 6 tool.
+    fn workflows(&mut self) {
+        static GO: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(
+                r"(?i)\b(actions/setup-go|go\s+(?:run|install)\b|wittymodule/(?:cmd|kit|[a-z]+@)|github\.com/wittywilla/wittymodule\b)",
+            )
+            .expect("it is one")
+        });
+        let Ok(dir) = std::fs::read_dir(self.dir.join(".github/workflows")) else { return };
+        let mut names: Vec<String> = dir
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
+            .collect();
+        names.sort();
+        for n in names {
+            let file = format!(".github/workflows/{n}");
+            let text = std::fs::read_to_string(self.dir.join(&file)).unwrap_or_default();
+            if let Some(m) = GO.find(&text) {
+                let mut d = Diagnostic::new(&WM1071, format!("{file} uses {}", m.as_str())).at(&file, "");
+                (d.line, d.col) = witty_diag::line_col(&text, m.start());
+                self.found.push(d);
+            }
+        }
     }
 
     fn views(&mut self) {
@@ -799,6 +827,25 @@ mod tests {
         }
         json!({"permissions": [{"capability": "notify", "why": "Because it needs to.", "optional": optional}], "processes": {"main": p}})
     }
+
+    #[test]
+    fn a_workflow_may_not_bring_back_go() {
+        let d = module(json!({}));
+        let w = d.path().join(".github/workflows");
+        std::fs::create_dir_all(&w).unwrap();
+        for (file, text) in [
+            ("ci.yml", GOOD_WORKFLOW),
+            ("old.yml", "jobs:\n  a:\n    steps:\n      - uses: actions/setup-go@v5\n"),
+            ("pack.yaml", "run: go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.6.0 pack\n"),
+            ("notes.txt", "actions/setup-go"),
+        ] {
+            std::fs::write(w.join(file), text).unwrap();
+        }
+        let found: Vec<_> = check(d.path(), None).found.into_iter().filter(|f| f.code == "WM1071").map(|f| (f.file, f.line)).collect();
+        assert_eq!(found, [(".github/workflows/old.yml".to_owned(), 4), (".github/workflows/pack.yaml".to_owned(), 1)]);
+    }
+
+    const GOOD_WORKFLOW: &str = "jobs:\n  ci:\n    uses: wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10\n";
 
     fn codes(d: &Path) -> Vec<String> {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()

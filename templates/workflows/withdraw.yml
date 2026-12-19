@@ -2,6 +2,9 @@
 # released version (hosts stop offering it; "security" also stops it where it runs) or to take one
 # back. It signs withdrawals.json in the "release" environment, with the secret WITTY_KEY, and
 # commits it. See docs/RELEASING.md in WittyModule.
+# Signing: WITTY_KEY is the publisher key in the form witty reads. The project's key is switched to
+# it once, by its owner, when the server's and the catalogue's signing run on Rust; until then this
+# workflow stops at signing and publishes nothing. No workflow converts or reads the key otherwise.
 name: withdraw
 on:
   workflow_dispatch:

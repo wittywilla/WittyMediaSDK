@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- `witty check` refuses a module workflow that sets up Go or runs the API 6 `wittymodule` tool (WM1071).
 - `witty new` and `witty workflows` add `.github/workflows/withdraw.yml`, which calls `module-withdraw.yml`: withdraw or restore a version from the Actions tab, signed in the `release` environment and committed.
 - A module's page command answers `witty::Answer` (the SDUI Answer, with `Answer::refresh()`, `errors(..)`, `message(..)`, `go(..)` and the rest) and not a raw map; `WittyHost::command` returns it typed, and refuses a body that isn't one.
 - **Rust only.** The Go SDK of module API 6 is gone: the `wittymodule` package and tool, `service/`, `host/`, the Go and TypeScript SDUI (`sdui/`, `kit/sdui`), `kit/facade`, `kit/web`, `kit/module-kit.sh` and its templates, `template/wittyhello`, `module.json`, `go.mod`, the Go CI and release workflows, and the old SDUI docs. `kit/view` (the host kit's scripts) stays. The README describes the Rust SDK.
