@@ -1359,7 +1359,8 @@ mod tests {
         let (status, v) = store(2, "home", "set", json!("big"), json!("x".repeat(64 * 1024))).await;
         assert_eq!((status, v["code"].as_str()), (413, Some("WM4021")), "{v}");
         assert_eq!(store(2, "home", "get", json!("big"), Value::Null).await.1, json!({}));
-        for i in 0..15 {
+        // 17 values of 60 KiB come to 1,044,480 bytes: with the small ones, just under 1 MiB.
+        for i in 0..17 {
             assert_eq!(store(2, "home", "set", json!(format!("big{i}")), json!("x".repeat(60 * 1024))).await.0, 200);
         }
         assert_eq!(store(2, "home", "set", json!("more"), json!("x".repeat(60 * 1024))).await.0, 413, "1 MiB in all");
