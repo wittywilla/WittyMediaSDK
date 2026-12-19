@@ -35,3 +35,4 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `native.run` | high | Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable. | 7.0 |
 | `scans.read` | medium | Hear when a library scan starts, how far it has got and when it ends, which shows what the server is scanning and how much it finds. | 7.0 |
 | `tasks` | low | Show a task on the server's Tasks page with its progress and result, and be told when an administrator cancels it. | 7.0 |
+| `diagnose` | medium | Look at a folder or file an administrator picks for a diagnose, read-only and for that task only, and report what it finds on the Tasks page. | 7.0 |

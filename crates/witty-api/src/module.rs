@@ -332,6 +332,20 @@ pub struct IdentifiedBatch {
     pub results: Vec<Identified>,
 }
 
+/// A diagnose to start.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoseRequest {
+    /// The id of the task the host made for it, to patch with patchTask.
+    pub task: String,
+    /// The name of one of extends.diagnose.kinds.
+    pub kind: String,
+    /// The absolute path of the folder or file the administrator picked, which the module may read for this task only.
+    pub path: String,
+    /// What the administrator chose, as extends.diagnose.options describes it. Empty when it has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, Value>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
@@ -429,6 +443,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIFECYCLE_EXPORT,
     &RUN_JOB,
     &RUN_CHECK,
+    &DIAGNOSE,
     &SCAN_IDENTIFY,
     &SCAN_IDENTIFY_BATCH,
     &SCAN_DESCRIBE,
@@ -576,6 +591,16 @@ pub const RUN_CHECK: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 200,
+};
+
+/// POST /v1/diagnose
+pub const DIAGNOSE: Operation = Operation {
+    id: "diagnose",
+    method: "POST",
+    path: "/v1/diagnose",
+    capability: "",
+    since: "7.0",
+    status: 202,
 };
 
 /// POST /v1/scan/identify
@@ -737,6 +762,12 @@ impl ModuleClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+    pub async fn diagnose(&self, body: &DiagnoseRequest) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DIAGNOSE, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Say whether a file belongs to the module, and what it is.
     pub async fn scan_identify(&self, body: &Identify) -> Result<Identified, Problem> {
         let rt_call = self.0.call(&SCAN_IDENTIFY, &[]);
@@ -868,6 +899,12 @@ pub trait ModuleApi: Send + Sync + 'static {
     fn run_check(&self, ctx: Self::Ctx, check: String) -> impl Future<Output = Result<CheckResult, Problem>> + Send {
         let _ = (ctx, check,);
         async { Err(Problem::not_answered("runCheck")) }
+    }
+
+    /// Start diagnosing a folder or file an administrator picked, as one of the kinds the manifest's extends.diagnose lists.
+    fn diagnose(&self, ctx: Self::Ctx, body: DiagnoseRequest) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("diagnose")) }
     }
 
     /// Say whether a file belongs to the module, and what it is.
@@ -1012,6 +1049,14 @@ where
             let check = rt_call.path(0, "check")?;
             Ok(Box::pin(async move {
                 rt::json(&RUN_CHECK, &api.run_check(ctx, check).await?)
+            }))
+        }),
+        rt::on(&DIAGNOSE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.diagnose(ctx, body).await?;
+                rt::empty(&DIAGNOSE)
             }))
         }),
         rt::on(&SCAN_IDENTIFY, &api, &guard, |api, ctx, rt_call: Call| {

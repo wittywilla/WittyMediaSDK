@@ -330,9 +330,9 @@ What to do: Name a GET operation with x-witty-auth user or ticket whose item par
 
 ## WM1021
 
-**A request body that is too big to take.** x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB.
+**A request body that is too big to take.** x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB. A body of bytes with no cap says x-witty-body: stream in place of it: the host passes it on as it comes, and the module reads it piece by piece.
 
-What to do: Give a whole number of bytes from 1 to 4294967296.
+What to do: Give a whole number of bytes from 1 to 4294967296, or x-witty-body: stream (and no x-witty-max-body) for a body of bytes with no cap.
 
 ## WM1022
 
@@ -393,6 +393,18 @@ What to do: Set identify to true, or take batch out. A module that says batch an
 **Hashes that nothing receives.** The scan hook lists hashes to send in Identify.hashes, but it doesn't set identify, so no file is ever sent to the module and nothing would be hashed.
 
 What to do: Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once.
+
+## WM1072
+
+**A diagnose that can't be answered.** extends.diagnose has the host send POST /v1/diagnose of the module API (Module::diagnose) to the process it names, which reports with patchTask and stops when told task.cancelled. That process needs the capability diagnose among its own permissions, the module subscribes to task.cancelled, and options, when given, is a settings-like JSON Schema: an object with properties.
+
+What to do: Give the process the diagnose permission, subscribe to task.cancelled, and make options {"type": "object", "properties": {...}}, or take options out.
+
+## WM1073
+
+**Diagnose kinds that can't be offered.** extends.diagnose.kinds lists 1 to 32 kinds of folder or file an administrator may pick. A marker is the plain name of a folder or file directly inside a picked folder, such as VIDEO_TS or BDMV: not empty, with no / or \, and not . or ..; an extension is a dot and 1 to 10 lower case letters or digits, such as .iso.
+
+What to do: List 1 to 32 kinds, with plain names as markers and endings such as .iso as extensions.
 
 ## WM2001
 
@@ -663,6 +675,12 @@ What to do: Download into the data folder (WITTY_DATA), and pass the path from t
 **Too many tasks.** A module may have at most 16 tasks open (running) on the host's Tasks page at once (createTask). A call that would make a 17th is refused with 429 and changes nothing. A task that has ended with done or failed no longer counts.
 
 What to do: End a task with patchTask (state done or failed) first, or show one task for several things.
+
+## WM4060
+
+**A diagnose went quiet.** The host made a task for a diagnose (extends.diagnose), and the module said nothing of it with patchTask for 60 seconds, or didn't end it within 10 seconds of task.cancelled. The host failed the task, and a later patch of it is refused with 409.
+
+What to do: Report progress with patchTask (Cx::task_progress) at least every minute, and stop and patch {state: cancelled} within 10 seconds of task.cancelled. The witty runtime does the second by itself.
 
 ## WM5001
 
