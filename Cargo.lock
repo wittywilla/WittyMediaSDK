@@ -2763,6 +2763,7 @@ dependencies = [
  "tower",
  "tower-http",
  "witty-api",
+ "witty-screens",
 ]
 
 [[package]]
@@ -2875,6 +2876,7 @@ dependencies = [
  "witty-hostkit",
  "witty-manifest",
  "witty-schemas",
+ "witty-screens",
 ]
 
 [[package]]
@@ -2941,6 +2943,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "flate2",
  "jiff",
+ "regex",
  "regex-lite",
  "schemars",
  "serde",

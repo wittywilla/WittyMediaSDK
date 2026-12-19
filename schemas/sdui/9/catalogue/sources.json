@@ -521,7 +521,7 @@
     ],
     "cardStyle": "poster",
     "paged": true,
-    "seeAll": "/library/{library}?sort=newest",
+    "seeAll": "/library/{library}?sort=released",
     "title": "New releases",
     "example": {
       "type": "recentlyReleased"
@@ -792,12 +792,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",
@@ -880,12 +884,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",
@@ -958,12 +966,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",
@@ -1030,12 +1042,16 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "creator",
+            "label": "Author or creator"
+          },
+          {
+            "value": "year",
+            "label": "Year"
           },
           {
             "value": "rating",

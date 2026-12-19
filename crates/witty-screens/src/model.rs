@@ -813,6 +813,13 @@ wire! {
         actions: Vec<ItemAction>,
         /// What its QR code stands for.
         link: String,
+        /// A channel's timeline, for a time grid: what is on when, in order.
+        schedule: Vec<Programme>,
+        /// It is shown but can't be had now: a channel the person may not watch.
+        dim: bool,
+        /// A channel's live stream, as a route in the app (`/m/madeuptv/watch/7`): a time grid's
+        /// preview plays it, muted, once the highlight has settled on the channel.
+        live: String,
     }
 }
 
@@ -937,6 +944,18 @@ wire! {
         start: i64,
         /// When it ends.
         end: i64,
+        /// Its ID in its module, for a time grid's slot.
+        id: String,
+        /// An episode's name, or the next line the source gives.
+        subtitle: String,
+        /// programme (the default) or gap: time with nothing known.
+        kind: String,
+        /// Marks after its title: new, live, recording, reminder, encrypted, favourite.
+        flags: Vec<String>,
+        /// What selecting it does in a time grid: watch, or ask.
+        action: Option<Action>,
+        /// What holding Select on it offers.
+        actions: Vec<ItemAction>,
     }
 }
 

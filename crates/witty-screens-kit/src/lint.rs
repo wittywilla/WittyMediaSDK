@@ -278,6 +278,35 @@ impl Linter<'_> {
     }
 
     fn walk(&mut self, n: &Node, tv: bool, on: &'static str) {
+        let mut ops: Vec<&str> = n.action.iter().filter(|a| a.kind == "command").map(|a| a.op.as_str()).collect();
+        let actions_in = |v: Option<&serde_json::Value>| -> Vec<String> {
+            let mut out = Vec::new();
+            let mut look = |a: &serde_json::Value| {
+                if a["type"] == "command"
+                    && let Some(op) = a["op"].as_str()
+                {
+                    out.push(op.to_owned());
+                }
+            };
+            match v {
+                Some(serde_json::Value::Array(list)) => list.iter().for_each(|b| look(&b["action"])),
+                Some(c @ serde_json::Value::Object(_)) => ["save", "browse"].iter().for_each(|k| look(&c[*k])),
+                _ => {}
+            }
+            out
+        };
+        let more: Vec<String> = [n.props.get("actions"), n.props.get("control")].into_iter().flat_map(actions_in).collect();
+        ops.extend(more.iter().map(String::as_str));
+        let unknown: Vec<&str> = ops.into_iter().filter(|op| !self.serves(op)).collect();
+        for op in unknown {
+            let at = self.place(&n.id).unwrap_or_default();
+            self.warn(
+                &codes::UNKNOWN_COMMAND,
+                &at,
+                on,
+                format!("{:?} runs {op:?}, which neither the catalogue nor this module serves.", n.id),
+            );
+        }
         if let Some(at) = self.place(&n.id) {
             if tv && n.action.as_ref().is_some_and(|a| a.kind == "external") {
                 self.warn(&codes::TV_LINK, &at, on, format!("{:?} opens a web address, which a television can't.", n.id));
@@ -289,6 +318,18 @@ impl Linter<'_> {
             }
         }
         n.children.iter().for_each(|c| self.walk(c, tv, on));
+    }
+
+    /// Whether a command is the catalogue's, or (in a module's file) the module's own. A page on
+    /// its own may run any module's.
+    fn serves(&self, op: &str) -> bool {
+        if witty_screens::catalogue::command(op).is_some() {
+            return true;
+        }
+        match &self.f.content {
+            Content::Module(m) => m.commands.iter().any(|c| c.op == op),
+            _ => op.split_once(':').is_some_and(|(m, rest)| !m.is_empty() && !rest.is_empty()),
+        }
     }
 
     /// A remote travels the whole page, so this looks at all of it.

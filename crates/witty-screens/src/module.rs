@@ -305,6 +305,18 @@ impl ModuleSet {
         s
     }
 
+    /// Tells the set the server's own commands that aren't the catalogue's: its admin screens'
+    /// (`admin.backup.check`). Each is bare, routed by the server itself, and checked and run like
+    /// the catalogue's. A name with a colon is a module's, and one the catalogue has is the
+    /// catalogue's: neither is taken. Call it after [`ModuleSet::new`].
+    #[must_use]
+    pub fn with_server_commands(mut self, commands: impl IntoIterator<Item = CommandSpec>) -> Self {
+        for c in commands.into_iter().filter(|c| !c.op.is_empty() && !c.op.contains(':') && command(&c.op).is_none()) {
+            self.commands.entry(c.op.clone()).or_insert(CommandSpec { module: String::new(), ..c });
+        }
+        self
+    }
+
     /// Tells the set the web views a module's manifest declares (`views` in its witty.json), as
     /// (name, title) pairs. A view's ID is `<module>.<name>` and its label is the title, or the name
     /// when there is none. Call it for each module, after [`ModuleSet::new`]; an ID already known
@@ -441,6 +453,14 @@ impl ModuleSet {
             c.components.extend(ui.components.iter().filter_map(|x| self.component(&x.kind)).map(component_spec));
             c.sources.extend(ui.sources.iter().filter_map(|x| self.source(&x.kind)).cloned());
             c.commands.extend(ui.commands.iter().filter_map(|x| self.commands.get(&x.op)).cloned());
+        }
+        c.commands.extend(self.commands.values().filter(|x| x.module.is_empty()).cloned());
+        // An editor offers every command a page may run: the catalogue's, the server's own and
+        // the modules'.
+        let ops: Vec<EnumOption> =
+            c.commands.iter().map(|x| EnumOption { value: x.op.clone(), label: x.label.clone(), ..EnumOption::default() }).collect();
+        for p in c.components.iter_mut().flat_map(|x| x.props.iter_mut()).filter(|p| crate::catalogue::takes_command(p)) {
+            p.options.clone_from(&ops);
         }
         c.lists.native_views.extend(self.views.iter().cloned());
         let view = c.components.iter_mut().filter(|x| x.kind == "NativeView").flat_map(|x| &mut x.props).find(|p| p.name == "view");

@@ -313,7 +313,10 @@
                     "id": "filters",
                     "props": {
                       "target": "all",
-                      "sort": {"value": "title", "options": [{"value": "title", "label": "Title"}, {"value": "added", "label": "Date added"}]},
+                      "sort": {
+                        "value": "title",
+                        "options": [{"value": "title", "label": "Title"}, {"value": "added", "label": "Date added", "descFirst": true}]
+                      },
                       "count": 6,
                       "countText": "6 titles"
                     },
@@ -500,7 +503,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-f88570de8536ff42b9ecd8f414278a16\"",
+        "etag": "W/\"sha256-fc955d6be000a8526e5253602f79da7c\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

@@ -32,6 +32,9 @@
 //! }
 //! ```
 //!
+//! A page command answers with an [`Answer`], which says what the app shows next:
+//! `Module::new().command("save", |_, _| async { Ok(Answer::refresh().with_message("Saved", "success")) })`.
+//!
 //! Every handler gets a [`Cx`]: who asked, and the host to ask in return. [`Cx::host`] acts for
 //! that person and sees what they may see; [`Cx::host_as_module`] acts for the module itself.
 
@@ -49,6 +52,7 @@ pub use witty_api::{
     host::{self, HostClient, events},
     module, rt, socket,
 };
+pub use witty_screens::Answer;
 
 /// What a module's routes are made of: the parts of `axum` they need.
 pub mod web {

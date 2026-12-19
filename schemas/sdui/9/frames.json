@@ -488,7 +488,7 @@
     "insets": [0, 0, 0, 76],
     "pieces": 85,
     "stops": 17,
-    "digest": "72680f9c4bc78125",
+    "digest": "5aa55752811bde6c",
     "layout": {
       "insets": [0, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
@@ -517,7 +517,7 @@
     "insets": [0, 0, 0, 76],
     "pieces": 109,
     "stops": 17,
-    "digest": "503279a68a05d324",
+    "digest": "37cdc7df4e563c85",
     "layout": {
       "insets": [0, 0, 0, 76],
       "parts": [{"id": "nav", "rect": [0, 0, 76, 900]}],
@@ -546,7 +546,7 @@
     "insets": [60, 90, 60, 250],
     "pieces": 92,
     "stops": 14,
-    "digest": "50b5c35938677954",
+    "digest": "daa8d8cc84e385e5",
     "layout": {
       "insets": [60, 90, 60, 250],
       "parts": [{"id": "nav", "rect": [0, 0, 210, 1080]}, {"id": "legend", "rect": [960, 1031, 870, 39]}],

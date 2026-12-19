@@ -479,13 +479,14 @@ Added by the server:
 
 ## FilterBar
 
-The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles").
+The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles"). Each order can be turned around; the bar sends desc=1 for descending and desc=0 for ascending, and an order that starts descending (the latest release first) says so with descFirst.
 
 | Name | Type | What it does |
 |---|---|---|
 | `target` | section | The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. |
 | `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `service`, `reading`, `format`, `minRating` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
-| `sorts` | `title`, `added`, `newest`, `oldest`, `rating`, `shuffle` | The orders offered; the first is the default. Default: `["title","added","newest","rating"]`. |
+| `sorts` | `title`, `added`, `released`, `creator`, `year`, `rating`, `shuffle` | The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. Default: `["title","added","released","rating"]`. |
+| `ownSorts` | list of SortOption | Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. Default: `[]`. |
 | `showCount` | bool | The number of titles found. Default: `true`. |
 
 Added by the server:
@@ -767,6 +768,94 @@ One row of a TrackList. Made by the server.
 **Accessibility.** Role: button. Label: "Track <number>, <title>, <artist>, <length in words>, <note>"; the one playing is the current one. Its tick box: role checkbox, ticked or not, read as tickLabel.
 
 
+## TimeGrid
+
+A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide. With a preview, the highlighted channel plays live above it in the app's own shared player, muted, once the highlight settles; one stream at a time, and a device that can't play it keeps the picture.
+
+Needs a data source.
+
+| Name | Type | What it does |
+|---|---|---|
+| `title` | string | Heading |
+| `span` | int | How much of the timeline is in view at once. Else 120 (90 on a phone). |
+| `start` | string | The time at the grid's left edge, in seconds since 1970, or "now". Usually "{params.at}", so that the page's address says where the person is. Else now, back to the last half hour. |
+| `shift` | action | What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or "now". Usually a navigate to the same page with ?at=. |
+| `rowsPerPage` | int | How many rows a page asks its source for: 25, 50, 75 or 100. Else all. |
+| `preview` | `off`, `highlight`, `last` | Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. A source's own settings (its answer's options) win over this. Phones show none. Default: `"highlight"`. |
+| `previewSize` | `s`, `m`, `l` | Preview size Default: `"m"`. |
+| `previewSound` | bool | Preview with sound Default: `false`. |
+| `settleMs` | int | How long the highlight stays on a channel before its stream starts, in milliseconds. Default: `600`. |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `start` | time | In seconds since 1970. |
+| `end` | time | In seconds since 1970. |
+| `now` | time | The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes. |
+| `ticks` | list of TimeTick | Each half hour in view: where it is and how it is written in the person's language and time zone. |
+| `count` | int | Rows |
+| `preview` | object of GuidePreview | The preview's settings |
+
+**Accessibility.** Role: grid, named by its heading. Each row is a row named "<number> <name>"; each slot a gridcell read "<title>, <start> to <end>, <flags>", and "On now" while it is.
+
+- **desktop:** A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The rows scroll down; moving past the right or left edge runs shift.
+- **phone:** The same, with the channel column only its logo and number, and 90 minutes in view.
+- **tv:** The same at ten feet: rows 72 points tall, the focused slot raised in the focus colour. Left and right move slot by slot along a row and run shift at the edges; up and down keep to the same time.
+- **empty:** Its heading and emptyText.
+- **error:** Its heading and one line, "Couldn't load this", with a Retry button.
+- **loading:** Its header of times and grey rows, pulsing unless the device asks for reduced motion.
+
+```json
+{
+  "id": "guide",
+  "component": "TimeGrid",
+  "props": {"start": "{params.at}", "shift": {"type": "navigate", "to": "/m/made-up/guide"}},
+  "source": {"type": "made-up.guide"}
+}
+```
+
+## TimeRow
+
+One row of a TimeGrid: a channel and what is on it. Made by the server.
+
+*Made by the server.*
+
+| Name | Type | What it does |
+|---|---|---|
+| `number` | string | Written as the source writes it: "7", "7.1". |
+| `title` | string | Name |
+| `logo` | object of Picture | A picture of the server's or a module's route. |
+| `dim` | bool | Shown, but not what the person can watch now: its words in the hint colour. |
+| `itemId` | string | Item |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `preview` | object of ChannelPreview | What the preview shows for it |
+
+
+## TimeSlot
+
+One thing on a TimeGrid's row, placed by its start and end. Made by the server.
+
+*Made by the server.*
+
+| Name | Type | What it does |
+|---|---|---|
+| `title` | string | Title |
+| `subtitle` | string | An episode's name, or the next line the source gives. |
+| `start` | time | In seconds since 1970. |
+| `end` | time | In seconds since 1970. |
+| `kind` | `programme`, `gap` | A gap is time with nothing known: drawn in the gap colour, and no stop unless it has an action. Default: `"programme"`. |
+| `flags` | `new`, `live`, `recording`, `reminder`, `encrypted`, `favourite` | Small marks after its title. |
+| `progress` | number | How much of it has gone by, 0 to 1, while it is on now. |
+| `time` | string | Its start and end written for the person: "8:00 PM to 9:00 PM". |
+| `actions` | list of ActionButton | What holding Select, a long press or a right click offers. |
+| `itemId` | string | Item |
+
+
 ## Banner
 
 One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).
@@ -848,13 +937,13 @@ A message that stands out: something to know, a warning, or a nudge with one but
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
-| `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
+| `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
 | `params` | object | The command's other values by name, each a text or a $variable. |
 | `confirm` | text | A question the app asks before the command runs, such as Delete this memory? |
 | `back` | bool | Closes the page: Back. Default: `false`. |
 | `dismissLabel` | text | A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}. |
-| `dismissOp` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | The command the dismiss button runs; the page is asked for again after it. |
+| `dismissOp` | enum | The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `dismissParams` | object | The dismiss command's values by name, each a text or a $variable. |
 
 Added by the server:
@@ -985,10 +1074,16 @@ A button that opens a place in the app, one of the app's own screens, or a web p
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
-| `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
+| `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
 | `params` | object | The command's other values by name, each a text or a $variable. |
 | `confirm` | text | A question the app asks before the command runs, such as Delete this memory? |
+| `reauth` | `password`, `passwordAndCode` | Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm. |
+| `phrase` | text | What someone must type before the button works, such as the server's name. |
+| `upload` | object of Upload | A file the app asks for and sends before running op: name (the server finds the size limit by it), accept (such as .zip) and maxMb. op then gets params.upload. |
+| `download` | route | A file on this server to save: a path beginning /api/. |
+| `filename` | string | The download's file name. |
+| `copy` | text | A text put on the clipboard; the app says Copied. |
 | `back` | bool | Closes the page: Back. Default: `false`. |
 
 **Accessibility.** Role: button (link on the web when it navigates). Label: the label.
@@ -1036,24 +1131,32 @@ Added by the server:
 
 ## SearchBox
 
-The field people type a search into. On the search page it holds the current search; anywhere else it opens the search page.
+The field people type a search into. With a target, it searches the Grid it names on its own page, in place, as the person types: after a pause it asks for the page again with search set, and only the target and its filter bar change. The source matches on the server, so a library of any size is searched whole. Without a target it opens the search page, and on the search page it holds the current search.
 
 | Name | Type | What it does |
 |---|---|---|
 | `placeholder` | text | Prompt |
 | `autofocus` | bool | Focus starts in the field. Default: `false`. |
+| `target` | section | The Grid on this page it searches in place. Its source must be filterable. Left out, it opens the search page. |
+| `debounceMs` | int | How long after the last keystroke the search is sent, in milliseconds. Default: `300`. |
+| `minLength` | int | A shorter search shows everything again rather than searching. Default: `2`. |
 
 Added by the server:
 
 | Name | Type | What it does |
 |---|---|---|
 | `query` | string | What is searched for |
+| `target` | string | The section searched in place |
+| `param` | string | The query parameter it sets |
+| `debounceMs` | int | Pause before searching, in milliseconds |
+| `minLength` | int | Fewest letters searched for |
+| `clearLabel` | string | The clear button's label |
 
-**Accessibility.** Role: searchbox labelled "Search".
+**Accessibility.** Role: searchbox labelled "Search". With a target, it controls the grid it searches, and the count of what is found is announced politely when it changes.
 
-- **desktop:** A search field at most 560 points wide; Enter or 300 ms without a keystroke searches.
-- **phone:** A search field under the title; typing asks for the page again with q after 300 ms without a keystroke.
-- **tv:** The system's search field and keyboard (UISearchController on tvOS, the leanback search bar on Android TV); results appear under it as they are typed.
+- **desktop:** A search field at most 560 points wide with a clear button while it holds text. With a target, the grid under it narrows as the person types, after the pause; Escape clears it.
+- **phone:** A search field under the title with a clear button while it holds text. With a target, the grid narrows as the person types, after the pause, without leaving the page.
+- **tv:** A search field the remote reaches first; OK opens the keyboard, and with a target the grid under it narrows as letters are typed, after the pause. Back clears it, then leaves.
 
 ```json
 {
@@ -1115,7 +1218,7 @@ One row of a List.
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
-| `op` | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | One of the catalogue's commands; the page is asked for again after it. |
+| `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
 | `params` | object | The command's other values by name, each a text or a $variable. |
 | `confirm` | text | A question the app asks before the command runs, such as Delete this memory? |
@@ -1146,8 +1249,11 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 | `title` | text | The heading above the items. Placeholders such as {library} and {each} are filled in. |
 | `submitLabel` | text | Save button |
 | `cancelLabel` | text | Left out: no Cancel; Back still goes back. |
-| `op` (required) | `watchLater.add`, `watchLater.remove`, `watched.set`, `watched.clear`, `selectTab`, `control.open`, `wittyplay.room.create`, `wittyplay.room.join`, `wittyplay.room.invite`, `wittyplay.state.save`, `wittyplay.state.load`, `wittyplay.state.delete`, `wittyplay.controller.assign`, `wittyplay.room.leave`, `wittyplay.room.close`, `wittyplay.online.set`, `wittyplay.online.share`, `wittyplay.online.appear`, `wittyplay.kids.friends`, `wittyplay.screenshot.keep`, `wittyplay.memory.delete`, `collection.createSmart`, `creator.subscribe`, `comment.add`, `comment.delete`, `library.scan`, `library.rescan`, `library.forgetMetadata`, `libraries.forgetMetadata`, `library.create`, `meta.match`, `meta.unmatch`, `collection.add`, `collection.remove`, `collection.create`, `session.end`, `sessions.endOthers`, `search.forgetRecent`, `history.clear`, `rewind.open`, `controller.remap`, `refresh`, `setup.skip` | The command Save runs, one of the catalogue's commands. |
+| `op` (required) | enum | The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The command's item, such as $item. |
+| `confirm` | text | A yes or no question before it is sent. |
+| `reauth` | `password`, `passwordAndCode` | Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm. |
+| `phrase` | text | What someone must type before the button works, such as the server's name. |
 
 **Accessibility.** Role: form, labelled by the title. Each control is labelled by its row's title and described by its subtitle and why; Save announces the result politely.
 
@@ -1160,10 +1266,10 @@ A group of rows with controls (switches, choices, fields, sliders) saved togethe
 
 ```json
 {
-  "id": "privacy",
+  "id": "new-library",
   "component": "Form",
-  "props": {"title": "Games", "op": "wittyplay:online.set"},
-  "children": [{"id": "rows", "component": "List", "source": {"type": "wittyplay.privacy"}}]
+  "props": {"title": "Add a library", "op": "library.create", "submitLabel": "Add"},
+  "children": [{"id": "rows", "component": "List", "source": {"type": "newLibrary"}}]
 }
 ```
 

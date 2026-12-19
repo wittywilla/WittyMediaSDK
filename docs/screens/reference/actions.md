@@ -16,11 +16,12 @@ Opens a route of the app; as layer, over the current screen.
 
 ## play
 
-Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is.
+Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is. With url instead of item, it plays a stream this server made for the person (a path under /api/v2/, such as a module's preview), inside the app in its shared player, never a browser tab: params.title names it and params.muted starts it without sound. The server only answers a stream it issued for this person's session.
 
 | Name | Type | What it does |
 |---|---|---|
-| `item` (required) | string | The title |
+| `item` | string | The title (or url) |
+| `url` | string | A stream this server made: a path under /api/v2/ (or item) |
 | `params` | object | Extra values, per type |
 | `confirm` | string | A question asked before it is carried out |
 
@@ -59,6 +60,34 @@ Runs a command of the catalogue (commands) with the item and params.
 | `params` | object | Extra values, per type |
 | `confirm` | string | A question asked before it is carried out |
 
+## upload
+
+Asks for a file, sends its bytes to POST /api/v2/uploads?action=<screen>/<params.name> (the server holds the action's own size limit by its name, answering 413 past it), then runs op with its params and params.upload set to the upload's ID. The ID belongs to that action and person, is used once, and lasts an hour; a module reads the bytes through its host. An app with no way to pick a file (a TV) leaves the control out.
+
+| Name | Type | What it does |
+|---|---|---|
+| `op` (required) | string | The command run with the file |
+| `item` | string | The title it acts on |
+| `params` | object | name (required: the upload's name on its screen), accept (a list of types, such as video/* or .png) and maxMb, and the command's own values |
+| `confirm` | string | A question asked before it is carried out |
+
+## download
+
+Saves a file of this server, signed in: url is a path (/api/…), never a full address, and params.filename names it.
+
+| Name | Type | What it does |
+|---|---|---|
+| `url` (required) | string | The file's path on this server |
+| `params` | object | filename |
+
+## copy
+
+Puts params.text on the clipboard and says Copied; where the clipboard can't be reached, shows the text selected to copy by hand.
+
+| Name | Type | What it does |
+|---|---|---|
+| `params` (required) | object | text |
+
 ## Commands
 
 What a `command` action can run.
@@ -73,21 +102,6 @@ What a `command` action can run.
 | `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. |
 | `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. |
 | `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. |
-| `wittyplay:room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. |
-| `wittyplay:room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). |
-| `wittyplay:room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. |
-| `wittyplay:state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. |
-| `wittyplay:state.load` | WittyPlay: loads params.slot into the game being played (item: its session). |
-| `wittyplay:state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). |
-| `wittyplay:controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. |
-| `wittyplay:room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. |
-| `wittyplay:room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. |
-| `wittyplay:online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). |
-| `wittyplay:online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. |
-| `wittyplay:online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. |
-| `wittyplay:kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. |
-| `wittyplay:screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. |
-| `wittyplay:memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). |
 | `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. |
 | `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). |
 | `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. |

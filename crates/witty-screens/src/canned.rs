@@ -142,6 +142,8 @@ wire! {
         selected: String,
         /// Why it chose these.
         reason: String,
+        /// How its own settings say it is shown.
+        options: Props,
     }
 }
 
@@ -222,7 +224,15 @@ impl Resolver for Data {
         let total = s.total.max(s.items.len());
         let items: Vec<Item> = s.items.iter().skip(req.offset).take(req.limit).cloned().collect();
         let more = !items.is_empty() && req.offset + items.len() < total;
-        Ok(SourceResult { more, items, total, selected: s.selected.clone(), reason: s.reason.clone(), refresh_sec: 0 })
+        Ok(SourceResult {
+            more,
+            items,
+            total,
+            selected: s.selected.clone(),
+            reason: s.reason.clone(),
+            refresh_sec: 0,
+            options: s.options.clone(),
+        })
     }
 
     fn each(&self, over: &str, kinds: &[String], _limit: usize) -> Result<Vec<Each>, SourceError> {

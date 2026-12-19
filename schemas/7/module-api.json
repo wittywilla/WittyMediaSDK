@@ -1018,7 +1018,7 @@
       "CommandAnswer": {
         "type": "object",
         "additionalProperties": true,
-        "description": "The SDUI Answer (wire version 9): what the app shows, sets, replaces, refreshes, opens or closes. Its fields: `errors` (a form's field name to message; the form stays open), `set`, `replace`, `refresh`, `go`, `close`, `message`, `tone`. `{\"refresh\": true}` when there is nothing more to say."
+        "description": "The SDUI Answer (wire version 9), whose exact shape is `schemas/sdui/9/answer.json`: an open object here, so the Module API's schema stays one file. Rust modules use `witty::Answer`. What the app shows, sets, replaces, refreshes, opens or closes. Its fields: `errors` (a form's field name to message; the form stays open), `set`, `replace`, `refresh`, `go`, `close`, `message`, `tone`. `{\"refresh\": true}` when there is nothing more to say."
       },
       "FeatureCall": {
         "description": "The call's own body, defined by the feature's contract."

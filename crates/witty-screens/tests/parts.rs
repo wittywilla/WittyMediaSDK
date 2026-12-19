@@ -5,12 +5,13 @@
 //! and what is refused.
 
 use std::collections::BTreeMap;
+use witty_screens::PropsExt;
 use witty_screens::canned::Case;
 use witty_screens::catalogue::stock_page;
 use witty_screens::{
     Document, ExperiencePolicy, Item, Layout, MenuLibrary, ModuleSet, ModuleUi, Navigation, Node, Page, Patch, PatchOp, Personal,
     RenderContext, RequiredPolicy, Requirement, apply, diff, profile_for, render, render_navigation, select_page, top_shelf,
-    validate_density, validate_module, validate_navigation, validate_personal,
+    validate_density, validate_module, validate_navigation, validate_page, validate_personal,
 };
 
 fn documents() -> Vec<(String, Document)> {
@@ -410,8 +411,8 @@ fn a_fullscreen_page_has_no_frame() {
     let doc = render(&page("fullscreen"), &ctx).unwrap();
     assert_eq!(doc.page.frame, "fullscreen");
     assert!(doc.layout.unwrap().shell.is_none() && doc.regions.is_none());
-    assert!(witty_screens::validate_page(&page("app"), &ModuleSet::default()).iter().all(|i| i.path != "/frame"));
-    assert!(witty_screens::validate_page(&page("windowed"), &ModuleSet::default()).iter().any(|i| i.path == "/frame"));
+    assert!(validate_page(&page("app"), &ModuleSet::default()).iter().all(|i| i.path != "/frame"));
+    assert!(validate_page(&page("windowed"), &ModuleSet::default()).iter().any(|i| i.path == "/frame"));
 }
 
 /// A component that shows how far along something is has the colours to draw it: no app has to
@@ -581,4 +582,84 @@ fn a_module_command_without_a_route_is_its_ui_command() {
     let bodied =
         ui(serde_json::json!({"op": "madeuptv:guide.shift", "label": "Later", "description": "Moves the guide on.", "body": "{}"}));
     assert!(witty_screens::has_errors(&witty_screens::validate_module(&bodied, "madeuptv", &[])), "a body needs a route");
+}
+
+/// The server's own commands are taken like the catalogue's, and a Button says what it does
+/// itself: a download, a copy, or a file sent before its command, asked for a password first.
+#[test]
+fn a_server_command_and_a_buttons_own_actions_are_taken() {
+    let page: witty_screens::Page = serde_json::from_value(serde_json::json!({
+        "id": "backups", "kind": "custom", "title": "Backups",
+        "sections": [
+            {"id": "check", "component": "Button", "props": {"label": "Check", "op": "admin.backup.check", "reauth": "password"}},
+            {"id": "get", "component": "Button", "props": {"label": "Download", "download": "/api/v2/backups/3", "filename": "backup.zip"}},
+            {"id": "key", "component": "Button", "props": {"label": "Copy", "copy": "made-up-key"}},
+            {"id": "restore", "component": "Button",
+             "props": {"label": "Restore", "op": "admin.backup.restore", "upload": {"name": "restore", "accept": [".zip", "application/zip"], "maxMb": 512}}}
+        ]
+    }))
+    .unwrap();
+    let none = ModuleSet::default();
+    let refused: Vec<_> = validate_page(&page, &none).into_iter().filter(|i| i.path.contains("props/op")).collect();
+    assert_eq!(refused.len(), 2, "without them, the server's own commands are unknown: {refused:?}");
+    let spec = |op: &str| witty_screens::catalogue::CommandSpec { op: op.into(), label: op.into(), ..Default::default() };
+    let set = ModuleSet::default().with_server_commands([spec("admin.backup.check"), spec("admin.backup.restore"), spec("x:y")]);
+    let issues = validate_page(&page, &set);
+    assert!(!witty_screens::has_errors(&issues), "{issues:?}");
+    let ctx = witty_screens::RenderContext { ui: Some(&set), ..Default::default() };
+    let doc = witty_screens::render(&page, &ctx).unwrap();
+    let action = |id: &str| doc.root.children.iter().find(|n| n.id == id).and_then(|n| n.action.as_deref().cloned()).unwrap();
+    assert_eq!((action("check").kind.as_str(), action("check").reauth.as_str()), ("command", "password"));
+    assert_eq!((action("get").kind.as_str(), action("get").url.as_str()), ("download", "/api/v2/backups/3"));
+    assert_eq!(action("key").kind, "copy");
+    let up = action("restore");
+    assert_eq!((up.kind.as_str(), up.op.as_str(), up.params.text("name")), ("upload", "admin.backup.restore", "restore"));
+}
+
+/// A library page sorts by its module's own fields as well as the server's, either way round, and
+/// its search box narrows the grid in place.
+#[test]
+fn a_library_page_sorts_by_its_own_fields_and_searches_in_place() {
+    let page = |own: serde_json::Value| -> witty_screens::Page {
+        serde_json::from_value(serde_json::json!({
+            "id": "shelf", "kind": "custom", "title": "Shelf",
+            "sections": [
+                {"id": "find", "component": "SearchBox", "props": {"target": "all", "placeholder": "Search this shelf"}},
+                {"id": "bar", "component": "FilterBar", "props": {"target": "all", "sorts": ["title", "creator", "year"], "ownSorts": own}},
+                {"id": "all", "component": "Grid", "source": {"type": "browse", "library": "7", "filterable": true}}
+            ]
+        }))
+        .unwrap()
+    };
+    let good =
+        page(serde_json::json!([{"value": "series", "label": "Series"}, {"value": "narrated", "label": "Narrated", "descFirst": true}]));
+    let issues = validate_page(&good, &ModuleSet::default());
+    assert!(!witty_screens::has_errors(&issues), "{issues:?}");
+    let bad = page(serde_json::json!([{"value": "year", "label": "Again"}, {"value": "Not ok", "label": ""}]));
+    let issues = validate_page(&bad, &ModuleSet::default());
+    let paths: Vec<_> = issues.iter().map(|i| i.path.as_str()).collect();
+    for want in ["/sections/1/props/ownSorts/0/value", "/sections/1/props/ownSorts/1/value", "/sections/1/props/ownSorts/1/label"] {
+        assert!(paths.contains(&want), "{want} in {paths:?}");
+    }
+
+    let params = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    let draw = |pairs: &[(&str, &str)]| render(&good, &RenderContext { params: params(pairs), ..RenderContext::default() }).unwrap();
+    let find = |doc: &Document, id: &str| doc.root.children.iter().find(|n| n.id == id).cloned().unwrap();
+    // An order of the page's own that starts descending, chosen.
+    let doc = draw(&[("sort", "narrated"), ("search", "made-up words")]);
+    let sort = find(&doc, "bar").props["sort"].clone();
+    assert_eq!((sort["value"].as_str(), sort["desc"].as_bool()), (Some("narrated"), Some(true)));
+    let values: Vec<_> = sort["options"].as_array().unwrap().iter().map(|o| o["value"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(values, ["title", "creator", "year", "series", "narrated"]);
+    // Turned around by the page.
+    let doc = draw(&[("sort", "narrated"), ("desc", "0")]);
+    assert_eq!(find(&doc, "bar").props["sort"].get("desc"), None);
+    // The search box searches the grid in place, after a pause.
+    let doc = draw(&[("search", "made-up words")]);
+    let search = find(&doc, "find");
+    assert!(search.action.is_none(), "it stays on the page");
+    assert_eq!(search.props["target"], "all");
+    assert_eq!(search.props["param"], "search");
+    assert_eq!(search.props["debounceMs"], 300);
+    assert_eq!(search.props["query"], "made-up words");
 }
