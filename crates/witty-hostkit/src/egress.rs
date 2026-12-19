@@ -696,11 +696,13 @@ mod tests {
         }
         let plain = format!("GET http://localhost:{other}/a HTTP/1.1\r\nAUTH\r\n");
         assert!(say(&e, true, &plain).await.starts_with("HTTP/1.1 403"), "a plain request is held to it too");
-        let told = told.lock().unwrap();
-        assert_eq!(told.len(), 1 + refused.len() + 1);
-        assert!(!told[0].2, "the first connection was let through");
-        assert!(told[1..].iter().all(|t| t.2), "every other was refused, and said so: {told:?}");
-        assert_eq!(told[1..=refused.len()].iter().map(|t| t.0.clone()).collect::<Vec<_>>(), refused);
+        {
+            let told = told.lock().unwrap();
+            assert_eq!(told.len(), 1 + refused.len() + 1);
+            assert!(!told[0].2, "the first connection was let through");
+            assert!(told[1..].iter().all(|t| t.2), "every other was refused, and said so: {told:?}");
+            assert_eq!(told[1..=refused.len()].iter().map(|t| t.0.clone()).collect::<Vec<_>>(), refused);
+        }
 
         // Without the test's way in, a name that leads to this computer is refused as well.
         let e = Egress::start(Allowed::Internet, |_| {}).unwrap();

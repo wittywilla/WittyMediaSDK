@@ -39,10 +39,11 @@ fn permission(c: &str) -> Value {
 
 fn start(more: Value, change: impl FnOnce(&mut Options)) -> (tempfile::TempDir, WittyHost) {
     let dir = tempfile::tempdir().unwrap();
+    let permissions = ["library.read", "library.write", "library.files.write", "jobs"].map(permission);
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","settings":"settings.json",
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
-        "permissions": ["library.read", "library.write", "library.files.write", "jobs"].map(permission)});
+        "permissions": permissions});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let settings =
         json!({"type":"object","properties":{"radio":{"type":"string","format":"library","x-witty-access":"write","default":""}}});
