@@ -622,12 +622,6 @@ What to do: Remove a wake with deleteWake, or give an existing key a new time.
 
 What to do: Remove an activity that is over with deleteActivity, or show one line for several things.
 
-## WM4024
-
-**Library not installed.** findLibrary: the module lists the library in its libraries permission, but the host found no installed copy in the system's library locations.
-
-What to do: Install the library on the server's computer, or let the module do without it.
-
 ## WM4030
 
 **Not in the module's native list.** The module asked to make a file runnable (verifyNative), and its signed native.json has no entry with that name for this computer's os and arch. Only what the signed package lists can ever be run.

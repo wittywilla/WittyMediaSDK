@@ -51,27 +51,6 @@ A module that reaches the home network (`network.listen.lan`, or `network` with 
 - An administrator may move a range in the server's settings. The module reads the ports it was really given from `GET /v1/grants`: each grant of those two capabilities has `ports: [{ protocol, from, to }]`. A moved range keeps its length. `witty-host` answers with the declared ranges. In Rust, `grants.port("network.listen.lan", PortRangeProtocol::Udp)` gives the first granted port, and `grants.ports(…)` every range.
 - A catalogue lists the ports of each version as `ports`, sorted and without repeats, so a store shows them at install with the permissions.
 
-## Shared libraries the module lists
-
-The high-risk capability `libraries` lists the shared libraries a process may load that are installed on the server's computer (`"libraries": ["libbluray"]`): the library's own name, with no extension and no path. A process asks `GET /v1/system-libraries/{name}` (`findLibrary`) and gets the absolute `path` to pass to its loader; it never builds a library path itself. A name that isn't listed in the granted permission is 403 with WM2003, and a listed library that isn't installed is 404 with WM4024.
-
-The host searches only the system's library locations, for the versioned runtime file, and never takes a path from the module:
-
-- Linux: `lib<name>.so.N`, from ldconfig's cache, then the standard library folders (`/lib`, `/usr/lib`, and their multiarch folders).
-- macOS: `lib<name>.N.dylib` in the system and Homebrew library folders.
-- Windows: `<name>-N.dll`, then `<name>.dll`, on the system's DLL search path.
-
-The sandbox lets the process load only those libraries from the system's library folders (designed, not yet built). A process that is only useful with such a library says `optIn: "libraries"` (an optional permission), so the host never starts it when an administrator refuses it.
-
-## Reading a file the scan sent: `readScanFile`
-
-`GET /v1/scan/files` (`media.read`) gives a module the bytes of a file it was asked to identify. The server's side of it:
-
-- **Check the path against what was sent.** The server keeps each `(library, path)` it sent to this module's `scanIdentify`, with the time, and serves a read only for an exact match sent in the last 10 minutes. Anything else is 404 with WM4001, the same answer for a library that doesn't exist, a path never sent, and one that has expired, so the answer tells a module nothing about the server's files.
-- **Never touch the filesystem with a module-supplied path.** The library and path of the request are keys into that record, never joined to a folder or opened. The server opens the file it recorded itself (the library's folder and the path it sent), so `..`, absolute paths, links and drive names in the request can't reach anything.
-- **Siblings.** A module may also read a plain file directly in the folder of a path that was sent (the data file a sheet names). The server resolves the folder from the sent path, never from the request, and takes only the file name from the module: a name that is empty, `.` or `..`, or has a `/` or `\\` in it, or a request whose folder isn't the sent path's folder, is 404. It opens no directory listing, so a module can't see what else is there, and refuses links: a symlink or junction that resolves outside the library is 404, the same answer as a missing file. A sibling is readable only while the sent file in that folder is within its 10 minutes. With no file of the exact name, the server takes the one file in that folder whose name differs only in ASCII case (a sheet made on another system names `FILM.BIN` for `film.bin`); when two do, neither, 404. The same rule finds the files a claim lists in `Identified.files`, and the item gets their real names. It looks the name up itself, in that one folder, and the folder part of the request must match exactly.
-- **Cap every call at 1 MiB.** A larger range is cut to 1 MiB (`Content-Range` says what was given); `Range` is required, so a call can't ask for a whole file; a start past the end is 416.
-
 ## Native code the module downloads
 
 A signed package covers everything that runs. A module that downloads native code, such as emulator cores, keeps that rule by listing what it may run:

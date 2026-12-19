@@ -65,7 +65,6 @@ object! {
         hosts: Vec<String>,
         any: bool,
         programs: Vec<String>,
-        libraries: Vec<String>,
         devices: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,

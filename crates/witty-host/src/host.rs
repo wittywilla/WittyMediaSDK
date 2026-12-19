@@ -664,7 +664,6 @@ impl HostApi for Api {
             granted: c.capabilities.contains(&p.capability),
             hosts: p.hosts.clone(),
             programs: p.programs.clone(),
-            libraries: p.libraries.clone(),
             devices: p.devices.clone(),
             features: p.features.clone(),
             ports: p
@@ -1379,24 +1378,6 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let opened = h.open_process_socket(&c.process, c.person.as_ref(), &operation_id, q.witty_socket.as_deref()).await?;
         Ok(witty_hostkit::socket::hold(upgrade, h.socket_limits()).on_upgrade(|other| opened.relay(other)))
-    }
-
-    async fn find_library(&self, c: Claims, name: String) -> Result<FoundLibrary, Problem> {
-        let h = self.0.get().ok_or_else(gone)?;
-        let listed = h.manifest().permission("libraries").is_some_and(|p| p.libraries.contains(&name));
-        if !listed || !c.capabilities.iter().any(|x| x == "libraries") {
-            return Err(Problem::new(
-                403,
-                "WM2003",
-                "Capability not granted",
-                format!("{name} isn't a library the module lists, or it was refused"),
-            ));
-        }
-        h.0.o
-            .libraries
-            .get(&name)
-            .map(|path| FoundLibrary { path: path.clone() })
-            .ok_or_else(|| Problem::new(404, "WM4024", "Library not installed", format!("{name} isn't installed on this machine")))
     }
 
     async fn list_tools(&self, _: Claims) -> Result<Tools, Problem> {

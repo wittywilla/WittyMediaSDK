@@ -394,17 +394,6 @@
             }
           }
         },
-        "libraries": {
-          "description": "For libraries: the shared libraries it may load from the system's library folders, by the name people know it by (\"libbluray\"): no extension and no path.",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 16,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9_.+-]{0,63}$"
-          }
-        },
         "devices": {
           "description": "For devices: device classes.",
           "type": "array",
@@ -524,27 +513,6 @@
             "not": {
               "required": [
                 "programs"
-              ]
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "capability": {
-                "const": "libraries"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "libraries"
-            ]
-          },
-          "else": {
-            "not": {
-              "required": [
-                "libraries"
               ]
             }
           }
