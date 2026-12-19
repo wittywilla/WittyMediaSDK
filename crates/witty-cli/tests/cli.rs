@@ -307,7 +307,7 @@ fn a_new_module_has_its_workflows_and_old_ones_can_be_given_them() {
     let (code, v) = json(d.path(), &["new", "fresh"]);
     assert_eq!(code, 0, "{v}");
     let files: Vec<&str> = v["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
-    for f in [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"] {
+    for f in [".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/withdraw.yml", ".gitignore"] {
         assert!(files.contains(&f), "{files:?}");
     }
     let m = d.path().join("fresh");
