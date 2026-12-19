@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use crate::{Contribution, FILE, Manifest, Opens, Run};
+use crate::{BUNDLED, Contribution, FILE, Manifest, Opens, Run};
 use regex_lite::Regex;
 use serde_json::Value;
 use std::{
@@ -50,6 +50,12 @@ codes! {
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either." "Give the route another path."
+    WM1036 "A native file that nothing credits" "Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. A helper's own program under bundled/<os>-<arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/<os>-<arch>/ of the platform it is listed for." "Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing."
+    WM1037 "A bundled part without its credit" "An entry of bundled has to say the part's name, version, licence (an SPDX expression), source (where its source is) and text (its licence text, a file in the module), so the package's CREDITS.md and credits.json can credit it. A text or offer it names has to be in the module." "Fill in what is missing, and add the licence text as a file of the module, such as licenses/<name>.txt."
+    WM1038 "A GPL part without its source" "A bundled part under a GPL, LGPL or AGPL licence is distributed with the module, so its source must be had: source has to be an https address of the source of this very version, or offer has to name a written offer of the source in the module." "Set source to an https address with the version in it, such as the release's tarball, or add a written source offer and name it in offer."
+    WM1039 "A linked crate without a licence text" "A Rust crate a program of the module links ships no licence file, and its licence isn't one whose standard text the SDK has, so its credit would have no text." "Add the crate to bundled with its licence text in the module, ask its makers to publish their licence file, or use another crate."
+    WM1040 "A helper or user library that can't work" "A helper process (helper: true) needs its program under bundled/<os>-<arch>/ for every platform the module is packed for. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it." "Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/<os>-<arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {\"type\": \"string\", \"x-witty-user-library\": true} without x-witty-scope person."
+    WM1041 "A file that can't be in a package" "A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected." "Take the file out of the module."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -143,6 +149,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     c.permissions();
     c.ports();
     c.native();
+    c.bundled();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
     c.views();
@@ -187,6 +194,67 @@ pub fn files(dir: &Path, pattern: &str) -> Vec<String> {
     });
     out.sort();
     out
+}
+
+/// Everything the manifest names, and the manifest, as paths in the module's folder: what is
+/// packed for every platform. A platform's own `bundled/<platform>/` and the programs come on
+/// top. Nothing else of the folder is packed, so a key or a note left in it isn't published.
+pub fn packed(dir: &Path, m: &Manifest) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::from([FILE.to_owned()]);
+    for f in ["LICENSE", "THIRD-PARTY-NOTICES.txt"] {
+        if dir.join(f).is_file() {
+            out.insert(f.into());
+        }
+    }
+    let one = [&m.description, &m.icon, &m.routes, &m.settings, &m.native].into_iter();
+    let credits = m.bundled.iter().flat_map(|b| [&b.text, &b.offer]);
+    out.extend(
+        one.chain(credits)
+            .chain(m.provides.iter().map(|p| &p.contract))
+            .chain(m.events.emit.iter().map(|e| &e.schema))
+            .filter(|f| !f.is_empty())
+            .cloned(),
+    );
+    for d in m.views.values().map(|v| &v.root).chain([&m.locales]).filter(|d| !d.is_empty()) {
+        out.extend(files(dir, &format!("{}/**", d.trim_end_matches('/'))));
+    }
+    out.extend(m.ui.documents.iter().flat_map(|p| files(dir, p)));
+    if let Some(v) = &m.extends.visualizer {
+        for p in [&v.effects, &v.library, &v.transitions, &v.palettes, &v.guard].into_iter().filter(|p| !p.is_empty()) {
+            let pattern = if dir.join(p).is_dir() { format!("{}/**", p.trim_end_matches('/')) } else { p.clone() };
+            out.extend(files(dir, &pattern));
+        }
+    }
+    out
+}
+
+/// Whether a file is a shared library: `.dll`, `.dylib`, `.so`, or a versioned `.so.N`.
+pub fn is_library(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    if name.ends_with(".dll") || name.ends_with(".dylib") || name.ends_with(".so") {
+        return true;
+    }
+    // libx.so.2, libx.so.2.1.0
+    name.split_once(".so.")
+        .is_some_and(|(_, v)| !v.is_empty() && v.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+}
+
+/// Whether a path is one no package may hold (WM1041): it names dvdcss, aacs or bdplus, in any
+/// case and anywhere. There is no way around it.
+pub fn is_refused(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    ["dvdcss", "aacs", "bdplus"].iter().any(|w| p.contains(w))
+}
+
+/// Says why a package can't hold a file (WM1041), or nothing.
+pub fn refuse(path: &str) -> Option<Diagnostic> {
+    is_refused(path).then(|| Diagnostic::new(&WM1041, format!("{path} can't be in a package")).at(path, ""))
+}
+
+/// Whether a licence expression has a part under a GPL, LGPL or AGPL licence.
+pub fn copyleft(license: &str) -> bool {
+    witty_credits::Expr::parse(license)
+        .is_ok_and(|x| x.ids().iter().any(|i| ["GPL-*", "LGPL-*", "AGPL-*"].iter().any(|p| witty_credits::matches(p, i))))
 }
 
 fn walk(dir: &Path, under: &str, f: &mut impl FnMut(&str)) {
@@ -318,6 +386,70 @@ impl Checker<'_> {
             let key = ["name", "os", "arch"].map(|k| e[k].as_str().unwrap_or_default().to_owned());
             if !seen.insert(key.clone()) {
                 self.bad_in(&WM1019, &file, &pointer![i], format!("{} for {} {} is listed twice", key[0], key[1], key[2]));
+            }
+        }
+    }
+
+    /// The bundled native parts: their credits, their files, and what may be packed at all.
+    fn bundled(&mut self) {
+        let m = self.m;
+        let mut listed: HashSet<&str> = HashSet::new();
+        for (i, b) in m.bundled.iter().enumerate() {
+            let at = pointer!["bundled", i];
+            let what = if b.name.is_empty() { format!("entry {i} of bundled") } else { b.name.clone() };
+            let fields = [("name", &b.name), ("version", &b.version), ("license", &b.license), ("source", &b.source), ("text", &b.text)];
+            let missing: Vec<&str> = fields.iter().filter(|(_, v)| v.trim().is_empty()).map(|(k, _)| *k).collect();
+            if !missing.is_empty() {
+                self.bad(&WM1037, &at, format!("{what} doesn't say its {}", missing.join(", ")));
+            }
+            for (k, f) in [("text", &b.text), ("offer", &b.offer)] {
+                if !f.is_empty() && !self.dir.join(f).is_file() {
+                    self.bad(&WM1037, &format!("{at}/{k}"), format!("{what}: {f} isn't in the module"));
+                }
+            }
+            match witty_credits::Expr::parse(&b.license) {
+                Err(why) if !b.license.is_empty() => {
+                    self.bad(&WM1037, &format!("{at}/license"), format!("{what}: {:?} isn't an SPDX expression: {why}", b.license));
+                }
+                Ok(_) if copyleft(&b.license) && !b.source.starts_with("https://") && b.offer.is_empty() => {
+                    self.bad(&WM1038, &at, format!("{what} is under {}, and has neither an https source nor an offer", b.license));
+                }
+                _ => {}
+            }
+            for (platform, list) in &b.files {
+                for (j, f) in list.iter().enumerate() {
+                    let at = pointer!["bundled", i, "files", platform, j];
+                    if !f.starts_with(&format!("{BUNDLED}/{platform}/")) {
+                        self.bad(&WM1036, &at, format!("{f} isn't under {BUNDLED}/{platform}/"));
+                    } else if !self.dir.join(f).is_file() {
+                        self.bad(&WM1036, &at, format!("{f} isn't in the module"));
+                    }
+                    listed.insert(f);
+                }
+            }
+        }
+        // A helper's program, built or put there by hand, is the module's own.
+        let helper = |f: &str| {
+            let mut parts = f.splitn(3, '/');
+            let (Some(BUNDLED), Some(_), Some(file)) = (parts.next(), parts.next(), parts.next()) else { return false };
+            m.processes
+                .iter()
+                .filter(|(_, p)| p.helper)
+                .any(|(n, p)| file == p.program(n) || file.strip_suffix(".exe") == Some(p.program(n)))
+        };
+        let under = files(self.dir, &format!("{BUNDLED}/**"));
+        let packed = packed(self.dir, m);
+        for f in &under {
+            if !listed.contains(f.as_str()) && !helper(f) {
+                self.bad(&WM1036, "/bundled", format!("{f} is under {BUNDLED}/, and no entry of bundled lists it"));
+            }
+        }
+        for f in packed.iter().filter(|f| is_library(f) && !listed.contains(f.as_str())) {
+            self.bad(&WM1036, "/bundled", format!("{f} is a shared library, and no entry of bundled lists it"));
+        }
+        for f in under.iter().chain(&packed) {
+            if let Some(d) = refuse(f) {
+                self.found.push(d);
             }
         }
     }
@@ -665,6 +797,7 @@ impl Checker<'_> {
             return;
         };
         let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let mut user_libraries = 0;
         for (k, p) in schema["properties"].as_object().into_iter().flatten() {
             let at = pointer!["properties", k];
             if let Some(page) =
@@ -686,6 +819,24 @@ impl Checker<'_> {
                     );
                 } else {
                     self.needs("network", "/settings", &format!("reaching the address in the setting {k}"));
+                }
+            }
+            if let Some(v) = p.get(crate::USER_LIBRARY) {
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                let why = if *v != true || p["type"] != "string" || person {
+                    Some(format!("{k}: the library an administrator supplies is a string the server sets"))
+                } else if self.m.permission(crate::USER_LIBRARY_CAPABILITY).is_none() {
+                    Some(format!("{k}: a library an administrator supplies needs the capability {}", crate::USER_LIBRARY_CAPABILITY))
+                } else if !self.m.processes.values().any(|p| p.helper) {
+                    Some(format!("{k}: no helper process (helper: true) is there to load the library"))
+                } else if user_libraries > 0 {
+                    Some(format!("{k}: only one setting can hold the library an administrator supplies"))
+                } else {
+                    None
+                };
+                user_libraries += 1;
+                if let Some(why) = why {
+                    self.bad_in(&WM1040, &file, &format!("{at}/{}", crate::USER_LIBRARY), why);
                 }
             }
             if p["format"] == "folder" {
@@ -790,6 +941,122 @@ mod tests {
 
     fn codes(d: &Path) -> Vec<String> {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()
+    }
+
+    fn put(d: &Path, f: &str, text: &str) {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+
+    fn part(license: &str, source: &str, more: Value) -> Value {
+        let mut b = json!({"name": "libpart", "version": "2.1.0", "license": license, "source": source, "text": "licenses/libpart.txt"});
+        b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        b
+    }
+
+    #[test]
+    fn a_bundled_part_says_its_credit() {
+        let d = module(json!({"bundled": [{"name": "libpart", "version": "2.1.0"}]}));
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0"], "no licence, source or text");
+        let d = module(json!({"bundled": [part("MIT", "https://example.org/libpart-2.1.0.tar.gz", json!({}))]}));
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0/text"], "the text isn't there");
+        put(d.path(), "licenses/libpart.txt", "MIT License");
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        let d = module(json!({"bundled": [part("MIT AND", "https://example.org/x", json!({}))]}));
+        put(d.path(), "licenses/libpart.txt", "t");
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0/license"], "not SPDX");
+        let d = module(json!({"bundled": [part("MIT", "https://example.org/x", json!({"offer": "licenses/offer.txt"}))]}));
+        put(d.path(), "licenses/libpart.txt", "t");
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0/offer"], "the offer isn't there");
+    }
+
+    #[test]
+    fn a_gpl_part_has_its_source_or_an_offer() {
+        for (license, source, offer, want) in [
+            ("LGPL-2.1-or-later", "http://example.org/libpart-2.1.0.tar.gz", false, vec!["WM1038 /bundled/0"]),
+            ("GPL-2.0-only", "", false, vec!["WM1037 /bundled/0", "WM1038 /bundled/0"]),
+            ("MIT OR LGPL-2.1-only", "ftp://example.org/x", false, vec!["WM1038 /bundled/0"]),
+            ("LGPL-2.1-or-later", "https://example.org/libpart-2.1.0.tar.gz", false, vec![]),
+            ("GPL-3.0-or-later", "http://example.org/x", true, vec![]),
+            ("MIT", "http://example.org/x", false, vec![]),
+        ] {
+            let more = if offer { json!({"offer": "licenses/offer.txt"}) } else { json!({}) };
+            let d = module(json!({"bundled": [part(license, source, more)]}));
+            put(d.path(), "licenses/libpart.txt", "t");
+            put(d.path(), "licenses/offer.txt", "Write to us for the source.");
+            assert_eq!(codes(d.path()), want, "{license} {source}");
+        }
+    }
+
+    #[test]
+    fn every_native_file_is_listed_and_every_listed_one_is_there() {
+        let files = json!({"files": {"linux-x64": ["bundled/linux-x64/libpart.so.2"], "windows-x64": ["bundled/windows-x64/part.dll"]}});
+        let more = json!({"bundled": [part("MIT", "https://example.org/x", files)], "views": {"home": {"root": "web", "fallback": false}},
+            "processes": {"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": {"helper": true, "limits": {"memory": "32MB", "cpu": 0.5}}}});
+        let d = module(more);
+        put(d.path(), "licenses/libpart.txt", "t");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled/0/files/linux-x64/0", "WM1036 /bundled/0/files/windows-x64/0"], "not there");
+        put(d.path(), "bundled/linux-x64/libpart.so.2", "elf");
+        put(d.path(), "bundled/windows-x64/part.dll", "pe");
+        put(d.path(), "bundled/linux-x64/conv", "the helper");
+        put(d.path(), "bundled/windows-x64/conv.exe", "the helper");
+        assert_eq!(codes(d.path()), Vec::<String>::new(), "listed, and the helper's own programs");
+        put(d.path(), "bundled/macos-arm64/libother.dylib", "macho");
+        put(d.path(), "web/libsneaky.so.1.2", "elf");
+        put(d.path(), "web/fine.so.txt", "text");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled", "WM1036 /bundled"], "unlisted, under bundled/ or anywhere packed");
+
+        let wrong = json!({"files": {"linux-x64": ["bundled/macos-x64/libpart.dylib"]}});
+        let d = module(json!({"bundled": [part("MIT", "https://example.org/x", wrong)]}));
+        put(d.path(), "licenses/libpart.txt", "t");
+        put(d.path(), "bundled/macos-x64/libpart.dylib", "macho");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled/0/files/linux-x64/0"], "under another platform's folder");
+    }
+
+    #[test]
+    fn some_files_are_never_packed() {
+        for name in ["web/libdvdcss.so.2", "web/KEYDB-AACS.cfg", "bundled/linux-x64/BDPlus/x", "web/libDvdCss-2.dll"] {
+            let d = module(json!({"views": {"home": {"root": "web", "fallback": false}}}));
+            put(d.path(), name, "x");
+            let found = codes(d.path());
+            assert!(found.contains(&"WM1041 ".to_owned()), "{name}: {found:?}");
+            assert_eq!(check(d.path(), None).found.iter().find(|f| f.code == "WM1041").unwrap().file, name);
+        }
+        assert!(is_refused("a/b/LIBAACS.so") && !is_refused("web/aac.js"));
+        assert!(is_library("x/libz.so") && is_library("libz.so.1") && is_library("libz.so.1.2.13") && is_library("Z.DLL"));
+        assert!(!is_library("libz.so.txt") && !is_library("libz.so.") && !is_library("so"));
+    }
+
+    #[test]
+    fn a_user_library_needs_its_capability_and_a_helper() {
+        let helper =
+            json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": {"helper": true, "limits": {"memory": "32MB", "cpu": 0.5}}});
+        let plain = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}}});
+        let cap = json!([{"capability": "native.userLibrary", "why": "Loads the library you supply.", "optional": true}]);
+        let lib = json!({"type": "string", "x-witty-user-library": true});
+        let at = "WM1040 /properties/lib/x-witty-user-library";
+        for (processes, permissions, props, want) in [
+            (helper.clone(), cap.clone(), json!({"lib": lib}), vec![]),
+            (helper.clone(), json!([]), json!({"lib": lib}), vec![at]),
+            (plain.clone(), cap.clone(), json!({"lib": lib}), vec![at]),
+            (
+                helper.clone(),
+                cap.clone(),
+                json!({"lib": {"type": "string", "x-witty-user-library": true, "x-witty-scope": "person"}}),
+                vec![at],
+            ),
+            (helper.clone(), cap.clone(), json!({"lib": {"type": "integer", "x-witty-user-library": true}}), vec![at]),
+            (helper.clone(), cap.clone(), json!({"a": lib, "lib": lib}), vec![at]),
+        ] {
+            let d = module(json!({"settings": "settings.json", "processes": processes, "permissions": permissions}));
+            put(d.path(), "settings.json", &json!({"type": "object", "properties": props}).to_string());
+            assert_eq!(codes(d.path()), want, "{props}");
+        }
+        // The capability is asked for as optional, or the manifest doesn't match its schema.
+        let d = module(json!({"permissions": [{"capability": "native.userLibrary", "why": "Loads the library you supply."}]}));
+        assert!(codes(d.path()).iter().all(|c| c.starts_with("WM1003")), "{:?}", codes(d.path()));
+        assert!(!codes(d.path()).is_empty());
     }
 
     #[test]

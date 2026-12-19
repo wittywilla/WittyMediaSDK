@@ -8,7 +8,7 @@
 mod check;
 mod types;
 
-pub use check::{CODES, Checked, UiCheck, check, files, parse};
+pub use check::{CODES, Checked, UiCheck, check, copyleft, files, is_library, is_refused, packed, parse, refuse};
 pub use types::*;
 
 /// The manifest's name, at the root of a module and of its package.

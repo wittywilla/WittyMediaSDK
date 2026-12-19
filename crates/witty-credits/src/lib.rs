@@ -112,6 +112,9 @@ pub struct Collect {
     pub all_features: bool,
     /// `--no-default-features`.
     pub no_default_features: bool,
+    /// `--offline --locked`: only what is already downloaded, and the lock file as it is, which
+    /// is then never written.
+    pub offline: bool,
 }
 
 /// Which licences may not be used: SPDX ids or patterns, such as `GPL-*`.
@@ -258,6 +261,9 @@ impl Credits {
         }
         if !c.features.is_empty() {
             cmd.args(["--features", &c.features.join(",")]);
+        }
+        if c.offline {
+            cmd.args(["--offline", "--locked"]);
         }
         let out = cmd.stdin(Stdio::null()).stderr(Stdio::piped()).output().map_err(|e| Error(format!("cargo metadata: {e}")))?;
         if !out.status.success() {
