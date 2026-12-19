@@ -27,12 +27,25 @@ use zip::ZipArchive;
 pub const DIGESTS: &str = "META-INF/DIGESTS";
 /// The publisher's signature of that list.
 pub const SIGNATURE: &str = "META-INF/SIGNATURE";
-/// The most a package may be, opened up, so a small file can't fill a disk.
-const LARGEST: u64 = 4 << 30;
+/// The most a package may be, opened up, so a small file can't fill a disk. `witty pack` refuses
+/// to make a larger one.
+pub const LARGEST: u64 = 4 << 30;
 /// The most of a file that is read into memory.
 const TEXT: u64 = 8 << 20;
-/// The most files.
-const FILES: usize = 20_000;
+/// The most files. `witty pack` refuses to make a package with more.
+pub const FILES: usize = 20_000;
+
+/// Why a package of `files` files and `bytes` bytes opened up is more than a host installs, as
+/// the host says it; `None` when it fits. `witty pack` asks this before it writes a package.
+pub fn too_big(files: usize, bytes: u64) -> Option<String> {
+    if files > FILES {
+        Some(format!("it has {files} files, and may have {FILES}"))
+    } else if bytes > LARGEST {
+        Some(format!("it is {bytes} bytes opened up, and may be {LARGEST}"))
+    } else {
+        None
+    }
+}
 
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
@@ -68,8 +81,8 @@ impl Package {
         let bad = |e: String| problem("WM6005", file, e);
         let f = File::open(file).map_err(|e| bad(e.to_string()))?;
         let zip = ZipArchive::new(BufReader::new(f)).map_err(|e| bad(e.to_string()))?;
-        if zip.len() > FILES {
-            return Err(bad(format!("it has {} files, and may have {FILES}", zip.len())));
+        if let Some(why) = too_big(zip.len(), 0) {
+            return Err(bad(why));
         }
         let mut p = Self { file: file.into(), zip, list: vec![], digests: BTreeMap::new() };
         p.list = p.small(DIGESTS)?.ok_or_else(|| bad(format!("it has no {DIGESTS}")))?;
@@ -144,7 +157,7 @@ impl Package {
                 if n == 0 {
                     break;
                 }
-                left = left.checked_sub(n as u64).ok_or_else(|| bad("the package is too large, opened up".into()))?;
+                left = left.checked_sub(n as u64).ok_or_else(|| bad(too_big(0, LARGEST + 1).expect("over")))?;
                 hash.update(&piece[..n]);
                 if let Some(o) = &mut out {
                     o.write_all(&piece[..n]).map_err(io)?;

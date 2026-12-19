@@ -3,7 +3,7 @@
 
 //! Packages: making, signing and checking them.
 
-use crate::{WM6007, WM6008, build, build::Platform, project::Project};
+use crate::{WM6007, WM6008, WM6022, build, build::Platform, project::Project};
 use base64::prelude::{BASE64_STANDARD, Engine};
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
@@ -161,6 +161,11 @@ fn options(name: &str, bytes: &[u8]) -> SimpleFileOptions {
 }
 
 pub(crate) fn write(out: &Path, files: &Files) -> Result<()> {
+    // Room for the signature witty sign adds, so a package that fits still fits once signed.
+    let bytes = files.values().map(|b| b.len() as u64).sum();
+    if let Some(why) = witty_hostkit::package::too_big(files.len() + 1, bytes) {
+        return Err(vec![Diagnostic::new(&WM6022, format!("{}: {why}", out.display()))]);
+    }
     let bad = |e: zip::result::ZipError| vec![Diagnostic::new(&WM6008, format!("{}: {e}", out.display()))];
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in files {
@@ -272,6 +277,23 @@ pub fn sign(package: &Path, key: &Path) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_package_a_host_would_refuse_is_not_made() {
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("big.wmod");
+        let many: super::Files = (0..witty_hostkit::package::FILES).map(|i| (format!("f/{i}"), vec![])).collect();
+        let e = super::write(&out, &many).unwrap_err();
+        assert_eq!(e[0].code, "WM6022", "the signature makes it one too many");
+        assert!(e[0].message.contains("may have 20000"), "{}", e[0].message);
+        assert!(!out.exists());
+        let fits: super::Files = (0..witty_hostkit::package::FILES - 1).map(|i| (format!("f/{i}"), vec![])).collect();
+        super::write(&out, &fits).unwrap();
+        assert_eq!(
+            witty_hostkit::package::too_big(1, witty_hostkit::package::LARGEST + 1).unwrap(),
+            format!("it is {} bytes opened up, and may be {}", witty_hostkit::package::LARGEST + 1, witty_hostkit::package::LARGEST)
+        );
+    }
+
     use super::*;
     use serde_json::json;
     use witty_hostkit::{

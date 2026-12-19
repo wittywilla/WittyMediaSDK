@@ -874,6 +874,12 @@ What to do: Sign with the module's own key. Give witty.json a summary and a repo
 
 What to do: Widen server in witty.json, or release a version of the module that runs on that server.
 
+
+## WM6022
+
+**The package would be too large.** A host installs a package of at most 20,000 files and 4 GB opened up, so a larger one would be refused wherever it went.
+
+What to do: Leave out what the module doesn't need on that platform: files under bundled/ for other systems, debug symbols, test data.
 ## WM7001
 
 **View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.
