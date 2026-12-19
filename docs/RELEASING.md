@@ -12,6 +12,11 @@ place.
 
 A module that was made before, or ported from API 6, gets the same files with `witty workflows` (below).
 
+**System libraries on Linux.** `module-ci.yml` installs a webview's libraries (`libwebkit2gtk-4.1-dev`,
+`libgtk-3-dev`) when the module's `Cargo.lock` has `wry` or `webkit2gtk`. Others go in its `linux-packages` input,
+in the module's `ci.yml` (`with: { linux-packages: "libudev-dev" }`); `witty workflows` then sees the file as
+changed, so keep that one line when you run it with `--force`.
+
 **Which version of the workflows.** For now both callers name the branch `sdk/witty-0.10`, as in
 `wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10`, and the workflows install `witty` from that
 same branch with `uses: wittywilla/WittyModule@sdk/witty-0.10`. When 0.10.0 is tagged, replace the ref with the tag
