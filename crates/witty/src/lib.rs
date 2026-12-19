@@ -52,7 +52,10 @@ pub use witty_api::{
     host::{self, HostClient, events},
     module, rt, socket,
 };
-pub use witty_screens::Answer;
+/// The SDUI types, for what a page command builds beyond an Answer, its Action and its Nodes, so a
+/// module needs only this crate.
+pub use witty_screens as screens;
+pub use witty_screens::{Action, Answer, Node};
 
 /// What a module's routes are made of: the parts of `axum` they need.
 pub mod web {

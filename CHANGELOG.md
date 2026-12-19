@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- `witty` re-exports `Action` and `Node` beside `Answer`, and the whole SDUI crate as `witty::screens`, so a module needs no direct witty-screens dependency.
 - The view bridge has `images`: the picture addresses of up to 200 items in one call, each with its own error, for photo grids.
 - The view bridge hands back keys a view doesn't use (`key`: Escape, Back and the media keys), `control` has `skip` (seconds from where it is), and a view's paths must be relative, since the app opens it at a signed address (WM7001 for one starting with `/`).
 - A module's page command answers `witty::Answer` (the SDUI Answer, with `Answer::refresh()`, `errors(..)`, `message(..)`, `go(..)` and the rest) and not a raw map; `WittyHost::command` returns it typed, and refuses a body that isn't one.
