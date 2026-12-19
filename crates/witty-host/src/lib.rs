@@ -1222,7 +1222,8 @@ impl WittyHost {
         self.0.record.add(Kind::Check, name, json!({"check": "doctor", "state": "started"}));
         let answer = tokio::time::timeout(within, async {
             let l = self.process("")?.acquire().await?;
-            let c = module::ModuleClient(l.client(&self.asked(None, name, within))?.0.within(within));
+            // The client waits a little longer, so it is the time here that ends it.
+            let c = module::ModuleClient(l.client(&self.asked(None, name, within))?.0.within(within + Duration::from_secs(1)));
             c.doctor().await
         })
         .await;

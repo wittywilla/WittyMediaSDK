@@ -868,8 +868,8 @@ mod tests {
     fn beside_goes_with_files_write_beside_and_holds_patterns() {
         let why = "Because it needs to.";
         let beside = |list: Value| json!({"permissions": [{"capability": "files.writeBeside", "why": why, "beside": list}]});
-        let long = format!("{}.txt", "a".repeat(252));
-        let too_long = format!("{}.txt", "a".repeat(253));
+        let long = format!("{}.txt", "a".repeat(251));
+        let too_long = format!("{}.txt", "a".repeat(252));
         let seventeen: Vec<String> = (0..17).map(|i| format!("f{i}.txt")).collect();
         let sixteen: Vec<String> = (0..16).map(|i| format!("*.e{i}")).collect();
         for (more, want) in [
