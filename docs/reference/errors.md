@@ -266,7 +266,7 @@ What to do: Add a process named main, or remove what needs one.
 
 **A job that never runs.** The job has no schedule, doesn't run at start and can't be started by hand.
 
-What to do: Give it every, at, atStart or byHand.
+What to do: Give it every, at, after, atStart or byHand.
 
 ## WM1011
 
@@ -381,6 +381,18 @@ What to do: Name an optional permission of the module, list it in the process's 
 **A route where the server's own pages are.** Under /api/v2/modules/&lt;id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either.
 
 What to do: Give the route another path.
+
+## WM1050
+
+**A library setting that isn't one.** A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server.
+
+What to do: Make it {"type": "string", "format": "library", "x-witty-access": "write"}, without x-witty-scope person, and ask for library.files.write.
+
+## WM1051
+
+**A job that waits too long, or not at all.** A job's after says how long after the module starts it first runs. It is a duration such as 90s, 10m or 2h, from 1ms to 24h: a job that waits longer than a day, or none, is a mistake, since a host that restarts often would never run it.
+
+What to do: Write a duration of at most 24h, such as 15m. For a job that runs when the module starts, say atStart.
 
 ## WM2001
 
@@ -645,6 +657,42 @@ What to do: Download the file again from where the publisher put it, and check t
 **Not a file of the data folder.** verifyNative takes the path of a file inside the module's data folder, with forward slashes. This one is empty, absolute, leaves the folder (..), is a link, or isn't a file that exists.
 
 What to do: Download into the data folder (WITTY_DATA), and pass the path from there.
+
+## WM4043
+
+**The file is there already.** putLibraryFile never replaces a file: the path names a file or folder that is there, or has a file where a folder would go. Nothing was written.
+
+What to do: Write the file under another name, or take the old one away first with deleteLibraryFile, which only takes away files this module wrote.
+
+## WM4044
+
+**The library takes no files.** putLibraryFile writes into the folder of a library, and this one is read-only or has no folder: a held library has one only when it was made with folder: true. Nothing was written.
+
+What to do: Make the library with createLibrary and folder: true, or ask the administrator for a library that isn't read-only.
+
+## WM4045
+
+**No room for the file.** The disk the library's folder is on has no room for the file. It is answered with 507, and what was written is taken away.
+
+What to do: Free some space, or write to a library on another disk.
+
+## WM4046
+
+**The file is over the module's limit.** The Content-Length of a putLibraryFile is more than libraryFiles.maxBytes of the manifest, which is 4 GiB when it says nothing and at most 64 GiB. It is refused before a byte of the body is read.
+
+What to do: Raise libraryFiles.maxBytes in witty.json, up to 64 GiB, or write a smaller file.
+
+## WM4047
+
+**A file with no length.** putLibraryFile needs Content-Length, so the host can say no to a file that is too big or won't fit before it takes any of it. A body sent in chunks, with no length, is refused with 411.
+
+What to do: Send the file's size in Content-Length. The SDK's client does.
+
+## WM4048
+
+**The module may not write there.** putLibraryFile writes only into a library the module holds (one it made with createLibrary) or one an administrator picked for it in a setting of format library with x-witty-access write. This library is neither.
+
+What to do: Write to a library of the module's own, or ask the administrator to pick this one in the module's settings.
 
 ## WM5001
 

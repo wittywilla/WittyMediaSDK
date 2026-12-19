@@ -62,6 +62,36 @@ Needs the capability `library.write`.
 
 Answers 202: `ScanStarted`.
 
+## putLibraryFile
+
+`PUT /v1/libraries/{id}/files/{path}`
+
+Write a new file into a library's folder, and have the host scan it.
+
+Needs the capability `library.files.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes | The library. |
+| `path` | path | yes | The file's path in the library's folder, as one segment: 1 to 8 names with %2F between them. |
+
+Answers 201: `LibraryFileWritten`.
+
+## deleteLibraryFile
+
+`DELETE /v1/libraries/{id}/files/{path}`
+
+Take away a file this module wrote with putLibraryFile, and its item.
+
+Needs the capability `library.files.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes | The library. |
+| `path` | path | yes | The file's path, as in putLibraryFile. |
+
+Answers 204: nothing.
+
 ## listItems
 
 `GET /v1/items`

@@ -37,6 +37,7 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `settings` | [path](#path) | no | Settings and secrets an admin sets, as a JSON Schema in the package. The host draws the form and stores the values. |
 | `settingsPages` | list of object | no | Pages the server draws the module's settings on, in order, at most 4. A settings property says which with x-witty-page; one without goes on the first page. The server draws them; the module only says what is on each. |
 | `native` | [path](#path) | no | The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run. |
+| `libraryFiles` | object | no | What the module may write into a library's folder with putLibraryFile (capability library.files.write). |
 | `locales` | [path](#path) | no | Folder of &lt;lang>.json string tables. |
 | `build` | [build](#build) | no |  |
 
@@ -62,6 +63,12 @@ In `notes`:
 | --- | --- | --- | --- |
 | `label` | [label](#label) | yes |  |
 | `text` | string | yes |  |
+
+In `libraryFiles`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `maxBytes` | integer | no | The most bytes one file may be. Without it 4 GiB (4294967296); at most 64 GiB (68719476736). The host refuses a longer file, by its Content-Length, before it reads any of it. |
 
 ## semver
 
@@ -236,6 +243,7 @@ In `jobs`:
 | `label` | [label](#label) | yes |  |
 | `process` | string | yes | The process that runs it. |
 | `every` | [duration](#duration) | no |  |
+| `after` | [duration](#duration) | no | How long after the module starts the job first runs, at most 24h (such as 90s, 10m or 2h). On its own the job runs once, each time the module starts; with every it goes on every that often after the first run. |
 | `at` | string | no | A time of day, HH:MM, in the server's zone. |
 | `atStart` | boolean | no |  |
 | `timeout` | [duration](#duration) | no |  |
