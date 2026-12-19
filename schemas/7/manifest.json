@@ -465,6 +465,13 @@
               }
             }
           }
+        },
+        "beside": {
+          "description": "For files.writeBeside: the names it may write beside an item, at most 16: an exact name with no separator (cover.jpg) or *. and 1 to 16 letters or digits (*.nfo). A name is matched without regard to ASCII case. Shown at consent. witty check says WM1043 for files.writeBeside with no list or a list on another capability, and WM1044 for an entry that isn't one.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "allOf": [
@@ -1129,6 +1136,10 @@
               "description": "The flash guard: a JSON file with the photosensitivity limits every app must apply to this module's effects (how often and how much the picture may flash). An app that can't apply it doesn't show the effects."
             }
           }
+        },
+        "doctor": {
+          "description": "The module answers GET /v1/doctor with checks of its own, which the diagnostics show under it.",
+          "type": "boolean"
         }
       }
     },

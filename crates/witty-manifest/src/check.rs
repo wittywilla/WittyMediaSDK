@@ -50,6 +50,8 @@ codes! {
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either." "Give the route another path."
+    WM1043 "files.writeBeside and beside go together" "The capability files.writeBeside lets a module write files beside an item, and only under the names its beside list gives, so a permission for it has to list at least one, and beside is for no other capability. Without a list nothing could be written, and a list on another permission would show people names that mean nothing." "List the names in the files.writeBeside permission's beside, or take the capability out. Take beside off any other permission."
+    WM1044 "A beside pattern that isn't one" "An entry of beside is an exact file name with no separator (cover.jpg), or *. and 1 to 16 letters or digits (*.nfo), and the list has at most 16 entries with none twice, without regard to ASCII case. Anything else, such as *, *.*, a path, .., or a pattern that is wider than a file name, is refused, because a module could then write over what isn't its own." "Write each entry as *.ext or as one plain file name, and list a name once."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -142,6 +144,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     let mut c = Checker { dir, text: &text, m: &m, found: vec![] };
     c.permissions();
     c.ports();
+    c.beside();
     c.native();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
@@ -203,6 +206,32 @@ fn walk(dir: &Path, under: &str, f: &mut impl FnMut(&str)) {
             f(&path); // never a link: it could lead anywhere
         }
     }
+}
+
+/// Whether an entry of a `beside` list is one: `*.` and 1 to 16 letters or digits, or an exact name
+/// that is a plain file name, which has no separator, `..`, `:`, `*`, `?` or control character and is
+/// at most 255 bytes. The same rule is [`beside_name`]'s, so a host holds a module to what check let in.
+pub fn beside_pattern(p: &str) -> bool {
+    match p.strip_prefix("*.") {
+        Some(ext) => (1..=16).contains(&ext.len()) && ext.bytes().all(|c| c.is_ascii_alphanumeric()),
+        None => plain_name(p) && !p.contains(['*', '?']),
+    }
+}
+
+/// Whether a text is a plain file name: not empty, not `.` or `..`, at most 255 bytes, with no `/`,
+/// `\\` or `:` and no control character (a `:` names a stream of a file on Windows).
+pub fn plain_name(n: &str) -> bool {
+    !n.is_empty() && n != "." && n != ".." && n.len() <= 255 && !n.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':'))
+}
+
+/// Whether a file name is one a `beside` list allows: it is a plain file name, and equals an exact
+/// entry or ends in a `*.ext` entry's extension with something before the dot, without regard to ASCII case.
+pub fn beside_name(list: &[String], name: &str) -> bool {
+    plain_name(name)
+        && list.iter().any(|p| match p.strip_prefix("*.") {
+            Some(ext) => name.len() > ext.len() + 1 && name.as_bytes()[name.len() - ext.len() - 1] == b'.' && name.as_bytes()[name.len() - ext.len()..].eq_ignore_ascii_case(ext.as_bytes()),
+            None => p.eq_ignore_ascii_case(name),
+        })
 }
 
 struct Checker<'a> {
@@ -292,6 +321,37 @@ impl Checker<'_> {
         }
     }
 
+    /// The names a module may write beside an item: the list and the capability go together, and each
+    /// entry is a pattern a host can hold the module to.
+    fn beside(&mut self) {
+        const MOST: usize = 16;
+        for (i, p) in self.m.permissions.iter().enumerate() {
+            let at = pointer!["permissions", i, "beside"];
+            if p.capability != "files.writeBeside" {
+                if !p.beside.is_empty() {
+                    self.bad(&WM1043, &at, format!("beside is for files.writeBeside, not {}", p.capability));
+                }
+                continue;
+            }
+            if p.beside.is_empty() {
+                self.bad(&WM1043, &pointer!["permissions", i], "files.writeBeside needs beside, the names it may write");
+                continue;
+            }
+            if p.beside.len() > MOST {
+                self.bad(&WM1044, &at, format!("{} entries, at most {MOST}", p.beside.len()));
+            }
+            let mut seen = HashSet::new();
+            for (j, pattern) in p.beside.iter().enumerate() {
+                let at = pointer!["permissions", i, "beside", j];
+                if !beside_pattern(pattern) {
+                    self.bad(&WM1044, &at, format!("{pattern:?} is neither a plain file name nor *. and 1 to 16 letters or digits"));
+                } else if !seen.insert(pattern.to_ascii_lowercase()) {
+                    self.bad(&WM1044, &at, format!("{pattern:?} is listed twice"));
+                }
+            }
+        }
+    }
+
     /// The module's list of native files, and the capability that goes with it.
     fn native(&mut self) {
         let file = self.m.native.clone();
@@ -321,6 +381,10 @@ impl Checker<'_> {
             }
         }
     }
+
+    // TODO(helper): media.read.direct is for a process that says `helper: true`. When the manifest has
+    // that flag, check here that only such a process lists the capability (and that no other does), and
+    // add its code. Until then the capability is checked as any other: it has to be a known one.
 
     fn needs(&mut self, capability: &str, at: &str, what: &str) {
         if self.m.permission(capability).is_none() {
@@ -516,6 +580,10 @@ impl Checker<'_> {
             if j.every.is_empty() && j.at.is_empty() && !j.at_start && !j.by_hand {
                 self.bad(&WM1010, &pointer!["extends", "jobs", i], format!("the job {:?} never runs", j.id));
             }
+        }
+        if e.doctor {
+            // What it finds is its own: no way to check from here what it will answer.
+            self.process("", "/extends/doctor");
         }
         if let Some(s) = &e.scan {
             self.process(&s.process, "/extends/scan/process");
@@ -790,6 +858,92 @@ mod tests {
 
     fn codes(d: &Path) -> Vec<String> {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()
+    }
+
+    #[test]
+    fn beside_goes_with_files_write_beside_and_holds_patterns() {
+        let why = "Because it needs to.";
+        let beside = |list: Value| json!({"permissions": [{"capability": "files.writeBeside", "why": why, "beside": list}]});
+        let long = format!("{}.txt", "a".repeat(252));
+        let too_long = format!("{}.txt", "a".repeat(253));
+        let seventeen: Vec<String> = (0..17).map(|i| format!("f{i}.txt")).collect();
+        let sixteen: Vec<String> = (0..16).map(|i| format!("*.e{i}")).collect();
+        for (more, want) in [
+            (beside(json!(["*.nfo", "cover.jpg", "*.srt"])), vec![]),
+            (beside(json!(["*.a", "*.abcdefghijklmnop"])), vec![]),
+            (beside(json!(sixteen)), vec![]),
+            (beside(json!([long])), vec![]),
+            (beside(json!([])), vec!["WM1043 /permissions/0"]),
+            (json!({"permissions": [{"capability": "files.writeBeside", "why": why}]}), vec!["WM1043 /permissions/0"]),
+            (
+                json!({"permissions": [{"capability": "notify", "why": why, "beside": ["*.nfo"]}]}),
+                vec!["WM1043 /permissions/0/beside"],
+            ),
+            (beside(json!(seventeen)), vec!["WM1044 /permissions/0/beside"]),
+            (beside(json!(["*"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.*"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*."])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.abcdefghijklmnopq"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.n-o"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.nfo", "*.NFO"])), vec!["WM1044 /permissions/0/beside/1"]),
+            (beside(json!(["a/b.txt"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["a\\b.txt"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([".."])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["."])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([""])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["a:b"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["cover?.jpg"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([too_long])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([5])), vec!["WM1003 /permissions/0/beside/0"]),
+        ] {
+            assert_eq!(codes(module(more.clone()).path()), want, "{more}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_matched_against_the_beside_list() {
+        let list: Vec<String> = ["*.nfo", "cover.jpg"].map(Into::into).into();
+        for (name, want) in [
+            ("movie.nfo", true),
+            ("MOVIE.NFO", true),
+            ("a.b.nfo", true),
+            (".nfo", false),
+            ("movie.nfo.exe", false),
+            ("movie.nfo ", false),
+            ("movie_nfo", false),
+            ("cover.jpg", true),
+            ("Cover.JPG", true),
+            ("cover.jpeg", false),
+            ("x/cover.jpg", false),
+            ("..", false),
+            ("é.nfo", true),
+            ("éé", false),
+            ("", false),
+        ] {
+            assert_eq!(beside_name(&list, name), want, "{name:?}");
+        }
+        assert!(!beside_name(&[], "cover.jpg"));
+    }
+
+    #[test]
+    fn extends_doctor_is_a_flag_that_needs_a_process() {
+        for (more, want) in [
+            (json!({"extends": {"doctor": true}}), vec![]),
+            (json!({"extends": {"doctor": false}}), vec![]),
+            (json!({"extends": {"doctor": "yes"}}), vec!["WM1003 /extends/doctor"]),
+            (json!({"extends": {"doctor": 1}}), vec!["WM1003 /extends/doctor"]),
+            (json!({"extends": {"doctor": true}, "processes": {}}), vec!["WM1009 /extends/doctor", "WM1009 /routes"]),
+        ] {
+            let found = codes(module(more.clone()).path());
+            assert!(want.iter().all(|w| found.contains(&(*w).to_owned())), "{more}: {found:?}");
+            assert_eq!(found.is_empty(), want.is_empty(), "{more}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn media_read_direct_is_a_known_capability() {
+        let more = json!({"permissions": [{"capability": "media.read.direct", "why": "Opens a disc folder.", "optional": true}]});
+        assert!(codes(module(more).path()).is_empty());
     }
 
     #[test]

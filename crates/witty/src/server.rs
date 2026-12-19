@@ -64,6 +64,7 @@ pub struct Module {
     disable: Option<Handler<(), ()>>,
     quiesce: Option<Handler<(), ()>>,
     backup: Option<Handler<(), BackupPrepared>>,
+    doctor: Option<Handler<(), DoctorAnswer>>,
     restore: Option<Handler<(), ()>>,
     uninstall: Option<Handler<Uninstall, ()>>,
     export: Option<Handler<(), Body>>,
@@ -197,6 +198,11 @@ impl Module {
         quiesce => ();
         /// A backup is about to copy the data folder.
         backup => BackupPrepared;
+        /// Answers what an administrator's diagnostics ask of a module whose manifest says
+        /// `extends.doctor`: what the module finds when it looks at itself and its surroundings, as at most
+        /// 32 checks that pass, warn or fail, each with what to do. The host waits 5 seconds; a module that
+        /// is slower shows as one failed check.
+        doctor => DoctorAnswer;
         /// The data folder was restored from a backup.
         restore => ();
         /// Gives the module's data as a zip.
@@ -438,6 +444,9 @@ impl ModuleApi for Answers {
     }
     async fn lifecycle_uninstall(&self, cx: Cx, body: Uninstall) -> Result<(), Problem> {
         optional(&self.m.uninstall, cx, body).await
+    }
+    async fn doctor(&self, cx: Cx) -> Result<DoctorAnswer, Problem> {
+        needed(self.m.doctor.as_ref(), "doctor", cx, ()).await
     }
     async fn lifecycle_backup(&self, cx: Cx) -> Result<BackupPrepared, Problem> {
         match &self.m.backup {

@@ -32,7 +32,9 @@
         "history.write",
         "sessions",
         "audit",
-        "native.run"
+        "native.run",
+        "files.writeBeside",
+        "media.read.direct"
       ]
     }
   },
@@ -197,6 +199,18 @@
       "name": "native.run",
       "risk": "high",
       "summary": "Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable.",
+      "since": "7.0"
+    },
+    {
+      "name": "files.writeBeside",
+      "risk": "medium",
+      "summary": "Write, read and delete small files beside an item, such as a sheet or a description, only under the names the module lists in beside. It changes only files it wrote itself.",
+      "since": "7.0"
+    },
+    {
+      "name": "media.read.direct",
+      "risk": "high",
+      "summary": "For a helper process only: ask for the path of an item's file or folder, and open it directly, read-only, with a native library such as a disc reader. Opt-in: an administrator has to grant it.",
       "since": "7.0"
     }
   ]

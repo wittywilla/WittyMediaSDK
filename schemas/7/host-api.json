@@ -2401,6 +2401,203 @@
           }
         }
       }
+    },
+    "/v1/items/{id}/beside/{name}": {
+      "put": {
+        "operationId": "writeBeside",
+        "summary": "Write a small file beside an item, under a name the module's beside list allows.",
+        "description": "The body is the file, at most 8 MiB (more is 413). The item's folder is where the file lies. The name must match a pattern of the module's beside list (an exact name, or *. and an extension, matched without regard to ASCII case), else 403 with WM2010; it must be a plain file name, else 400 with WM4034. A module creates a file, and overwrites or deletes only a file it wrote itself: another file of that name, the user's own, is 409 with WM4035 and stays as it is. The host records which files a module wrote.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "files.writeBeside",
+        "x-witty-max-body": 8388608,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The file's name: a plain name (not empty, not . or .., no / or \\, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Written."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "readBeside",
+        "summary": "Read a file the module wrote beside an item.",
+        "description": "Only a file this module wrote with writeBeside can be read: any other file, one that isn't there and a name that matches no pattern are all 404 with WM4001, so the answer tells a module nothing about what else is in the folder. A name that isn't a plain file name is 400 with WM4034.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "files.writeBeside",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The file's name: a plain name (not empty, not . or .., no / or \\, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBeside",
+        "summary": "Delete a file the module wrote beside an item.",
+        "description": "Only a file this module wrote: another file of that name is 409 with WM4035 and stays; a name with no file is 404 with WM4001. The item's folder is where the file lies. The name must match a pattern of the module's beside list (an exact name, or *. and an extension, matched without regard to ASCII case), else 403 with WM2010; it must be a plain file name, else 400 with WM4034.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "files.writeBeside",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "The file's name: a plain name (not empty, not . or .., no / or \\, at most 255 bytes, no : and no control character) that matches one of the patterns in the permission's beside. Any other name is refused with 400 and WM4034, or 403 and WM2010."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/items/{id}/location": {
+      "get": {
+        "operationId": "getItemLocation",
+        "summary": "The absolute path of an item's file or folder, for a helper process that opens it directly.",
+        "description": "For a process of the module that says helper: true and holds the capability media.read.direct. Any other call is refused with 403 and WM2003. The path is the item's file, or its folder when the item is a disc or a set of files; the sandbox gives that process read-only access to the library folders, so a native library can open the path. An unknown item is 404 with WM4001.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "media"
+        ],
+        "x-witty-capability": "media.read.direct",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemLocation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/system/encoders": {
+      "get": {
+        "operationId": "getEncoders",
+        "summary": "The video encoders the host's FFmpeg can really open.",
+        "description": "Probed once by the host: an encoder that is built in but whose hardware isn't there is left out. A module chooses among them, or asks transcode for a profile and lets the host choose.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "system"
+        ],
+        "x-witty-capability": "transcode",
+        "responses": {
+          "200": {
+            "description": "The encoders, best first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncoderList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -6554,6 +6751,77 @@
           "id"
         ],
         "description": "The id a picture was given."
+      },
+      "ItemLocation": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "An absolute path on the server's computer, with the system's own separators.",
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ],
+        "description": "Where an item's file or folder is."
+      },
+      "Encoder": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The encoder's name in FFmpeg, such as h264_nvenc or libx264.",
+            "maxLength": 64
+          },
+          "codec": {
+            "type": "string",
+            "description": "The codec it makes, such as h264, hevc or av1.",
+            "maxLength": 32
+          },
+          "api": {
+            "enum": [
+              "nvenc",
+              "qsv",
+              "vaapi",
+              "videotoolbox",
+              "amf",
+              "v4l2m2m",
+              "software"
+            ],
+            "description": "What does the work: a hardware interface, or software on the processor."
+          },
+          "hardware": {
+            "type": "boolean",
+            "description": "Whether a hardware encoder does the work: false only for software."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "codec",
+          "api",
+          "hardware"
+        ],
+        "description": "A video encoder the host can open."
+      },
+      "EncoderList": {
+        "type": "object",
+        "properties": {
+          "encoders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Encoder"
+            },
+            "maxItems": 64
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "encoders"
+        ],
+        "description": "The encoders of getEncoders."
       }
     },
     "responses": {

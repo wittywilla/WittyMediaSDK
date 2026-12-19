@@ -625,6 +625,32 @@
           }
         }
       }
+    },
+    "/v1/doctor": {
+      "get": {
+        "operationId": "doctor",
+        "summary": "What the module finds when it looks at itself and its surroundings.",
+        "description": "For a module whose manifest says extends.doctor: the host asks when an administrator opens its diagnostics, and waits 5 seconds. The module answers at most 32 checks. A module that doesn't answer in time is shown as one failed check.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "checks"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1126,6 +1152,62 @@
           "admin",
           "limited"
         ]
+      },
+      "DoctorCheck": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "A name that stays the same, for what a person reports."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "What was looked at, in a few words."
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "warn",
+              "fail"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What was found."
+          },
+          "fix": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "What to do about it, for warn and fail."
+          }
+        },
+        "additionalProperties": false,
+        "description": "One thing the module looked at."
+      },
+      "DoctorAnswer": {
+        "type": "object",
+        "required": [
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/DoctorCheck"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the module found, at most 32 checks."
       }
     },
     "responses": {
