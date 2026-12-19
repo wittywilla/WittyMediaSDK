@@ -68,3 +68,19 @@ required-features = ["tools"]
 [[test]]
 name = "parts"
 required-features = ["tools"]
+
+[[test]]
+name = "catalogue_consistency"
+required-features = ["tools"]
+
+[[test]]
+name = "frame_placements"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "layout_rows"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "looks"
+required-features = ["tools"]

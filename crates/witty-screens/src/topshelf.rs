@@ -11,6 +11,9 @@ use crate::{Item, Layout, VERSION};
 const ROWS: usize = 4;
 const ITEMS: usize = 10;
 
+/// How long the system may show the rows before asking again, in seconds.
+pub const TOP_SHELF_TTL: i64 = 900;
+
 wire! {
     /// The rows of the tvOS Top Shelf.
     TopShelf {
