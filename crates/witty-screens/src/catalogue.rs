@@ -681,6 +681,17 @@ pub fn stock_page(id: &str) -> Option<&'static Page> {
     )
 }
 
+/// Reads every part of the catalogue and every built-in page now, rather than when each is first
+/// used: for what would rather pay once at start (an editor), and for measuring what comes after.
+pub fn read_all() {
+    let c = catalogue();
+    let _ = (&*c.components, &*c.card_styles, &*c.sources, &*c.conditions, &*c.page_kinds, &*c.routes, &*c.commands);
+    let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.tv_themes);
+    let _ = (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists);
+    stock_page_ids().for_each(|id| drop(stock_page(id)));
+    let _ = (icon(""), component(""), source(""), card_style(""));
+}
+
 /// The IDs of the built-in pages, in the catalogue's order, without reading any of them.
 pub fn stock_page_ids() -> impl Iterator<Item = &'static str> {
     STOCK_PAGES.iter().map(|(id, _)| *id)

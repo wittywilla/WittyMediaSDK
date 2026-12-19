@@ -46,7 +46,7 @@ fn every_frame_is_within_budget() {
     let all: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}/budgets.json")).unwrap()).unwrap();
     let b: Budget = serde_json::from_value(all["frame"].clone()).unwrap();
     let theme = Theme::sample();
-    witty_screens::catalogue::catalogue();
+    witty_screens::catalogue::read_all();
     let mut worst = [const { (0u128, String::new()) }; 4];
     let mut paths: Vec<_> = std::fs::read_dir(format!("{root}/frames")).unwrap().map(|e| e.unwrap().path()).collect();
     paths.sort();
