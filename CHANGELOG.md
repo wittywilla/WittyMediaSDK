@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- A call that comes between a process ending and the host noticing waits for the next one instead of reaching the ended one, and `witty test`'s recovery check waits up to 30 s for the restart.
 - On Windows a module's CPU and memory are those of its job's processes, so a process whose parent number was reused by the module is no longer counted as its child; outside a job, a child counts only when it started after its parent.
 - A module's page command answers `witty::Answer` (the SDUI Answer, with `Answer::refresh()`, `errors(..)`, `message(..)`, `go(..)` and the rest) and not a raw map; `WittyHost::command` returns it typed, and refuses a body that isn't one.
 - **Rust only.** The Go SDK of module API 6 is gone: the `wittymodule` package and tool, `service/`, `host/`, the Go and TypeScript SDUI (`sdui/`, `kit/sdui`), `kit/facade`, `kit/web`, `kit/module-kit.sh` and its templates, `template/wittyhello`, `module.json`, `go.mod`, the Go CI and release workflows, and the old SDUI docs. `kit/view` (the host kit's scripts) stays. The README describes the Rust SDK.

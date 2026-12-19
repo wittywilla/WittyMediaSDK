@@ -10,7 +10,10 @@ use std::{
     fmt,
     path::PathBuf,
     process::Stdio,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::{
@@ -185,6 +188,9 @@ struct Life {
     killed: Mutex<Option<String>>,
     /// How it ended, once it has.
     ended: watch::Receiver<Option<String>>,
+    /// It was told to end. Until its end is noticed it is still the running one, but no call is
+    /// sent to it.
+    ending: AtomicBool,
     #[cfg(windows)]
     job: Mutex<Option<win32job::Job>>,
 }
@@ -323,6 +329,9 @@ impl Process {
                 match s {
                     _ if now.closed => return Err(self.problem("WM5004", "The module is off", "")),
                     State::Disabled => return Err(self.problem("WM5003", "The module is turned off after crashing", &now.why)),
+                    // One that was ended, or ended by itself, isn't given out in the moment before
+                    // that is noticed: the call waits for the next one instead.
+                    State::Running if now.run.as_ref().is_some_and(|l| l.gone()) => Some(GONE),
                     State::Running => {
                         now.calls += 1;
                         let life = now.run.clone().expect("a running process has one");
@@ -433,6 +442,7 @@ impl Process {
             started: Instant::now(),
             killed: Mutex::default(),
             ended,
+            ending: AtomicBool::new(false),
             #[cfg(windows)]
             job: Mutex::new(job),
         }))
@@ -609,6 +619,16 @@ impl Process {
     }
 }
 
+/// How often a call that came while its program was ending looks again.
+const GONE: Duration = Duration::from_millis(20);
+
+impl Life {
+    /// It was told to end, or has ended, though the host may not have noticed yet.
+    fn gone(&self) -> bool {
+        self.ending.load(Ordering::Relaxed) || self.ended.borrow().is_some()
+    }
+}
+
 /// Holds a program to its budget.
 struct Meter {
     memory: Option<u64>,
@@ -661,6 +681,7 @@ impl Life {
     }
 
     fn kill(&self) {
+        self.ending.store(true, Ordering::Relaxed);
         kill_group(self.pid);
         #[cfg(windows)]
         drop(self.job.lock().expect("never held over a panic").take()); // closing it ends all in it

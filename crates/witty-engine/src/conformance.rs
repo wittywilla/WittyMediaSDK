@@ -713,9 +713,13 @@ impl Run<'_> {
         for (name, p) in self.h.processes() {
             let first = p.pid();
             p.crash();
-            for _ in 0..200 {
-                if p.state() != State::Running {
-                    break;
+            // Until the host notices the end, the old one is still the running one. A busy
+            // computer can take seconds, so the wait is long, and running out of it is the failure.
+            let within = Duration::from_secs(30);
+            let since = Instant::now();
+            while p.state() == State::Running && p.pid() == first {
+                if since.elapsed() > within {
+                    return wrong(vec![format!("{name} was still running {within:?} after it was ended")]);
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
