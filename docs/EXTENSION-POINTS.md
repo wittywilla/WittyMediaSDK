@@ -511,6 +511,13 @@ this, and an app can use it from a build script or an xtask.
 **`witty pack`** puts `bundled/<platform>/` only into that platform's package, never another's,
 and the signature covers it as any file.
 
+**Windows.** `witty pack` builds every Windows program, module programs and helpers alike, with
+the C runtime linked in (`-C target-feature=+crt-static`, added to the `RUSTFLAGS` or
+`CARGO_ENCODED_RUSTFLAGS` already set, for that build only), so it starts on a computer without
+the Visual C++ Redistributable. A `.exe` or `.dll` in the package that still imports
+`vcruntime*.dll`, `msvcp*.dll`, `ucrtbase.dll` or `api-ms-win-crt-*.dll` is refused (WM1042),
+a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
+
 **What `witty check` and `witty pack` refuse:**
 
 | Code | What |
@@ -521,6 +528,7 @@ and the signature covers it as any file.
 | WM1039 | A linked crate with no licence text either way |
 | WM1040 | A helper with no program for a platform being packed, or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
 | WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
+| WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`, `ucrtbase`, `api-ms-win-crt-*`) |
 
 ## Shared features
 

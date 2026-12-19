@@ -162,7 +162,14 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
     }
     // This computer's own C library is right for a program that is only run here.
     let mut chosen = None;
-    if !here || (release && to.os == "linux") {
+    // A Windows program carries its C runtime, so it starts on a computer without the Visual
+    // C++ Redistributable. Always with --target, so the flag reaches only the program, not
+    // build scripts and procedural macros.
+    let msvc = target.ends_with("-pc-windows-msvc");
+    if msvc {
+        static_crt(&mut c);
+    }
+    if !here || msvc || (release && to.os == "linux") {
         let installed = Command::new("rustup").args(["target", "list", "--installed"]).output().map(|o| o.stdout).unwrap_or_default();
         if !installed.is_empty() && !String::from_utf8_lossy(&installed).lines().any(|l| l == target) {
             let d = Diagnostic::new(&WM6003, format!("{name} can't be built for {to} here: rustup doesn't have {target}"));
@@ -186,6 +193,41 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
         true => made.ok_or_else(|| failed(name, format!("cargo made no program called {bin}"))),
         false => Err(failed(name, "cargo stopped with an error")),
     }
+}
+
+/// The flag that links the C runtime into a Windows program, added to what the caller set:
+/// `CARGO_ENCODED_RUSTFLAGS` when it is set (cargo then ignores `RUSTFLAGS`), else `RUSTFLAGS`.
+pub const STATIC_CRT: &str = "-C target-feature=+crt-static";
+
+fn static_crt(c: &mut Command) {
+    let (name, value) = static_crt_flags(std::env::var("CARGO_ENCODED_RUSTFLAGS").ok(), std::env::var("RUSTFLAGS").ok());
+    c.env(name, value);
+}
+
+/// Which variable to set, and to what, from what the caller set.
+fn static_crt_flags(encoded: Option<String>, plain: Option<String>) -> (&'static str, String) {
+    match encoded.filter(|e| !e.is_empty()) {
+        Some(had) => ("CARGO_ENCODED_RUSTFLAGS", format!("{had}\u{1f}-C\u{1f}target-feature=+crt-static")),
+        None => match plain.filter(|p| !p.trim().is_empty()) {
+            Some(had) => ("RUSTFLAGS", format!("{had} {STATIC_CRT}")),
+            None => ("RUSTFLAGS", STATIC_CRT.to_owned()),
+        },
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn windows_programs_carry_their_c_runtime_and_keep_the_callers_flags() {
+    assert_eq!(static_crt_flags(None, None), ("RUSTFLAGS", STATIC_CRT.to_owned()));
+    assert_eq!(static_crt_flags(None, Some("-D warnings".into())), ("RUSTFLAGS", format!("-D warnings {STATIC_CRT}")));
+    assert_eq!(
+        static_crt_flags(Some("-D\u{1f}warnings".into()), Some("ignored".into())),
+        ("CARGO_ENCODED_RUSTFLAGS", "-D\u{1f}warnings\u{1f}-C\u{1f}target-feature=+crt-static".to_owned())
+    );
+    assert_eq!(
+        Platform::here().helper_target(),
+        if cfg!(target_os = "linux") { Platform::here().target.replace("musl", "gnu") } else { Platform::here().target.to_owned() }
+    );
 }
 
 fn command(p: &Project, name: &str, command: &[String], to: Platform, say: &mut dyn FnMut(&str)) -> Result<PathBuf, Diagnostic> {

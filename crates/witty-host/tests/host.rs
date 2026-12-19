@@ -1031,7 +1031,13 @@ async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
 fn test_helper() -> std::path::PathBuf {
     let deps = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let examples = deps.parent().unwrap().join("examples");
-    examples.join(if cfg!(windows) { "test_helper.exe" } else { "test_helper" })
+    let exe = examples.join(if cfg!(windows) { "test_helper.exe" } else { "test_helper" });
+    assert!(
+        exe.is_file(),
+        "{} isn't built: cargo test --workspace builds it, or cargo build -p witty-host --example test_helper",
+        exe.display()
+    );
+    exe
 }
 
 /// Puts the helper program in a folder, as `helper`.

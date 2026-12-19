@@ -56,6 +56,7 @@ codes! {
     WM1039 "A linked crate without a licence text" "A Rust crate a program of the module links ships no licence file, and its licence isn't one whose standard text the SDK has, so its credit would have no text." "Add the crate to bundled with its licence text in the module, ask its makers to publish their licence file, or use another crate."
     WM1040 "A helper or user library that can't work" "A helper process (helper: true) needs its program under bundled/<os>-<arch>/ for every platform the module is packed for. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it." "Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/<os>-<arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {\"type\": \"string\", \"x-witty-user-library\": true} without x-witty-scope person."
     WM1041 "A file that can't be in a package" "A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected." "Take the file out of the module."
+    WM1042 "A Windows program that needs the Visual C++ runtime" "A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too." "Build it with the C runtime linked statically: for Rust, RUSTFLAGS=\"-C target-feature=+crt-static\" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -249,6 +250,96 @@ pub fn is_refused(path: &str) -> bool {
 /// Says why a package can't hold a file (WM1041), or nothing.
 pub fn refuse(path: &str) -> Option<Diagnostic> {
     is_refused(path).then(|| Diagnostic::new(&WM1041, format!("{path} can't be in a package")).at(path, ""))
+}
+
+/// The DLLs a Windows program or library (a PE file) imports, normal and delay-loaded, as they are
+/// written. `None` when it isn't a PE file that can be read. It reads only the headers and the
+/// import tables, and gives up on anything that runs off the end or is too large.
+pub fn pe_imports(b: &[u8]) -> Option<Vec<String>> {
+    const MOST: usize = 4096;
+    let u16_at = |o: usize| Some(u16::from_le_bytes(b.get(o..o.checked_add(2)?)?.try_into().ok()?));
+    let u32_at = |o: usize| Some(u32::from_le_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?));
+    if b.get(..2)? != b"MZ" {
+        return None;
+    }
+    let nt = u32_at(0x3c)? as usize;
+    if b.get(nt..nt.checked_add(4)?)? != b"PE\0\0" {
+        return None;
+    }
+    let sections = usize::from(u16_at(nt + 6)?);
+    let optional = nt + 24;
+    let optional_size = usize::from(u16_at(nt + 20)?);
+    let (count_at, dirs) = match u16_at(optional)? {
+        0x10b => (optional + 92, optional + 96),
+        0x20b => (optional + 108, optional + 112),
+        _ => return None,
+    };
+    let count = u32_at(count_at)? as usize;
+    let table = optional.checked_add(optional_size)?;
+    let offset = |rva: u32| -> Option<usize> {
+        (0..sections.min(96)).find_map(|i| {
+            let h = table + i * 40;
+            let (size, va, raw, at) = (u32_at(h + 8)?, u32_at(h + 12)?, u32_at(h + 16)?, u32_at(h + 20)?);
+            let end = va.checked_add(size.max(raw))?;
+            (rva >= va && rva < end).then(|| (at as usize).checked_add((rva - va) as usize)).flatten()
+        })
+    };
+    let name = |rva: u32| -> Option<String> {
+        let start = offset(rva)?;
+        let rest = b.get(start..)?;
+        let len = rest.iter().take(256).position(|c| *c == 0)?;
+        Some(String::from_utf8_lossy(&rest[..len]).into_owned())
+    };
+    let mut out = Vec::new();
+    // The import directory (1): 20-byte entries, the name at 12. The delay-load one (13): 32-byte
+    // entries, the name at 4, an address in the image when bit 0 of the first field is set.
+    for (dir, size, name_at) in [(1usize, 20usize, 12usize), (13, 32, 4)] {
+        if dir >= count {
+            continue;
+        }
+        let rva = u32_at(dirs + dir * 8)?;
+        if rva == 0 {
+            continue;
+        }
+        let Some(mut at) = offset(rva) else { continue };
+        for _ in 0..MOST {
+            let entry = b.get(at..at.checked_add(size)?)?;
+            if entry.iter().all(|c| *c == 0) {
+                break;
+            }
+            if dir == 13 && u32_at(at)? & 1 == 0 {
+                at += size;
+                continue;
+            }
+            if let Some(n) = name(u32_at(at + name_at)?) {
+                out.push(n);
+            }
+            at += size;
+        }
+    }
+    Some(out)
+}
+
+/// The Visual C++ runtime DLLs a PE file imports, which aren't on a computer without the
+/// redistributable (WM1042).
+pub fn vc_runtime(b: &[u8]) -> Vec<String> {
+    let needs = |n: &str| {
+        let n = n.to_ascii_lowercase();
+        (n.starts_with("vcruntime") || n.starts_with("msvcp") || n.starts_with("api-ms-win-crt-") || n == "ucrtbase.dll")
+            && n.ends_with(".dll")
+    };
+    pe_imports(b).unwrap_or_default().into_iter().filter(|n| needs(n)).collect()
+}
+
+/// Says why a package can't hold a Windows program or library (WM1042), or nothing. Only `.exe`
+/// and `.dll` files are looked at.
+pub fn needs_vc_runtime(path: &str, bytes: &[u8]) -> Option<Diagnostic> {
+    let lower = path.to_ascii_lowercase();
+    if !lower.ends_with(".exe") && !lower.ends_with(".dll") {
+        return None;
+    }
+    let found = vc_runtime(bytes);
+    (!found.is_empty()).then(|| Diagnostic::new(&WM1042, format!("{path} imports {}", found.join(", "))).at(path, ""))
 }
 
 /// Whether a licence expression has a part under a GPL, LGPL or AGPL licence.
@@ -449,6 +540,12 @@ impl Checker<'_> {
         }
         for f in under.iter().chain(&packed) {
             if let Some(d) = refuse(f) {
+                self.found.push(d);
+            }
+            let lower = f.to_ascii_lowercase();
+            if (lower.ends_with(".exe") || lower.ends_with(".dll"))
+                && let Some(d) = std::fs::read(self.dir.join(f)).ok().and_then(|b| needs_vc_runtime(f, &b))
+            {
                 self.found.push(d);
             }
         }
@@ -1026,6 +1123,75 @@ mod tests {
         assert!(is_refused("a/b/LIBAACS.so") && !is_refused("web/aac.js"));
         assert!(is_library("x/libz.so") && is_library("libz.so.1") && is_library("libz.so.1.2.13") && is_library("Z.DLL"));
         assert!(!is_library("libz.so.txt") && !is_library("libz.so.") && !is_library("so"));
+    }
+
+    /// A PE32+ file with one section that imports these DLLs.
+    fn pe(dlls: &[&str]) -> Vec<u8> {
+        let mut b = vec![0u8; 0x400];
+        let w16 = |b: &mut Vec<u8>, o: usize, v: u16| b[o..o + 2].copy_from_slice(&v.to_le_bytes());
+        let w32 = |b: &mut Vec<u8>, o: usize, v: u32| b[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        b[..2].copy_from_slice(b"MZ");
+        w32(&mut b, 0x3c, 0x40);
+        b[0x40..0x44].copy_from_slice(b"PE\0\0");
+        w16(&mut b, 0x44, 0x8664); // x64
+        w16(&mut b, 0x46, 1); // one section
+        w16(&mut b, 0x54, 240); // the optional header's size
+        let opt = 0x58;
+        w16(&mut b, opt, 0x20b);
+        w32(&mut b, opt + 108, 16);
+        let names = 0x1000 + (dlls.len() as u32 + 1) * 20;
+        w32(&mut b, opt + 112 + 8, 0x1000); // the import directory
+        w32(&mut b, opt + 112 + 12, (dlls.len() as u32 + 1) * 20);
+        let sec = opt + 240;
+        b[sec..sec + 6].copy_from_slice(b".idata");
+        w32(&mut b, sec + 8, 0x200);
+        w32(&mut b, sec + 12, 0x1000);
+        w32(&mut b, sec + 16, 0x200);
+        w32(&mut b, sec + 20, 0x200);
+        let mut at = names;
+        for (i, d) in dlls.iter().enumerate() {
+            let e = 0x200 + i * 20;
+            w32(&mut b, e, 0x1100); // something non-zero
+            w32(&mut b, e + 12, at);
+            let o = (0x200 + at - 0x1000) as usize;
+            b[o..o + d.len()].copy_from_slice(d.as_bytes());
+            at += d.len() as u32 + 1;
+        }
+        b
+    }
+
+    #[test]
+    fn reads_the_imports_of_a_windows_program() {
+        assert_eq!(pe_imports(&pe(&["KERNEL32.dll", "VCRUNTIME140.dll"])).unwrap(), ["KERNEL32.dll", "VCRUNTIME140.dll"]);
+        assert_eq!(vc_runtime(&pe(&["KERNEL32.dll", "VCRUNTIME140.dll", "api-ms-win-crt-heap-l1-1-0.dll"])).len(), 2);
+        assert!(vc_runtime(&pe(&["KERNEL32.dll", "ws2_32.dll", "ntdll.dll"])).is_empty());
+        assert_eq!(vc_runtime(&pe(&["MSVCP140.DLL", "ucrtbase.dll"])), ["MSVCP140.DLL", "ucrtbase.dll"]);
+        for broken in [&b""[..], &b"MZ"[..], &b"\x7fELF and more"[..], &pe(&["a.dll"])[..0x150]] {
+            assert!(vc_runtime(broken).is_empty());
+        }
+        assert_eq!(pe_imports(b"not a program"), None);
+    }
+
+    #[test]
+    fn a_windows_file_that_needs_the_visual_cpp_runtime_is_refused() {
+        let files = json!({"files": {"windows-x64": ["bundled/windows-x64/part.dll"]}});
+        let more = json!({"bundled": [part("MIT", "https://example.org/x", files)],
+            "processes": {"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": {"helper": true, "limits": {"memory": "32MB", "cpu": 0.5}}}});
+        let d = module(more);
+        put(d.path(), "licenses/libpart.txt", "t");
+        let write = |f: &str, b: Vec<u8>| {
+            std::fs::create_dir_all(d.path().join(f).parent().unwrap()).unwrap();
+            std::fs::write(d.path().join(f), b).unwrap();
+        };
+        write("bundled/windows-x64/part.dll", pe(&["KERNEL32.dll"]));
+        write("bundled/windows-x64/conv.exe", pe(&["KERNEL32.dll", "bcrypt.dll"]));
+        assert_eq!(codes(d.path()), Vec::<String>::new(), "only the system's own DLLs");
+        write("bundled/windows-x64/part.dll", pe(&["KERNEL32.dll", "VCRUNTIME140.dll"]));
+        write("bundled/windows-x64/conv.exe", pe(&["vcruntime140_1.dll"]));
+        let found = check(d.path(), None).found;
+        let mut wm1042: Vec<&str> = found.iter().filter(|f| f.code == "WM1042").map(|f| f.file.as_str()).collect();
+        wm1042.sort_unstable();
+        assert_eq!(wm1042, ["bundled/windows-x64/conv.exe", "bundled/windows-x64/part.dll"], "{found:?}");
     }
 
     #[test]

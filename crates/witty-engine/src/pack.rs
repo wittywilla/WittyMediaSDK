@@ -49,7 +49,10 @@ pub fn pack(p: &Project, to: Platform, say: &mut dyn FnMut(&str)) -> Result<Path
         let path = p.dir.join(&name);
         files.entry(name).or_insert(std::fs::read(&path).map_err(io(&path))?);
     }
-    let refused: Vec<Diagnostic> = files.keys().filter_map(|f| witty_manifest::refuse(f)).collect();
+    // Nothing no package may hold, and no Windows program or library that needs the Visual C++
+    // runtime, which a computer without its redistributable doesn't have.
+    let refused: Vec<Diagnostic> =
+        files.iter().flat_map(|(f, b)| [witty_manifest::refuse(f), witty_manifest::needs_vc_runtime(f, b)]).flatten().collect();
     if !refused.is_empty() {
         return Err(refused);
     }
