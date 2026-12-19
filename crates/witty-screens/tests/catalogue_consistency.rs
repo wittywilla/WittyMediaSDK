@@ -9,7 +9,8 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use witty_screens::catalogue::{self, catalogue, command, component, stock_page, stock_page_ids, takes_command};
 use witty_screens::{
-    ModuleSet, Page, Props, Section, TvLevel, has_errors, settings_menu, tv_level_of, tv_part_level, tv_screen_for, validate_page,
+    ModuleSet, Page, Props, RenderContext, Section, TvLevel, has_errors, profile_for, render, settings_menu, tv_level_of, tv_part_level,
+    tv_screen_for, validate_page,
 };
 
 /// A section and every section inside it.
@@ -599,4 +600,69 @@ fn a_row_a_television_cannot_change_is_found_in_the_table() {
     assert_eq!(level("twoStep"), TvLevel::View);
     assert_eq!(level("appearance"), TvLevel::Full);
     assert_eq!(level("help"), TvLevel::Full);
+}
+
+// LAY-180, 181: the level takes effect when a page renders on a television.
+
+fn level_page(tv: &str) -> Page {
+    serde_json::from_value(serde_json::json!({
+        "id": "backups", "kind": "custom", "title": "Backups", "tv": tv,
+        "sections": [
+            {"id": "about", "component": "Text", "props": {"text": "Nightly copies."}},
+            {"id": "now", "component": "Button", "props": {"label": "Copy now", "op": "watched.set", "item": "1"}},
+            {"id": "go", "component": "Button", "props": {"label": "Open", "to": "/libraries"}}
+        ]
+    }))
+    .unwrap()
+}
+
+fn rendered(tv: &str, form_factor: &str) -> Vec<(String, String)> {
+    let ctx = RenderContext { profile: profile_for(form_factor, ""), ..RenderContext::default() };
+    let doc = render(&level_page(tv), &ctx).expect("it renders");
+    doc.root.children.iter().map(|n| (n.id.clone(), n.component.clone())).collect()
+}
+
+#[test]
+fn a_full_page_is_unchanged_on_a_television_and_a_view_page_loses_what_changes_things() {
+    let all = ["about", "now", "go"].map(|id| id.to_owned());
+    let ids = |v: Vec<(String, String)>| v.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+    assert_eq!(ids(rendered("full", "tv")), all);
+    assert_eq!(ids(rendered("", "tv")), all);
+    assert_eq!(ids(rendered("view", "tv")), ["about", "go"], "a command button is left out, a link stays");
+    for ff in ["phone", "web", "tablet"] {
+        for tv in ["view", "desktopOnly"] {
+            assert_eq!(ids(rendered(tv, ff)), all, "off a television nothing changes ({ff}, {tv})");
+        }
+    }
+}
+
+#[test]
+fn a_desktop_only_page_is_one_card_that_says_to_use_a_computer() {
+    let ctx = RenderContext { profile: profile_for("tv", ""), ..RenderContext::default() };
+    let doc = render(&level_page("desktopOnly"), &ctx).unwrap();
+    assert_eq!(doc.root.children.len(), 1);
+    let card = &doc.root.children[0];
+    assert_eq!((card.component.as_str(), card.id.as_str()), ("Notice", "on-a-computer"));
+    assert_eq!(card.props.get("title").and_then(Value::as_str), Some("Backups"));
+    assert_eq!(card.props.get("text").and_then(Value::as_str), Some(catalogue().tv_levels.note.as_str()));
+    assert!(card.action.as_ref().is_some_and(|a| a.kind == "back"), "the remote can leave it");
+}
+
+/// Every screen the television table names is something there is: a place the catalogue routes
+/// to, or a settings menu row's page.
+#[test]
+fn every_screen_in_the_television_table_exists() {
+    let menu = settings_menu();
+    let none = ModuleSet::default();
+    let mut missing = Vec::new();
+    for s in &catalogue().tv_levels.screens {
+        let path = concrete(&s.path);
+        let routed = none.route(&path).is_some();
+        let by_menu = menu.rows().any(|r| !r.path.is_empty() && tv_screen_for(&r.path).is_some_and(|f| f.id == s.id));
+        let by_prefix = menu.rows().any(|r| !r.path.is_empty() && path.starts_with(r.path.split('#').next().unwrap_or_default()));
+        if !(routed || by_menu || by_prefix) {
+            missing.push(format!("{} at {}", s.id, s.path));
+        }
+    }
+    assert!(missing.is_empty(), "no route, menu row or page for {missing:?}");
 }

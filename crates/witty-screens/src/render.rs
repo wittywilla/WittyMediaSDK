@@ -306,6 +306,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     r.finish_docks(&mut root);
     join_docks(&mut root);
     r.ensure_legend(&mut root);
+    apply_tv_level(&mut root, &page, &r.route(), &r.l.form_factor);
     focus::stamp(&mut root);
     for s in info.iter_mut().flat_map(|i| &mut i.sections) {
         s.empty = !s.hidden && !shown.contains(s.id.as_str());
@@ -2367,5 +2368,78 @@ mod tests {
         assert_eq!(ids, ["a", "g"]);
         let inside: Vec<_> = root.children[0].children.iter().map(|n| n.id.as_str()).collect();
         assert_eq!(inside, ["b1", "b2", "a:keys"]);
+    }
+}
+
+/// How much of a page a television offers: what the page says of itself, else what the television
+/// table says of its address.
+fn tv_level_of_page(page: &Page, route: &str) -> (crate::TvLevel, String) {
+    use crate::TvLevel;
+    let screen = crate::tv_screen_for(route);
+    let title = screen.map_or_else(String::new, |s| s.title.clone());
+    let level = match page.tv.as_str() {
+        "full" => TvLevel::Full,
+        "view" => TvLevel::View,
+        "desktopOnly" => TvLevel::DesktopOnly,
+        _ => screen.map_or(TvLevel::Full, |s| s.level),
+    };
+    (level, title)
+}
+
+/// Whether a node's action changes something: any command but the one that opens a control.
+fn changes(n: &Node) -> bool {
+    n.action.as_ref().is_some_and(|a| a.kind == "command" && a.op != "control.open")
+}
+
+/// Makes a node and what is in it read-only: controls shown and not changeable, and what would
+/// change something left out.
+fn read_only(n: &mut Node) {
+    n.children.retain(|c| !(matches!(c.component.as_str(), "Button" | "ListItem") && changes(c)));
+    if let Some(Value::Object(control)) = n.props.get_mut("control") {
+        control.insert("disabled".into(), true.into());
+    }
+    match n.component.as_str() {
+        "Form" => n.action = None,
+        "Notice" => {
+            n.props.remove("dismiss");
+            if changes(n) {
+                n.action = None;
+                n.props.remove("buttonLabel");
+            }
+        }
+        _ => {}
+    }
+    n.children.iter_mut().for_each(read_only);
+}
+
+/// What a television offers of this page: all of it, all of it to look at, or one card that says
+/// to use a computer. Anything but a television has all of it.
+fn apply_tv_level(root: &mut Node, page: &Page, route: &str, form_factor: &str) {
+    use crate::TvLevel;
+    if form_factor != "tv" {
+        return;
+    }
+    let (level, title) = tv_level_of_page(page, route);
+    match level {
+        TvLevel::Full => {}
+        TvLevel::View => read_only(root),
+        TvLevel::DesktopOnly => {
+            let title = if title.is_empty() { root.props.text("title").to_owned() } else { title };
+            let props = object(json!({
+                "tone": "info",
+                "icon": "devices",
+                "title": title,
+                "text": catalogue().tv_levels.note,
+                "buttonLabel": "Back",
+            }));
+            let card = Node {
+                component: "Notice".into(),
+                id: "on-a-computer".into(),
+                props,
+                action: Some(Box::new(Action { kind: "back".into(), ..Action::default() })),
+                ..Node::default()
+            };
+            root.children = vec![card];
+        }
     }
 }
