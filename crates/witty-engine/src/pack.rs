@@ -15,7 +15,7 @@ use std::{
 };
 use witty_diag::Diagnostic;
 use witty_hostkit::package::Package;
-use witty_manifest::{FILE, Manifest};
+use witty_manifest::FILE;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 pub use witty_hostkit::package::{DIGESTS, SIGNATURE, verify};
@@ -29,16 +29,33 @@ fn io(p: &Path) -> impl Fn(std::io::Error) -> Vec<Diagnostic> + '_ {
 
 /// Builds a module for a platform and makes its package, at `dist/<id>-<version>-<platform>.wmod`.
 /// The same files always make the same package, byte for byte.
+///
+/// The package holds the programs (a helper's under `bundled/<platform>/`), what the manifest
+/// names, that platform's own `bundled/<platform>/` and nothing of another's, and the credits:
+/// `credits.json` and `CREDITS.md`, of the manifest's `bundled` entries and of the crates each
+/// program built with cargo links for its target. A file no package may hold (WM1041), a crate
+/// without a licence text (WM1039) or a bundled part without its credit stops it.
 pub fn pack(p: &Project, to: Platform, say: &mut dyn FnMut(&str)) -> Result<PathBuf> {
     let mut files = Files::new();
-    for (name, program) in build::all(p, to, true, say)? {
-        let entry = p.manifest.processes[&name].program(&name).to_owned();
-        files.insert(format!("bin/{to}/{}", to.file(&entry)), std::fs::read(&program).map_err(io(&program))?);
+    let mut linked: BTreeSet<(PathBuf, Option<&'static str>)> = BTreeSet::new();
+    for (name, built) in build::built(p, to, true, say)? {
+        let process = &p.manifest.processes[&name];
+        let at = format!("{}/{}", process.folder(&to.to_string()), to.file(process.program(&name)));
+        files.insert(at, std::fs::read(&built.program).map_err(io(&built.program))?);
+        linked.extend(built.cargo);
     }
-    for name in named(&p.dir, &p.manifest) {
+    let own = witty_manifest::files(&p.dir, &format!("{}/{to}/**", witty_manifest::BUNDLED));
+    for name in witty_manifest::packed(&p.dir, &p.manifest).into_iter().chain(own) {
         let path = p.dir.join(&name);
-        files.insert(name, std::fs::read(&path).map_err(io(&path))?);
+        files.entry(name).or_insert(std::fs::read(&path).map_err(io(&path))?);
     }
+    let refused: Vec<Diagnostic> = files.keys().filter_map(|f| witty_manifest::refuse(f)).collect();
+    if !refused.is_empty() {
+        return Err(refused);
+    }
+    let credits = credits(p, &linked)?;
+    files.insert(witty_credits::JSON_FILE.into(), credits.json().into_bytes());
+    files.insert(witty_credits::MARKDOWN_FILE.into(), credits.markdown().into_bytes());
     let digests: String = files.iter().map(|(n, b)| format!("{}  {n}\n", hex(&Sha256::digest(b)))).collect();
     files.insert(DIGESTS.into(), digests.into_bytes());
 
@@ -48,30 +65,66 @@ pub fn pack(p: &Project, to: Platform, say: &mut dyn FnMut(&str)) -> Result<Path
     Ok(out)
 }
 
-/// Everything the manifest names, and the manifest. Nothing else of the folder is packed, so a key
-/// or a note left in it isn't published.
-fn named(dir: &Path, m: &Manifest) -> BTreeSet<String> {
-    let mut out = BTreeSet::from([FILE.to_owned()]);
-    for f in ["LICENSE", "THIRD-PARTY-NOTICES.txt"] {
-        if dir.join(f).is_file() {
-            out.insert(f.into());
+/// The credits of a package: the manifest's `bundled` entries, and the crates of each package
+/// cargo built a program from, for the target it was built for.
+fn credits(p: &Project, linked: &BTreeSet<(PathBuf, Option<&'static str>)>) -> Result<witty_credits::Credits> {
+    let mut c = witty_credits::Credits::default();
+    let mut seen = BTreeSet::new();
+    for (manifest_path, target) in linked {
+        let collect = witty_credits::Collect {
+            manifest_path: manifest_path.clone(),
+            target: target.map(Into::into),
+            ..witty_credits::Collect::default()
+        };
+        let found = witty_credits::Credits::collect(&collect).map_err(|e| vec![Diagnostic::new(&WM6008, format!("the credits: {e}"))])?;
+        for e in found.entries {
+            if seen.insert((e.name.clone(), e.version.clone())) {
+                c.entries.push(e);
+            }
         }
     }
-    let one = [&m.description, &m.icon, &m.routes, &m.settings, &m.native].into_iter();
-    out.extend(
-        one.chain(m.provides.iter().map(|p| &p.contract)).chain(m.events.emit.iter().map(|e| &e.schema)).filter(|f| !f.is_empty()).cloned(),
-    );
-    for d in m.views.values().map(|v| &v.root).chain([&m.locales]).filter(|d| !d.is_empty()) {
-        out.extend(witty_manifest::files(dir, &format!("{}/**", d.trim_end_matches('/'))));
+    let mut wrong = Vec::new();
+    let read = |f: &str| std::fs::read_to_string(p.dir.join(f)).unwrap_or_default();
+    for b in &p.manifest.bundled {
+        c.add(witty_credits::Native {
+            name: b.name.clone(),
+            version: b.version.clone(),
+            license: b.license.clone(),
+            source: b.source.clone(),
+            text: read(&b.text),
+            offer: Some(b.offer.as_str()).filter(|o| !o.is_empty()).map(read),
+        });
     }
-    out.extend(m.ui.documents.iter().flat_map(|p| witty_manifest::files(dir, p)));
-    if let Some(v) = &m.extends.visualizer {
-        for p in [&v.effects, &v.library, &v.transitions, &v.palettes, &v.guard].into_iter().filter(|p| !p.is_empty()) {
-            let pattern = if dir.join(p).is_dir() { format!("{}/**", p.trim_end_matches('/')) } else { p.clone() };
-            out.extend(witty_manifest::files(dir, &pattern));
-        }
+    let page = |c: &str| crate::explain(c).expect("witty-manifest has it");
+    for problem in c.check(&witty_credits::Policy::default()).problems {
+        let (code, what) = match (problem.why, problem.kind) {
+            (witty_credits::Why::NoText, witty_credits::Kind::Crate) => (page("WM1039"), "crate"),
+            (witty_credits::Why::NoSource, _) => (page("WM1038"), "bundled part"),
+            (_, witty_credits::Kind::Crate) => continue, // a crate's licence that isn't SPDX is its makers' to fix
+            _ => (page("WM1037"), "bundled part"),
+        };
+        wrong.push(Diagnostic::new(code, format!("the {what} {problem}")).at(if what == "crate" { "Cargo.toml" } else { FILE }, ""));
     }
-    out
+    if wrong.is_empty() { Ok(c) } else { Err(wrong) }
+}
+
+/// The crates the module's own package links with no licence text (WM1039), for `witty check`.
+/// Only for a module with its own `Cargo.toml` and `Cargo.lock`, and only from what is already
+/// downloaded, so a check never writes a lock file or reaches the network; `witty pack` checks
+/// every program it builds.
+pub(crate) fn unlicensed(dir: &Path) -> Vec<Diagnostic> {
+    if !dir.join("Cargo.toml").is_file() || !dir.join("Cargo.lock").is_file() {
+        return Vec::new();
+    }
+    let collect = witty_credits::Collect { manifest_path: dir.join("Cargo.toml"), offline: true, ..witty_credits::Collect::default() };
+    let Ok(c) = witty_credits::Credits::collect(&collect) else { return Vec::new() };
+    let page = crate::explain("WM1039").expect("witty-manifest has it");
+    c.check(&witty_credits::Policy::default())
+        .problems
+        .into_iter()
+        .filter(|p| p.why == witty_credits::Why::NoText)
+        .map(|p| Diagnostic::new(page, format!("the crate {p}")).at("Cargo.toml", ""))
+        .collect()
 }
 
 pub(crate) fn hex(b: &[u8]) -> String {
@@ -79,7 +132,7 @@ pub(crate) fn hex(b: &[u8]) -> String {
 }
 
 fn options(name: &str) -> SimpleFileOptions {
-    let mode = if name.starts_with("bin/") { 0o755 } else { 0o644 };
+    let mode = if name.starts_with("bin/") || name.starts_with("bundled/") { 0o755 } else { 0o644 };
     let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).last_modified_time(DateTime::default());
     o.unix_permissions(mode)
 }
@@ -197,6 +250,7 @@ pub fn sign(package: &Path, key: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use witty_hostkit::{
         package::{Host, install},
         withdrawals::{Entry, Severity, Withdrawals},
@@ -231,7 +285,80 @@ mod tests {
         assert!(p.ends_with("dist/hello-1.0.0-alpha-any.wmod"));
         let first = std::fs::read(&p).unwrap();
         assert_eq!(first, std::fs::read(package(d.path())).unwrap());
-        assert_eq!(read(&p).keys().collect::<Vec<_>>(), [DIGESTS, "i.svg", "witty.json"]);
+        assert_eq!(read(&p).keys().collect::<Vec<_>>(), ["CREDITS.md", DIGESTS, "credits.json", "i.svg", "witty.json"]);
+    }
+
+    /// A module with a helper put in by hand and a bundled library for this platform and another.
+    fn bundled(dir: &Path, here: Platform, other: Platform, extra: &str) -> Project {
+        let file = |p: Platform| format!("bundled/{p}/libpart.so.2");
+        let manifest = json!({"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha",
+            "processes": {"conv": {"helper": true, "limits": {"memory": "32MB", "cpu": 0.5}}},
+            "bundled": [{"name": "libpart", "version": "2.1.0", "license": "LGPL-2.1-or-later",
+                "source": "https://example.org/libpart-2.1.0.tar.xz", "text": "licenses/libpart.txt",
+                "files": {here.to_string(): [file(here)], other.to_string(): [file(other)]}}]});
+        let put = |f: &str, b: &[u8]| {
+            let p = dir.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b).unwrap();
+        };
+        put(FILE, manifest.to_string().as_bytes());
+        put("licenses/libpart.txt", b"the licence");
+        put(&file(here), b"here");
+        put(&file(other), b"other");
+        put(&format!("bundled/{here}/{}", here.file("conv")), b"the helper");
+        if !extra.is_empty() {
+            put(extra, b"x");
+        }
+        Project { dir: dir.into(), manifest: witty_manifest::parse(&manifest.to_string()).unwrap(), routes: None }
+    }
+
+    #[test]
+    fn packs_its_own_platforms_bundled_files_with_their_credits() {
+        let here = Platform::here();
+        let other = build::PLATFORMS.into_iter().find(|p| *p != here).unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let project = bundled(d.path(), here, other, "");
+        assert!(crate::project::check(d.path()).1.is_empty(), "{:?}", crate::project::check(d.path()).1);
+        let p = pack(&project, here, &mut |_| {}).unwrap();
+        let files = read(&p);
+        assert_eq!(files[&format!("bundled/{here}/libpart.so.2")], b"here");
+        assert_eq!(files[&format!("bundled/{here}/{}", here.file("conv"))], b"the helper");
+        assert!(!files.keys().any(|k| k.starts_with(&format!("bundled/{other}/"))), "nothing of another platform");
+        assert!(!files.keys().any(|k| k.starts_with("bin/")), "a helper's program is under bundled/");
+        assert_eq!(files["licenses/libpart.txt"], b"the licence");
+        let credits = witty_credits::CreditsFile::parse(&files[witty_credits::JSON_FILE]).unwrap();
+        assert_eq!(credits.entries.len(), 1);
+        let e = &credits.entries[0];
+        assert_eq!((e.name.as_str(), e.kind, e.text.as_str()), ("libpart", witty_credits::Kind::Native, "the licence"));
+        let md = String::from_utf8(files[witty_credits::MARKDOWN_FILE].clone()).unwrap();
+        assert!(md.contains("### libpart 2.1.0") && md.contains("https://example.org/libpart-2.1.0.tar.xz"), "{md}");
+        // The signature covers them as any file.
+        let k = d.path().join("k.key");
+        std::fs::write(&k, keygen().0).unwrap();
+        sign(&p, &k).unwrap();
+        verify(&p, None).unwrap();
+        let mut changed = read(&p);
+        changed.insert(format!("bundled/{here}/libpart.so.2"), b"changed".to_vec());
+        write(&p, &changed).unwrap();
+        assert_eq!(code(verify(&p, None)), "WM6005");
+
+        // The helper has no program for the other platform.
+        assert_eq!(code(pack(&project, other, &mut |_| {})), "WM1040");
+    }
+
+    #[test]
+    fn never_packs_what_no_package_may_hold() {
+        let here = Platform::here();
+        let other = build::PLATFORMS.into_iter().find(|p| *p != here).unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let extra = format!("bundled/{here}/libdvdcss.so.2");
+        let project = bundled(d.path(), here, other, &extra);
+        let found = crate::project::check(d.path()).1;
+        assert!(found.iter().any(|f| f.code == "WM1041" && f.file == extra), "{found:?}");
+        let refused = pack(&project, here, &mut |_| {}).unwrap_err();
+        assert_eq!((refused[0].code.as_str(), refused[0].file.as_str()), ("WM1041", extra.as_str()));
+        assert!(!d.path().join("dist").exists(), "no package is made");
     }
 
     #[test]

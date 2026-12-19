@@ -28,7 +28,8 @@ pub struct Platform {
 }
 
 /// Every platform WittyMediaServer runs on. Linux programs carry their own C library, so one
-/// works on every distribution.
+/// works on every distribution. A helper (`helper: true`) is the exception: see
+/// [`Platform::helper_target`].
 pub const PLATFORMS: [Platform; 6] = [
     Platform { os: "linux", arch: "x64", target: "x86_64-unknown-linux-musl" },
     Platform { os: "linux", arch: "arm64", target: "aarch64-unknown-linux-musl" },
@@ -60,6 +61,17 @@ impl Platform {
         PLATFORMS.into_iter().find(|p| p.os == os && p.arch == arch).unwrap_or(PLATFORMS[0])
     }
 
+    /// The Rust target a helper process is built for: on Linux the system's C library (glibc),
+    /// so it can load the module's bundled shared libraries, which a static musl program can't.
+    /// Elsewhere the platform's own.
+    pub fn helper_target(&self) -> &'static str {
+        match self.target {
+            "x86_64-unknown-linux-musl" => "x86_64-unknown-linux-gnu",
+            "aarch64-unknown-linux-musl" => "aarch64-unknown-linux-gnu",
+            t => t,
+        }
+    }
+
     /// A program's file name there.
     pub fn file(&self, name: &str) -> String {
         if self.os == "windows" { format!("{name}.exe") } else { name.into() }
@@ -68,6 +80,23 @@ impl Platform {
 
 /// Builds every process of a module, and gives the program of each.
 pub fn all(p: &Project, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<BTreeMap<String, PathBuf>, Vec<Diagnostic>> {
+    Ok(built(p, to, release, say)?.into_iter().map(|(n, b)| (n, b.program)).collect())
+}
+
+/// A program that was built, or found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Built {
+    /// The program.
+    pub program: PathBuf,
+    /// The `Cargo.toml` of the package cargo built it from, and the Rust target it was built for
+    /// (`None`: this computer's). Nothing for a program a command made or one put in the module.
+    pub cargo: Option<(PathBuf, Option<&'static str>)>,
+}
+
+/// Builds every process of a module, and says how each was made. A helper is built for
+/// [`Platform::helper_target`]; one with no build entry and no `Cargo.toml` is the program the
+/// module has under `bundled/<platform>/`.
+pub fn built(p: &Project, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<BTreeMap<String, Built>, Vec<Diagnostic>> {
     let mut out = BTreeMap::new();
     for name in p.manifest.processes.keys() {
         out.insert(name.clone(), one(p, name, to, release, say).map_err(|d| vec![d])?);
@@ -75,12 +104,23 @@ pub fn all(p: &Project, to: Platform, release: bool, say: &mut dyn FnMut(&str)) 
     Ok(out)
 }
 
-fn one(p: &Project, name: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<PathBuf, Diagnostic> {
+fn one(p: &Project, name: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<Built, Diagnostic> {
     let at = pointer!["processes", name];
+    let process = &p.manifest.processes[name];
+    let plain = |program| Built { program, cargo: None };
     match p.manifest.build.get(name) {
-        Some(b) if b.kind == "command" => command(p, name, &b.command, to, say),
+        Some(b) if b.kind == "command" => command(p, name, &b.command, to, say).map(plain),
         Some(b) => cargo(p, name, if b.main.is_empty() { name } else { &b.main }, to, release, say),
         None if p.dir.join("Cargo.toml").is_file() => cargo(p, name, name, to, release, say),
+        None if process.helper => {
+            let there = p.dir.join(process.folder(&to.to_string())).join(to.file(process.program(name)));
+            if there.is_file() {
+                return Ok(plain(there));
+            }
+            let why = format!("the helper {name} has no program for {to}: nothing builds it, and there is no {}", there.display());
+            let code = crate::explain("WM1040").expect("witty-manifest has it");
+            Err(Diagnostic::new(code, why).at(FILE, at))
+        }
         None => Err(Diagnostic::new(&WM6002, format!("nothing says how to build {name}")).at(FILE, at)),
     }
 }
@@ -110,7 +150,9 @@ fn run(mut c: Command, say: &mut dyn FnMut(&str), mut line: impl FnMut(&str)) ->
     Ok(ok)
 }
 
-fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<PathBuf, Diagnostic> {
+fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<Built, Diagnostic> {
+    let helper = p.manifest.processes.get(name).is_some_and(|p| p.helper);
+    let target = if helper { to.helper_target() } else { to.target };
     let here = to == Platform::here();
     // A module must not be built with what this tool was started with.
     let mut c = Command::new("cargo");
@@ -119,20 +161,25 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
         c.arg("--release");
     }
     // This computer's own C library is right for a program that is only run here.
+    let mut chosen = None;
     if !here || (release && to.os == "linux") {
         let installed = Command::new("rustup").args(["target", "list", "--installed"]).output().map(|o| o.stdout).unwrap_or_default();
-        if !installed.is_empty() && !String::from_utf8_lossy(&installed).lines().any(|l| l == to.target) {
-            let d = Diagnostic::new(&WM6003, format!("{name} can't be built for {to} here: rustup doesn't have {}", to.target));
-            return Err(d.at(FILE, pointer!["processes", name]).fix(format!("Run: rustup target add {}", to.target)));
+        if !installed.is_empty() && !String::from_utf8_lossy(&installed).lines().any(|l| l == target) {
+            let d = Diagnostic::new(&WM6003, format!("{name} can't be built for {to} here: rustup doesn't have {target}"));
+            return Err(d.at(FILE, pointer!["processes", name]).fix(format!("Run: rustup target add {target}")));
         }
-        c.args(["--target", to.target]);
+        c.args(["--target", target]);
+        chosen = Some(target);
     }
     say(&format!("Building {name} for {to}"));
     let mut made = None;
     let ok = run(c, say, |l| {
         let Ok(v) = serde_json::from_str::<Value>(l) else { return };
         if v["reason"] == "compiler-artifact" && v["target"]["name"] == bin && v["target"]["kind"][0] == "bin" {
-            made = v["executable"].as_str().map(PathBuf::from);
+            made = v["executable"]
+                .as_str()
+                .map(PathBuf::from)
+                .map(|program| Built { program, cargo: v["manifest_path"].as_str().map(|m| (PathBuf::from(m), chosen)) });
         }
     });
     match ok.map_err(|e| failed(name, e))? {
@@ -148,6 +195,10 @@ fn command(p: &Project, name: &str, command: &[String], to: Platform, say: &mut 
     let (program, args) = command.split_first().ok_or_else(|| failed(name, "its build has no command"))?;
     let mut c = Command::new(program);
     c.args(args).current_dir(&p.dir).env("WITTY_OS", to.os).env("WITTY_ARCH", to.arch).env("WITTY_OUT", &out);
+    // A helper is linked with the system's C library, and may load shared libraries.
+    if p.manifest.processes.get(name).is_some_and(|p| p.helper) {
+        c.env("WITTY_HELPER", "1").env("WITTY_TARGET", to.helper_target());
+    }
     say(&format!("Building {name} for {to}"));
     let mut printed = Vec::new();
     let ok = run(c, say, |l| printed.push(l.to_owned())).map_err(|e| failed(name, e))?;

@@ -135,7 +135,7 @@ impl Package {
                 Some(d) => {
                     let path = d.join(name);
                     std::fs::create_dir_all(path.parent().unwrap_or(d)).map_err(io)?;
-                    Some(create(&path, name.starts_with("bin/")).map_err(io)?)
+                    Some(create(&path, name.starts_with("bin/") || name.starts_with("bundled/")).map_err(io)?)
                 }
             };
             let (mut hash, mut piece) = (Sha256::new(), vec![0; 64 << 10]);
@@ -158,9 +158,13 @@ impl Package {
         Ok(())
     }
 
-    /// The platforms it has programs for, such as `linux-x64`. None for a module without programs.
+    /// The platforms it has programs or bundled native files for, such as `linux-x64`. None for a
+    /// module without programs.
     pub fn platforms(&self) -> BTreeSet<String> {
-        self.digests.keys().filter_map(|n| n.strip_prefix("bin/")?.split('/').next()).map(str::to_owned).collect()
+        let under = |n: &str| {
+            n.strip_prefix("bin/").or_else(|| n.strip_prefix("bundled/")).and_then(|r| r.split_once('/')).map(|(p, _)| p.to_owned())
+        };
+        self.digests.keys().filter_map(|n| under(n)).collect()
     }
 
     /// Its manifest.
@@ -262,7 +266,7 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
         return Err(wrong(format!("it runs on servers {}, and this one is {}", m.server, host.version)));
     }
     for (name, process) in &m.processes {
-        let program = format!("bin/{}/{}", host.platform, process.program(name));
+        let program = process.path(name, host.platform);
         if !p.digests.contains_key(&program) && !p.digests.contains_key(&format!("{program}.exe")) {
             return Err(wrong(format!("it has no program {name} for {}", host.platform)));
         }

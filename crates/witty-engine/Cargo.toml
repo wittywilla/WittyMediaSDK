@@ -24,6 +24,7 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net"] }
 toml.workspace = true
 witty-api.workspace = true
+witty-credits.workspace = true
 witty-host.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true
