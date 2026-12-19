@@ -41,7 +41,7 @@ codes! {
     WM1018 "Ports that can't be bound" "A permission lists ports the module may bind on the home network, and a range runs backwards, overlaps another of the same protocol, or the module asks for more than 4 ranges or 1024 ports in all. A host can't give the module that." "Give each range from at most to, keep them apart, and ask for no more than 4 ranges and 1024 ports. A module that needs many ports may use a smaller range and let an administrator move it."
     WM1019 "A native list that isn't sound" "native.json lists the same file (name, os and arch) twice, or the module asks for native.run but names no native list, so nothing it downloads could ever be made runnable." "List each file once for each os and arch, and name the list in witty.json's native. A module that runs no native code doesn't ask for native.run."
     WM1020 "A player's stream that can't be played" "A player's stream names a route the app's own player plays, so playback goes on when the view closes. It has to be a GET route that says x-witty-auth user or ticket and takes a parameter named item, in its path or its query, so a person or a ticket can ask for it with an item and a Range." "Name a GET operation with x-witty-auth user or ticket whose item parameter is named item, or take stream out of the player."
-    WM1021 "A request body that is too big to take" "x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB." "Give a whole number of bytes from 1 to 4294967296."
+    WM1021 "A request body that is too big to take" "x-witty-max-body says how many bytes a route takes in its request body, from 1 to 4294967296 (4 GB). A route that says none takes 1 MB. A body of bytes with no cap says x-witty-body: stream in place of it: the host passes it on as it comes, and the module reads it piece by piece." "Give a whole number of bytes from 1 to 4294967296, or x-witty-body: stream (and no x-witty-max-body) for a body of bytes with no cap."
     WM1022 "A setup step after nothing" "A setup step says after, the id of the step it comes after, and there is no such step in extends.setup (or it is the step itself)." "Give the id of another entry of extends.setup, or take after out."
     WM1023 "A setting on a page that isn't there" "A settings property says x-witty-page, and the manifest's settingsPages has no page with that id. The server would not know where to draw it." "Use the id of a page listed in settingsPages, or add the page."
     WM1024 "An address setting that can't be one" "A settings property says x-witty-egress, which lets the module reach the host of the address an administrator saves there. It has to be a string of format uri that the server sets (not x-witty-scope person: a person's setting could point the module anywhere), and the module needs the network capability." "Make it {\"type\": \"string\", \"format\": \"uri\", \"x-witty-egress\": true}, for the server, and ask for network."
@@ -1179,6 +1179,12 @@ mod tests {
         assert_eq!(codes(d.path()).len(), 1, "no limit");
         std::fs::write(d.path().join("api.json"), raw(r#""x-witty-max-body":5,"#, "text/plain")).unwrap();
         assert_eq!(codes(d.path()).len(), 1, "only bytes or JSON");
+        // A stream of bytes has no cap, and says so in place of one.
+        std::fs::write(d.path().join("api.json"), raw(r#""x-witty-body":"stream","#, "application/octet-stream")).unwrap();
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        std::fs::write(d.path().join("api.json"), raw(r#""x-witty-body":"stream","x-witty-max-body":5,"#, "application/octet-stream"))
+            .unwrap();
+        assert_eq!(codes(d.path()).len(), 1, "a stream and a cap");
     }
 
     #[test]

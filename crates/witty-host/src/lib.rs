@@ -793,6 +793,76 @@ impl WittyHost {
         routes::forward(p.acquire().await?, &self.asked(person.as_ref(), name, Duration::from_secs(30)), r).await
     }
 
+    /// Saves what one of the module's GET routes answers to a file, as an app does for the view
+    /// bridge's `save` with an operationId: the answer is written as it comes, in pieces, with no
+    /// size cap and in constant memory. When `to` has bytes already, the rest is asked for with
+    /// `Range: bytes=<length>-` and added at the end, so a save that stopped goes on where it was;
+    /// a route that answers the whole (200) starts the file again, and one that says there is
+    /// nothing more (416) leaves it. `path` fills the route's path parameters, and `query` is its
+    /// query. Gives the file's length.
+    pub async fn save(
+        &self,
+        person: Option<&Person>,
+        operation: &str,
+        path: &BTreeMap<String, String>,
+        query: &BTreeMap<String, String>,
+        to: &Path,
+    ) -> Result<u64, Problem> {
+        use axum::{body::HttpBody, http::header};
+        use tokio::io::AsyncWriteExt;
+        let routes = self.0.routes.as_ref().ok_or_else(|| Problem::not_answered("any route: the manifest has no routes"))?;
+        let op = routes.named(operation).ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", operation.to_owned()))?;
+        if op.method != "GET" {
+            return Err(Problem::mismatch(format!("{operation} isn't a GET route, so there is nothing to save from it")));
+        }
+        let mut uri = op.path.clone();
+        for (k, v) in path {
+            uri = uri.replace(&format!("{{{k}}}"), &witty_api::rt::escape(v));
+        }
+        for (i, (k, v)) in query.iter().enumerate() {
+            uri += &format!("{}{}={}", if i == 0 { '?' } else { '&' }, witty_api::rt::escape(k), witty_api::rt::escape(v));
+        }
+        let wrote = |e: std::io::Error| Problem::new(507, "WM3004", "Something went wrong", format!("{}: {e}", to.display()));
+        let have = tokio::fs::metadata(to).await.map_or(0, |m| m.len());
+        let mut r = Request::get(&uri);
+        if have > 0 {
+            r = r.header(header::RANGE, format!("bytes={have}-"));
+        }
+        let a = self.request(person, r.body(Body::empty()).map_err(|e| Problem::mismatch(e.to_string()))?).await?;
+        let status = a.status().as_u16();
+        let append = match status {
+            416 if have > 0 => return Ok(have),
+            206 => {
+                let range = a.headers().get(header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+                if !range.strip_prefix("bytes ").is_some_and(|r| r.starts_with(&format!("{have}-"))) {
+                    return Err(Problem::mismatch(format!("{operation} answered the range {range:?}, not from byte {have}")));
+                }
+                true
+            }
+            200..=299 => false,
+            _ => {
+                let said = axum::body::to_bytes(a.into_body(), 64 << 10).await.unwrap_or_default();
+                let p = serde_json::from_slice::<Problem>(&said).ok();
+                return Err(
+                    p.unwrap_or_else(|| Problem::new(status, "WM3000", "The other side failed without saying why", operation.to_owned()))
+                );
+            }
+        };
+        let mut file =
+            tokio::fs::OpenOptions::new().create(true).write(true).append(append).truncate(!append).open(to).await.map_err(wrote)?;
+        let mut body = a.into_body();
+        let mut length = if append { have } else { 0 };
+        while let Some(frame) = std::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx)).await {
+            let frame = frame.map_err(|e| Problem::unreachable(format!("{operation} stopped answering: {e}")))?;
+            if let Ok(piece) = frame.into_data() {
+                file.write_all(&piece).await.map_err(wrote)?;
+                length += piece.len() as u64;
+            }
+        }
+        file.flush().await.map_err(wrote)?;
+        Ok(length)
+    }
+
     /// Makes a ticket for a prefix of the module's route paths. A route marked `ticket` is
     /// reached with `?ticket=` and it, when the path is under the prefix and it hasn't run out.
     /// `person` is who the route then acts for.

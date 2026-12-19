@@ -132,10 +132,21 @@ async fn child() {
         }
         Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
     }
+    /// Counts a body of any length, read piece by piece.
+    async fn big(mut body: witty::web::BodyStream) -> Result<Json<Value>, Problem> {
+        let (mut bytes, mut pieces) = (0_u64, 0_u64);
+        while let Some(piece) = body.next().await {
+            bytes += piece?.len() as u64;
+            pieces += 1;
+        }
+        Ok(Json(json!({"bytes": bytes, "pieces": pieces})))
+    }
     let m = Module::new()
         .routes(
             Router::new()
                 .route("/upload", post(upload))
+                .route("/big", post(big))
+                .route("/export", get(export))
                 .route("/clip", get(clip))
                 .route("/ask/{what}", get(ask))
                 .route("/admin", post(|| async {}))
@@ -184,6 +195,49 @@ async fn child() {
     let _ = m.run().await;
 }
 
+/// What byte `i` of an export is: a pattern a test can check anywhere without keeping it.
+fn byte_at(i: u64) -> u8 {
+    (i % 251) as u8
+}
+
+/// The pattern from byte 0, a little over 1 MiB, so any piece of up to 1 MiB is a slice of it.
+fn pattern() -> &'static [u8] {
+    static P: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    P.get_or_init(|| (0..(1 << 20) + 251).map(byte_at).collect())
+}
+
+/// An export of `size` bytes, made a piece at a time as it is sent and never held whole, that
+/// answers a Range as a file does.
+async fn export(witty::web::Query(q): witty::web::Query<BTreeMap<String, u64>>, h: axum::http::HeaderMap) -> axum::response::Response {
+    use axum::http::{StatusCode, header};
+    let size = q.get("size").copied().unwrap_or(0);
+    let asked = h.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")).and_then(|r| {
+        let (a, b) = r.split_once('-')?;
+        Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok().unwrap_or(u64::MAX)))
+    });
+    let mut r =
+        axum::response::Response::builder().header(header::ACCEPT_RANGES, "bytes").header(header::CONTENT_TYPE, "application/octet-stream");
+    let (from, to) = match asked {
+        Some((a, _)) if a >= size => {
+            return r.status(416).header(header::CONTENT_RANGE, format!("bytes */{size}")).body(Body::empty()).unwrap();
+        }
+        Some((a, b)) => {
+            let b = b.min(size - 1);
+            r = r.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {a}-{b}/{size}"));
+            (a, b + 1)
+        }
+        None => (0, size),
+    };
+    let pieces = futures_util::stream::unfold(from, move |at| async move {
+        (at < to).then(|| {
+            let n = (to - at).min(1 << 20);
+            let start = (at % 251) as usize;
+            (Ok::<_, std::io::Error>(axum::body::Bytes::copy_from_slice(&pattern()[start..start + n as usize])), at + n)
+        })
+    });
+    r.header(header::CONTENT_LENGTH, to - from).body(Body::from_stream(pieces)).unwrap()
+}
+
 fn mine(values: Value) -> PersonSettings {
     PersonSettings { values: serde_json::from_value(values).unwrap() }
 }
@@ -199,7 +253,7 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
         |id: &str, auth: &str, more: &str| format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}"responses":{{"204":{{}}}}}}"#);
     let param = r#""parameters":[{"name":"what","in":"path","required":true,"schema":{"type":"string"}}],"#;
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/ask/{{what}}":{{"get":{}}},"/admin":{{"post":{}}},"/file":{{"get":{}}},"/echo":{{"get":{}}},"/room/{{id}}":{{"get":{}}},"/flood":{{"get":{}}},"/peer/{{id}}":{{"get":{}}},"/clip":{{"get":{}}},"/upload":{{"post":{}}},"/big":{{"post":{}}},"/export":{{"get":{}}}}}}}"#,
         op("ask", "user", param),
         op("admin", "admin", ""),
         op("file", "ticket", ""),
@@ -216,7 +270,13 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             "upload",
             "user",
             r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
-        )
+        ),
+        op(
+            "big",
+            "user",
+            r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-body":"stream","#
+        ),
+        op("export", "user", r#""parameters":[{"name":"size","in":"query","required":true,"schema":{"type":"integer"}}],"#)
     );
     let ask = |c: &str| {
         let mut p = json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets" || c == "libraries"});
@@ -1346,6 +1406,85 @@ async fn a_binary_body_is_streamed_to_the_module_up_to_the_routes_limit() {
     let routes = h.routes().unwrap();
     assert_eq!(witty_hostkit::routes::max_body(routes.named("upload").unwrap()), 1000);
     assert_eq!(witty_hostkit::routes::max_body(routes.named("ask").unwrap()), 1 << 20);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_streamed_body_has_no_cap() {
+    let (_d, h) = start(json!({}), |_| {});
+    // 3 GiB, made in 1 MiB pieces as they are sent, and never held whole, by the test or the host.
+    static PIECE: [u8; 1 << 20] = [9; 1 << 20];
+    const PIECES: u64 = 3 << 10;
+    let pieces = futures_util::stream::iter((0..PIECES).map(|_| Ok::<_, std::io::Error>(axum::body::Bytes::from_static(&PIECE))));
+    let r = Request::post("/big").header("content-type", "application/octet-stream").body(Body::from_stream(pieces)).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!(a.status(), 200);
+    let v: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 16).await.unwrap()).unwrap();
+    assert_eq!(v["bytes"].as_u64(), Some(PIECES << 20), "{v}");
+    assert!(v["pieces"].as_u64().unwrap() > 1, "it came in pieces: {v}");
+    // One that says its length is never refused for it: there is no cap to refuse it by.
+    let said = Request::post("/big").header("content-length", 5_000_000_000_u64).body(Body::empty()).unwrap();
+    assert!(witty_hostkit::routes::limit(h.routes().unwrap().named("big").unwrap(), said).is_ok());
+    assert!(h.routes().unwrap().named("big").unwrap().body_stream);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_answer_is_streamed_with_its_range() {
+    let (_d, h) = start(json!({}), |_| {});
+    // 64 MiB through the host, a range in the middle of it.
+    let size: u64 = 64 << 20;
+    let (from, to) = (size / 2 - 1000, size / 2 + 3_000_000);
+    let r = Request::get(format!("/export?size={size}")).header("range", format!("bytes={from}-{to}")).body(Body::empty()).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!(a.status(), 206);
+    assert_eq!(a.headers()["content-range"], format!("bytes {from}-{to}/{size}"));
+    assert_eq!(a.headers()["content-length"], (to - from + 1).to_string());
+    assert_eq!(a.headers()["content-type"], "application/octet-stream");
+    let got = to_bytes(a.into_body(), 4 << 20).await.unwrap();
+    assert!(got.iter().enumerate().all(|(i, b)| *b == byte_at(from + i as u64)), "the bytes of the range");
+    // The whole, as it comes, with its length.
+    let r = Request::get(format!("/export?size={size}")).body(Body::empty()).unwrap();
+    let a = h.request(people().get(1), r).await.unwrap();
+    assert_eq!((a.status().as_u16(), a.headers()["content-length"].to_str().unwrap()), (200, size.to_string().as_str()));
+    assert_eq!(to_bytes(a.into_body(), usize::MAX).await.unwrap().len() as u64, size);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_streams_a_route_to_disk_with_no_cap_and_resumes() {
+    use std::io::{Read, Seek, SeekFrom};
+    let (d, h) = start(json!({}), |_| {});
+    let sam = people()[1].clone();
+    let none = BTreeMap::new();
+    // 3 GiB, written as it comes.
+    let size: u64 = 3 << 30;
+    let to = d.path().join("saved.bin");
+    let query = BTreeMap::from([("size".to_owned(), size.to_string())]);
+    assert_eq!(h.save(Some(&sam), "export", &none, &query, &to).await.unwrap(), size);
+    assert_eq!(std::fs::metadata(&to).unwrap().len(), size);
+    let mut f = std::fs::File::open(&to).unwrap();
+    for at in [0, 1 << 20, size / 2 + 7, size - 3] {
+        let mut b = [0; 3];
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.read_exact(&mut b).unwrap();
+        assert_eq!(b, [byte_at(at), byte_at(at + 1), byte_at(at + 2)], "at {at}");
+    }
+    drop(f);
+    std::fs::remove_file(&to).unwrap();
+    // A save that stopped goes on where it was, with a Range.
+    let small = BTreeMap::from([("size".to_owned(), "5000000".to_owned())]);
+    let part: Vec<u8> = (0..1_234_567).map(byte_at).collect();
+    std::fs::write(&to, &part).unwrap();
+    assert_eq!(h.save(Some(&sam), "export", &none, &small, &to).await.unwrap(), 5_000_000);
+    let all = std::fs::read(&to).unwrap();
+    assert!(all.len() == 5_000_000 && all.iter().enumerate().all(|(i, b)| *b == byte_at(i as u64)));
+    // One that is whole already stays as it is.
+    assert_eq!(h.save(Some(&sam), "export", &none, &small, &to).await.unwrap(), 5_000_000);
+    // Only from a GET route, for someone who may call it.
+    assert_eq!(h.save(Some(&sam), "big", &none, &none, &to).await.unwrap_err().status, 400);
+    assert_eq!(h.save(Some(&sam), "nope", &none, &none, &to).await.unwrap_err().status, 404);
+    assert_eq!(h.save(None, "export", &none, &small, &to).await.unwrap_err().status, 401);
     h.stop().await;
 }
 

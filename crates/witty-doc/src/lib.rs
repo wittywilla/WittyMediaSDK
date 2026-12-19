@@ -181,6 +181,9 @@ pub struct Op {
     pub raw_body: bool,
     /// The most bytes a raw body may be (`x-witty-max-body`).
     pub max_body: Option<u64>,
+    /// The raw body is a stream with no cap (`x-witty-body: stream`): the host passes it on as it
+    /// comes, however long it is, and the module reads it piece by piece.
+    pub body_stream: bool,
     /// The status of a good answer.
     pub status: u16,
     /// Its `x-` fields, such as a module route's `x-witty-auth`.
@@ -405,8 +408,16 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         _ => None,
     };
     let max_body = o["x-witty-max-body"].as_u64();
-    if !upload.is_empty() && max_body.is_none() {
-        return Err("a raw body needs x-witty-max-body".into());
+    let body_stream = match o.get("x-witty-body") {
+        None => false,
+        Some(v) if v == "stream" && raw_body => true,
+        Some(_) => return Err("x-witty-body is \"stream\", for a body of bytes (application/octet-stream)".into()),
+    };
+    if body_stream && o.get("x-witty-max-body").is_some() {
+        return Err("a body is x-witty-body stream (no cap) or has x-witty-max-body, not both".into());
+    }
+    if !upload.is_empty() && max_body.is_none() && !body_stream {
+        return Err("a raw body needs x-witty-max-body, or x-witty-body: stream for one with no cap".into());
     }
     let (mut status, mut answer, mut stream) = (0, None, false);
     for (code, a) in o["responses"].as_object().ok_or("needs responses")? {
@@ -444,6 +455,7 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         stream,
         raw_body,
         max_body,
+        body_stream,
         status,
         ext,
         keys: keys(o),
@@ -560,6 +572,16 @@ mod tests {
         let mixed = put(r#""x-witty-max-body":5,"#)
             .replace(r#"{"application/octet-stream""#, r#"{"application/json":{},"application/octet-stream""#);
         assert!(Doc::load(&mixed).is_err(), "bytes and JSON together aren't supported");
+        // A stream has no cap, and says so in place of one.
+        let d = Doc::load(&put(r#""x-witty-body":"stream","#)).unwrap();
+        assert!(d.ops[0].raw_body && d.ops[0].body_stream && d.ops[0].max_body.is_none());
+        assert!(Doc::load(&put(r#""x-witty-body":"stream","x-witty-max-body":5,"#)).unwrap_err().contains("not both"));
+        assert!(Doc::load(&put(r#""x-witty-body":"buffer","#)).unwrap_err().contains("x-witty-body"));
+        let json = put(r#""x-witty-body":"stream","#).replace(
+            r#""application/octet-stream":{"schema":{"type":"string"}}"#,
+            r##""application/json":{"schema":{"$ref":"#/components/schemas/A"}}"##,
+        );
+        assert!(Doc::load(&json).unwrap_err().contains("x-witty-body"), "a JSON body is never a stream");
     }
 
     #[test]

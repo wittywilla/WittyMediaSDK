@@ -323,7 +323,8 @@ fn answers(out: &mut String, d: &Doc, api: &str) {
             given.push("body".into());
         }
         if op.raw_body {
-            put!(read, "            let rt_raw = rt_call.raw({});", op.max_body.unwrap_or_default());
+            let most = if op.body_stream { "usize::MAX".to_owned() } else { op.max_body.unwrap_or_default().to_string() };
+            put!(read, "            let rt_raw = rt_call.raw({most});");
             put!(wait, "                let (headers, data) = rt_raw.await?;");
             given.push("data".into());
         }

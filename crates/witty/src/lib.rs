@@ -56,10 +56,10 @@ pub use witty_screens::Answer;
 
 /// What a module's routes are made of: the parts of `axum` they need.
 pub mod web {
-    pub use crate::body::{Json, Query};
+    pub use crate::body::{BodyStream, Json, Query};
     pub use axum::{
         Router,
-        body::Body,
+        body::{Body, Bytes},
         extract::{Path, State, ws},
         http::{HeaderMap, StatusCode, header},
         response::{IntoResponse, Response},
