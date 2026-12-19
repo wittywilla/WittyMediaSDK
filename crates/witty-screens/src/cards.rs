@@ -146,10 +146,14 @@ pub(crate) fn sound(a: &Action) -> bool {
 /// Whether a stream to play is a path of this server's: under /api/v2/, with nothing that
 /// leaves it.
 pub(crate) fn stream_path(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or("");
     url.starts_with("/api/v2/")
-        && url.len() <= 1000
-        && !url.contains("..")
+        && url.len() <= 2048
         && !url.contains('\\')
+        && !url.to_ascii_lowercase().contains("%2e")
+        && !url.to_ascii_lowercase().contains("%2f")
+        && !url.to_ascii_lowercase().contains("%5c")
+        && path.split('/').all(|seg| !matches!(seg, "." | ".."))
         && url.chars().all(|c| c.is_ascii_graphic())
 }
 

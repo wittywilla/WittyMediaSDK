@@ -166,7 +166,16 @@ mod tests {
         let stream =
             |url: &str| Action { kind: "play".into(), url: url.into(), ..Action::default() }.with("title", "Scene 3").with("muted", true);
         assert!(sound(&stream("/api/v2/modules/madeupdisc/streams/abc/index.m3u8")));
-        for bad in ["https://elsewhere.example/x.m3u8", "/api/v2/../admin", "//elsewhere/x", "/media/x.m3u8", "/api/v2/a b"] {
+        for bad in [
+            "https://elsewhere.example/x.m3u8",
+            "/api/v2/../admin",
+            "/api/v2/./x",
+            "/api/v2/%2e%2e/admin",
+            "/api/v2/a%2Fb",
+            "//elsewhere/x",
+            "/media/x.m3u8",
+            "/api/v2/a b",
+        ] {
             assert!(!sound(&stream(bad)), "{bad}");
         }
         assert!(sound(&Action::play("7")));
