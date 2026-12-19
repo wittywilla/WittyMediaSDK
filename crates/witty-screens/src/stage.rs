@@ -1364,7 +1364,7 @@ impl<'d> Pen<'_, 'd> {
         let top = r.y + head;
         let (pad, line) = (self.space("s"), self.style("caption").line);
         let col = if self.compact() {
-            64.0
+            64.0_f32
         } else if self.tv() {
             280.0
         } else {

@@ -21,6 +21,8 @@ fn main() {
     let dir = root.join("../../schemas/sdui/9/catalogue");
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it"));
     let help = std::env::var_os("CARGO_FEATURE_HELP").is_some();
+    // The colours and type a component is drawn with matter only to what lays pages out.
+    let scene = std::env::var_os("CARGO_FEATURE_SCENE").is_some();
     println!("cargo::rerun-if-changed={}", dir.display());
     let mut pages = String::from(
         "/// The built-in pages, each packed on its own: its ID and its bytes.\npub(crate) static STOCK_PAGES: &[(&str, &[u8])] = &[\n",
@@ -31,7 +33,10 @@ fn main() {
         println!("cargo::rerun-if-changed={}", path.display());
         let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("a part reads")).expect("a part is JSON");
         if !help && HELPED.contains(&name) {
-            strip(&mut v);
+            strip(&mut v, &EDITORS_WORDS);
+        }
+        if !scene && name == "components" {
+            strip(&mut v, &["tokens"]);
         }
         if name == "stockPages" {
             for (i, page) in v.as_array().expect("the stock pages are a list").iter().enumerate() {
@@ -53,14 +58,14 @@ fn pack(to: &Path, v: &Value) {
     std::fs::write(to, z.finish().expect("it deflates")).expect("it is written");
 }
 
-/// Takes out the editor's words, wherever they are.
-fn strip(v: &mut Value) {
+/// Takes out what a build has no use for, wherever it is.
+fn strip(v: &mut Value, keys: &[&str]) {
     match v {
         Value::Object(m) => {
-            m.retain(|k, _| !EDITORS_WORDS.contains(&k.as_str()));
-            m.values_mut().for_each(strip);
+            m.retain(|k, _| !keys.contains(&k.as_str()));
+            m.values_mut().for_each(|v| strip(v, keys));
         }
-        Value::Array(l) => l.iter_mut().for_each(strip),
+        Value::Array(l) => l.iter_mut().for_each(|v| strip(v, keys)),
         _ => {}
     }
 }

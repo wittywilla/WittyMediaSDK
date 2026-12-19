@@ -688,7 +688,9 @@ pub fn read_all() {
     let _ = (&*c.components, &*c.card_styles, &*c.sources, &*c.conditions, &*c.page_kinds, &*c.routes, &*c.commands);
     let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.tv_themes);
     let _ = (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists);
-    stock_page_ids().for_each(|id| drop(stock_page(id)));
+    stock_page_ids().for_each(|id| {
+        let _ = stock_page(id);
+    });
     let _ = (icon(""), component(""), source(""), card_style(""));
 }
 
