@@ -1029,7 +1029,9 @@ async fn held_libraries_are_there_next_time() {
     drop(h);
     let (_e, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
     let c = h.client(None);
-    assert!(c.list_libraries().await.unwrap().libraries.contains(&lib));
+    let back = c.list_libraries().await.unwrap().libraries.into_iter().find(|l| l.id == lib.id).unwrap();
+    assert_eq!((back.name.as_str(), back.kind.as_str(), back.created_at), (lib.name.as_str(), lib.kind.as_str(), lib.created_at));
+    assert!(back.item_count > 0, "it counts its items");
     assert_eq!(c.get_item(&ids[0].id, &GetItemParams::default()).await.unwrap().title, "One");
     let again = c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     assert_eq!(again[0].id, ids[0].id);
