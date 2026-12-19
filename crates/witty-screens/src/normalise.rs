@@ -655,7 +655,7 @@ fn track(lang: &str, e: &mut Element, p: &Props, parent: Option<&Node>) {
     e.rename = action("rename");
     e.checked = p.get("checked").and_then(Value::as_bool);
     if e.checked.is_some() {
-        e.tick = tick_label(self.lang, p);
+        e.tick = tick_label(lang, p);
         e.toggle = action("toggle");
     }
 }
