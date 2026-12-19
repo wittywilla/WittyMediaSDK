@@ -31,6 +31,8 @@ and every call a server makes.
 - [Home rows](#home-rows)
 - [Player controls](#player-controls)
 - [Background jobs](#background-jobs)
+- [Scans](#scans)
+- [Tasks](#tasks)
 - [API routes](#api-routes)
 - [Shared features](#shared-features)
 - [How every app draws them](#how-every-app-draws-them)
@@ -240,6 +242,91 @@ is `{playing}` too. The host sends it only when the count goes from 0 to more th
 0 to 0, so a module that rests while `playing > 0` and carries on at 0 costs nothing when idle. It
 says how many, never who or what. In `witty-host`, `Options::playing(n)` sets the starting count and
 `WittyHost::set_playing(n)` changes it; the host counts only what a test sets, not its own sessions.
+
+## Scans
+
+A library scan is the server walking a library's folder, asking the module that scans that kind which files are its
+own (`scanIdentify`) and making items. A module can follow a scan, ask how it is going, cancel one, take a folder's
+files at once, ask for their hashes and name the pictures that go with a file.
+
+### Hearing a scan: `scans.read`
+
+The capability `scans.read` (medium risk) lets a module subscribe to two events, besides `library.scan.finished`
+(which needs none). `witty check` says WM2002 for a subscription without it.
+
+| Event | Data | When |
+|---|---|---|
+| `library.scan.started` | `{library, scan}` | A scan of a library started. `scan` is its id. |
+| `library.scan.progress` | `{library, scan, done, found}` | The scan has looked at `done` files and taken in `found` of them as items. At most once a second for each scan. |
+| `library.scan.finished` | `{library, scan?, added?, changed?, removed?}` | The scan ended, or was cancelled. `scan` is the id the other two gave. |
+
+### Asking, and cancelling: `getLibraryScan` and `cancelLibraryScan`
+
+- `GET /v1/libraries/{id}/scan` (capability `library.read`) answers `{running, scan?, done, found, startedAt?}`. With no
+  scan running, `running` is false, `done` and `found` are 0 and `scan` and `startedAt` are left out. An unknown
+  library is 404 with WM4001.
+- `DELETE /v1/libraries/{id}/scan` (capability `library.write`) cancels the running scan, and is 204. It is for a
+  library this module holds or created only: any other is 403 with WM4009. A library with no scan running is 404
+  with WM4001. The scan stops at its next file, keeps what it added, and ends with `library.scan.finished`.
+
+### A folder at a time: `scan.batch`
+
+A module that identifies many small files (a game library) pays for each `scanIdentify` call. With
+`"extends": {"scan": {"identify": true, "batch": true}}` the host sends `POST /v1/scan/identify-batch`
+(`scanIdentifyBatch`) once for each folder, **in place of** `scanIdentify`, with `{library, kind, folder, files}`:
+1 to 512 `Identify` (a larger folder comes in several calls). The module answers `{results}`, one `Identified` for each
+file, in the same order and as many. Any other count is a WM3002 from the host, and none of that call's files is taken
+in. `batch` needs `identify` (WM1034). In Rust, answer it with `Module::scan_identify_batch`; a module that says `batch`
+needs no `Module::identify`.
+
+### Hashes: `scan.hashes`
+
+`"hashes": ["crc32", "md5", "sha1"]` (one to three of them, each once; they need `identify`, WM1035) makes the host send
+`Identify.hashes` with `{crc32?, md5?, sha1?}` of the whole file in lower case hex, only for the files sent to this
+module and only the ones asked for. The host reads a file once and keeps the hashes by its path, size and modified
+time, so a file that hasn't changed isn't read again. A module that looks files up in a catalogue by hash asks for
+the one that catalogue uses.
+
+### Pictures from a claim: `Identified.artwork`
+
+`Identified.artwork` is `{poster?, backdrop?, logo?, thumbnail?}`, each the name of a sibling file in the same
+folder, found as `readScanFile` finds one (the exact name, then the one file that differs only in ASCII case). The host
+takes each in as the item's picture of that kind when it makes the item. A picture an administrator set by hand wins,
+and a name with no file (or two), or a file that can't be read or isn't a PNG, JPEG or WebP of at most 2 MB, is skipped
+without an error.
+
+### Library `.nfo` files: `Library.readNfo`
+
+Every `Library` says `readNfo`: whether an administrator turned on reading the `.nfo` file beside each item for that
+library. It is false until they do.
+
+### In `witty-host`
+
+- `h.scan_started(library)`, `h.scan_progress(library, done, found)` and `h.scan_finished(library)` run a scan the
+  way the server does: they send the three events (progress at most once a second by the host's clock, which
+  `h.advance` moves) and `getLibraryScan` follows them. Each gives a problem for a library that isn't there or has no scan
+  running.
+- `h.scan_identify` sends the files with the manifest's `batch` and `hashes`, refuses an answer of the wrong length, and
+  records the pictures a result names: `h.artwork()`.
+
+## Tasks
+
+A module that does something long (an import, a download, a rebuild) shows it on the server's Tasks page with the
+capability `tasks` (low risk), and an administrator may cancel it from there.
+
+- `POST /v1/tasks` with `{title, detail?, cancellable?}` (title 1 to 80 characters, detail at most 200) is 201 with
+  `{id}`. The task starts running.
+- `PATCH /v1/tasks/{id}` with `{progress?, detail?, state?, result?}` is 204. `progress` is 0 to 1, `state` is `running`,
+  `done` or `failed` (the last two end the task), and `result` is a line on how it ended, at most 200 characters. A task
+  that has ended, or that another module made, is 404 with WM4001.
+- **At most 16 open** (running) for a module: a 17th is 429 with WM4033. A task that ended makes room.
+- **Open tasks fail when the module stops**, with the result "the module stopped".
+- **Cancelling:** with `cancellable: true` the page shows a cancel button. When it is used, the host sends the module
+  the event `task.cancelled` with `{id}` (subscribe to it: it needs `tasks`). The host doesn't end the task: the module
+  stops its work and must still `PATCH` `done` or `failed`.
+- `witty-host` has `h.tasks()` (every task with its state), `h.cancel_task(id)` (sends the event, and refuses a task that
+  isn't running or wasn't made `cancellable`) and `h.client_as_module(module, capabilities)` to try another module's
+  tasks.
 
 ## API routes
 

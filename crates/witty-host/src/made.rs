@@ -16,7 +16,13 @@ pub const FILE_SIZE: i64 = 64 << 10;
 /// The libraries: films, songs, pictures and a shelf, a folder of discs and a library of
 /// commercials.
 pub fn libraries() -> Vec<Library> {
-    let one = |id: &str, name: &str, kind: &str| Library { id: id.into(), name: name.into(), kind: kind.into() };
+    let one = |id: &str, name: &str, kind: &str| Library {
+        id: id.into(),
+        name: name.into(),
+        kind: kind.into(),
+        created_at: "2026-01-01T00:00:00Z".parse().unwrap_or_default(),
+        ..Default::default()
+    };
     [
         ("101", "Films", "movies"),
         ("102", "Songs", "music"),

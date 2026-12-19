@@ -495,6 +495,41 @@ impl Run<'_> {
         let c = self.scanner(&scan.process).await?;
         let kind = scan.library_kinds.first().cloned().unwrap_or_default();
         let mut bad = vec![];
+        if scan.batch {
+            // The host asks scanIdentifyBatch in place of scanIdentify: all the endings in one folder.
+            let files: Vec<_> = scan
+                .extensions
+                .iter()
+                .map(|ext| witty_api::module::Identify {
+                    library: "test".into(),
+                    kind: kind.clone(),
+                    path: format!("test{ext}"),
+                    ..Default::default()
+                })
+                .collect();
+            let batch = witty_api::module::IdentifyBatch { library: "test".into(), kind, folder: String::new(), files: files.clone() };
+            let within = Duration::from_secs(30);
+            match tokio::time::timeout(within, c.scan_identify_batch(&batch)).await {
+                Err(_) => bad.push(format!("a batch of {} files wasn't answered after {within:?}", files.len())),
+                Ok(Err(p)) => bad.push(format!("a batch of {} files: {p}", files.len())),
+                Ok(Ok(a)) if a.results.len() != files.len() => {
+                    bad.push(format!(
+                        "a batch of {} files was answered with {} results: one for each file, in order",
+                        files.len(),
+                        a.results.len()
+                    ));
+                }
+                Ok(Ok(a)) => {
+                    for (file, r) in files.iter().zip(&a.results) {
+                        if let Err(p) = witty_host::sibling_files(&file.path, &r.files) {
+                            bad.push(format!("{} claims files that don't fit: {p}", file.path));
+                        }
+                    }
+                }
+            }
+            self.measure();
+            return wrong(bad);
+        }
         for ext in &scan.extensions {
             let file = witty_api::module::Identify {
                 library: "test".into(),
@@ -593,7 +628,10 @@ impl Run<'_> {
     /// Made-up data for one of the host's events.
     fn data(kind: &str) -> Value {
         match kind {
-            "library.scan.finished" => json!({"library": "101", "added": 1}),
+            "library.scan.finished" => json!({"library": "101", "scan": "scan-1", "added": 1}),
+            "library.scan.started" => json!({"library": "101", "scan": "scan-1"}),
+            "library.scan.progress" => json!({"library": "101", "scan": "scan-1", "done": 3, "found": 1}),
+            "task.cancelled" => json!({"id": "task-1"}),
             "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": 999}),
             "settings.changed" => json!({"keys": []}),

@@ -222,6 +222,8 @@ pub struct Event {
     pub data: String,
     /// When it is sent.
     pub summary: String,
+    /// `x-witty-capability`: the capability a module needs to subscribe to it, or an empty string.
+    pub capability: String,
 }
 
 type Result<T> = std::result::Result<T, String>;
@@ -332,7 +334,12 @@ impl Doc {
             let data = parts.into_iter().flatten().find_map(|s| s["properties"]["data"]["$ref"].as_str()).map(named);
             let data =
                 data.filter(|n| names.contains(n)).ok_or(format!("webhooks/{name}: its body must be allOf Event and a data schema"))?;
-            d.events.push(Event { name: name.clone(), data: data.into(), summary: text(post, "summary") });
+            d.events.push(Event {
+                name: name.clone(),
+                data: data.into(),
+                summary: text(post, "summary"),
+                capability: text(post, "x-witty-capability"),
+            });
         }
         Ok(d)
     }

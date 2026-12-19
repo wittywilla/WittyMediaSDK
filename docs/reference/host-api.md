@@ -48,6 +48,20 @@ Needs the capability `library.write`.
 
 Takes `LibraryNew`. Answers 201: `Library`.
 
+## getLibraryScan
+
+`GET /v1/libraries/{id}/scan`
+
+Whether a library is being scanned, and how far the scan has got.
+
+Needs the capability `library.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: `LibraryScan`.
+
 ## rescanLibrary
 
 `POST /v1/libraries/{id}/scan`
@@ -61,6 +75,20 @@ Needs the capability `library.write`.
 | `id` | path | yes |  |
 
 Answers 202: `ScanStarted`.
+
+## cancelLibraryScan
+
+`DELETE /v1/libraries/{id}/scan`
+
+Cancel the scan that is running in a library this module holds or created.
+
+Needs the capability `library.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
 
 ## listItems
 
@@ -800,11 +828,37 @@ Open a two-way WebSocket from this process to another process of the module.
 
 Answers 101: nothing.
 
+## createTask
+
+`POST /v1/tasks`
+
+Show a task on the server's Tasks page, with a cancel button if it can be cancelled.
+
+Needs the capability `tasks`.
+
+Takes `TaskNew`. Answers 201: `TaskMade`.
+
+## patchTask
+
+`PATCH /v1/tasks/{id}`
+
+Change a task: its progress, its line of detail, or end it.
+
+Needs the capability `tasks`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `TaskPatch`. Answers 204: nothing.
+
 ## Events
 
 | Event | Data | |
 | --- | --- | --- |
 | `library.scan.finished` | `ScanFinished` | A library scan finished. |
+| `library.scan.started` | `ScanStartedEvent` | A library scan started. Needs the capability scans.read to subscribe. |
+| `library.scan.progress` | `ScanProgress` | A scan has looked at more files: done of them looked at, found taken in as items. Sent at most once a second for each scan. Needs the capability scans.read to subscribe. |
 | `library.item.added` | `ItemChange` | An item was added. |
 | `library.item.changed` | `ItemChange` | An item changed. |
 | `library.item.removed` | `ItemChange` | An item was removed. |
@@ -817,3 +871,4 @@ Answers 101: nothing.
 | `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |
 | `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
 | `activity.changed` | `PlayingNow` | The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. |
+| `task.cancelled` | `TaskCancelled` | An administrator cancelled a task of this module from the Tasks page. The module stops the work, and must still end the task with patchTask (done or failed). Needs the capability tasks to subscribe. |

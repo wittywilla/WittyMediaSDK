@@ -249,7 +249,9 @@ In `scan`:
 | `process` | string | yes |  |
 | `describe` | boolean | no |  |
 | `identify` | boolean | no | The host sends files to scanIdentify during a scan. Without it, only describe is used, for files the host itself claims. |
+| `batch` | boolean | no | The host sends the files of a folder in one scanIdentifyBatch call, 1 to 512 at a time, in place of one scanIdentify call for each. The module answers each file, in the same order. Needs identify. |
 | `extensions` | list of string | no | File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify. |
+| `hashes` | list of `"crc32"`, `"md5"`, `"sha1"` | no | Hashes of each file the host sends to scanIdentify, in Identify.hashes, in lower case hex: crc32, md5 and sha1, one to three of them, once each. The host reads the file once and caches them by path, size and modified time. Needs identify. |
 | `facets` | list of object | no | Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console. |
 
 In `facets`:
