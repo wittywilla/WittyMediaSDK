@@ -838,6 +838,12 @@ What to do: Sign with the module's own key. Give witty.json a summary and a repo
 
 What to do: Widen server in witty.json, or release a version of the module that runs on that server.
 
+## WM6030
+
+**Built for size, not speed.** The module's release profile sets opt-level "s" or "z", which makes a smaller program that runs slower. A small computer needs it fast more than small.
+
+What to do: Take opt-level out of [profile.release], or set it to 3. Keep lto = true and codegen-units = 1.
+
 ## WM7001
 
 **View reaches outside its package.** The view's page loads a script, style or frame from another address. Views run with a policy that blocks it, so that part would be missing.

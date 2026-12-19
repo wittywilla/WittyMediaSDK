@@ -4,7 +4,7 @@
 //! Finds dependencies that are too much for a small computer. These are warnings: what counts in
 //! the end is what `witty test` measures.
 
-use crate::WM6009;
+use crate::{WM6009, WM6030};
 use std::path::Path;
 use toml::{Table, Value};
 use witty_diag::Diagnostic;
@@ -42,6 +42,17 @@ pub fn check(dir: &Path) -> Vec<Diagnostic> {
             found(name, "tokio starts a thread for every core".into(), fix);
         }
     }
+    // A program built for size runs slower; speed is what a small computer needs.
+    let release = all.get("profile").and_then(|p| p.get("release"));
+    if let Some(level @ ("s" | "z")) = release.and_then(|r| r.get("opt-level")).and_then(Value::as_str) {
+        let mut d = Diagnostic::new(&WM6030, format!("the release profile builds for size (opt-level = \"{level}\")"))
+            .at("Cargo.toml", "")
+            .fix("Take opt-level out of [profile.release] (or set 3). Keep lto and codegen-units = 1.")
+            .warning();
+        let at = text.lines().position(|l| l.trim_start().starts_with("opt-level"));
+        d.line = at.map_or(0, |i| i as u32 + 1);
+        out.push(d);
+    }
     out
 }
 
@@ -58,5 +69,10 @@ fn heavy_dependencies_are_named_with_their_line() {
     put("[dependencies]\ntokio = { version = \"1\", features = [\"rt\"] }\n");
     assert!(check(d.path()).is_empty());
     put("[");
+    assert!(check(d.path()).is_empty());
+    put("[profile.release]\nopt-level = \"z\"\nlto = true\n");
+    let found: Vec<_> = check(d.path()).into_iter().map(|d| (d.code, d.line)).collect();
+    assert_eq!(found, [("WM6030".to_owned(), 2)]);
+    put("[profile.release]\nopt-level = 3\nlto = true\n");
     assert!(check(d.path()).is_empty());
 }
