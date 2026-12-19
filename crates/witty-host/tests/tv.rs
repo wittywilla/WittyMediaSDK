@@ -592,6 +592,27 @@ async fn a_network_stream_is_one_the_module_may_reach() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn copy_video_is_carried_on_the_session() {
+    // The schema: a boolean, false when left out; not a string.
+    let doc: Value = serde_json::from_str(witty_schemas::HOST_API).unwrap();
+    let p = &doc["components"]["schemas"]["TranscodeRequest"]["properties"]["copyVideo"];
+    assert_eq!((&p["type"], &p["default"]), (&json!("boolean"), &json!(false)));
+    let typed = |v: Value| serde_json::from_value::<TranscodeRequest>(json!({"item": "1", "profile": "auto", "copyVideo": v}));
+    assert_eq!(typed(json!(true)).unwrap().copy_video, Some(true));
+    assert!(typed(json!("yes")).is_err(), "a string isn't a boolean");
+    assert_eq!(tr(json!({"item": "1"})).copy_video, None);
+
+    let (_d, h) = start(&everything(), json!({}), |_| {});
+    let c = h.client(None);
+    let asked = c.transcode(&tr(json!({"item": "1", "copyVideo": true}))).await.unwrap().session.unwrap();
+    assert_eq!(h.session_copies_video(&asked), Some(true));
+    let plain = c.transcode(&tr(json!({"item": "1"}))).await.unwrap().session.unwrap();
+    assert_eq!(h.session_copies_video(&plain), Some(false));
+    assert_eq!(h.session_copies_video("nope"), None);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn length_stops_a_stream_where_it_says() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);

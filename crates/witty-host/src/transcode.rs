@@ -56,6 +56,9 @@ pub struct Stream {
     pub feature: Option<FeatureRead>,
     /// Where it stops, in seconds after its start: the request's `length`. The playlist ends there.
     pub length: Option<f64>,
+    /// The request asked to copy the video stream (`copyVideo`). witty-host encodes nothing, so it
+    /// only keeps it for a test to see.
+    pub copy_video: bool,
 }
 
 /// What a session reads from a feature provider's route: the feature, the route's path and the
@@ -130,6 +133,8 @@ pub enum Made {
         hls: bool,
         /// Where it stops, in seconds after its start.
         length: Option<f64>,
+        /// Whether the request asked to copy the video stream.
+        copy_video: bool,
     },
     /// One picture.
     Still,
@@ -566,6 +571,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
                 titles: b.title.into_iter().chain(b.playout.iter().filter_map(|e| e.title)).collect(),
                 hls,
                 length: b.length,
+                copy_video: b.copy_video.unwrap_or(false),
             }
         }
     })

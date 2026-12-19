@@ -1019,6 +1019,12 @@ impl WittyHost {
         self.state().streams.get(session).map(|s| s.titles.clone())
     }
 
+    /// Whether a transcode session's request asked to copy the video stream (`copyVideo`). Nothing
+    /// if there is no such session.
+    pub fn session_copies_video(&self, session: &str) -> Option<bool> {
+        self.state().streams.get(session).map(|s| s.copy_video)
+    }
+
     /// What the module's processes show on the host's Tasks page, by key. What a process set goes
     /// when it stops or crashes.
     pub fn activities(&self) -> Vec<Activity> {

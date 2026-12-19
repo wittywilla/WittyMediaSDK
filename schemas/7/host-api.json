@@ -3625,6 +3625,11 @@
             "type": "number",
             "description": "How many seconds to play from start (or from 0), more than 0: the stream stops there. With item, input or media. The host ends the playlist at the cut with #EXT-X-ENDLIST, so a player sees the end there. Not with live, playout, stream, feature, route or still."
           },
+          "copyVideo": {
+            "type": "boolean",
+            "default": false,
+            "description": "Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied)."
+          },
           "playout": {
             "type": "array",
             "items": {
