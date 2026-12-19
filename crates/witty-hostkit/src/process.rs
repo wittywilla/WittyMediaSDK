@@ -435,7 +435,9 @@ impl Process {
             #[cfg(target_os = "linux")]
             cmd.env("LD_LIBRARY_PATH", &h.dir);
             match h.user_library.as_deref().map(user_library) {
-                Some(Ok(p)) => drop(cmd.env(witty_api::wire::env::USER_LIBRARY, p)),
+                Some(Ok(p)) => {
+                    cmd.env(witty_api::wire::env::USER_LIBRARY, p);
+                }
                 Some(Err(why)) => (c.log)(format!("The library an administrator supplied isn't given to {}: {why}", c.name)),
                 None => {}
             }
