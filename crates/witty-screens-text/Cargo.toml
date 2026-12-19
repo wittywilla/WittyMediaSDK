@@ -9,7 +9,7 @@ repository.workspace = true
 include = ["src", "Cargo.toml"]
 
 [dependencies]
-witty-screens.workspace = true
+witty-screens = { workspace = true, default-features = true }
 witty-screens-assets.workspace = true
 parley = "0.14"
 

@@ -21,7 +21,7 @@ witty-diag = { path = "crates/witty-diag", version = "0.10.0-alpha" }
 witty-schemas = { path = "crates/witty-schemas", version = "0.10.0-alpha" }
 witty-doc = { path = "crates/witty-doc", version = "0.10.0-alpha" }
 witty-gen = { path = "crates/witty-gen", version = "0.10.0-alpha" }
-witty-screens = { path = "crates/witty-screens", version = "0.10.0-alpha" }
+witty-screens = { path = "crates/witty-screens", version = "0.10.0-alpha", default-features = false }
 witty-screens-text = { path = "crates/witty-screens-text", version = "0.10.0-alpha" }
 witty-screens-assets = { path = "crates/witty-screens-assets", version = "0.10.0-alpha" }
 witty-screens-kit = { path = "crates/witty-screens-kit", version = "0.10.0-alpha", default-features = false }

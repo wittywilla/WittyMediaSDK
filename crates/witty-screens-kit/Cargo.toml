@@ -30,7 +30,7 @@ witty-diag.workspace = true
 witty-hostkit.workspace = true
 witty-manifest.workspace = true
 witty-schemas.workspace = true
-witty-screens = { workspace = true, features = ["schema"] }
+witty-screens = { workspace = true, default-features = true, features = ["schema"] }
 witty-screens-text = { workspace = true, optional = true }
 
 [dev-dependencies]

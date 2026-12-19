@@ -27,12 +27,13 @@ use witty_api::{
     module::{self, ModuleApi},
     rt::Http,
 };
+pub use witty_screens::Answer;
 
-type Answer<T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + Send>>;
-type Handler<Q, A> = Arc<dyn Fn(Cx, Q) -> Answer<A> + Send + Sync>;
+type Reply<T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + Send>>;
+type Handler<Q, A> = Arc<dyn Fn(Cx, Q) -> Reply<A> + Send + Sync>;
 
 /// Makes one kind of function out of every handler's own.
-pub fn boxed<Q, A, F, R>(f: F) -> Arc<dyn Fn(Cx, Q) -> Answer<A> + Send + Sync>
+pub fn boxed<Q, A, F, R>(f: F) -> Arc<dyn Fn(Cx, Q) -> Reply<A> + Send + Sync>
 where
     F: Fn(Cx, Q) -> R + Send + Sync + 'static,
     R: Future<Output = Result<A, Problem>> + Send + 'static,
@@ -52,7 +53,7 @@ pub struct Module {
     jobs: HashMap<String, Handler<JobRun, ()>>,
     checks: HashMap<String, Handler<(), CheckResult>>,
     sources: HashMap<String, Handler<SourceRequest, SourceAnswer>>,
-    commands: HashMap<String, Handler<CommandRequest, CommandAnswer>>,
+    commands: HashMap<String, Handler<CommandRequest, Answer>>,
     events: HashMap<String, Handler<Event, ()>>,
     features: HashMap<String, Handler<Value, Value>>,
     identify: Option<Handler<Identify, Identified>>,
@@ -134,9 +135,9 @@ impl Module {
         /// Gives an SDUI source its data.
         source in sources: SourceRequest => SourceAnswer;
         /// Runs an app's page command, named without the module's prefix, and answers what the app
-        /// shows next (an SDUI Answer: `{"refresh": true}` for nothing more). A form's wrong fields
-        /// are `errors` in the Answer, which keeps the form open; a failure is a `Problem`.
-        command in commands: CommandRequest => CommandAnswer;
+        /// shows next, as an [`Answer`]: `Answer::refresh()` for nothing more. A form's wrong fields
+        /// are `Answer::errors(..)`, which keeps the form open; a failure is a `Problem`.
+        command in commands: CommandRequest => Answer;
         /// Handles an event. One that fails is sent again later, so it may come more than once.
         event in events: Event => ();
     }
@@ -382,7 +383,11 @@ impl ModuleApi for Answers {
             .commands
             .get(&command)
             .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("this module has no command {command:?}")))?;
-        h(cx, body).await
+        let answer = h(cx, body).await?;
+        match serde_json::to_value(&answer) {
+            Ok(Value::Object(m)) => Ok(m.into_iter().collect()),
+            _ => Err(Problem::new(500, "WM3004", "The module failed", format!("the command {command:?} answered what can't be sent"))),
+        }
     }
     async fn ui_source(&self, cx: Cx, source: String, body: SourceRequest) -> Result<SourceAnswer, Problem> {
         needed(self.m.sources.get(&source), &format!("the source {source}"), cx, body).await
