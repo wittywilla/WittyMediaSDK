@@ -707,10 +707,10 @@ impl ThemeFile {
                 check_layer(i, l, files, &mut bad);
             }
         }
-        if let Some(s) = &self.shadow {
-            if opaque_rgb(&s.color).is_none() || !(0.0..=1.0).contains(&s.panel) || !(0.0..=1.0).contains(&s.card) {
-                bad.push("shadow: an opaque color, and panel and card from 0 to 1".into());
-            }
+        if let Some(s) = &self.shadow
+            && (opaque_rgb(&s.color).is_none() || !(0.0..=1.0).contains(&s.panel) || !(0.0..=1.0).contains(&s.card))
+        {
+            bad.push("shadow: an opaque color, and panel and card from 0 to 1".into());
         }
         if !self.tv_theme.is_empty()
             && !catalogue().tv_themes.as_array().is_some_and(|l| l.iter().any(|t| t["id"] == self.tv_theme.as_str()))
@@ -1111,8 +1111,11 @@ pub fn make(m: &Made) -> Result<ThemeFile, ThemeError> {
 /// starts again.
 #[derive(Debug, Default)]
 pub struct ThemeMemo {
-    kept: Mutex<HashMap<String, (u64, i64, Arc<ThemeData>)>>,
+    kept: Mutex<HashMap<String, Kept>>,
 }
+
+/// A kept theme: its package's size and time, and the theme.
+type Kept = (u64, i64, Arc<ThemeData>);
 
 /// The most themes a [`ThemeMemo`] keeps.
 pub const MEMO_SIZE: usize = 256;
