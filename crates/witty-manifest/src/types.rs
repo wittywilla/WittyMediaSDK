@@ -87,6 +87,8 @@ object! {
     Process {
         run: String,
         entry: String,
+        /// A helper's arguments; `$WITTY_BUNDLED` and `$WITTY_DATA` are replaced by the host.
+        args: Vec<String>,
         /// A helper: built with the system's C library, packed under `bundled/<platform>/`, and the
         /// only kind of process that may load native libraries.
         helper: bool,

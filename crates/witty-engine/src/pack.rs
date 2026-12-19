@@ -134,8 +134,28 @@ pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn options(name: &str) -> SimpleFileOptions {
-    let mode = if name.starts_with("bin/") || name.starts_with("bundled/") { 0o755 } else { 0o644 };
+/// Whether the start of a file says it is a program: ELF, Mach-O (also a universal binary, in
+/// either byte order), PE (`MZ`) or a script (`#!`).
+pub(crate) fn is_program(head: &[u8]) -> bool {
+    const MACHO: [[u8; 4]; 6] = [
+        [0xfe, 0xed, 0xfa, 0xce],
+        [0xfe, 0xed, 0xfa, 0xcf],
+        [0xca, 0xfe, 0xba, 0xbe],
+        [0xce, 0xfa, 0xed, 0xfe],
+        [0xcf, 0xfa, 0xed, 0xfe],
+        [0xbe, 0xba, 0xfe, 0xca],
+    ];
+    head.starts_with(b"\x7fELF")
+        || head.starts_with(b"MZ")
+        || head.starts_with(b"#!")
+        || head.get(..4).is_some_and(|m| MACHO.iter().any(|x| x == m))
+}
+
+/// A file's mode in the package: a program of `bin/` always runs, a file of `bundled/` only when
+/// it is a program, and nothing else does.
+fn options(name: &str, bytes: &[u8]) -> SimpleFileOptions {
+    let run = name.starts_with("bin/") || (name.starts_with("bundled/") && is_program(bytes));
+    let mode = if run { 0o755 } else { 0o644 };
     let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).last_modified_time(DateTime::default());
     o.unix_permissions(mode)
 }
@@ -144,7 +164,7 @@ pub(crate) fn write(out: &Path, files: &Files) -> Result<()> {
     let bad = |e: zip::result::ZipError| vec![Diagnostic::new(&WM6008, format!("{}: {e}", out.display()))];
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in files {
-        z.start_file(name, options(name)).map_err(bad)?;
+        z.start_file(name, options(name, bytes)).map_err(bad)?;
         z.write_all(bytes).map_err(io(out))?;
     }
     let bytes = z.finish().map_err(bad)?.into_inner();
@@ -242,7 +262,7 @@ pub fn sign(package: &Path, key: &Path) -> Result<String> {
             z.raw_copy_file(f).map_err(bad)?;
         }
     }
-    z.start_file(SIGNATURE, options(SIGNATURE)).map_err(bad)?;
+    z.start_file(SIGNATURE, options(SIGNATURE, &[])).map_err(bad)?;
     z.write_all(signature.as_bytes()).map_err(io(&new))?;
     z.finish().map_err(bad)?;
     drop(from);
@@ -348,6 +368,47 @@ mod tests {
 
         // The helper has no program for the other platform.
         assert_eq!(code(pack(&project, other, &mut |_| {})), "WM1040");
+    }
+
+    #[test]
+    fn packs_a_listed_tree_and_gives_only_programs_the_run_bit() {
+        let here = Platform::here();
+        let d = tempfile::tempdir().unwrap();
+        let tree = format!("bundled/{here}/jre/");
+        let manifest = json!({"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha",
+            "bundled": [{"name": "jre", "version": "1", "license": "MIT", "source": "https://example.org/jre-1.tar.xz",
+                "text": format!("{tree}legal/LICENSE"), "files": {here.to_string(): [tree.clone()]}}]});
+        let programs: [(&str, &[u8]); 8] = [
+            ("bin/java", b"\x7fELF.."),
+            ("bin/script", b"#!/bin/sh\n"),
+            ("bin/exe", b"MZ\x90\x00"),
+            ("bin/macho", &[0xcf, 0xfa, 0xed, 0xfe, 0]),
+            ("bin/fat", &[0xca, 0xfe, 0xba, 0xbe, 0]),
+            ("bin/fat-be", &[0xbe, 0xba, 0xfe, 0xca, 0]),
+            ("bin/macho32", &[0xfe, 0xed, 0xfa, 0xce, 0]),
+            ("bin/macho32-le", &[0xce, 0xfa, 0xed, 0xfe, 0]),
+        ];
+        let others: [(&str, &[u8]); 3] = [("lib/modules", b"data"), ("legal/LICENSE", b"text"), ("conf/empty", b"")];
+        let put = |f: &str, b: &[u8]| {
+            let p = d.path().join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b).unwrap();
+        };
+        put(FILE, manifest.to_string().as_bytes());
+        for (f, b) in programs.iter().chain(&others) {
+            put(&format!("{tree}{f}"), b);
+        }
+        let project = Project { dir: d.path().into(), manifest: witty_manifest::parse(&manifest.to_string()).unwrap(), routes: None };
+        assert!(crate::project::check(d.path()).1.is_empty(), "{:?}", crate::project::check(d.path()).1);
+        let p = pack(&project, here, &mut |_| {}).unwrap();
+        let mut z = ZipArchive::new(BufReader::new(File::open(&p).unwrap())).unwrap();
+        for (f, _) in programs.iter().chain(&others) {
+            let name = format!("{tree}{f}");
+            let mode = z.by_name(&name).unwrap_or_else(|_| panic!("{name} is packed")).unix_mode().unwrap() & 0o777;
+            assert_eq!(mode, if f.starts_with("bin/") { 0o755 } else { 0o644 }, "{name}");
+        }
+        assert_eq!(z.by_name("witty.json").unwrap().unix_mode().unwrap() & 0o777, 0o644);
     }
 
     #[test]

@@ -1121,6 +1121,30 @@ async fn a_helper_starts_from_the_bundled_folder_and_alone_gets_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_helper_runs_from_a_path_in_the_bundled_folder_with_its_args() {
+    let platform = witty_hostkit::process::platform();
+    let more = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"limits": {"memory": "400MB", "cpu": 0.5}, "permissions": []},
+        "helper": {"helper": true, "entry": "jre/bin/helper", "permissions": [],
+            "args": ["-x", "--home=$WITTY_BUNDLED/jre", "$WITTY_DATA", "$WITTY_BUNDLEDX", "${WITTY_BUNDLED}", "a$WITTY_BUNDLED:b"],
+            "limits": {"memory": "100MB", "cpu": 0.5}}}});
+    let mut bundled = std::path::PathBuf::new();
+    let (_d, h) = start(more, |o| {
+        bundled = o.dir.join("bundled").join(&platform);
+        put_helper(&bundled.join("jre/bin"));
+    });
+    let said = ask_helper(&h, "x").await;
+    let dir = bundled.to_string_lossy().into_owned();
+    assert_eq!(said["bundled"], dir.as_str());
+    assert_eq!(
+        said["args"],
+        json!(["-x", format!("--home={dir}/jre"), "$WITTY_DATA", "$WITTY_BUNDLEDX", "${WITTY_BUNDLED}", format!("a{dir}:b")]),
+        "the exact tokens only, and no data folder for a process without the capability"
+    );
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_route_handler_sees_the_device_of_the_app_behind_the_call() {
     use witty_api::module::{DeviceKind, DevicePlatform};
     let (_d, h) = start(json!({}), |_| {});

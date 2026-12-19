@@ -20,6 +20,7 @@ async fn main() -> std::process::ExitCode {
                     "ldLibraryPath": var("LD_LIBRARY_PATH"),
                     "path": witty::bundled::path(&name),
                     "process": var(env::PROCESS),
+                    "args": std::env::args().skip(1).collect::<Vec<_>>(),
                 });
                 s.send(said.to_string()).await?;
             }

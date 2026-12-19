@@ -554,7 +554,10 @@ impl WittyHost {
                 (Some(c), _) => c.clone(),
                 (None, Some(h)) => {
                     let file = if cfg!(windows) { format!("{}.exe", p.program(name)) } else { p.program(name).to_owned() };
-                    vec![h.dir.join(file).to_string_lossy().into_owned()]
+                    let data = (has_data && o.manifest.capabilities(name).iter().any(|c| c == "data")).then_some(data.as_path());
+                    let mut command = vec![h.dir.join(file).to_string_lossy().into_owned()];
+                    command.extend(p.args.iter().map(|a| witty_hostkit::process::expand_arg(a, &h.dir, data)));
+                    command
                 }
                 (None, None) => vec![],
             };

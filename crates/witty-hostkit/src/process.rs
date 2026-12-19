@@ -172,6 +172,30 @@ pub fn bundled_dir(package: &std::path::Path) -> PathBuf {
     package.join(witty_manifest::BUNDLED).join(platform())
 }
 
+/// Replaces the exact tokens `$WITTY_BUNDLED` and `$WITTY_DATA` in a helper's argument with the
+/// folders they stand for. A token ends where a name would go on (`$WITTY_DATAX` isn't one), and
+/// nothing else is expanded. `data` is `None` when the process has no data folder, and its token
+/// stays as it was written.
+pub fn expand_arg(arg: &str, bundled: &std::path::Path, data: Option<&std::path::Path>) -> String {
+    let (bundled, data) = (bundled.to_string_lossy(), data.map(|d| d.to_string_lossy()));
+    let mut out = String::with_capacity(arg.len());
+    let mut rest = arg;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let name = rest[1..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(rest.len(), |n| n + 1);
+        let by = match &rest[..name] {
+            "$WITTY_BUNDLED" => Some(&bundled),
+            "$WITTY_DATA" => data.as_ref(),
+            _ => None,
+        };
+        out.push_str(by.map_or(&rest[..name], |b| b.as_ref()));
+        rest = &rest[name..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Checks the library an administrator supplied: an absolute path to a regular file that is
 /// there. Gives it, or why not.
 pub fn user_library(path: &std::path::Path) -> Result<PathBuf, String> {

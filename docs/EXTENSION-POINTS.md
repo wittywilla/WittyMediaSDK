@@ -494,6 +494,51 @@ without `files` credits a part linked statically into a program, or code the mod
 at run time (the `native.json` list of `native.run` names what may run; its parts are credited
 here).
 
+**Folders.** An entry of `files` that ends in `/` lists a whole folder tree under
+`bundled/<platform>/`: every file under it counts as listed (WM1036), and the folder has to be
+there and hold at least one file. `text` and `offer` may point inside a listed tree. Links and
+files whose names start with `.` are never packed, so they don't count either.
+
+**A helper's program and arguments.** A helper's `entry` may be a path under
+`bundled/<os>-<arch>/` with folders in it (`jre/bin/java`), never absolute, never with `..` or an
+empty part. A helper's `args` is a list of at most 64 strings of 1 to 1024 characters. The host
+replaces each exact token `$WITTY_BUNDLED` (the helper's bundled folder) and `$WITTY_DATA` (the
+module's data folder, for a process with the `data` capability) in an argument, and expands
+nothing else. The host runs the helper's program directly, so no `programs` capability is needed.
+A helper's program is exempt from WM1036, like any helper's. Anything else wrong with `entry` or
+`args` is WM1040.
+
+Worked example: a Java runtime tree (generic OpenJDK) the module bundles for `linux-x64`, run by
+one helper. The tree is `bundled/linux-x64/jre/` (`bin/java`, `lib/`, `legal/`…), with one
+credits entry for all of it:
+
+```json
+"bundled": [{
+  "name": "OpenJDK runtime",
+  "version": "21.0.5",
+  "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+  "source": "https://example.org/openjdk-21.0.5-src.tar.xz",
+  "text": "bundled/linux-x64/jre/legal/java.base/LICENSE",
+  "files": { "linux-x64": ["bundled/linux-x64/jre/"] }
+}],
+"processes": {
+  "main": { "limits": { "memory": "64MB", "cpu": 0.5 } },
+  "jvm": {
+    "helper": true,
+    "entry": "jre/bin/java",
+    "args": ["-Xmx128m", "-Djava.home=$WITTY_BUNDLED/jre", "-jar", "$WITTY_BUNDLED/app.jar"],
+    "limits": { "memory": "256MB", "cpu": 1 }
+  }
+}
+```
+
+(`app.jar` is another file of the module, listed in the same way.)
+
+**Limits and modes.** A package holds at most 20,000 files and 4 GiB unpacked. In a package,
+`bin/` files are `0755`. A file under `bundled/` is `0755` only when it is a program: it starts
+with ELF (`\x7fELF`), Mach-O (`feedface`, `feedfacf`, `cafebabe` or their reversed forms), PE
+(`MZ`) or `#!`; every other file is `0644`. The install keeps the modes.
+
 **Linux.** A part linked into a static musl module program is linked at build time (its
 `build.rs`); a shared library is loaded only by a helper. An LGPL part linked statically into an
 AGPL module is fine, as the whole is AGPL. A module under another licence keeps LGPL parts in
@@ -522,11 +567,11 @@ a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
 
 | Code | What |
 | --- | --- |
-| WM1036 | A `.dll`, `.so`, `.so.N` or `.dylib` anywhere in the package, or a file under `bundled/`, that no entry lists (a helper's own program aside); or an entry that lists a file that isn't there or isn't under its platform's folder |
+| WM1036 | A `.dll`, `.so`, `.so.N` or `.dylib` anywhere in the package, or a file under `bundled/`, that no entry lists (a helper's own program aside); or an entry that lists a file or folder that isn't there (or holds no file) or isn't under its platform's folder |
 | WM1037 | An entry without `name`, `version`, `license`, `source` or `text`, a licence that isn't SPDX, or a `text` or `offer` that isn't there |
 | WM1038 | A GPL, LGPL or AGPL part with neither an https `source` nor an `offer` |
 | WM1039 | A linked crate with no licence text either way |
-| WM1040 | A helper with no program for a platform being packed, or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
+| WM1040 | A helper with no program for a platform being packed, a bad `entry` path, bad `args` (more than 64, one empty or over 1024 characters, or on a process that isn't a helper), or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
 | WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
 | WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`, `ucrtbase`, `api-ms-win-crt-*`) |
 

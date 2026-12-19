@@ -50,11 +50,11 @@ codes! {
     WM1030 "A folder setting that isn't one" "A settings property with format folder is a folder an administrator picks for the module, which it reads or writes. It must be a string the server sets, with x-witty-access read or write." "Make it {\"type\": \"string\", \"format\": \"folder\", \"x-witty-access\": \"read\" or \"write\"}, without x-witty-scope person, and ask for files.read or files.write."
     WM1031 "A process that waits for a permission it can't wait for" "A process says optIn, the optional permission an administrator has to grant for it to run, and the host never starts it otherwise. The name has to be a permission of the module that says optional, the process has to list it in its own permissions, and it can't run always." "Name an optional permission of the module, list it in the process's permissions, and take run: always off."
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares) and settings/ (the module's settings pages), so a route of the module can't start with either." "Give the route another path."
-    WM1036 "A native file that nothing credits" "Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. A helper's own program under bundled/<os>-<arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/<os>-<arch>/ of the platform it is listed for." "Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing."
+    WM1036 "A native file that nothing credits" "Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. An entry that ends in / lists every file of that folder tree, and the folder has to hold one. A helper's own program under bundled/<os>-<arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/<os>-<arch>/ of the platform it is listed for." "Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing."
     WM1037 "A bundled part without its credit" "An entry of bundled has to say the part's name, version, licence (an SPDX expression), source (where its source is) and text (its licence text, a file in the module), so the package's CREDITS.md and credits.json can credit it. A text or offer it names has to be in the module." "Fill in what is missing, and add the licence text as a file of the module, such as licenses/<name>.txt."
     WM1038 "A GPL part without its source" "A bundled part under a GPL, LGPL or AGPL licence is distributed with the module, so its source must be had: source has to be an https address of the source of this very version, or offer has to name a written offer of the source in the module." "Set source to an https address with the version in it, such as the release's tarball, or add a written source offer and name it in offer."
     WM1039 "A linked crate without a licence text" "A Rust crate a program of the module links ships no licence file, and its licence isn't one whose standard text the SDK has, so its credit would have no text." "Add the crate to bundled with its licence text in the module, ask its makers to publish their licence file, or use another crate."
-    WM1040 "A helper or user library that can't work" "A helper process (helper: true) needs its program under bundled/<os>-<arch>/ for every platform the module is packed for. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it." "Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/<os>-<arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {\"type\": \"string\", \"x-witty-user-library\": true} without x-witty-scope person."
+    WM1040 "A helper or user library that can't work" "A helper process (helper: true) needs its program under bundled/<os>-<arch>/ for every platform the module is packed for. Its entry may be a path of folders inside that folder (jre/bin/java), never absolute, never with .. or an empty part. It takes at most 64 args of 1 to 1024 characters each, and only a helper takes args. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it." "Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/<os>-<arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {\"type\": \"string\", \"x-witty-user-library\": true} without x-witty-scope person."
     WM1041 "A file that can't be in a package" "A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected." "Take the file out of the module."
     WM1042 "A Windows program that needs the Visual C++ runtime" "A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too." "Build it with the C runtime linked statically: for Rust, RUSTFLAGS=\"-C target-feature=+crt-static\" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
@@ -151,6 +151,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     c.ports();
     c.native();
     c.bundled();
+    c.helpers();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
     c.views();
@@ -228,6 +229,10 @@ pub fn packed(dir: &Path, m: &Manifest) -> std::collections::BTreeSet<String> {
     }
     out
 }
+
+/// The most arguments a helper takes, and the most characters in one.
+const MOST_ARGS: usize = 64;
+const MOST_ARG: usize = 1024;
 
 /// Whether a file is a shared library: `.dll`, `.dylib`, `.so`, or a versioned `.so.N`.
 pub fn is_library(path: &str) -> bool {
@@ -484,7 +489,7 @@ impl Checker<'_> {
     /// The bundled native parts: their credits, their files, and what may be packed at all.
     fn bundled(&mut self) {
         let m = self.m;
-        let mut listed: HashSet<&str> = HashSet::new();
+        let mut listed: HashSet<String> = HashSet::new();
         for (i, b) in m.bundled.iter().enumerate() {
             let at = pointer!["bundled", i];
             let what = if b.name.is_empty() { format!("entry {i} of bundled") } else { b.name.clone() };
@@ -512,10 +517,17 @@ impl Checker<'_> {
                     let at = pointer!["bundled", i, "files", platform, j];
                     if !f.starts_with(&format!("{BUNDLED}/{platform}/")) {
                         self.bad(&WM1036, &at, format!("{f} isn't under {BUNDLED}/{platform}/"));
+                    } else if f.ends_with('/') {
+                        // A folder: every file under it is listed.
+                        let tree = files(self.dir, &format!("{f}**"));
+                        if tree.is_empty() {
+                            self.bad(&WM1036, &at, format!("the folder {f} isn't in the module, or holds no file"));
+                        }
+                        listed.extend(tree);
                     } else if !self.dir.join(f).is_file() {
                         self.bad(&WM1036, &at, format!("{f} isn't in the module"));
                     }
-                    listed.insert(f);
+                    listed.insert(f.clone());
                 }
             }
         }
@@ -531,11 +543,11 @@ impl Checker<'_> {
         let under = files(self.dir, &format!("{BUNDLED}/**"));
         let packed = packed(self.dir, m);
         for f in &under {
-            if !listed.contains(f.as_str()) && !helper(f) {
+            if !listed.contains(f) && !helper(f) {
                 self.bad(&WM1036, "/bundled", format!("{f} is under {BUNDLED}/, and no entry of bundled lists it"));
             }
         }
-        for f in packed.iter().filter(|f| is_library(f) && !listed.contains(f.as_str())) {
+        for f in packed.iter().filter(|f| is_library(f) && !listed.contains(*f)) {
             self.bad(&WM1036, "/bundled", format!("{f} is a shared library, and no entry of bundled lists it"));
         }
         for f in under.iter().chain(&packed) {
@@ -547,6 +559,45 @@ impl Checker<'_> {
                 && let Some(d) = std::fs::read(self.dir.join(f)).ok().and_then(|b| needs_vc_runtime(f, &b))
             {
                 self.found.push(d);
+            }
+        }
+    }
+
+    /// A process's program and a helper's arguments (WM1040).
+    fn helpers(&mut self) {
+        for (name, p) in &self.m.processes {
+            let entry = pointer!["processes", name, "entry"];
+            let e = &p.entry;
+            if !e.is_empty() {
+                let bad = e.starts_with('/')
+                    || e.contains('\\')
+                    || e.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+                    || e.split('/').next().is_some_and(|first| first.ends_with(':'));
+                if bad {
+                    let why = format!(
+                        "the entry {e:?} of {name} has to be a relative path of folders and a file, with no .., no empty part and no drive"
+                    );
+                    self.bad(&WM1040, &entry, why);
+                } else if e.contains('/') && !p.helper {
+                    self.bad(&WM1040, &entry, format!("the entry {e:?} of {name} has a folder in it, and only a helper's program may"));
+                }
+            }
+            let at = pointer!["processes", name, "args"];
+            if !p.args.is_empty() && !p.helper {
+                self.bad(&WM1040, &at, format!("{name} takes args, and only a helper (helper: true) does"));
+            }
+            if p.args.len() > MOST_ARGS {
+                self.bad(&WM1040, &at, format!("{name} has {} args, and at most {MOST_ARGS} are allowed", p.args.len()));
+            }
+            for (i, a) in p.args.iter().enumerate() {
+                let n = a.chars().count();
+                if !(1..=MOST_ARG).contains(&n) {
+                    self.bad(
+                        &WM1040,
+                        &pointer!["processes", name, "args", i],
+                        format!("an arg of {name} has {n} characters, and has to have 1 to {MOST_ARG}"),
+                    );
+                }
             }
         }
     }
@@ -1109,6 +1160,64 @@ mod tests {
         put(d.path(), "licenses/libpart.txt", "t");
         put(d.path(), "bundled/macos-x64/libpart.dylib", "macho");
         assert_eq!(codes(d.path()), ["WM1036 /bundled/0/files/linux-x64/0"], "under another platform's folder");
+    }
+
+    #[test]
+    fn a_folder_entry_lists_its_whole_tree() {
+        let procs = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}},
+            "jvm": {"helper": true, "entry": "jre/bin/java", "args": ["-jar", "$WITTY_BUNDLED/app.jar"], "limits": {"memory": "32MB", "cpu": 0.5}}});
+        let files = |list: Value| json!({"files": {"linux-x64": list}, "text": "bundled/linux-x64/jre/legal/LICENSE"});
+        let build = |list: Value| {
+            let d = module(json!({"bundled": [part("MIT", "https://example.org/x", files(list))], "processes": procs}));
+            put(d.path(), "licenses/libpart.txt", "t");
+            d
+        };
+        let d = build(json!(["bundled/linux-x64/jre/"]));
+        put(d.path(), "bundled/linux-x64/jre/bin/java", "the helper");
+        put(d.path(), "bundled/linux-x64/jre/lib/modules", "m");
+        put(d.path(), "bundled/linux-x64/jre/legal/LICENSE", "t");
+        assert_eq!(codes(d.path()), Vec::<String>::new(), "the tree is listed, a text may be inside it, and the helper is in it");
+        put(d.path(), "bundled/linux-x64/other/x", "x");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled"], "a file outside the listed tree");
+
+        let d = build(json!(["bundled/linux-x64/jre/"]));
+        let found = codes(d.path());
+        assert!(found.contains(&"WM1036 /bundled/0/files/linux-x64/0".to_owned()), "a folder that isn't there: {found:?}");
+        std::fs::create_dir_all(d.path().join("bundled/linux-x64/jre/empty")).unwrap();
+        assert!(codes(d.path()).contains(&"WM1036 /bundled/0/files/linux-x64/0".to_owned()), "a folder with no file");
+        let d = build(json!(["bundled/macos-x64/jre/"]));
+        put(d.path(), "bundled/macos-x64/jre/x", "x");
+        assert!(codes(d.path()).contains(&"WM1036 /bundled/0/files/linux-x64/0".to_owned()), "another platform's folder");
+    }
+
+    #[test]
+    fn a_helper_has_a_program_path_and_args_that_make_sense() {
+        let process = |p: Value| {
+            let mut v = json!({"limits": {"memory": "32MB", "cpu": 0.5}});
+            v.as_object_mut().unwrap().extend(p.as_object().unwrap().clone());
+            json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": v})
+        };
+        let many: Vec<String> = (0..65).map(|i| format!("a{i}")).collect();
+        let long = "x".repeat(1025);
+        let at = "WM1040 /processes/conv";
+        for (p, want) in [
+            (json!({"helper": true, "entry": "jre/bin/java", "args": ["-x", "$WITTY_BUNDLED/a", "$WITTY_DATA"]}), vec![]),
+            (json!({"helper": true, "entry": "jre//java"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "jre/../java"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "./java"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "jre/"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "C:/java"}), vec![format!("{at}/entry")]),
+            (json!({"entry": "sub/prog"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "args": [""]}), vec![format!("{at}/args/0")]),
+            (json!({"helper": true, "args": ["ok", long]}), vec![format!("{at}/args/1")]),
+            (json!({"helper": true, "args": many}), vec![format!("{at}/args")]),
+            (json!({"args": ["x"]}), vec![format!("{at}/args")]),
+        ] {
+            let d = module(json!({"processes": process(p.clone())}));
+            let mut found = codes(d.path());
+            found.retain(|c| c.starts_with("WM1040"));
+            assert_eq!(found, want, "{p}");
+        }
     }
 
     #[test]

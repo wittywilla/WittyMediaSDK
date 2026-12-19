@@ -602,8 +602,16 @@
           "default": "on-demand"
         },
         "entry": {
-          "description": "The program, relative to the package's bin/<os>-<arch>/, or bundled/<os>-<arch>/ for a helper (without .exe). Defaults to the process's name.",
-          "$ref": "#/$defs/path"
+          "description": "The program, relative to the package's bin/<os>-<arch>/, or bundled/<os>-<arch>/ for a helper (without .exe). A helper's may have folders in it, such as jre/bin/java. Never absolute, never with .. or an empty part (WM1040). Defaults to the process's name.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "args": {
+          "description": "A helper's arguments: at most 64, each 1 to 1024 characters (WM1040). The host replaces each exact token $WITTY_BUNDLED and $WITTY_DATA in an argument with the helper's bundled folder and the module's data folder, and expands nothing else. The host runs the helper's program directly, so no programs capability is needed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "helper": {
           "description": "A helper: a program built with the system's C library (glibc on Linux) that may load the module's bundled libraries and the library an administrator supplies (native.userLibrary). It is packed under bundled/<os>-<arch>/, gets WITTY_BUNDLED, and is reached over sockets between the module's processes. The module's other programs never load native libraries.",
@@ -1504,7 +1512,7 @@
           "$ref": "#/$defs/path"
         },
         "files": {
-          "description": "Its files, for each platform it is built for, each under bundled/<os>-<arch>/. witty pack puts only a platform's own into its package.",
+          "description": "Its files, for each platform it is built for, each under bundled/<os>-<arch>/. An entry that ends in / lists the whole folder tree under it, which has to hold a file. witty pack puts only a platform's own into its package.",
           "type": "object",
           "propertyNames": {
             "pattern": "^(linux|macos|windows)-(x64|arm64)$"
