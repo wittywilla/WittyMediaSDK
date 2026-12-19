@@ -595,7 +595,7 @@ fn a_server_command_and_a_buttons_own_actions_are_taken() {
             {"id": "get", "component": "Button", "props": {"label": "Download", "download": "/api/v2/backups/3", "filename": "backup.zip"}},
             {"id": "key", "component": "Button", "props": {"label": "Copy", "copy": "made-up-key"}},
             {"id": "restore", "component": "Button",
-             "props": {"label": "Restore", "op": "admin.backup.restore", "upload": {"name": "restore", "accept": ".zip", "maxMb": 512}}}
+             "props": {"label": "Restore", "op": "admin.backup.restore", "upload": {"name": "restore", "accept": [".zip", "application/zip"], "maxMb": 512}}}
         ]
     }))
     .unwrap();

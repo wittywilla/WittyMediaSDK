@@ -88,7 +88,7 @@ Values only one kind uses go in its `params`, so every action stays small.
   "Press Ctrl+C" (Cmd+C on a Mac). Every app does the same.
 - **`download`**: saves `url` as `params.filename`, signed in. `url` is a path on the same server
   (`/api/v2/...`), never a full address: `external` opens pages elsewhere. This saves a file.
-- **`upload`**: asks for a file (`params.accept`, such as `.zip`; `params.maxMb`), sends its bytes as
+- **`upload`**: asks for a file (`params.accept`, a list of types or endings such as `["video/*"]` or `[".zip"]`; `params.maxMb`), sends its bytes as
   they are to `POST /api/v2/uploads?action=<screen>/<params.name>`, showing how far it has got, and gets back an
   upload ID. Then it runs the command `op` with its `params` and `params.upload` set to that ID.
   Commands stay JSON. `params.name` is the action's name on its screen: the server finds the action's own

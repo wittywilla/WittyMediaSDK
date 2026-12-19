@@ -570,6 +570,10 @@ impl<'m> Validator<'m> {
                 let fix = "Give upload a name (the server finds its size limit by it) and an op to run with the file.";
                 self.err(at("props/upload"), fix, "an upload needs a name and a command");
             }
+            if p.object("upload").and_then(|u| u.get("accept")).is_some_and(|a| !crate::cards::accepts(a)) {
+                let fix = "List types or endings, such as [\"video/*\"] or [\".zip\"].";
+                self.err(at("props/upload/accept"), fix, "an upload's accept is a list of file types");
+            }
             if p.text("download").starts_with("//") || (!p.text("download").is_empty() && !p.text("download").starts_with('/')) {
                 let fix = "Use a path on this server, such as /api/v2/backups/3; external opens pages elsewhere.";
                 self.err(at("props/download"), fix, "a download is of a path on this server");

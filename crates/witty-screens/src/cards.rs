@@ -135,10 +135,22 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
 pub(crate) fn sound(a: &Action) -> bool {
     match a.kind.as_str() {
         "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
-        "upload" => !a.params.text("name").is_empty() && !a.op.is_empty(),
+        "upload" => !a.params.text("name").is_empty() && !a.op.is_empty() && a.params.get("accept").is_none_or(accepts),
         "copy" => !a.params.text("text").is_empty(),
         _ => true,
     }
+}
+
+/// Whether an upload's accept is a list of file types (video/*, image/png) or endings (.zip).
+pub(crate) fn accepts(v: &serde_json::Value) -> bool {
+    let kind = |s: &str| {
+        let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-');
+        match s.split_once('/') {
+            Some((a, b)) => !a.is_empty() && a.chars().all(ok) && (b == "*" || (!b.is_empty() && b.chars().all(ok))),
+            None => s.len() > 1 && s.starts_with('.') && s[1..].chars().all(|c| c.is_ascii_alphanumeric()),
+        }
+    };
+    v.as_array().is_some_and(|l| !l.is_empty() && l.len() <= 20 && l.iter().all(|x| x.as_str().is_some_and(|s| s.len() <= 100 && kind(s))))
 }
 
 /// Whether a field's pattern reads alike in Rust and in JavaScript: no lookaround and no

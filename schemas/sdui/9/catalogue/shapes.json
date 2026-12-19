@@ -848,8 +848,8 @@
       },
       {
         "name": "accept",
-        "type": "string",
-        "label": "What files it takes, such as .zip"
+        "type": "list",
+        "label": "What files it takes: types (video/*, image/png) or endings (.zip)"
       },
       {
         "name": "maxMb",
