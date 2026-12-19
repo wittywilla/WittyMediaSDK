@@ -1490,7 +1490,7 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
     // The rest: progress, annotations, settings, the dictionary, a report.
     ok("11", "reader.progress", json!({"position": 1.5, "total": 2}));
     assert_eq!(h.reader_open(&sam, "read", "11").unwrap()["start"], 1.5, "it starts where the person stopped");
-    assert_eq!(h.readers().progress(2, "11"), Some((1.5, 2.0)));
+    assert_eq!(h.readers().progress("2", "11"), Some((1.5, 2.0)));
     let a = ok(
         "11",
         "reader.annotations.add",
@@ -1632,7 +1632,7 @@ async fn annotations_have_limits_and_belong_to_one_person_and_book() {
     call(&h, 2, "read", Some("11"), "reader.progress", json!({"position": 0.5, "total": 2})).unwrap();
     let r = h.readers();
     assert_eq!(
-        (r.progress(2, "11"), r.progress(3, "11"), r.progress(4, "11"), r.progress(2, "10")),
+        (r.progress("2", "11"), r.progress("3", "11"), r.progress("4", "11"), r.progress("2", "10")),
         (Some((1.25, 2.0)), Some((0.5, 2.0)), None, Some((0.0, 1.0)))
     );
     let start = |p: usize| h.reader_open(&people()[p], "read", "11").unwrap()["start"].clone();
@@ -1664,7 +1664,7 @@ async fn reader_settings_are_shared_by_every_reader_module() {
 
     // Annotations and where people stopped are shared too: one server, one set.
     call(&one, 1, "read", Some("9"), "reader.annotations.add", json!({"annotation": {"kind": "bookmark", "chapter": 3}})).unwrap();
-    assert_eq!(shared.annotations(2, "9"), 1);
+    assert_eq!(shared.annotations("2", "9"), 1);
     one.stop().await;
     two.stop().await;
     alone.stop().await;

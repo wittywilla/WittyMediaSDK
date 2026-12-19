@@ -847,13 +847,13 @@ async fn a_persons_limits_decide_which_items_are_allowed() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     let ids: Vec<String> = ["1", "2", "3", "nope", "4"].map(Into::into).into();
-    let allowed = |person| {
+    let allowed = |person: String| {
         let (c, items) = (c.clone(), ids.clone());
         async move { c.items_allowed(&AllowedRequest { person, items }).await.unwrap().allowed }
     };
-    assert_eq!(allowed(1).await, [true, true, true, false, true], "an administrator has no ceiling");
-    assert_eq!(allowed(2).await, [true, true, false, false, true], "Sam is under 13: item 2 is from 12, item 3 from 16");
-    assert_eq!(allowed(3).await, [true, true, false, false, true], "Robin is under 16");
+    assert_eq!(allowed("1".into()).await, [true, true, true, false, true], "an administrator has no ceiling");
+    assert_eq!(allowed("2".into()).await, [true, true, false, false, true], "Sam is under 13: item 2 is from 12, item 3 from 16");
+    assert_eq!(allowed("3".into()).await, [true, true, false, false, true], "Robin is under 16");
     let many = |n: usize| AllowedRequest { person: "2".into(), items: vec!["1".into(); n] };
     assert_eq!(c.items_allowed(&many(500)).await.unwrap().allowed.len(), 500);
     assert_eq!(refused(c.items_allowed(&many(501)).await), (400, "WM3002".into()));
@@ -1107,7 +1107,7 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     assert_eq!(refused(c.start_session(&PlayStart { title: " ".into(), ..start_play("video", "2") }).await).0, 400);
     assert_eq!(refused(c.start_session(&start_play("video", "99")).await).0, 404);
     for kind in ["music", "read", "game"] {
-        assert!(c.start_session(&start_play(kind, 2)).await.is_ok(), "{kind}");
+        assert!(c.start_session(&start_play(kind, "2")).await.is_ok(), "{kind}");
     }
     assert_eq!(h.plays().len(), 3);
 
@@ -1171,7 +1171,7 @@ async fn the_audit_trail_holds_the_modules_own_rows() {
         ("65 characters", add(&format!("a.{}", "b".repeat(63)), None, None, None).await),
         ("a long detail", add("x", None, Some(&"d".repeat(2049)), None).await),
         ("a long target", add("x", Some(&"t".repeat(257)), None, None).await),
-        ("an unknown person", add("x", None, None, Some(99)).await),
+        ("an unknown person", add("x", None, None, Some("99")).await),
     ] {
         assert!(r.is_err(), "{what}");
     }
