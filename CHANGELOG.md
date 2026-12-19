@@ -6,6 +6,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 ## 0.10.0-alpha (not released)
 
 - A module's page command answers `witty::Answer` (the SDUI Answer, with `Answer::refresh()`, `errors(..)`, `message(..)`, `go(..)` and the rest) and not a raw map; `WittyHost::command` returns it typed, and refuses a body that isn't one.
+- **Rust only.** The Go SDK of module API 6 is gone: the `wittymodule` package and tool, `service/`, `host/`, the Go and TypeScript SDUI (`sdui/`, `kit/sdui`), `kit/facade`, `kit/web`, `kit/module-kit.sh` and its templates, `template/wittyhello`, `module.json`, `go.mod`, the Go CI and release workflows, and the old SDUI docs. `kit/view` (the host kit's scripts) stays. The README describes the Rust SDK.
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.
