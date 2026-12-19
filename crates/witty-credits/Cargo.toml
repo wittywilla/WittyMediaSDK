@@ -1,0 +1,16 @@
+[package]
+name = "witty-credits"
+description = "Credits for what a program includes: the Rust crates it links, from cargo metadata, and native parts, with their licence texts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+include = ["src/**", "texts/**", "Cargo.toml"]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
