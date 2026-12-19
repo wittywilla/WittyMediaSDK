@@ -508,18 +508,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The bytes of the whole file, when there is no Range.",
-            "content": {
-              "application/octet-stream": {
-                "schema": {
-                  "type": "string",
-                  "contentMediaType": "application/octet-stream"
-                }
-              }
-            }
-          },
-          "206": {
-            "description": "The bytes of the range, at most 4 MiB, with Content-Range.",
+            "description": "The bytes: of the whole file with no Range, or with a Range 206 and Content-Range, at most 4 MiB.",
             "content": {
               "application/octet-stream": {
                 "schema": {
