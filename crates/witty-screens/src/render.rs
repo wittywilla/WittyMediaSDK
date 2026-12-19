@@ -1852,7 +1852,7 @@ impl<'a> Renderer<'a> {
             .filter_map(|s| all.iter().find(|o| o.value == *s))
             .map(|o| {
                 let mut m = json!({"value": o.value, "label": o.label});
-                if matches!(o.value.as_str(), "added" | "newest" | "rating" | "year") {
+                if matches!(o.value.as_str(), "added" | "released" | "rating" | "year") {
                     m["descFirst"] = true.into();
                 }
                 m

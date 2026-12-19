@@ -2078,7 +2078,7 @@
   {
     "type": "FilterBar",
     "label": "Filter and sort",
-    "description": "The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show (\"1 title\", \"12 titles\"). Each order can be turned around; the bar sends desc=1 for descending and desc=0 for ascending, and an order that starts descending (newest year first) says so with descFirst.",
+    "description": "The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show (\"1 title\", \"12 titles\"). Each order can be turned around; the bar sends desc=1 for descending and desc=0 for ascending, and an order that starts descending (the latest release first) says so with descFirst.",
     "icon": "filter",
     "category": "navigation",
     "authored": true,
@@ -2165,7 +2165,7 @@
         "default": [
           "title",
           "added",
-          "newest",
+          "released",
           "rating"
         ],
         "options": [
@@ -2178,12 +2178,8 @@
             "label": "Date added"
           },
           {
-            "value": "newest",
-            "label": "Newest release"
-          },
-          {
-            "value": "oldest",
-            "label": "Oldest release"
+            "value": "released",
+            "label": "Release date"
           },
           {
             "value": "creator",

@@ -17,12 +17,18 @@
         {
           "id": "tabs",
           "component": "Tabs",
-          "props": {"default": "recent", "style": "tabs"},
+          "props": {
+            "default": "recent",
+            "style": "tabs"
+          },
           "children": [
             {
               "id": "recent",
               "component": "Tab",
-              "props": {"icon": "history", "label": "Recent"},
+              "props": {
+                "icon": "history",
+                "label": "Recent"
+              },
               "children": [
                 {
                   "id": "recent-row",
@@ -31,21 +37,37 @@
                     "cardSize": "l",
                     "detail": true,
                     "empty": "message",
-                    "emptyAction": {"label": "Open Classics", "to": "/page/wittyplay-online?tab=classics"},
+                    "emptyAction": {
+                      "label": "Open Classics",
+                      "to": "/page/wittyplay-online?tab=classics"
+                    },
                     "emptyText": "Nothing played yet. Pick a game from Classics.",
                     "focusGrow": true,
                     "seeAll": "never",
                     "title": ""
                   },
-                  "source": {"limit": 20, "type": "wittyplay.recent"}
+                  "source": {
+                    "limit": 20,
+                    "type": "wittyplay.recent"
+                  }
                 }
               ]
             },
             {
               "id": "consoles",
               "component": "Tab",
-              "props": {"icon": "game", "label": "Consoles"},
-              "when": {"not": {"platform": ["web", "desktop"]}},
+              "props": {
+                "icon": "game",
+                "label": "Consoles"
+              },
+              "when": {
+                "not": {
+                  "platform": [
+                    "web",
+                    "desktop"
+                  ]
+                }
+              },
               "children": [
                 {
                   "id": "consoles-grid",
@@ -53,74 +75,128 @@
                   "props": {
                     "cardStyle": "tile",
                     "empty": "message",
-                    "emptyAction": {"label": "Add a games library", "native": "settings", "when": {"admin": true}},
+                    "emptyAction": {
+                      "label": "Add a games library",
+                      "native": "settings",
+                      "when": {
+                        "admin": true
+                      }
+                    },
                     "emptyHint": "An administrator adds a games library in Settings; its games appear after a scan.",
                     "emptyText": "No games in your libraries yet.",
                     "title": "Consoles with games"
                   },
-                  "source": {"limit": 60, "type": "wittyplay.library"}
+                  "source": {
+                    "limit": 60,
+                    "type": "wittyplay.library"
+                  }
                 }
               ]
             },
             {
               "id": "all",
               "component": "Tab",
-              "props": {"icon": "library", "label": "All games"},
-              "when": {"not": {"platform": ["web", "desktop"]}},
+              "props": {
+                "icon": "library",
+                "label": "All games"
+              },
+              "when": {
+                "not": {
+                  "platform": [
+                    "web",
+                    "desktop"
+                  ]
+                }
+              },
               "children": [
                 {
                   "id": "libraries-grid",
                   "component": "Grid",
                   "props": {
                     "empty": "message",
-                    "emptyAction": {"label": "Add a games library", "native": "settings", "when": {"admin": true}},
+                    "emptyAction": {
+                      "label": "Add a games library",
+                      "native": "settings",
+                      "when": {
+                        "admin": true
+                      }
+                    },
                     "emptyHint": "An administrator adds a games library in Settings; its games appear after a scan.",
                     "emptyText": "No games library here yet.",
                     "title": "Games libraries"
                   },
-                  "source": {"kind": "games", "type": "libraries"}
+                  "source": {
+                    "kind": "games",
+                    "type": "libraries"
+                  }
                 }
               ]
             },
             {
               "id": "classics",
               "component": "Tab",
-              "props": {"icon": "game", "label": "Classics"},
+              "props": {
+                "icon": "game",
+                "label": "Classics"
+              },
               "children": [
                 {
                   "id": "eras",
                   "component": "Grid",
                   "props": {
                     "empty": "message",
-                    "emptyAction": {"label": "Add a games library", "native": "settings", "when": {"admin": true}},
+                    "emptyAction": {
+                      "label": "Add a games library",
+                      "native": "settings",
+                      "when": {
+                        "admin": true
+                      }
+                    },
                     "emptyHint": "An administrator adds a games library in Settings; its games appear after a scan.",
                     "emptyText": "No games in your libraries yet.",
                     "title": "Classics by era"
                   },
-                  "source": {"type": "wittyplay.collections"}
+                  "source": {
+                    "type": "wittyplay.collections"
+                  }
                 }
               ]
             },
             {
               "id": "together",
               "component": "Tab",
-              "props": {"icon": "users", "label": "Together"},
+              "props": {
+                "icon": "users",
+                "label": "Together"
+              },
               "children": [
                 {
                   "id": "lobby",
                   "component": "Split",
-                  "props": {"ratio": "1:2", "stackBelow": "expanded"},
+                  "props": {
+                    "ratio": "1:2",
+                    "stackBelow": "expanded"
+                  },
                   "children": [
                     {
                       "id": "friends",
                       "component": "List",
-                      "props": {"empty": "message", "emptyText": "No friends are online right now.", "focusable": true, "title": "Friends"},
-                      "source": {"type": "wittyplay.friends"}
+                      "props": {
+                        "empty": "message",
+                        "emptyText": "No friends are online right now.",
+                        "focusable": true,
+                        "title": "Friends"
+                      },
+                      "source": {
+                        "type": "wittyplay.friends"
+                      }
                     },
                     {
                       "id": "rooms-side",
                       "component": "Stack",
-                      "props": {"gap": "l"},
+                      "props": {
+                        "gap": "l"
+                      },
                       "children": [
                         {
                           "id": "room",
@@ -131,13 +207,22 @@
                             "focusable": true,
                             "title": "Your room"
                           },
-                          "source": {"type": "wittyplay.room"}
+                          "source": {
+                            "type": "wittyplay.room"
+                          }
                         },
                         {
                           "id": "rooms",
                           "component": "Grid",
-                          "props": {"empty": "message", "emptyText": "No friend has a room open.", "focusable": true, "title": "Open rooms"},
-                          "source": {"type": "wittyplay.rooms"}
+                          "props": {
+                            "empty": "message",
+                            "emptyText": "No friend has a room open.",
+                            "focusable": true,
+                            "title": "Open rooms"
+                          },
+                          "source": {
+                            "type": "wittyplay.rooms"
+                          }
                         }
                       ]
                     }
@@ -148,20 +233,33 @@
             {
               "id": "memories",
               "component": "Tab",
-              "props": {"icon": "photo", "label": "Memories"},
+              "props": {
+                "icon": "photo",
+                "label": "Memories"
+              },
               "children": [
                 {
                   "id": "memories-grid",
                   "component": "Grid",
-                  "props": {"empty": "message", "emptyText": "Saves and screenshots you keep appear here.", "title": "This week"},
-                  "source": {"limit": 60, "type": "wittyplay.memories"}
+                  "props": {
+                    "empty": "message",
+                    "emptyText": "Saves and screenshots you keep appear here.",
+                    "title": "This week"
+                  },
+                  "source": {
+                    "limit": 60,
+                    "type": "wittyplay.memories"
+                  }
                 }
               ]
             },
             {
               "id": "discover",
               "component": "Tab",
-              "props": {"icon": "sparkles", "label": "Discover"},
+              "props": {
+                "icon": "sparkles",
+                "label": "Discover"
+              },
               "children": [
                 {
                   "id": "consoles-row",
@@ -171,25 +269,71 @@
                     "emptyText": "No console plays here yet. An administrator sets them up in Settings.",
                     "title": "What this server plays"
                   },
-                  "source": {"limit": 40, "only": "ready", "type": "wittyplay.consoles"}
+                  "source": {
+                    "limit": 40,
+                    "only": "ready",
+                    "type": "wittyplay.consoles"
+                  }
                 }
               ]
             }
           ]
         },
-        {"id": "dock", "component": "Dock", "props": {"legend": true}}
+        {
+          "id": "dock",
+          "component": "Dock",
+          "props": {
+            "legend": true
+          }
+        }
       ],
       "icon": "game",
       "description": "WittyPlay Online: recent games, classics by era, friends and rooms, memories.",
       "scope": "wittyplay",
       "regions": {
-        "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+        "statusBar": [
+          {
+            "id": "me",
+            "kind": "profile",
+            "text": "WittyPlay Online"
+          },
+          {
+            "id": "server",
+            "kind": "server"
+          }
+        ],
         "systemDock": [
-          {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-          {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-          {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-          {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-          {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings"}
+          {
+            "id": "search",
+            "label": "Search",
+            "icon": "search",
+            "route": "/search"
+          },
+          {
+            "id": "together",
+            "label": "Together",
+            "icon": "users",
+            "route": "/page/wittyplay-online?tab=together"
+          },
+          {
+            "id": "controllers",
+            "label": "Controllers",
+            "icon": "devices",
+            "route": "/page/wittyplay-controllers",
+            "as": "layer"
+          },
+          {
+            "id": "memories",
+            "label": "Memories",
+            "icon": "photo",
+            "route": "/page/wittyplay-online?tab=memories"
+          },
+          {
+            "id": "settings",
+            "label": "Settings",
+            "icon": "settings",
+            "route": "/page/wittyplay-settings"
+          }
         ]
       }
     },
@@ -202,15 +346,32 @@
       "canPersonalise": true,
       "platform": "tvos",
       "locale": "en-GB",
-      "libraryKinds": ["movies", "shows", "music", "photos"],
-      "features": ["live-tv", "recommendations", "music"],
-      "modules": ["wittyplay"],
-      "scopes": {"wittyplay": {"accent": "#7F46B8"}}
+      "libraryKinds": [
+        "movies",
+        "shows",
+        "music",
+        "photos"
+      ],
+      "features": [
+        "live-tv",
+        "recommendations",
+        "music"
+      ],
+      "modules": [
+        "wittyplay"
+      ],
+      "scopes": {
+        "wittyplay": {
+          "accent": "#7F46B8"
+        }
+      }
     },
     "data": {
       "sources": [
         {
-          "match": {"type": "wittyplay.recent"},
+          "match": {
+            "type": "wittyplay.recent"
+          },
           "items": [
             {
               "id": "7101",
@@ -218,10 +379,14 @@
               "title": "Star Tide",
               "subtitle": "16-bit classics · 1 to 2 players · Played 3 hr 12 min · Save state 3 ready",
               "runtimeSec": 11520,
-              "images": {"poster": "/api/items/7101/poster"},
+              "images": {
+                "poster": "/api/items/7101/poster"
+              },
               "route": "/game/7101",
               "playId": "7101",
-              "badges": ["16-bit"],
+              "badges": [
+                "16-bit"
+              ],
               "scope": "wittyplay"
             },
             {
@@ -230,10 +395,14 @@
               "title": "Pixel Orchard",
               "subtitle": "8-bit classics · 1 to 2 players · Played 48 min",
               "runtimeSec": 2880,
-              "images": {"poster": "/api/items/7102/poster"},
+              "images": {
+                "poster": "/api/items/7102/poster"
+              },
               "route": "/game/7102",
               "playId": "7102",
-              "badges": ["8-bit"],
+              "badges": [
+                "8-bit"
+              ],
               "scope": "wittyplay"
             },
             {
@@ -241,16 +410,22 @@
               "kind": "game",
               "title": "Lantern Keep",
               "subtitle": "Handheld classics · 1 player",
-              "images": {"poster": "/api/items/7103/poster"},
+              "images": {
+                "poster": "/api/items/7103/poster"
+              },
               "route": "/game/7103",
               "playId": "7103",
-              "badges": ["Handheld"],
+              "badges": [
+                "Handheld"
+              ],
               "scope": "wittyplay"
             }
           ]
         },
         {
-          "match": {"type": "wittyplay.collections"},
+          "match": {
+            "type": "wittyplay.collections"
+          },
           "items": [
             {
               "id": "era-8-bit",
@@ -259,7 +434,9 @@
               "subtitle": "24 games",
               "count": 24,
               "route": "/games?era=8-bit",
-              "badges": ["8-bit"],
+              "badges": [
+                "8-bit"
+              ],
               "icon": "game",
               "scope": "wittyplay"
             },
@@ -270,7 +447,9 @@
               "subtitle": "31 games",
               "count": 31,
               "route": "/games?era=16-bit",
-              "badges": ["16-bit"],
+              "badges": [
+                "16-bit"
+              ],
               "icon": "game",
               "scope": "wittyplay"
             },
@@ -281,31 +460,69 @@
               "subtitle": "12 games",
               "count": 12,
               "route": "/games?era=pocket",
-              "badges": ["Handheld"],
+              "badges": [
+                "Handheld"
+              ],
               "icon": "game",
               "scope": "wittyplay"
             }
           ]
         },
         {
-          "match": {"type": "wittyplay.friends"},
+          "match": {
+            "type": "wittyplay.friends"
+          },
           "items": [
             {
               "id": "profile-2",
               "kind": "person",
               "title": "Pip",
               "subtitle": "Playing Star Tide",
-              "badges": ["Playing"],
+              "badges": [
+                "Playing"
+              ],
               "icon": "user",
               "scope": "wittyplay"
             },
-            {"id": "profile-3", "kind": "person", "title": "Sam", "subtitle": "Online", "badges": ["Online"], "icon": "user", "scope": "wittyplay"},
-            {"id": "profile-4", "kind": "person", "title": "Tom", "subtitle": "Away", "badges": ["Away"], "icon": "user", "scope": "wittyplay"},
-            {"id": "profile-5", "kind": "person", "title": "Lee", "subtitle": "Offline", "badges": ["Offline"], "icon": "user", "scope": "wittyplay"}
+            {
+              "id": "profile-3",
+              "kind": "person",
+              "title": "Sam",
+              "subtitle": "Online",
+              "badges": [
+                "Online"
+              ],
+              "icon": "user",
+              "scope": "wittyplay"
+            },
+            {
+              "id": "profile-4",
+              "kind": "person",
+              "title": "Tom",
+              "subtitle": "Away",
+              "badges": [
+                "Away"
+              ],
+              "icon": "user",
+              "scope": "wittyplay"
+            },
+            {
+              "id": "profile-5",
+              "kind": "person",
+              "title": "Lee",
+              "subtitle": "Offline",
+              "badges": [
+                "Offline"
+              ],
+              "icon": "user",
+              "scope": "wittyplay"
+            }
           ]
         },
         {
-          "match": {"type": "wittyplay.rooms"},
+          "match": {
+            "type": "wittyplay.rooms"
+          },
           "items": [
             {
               "id": "s-moth",
@@ -313,7 +530,9 @@
               "title": "Moth Racer · 3 of 4",
               "subtitle": "Shared · Sam",
               "count": 3,
-              "badges": ["Shared"],
+              "badges": [
+                "Shared"
+              ],
               "icon": "users",
               "scope": "wittyplay"
             },
@@ -323,7 +542,9 @@
               "title": "Tin Roof Tennis · 1 of 2",
               "subtitle": "Shared · Ines",
               "count": 1,
-              "badges": ["Shared"],
+              "badges": [
+                "Shared"
+              ],
               "icon": "users",
               "scope": "wittyplay"
             }
@@ -341,7 +562,18 @@
             "kind": "custom",
             "title": "What this server plays",
             "sections": [
-              {"id": "consoles", "component": "Grid", "props": {"title": ""}, "source": {"limit": 60, "only": "all", "type": "wittyplay.consoles"}}
+              {
+                "id": "consoles",
+                "component": "Grid",
+                "props": {
+                  "title": ""
+                },
+                "source": {
+                  "limit": 60,
+                  "only": "all",
+                  "type": "wittyplay.consoles"
+                }
+              }
             ],
             "icon": "game",
             "description": "Every console, whether its games play on this server, and how."
@@ -354,12 +586,18 @@
               {
                 "id": "tabs",
                 "component": "Tabs",
-                "props": {"default": "recent", "style": "tabs"},
+                "props": {
+                  "default": "recent",
+                  "style": "tabs"
+                },
                 "children": [
                   {
                     "id": "recent",
                     "component": "Tab",
-                    "props": {"icon": "history", "label": "Recent"},
+                    "props": {
+                      "icon": "history",
+                      "label": "Recent"
+                    },
                     "children": [
                       {
                         "id": "recent-row",
@@ -368,21 +606,37 @@
                           "cardSize": "l",
                           "detail": true,
                           "empty": "message",
-                          "emptyAction": {"label": "Open Classics", "to": "/page/wittyplay-online?tab=classics"},
+                          "emptyAction": {
+                            "label": "Open Classics",
+                            "to": "/page/wittyplay-online?tab=classics"
+                          },
                           "emptyText": "Nothing played yet. Pick a game from Classics.",
                           "focusGrow": true,
                           "seeAll": "never",
                           "title": ""
                         },
-                        "source": {"limit": 20, "type": "wittyplay.recent"}
+                        "source": {
+                          "limit": 20,
+                          "type": "wittyplay.recent"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "consoles",
                     "component": "Tab",
-                    "props": {"icon": "game", "label": "Consoles"},
-                    "when": {"not": {"platform": ["web", "desktop"]}},
+                    "props": {
+                      "icon": "game",
+                      "label": "Consoles"
+                    },
+                    "when": {
+                      "not": {
+                        "platform": [
+                          "web",
+                          "desktop"
+                        ]
+                      }
+                    },
                     "children": [
                       {
                         "id": "consoles-grid",
@@ -390,74 +644,128 @@
                         "props": {
                           "cardStyle": "tile",
                           "empty": "message",
-                          "emptyAction": {"label": "Add a games library", "native": "settings", "when": {"admin": true}},
+                          "emptyAction": {
+                            "label": "Add a games library",
+                            "native": "settings",
+                            "when": {
+                              "admin": true
+                            }
+                          },
                           "emptyHint": "An administrator adds a games library in Settings; its games appear after a scan.",
                           "emptyText": "No games in your libraries yet.",
                           "title": "Consoles with games"
                         },
-                        "source": {"limit": 60, "type": "wittyplay.library"}
+                        "source": {
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "all",
                     "component": "Tab",
-                    "props": {"icon": "library", "label": "All games"},
-                    "when": {"not": {"platform": ["web", "desktop"]}},
+                    "props": {
+                      "icon": "library",
+                      "label": "All games"
+                    },
+                    "when": {
+                      "not": {
+                        "platform": [
+                          "web",
+                          "desktop"
+                        ]
+                      }
+                    },
                     "children": [
                       {
                         "id": "libraries-grid",
                         "component": "Grid",
                         "props": {
                           "empty": "message",
-                          "emptyAction": {"label": "Add a games library", "native": "settings", "when": {"admin": true}},
+                          "emptyAction": {
+                            "label": "Add a games library",
+                            "native": "settings",
+                            "when": {
+                              "admin": true
+                            }
+                          },
                           "emptyHint": "An administrator adds a games library in Settings; its games appear after a scan.",
                           "emptyText": "No games library here yet.",
                           "title": "Games libraries"
                         },
-                        "source": {"kind": "games", "type": "libraries"}
+                        "source": {
+                          "kind": "games",
+                          "type": "libraries"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "classics",
                     "component": "Tab",
-                    "props": {"icon": "game", "label": "Classics"},
+                    "props": {
+                      "icon": "game",
+                      "label": "Classics"
+                    },
                     "children": [
                       {
                         "id": "eras",
                         "component": "Grid",
                         "props": {
                           "empty": "message",
-                          "emptyAction": {"label": "Add a games library", "native": "settings", "when": {"admin": true}},
+                          "emptyAction": {
+                            "label": "Add a games library",
+                            "native": "settings",
+                            "when": {
+                              "admin": true
+                            }
+                          },
                           "emptyHint": "An administrator adds a games library in Settings; its games appear after a scan.",
                           "emptyText": "No games in your libraries yet.",
                           "title": "Classics by era"
                         },
-                        "source": {"type": "wittyplay.collections"}
+                        "source": {
+                          "type": "wittyplay.collections"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "together",
                     "component": "Tab",
-                    "props": {"icon": "users", "label": "Together"},
+                    "props": {
+                      "icon": "users",
+                      "label": "Together"
+                    },
                     "children": [
                       {
                         "id": "lobby",
                         "component": "Split",
-                        "props": {"ratio": "1:2", "stackBelow": "expanded"},
+                        "props": {
+                          "ratio": "1:2",
+                          "stackBelow": "expanded"
+                        },
                         "children": [
                           {
                             "id": "friends",
                             "component": "List",
-                            "props": {"empty": "message", "emptyText": "No friends are online right now.", "focusable": true, "title": "Friends"},
-                            "source": {"type": "wittyplay.friends"}
+                            "props": {
+                              "empty": "message",
+                              "emptyText": "No friends are online right now.",
+                              "focusable": true,
+                              "title": "Friends"
+                            },
+                            "source": {
+                              "type": "wittyplay.friends"
+                            }
                           },
                           {
                             "id": "rooms-side",
                             "component": "Stack",
-                            "props": {"gap": "l"},
+                            "props": {
+                              "gap": "l"
+                            },
                             "children": [
                               {
                                 "id": "room",
@@ -468,13 +776,22 @@
                                   "focusable": true,
                                   "title": "Your room"
                                 },
-                                "source": {"type": "wittyplay.room"}
+                                "source": {
+                                  "type": "wittyplay.room"
+                                }
                               },
                               {
                                 "id": "rooms",
                                 "component": "Grid",
-                                "props": {"empty": "message", "emptyText": "No friend has a room open.", "focusable": true, "title": "Open rooms"},
-                                "source": {"type": "wittyplay.rooms"}
+                                "props": {
+                                  "empty": "message",
+                                  "emptyText": "No friend has a room open.",
+                                  "focusable": true,
+                                  "title": "Open rooms"
+                                },
+                                "source": {
+                                  "type": "wittyplay.rooms"
+                                }
                               }
                             ]
                           }
@@ -485,20 +802,33 @@
                   {
                     "id": "memories",
                     "component": "Tab",
-                    "props": {"icon": "photo", "label": "Memories"},
+                    "props": {
+                      "icon": "photo",
+                      "label": "Memories"
+                    },
                     "children": [
                       {
                         "id": "memories-grid",
                         "component": "Grid",
-                        "props": {"empty": "message", "emptyText": "Saves and screenshots you keep appear here.", "title": "This week"},
-                        "source": {"limit": 60, "type": "wittyplay.memories"}
+                        "props": {
+                          "empty": "message",
+                          "emptyText": "Saves and screenshots you keep appear here.",
+                          "title": "This week"
+                        },
+                        "source": {
+                          "limit": 60,
+                          "type": "wittyplay.memories"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "discover",
                     "component": "Tab",
-                    "props": {"icon": "sparkles", "label": "Discover"},
+                    "props": {
+                      "icon": "sparkles",
+                      "label": "Discover"
+                    },
                     "children": [
                       {
                         "id": "consoles-row",
@@ -508,25 +838,71 @@
                           "emptyText": "No console plays here yet. An administrator sets them up in Settings.",
                           "title": "What this server plays"
                         },
-                        "source": {"limit": 40, "only": "ready", "type": "wittyplay.consoles"}
+                        "source": {
+                          "limit": 40,
+                          "only": "ready",
+                          "type": "wittyplay.consoles"
+                        }
                       }
                     ]
                   }
                 ]
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "game",
             "description": "WittyPlay Online: recent games, classics by era, friends and rooms, memories.",
             "scope": "wittyplay",
             "regions": {
-              "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+              "statusBar": [
+                {
+                  "id": "me",
+                  "kind": "profile",
+                  "text": "WittyPlay Online"
+                },
+                {
+                  "id": "server",
+                  "kind": "server"
+                }
+              ],
               "systemDock": [
-                {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-                {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-                {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-                {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-                {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings"}
+                {
+                  "id": "search",
+                  "label": "Search",
+                  "icon": "search",
+                  "route": "/search"
+                },
+                {
+                  "id": "together",
+                  "label": "Together",
+                  "icon": "users",
+                  "route": "/page/wittyplay-online?tab=together"
+                },
+                {
+                  "id": "controllers",
+                  "label": "Controllers",
+                  "icon": "devices",
+                  "route": "/page/wittyplay-controllers",
+                  "as": "layer"
+                },
+                {
+                  "id": "memories",
+                  "label": "Memories",
+                  "icon": "photo",
+                  "route": "/page/wittyplay-online?tab=memories"
+                },
+                {
+                  "id": "settings",
+                  "label": "Settings",
+                  "icon": "settings",
+                  "route": "/page/wittyplay-settings"
+                }
               ]
             }
           },
@@ -535,7 +911,17 @@
             "kind": "custom",
             "title": "Controllers",
             "sections": [
-              {"id": "players", "component": "List", "props": {"focusable": true, "title": "Players"}, "source": {"type": "wittyplay.controllers"}},
+              {
+                "id": "players",
+                "component": "List",
+                "props": {
+                  "focusable": true,
+                  "title": "Players"
+                },
+                "source": {
+                  "type": "wittyplay.controllers"
+                }
+              },
               {
                 "id": "phone",
                 "component": "Notice",
@@ -544,18 +930,60 @@
                   "tone": "info"
                 }
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "devices",
             "scope": "wittyplay",
             "regions": {
-              "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+              "statusBar": [
+                {
+                  "id": "me",
+                  "kind": "profile",
+                  "text": "WittyPlay Online"
+                },
+                {
+                  "id": "server",
+                  "kind": "server"
+                }
+              ],
               "systemDock": [
-                {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-                {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-                {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-                {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-                {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings"}
+                {
+                  "id": "search",
+                  "label": "Search",
+                  "icon": "search",
+                  "route": "/search"
+                },
+                {
+                  "id": "together",
+                  "label": "Together",
+                  "icon": "users",
+                  "route": "/page/wittyplay-online?tab=together"
+                },
+                {
+                  "id": "controllers",
+                  "label": "Controllers",
+                  "icon": "devices",
+                  "route": "/page/wittyplay-controllers",
+                  "as": "layer"
+                },
+                {
+                  "id": "memories",
+                  "label": "Memories",
+                  "icon": "photo",
+                  "route": "/page/wittyplay-online?tab=memories"
+                },
+                {
+                  "id": "settings",
+                  "label": "Settings",
+                  "icon": "settings",
+                  "route": "/page/wittyplay-settings"
+                }
               ]
             }
           },
@@ -567,198 +995,477 @@
               {
                 "id": "playing",
                 "component": "Shelf",
-                "props": {"cardStyle": "game", "title": "Continue playing"},
-                "source": {"library": "$library", "type": "continuePlaying"}
+                "props": {
+                  "cardStyle": "game",
+                  "title": "Continue playing"
+                },
+                "source": {
+                  "library": "$library",
+                  "type": "continuePlaying"
+                }
               },
               {
                 "id": "views",
                 "component": "Tabs",
-                "props": {"default": "consoles", "style": "segments"},
+                "props": {
+                  "default": "consoles",
+                  "style": "segments"
+                },
                 "children": [
                   {
                     "id": "consoles",
                     "component": "Tab",
-                    "props": {"icon": "game", "label": "By console"},
+                    "props": {
+                      "icon": "game",
+                      "label": "By console"
+                    },
                     "children": [
                       {
                         "id": "c-system3",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 1"},
-                        "source": {"console": "system3", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 1"
+                        },
+                        "source": {
+                          "console": "system3",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system4",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 2"},
-                        "source": {"console": "system4", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 2"
+                        },
+                        "source": {
+                          "console": "system4",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system13",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 11"},
-                        "source": {"console": "system13", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 11"
+                        },
+                        "source": {
+                          "console": "system13",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system20",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 9"},
-                        "source": {"console": "system20", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 9"
+                        },
+                        "source": {
+                          "console": "system20",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system6",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 21"},
-                        "source": {"console": "system6", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 21"
+                        },
+                        "source": {
+                          "console": "system6",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system26",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 10"},
-                        "source": {"console": "system26", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 10"
+                        },
+                        "source": {
+                          "console": "system26",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system15",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 16"},
-                        "source": {"console": "system15", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 16"
+                        },
+                        "source": {
+                          "console": "system15",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system11",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 14"},
-                        "source": {"console": "system11", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 14"
+                        },
+                        "source": {
+                          "console": "system11",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system16",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 20"},
-                        "source": {"console": "system16", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 20"
+                        },
+                        "source": {
+                          "console": "system16",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system22",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 3"},
-                        "source": {"console": "system22", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 3"
+                        },
+                        "source": {
+                          "console": "system22",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system17",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 19"},
-                        "source": {"console": "system17", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 19"
+                        },
+                        "source": {
+                          "console": "system17",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system24",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 7"},
-                        "source": {"console": "system24", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 7"
+                        },
+                        "source": {
+                          "console": "system24",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system21",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 26"},
-                        "source": {"console": "system21", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 26"
+                        },
+                        "source": {
+                          "console": "system21",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system8",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 28"},
-                        "source": {"console": "system8", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 28"
+                        },
+                        "source": {
+                          "console": "system8",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system18",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 18"},
-                        "source": {"console": "system18", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 18"
+                        },
+                        "source": {
+                          "console": "system18",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system7",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 25"},
-                        "source": {"console": "system7", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 25"
+                        },
+                        "source": {
+                          "console": "system7",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system2",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 23"},
-                        "source": {"console": "system2", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 23"
+                        },
+                        "source": {
+                          "console": "system2",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system1",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 22"},
-                        "source": {"console": "system1", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 22"
+                        },
+                        "source": {
+                          "console": "system1",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system23",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 5"},
-                        "source": {"console": "system23", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 5"
+                        },
+                        "source": {
+                          "console": "system23",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system25",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 6"},
-                        "source": {"console": "system25", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 6"
+                        },
+                        "source": {
+                          "console": "system25",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system5",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 8"},
-                        "source": {"console": "system5", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 8"
+                        },
+                        "source": {
+                          "console": "system5",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system14",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 12"},
-                        "source": {"console": "system14", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 12"
+                        },
+                        "source": {
+                          "console": "system14",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system28",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 27"},
-                        "source": {"console": "system28", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 27"
+                        },
+                        "source": {
+                          "console": "system28",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system27",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 24"},
-                        "source": {"console": "system27", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 24"
+                        },
+                        "source": {
+                          "console": "system27",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system10",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 4"},
-                        "source": {"console": "system10", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 4"
+                        },
+                        "source": {
+                          "console": "system10",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system12",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 15"},
-                        "source": {"console": "system12", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 15"
+                        },
+                        "source": {
+                          "console": "system12",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system19",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 17"},
-                        "source": {"console": "system19", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 17"
+                        },
+                        "source": {
+                          "console": "system19",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       },
                       {
                         "id": "c-system9",
                         "component": "Shelf",
-                        "props": {"cardStyle": "game", "seeAll": "never", "title": "Console 13"},
-                        "source": {"console": "system9", "library": "$library", "limit": 60, "type": "wittyplay.library"}
+                        "props": {
+                          "cardStyle": "game",
+                          "seeAll": "never",
+                          "title": "Console 13"
+                        },
+                        "source": {
+                          "console": "system9",
+                          "library": "$library",
+                          "limit": 60,
+                          "type": "wittyplay.library"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "all",
                     "component": "Tab",
-                    "props": {"icon": "grid", "label": "All games"},
+                    "props": {
+                      "icon": "grid",
+                      "label": "All games"
+                    },
                     "children": [
                       {
                         "id": "filters",
                         "component": "FilterBar",
-                        "props": {"fields": ["genre", "minRating"], "sorts": ["title", "added", "rating", "oldest"], "target": "all-games"}
+                        "props": {
+                          "fields": [
+                            "genre",
+                            "minRating"
+                          ],
+                          "sorts": [
+                            "title",
+                            "added",
+                            "rating",
+                            "released"
+                          ],
+                          "target": "all-games"
+                        }
                       },
                       {
                         "id": "all-games",
@@ -769,26 +1476,80 @@
                           "emptyHint": "Change the filters, or add games to the library's folders; they appear after a scan.",
                           "emptyText": "No games match."
                         },
-                        "source": {"every": true, "filterable": true, "library": "$library", "type": "wittyplay.library"}
+                        "source": {
+                          "every": true,
+                          "filterable": true,
+                          "library": "$library",
+                          "type": "wittyplay.library"
+                        }
                       }
                     ]
                   }
                 ]
               },
-              {"id": "dock", "component": "Dock", "props": {"controls": ["sort", "filter"], "legend": true, "target": "all-games"}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "controls": [
+                    "sort",
+                    "filter"
+                  ],
+                  "legend": true,
+                  "target": "all-games"
+                }
+              }
             ],
             "icon": "game",
             "description": "A games library on every app: what you were playing, a shelf for each console, and every game with filters. The web app shows its own (/wittyplay/library).",
-            "match": {"libraryKind": "games"},
+            "match": {
+              "libraryKind": "games"
+            },
             "scope": "wittyplay",
             "regions": {
-              "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+              "statusBar": [
+                {
+                  "id": "me",
+                  "kind": "profile",
+                  "text": "WittyPlay Online"
+                },
+                {
+                  "id": "server",
+                  "kind": "server"
+                }
+              ],
               "systemDock": [
-                {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-                {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-                {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-                {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-                {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings"}
+                {
+                  "id": "search",
+                  "label": "Search",
+                  "icon": "search",
+                  "route": "/search"
+                },
+                {
+                  "id": "together",
+                  "label": "Together",
+                  "icon": "users",
+                  "route": "/page/wittyplay-online?tab=together"
+                },
+                {
+                  "id": "controllers",
+                  "label": "Controllers",
+                  "icon": "devices",
+                  "route": "/page/wittyplay-controllers",
+                  "as": "layer"
+                },
+                {
+                  "id": "memories",
+                  "label": "Memories",
+                  "icon": "photo",
+                  "route": "/page/wittyplay-online?tab=memories"
+                },
+                {
+                  "id": "settings",
+                  "label": "Settings",
+                  "icon": "settings",
+                  "route": "/page/wittyplay-settings"
+                }
               ]
             }
           },
@@ -800,7 +1561,9 @@
               {
                 "id": "you",
                 "component": "List",
-                "props": {"title": "For you"},
+                "props": {
+                  "title": "For you"
+                },
                 "children": [
                   {
                     "id": "privacy",
@@ -815,7 +1578,12 @@
                   {
                     "id": "controllers",
                     "component": "ListItem",
-                    "props": {"icon": "devices", "subtitle": "Who is on which player", "title": "Controllers", "to": "/page/wittyplay-controllers"}
+                    "props": {
+                      "icon": "devices",
+                      "subtitle": "Who is on which player",
+                      "title": "Controllers",
+                      "to": "/page/wittyplay-controllers"
+                    }
                   },
                   {
                     "id": "options",
@@ -832,8 +1600,12 @@
               {
                 "id": "server",
                 "component": "List",
-                "props": {"title": "This server"},
-                "when": {"admin": true},
+                "props": {
+                  "title": "This server"
+                },
+                "when": {
+                  "admin": true
+                },
                 "children": [
                   {
                     "id": "store",
@@ -860,7 +1632,10 @@
               {
                 "id": "computer",
                 "component": "List",
-                "props": {"focusable": true, "title": "On a computer"},
+                "props": {
+                  "focusable": true,
+                  "title": "On a computer"
+                },
                 "children": [
                   {
                     "id": "look",
@@ -873,19 +1648,61 @@
                   }
                 ]
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "settings",
             "description": "WittyPlay's Settings on every app: the dock's Settings. The web app shows its own (/wittyplay/settings).",
             "scope": "wittyplay",
             "regions": {
-              "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+              "statusBar": [
+                {
+                  "id": "me",
+                  "kind": "profile",
+                  "text": "WittyPlay Online"
+                },
+                {
+                  "id": "server",
+                  "kind": "server"
+                }
+              ],
               "systemDock": [
-                {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-                {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-                {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-                {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-                {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings"}
+                {
+                  "id": "search",
+                  "label": "Search",
+                  "icon": "search",
+                  "route": "/search"
+                },
+                {
+                  "id": "together",
+                  "label": "Together",
+                  "icon": "users",
+                  "route": "/page/wittyplay-online?tab=together"
+                },
+                {
+                  "id": "controllers",
+                  "label": "Controllers",
+                  "icon": "devices",
+                  "route": "/page/wittyplay-controllers",
+                  "as": "layer"
+                },
+                {
+                  "id": "memories",
+                  "label": "Memories",
+                  "icon": "photo",
+                  "route": "/page/wittyplay-online?tab=memories"
+                },
+                {
+                  "id": "settings",
+                  "label": "Settings",
+                  "icon": "settings",
+                  "route": "/page/wittyplay-settings"
+                }
               ]
             }
           },
@@ -897,19 +1714,32 @@
               {
                 "id": "admins",
                 "component": "Notice",
-                "props": {"text": "Only an administrator installs cores and emulators. What this server plays is in Settings.", "tone": "info"},
-                "when": {"admin": false}
+                "props": {
+                  "text": "Only an administrator installs cores and emulators. What this server plays is in Settings.",
+                  "tone": "info"
+                },
+                "when": {
+                  "admin": false
+                }
               },
               {
                 "id": "store",
                 "component": "Tabs",
-                "props": {"default": "consoles", "style": "tabs"},
-                "when": {"admin": true},
+                "props": {
+                  "default": "consoles",
+                  "style": "tabs"
+                },
+                "when": {
+                  "admin": true
+                },
                 "children": [
                   {
                     "id": "consoles",
                     "component": "Tab",
-                    "props": {"icon": "game", "label": "Consoles & cores"},
+                    "props": {
+                      "icon": "game",
+                      "label": "Consoles & cores"
+                    },
                     "children": [
                       {
                         "id": "consoles-list",
@@ -920,14 +1750,19 @@
                           "focusable": true,
                           "title": ""
                         },
-                        "source": {"type": "wittyplay.storeConsoles"}
+                        "source": {
+                          "type": "wittyplay.storeConsoles"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "emulators",
                     "component": "Tab",
-                    "props": {"icon": "devices", "label": "Standalone emulators"},
+                    "props": {
+                      "icon": "devices",
+                      "label": "Standalone emulators"
+                    },
                     "children": [
                       {
                         "id": "emulators-list",
@@ -938,20 +1773,31 @@
                           "focusable": true,
                           "title": ""
                         },
-                        "source": {"type": "wittyplay.storeEmulators"}
+                        "source": {
+                          "type": "wittyplay.storeEmulators"
+                        }
                       }
                     ]
                   },
                   {
                     "id": "support",
                     "component": "Tab",
-                    "props": {"icon": "check", "label": "What this server plays"},
+                    "props": {
+                      "icon": "check",
+                      "label": "What this server plays"
+                    },
                     "children": [
                       {
                         "id": "support-grid",
                         "component": "Grid",
-                        "props": {"title": ""},
-                        "source": {"limit": 60, "only": "all", "type": "wittyplay.consoles"}
+                        "props": {
+                          "title": ""
+                        },
+                        "source": {
+                          "limit": 60,
+                          "only": "all",
+                          "type": "wittyplay.consoles"
+                        }
                       }
                     ]
                   }
@@ -960,8 +1806,12 @@
               {
                 "id": "again",
                 "component": "List",
-                "props": {"title": ""},
-                "when": {"admin": true},
+                "props": {
+                  "title": ""
+                },
+                "when": {
+                  "admin": true
+                },
                 "children": [
                   {
                     "id": "check",
@@ -975,19 +1825,62 @@
                   }
                 ]
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "disc",
             "description": "For administrators, on every app: each console's cores (install, update, remove, the one it plays on) and BIOS files, and the standalone emulators.",
             "scope": "wittyplay",
             "regions": {
-              "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+              "statusBar": [
+                {
+                  "id": "me",
+                  "kind": "profile",
+                  "text": "WittyPlay Online"
+                },
+                {
+                  "id": "server",
+                  "kind": "server"
+                }
+              ],
               "systemDock": [
-                {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-                {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-                {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-                {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-                {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings", "current": true}
+                {
+                  "id": "search",
+                  "label": "Search",
+                  "icon": "search",
+                  "route": "/search"
+                },
+                {
+                  "id": "together",
+                  "label": "Together",
+                  "icon": "users",
+                  "route": "/page/wittyplay-online?tab=together"
+                },
+                {
+                  "id": "controllers",
+                  "label": "Controllers",
+                  "icon": "devices",
+                  "route": "/page/wittyplay-controllers",
+                  "as": "layer"
+                },
+                {
+                  "id": "memories",
+                  "label": "Memories",
+                  "icon": "photo",
+                  "route": "/page/wittyplay-online?tab=memories"
+                },
+                {
+                  "id": "settings",
+                  "label": "Settings",
+                  "icon": "settings",
+                  "route": "/page/wittyplay-settings",
+                  "current": true
+                }
               ]
             }
           },
@@ -999,21 +1892,40 @@
               {
                 "id": "admins",
                 "component": "Notice",
-                "props": {"text": "Only an administrator installs cores and emulators. What this server plays is in Settings.", "tone": "info"},
-                "when": {"admin": false}
+                "props": {
+                  "text": "Only an administrator installs cores and emulators. What this server plays is in Settings.",
+                  "tone": "info"
+                },
+                "when": {
+                  "admin": false
+                }
               },
               {
                 "id": "rows",
                 "component": "List",
-                "props": {"empty": "message", "emptyText": "This server doesn't know this console.", "focusable": true, "title": ""},
-                "source": {"console": "$item", "type": "wittyplay.storeConsoles"},
-                "when": {"admin": true}
+                "props": {
+                  "empty": "message",
+                  "emptyText": "This server doesn't know this console.",
+                  "focusable": true,
+                  "title": ""
+                },
+                "source": {
+                  "console": "$item",
+                  "type": "wittyplay.storeConsoles"
+                },
+                "when": {
+                  "admin": true
+                }
               },
               {
                 "id": "again",
                 "component": "List",
-                "props": {"title": ""},
-                "when": {"admin": true},
+                "props": {
+                  "title": ""
+                },
+                "when": {
+                  "admin": true
+                },
                 "children": [
                   {
                     "id": "check",
@@ -1027,19 +1939,62 @@
                   }
                 ]
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "game",
             "description": "For administrators: one console's core, its cores to install, update or remove, and its BIOS files. Opened with ?item=<console>&name=<its name>.",
             "scope": "wittyplay",
             "regions": {
-              "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+              "statusBar": [
+                {
+                  "id": "me",
+                  "kind": "profile",
+                  "text": "WittyPlay Online"
+                },
+                {
+                  "id": "server",
+                  "kind": "server"
+                }
+              ],
               "systemDock": [
-                {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-                {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-                {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-                {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-                {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings", "current": true}
+                {
+                  "id": "search",
+                  "label": "Search",
+                  "icon": "search",
+                  "route": "/search"
+                },
+                {
+                  "id": "together",
+                  "label": "Together",
+                  "icon": "users",
+                  "route": "/page/wittyplay-online?tab=together"
+                },
+                {
+                  "id": "controllers",
+                  "label": "Controllers",
+                  "icon": "devices",
+                  "route": "/page/wittyplay-controllers",
+                  "as": "layer"
+                },
+                {
+                  "id": "memories",
+                  "label": "Memories",
+                  "icon": "photo",
+                  "route": "/page/wittyplay-online?tab=memories"
+                },
+                {
+                  "id": "settings",
+                  "label": "Settings",
+                  "icon": "settings",
+                  "route": "/page/wittyplay-settings",
+                  "current": true
+                }
               ]
             }
           },
@@ -1051,8 +2006,13 @@
               {
                 "id": "admins",
                 "component": "Notice",
-                "props": {"text": "Only an administrator installs cores and emulators. What this server plays is in Settings.", "tone": "info"},
-                "when": {"admin": false}
+                "props": {
+                  "text": "Only an administrator installs cores and emulators. What this server plays is in Settings.",
+                  "tone": "info"
+                },
+                "when": {
+                  "admin": false
+                }
               },
               {
                 "id": "intro",
@@ -1060,13 +2020,19 @@
                 "props": {
                   "text": "WittyPlay plays the games in your games libraries, on this server and on every app. To play a console's games, install a core for it: start with the consoles you have games for."
                 },
-                "when": {"admin": true}
+                "when": {
+                  "admin": true
+                }
               },
               {
                 "id": "first",
                 "component": "List",
-                "props": {"title": "First things"},
-                "when": {"admin": true},
+                "props": {
+                  "title": "First things"
+                },
+                "when": {
+                  "admin": true
+                },
                 "children": [
                   {
                     "id": "store",
@@ -1103,8 +2069,13 @@
               {
                 "id": "computer",
                 "component": "List",
-                "props": {"focusable": true, "title": "On a computer"},
-                "when": {"admin": true},
+                "props": {
+                  "focusable": true,
+                  "title": "On a computer"
+                },
+                "when": {
+                  "admin": true
+                },
                 "children": [
                   {
                     "id": "more",
@@ -1120,23 +2091,73 @@
               {
                 "id": "finish",
                 "component": "List",
-                "props": {"focusable": true, "title": ""},
-                "source": {"type": "wittyplay.setup"},
-                "when": {"admin": true}
+                "props": {
+                  "focusable": true,
+                  "title": ""
+                },
+                "source": {
+                  "type": "wittyplay.setup"
+                },
+                "when": {
+                  "admin": true
+                }
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "game",
             "description": "WittyPlay's first-run step on every app, for administrators: the server's \"Finish setting up WittyPlay\" notice on Home opens it.",
             "scope": "wittyplay",
             "regions": {
-              "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+              "statusBar": [
+                {
+                  "id": "me",
+                  "kind": "profile",
+                  "text": "WittyPlay Online"
+                },
+                {
+                  "id": "server",
+                  "kind": "server"
+                }
+              ],
               "systemDock": [
-                {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-                {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-                {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-                {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-                {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings", "current": true}
+                {
+                  "id": "search",
+                  "label": "Search",
+                  "icon": "search",
+                  "route": "/search"
+                },
+                {
+                  "id": "together",
+                  "label": "Together",
+                  "icon": "users",
+                  "route": "/page/wittyplay-online?tab=together"
+                },
+                {
+                  "id": "controllers",
+                  "label": "Controllers",
+                  "icon": "devices",
+                  "route": "/page/wittyplay-controllers",
+                  "as": "layer"
+                },
+                {
+                  "id": "memories",
+                  "label": "Memories",
+                  "icon": "photo",
+                  "route": "/page/wittyplay-online?tab=memories"
+                },
+                {
+                  "id": "settings",
+                  "label": "Settings",
+                  "icon": "settings",
+                  "route": "/page/wittyplay-settings",
+                  "current": true
+                }
               ]
             }
           },
@@ -1148,9 +2169,19 @@
               {
                 "id": "items",
                 "component": "List",
-                "props": {"title": ""},
+                "props": {
+                  "title": ""
+                },
                 "children": [
-                  {"id": "resume", "component": "ListItem", "props": {"back": true, "icon": "play", "title": "Resume"}},
+                  {
+                    "id": "resume",
+                    "component": "ListItem",
+                    "props": {
+                      "back": true,
+                      "icon": "play",
+                      "title": "Resume"
+                    }
+                  },
                   {
                     "id": "room",
                     "component": "ListItem",
@@ -1161,7 +2192,15 @@
                       "to": "/page/wittyplay-room"
                     }
                   },
-                  {"id": "pads", "component": "ListItem", "props": {"icon": "devices", "title": "Controllers", "to": "/page/wittyplay-controllers"}},
+                  {
+                    "id": "pads",
+                    "component": "ListItem",
+                    "props": {
+                      "icon": "devices",
+                      "title": "Controllers",
+                      "to": "/page/wittyplay-controllers"
+                    }
+                  },
                   {
                     "id": "memories",
                     "component": "ListItem",
@@ -1174,7 +2213,13 @@
                   }
                 ]
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "game",
             "scope": "wittyplay"
@@ -1193,20 +2238,37 @@
                   "focusable": true,
                   "title": "Room"
                 },
-                "source": {"type": "wittyplay.room"}
+                "source": {
+                  "type": "wittyplay.room"
+                }
               },
               {
                 "id": "join-code",
                 "component": "QR",
-                "props": {"label": "Scan to join as the next player", "size": "m"},
-                "source": {"limit": 1, "type": "wittyplay.room"}
+                "props": {
+                  "label": "Scan to join as the next player",
+                  "size": "m"
+                },
+                "source": {
+                  "limit": 1,
+                  "type": "wittyplay.room"
+                }
               },
               {
                 "id": "join",
                 "component": "Notice",
-                "props": {"text": "A phone joins a seat from your room's join link and becomes a controller.", "tone": "info"}
+                "props": {
+                  "text": "A phone joins a seat from your room's join link and becomes a controller.",
+                  "tone": "info"
+                }
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "users",
             "scope": "wittyplay"
@@ -1219,7 +2281,9 @@
               {
                 "id": "actions",
                 "component": "List",
-                "props": {"title": "{title}"},
+                "props": {
+                  "title": "{title}"
+                },
                 "children": [
                   {
                     "id": "delete",
@@ -1229,13 +2293,21 @@
                       "icon": "warning",
                       "item": "$item",
                       "op": "wittyplay:memory.delete",
-                      "params": {"name": "$name"},
+                      "params": {
+                        "name": "$name"
+                      },
                       "title": "Delete this memory"
                     }
                   }
                 ]
               },
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "photo",
             "scope": "wittyplay"
@@ -1248,7 +2320,9 @@
               {
                 "id": "choice",
                 "component": "List",
-                "props": {"title": ""},
+                "props": {
+                  "title": ""
+                },
                 "children": [
                   {
                     "id": "keep",
@@ -1261,11 +2335,34 @@
                       "title": "Keep"
                     }
                   },
-                  {"id": "not-now", "component": "ListItem", "props": {"back": true, "title": "Not now"}}
+                  {
+                    "id": "not-now",
+                    "component": "ListItem",
+                    "props": {
+                      "back": true,
+                      "title": "Not now"
+                    }
+                  }
                 ]
               },
-              {"id": "memories", "component": "Shelf", "props": {"title": "In Memories"}, "source": {"limit": 8, "type": "wittyplay.memories"}},
-              {"id": "dock", "component": "Dock", "props": {"legend": true}}
+              {
+                "id": "memories",
+                "component": "Shelf",
+                "props": {
+                  "title": "In Memories"
+                },
+                "source": {
+                  "limit": 8,
+                  "type": "wittyplay.memories"
+                }
+              },
+              {
+                "id": "dock",
+                "component": "Dock",
+                "props": {
+                  "legend": true
+                }
+              }
             ],
             "icon": "photo",
             "scope": "wittyplay"
@@ -1278,9 +2375,22 @@
               {
                 "id": "privacy",
                 "component": "Form",
-                "props": {"op": "wittyplay:online.set", "submitLabel": "Save", "title": "Privacy"},
+                "props": {
+                  "op": "wittyplay:online.set",
+                  "submitLabel": "Save",
+                  "title": "Privacy"
+                },
                 "children": [
-                  {"id": "rows", "component": "List", "props": {"title": ""}, "source": {"type": "wittyplay.privacy"}},
+                  {
+                    "id": "rows",
+                    "component": "List",
+                    "props": {
+                      "title": ""
+                    },
+                    "source": {
+                      "type": "wittyplay.privacy"
+                    }
+                  },
                   {
                     "id": "kids",
                     "component": "Notice",
@@ -1301,7 +2411,17 @@
             "kind": "custom",
             "title": "Friends",
             "sections": [
-              {"id": "approved", "component": "List", "props": {"title": "Approved"}, "source": {"type": "wittyplay.kidsFriends", "user": "$item"}},
+              {
+                "id": "approved",
+                "component": "List",
+                "props": {
+                  "title": "Approved"
+                },
+                "source": {
+                  "type": "wittyplay.kidsFriends",
+                  "user": "$item"
+                }
+              },
               {
                 "id": "rooms",
                 "component": "Notice",
@@ -1316,15 +2436,26 @@
             "slot": "people.profile"
           }
         ],
-        "theme": {"label": "Games", "tokens": {"accent": "#7F46B8"}},
+        "theme": {
+          "label": "Games",
+          "tokens": {
+            "accent": "#7F46B8"
+          }
+        },
         "inserts": [
           {
             "page": "games",
             "section": {
               "id": "wittyplay-consoles",
               "component": "Shelf",
-              "props": {"title": "What this server plays"},
-              "source": {"limit": 40, "only": "ready", "type": "wittyplay.consoles"}
+              "props": {
+                "title": "What this server plays"
+              },
+              "source": {
+                "limit": 40,
+                "only": "ready",
+                "type": "wittyplay.consoles"
+              }
             },
             "after": "playing"
           }
@@ -1337,8 +2468,14 @@
             "section": {
               "id": "wittyplay-consoles",
               "component": "Shelf",
-              "props": {"title": "What this server plays"},
-              "source": {"limit": 40, "only": "ready", "type": "wittyplay.consoles"}
+              "props": {
+                "title": "What this server plays"
+              },
+              "source": {
+                "limit": 40,
+                "only": "ready",
+                "type": "wittyplay.consoles"
+              }
             }
           }
         ],
@@ -1346,7 +2483,9 @@
           {
             "type": "wittyplay.consoles",
             "label": "Consoles this server plays",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "tile",
             "description": "Every console, whether its games play on this server, and how: a core, or a standalone emulator.",
             "icon": "game",
@@ -1356,9 +2495,25 @@
                 "type": "enum",
                 "label": "Which consoles",
                 "default": "all",
-                "options": [{"value": "all", "label": "Every console"}, {"value": "ready", "label": "Those that play here"}]
+                "options": [
+                  {
+                    "value": "all",
+                    "label": "Every console"
+                  },
+                  {
+                    "value": "ready",
+                    "label": "Those that play here"
+                  }
+                ]
               },
-              {"name": "limit", "type": "int", "label": "At most", "default": 40, "min": 1, "max": 60}
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 40,
+                "min": 1,
+                "max": 60
+              }
             ],
             "seeAll": "/page/wittyplay",
             "title": "What this server plays"
@@ -1366,17 +2521,31 @@
           {
             "type": "wittyplay.recent",
             "label": "Games you played",
-            "yields": ["game"],
+            "yields": [
+              "game"
+            ],
             "cardStyle": "game",
             "description": "The games this profile played, newest first, each with its era, how many can play, how long it has been played and its latest save.",
             "icon": "history",
-            "params": [{"name": "limit", "type": "int", "label": "At most", "default": 20, "min": 1, "max": 60}],
+            "params": [
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 20,
+                "min": 1,
+                "max": 60
+              }
+            ],
             "title": "Recent"
           },
           {
             "type": "wittyplay.collections",
             "label": "Classics by era",
-            "yields": ["collection", "game"],
+            "yields": [
+              "collection",
+              "game"
+            ],
             "cardStyle": "tile",
             "description": "The games this profile may play, by era, with how many each has. With an era, that era's games.",
             "icon": "game",
@@ -1387,16 +2556,44 @@
                 "label": "Era",
                 "default": "",
                 "options": [
-                  {"value": "", "label": "Every era, as collections"},
-                  {"value": "first", "label": "First era"},
-                  {"value": "8-bit", "label": "8-bit"},
-                  {"value": "16-bit", "label": "16-bit"},
-                  {"value": "early-3d", "label": "3D era"},
-                  {"value": "disc", "label": "Disc era"},
-                  {"value": "pocket", "label": "Handheld"}
+                  {
+                    "value": "",
+                    "label": "Every era, as collections"
+                  },
+                  {
+                    "value": "first",
+                    "label": "First era"
+                  },
+                  {
+                    "value": "8-bit",
+                    "label": "8-bit"
+                  },
+                  {
+                    "value": "16-bit",
+                    "label": "16-bit"
+                  },
+                  {
+                    "value": "early-3d",
+                    "label": "3D era"
+                  },
+                  {
+                    "value": "disc",
+                    "label": "Disc era"
+                  },
+                  {
+                    "value": "pocket",
+                    "label": "Handheld"
+                  }
                 ]
               },
-              {"name": "limit", "type": "int", "label": "At most", "default": 40, "min": 1, "max": 500}
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 40,
+                "min": 1,
+                "max": 500
+              }
             ],
             "paged": true,
             "title": "Classics"
@@ -1404,62 +2601,127 @@
           {
             "type": "wittyplay.friends",
             "label": "Friends",
-            "yields": ["person"],
+            "yields": [
+              "person"
+            ],
             "cardStyle": "person",
             "description": "The other profiles of this server this profile may see, playing first, with what each is doing as far as it shares. A Kids profile sees only the friends an administrator chose.",
             "icon": "users",
-            "params": [{"name": "limit", "type": "int", "label": "At most", "default": 20, "min": 1, "max": 100}],
+            "params": [
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 20,
+                "min": 1,
+                "max": 100
+              }
+            ],
             "title": "Friends"
           },
           {
             "type": "wittyplay.rooms",
             "label": "Open rooms",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "landscape",
             "description": "Friends' games on this server that are open to join, with a seat free, of games this profile may play. None for a Kids profile.",
             "icon": "users",
-            "params": [{"name": "limit", "type": "int", "label": "At most", "default": 12, "min": 1, "max": 50}],
+            "params": [
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 12,
+                "min": 1,
+                "max": 50
+              }
+            ],
             "title": "Open rooms"
           },
           {
             "type": "wittyplay.room",
             "label": "Your room",
-            "yields": ["view", "person"],
+            "yields": [
+              "view",
+              "person"
+            ],
             "cardStyle": "person",
             "description": "The game this profile is playing with others: the room first (a view: its code for the host), then each player as a person, or Waiting… for a free seat.",
             "icon": "users",
-            "params": [{"name": "limit", "type": "int", "label": "At most", "default": 9, "min": 1, "max": 9}],
+            "params": [
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 9,
+                "min": 1,
+                "max": 9
+              }
+            ],
             "title": "Your room"
           },
           {
             "type": "wittyplay.saveStates",
             "label": "Save states",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "landscape",
             "description": "One game's saves for this profile, its own first, newest first.",
             "icon": "history",
             "params": [
-              {"name": "item", "type": "ref", "label": "Game", "help": "$item on a game's page.", "required": true},
-              {"name": "limit", "type": "int", "label": "At most", "default": 20, "min": 1, "max": 110}
+              {
+                "name": "item",
+                "type": "ref",
+                "label": "Game",
+                "help": "$item on a game's page.",
+                "required": true
+              },
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 20,
+                "min": 1,
+                "max": 110
+              }
             ],
-            "pageKinds": ["detail"],
+            "pageKinds": [
+              "detail"
+            ],
             "title": "Save states"
           },
           {
             "type": "wittyplay.memories",
             "label": "Memories",
-            "yields": ["view", "photo"],
+            "yields": [
+              "view",
+              "photo"
+            ],
             "cardStyle": "landscape",
             "description": "This profile's save states and kept screenshots, across its games, newest first.",
             "icon": "photo",
-            "params": [{"name": "limit", "type": "int", "label": "At most", "default": 24, "min": 1, "max": 500}],
+            "params": [
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 24,
+                "min": 1,
+                "max": 500
+              }
+            ],
             "paged": true,
             "title": "Memories"
           },
           {
             "type": "wittyplay.privacy",
             "label": "Friends and privacy",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "tile",
             "description": "The two choices a profile makes about what its friends know, as switches: whether friends see what it plays, and whether it appears online at all.",
             "icon": "users",
@@ -1468,7 +2730,9 @@
           {
             "type": "wittyplay.kidsFriends",
             "label": "A Kids profile's friends",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "tile",
             "description": "For an administrator: every profile that could be a Kids profile's friend, each a switch that approves or removes it. Nothing for anyone else.",
             "icon": "kids",
@@ -1486,17 +2750,31 @@
           {
             "type": "wittyplay.controllers",
             "label": "Controllers",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "landscape",
             "description": "Each player of the game this profile is in, and who is playing it. A controller's battery and kind are the device's to show.",
             "icon": "devices",
-            "params": [{"name": "limit", "type": "int", "label": "At most", "default": 8, "min": 1, "max": 8}],
+            "params": [
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 8,
+                "min": 1,
+                "max": 8
+              }
+            ],
             "title": "Controllers"
           },
           {
             "type": "wittyplay.library",
             "label": "Games by console",
-            "yields": ["game", "view"],
+            "yields": [
+              "game",
+              "view"
+            ],
             "cardStyle": "game",
             "description": "With a console, that console's games by title, in one games library ($library) or every one; with every, all of its games, following the page's filters when filterable. Otherwise, the consoles that have games there, each with how many, opening the library that holds them.",
             "icon": "game",
@@ -1526,7 +2804,14 @@
                 "label": "Follows the page's filters",
                 "help": "With every: the page's FilterBar (genre, score at least, order) narrows and sorts it."
               },
-              {"name": "limit", "type": "int", "label": "At most", "default": 40, "min": 1, "max": 500}
+              {
+                "name": "limit",
+                "type": "int",
+                "label": "At most",
+                "default": 40,
+                "min": 1,
+                "max": 500
+              }
             ],
             "paged": true,
             "title": "Games"
@@ -1534,7 +2819,9 @@
           {
             "type": "wittyplay.storeConsoles",
             "label": "Cores & emulators: consoles",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "tile",
             "description": "For an administrator: a row for each console, whether it plays here and on what, opening its own rows. With a console: the core it plays on (a choice), each of its cores to install (its licence accepted), update or remove, with a download's progress, and its BIOS files. Nothing for anyone else.",
             "icon": "disc",
@@ -1552,7 +2839,9 @@
           {
             "type": "wittyplay.storeEmulators",
             "label": "Cores & emulators: standalone emulators",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "tile",
             "description": "For an administrator: each standalone emulator, its consoles, licence and firmware, and rows to accept its licence and install it, update it, stop a download or remove it. Nothing for anyone else.",
             "icon": "devices",
@@ -1561,7 +2850,9 @@
           {
             "type": "wittyplay.setup",
             "label": "Finishing the first-run step",
-            "yields": ["view"],
+            "yields": [
+              "view"
+            ],
             "cardStyle": "tile",
             "description": "For an administrator: rows to finish WittyPlay's first-run step or put it off, which tell the server to stop showing \"Finish setting up WittyPlay\". Nothing for anyone else.",
             "icon": "check"
@@ -1589,7 +2880,13 @@
             "path": "/api/v2/modules/wittyplay/gaming/consoles/{item}/core",
             "description": "Cores & emulators, administrators: the core a console (item: its ID) plays on unless a game has its own; params.value is an installed core's ID, empty for automatic. A select row adds value.",
             "body": "{\"core\":\"{value}\"}",
-            "params": [{"name": "value", "type": "string", "label": "Core"}]
+            "params": [
+              {
+                "name": "value",
+                "type": "string",
+                "label": "Core"
+              }
+            ]
           },
           {
             "op": "wittyplay:emulator.install",
@@ -1598,7 +2895,14 @@
             "path": "/api/v2/modules/wittyplay/docker/emulators/{item}/install",
             "description": "Cores & emulators, administrators: installs or updates a standalone emulator (item: its ID) in the background; params.license is the licence the row named, which must be the emulator's.",
             "body": "{\"license\":\"{license}\"}",
-            "params": [{"name": "license", "type": "string", "label": "Licence accepted", "required": true}]
+            "params": [
+              {
+                "name": "license",
+                "type": "string",
+                "label": "Licence accepted",
+                "required": true
+              }
+            ]
           },
           {
             "op": "wittyplay:emulator.cancel",
@@ -1638,7 +2942,13 @@
             "label": "Games",
             "icon": "game",
             "page": "wittyplay-online",
-            "placement": {"desktop": "more", "headset": "more", "phone": "primary", "tablet": "primary", "web": "more"}
+            "placement": {
+              "desktop": "more",
+              "headset": "more",
+              "phone": "primary",
+              "tablet": "primary",
+              "web": "more"
+            }
           }
         ],
         "settings": [
@@ -1691,21 +3001,36 @@
   "expected": {
     "document": {
       "version": 9,
-      "page": {"id": "wittyplay-online", "kind": "custom", "title": "WittyPlay Online", "icon": "game", "route": "/page/wittyplay-online"},
+      "page": {
+        "id": "wittyplay-online",
+        "kind": "custom",
+        "title": "WittyPlay Online",
+        "icon": "game",
+        "route": "/page/wittyplay-online"
+      },
       "root": {
         "type": "Page",
         "id": "page",
-        "props": {"title": "WittyPlay Online"},
+        "props": {
+          "title": "WittyPlay Online"
+        },
         "children": [
           {
             "type": "Tabs",
             "id": "tabs",
-            "props": {"style": "tabs", "selected": "recent"},
+            "props": {
+              "style": "tabs",
+              "selected": "recent"
+            },
             "children": [
               {
                 "type": "Tab",
                 "id": "recent",
-                "props": {"label": "Recent", "icon": "history", "selected": true},
+                "props": {
+                  "label": "Recent",
+                  "icon": "history",
+                  "selected": true
+                },
                 "children": [
                   {
                     "type": "Shelf",
@@ -1713,7 +3038,12 @@
                     "props": {
                       "cardStyle": "game",
                       "cardSize": "l",
-                      "card": {"width": 312, "shape": "poster", "height": 416, "aspect": "3/4"},
+                      "card": {
+                        "width": 312,
+                        "shape": "poster",
+                        "height": 416,
+                        "aspect": "3/4"
+                      },
                       "focusGrow": true,
                       "detail": true,
                       "total": 3
@@ -1729,13 +3059,30 @@
                           "itemId": "7101",
                           "kind": "game",
                           "subtitle": "16-bit classics · 1 to 2 players · Played 3 hr 12 min · Save state 3 ready",
-                          "badges": ["16-bit"],
-                          "image": {"url": "/api/items/7101/poster?w=320", "width": 320, "height": 427, "aspect": "3/4", "kind": "poster"}
+                          "badges": [
+                            "16-bit"
+                          ],
+                          "image": {
+                            "url": "/api/items/7101/poster?w=320",
+                            "width": 320,
+                            "height": 427,
+                            "aspect": "3/4",
+                            "kind": "poster"
+                          }
                         },
-                        "action": {"type": "navigate", "to": "/game/7101"},
-                        "focus": {"order": 8, "group": "recent-row", "default": true},
+                        "action": {
+                          "type": "navigate",
+                          "to": "/game/7101"
+                        },
+                        "focus": {
+                          "order": 8,
+                          "group": "recent-row",
+                          "default": true
+                        },
                         "scope": "wittyplay",
-                        "tokens": {"accent": "#7F46B8"}
+                        "tokens": {
+                          "accent": "#7F46B8"
+                        }
                       },
                       {
                         "type": "Card",
@@ -1747,13 +3094,29 @@
                           "itemId": "7102",
                           "kind": "game",
                           "subtitle": "8-bit classics · 1 to 2 players · Played 48 min",
-                          "badges": ["8-bit"],
-                          "image": {"url": "/api/items/7102/poster?w=320", "width": 320, "height": 427, "aspect": "3/4", "kind": "poster"}
+                          "badges": [
+                            "8-bit"
+                          ],
+                          "image": {
+                            "url": "/api/items/7102/poster?w=320",
+                            "width": 320,
+                            "height": 427,
+                            "aspect": "3/4",
+                            "kind": "poster"
+                          }
                         },
-                        "action": {"type": "navigate", "to": "/game/7102"},
-                        "focus": {"order": 9, "group": "recent-row"},
+                        "action": {
+                          "type": "navigate",
+                          "to": "/game/7102"
+                        },
+                        "focus": {
+                          "order": 9,
+                          "group": "recent-row"
+                        },
                         "scope": "wittyplay",
-                        "tokens": {"accent": "#7F46B8"}
+                        "tokens": {
+                          "accent": "#7F46B8"
+                        }
                       },
                       {
                         "type": "Card",
@@ -1765,74 +3128,187 @@
                           "itemId": "7103",
                           "kind": "game",
                           "subtitle": "Handheld classics · 1 player",
-                          "badges": ["Handheld"],
-                          "image": {"url": "/api/items/7103/poster?w=320", "width": 320, "height": 427, "aspect": "3/4", "kind": "poster"}
+                          "badges": [
+                            "Handheld"
+                          ],
+                          "image": {
+                            "url": "/api/items/7103/poster?w=320",
+                            "width": 320,
+                            "height": 427,
+                            "aspect": "3/4",
+                            "kind": "poster"
+                          }
                         },
-                        "action": {"type": "navigate", "to": "/game/7103"},
-                        "focus": {"order": 10, "group": "recent-row"},
+                        "action": {
+                          "type": "navigate",
+                          "to": "/game/7103"
+                        },
+                        "focus": {
+                          "order": 10,
+                          "group": "recent-row"
+                        },
                         "scope": "wittyplay",
-                        "tokens": {"accent": "#7F46B8"}
+                        "tokens": {
+                          "accent": "#7F46B8"
+                        }
                       }
                     ]
                   }
                 ],
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "recent"}},
-                "focus": {"order": 1, "group": "tabs"}
+                "action": {
+                  "type": "command",
+                  "op": "selectTab",
+                  "params": {
+                    "tab": "recent"
+                  }
+                },
+                "focus": {
+                  "order": 1,
+                  "group": "tabs"
+                }
               },
               {
                 "type": "Tab",
                 "id": "consoles",
-                "props": {"label": "Consoles", "icon": "game"},
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "consoles"}},
-                "focus": {"order": 2, "group": "tabs"}
+                "props": {
+                  "label": "Consoles",
+                  "icon": "game"
+                },
+                "action": {
+                  "type": "command",
+                  "op": "selectTab",
+                  "params": {
+                    "tab": "consoles"
+                  }
+                },
+                "focus": {
+                  "order": 2,
+                  "group": "tabs"
+                }
               },
               {
                 "type": "Tab",
                 "id": "all",
-                "props": {"label": "All games", "icon": "library"},
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "all"}},
-                "focus": {"order": 3, "group": "tabs"}
+                "props": {
+                  "label": "All games",
+                  "icon": "library"
+                },
+                "action": {
+                  "type": "command",
+                  "op": "selectTab",
+                  "params": {
+                    "tab": "all"
+                  }
+                },
+                "focus": {
+                  "order": 3,
+                  "group": "tabs"
+                }
               },
               {
                 "type": "Tab",
                 "id": "classics",
-                "props": {"label": "Classics", "icon": "game"},
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "classics"}},
-                "focus": {"order": 4, "group": "tabs"}
+                "props": {
+                  "label": "Classics",
+                  "icon": "game"
+                },
+                "action": {
+                  "type": "command",
+                  "op": "selectTab",
+                  "params": {
+                    "tab": "classics"
+                  }
+                },
+                "focus": {
+                  "order": 4,
+                  "group": "tabs"
+                }
               },
               {
                 "type": "Tab",
                 "id": "together",
-                "props": {"label": "Together", "icon": "users"},
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "together"}},
-                "focus": {"order": 5, "group": "tabs"}
+                "props": {
+                  "label": "Together",
+                  "icon": "users"
+                },
+                "action": {
+                  "type": "command",
+                  "op": "selectTab",
+                  "params": {
+                    "tab": "together"
+                  }
+                },
+                "focus": {
+                  "order": 5,
+                  "group": "tabs"
+                }
               },
               {
                 "type": "Tab",
                 "id": "memories",
-                "props": {"label": "Memories", "icon": "photo"},
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "memories"}},
-                "focus": {"order": 6, "group": "tabs"}
+                "props": {
+                  "label": "Memories",
+                  "icon": "photo"
+                },
+                "action": {
+                  "type": "command",
+                  "op": "selectTab",
+                  "params": {
+                    "tab": "memories"
+                  }
+                },
+                "focus": {
+                  "order": 6,
+                  "group": "tabs"
+                }
               },
               {
                 "type": "Tab",
                 "id": "discover",
-                "props": {"label": "Discover", "icon": "sparkles"},
-                "action": {"type": "command", "op": "selectTab", "params": {"tab": "discover"}},
-                "focus": {"order": 7, "group": "tabs"}
+                "props": {
+                  "label": "Discover",
+                  "icon": "sparkles"
+                },
+                "action": {
+                  "type": "command",
+                  "op": "selectTab",
+                  "params": {
+                    "tab": "discover"
+                  }
+                },
+                "focus": {
+                  "order": 7,
+                  "group": "tabs"
+                }
               }
             ]
           },
           {
             "type": "Dock",
             "id": "dock",
-            "props": {"title": "Options", "placement": "bottom"},
+            "props": {
+              "title": "Options",
+              "placement": "bottom"
+            },
             "children": [
               {
                 "type": "KeyLegend",
                 "id": "dock:keys",
                 "props": {
-                  "entries": [{"action": "select", "label": "Select"}, {"action": "back", "label": "Back"}, {"action": "options", "label": "Options"}]
+                  "entries": [
+                    {
+                      "action": "select",
+                      "label": "Select"
+                    },
+                    {
+                      "action": "back",
+                      "label": "Back"
+                    },
+                    {
+                      "action": "options",
+                      "label": "Options"
+                    }
+                  ]
                 }
               }
             ]
@@ -1843,58 +3319,350 @@
         "formFactor": "tv",
         "scale": 1,
         "breakpoint": "large",
-        "safeArea": {"top": 60, "right": 90, "bottom": 60, "left": 90},
+        "safeArea": {
+          "top": 60,
+          "right": 90,
+          "bottom": 60,
+          "left": 90
+        },
         "focusEngine": true,
         "density": "comfortable",
-        "spacing": {"l": 60, "m": 40, "none": 0, "s": 20, "xl": 100, "xs": 10},
-        "text": {"badge": 23, "body": 29, "caption": 25, "display": 76, "heading": 48, "pageTitle": 57, "title": 38},
-        "cards": {
-          "album": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
-          "block": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
-          "book": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
-          "cart": {"shape": "landscape", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "11/10", "columns": 5},
-          "case": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "7/10", "columns": 6},
-          "channel": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
-          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
-          "circle": {"shape": "circle", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1", "columns": 7},
-          "episode": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
-          "game": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "3/4", "columns": 6},
-          "landscape": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
-          "logo": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
-          "person": {"shape": "circle", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1", "columns": 7},
-          "photo": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
-          "plate": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
-          "poster": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
-          "progress": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
-          "spine": {"shape": "poster", "width": {"l": 78, "m": 62, "s": 50}, "aspect": "9/50", "columns": 14},
-          "square": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
-          "tile": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4}
+        "spacing": {
+          "l": 60,
+          "m": 40,
+          "none": 0,
+          "s": 20,
+          "xl": 100,
+          "xs": 10
         },
-        "hero": {"width": 1920, "height": 620},
+        "text": {
+          "badge": 23,
+          "body": 29,
+          "caption": 25,
+          "display": 76,
+          "heading": 48,
+          "pageTitle": 57,
+          "title": 38
+        },
+        "cards": {
+          "album": {
+            "shape": "square",
+            "width": {
+              "l": 374,
+              "m": 300,
+              "s": 240
+            },
+            "aspect": "1/1",
+            "columns": 6
+          },
+          "block": {
+            "shape": "landscape",
+            "width": {
+              "l": 524,
+              "m": 420,
+              "s": 336
+            },
+            "aspect": "16/9",
+            "columns": 4
+          },
+          "book": {
+            "shape": "poster",
+            "width": {
+              "l": 312,
+              "m": 250,
+              "s": 200
+            },
+            "aspect": "2/3",
+            "columns": 6
+          },
+          "cart": {
+            "shape": "landscape",
+            "width": {
+              "l": 374,
+              "m": 300,
+              "s": 240
+            },
+            "aspect": "11/10",
+            "columns": 5
+          },
+          "case": {
+            "shape": "poster",
+            "width": {
+              "l": 312,
+              "m": 250,
+              "s": 200
+            },
+            "aspect": "7/10",
+            "columns": 6
+          },
+          "channel": {
+            "shape": "landscape",
+            "width": {
+              "l": 524,
+              "m": 420,
+              "s": 336
+            },
+            "aspect": "16/9",
+            "columns": 4
+          },
+          "chip": {
+            "shape": "chip",
+            "width": {
+              "l": 0,
+              "m": 0,
+              "s": 0
+            }
+          },
+          "circle": {
+            "shape": "circle",
+            "width": {
+              "l": 250,
+              "m": 200,
+              "s": 160
+            },
+            "aspect": "1/1",
+            "columns": 7
+          },
+          "episode": {
+            "shape": "landscape",
+            "width": {
+              "l": 524,
+              "m": 420,
+              "s": 336
+            },
+            "aspect": "16/9",
+            "columns": 4
+          },
+          "game": {
+            "shape": "poster",
+            "width": {
+              "l": 312,
+              "m": 250,
+              "s": 200
+            },
+            "aspect": "3/4",
+            "columns": 6
+          },
+          "landscape": {
+            "shape": "landscape",
+            "width": {
+              "l": 524,
+              "m": 420,
+              "s": 336
+            },
+            "aspect": "16/9",
+            "columns": 4
+          },
+          "logo": {
+            "shape": "landscape",
+            "width": {
+              "l": 524,
+              "m": 420,
+              "s": 336
+            },
+            "aspect": "16/9",
+            "columns": 4
+          },
+          "person": {
+            "shape": "circle",
+            "width": {
+              "l": 250,
+              "m": 200,
+              "s": 160
+            },
+            "aspect": "1/1",
+            "columns": 7
+          },
+          "photo": {
+            "shape": "square",
+            "width": {
+              "l": 374,
+              "m": 300,
+              "s": 240
+            },
+            "aspect": "1/1",
+            "columns": 6
+          },
+          "plate": {
+            "shape": "poster",
+            "width": {
+              "l": 312,
+              "m": 250,
+              "s": 200
+            },
+            "aspect": "2/3",
+            "columns": 6
+          },
+          "poster": {
+            "shape": "poster",
+            "width": {
+              "l": 312,
+              "m": 250,
+              "s": 200
+            },
+            "aspect": "2/3",
+            "columns": 6
+          },
+          "progress": {
+            "shape": "landscape",
+            "width": {
+              "l": 524,
+              "m": 420,
+              "s": 336
+            },
+            "aspect": "16/9",
+            "columns": 4
+          },
+          "spine": {
+            "shape": "poster",
+            "width": {
+              "l": 78,
+              "m": 62,
+              "s": 50
+            },
+            "aspect": "9/50",
+            "columns": 14
+          },
+          "square": {
+            "shape": "square",
+            "width": {
+              "l": 374,
+              "m": 300,
+              "s": 240
+            },
+            "aspect": "1/1",
+            "columns": 6
+          },
+          "tile": {
+            "shape": "landscape",
+            "width": {
+              "l": 524,
+              "m": 420,
+              "s": 336
+            },
+            "aspect": "16/9",
+            "columns": 4
+          }
+        },
+        "hero": {
+          "width": 1920,
+          "height": 620
+        },
         "peek": 0.18,
-        "dock": {"placement": "bottom", "height": 112, "hintSize": 25},
-        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
-        "budget": {"maxSections": 40, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
-        "textLimits": {"title": 80, "subtitle": 80, "synopsis": 160, "overview": 480},
+        "dock": {
+          "placement": "bottom",
+          "height": 112,
+          "hintSize": 25
+        },
+        "imageWidths": [
+          120,
+          160,
+          240,
+          320,
+          480,
+          640,
+          960,
+          1280,
+          1920,
+          2560,
+          3840
+        ],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 4,
+          "shelfItems": 12,
+          "gridItems": 36,
+          "listItems": 30,
+          "pageSize": 24,
+          "heroItems": 5,
+          "repeats": 8
+        },
+        "textLimits": {
+          "title": 80,
+          "subtitle": 80,
+          "synopsis": 160,
+          "overview": 480
+        },
         "externalLinks": false,
         "class": "hd",
-        "canvas": {"width": 1920, "height": 1080}
+        "canvas": {
+          "width": 1920,
+          "height": 1080
+        }
       },
-      "theme": {"scope": "wittyplay", "tokens": {"accent": "#7F46B8"}},
+      "theme": {
+        "scope": "wittyplay",
+        "tokens": {
+          "accent": "#7F46B8"
+        }
+      },
       "personal": {
         "editable": true,
-        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
-        "sections": [{"id": "tabs", "title": "Tabs"}, {"id": "dock", "title": "Dock"}],
+        "allow": [
+          "reorder",
+          "hide",
+          "pin",
+          "density",
+          "cardSize",
+          "defaultTab",
+          "view"
+        ],
+        "sections": [
+          {
+            "id": "tabs",
+            "title": "Tabs"
+          },
+          {
+            "id": "dock",
+            "title": "Dock"
+          }
+        ],
         "url": "/api/v2/screens/wittyplay-online/personal"
       },
       "regions": {
-        "statusBar": [{"id": "me", "kind": "profile", "text": "WittyPlay Online"}, {"id": "server", "kind": "server"}],
+        "statusBar": [
+          {
+            "id": "me",
+            "kind": "profile",
+            "text": "WittyPlay Online"
+          },
+          {
+            "id": "server",
+            "kind": "server"
+          }
+        ],
         "systemDock": [
-          {"id": "search", "label": "Search", "icon": "search", "route": "/search"},
-          {"id": "together", "label": "Together", "icon": "users", "route": "/page/wittyplay-online?tab=together"},
-          {"id": "controllers", "label": "Controllers", "icon": "devices", "route": "/page/wittyplay-controllers", "as": "layer"},
-          {"id": "memories", "label": "Memories", "icon": "photo", "route": "/page/wittyplay-online?tab=memories"},
-          {"id": "settings", "label": "Settings", "icon": "settings", "route": "/page/wittyplay-settings"}
+          {
+            "id": "search",
+            "label": "Search",
+            "icon": "search",
+            "route": "/search"
+          },
+          {
+            "id": "together",
+            "label": "Together",
+            "icon": "users",
+            "route": "/page/wittyplay-online?tab=together"
+          },
+          {
+            "id": "controllers",
+            "label": "Controllers",
+            "icon": "devices",
+            "route": "/page/wittyplay-controllers",
+            "as": "layer"
+          },
+          {
+            "id": "memories",
+            "label": "Memories",
+            "icon": "photo",
+            "route": "/page/wittyplay-online?tab=memories"
+          },
+          {
+            "id": "settings",
+            "label": "Settings",
+            "icon": "settings",
+            "route": "/page/wittyplay-settings"
+          }
         ]
       },
       "meta": {
@@ -1915,16 +3683,33 @@
         "scope": "wittyplay"
       },
       "visible": [
-        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "WittyPlay Online"},
-        {"id": "tabs", "type": "Tabs", "depth": 1, "role": "tablist", "label": "WittyPlay Online", "cards": 7},
+        {
+          "id": "page",
+          "type": "Page",
+          "depth": 0,
+          "role": "main",
+          "label": "WittyPlay Online"
+        },
+        {
+          "id": "tabs",
+          "type": "Tabs",
+          "depth": 1,
+          "role": "tablist",
+          "label": "WittyPlay Online",
+          "cards": 7
+        },
         {
           "id": "recent",
           "type": "Tab",
           "depth": 2,
           "role": "tab",
           "label": "Recent, selected",
-          "text": {"title": "Recent"},
-          "lines": {"title": 1},
+          "text": {
+            "title": "Recent"
+          },
+          "lines": {
+            "title": 1
+          },
           "action": "command selectTab recent"
         },
         {
@@ -1951,9 +3736,16 @@
             "subtitle": "16-bit classics · 1 to 2 players · Played 3 hr 12 min · Save state 3 ready",
             "title": "Star Tide"
           },
-          "lines": {"subtitle": 1, "title": 1},
+          "lines": {
+            "subtitle": 1,
+            "title": 1
+          },
           "image": "poster 320",
-          "shows": ["title", "subtitle", "badges"],
+          "shows": [
+            "title",
+            "subtitle",
+            "badges"
+          ],
           "action": "navigate /game/7101",
           "scope": "wittyplay"
         },
@@ -1963,10 +3755,21 @@
           "depth": 4,
           "role": "button",
           "label": "Pixel Orchard, 8-bit classics · 1 to 2 players · Played 48 min, 8-bit",
-          "text": {"badges": "8-bit", "subtitle": "8-bit classics · 1 to 2 players · Played 48 min", "title": "Pixel Orchard"},
-          "lines": {"subtitle": 1, "title": 1},
+          "text": {
+            "badges": "8-bit",
+            "subtitle": "8-bit classics · 1 to 2 players · Played 48 min",
+            "title": "Pixel Orchard"
+          },
+          "lines": {
+            "subtitle": 1,
+            "title": 1
+          },
           "image": "poster 320",
-          "shows": ["title", "subtitle", "badges"],
+          "shows": [
+            "title",
+            "subtitle",
+            "badges"
+          ],
           "action": "navigate /game/7102",
           "scope": "wittyplay"
         },
@@ -1976,10 +3779,21 @@
           "depth": 4,
           "role": "button",
           "label": "Lantern Keep, Handheld classics · 1 player, Handheld",
-          "text": {"badges": "Handheld", "subtitle": "Handheld classics · 1 player", "title": "Lantern Keep"},
-          "lines": {"subtitle": 1, "title": 1},
+          "text": {
+            "badges": "Handheld",
+            "subtitle": "Handheld classics · 1 player",
+            "title": "Lantern Keep"
+          },
+          "lines": {
+            "subtitle": 1,
+            "title": 1
+          },
           "image": "poster 320",
-          "shows": ["title", "subtitle", "badges"],
+          "shows": [
+            "title",
+            "subtitle",
+            "badges"
+          ],
           "action": "navigate /game/7103",
           "scope": "wittyplay"
         },
@@ -1989,8 +3803,12 @@
           "depth": 2,
           "role": "tab",
           "label": "Consoles",
-          "text": {"title": "Consoles"},
-          "lines": {"title": 1},
+          "text": {
+            "title": "Consoles"
+          },
+          "lines": {
+            "title": 1
+          },
           "action": "command selectTab consoles"
         },
         {
@@ -1999,8 +3817,12 @@
           "depth": 2,
           "role": "tab",
           "label": "All games",
-          "text": {"title": "All games"},
-          "lines": {"title": 1},
+          "text": {
+            "title": "All games"
+          },
+          "lines": {
+            "title": 1
+          },
           "action": "command selectTab all"
         },
         {
@@ -2009,8 +3831,12 @@
           "depth": 2,
           "role": "tab",
           "label": "Classics",
-          "text": {"title": "Classics"},
-          "lines": {"title": 1},
+          "text": {
+            "title": "Classics"
+          },
+          "lines": {
+            "title": 1
+          },
           "action": "command selectTab classics"
         },
         {
@@ -2019,8 +3845,12 @@
           "depth": 2,
           "role": "tab",
           "label": "Together",
-          "text": {"title": "Together"},
-          "lines": {"title": 1},
+          "text": {
+            "title": "Together"
+          },
+          "lines": {
+            "title": 1
+          },
           "action": "command selectTab together"
         },
         {
@@ -2029,8 +3859,12 @@
           "depth": 2,
           "role": "tab",
           "label": "Memories",
-          "text": {"title": "Memories"},
-          "lines": {"title": 1},
+          "text": {
+            "title": "Memories"
+          },
+          "lines": {
+            "title": 1
+          },
           "action": "command selectTab memories"
         },
         {
@@ -2039,12 +3873,37 @@
           "depth": 2,
           "role": "tab",
           "label": "Discover",
-          "text": {"title": "Discover"},
-          "lines": {"title": 1},
+          "text": {
+            "title": "Discover"
+          },
+          "lines": {
+            "title": 1
+          },
           "action": "command selectTab discover"
         },
-        {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},
-        {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}
+        {
+          "id": "dock",
+          "type": "Dock",
+          "depth": 1,
+          "role": "toolbar",
+          "label": "Options",
+          "text": {
+            "placement": "bottom"
+          },
+          "cards": 1,
+          "cardHeight": 112
+        },
+        {
+          "id": "dock:keys",
+          "type": "KeyLegend",
+          "depth": 2,
+          "role": "none",
+          "label": "",
+          "text": {
+            "keys": "Select · Back · Options"
+          },
+          "textSize": 25
+        }
       ],
       "focus": {
         "order": [
@@ -2061,8 +3920,20 @@
         ],
         "default": "recent-row:7101",
         "groups": {
-          "recent-row": ["recent-row:7101", "recent-row:7102", "recent-row:7103"],
-          "tabs": ["recent", "consoles", "all", "classics", "together", "memories", "discover"]
+          "recent-row": [
+            "recent-row:7101",
+            "recent-row:7102",
+            "recent-row:7103"
+          ],
+          "tabs": [
+            "recent",
+            "consoles",
+            "all",
+            "classics",
+            "together",
+            "memories",
+            "discover"
+          ]
         }
       }
     }
