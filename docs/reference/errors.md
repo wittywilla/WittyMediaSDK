@@ -384,7 +384,7 @@ What to do: Give the route another path.
 
 ## WM1036
 
-**A native file that nothing credits.** Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. A helper's own program under bundled/&lt;os>-&lt;arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/&lt;os>-&lt;arch>/ of the platform it is listed for.
+**A native file that nothing credits.** Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. An entry that ends in / lists every file of that folder tree, and the folder has to hold one. A helper's own program under bundled/&lt;os>-&lt;arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/&lt;os>-&lt;arch>/ of the platform it is listed for.
 
 What to do: Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing.
 
@@ -408,7 +408,7 @@ What to do: Add the crate to bundled with its licence text in the module, ask it
 
 ## WM1040
 
-**A helper or user library that can't work.** A helper process (helper: true) needs its program under bundled/&lt;os>-&lt;arch>/ for every platform the module is packed for. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it.
+**A helper or user library that can't work.** A helper process (helper: true) needs its program under bundled/&lt;os>-&lt;arch>/ for every platform the module is packed for. Its entry may be a path of folders inside that folder (jre/bin/java), never absolute, never with .. or an empty part. It takes at most 64 args of 1 to 1024 characters each, and only a helper takes args. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it.
 
 What to do: Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/&lt;os>-&lt;arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {"type": "string", "x-witty-user-library": true} without x-witty-scope person.
 

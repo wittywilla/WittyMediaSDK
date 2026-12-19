@@ -142,7 +142,8 @@ In `ports`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `run` | `"always"`, `"on-demand"` | no | always: started with the host. on-demand: started by the first call, stopped when idle. |
-| `entry` | [path](#path) | no | The program, relative to the package's bin/&lt;os>-&lt;arch>/, or bundled/&lt;os>-&lt;arch>/ for a helper (without .exe). Defaults to the process's name. |
+| `entry` | string | no | The program, relative to the package's bin/&lt;os>-&lt;arch>/, or bundled/&lt;os>-&lt;arch>/ for a helper (without .exe). A helper's may have folders in it, such as jre/bin/java. Never absolute, never with .. or an empty part (WM1040). Defaults to the process's name. |
+| `args` | list of string | no | A helper's arguments: at most 64, each 1 to 1024 characters (WM1040). The host replaces each exact token $WITTY_BUNDLED and $WITTY_DATA in an argument with the helper's bundled folder and the module's data folder, and expands nothing else. The host runs the helper's program directly, so no programs capability is needed. |
 | `helper` | boolean | no | A helper: a program built with the system's C library (glibc on Linux) that may load the module's bundled libraries and the library an administrator supplies (native.userLibrary). It is packed under bundled/&lt;os>-&lt;arch>/, gets WITTY_BUNDLED, and is reached over sockets between the module's processes. The module's other programs never load native libraries. |
 | `idleStop` | [duration](#duration) | no |  |
 | `startTimeout` | [duration](#duration) | no |  |
@@ -425,4 +426,4 @@ A bundled native part. witty check says what is missing (WM1036 to WM1038), so t
 | `source` | string | no | Where the source of this very version is: an https address with the version in it. A GPL or LGPL part needs it, or an offer (WM1038). |
 | `text` | [path](#path) | no | The full text of its licence, in the package. |
 | `offer` | [path](#path) | no | A written offer of its source, in the package, for a GPL or LGPL part whose source isn't at an https address. |
-| `files` | names to list of [path](#path) | no | Its files, for each platform it is built for, each under bundled/&lt;os>-&lt;arch>/. witty pack puts only a platform's own into its package. |
+| `files` | names to list of [path](#path) | no | Its files, for each platform it is built for, each under bundled/&lt;os>-&lt;arch>/. An entry that ends in / lists the whole folder tree under it, which has to hold a file. witty pack puts only a platform's own into its package. |
