@@ -1107,8 +1107,9 @@ mod tests {
             } else {
                 format!(r#"{{"name":"{query}","in":"query","schema":{{"type":"string"}}}},"#)
             };
+            let n = if path.contains("{n}") { r#",{"name":"n","in":"path","required":true,"schema":{"type":"integer"}}"# } else { "" };
             format!(
-                r#""{path}":{{"get":{{"operationId":"{id}","x-witty-auth":"host","parameters":[{q}{{"name":"item","in":"path","required":true,"schema":{{"type":"string"}}}}],"responses":{{"200":{{"description":"ok"}}}}}}}}"#
+                r#""{path}":{{"get":{{"operationId":"{id}","x-witty-auth":"host","parameters":[{q}{{"name":"item","in":"path","required":true,"schema":{{"type":"string"}}}}{n}],"responses":{{"200":{{"description":"ok"}}}}}}}}"#
             )
         };
         let paths = [
