@@ -598,7 +598,7 @@ mod tests {
             (put(r#""x-witty-stream-body":true,"x-witty-max-body":5,"#, r#""204":{}"#), "x-witty-stream-body"),
             (
                 put(
-                    r#""x-witty-chosen-status":true,"#,
+                    r#""x-witty-chosen-status":true,"x-witty-max-body":5,"#,
                     r##""201":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/A"}}}},"202":{}"##,
                 ),
                 "one shape",
