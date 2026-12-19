@@ -31,7 +31,8 @@
         "history.write",
         "sessions",
         "audit",
-        "native.run"
+        "native.run",
+        "native.userLibrary"
       ]
     }
   },
@@ -191,6 +192,14 @@
       "risk": "high",
       "summary": "Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable.",
       "since": "7.0"
+    },
+    {
+      "name": "native.userLibrary",
+      "risk": "high",
+      "summary": "Load one library file an administrator supplies, chosen in the module's settings, in its helper processes.",
+      "since": "7.0",
+      "optIn": true,
+      "consent": "A library you supply, at your own risk."
     }
   ]
 }

@@ -261,6 +261,14 @@
       "description": "The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run.",
       "$ref": "#/$defs/path"
     },
+    "bundled": {
+      "description": "The native parts the package bundles or the module links, each credited in the package's CREDITS.md and credits.json, and each with its licence text. An entry without files is a part linked into a program, or one the module downloads; one with files lists them per platform, under bundled/<os>-<arch>/. Only the module's helper processes (helper: true) reach them.",
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/bundled"
+      }
+    },
     "locales": {
       "description": "Folder of <lang>.json string tables.",
       "$ref": "#/$defs/path"
@@ -556,6 +564,25 @@
               ]
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "capability": {
+                "const": "native.userLibrary"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "optional"
+            ],
+            "properties": {
+              "optional": {
+                "const": true
+              }
+            }
+          }
         }
       ]
     },
@@ -575,8 +602,12 @@
           "default": "on-demand"
         },
         "entry": {
-          "description": "The program, relative to the package's bin/<os>-<arch>/ (without .exe). Defaults to the process's name.",
+          "description": "The program, relative to the package's bin/<os>-<arch>/, or bundled/<os>-<arch>/ for a helper (without .exe). Defaults to the process's name.",
           "$ref": "#/$defs/path"
+        },
+        "helper": {
+          "description": "A helper: a program built with the system's C library (glibc on Linux) that may load the module's bundled libraries and the library an administrator supplies (native.userLibrary). It is packed under bundled/<os>-<arch>/, gets WITTY_BUNDLED, and is reached over sockets between the module's processes. The module's other programs never load native libraries.",
+          "type": "boolean"
         },
         "idleStop": {
           "$ref": "#/$defs/duration"
@@ -1431,6 +1462,60 @@
               "items": {
                 "type": "string"
               }
+            }
+          }
+        }
+      }
+    },
+    "bundled": {
+      "description": "A bundled native part. witty check says what is missing (WM1036 to WM1038), so the schema requires nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Its name, as its makers call it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "version": {
+          "description": "Its exact version.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "license": {
+          "description": "Its licence, an SPDX expression.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "source": {
+          "description": "Where the source of this very version is: an https address with the version in it. A GPL or LGPL part needs it, or an offer (WM1038).",
+          "type": "string",
+          "maxLength": 500
+        },
+        "text": {
+          "description": "The full text of its licence, in the package.",
+          "$ref": "#/$defs/path"
+        },
+        "offer": {
+          "description": "A written offer of its source, in the package, for a GPL or LGPL part whose source isn't at an https address.",
+          "$ref": "#/$defs/path"
+        },
+        "files": {
+          "description": "Its files, for each platform it is built for, each under bundled/<os>-<arch>/. witty pack puts only a platform's own into its package.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(linux|macos|windows)-(x64|arm64)$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/path"
             }
           }
         }

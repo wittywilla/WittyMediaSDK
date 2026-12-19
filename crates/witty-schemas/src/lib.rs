@@ -81,6 +81,11 @@ pub struct Capability {
     pub summary: String,
     /// The API minor it came in.
     pub since: String,
+    /// It is never granted with the rest: an administrator turns it on by itself, and a module
+    /// asks for it as optional.
+    pub opt_in: bool,
+    /// What consent says besides the summary, such as a warning.
+    pub consent: String,
 }
 
 /// How much a capability could do in the wrong hands.
@@ -109,6 +114,8 @@ pub fn capabilities() -> &'static [Capability] {
                 },
                 summary: text(c, "summary"),
                 since: text(c, "since"),
+                opt_in: c["optIn"] == true,
+                consent: text(c, "consent"),
             })
             .collect()
     });
