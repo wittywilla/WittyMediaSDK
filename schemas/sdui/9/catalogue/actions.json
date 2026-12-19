@@ -31,13 +31,18 @@
   {
     "type": "play",
     "label": "Play",
-    "description": "Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is.",
+    "description": "Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is. With url instead of item, it plays a stream this server made for the person (a path under /api/v2/, such as a module's preview), inside the app in its shared player, never a browser tab: params.title names it and params.muted starts it without sound. The server only answers a stream it issued for this person's session.",
     "fields": [
       {
         "name": "item",
         "type": "string",
-        "label": "The title",
-        "required": true
+        "label": "The title (or url)",
+        "required": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "label": "A stream this server made: a path under /api/v2/ (or item)"
       },
       {
         "name": "params",

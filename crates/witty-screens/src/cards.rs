@@ -135,10 +135,22 @@ pub(crate) fn clean_actions(list: &[ItemAction]) -> Vec<ItemAction> {
 pub(crate) fn sound(a: &Action) -> bool {
     match a.kind.as_str() {
         "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
+        // A title, or a stream this server made: exactly one, the stream a path under /api/v2/.
+        "play" => a.item.is_empty() != a.url.is_empty() && (a.url.is_empty() || stream_path(&a.url)),
         "upload" => !a.params.text("name").is_empty() && !a.op.is_empty() && a.params.get("accept").is_none_or(accepts),
         "copy" => !a.params.text("text").is_empty(),
         _ => true,
     }
+}
+
+/// Whether a stream to play is a path of this server's: under /api/v2/, with nothing that
+/// leaves it.
+pub(crate) fn stream_path(url: &str) -> bool {
+    url.starts_with("/api/v2/")
+        && url.len() <= 1000
+        && !url.contains("..")
+        && !url.contains('\\')
+        && url.chars().all(|c| c.is_ascii_graphic())
 }
 
 /// Whether an upload's accept is a list of file types (video/*, image/png) or endings (.zip).
@@ -313,7 +325,7 @@ impl Renderer<'_> {
         if !it.play_id.is_empty() && it.can.iter().any(|c| c == "play") {
             set("playId", it.play_id.clone().into());
         }
-        n.action = it.action.clone().or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route))).map(Box::new);
+        n.action = it.action.clone().filter(sound).or_else(|| (!it.route.is_empty()).then(|| Action::navigate(&it.route))).map(Box::new);
         self.scope(&mut n, &it.scope);
         n
     }

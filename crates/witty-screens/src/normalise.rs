@@ -221,6 +221,7 @@ fn describe(a: Option<&Action>) -> String {
     match a.kind.as_str() {
         "navigate" | "native" => format!("{} {}", a.kind, a.to),
         "play" if !a.params.flag("resume", true) => format!("play {} from the start", a.item),
+        "play" if !a.url.is_empty() => format!("play {}", a.params.text_or("title", "stream")),
         "play" => format!("play {}", a.item),
         "external" => format!("external {}", a.url),
         "command" => more(more(format!("command {}", a.op), &a.item), a.params.text("tab")),

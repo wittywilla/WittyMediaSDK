@@ -160,6 +160,24 @@ mod tests {
     }
 
     #[test]
+    fn a_play_is_of_a_title_or_a_stream_of_this_server() {
+        use crate::Action;
+        use crate::cards::sound;
+        let stream =
+            |url: &str| Action { kind: "play".into(), url: url.into(), ..Action::default() }.with("title", "Scene 3").with("muted", true);
+        assert!(sound(&stream("/api/v2/modules/madeupdisc/streams/abc/index.m3u8")));
+        for bad in ["https://elsewhere.example/x.m3u8", "/api/v2/../admin", "//elsewhere/x", "/media/x.m3u8", "/api/v2/a b"] {
+            assert!(!sound(&stream(bad)), "{bad}");
+        }
+        assert!(sound(&Action::play("7")));
+        assert!(
+            !sound(&Action { kind: "play".into(), item: "7".into(), url: "/api/v2/x.m3u8".into(), ..Action::default() }),
+            "a title or a stream, not both"
+        );
+        assert!(!sound(&Action { kind: "play".into(), ..Action::default() }), "something to play");
+    }
+
+    #[test]
     fn answers_are_built_in_one_line() {
         use crate::Answer;
         let a = Answer::refresh().with_message("Saved", "success");
