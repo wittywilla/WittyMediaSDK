@@ -858,6 +858,6 @@ What to do: Read what the test found. Each is described in the SDK's documentati
 
 ## WM8002
 
-**Over the low-end profile.** The module uses more than a small computer can spare, so it would slow down everything else on one.
+**Over the low-end profile.** With nothing to do, a process uses more than next to nothing (an error), or while it works the module uses more than a small computer can spare (a warning, never a failure: a feature that needs more keeps it).
 
-What to do: Start on demand, stream in place of reading whole files, bound caches, and use few threads.
+What to do: Idle: stop timers and threads that run for nothing, and start on demand. Busy: stream in place of reading whole files, bound caches and use few threads, or declare what the feature needs.

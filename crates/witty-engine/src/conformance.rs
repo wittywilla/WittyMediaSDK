@@ -24,6 +24,11 @@ use witty_hostkit::{
     routes::{Auth, auth},
 };
 
+/// The tests of what a module uses while it works. Over the low-end profile they warn and never
+/// fail: a feature that needs more keeps it. Only `budget.idle` fails, since a module with nothing
+/// to do must use next to nothing.
+const BUSY: [&str; 2] = ["budget.start", "budget.memory"];
+
 /// The low-end computer every module has to fit on: two slow cores and 2 GB of memory, with the
 /// server and a film on it too.
 pub mod low_end {
@@ -44,6 +49,9 @@ pub enum Outcome {
     Passed,
     /// Not as it should be.
     Failed,
+    /// Busier than the low-end profile: worth knowing, never a failure. Only the idle test fails
+    /// for resources; what a module needs while it works is its own to need.
+    Warned,
     /// It isn't for this module, or can't be tried.
     Skipped,
 }
@@ -101,10 +109,14 @@ pub struct Results {
 impl Results {
     /// The failed tests as diagnostics, for tools that show those.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
-        let failed = self.tests.iter().filter(|t| t.outcome == Outcome::Failed);
-        failed
+        let shown = self.tests.iter().filter(|t| matches!(t.outcome, Outcome::Failed | Outcome::Warned));
+        shown
             .map(|t| {
-                Diagnostic::new(if t.id.starts_with("budget.") { &WM8002 } else { &WM8001 }, format!("{}: {}", t.title, t.found.join("; ")))
+                let d = Diagnostic::new(
+                    if t.id.starts_with("budget.") { &WM8002 } else { &WM8001 },
+                    format!("{}: {}", t.title, t.found.join("; ")),
+                );
+                if t.outcome == Outcome::Warned { d.warning() } else { d }
             })
             .collect()
     }
@@ -127,6 +139,7 @@ impl Results {
                 Outcome::Passed => String::new(),
                 Outcome::Failed => format!("<failure message=\"{}\"/>", safe(&t.found.join("; "))),
                 Outcome::Skipped => format!("<skipped message=\"{}\"/>", safe(&t.found.join("; "))),
+                Outcome::Warned => format!("<system-out>{}</system-out>", safe(&t.found.join("; "))),
             };
             out += &format!(
                 "  <testcase classname=\"{}\" name=\"{}\" time=\"{:.3}\">{inner}</testcase>\n",
@@ -187,6 +200,7 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
             let found = if p.manifest.processes.is_empty() { skip("the module runs nothing") } else { r.$f().await };
             let (outcome, found) = match found {
                 Ok(()) => (Outcome::Passed, vec![]),
+                Err(Found::Wrong(w)) if BUSY.contains(&$id) => (Outcome::Warned, w),
                 Err(Found::Wrong(w)) => (Outcome::Failed, w),
                 Err(Found::Skip(w)) => (Outcome::Skipped, vec![w]),
             };

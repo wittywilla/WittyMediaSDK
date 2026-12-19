@@ -589,6 +589,7 @@ async fn test(dir: &std::path::Path, junit: Option<PathBuf>) -> Result<Done, Don
             Outcome::Passed => ("passed ", "32"),
             Outcome::Failed => ("FAILED ", "31"),
             Outcome::Skipped => ("skipped", "2"),
+            Outcome::Warned => ("warning", "33"),
         };
         let mark = if colour { format!("\x1b[{c}m{mark}\x1b[0m") } else { mark.into() };
         eprintln!("{mark}  {} ({} ms)", t.title, t.ms);

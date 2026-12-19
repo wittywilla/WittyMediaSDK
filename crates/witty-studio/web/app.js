@@ -665,7 +665,7 @@ function testing() {
     }) }, 'Run the tests'),
     tests && el('table', {}, el('tbody', {}, tests.tests.map((t) =>
       el('tr', {},
-        el('td', { className: { passed: 'good', failed: 'bad', skipped: 'quiet' }[t.outcome] }, t.outcome),
+        el('td', { className: { passed: 'good', failed: 'bad', warned: 'warn', skipped: 'quiet' }[t.outcome] }, t.outcome),
         el('td', {}, t.title, (t.found ?? []).map((f) => el('div', { className: 'quiet' }, f))),
         el('td', { className: 'quiet' }, `${t.ms} ms`))))),
     tests?.used && Object.entries(tests.used).map(([name, u]) =>

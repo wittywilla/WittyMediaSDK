@@ -2931,7 +2931,7 @@ name = "witty-schemas"
 version = "0.10.0-alpha"
 dependencies = [
  "jsonschema",
- "regex-lite",
+ "regex",
  "serde_json",
 ]
 

@@ -5,6 +5,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Features first.** Idle is the one resource check that fails: `witty test`'s `budget.idle`. Busy use (`budget.start`, `budget.memory`, the module's declared total) is a warning, never a failure, and size is only reported: `check-lean.sh` fails only on layering, and the browser's frame says its weight. Builds favour speed: the `wasm` profile and the module template no longer optimise for size. Settings and manifest `pattern`s use the full `regex` engine, so Unicode classes work.
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.
