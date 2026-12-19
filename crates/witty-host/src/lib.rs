@@ -1247,7 +1247,7 @@ impl WittyHost {
             for (i, (path, bytes)) in files.iter().enumerate() {
                 // Recorded before the call: the module reads the file while it identifies it.
                 self.state().send_scan_file(library, path, bytes.to_vec());
-                found[i] = Some(c.scan_identify(&file(*path, *bytes)).await?);
+                found[i] = Some(c.scan_identify(&file(path, bytes)).await?);
             }
         }
         let found: Vec<module::Identified> = found.into_iter().flatten().collect();
