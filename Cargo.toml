@@ -69,10 +69,10 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
-# The browser's frame (witty-screens-wasm): as small as it can be, since every weak PC downloads it.
+# The browser's frame (witty-screens-wasm): built for speed, like the rest.
 [profile.wasm]
 inherits = "release"
-opt-level = "z"
+opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"

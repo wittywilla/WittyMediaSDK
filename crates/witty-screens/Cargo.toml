@@ -31,9 +31,9 @@ serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 flate2.workspace = true
-# The system's time zones; a bundled copy only where there are none (Windows). An app that needs
-# Android's own (tzdb-concatenated) turns it on in its own jiff.
-jiff = { workspace = true, features = ["tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+# Every place's time zones: the system's, Android's own database, and a bundled copy where a
+# system has none (Windows).
+jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 
 [build-dependencies]
 flate2.workspace = true
