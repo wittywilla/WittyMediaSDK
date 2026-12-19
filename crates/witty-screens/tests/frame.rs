@@ -317,7 +317,7 @@ fn a_dock_with_only_a_legend_is_a_bar_even_at_the_side() {
     for (case, doc) in cases() {
         let Some(doc) = doc.as_ref() else { continue };
         let shell = case.shell();
-        if !shell.placements.get("dock").is_some_and(|p| p.position == "side") || !doc.dock_has_buttons() {
+        if shell.placements.get("dock").is_none_or(|p| p.position != "side") || !doc.dock_has_buttons() {
             continue;
         }
         let (menu, window, theme) = (case.menu(), case.window(), Theme::sample());

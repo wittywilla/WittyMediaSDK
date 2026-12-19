@@ -9,10 +9,9 @@ use crate::catalogue::{
     self, CardStyleSpec, ComponentSpec, Lists, PropSpec, SourceSpec, catalogue, command, component, example_props, page_kind, stock_page,
 };
 use crate::module::{component_spec, expand_component, owns_id, placeholders};
-use crate::render::safe_id;
 use crate::{
-    Condition, EnumOption, ModuleSet, ModuleUi, NavItem, Navigation, Page, PageRegions, Personal, Props, PropsExt, RegionPlacements,
-    SETTINGS_SLOTS, Section, SettingRow, VERSION, module_of, valid_module_id,
+    Condition, EnumOption, ModuleSet, ModuleUi, NavItem, Navigation, Page, PageRegions, Props, PropsExt, RegionPlacements, SETTINGS_SLOTS,
+    Section, SettingRow, VERSION, module_of, valid_module_id,
 };
 use regex_lite::Regex;
 use serde_json::Value;
@@ -39,61 +38,6 @@ pub fn validate_navigation(n: &Navigation, page_exists: &dyn Fn(&str) -> bool) -
         );
     }
     v.nav_items(&n.items, "/items", page_exists);
-    v.issues
-}
-
-/// Checks the spacing a profile chose for every page: empty, or one of the catalogue's densities.
-pub fn validate_density(density: &str) -> Vec<Issue> {
-    let none = ModuleSet::default();
-    let mut v = Validator::new("custom", &none, false);
-    v.choice("/density", "density", density, &lists().densities);
-    v.issues
-}
-
-/// Checks what a profile sent about its own arrangement of a page.
-pub fn validate_personal(p: &Personal) -> Vec<Issue> {
-    let none = ModuleSet::default();
-    let mut v = Validator::new("custom", &none, false);
-    let safe = |id: &str| !id.is_empty() && id.len() <= limits::NODE_ID && (id.len() > 48 || safe_id(id) == id);
-    for (field, list) in [("order", &p.order), ("hidden", &p.hidden), ("pinned", &p.pinned)] {
-        let most = limits::CHILDREN * 2;
-        if list.len() > most {
-            v.err(format!("/{field}"), "", format!("{field} names at most {most} sections"));
-        }
-        for (i, id) in list.iter().enumerate().filter(|(_, id)| !safe(id)) {
-            v.err(format!("/{field}/{i}"), "", format!("{id:?} is not a section's ID"));
-        }
-    }
-    v.choice("/density", "density", &p.density, &lists().densities);
-    for (field, n) in [("cardSize", p.card_size.len()), ("defaultTab", p.default_tab.len()), ("view", p.view.len())] {
-        if n > limits::CHILDREN {
-            v.err(format!("/{field}"), "", "too many sections");
-        }
-    }
-    for (id, _) in p.card_size.iter().filter(|(id, size)| !safe(id) || !lists().card_sizes.contains(size)) {
-        v.err(format!("/cardSize/{id}"), "", "a card size is s, m or l, for a section's ID");
-    }
-    for (id, _) in p.default_tab.iter().filter(|(id, tab)| !safe(id) || !safe(tab)) {
-        v.err(format!("/defaultTab/{id}"), "", "a default tab is a tab's ID, for a Tabs section's ID");
-    }
-    if p.top.len() > limits::NAV_ITEMS {
-        v.err("/top", "", format!("the top menu has at most {} libraries", limits::NAV_ITEMS));
-    }
-    for (i, id) in p.top.iter().enumerate().filter(|(_, id)| !safe(id)) {
-        v.err(format!("/top/{i}"), "", format!("{id:?} is not a library's ID"));
-    }
-    if !matches!(p.overflow.as_str(), "" | "more" | "scroll") {
-        v.err(
-            "/overflow",
-            "Choose more or scroll.",
-            format!("{:?} is not a choice for overflow; the choices are more, scroll", p.overflow),
-        );
-    }
-    for (id, _) in
-        p.view.iter().filter(|(id, way)| !safe(id) || !matches!(way.as_str(), "grid" | "list" | "cards" | "cases" | "carts" | "spines"))
-    {
-        v.err(format!("/view/{id}"), "", "a view is grid, list, cards, cases, carts or spines, for a section's ID");
-    }
     v.issues
 }
 
@@ -1329,7 +1273,7 @@ impl Validator<'_> {
                 let fix = "Take body out: the module's uiCommand is given the screen, item and params.";
                 self.err(format!("{p}/body"), fix, "a command without a call or a path has no body of its own");
             }
-            if !c.call.is_empty() && !(c.method.is_empty() && c.path.is_empty()) {
+            if !c.call.is_empty() && (!c.method.is_empty() || !c.path.is_empty()) {
                 let fix = "Keep call, and take method and path out.";
                 self.err(format!("{p}/call"), fix, "a command that names an operation has no method or path of its own");
             }

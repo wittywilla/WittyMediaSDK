@@ -11,6 +11,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - A job's `after` (up to `24h`): the first run waits that long after the module starts. WittyHost's test host runs such jobs by its clock, so `advance` moves them.
   - `LibraryEntry.rating` (`{system, value}`): the age limit holds a held library's items.
   - witty-gen: an operation may stream its request body (`x-witty-stream-body`) and may answer with a chosen 2xx status (`x-witty-chosen-status`).
+- A module's page command answers `witty::Answer` (the SDUI Answer, with `Answer::refresh()`, `errors(..)`, `message(..)`, `go(..)` and the rest) and not a raw map; `WittyHost::command` returns it typed, and refuses a body that isn't one.
 - witty-gen's client API server output is a thin router: one non-generic `rt::router(Vec<rt::Route>)` and an `rt::on(op, &host, closure)` per operation, whose one boxed future reads the body, calls the trait and writes the answer. The server's `rt` gives `Route`, `on`, `router` and `Answering`; `S` no longer needs `Clone`.
 - A claim's `Identified.files` names are matched as readScanFile's siblings are (exact, then the one ASCII-case match); the item lists the real names.
 - **WittyScreens, the SDK for screens** ([docs/screens](docs/screens/README.md)), in Rust. It replaces `sdui/` and `kit/sdui`.

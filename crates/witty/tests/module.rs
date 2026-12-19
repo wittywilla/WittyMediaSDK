@@ -197,18 +197,20 @@ async fn a_source_answers_the_request_the_host_asks() {
 
 #[tokio::test]
 async fn a_command_answers_the_page_command_the_app_sent() {
-    use serde_json::{from_value, json, to_value};
+    use serde::Deserialize;
+    use serde_json::Value;
+    use witty::Answer;
     let m = Module::new()
         .command("rename", |_, q: CommandRequest| async move {
             let name = q.params.get("name").and_then(|n| n.as_str()).unwrap_or_default().to_owned();
             if name == "taken" {
                 // A form's wrong fields are the Answer's `errors`: 200, and the form stays open.
-                return Ok(from_value(json!({"errors": {"name": "is taken"}})).unwrap());
+                return Ok(Answer::errors([("name", "is taken")]));
             }
             if q.screen != "settings" || q.section.as_deref() != Some("form") || q.item.as_deref() != Some("tv:7") {
                 return Err(Problem::mismatch("not what the app sent"));
             }
-            Ok(from_value(json!({"refresh": true})).unwrap())
+            Ok(Answer::refresh().with_message("Renamed", "success"))
         })
         .command("fail", |_, _: CommandRequest| async move { Err(Problem::new(409, "WM4009", "Busy", "try later")) });
     let r = start(m, Duration::from_secs(900)).await;
@@ -219,10 +221,13 @@ async fn a_command_answers_the_page_command_the_app_sent() {
         params: [("name".to_owned(), "new".into())].into(),
     };
     let done = r.client.ui_command("rename", &ask).await.unwrap();
-    assert_eq!(to_value(&done).unwrap(), json!({"refresh": true}), "screen, section, item and params arrive");
+    let done = Answer::deserialize(Value::Object(done.into_iter().collect())).unwrap();
+    assert_eq!(done, Answer::refresh().with_message("Renamed", "success"), "screen, section, item and params arrive");
+    assert_eq!(done.message, "Renamed");
     let taken = CommandRequest { params: [("name".to_owned(), "taken".into())].into(), ..ask.clone() };
     let form = r.client.ui_command("rename", &taken).await.unwrap();
-    assert_eq!(to_value(&form).unwrap(), json!({"errors": {"name": "is taken"}}), "field errors come through intact");
+    let form = Answer::deserialize(Value::Object(form.into_iter().collect())).unwrap();
+    assert_eq!(form.errors.get("name").map(String::as_str), Some("is taken"), "field errors come through intact");
     let none = r.client.ui_command("nobody", &ask).await.unwrap_err();
     assert_eq!((none.status, none.code.as_str()), (404, "WM4001"), "a command the module doesn't have");
     let failed = r.client.ui_command("fail", &ask).await.unwrap_err();

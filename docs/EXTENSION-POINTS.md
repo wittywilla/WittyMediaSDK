@@ -126,13 +126,20 @@ declared in its screens.json `commands` with no `call` and no `path` (one with `
 instead), and `witty check` refuses a module's command without its `<module>:` prefix. The server strips
 `<module>:` and calls the module's Module API operation `uiCommand`, `POST /v1/ui/commands/{command}`
 (since 7.0), like `uiSource` does for a source. In Rust a module registers one with
-`Module::command("name", handler)`, and the host calls `WittyHost::command(person, name, &request)`.
+`Module::command("name", handler)`, whose handler answers `Result<Answer, Problem>`, and the host calls
+`WittyHost::command(person, name, &request)`, which answers the typed `Answer`:
+
+```rust
+Module::new().command("rename", |_cx, req: CommandRequest| async move {
+    Ok(Answer::refresh().with_message("Renamed", "success"))
+})
+```
 
 - The request is `CommandRequest`: `screen` (the page's id), `section`, `item` (exactly as the app
   sent it) and `params` (the action's params).
 - The answer is the SDUI Answer (wire version 9): what the app shows, sets, replaces, refreshes, opens
   or closes. Its fields are `errors`, `set`, `replace`, `refresh`, `go`, `close`, `message` and `tone`.
-  `{"refresh": true}` says there is nothing more.
+  `Answer::refresh()` (`{"refresh": true}`) says there is nothing more; `Answer::errors([("name", "is taken")])` keeps a form open.
 - A form with wrong fields answers 200 with `errors`, a field name to a message, which keeps the form
   open. A Problem is only for a failure.
 - A command the module doesn't have is 404 WM4001, and the app gets that 404.

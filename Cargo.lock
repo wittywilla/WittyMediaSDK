@@ -2763,6 +2763,7 @@ dependencies = [
  "tower",
  "tower-http",
  "witty-api",
+ "witty-screens",
 ]
 
 [[package]]
@@ -2876,6 +2877,7 @@ dependencies = [
  "witty-hostkit",
  "witty-manifest",
  "witty-schemas",
+ "witty-screens",
 ]
 
 [[package]]
