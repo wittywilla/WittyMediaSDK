@@ -830,7 +830,7 @@ A disc inside another file, such as an image in an archive, has no file of its o
 
 ### Rating an item: `ItemPatch.rating`
 
-`updateItem` with `rating: { system, value }` rates an item of the module's own, the same items `kind` may be given for, and every person's age limit holds it from then on. A rating an administrator chose stays (409 WM4066). One the host doesn't know hides the item from everyone whose profile is limited, and a rating can be changed but not taken away.
+`updateItem` with `rating: { system, value }` rates an item of the module's own, the same items `kind` may be given for, and every person's age limit holds it from then on. A rating an administrator chose stays (409 WM4069). One the host doesn't know hides the item from everyone whose profile is limited, and a rating can be changed but not taken away.
 
 ### Stopping a stream: `TranscodeRequest.length`
 
