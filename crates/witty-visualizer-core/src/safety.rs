@@ -12,8 +12,9 @@
 //! `dead_band + rise / 3`, and with the values below that is under 0.1: a change fast enough
 //! to count as more than three flashes a second can't be large enough to count as a flash.
 //!
-//! The graphics card runs the same rule per tile ("guard-frag"); this is the same sums for
-//! hosts without one, and for tests. A change to the rule goes to every copy.
+//! The graphics card runs the same rule per tile (the module's `guard.json`); this is the same
+//! sums, for checking the card's ([`crate::guard::Proof`]) and for tests. A change to the rule
+//! goes to both.
 
 /// How far a picture may jump, and how fast its memory rises.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -40,9 +41,12 @@ impl GuardLimits {
 /// way the guideline counts it: a change of 20/320 in R - G - B is a flash, so it's scaled
 /// to compare with the 0.1 for luminance.
 pub fn flash_metric(r: f64, g: f64, b: f64) -> f64 {
-    let lr = r.max(0.0).powf(2.2);
-    let lg = g.max(0.0).powf(2.2);
-    let lb = b.max(0.0).powf(2.2);
+    flash_metric_of_light([r, g, b].map(|v| v.max(0.0).powf(2.2)))
+}
+
+/// [`flash_metric`] of light (linear red, green and blue) rather than screen values: what a tile's
+/// average is taken in, as the eye adds up light and not the numbers a screen is sent.
+pub fn flash_metric_of_light([lr, lg, lb]: [f64; 3]) -> f64 {
     let lum = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
     let sum = lr + lg + lb;
     let red = if sum > 0.0 && lr / sum >= 0.8 { (lr - lg - lb) * 1.6 } else { 0.0 };

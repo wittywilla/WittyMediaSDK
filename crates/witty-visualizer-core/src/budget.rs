@@ -10,11 +10,17 @@
 //! often ([`Budget::reduce_history`]) before it gives up frames; the budget only keeps that
 //! state, so the client decides when.
 
+use serde::{Deserialize, Serialize};
+
 /// Where the picture is shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Place {
-    /// The player's small place, or the full screen: as fast as the screen goes.
+    /// The player's own place for it, where the artwork goes: as fast as the screen goes.
+    #[default]
     Panel,
+    /// The whole screen: as fast as the screen goes.
+    Full,
     /// The thumbnail: capped at 20 frames a second.
     Mini,
 }

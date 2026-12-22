@@ -1,6 +1,6 @@
 [package]
 name = "witty-visualizer-core"
-description = "The visualizer's pure maths: listening, the flash guard, frame budget, effect cycling, colours, settings and the shader uniform block"
+description = "Everything the visualizer decides, for every app: listening, the flash guard, frame budget, effects, colours, settings, keys and the controls"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,4 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
