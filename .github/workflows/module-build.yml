@@ -131,13 +131,6 @@ jobs:
             if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
             npm run build
           fi
-      # The linker and C compiler for 32-bit Linux, which this runner's own aren't.
-      - name: zig, to build for another processor
-        if: matrix.cross
-        run: |
-          python3 -m venv "$RUNNER_TEMP/zig"
-          "$RUNNER_TEMP/zig/bin/pip" install ziglang==0.15.2 cargo-zigbuild==0.25.1
-          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - uses: wittywilla/WittyMediaSDK@testing
         if: ${{ !matrix.vm }}
         with:
@@ -159,7 +152,7 @@ jobs:
           persist-credentials: false
       - name: Pack on FreeBSD
         if: matrix.vm
-        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
         env:
           DIR: ${{ inputs.dir }}
           CHANNEL: ${{ inputs.channel }}
@@ -173,7 +166,7 @@ jobs:
           prepare: pkg install -y bash rustup-init
           run: |
             set -e
-            rustup-init -y --profile minimal --default-toolchain 1.96
+            rustup-init -y --profile minimal --default-toolchain 1.100.1
             . "$HOME/.cargo/env"
             cargo install --quiet --locked --no-default-features --path .witty-sdk/crates/witty-cli --root /tmp/witty
             /tmp/witty/bin/witty -C "$DIR" check --strict
