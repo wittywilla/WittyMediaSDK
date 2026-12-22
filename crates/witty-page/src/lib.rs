@@ -55,6 +55,7 @@ pub struct Space {
     pub reduce_motion: bool,
     pub high_contrast: bool,
     pub bold_text: bool,
+    pub reduce_transparency: bool,
     /// Which typefaces the text is set in: a number that is another one when they change, so that it's all laid out again.
     pub letters: u64,
 }
@@ -69,6 +70,7 @@ impl Default for Space {
             reduce_motion: false,
             high_contrast: false,
             bold_text: false,
+            reduce_transparency: false,
             letters: 0,
         }
     }
@@ -1264,6 +1266,7 @@ pub(crate) fn window(space: &Space) -> screens::Window {
         reduce_motion: space.reduce_motion,
         high_contrast: space.high_contrast,
         bold_text: space.bold_text,
+        reduce_transparency: space.reduce_transparency,
     }
 }
 
