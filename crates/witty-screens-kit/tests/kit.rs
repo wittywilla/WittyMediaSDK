@@ -12,7 +12,11 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use tower::ServiceExt;
-use witty_screens_kit::{check, conform, editor, lint};
+use witty_screens::{
+    Stage,
+    scene::{RoughMeasure, Theme, View},
+};
+use witty_screens_kit::{check, conform, draw, editor, lint, unreachable};
 
 fn page(sections: Value) -> Value {
     json!({"id": "demo", "kind": "custom", "title": "Demo", "sections": sections})
@@ -196,4 +200,19 @@ fn a_renderer_lays_its_frame_out_as_the_golden_frames_say() {
     drifted["entries"][5]["group"] = json!("nav");
     std::fs::write(d.path().join("lumen-phone-more.frame.json"), drifted.to_string()).unwrap();
     assert_eq!(frames(d.path()).iter().sum::<usize>(), 1, "an entry in the bar that belongs under More is found");
+}
+
+#[test]
+fn a_remote_reaches_every_button_modules_add_to_a_title() {
+    let cases = conform::cases(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/sdui/9")).unwrap();
+    let case = cases.iter().find(|c| c.id == "detail-module-actions-tv").unwrap();
+    let doc = case.expected.document.as_ref().unwrap();
+    let window = draw::frame("tv").unwrap().window();
+    let stage = Stage::new(doc, &window, &Theme::sample(), &mut RoughMeasure);
+    let view = View::default();
+    let scene = stage.scene(&view, &mut RoughMeasure);
+    let buttons: Vec<usize> = (0..scene.stops.len()).filter(|i| !scene.stops[*i].part.is_empty()).collect();
+    assert_eq!(buttons.len(), 18, "six of the page and twelve of modules");
+    let lost: Vec<_> = unreachable(&scene, &view).into_iter().map(|i| (scene.stops[i].node, scene.stops[i].part)).collect();
+    assert!(lost.is_empty(), "no press leads to {lost:?}");
 }
