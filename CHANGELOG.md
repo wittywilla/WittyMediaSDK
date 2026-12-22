@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **Books in an app:** letters, margins and lines of the person's own (`BookStyle`), reading aloud a sentence at a time, and a drawn cover for a book without one. With the feature `server`, `witty-app` signs in to a WittyMediaServer by code and keeps copies and places. See [APP.md](docs/APP.md#books-of-a-server).
 - **Parental switches say what they guard:** `parental` on views, menu entries, actions, players, readers, the visualizer, settings pages and, in the screens file, pages, sources, commands, menu entries, settings and inserts, and `x-witty-parental` on routes. The host refuses before the module is asked; `witty check` has `WM1095` to `WM1097`; new refusal `WM2012`.
 - **Modules for every system the server runs on:** `linux-armv7`, `linux-x86` and `freebsd-x64` join the six platforms, for `witty pack`, `bundled` lists, `native.json` and the shared workflows (which take `platforms` to pack fewer).
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
