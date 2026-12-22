@@ -1,0 +1,76 @@
+# Withdraws a version of a module made with WittySDK (module API 7), or takes one back, and commits
+# the signed withdrawals.json. A module calls this from its own .github/workflows/withdraw.yml
+# (witty new writes it). See docs/RELEASING.md.
+#
+# The job holds the key and can push, so it runs none of the repository's code: witty only reads
+# witty.json and withdrawals.json and writes the list and its signature. With a required reviewer on
+# the "release" environment, nothing is signed until someone approves it.
+name: module-withdraw
+on:
+  workflow_call:
+    inputs:
+      action:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      severity:
+        type: string
+        default: broken
+      reason:
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: true
+      - uses: wittywilla/WittyModule@sdk/witty-0.10
+        with:
+          install-only: "true"
+      - name: Sign the list
+        env:
+          # Not called WITTY_KEY: witty reads that as the path of a key file.
+          SIGNING_KEY: ${{ secrets.WITTY_KEY }}
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+          SEVERITY: ${{ inputs.severity }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The secret WITTY_KEY is missing from the release environment, so the list can't be signed. Nothing was changed."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/module.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$SIGNING_KEY" > "$key")
+          case "$ACTION" in
+            withdraw)
+              if [ -z "$REASON" ]; then echo "::error::Say why, in reason: people read it."; exit 1; fi
+              witty withdraw "$VERSION" --severity "$SEVERITY" --reason "$REASON" --key "$key" ;;
+            restore)
+              witty restore "$VERSION" --key "$key" ;;
+            *)
+              echo "::error::action is withdraw or restore, not $ACTION"; exit 1 ;;
+          esac
+      - name: Commit it
+        env:
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add withdrawals.json withdrawals.json.sig
+          git commit -m "$ACTION $VERSION"
+          git push

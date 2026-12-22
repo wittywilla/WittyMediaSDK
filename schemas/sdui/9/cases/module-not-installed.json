@@ -1,0 +1,420 @@
+{
+  "sdui": 9,
+  "id": "module-not-installed",
+  "title": "A page that uses a module that isn't installed",
+  "checks": ["a module's component or source with no module behind it is left out, never sent", "the rest of the page is drawn"],
+  "input": {
+    "page": {
+      "id": "mine",
+      "kind": "custom",
+      "title": "Mine",
+      "sections": [
+        {"id": "night", "component": "wittyboardgames.GameNight"},
+        {"id": "shelf", "component": "Shelf", "props": {"title": "Board games"}, "source": {"type": "wittyboardgames.shelf"}},
+        {"id": "jump", "component": "Shelf", "props": {"title": "Continue watching"}, "source": {"media": "all", "type": "continueWatching"}}
+      ]
+    },
+    "request": {
+      "formFactor": "phone",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "ios",
+      "locale": "en-GB",
+      "libraryKinds": ["movies", "shows", "music", "photos"],
+      "features": ["live-tv", "recommendations", "music"]
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {"sort": "shuffle", "type": "wittyboardgames.shelf"},
+          "items": [
+            {
+              "id": "bg-1",
+              "kind": "game",
+              "title": "Harbour Lights",
+              "subtitle": "3–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-2",
+              "kind": "game",
+              "title": "Seven Lanterns",
+              "subtitle": "4–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-2.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-3",
+              "kind": "game",
+              "title": "Paper Rivers",
+              "subtitle": "5–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-3.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-4",
+              "kind": "game",
+              "title": "The Quiet Orchard",
+              "subtitle": "2–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-4.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-5",
+              "kind": "game",
+              "title": "Copper Kites",
+              "subtitle": "3–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-5.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-6",
+              "kind": "game",
+              "title": "Moss and Stone",
+              "subtitle": "4–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-6.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            }
+          ]
+        },
+        {
+          "match": {"type": "wittyboardgames.shelf"},
+          "items": [
+            {
+              "id": "bg-1",
+              "kind": "game",
+              "title": "Harbour Lights",
+              "subtitle": "3–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-2",
+              "kind": "game",
+              "title": "Seven Lanterns",
+              "subtitle": "4–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-2.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-3",
+              "kind": "game",
+              "title": "Paper Rivers",
+              "subtitle": "5–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-3.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-4",
+              "kind": "game",
+              "title": "The Quiet Orchard",
+              "subtitle": "2–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-4.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-5",
+              "kind": "game",
+              "title": "Copper Kites",
+              "subtitle": "3–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-5.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-6",
+              "kind": "game",
+              "title": "Moss and Stone",
+              "subtitle": "4–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-6.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-7",
+              "kind": "game",
+              "title": "Night Market",
+              "subtitle": "5–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-7.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-8",
+              "kind": "game",
+              "title": "Tidewater",
+              "subtitle": "2–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-8.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            }
+          ],
+          "total": 14
+        },
+        {
+          "match": {"type": "continueWatching"},
+          "items": [
+            {
+              "id": "101",
+              "kind": "movie",
+              "title": "Film 1",
+              "subtitle": "1991",
+              "overview": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "year": 1991,
+              "rating": 6.5,
+              "contentRating": "PG",
+              "runtimeSec": 5700,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
+              "route": "/item/101",
+              "playId": "101",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            },
+            {
+              "id": "102",
+              "kind": "movie",
+              "title": "Film 2",
+              "subtitle": "1992",
+              "overview": "A small crew sets out to find film number 2 and learns what was at home all along.",
+              "year": 1992,
+              "rating": 7,
+              "contentRating": "PG",
+              "runtimeSec": 6000,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/102/backdrop", "poster": "/api/items/102/poster"},
+              "route": "/item/102",
+              "playId": "102",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            },
+            {
+              "id": "103",
+              "kind": "movie",
+              "title": "Film 3",
+              "subtitle": "1993",
+              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "year": 1993,
+              "rating": 7.5,
+              "contentRating": "PG",
+              "runtimeSec": 6300,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/103/backdrop", "poster": "/api/items/103/poster"},
+              "route": "/item/103",
+              "playId": "103",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "mine", "kind": "custom", "title": "Mine", "route": "/page/mine"},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Mine"},
+        "children": [
+          {
+            "type": "Shelf",
+            "id": "jump",
+            "props": {
+              "title": "Continue watching",
+              "cardStyle": "progress",
+              "cardSize": "m",
+              "card": {"width": 224, "shape": "landscape", "height": 126, "aspect": "16/9"},
+              "total": 3
+            },
+            "children": [
+              {
+                "type": "Card",
+                "id": "jump:101",
+                "props": {
+                  "style": "progress",
+                  "shape": "landscape",
+                  "title": "Film 1",
+                  "itemId": "101",
+                  "kind": "movie",
+                  "subtitle": "1991",
+                  "image": {"url": "/api/items/101/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "101"
+                },
+                "action": {"type": "navigate", "to": "/item/101"},
+                "focus": {"order": 1, "group": "jump", "default": true}
+              },
+              {
+                "type": "Card",
+                "id": "jump:102",
+                "props": {
+                  "style": "progress",
+                  "shape": "landscape",
+                  "title": "Film 2",
+                  "itemId": "102",
+                  "kind": "movie",
+                  "subtitle": "1992",
+                  "image": {"url": "/api/items/102/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "102"
+                },
+                "action": {"type": "navigate", "to": "/item/102"},
+                "focus": {"order": 2, "group": "jump"}
+              },
+              {
+                "type": "Card",
+                "id": "jump:103",
+                "props": {
+                  "style": "progress",
+                  "shape": "landscape",
+                  "title": "Film 3",
+                  "itemId": "103",
+                  "kind": "movie",
+                  "subtitle": "1993",
+                  "image": {"url": "/api/items/103/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "103"
+                },
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 3, "group": "jump"}
+              }
+            ]
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "phone",
+        "scale": 3,
+        "breakpoint": "compact",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 40, "xs": 4},
+        "text": {"badge": 11, "body": 16, "caption": 13, "display": 28, "heading": 22, "pageTitle": 28, "title": 17},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 120, "m": 96, "s": 76}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 120, "m": 96, "s": 76}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 38, "m": 30, "s": 24}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"}
+        },
+        "hero": {"width": 430, "height": 242},
+        "peek": 0.12,
+        "dock": {"placement": "sheet", "height": 0, "hintSize": 12},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 5,
+          "shelfItems": 12,
+          "gridItems": 30,
+          "listItems": 30,
+          "pageSize": 30,
+          "heroItems": 5,
+          "repeats": 10
+        },
+        "textLimits": {"title": 80, "subtitle": 80, "synopsis": 140, "overview": 400},
+        "externalLinks": true
+      },
+      "personal": {
+        "editable": true,
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
+        "sections": [
+          {"id": "night", "title": "wittyboardgames.GameNight", "empty": true},
+          {"id": "shelf", "title": "Board games", "empty": true},
+          {"id": "jump", "title": "Continue watching"}
+        ],
+        "url": "/api/v2/screens/mine/personal"
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-af6d8978c3260064c1b260cf498ee6e8\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Mine", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Mine"},
+        {
+          "id": "jump",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Continue watching",
+          "text": {"title": "Continue watching"},
+          "lines": {"title": 1},
+          "textSize": 17,
+          "cards": 3,
+          "cardStyle": "progress",
+          "cardWidth": 224,
+          "cardHeight": 126,
+          "peek": 0.12
+        },
+        {
+          "id": "jump:101",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 1, 1991",
+          "text": {"subtitle": "1991", "title": "Film 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 960",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/101"
+        },
+        {
+          "id": "jump:102",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 2, 1992",
+          "text": {"subtitle": "1992", "title": "Film 2"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 960",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/102"
+        },
+        {
+          "id": "jump:103",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 960",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        }
+      ],
+      "focus": {"order": ["jump:101", "jump:102", "jump:103"], "default": "jump:101", "groups": {"jump": ["jump:101", "jump:102", "jump:103"]}}
+    }
+  }
+}

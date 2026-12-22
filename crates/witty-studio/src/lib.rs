@@ -246,8 +246,10 @@ impl Studio {
             let params: Vec<&str> = o.params.iter().map(|p| p.name.as_str()).collect();
             json!({"id": o.id, "method": o.method, "path": o.path, "summary": o.summary, "auth": o.ext.get("x-witty-auth"), "params": params, "body": o.body.is_some()})
         }).collect();
+        let screens = p.as_ref().map(Project::screens);
         json!({
             "folder": dir,
+            "screens": screens,
             "templates": templates(),
             "manifest": p.map(|p| p.manifest),
             "text": std::fs::read_to_string(dir.join(witty_manifest::FILE)).unwrap_or_default(),
@@ -257,13 +259,14 @@ impl Studio {
             "processes": processes,
             "routes": ops,
             "people": witty_host::people(),
+            "books": h.as_ref().map(|h| h.books().iter().map(|b| json!({"item": b.item, "format": b.format, "title": b.title})).collect::<Vec<_>>()),
             "events": witty_api::host::events::ALL,
             "settings": h.as_ref().map(|h| {
                 let mine = h.person_setting_names();
                 h.settings().into_iter().filter(|(k, _)| !mine.contains(k)).collect::<std::collections::BTreeMap<_, _>>()
             }),
             "personSettings": h.as_ref().filter(|h| !h.person_setting_names().is_empty()).map(|h| {
-                witty_host::people().iter().map(|p| (p.id.to_string(), h.person_settings(p.id))).collect::<std::collections::BTreeMap<_, _>>()
+                witty_host::people().iter().map(|p| (p.id.clone(), h.person_settings(&p.id))).collect::<std::collections::BTreeMap<_, _>>()
             }),
             "capabilities": witty_schemas::capabilities().iter().map(|c| json!({"name": c.name, "summary": c.summary, "risk": format!("{:?}", c.risk).to_lowercase()})).collect::<Vec<_>>(),
         })

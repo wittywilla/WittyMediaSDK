@@ -32,65 +32,103 @@
 //! }
 //! ```
 //!
+//! A page command answers with an [`Answer`], which says what the app shows next:
+//! `Module::new().command("save", |_, _| async { Ok(Answer::refresh().with_message("Saved", "success")) })`.
+//!
 //! Every handler gets a [`Cx`]: who asked, and the host to ask in return. [`Cx::host`] acts for
 //! that person and sees what they may see; [`Cx::host_as_module`] acts for the module itself.
 
+mod body;
 mod context;
+pub mod files;
 mod server;
+mod sockets;
 
 pub use context::{Cx, HostToken};
 pub use server::{Module, boxed};
+pub use sockets::{HostSockets, Message, Sender, Socket};
+pub use witty_api::wire::{Boot, MAX_MESSAGE, Opened, env, headers};
 pub use witty_api::{
-    Problem, Timestamp,
+    Problem, Timestamp, Upload,
     host::{self, HostClient, events},
     module, rt, socket,
 };
+/// The SDUI types, for what a page command builds beyond an Answer, its Action and its Nodes, so a
+/// module needs only this crate.
+pub use witty_screens as screens;
+pub use witty_screens::{Action, Answer, Node};
 
 /// What a module's routes are made of: the parts of `axum` they need.
 pub mod web {
+    pub use crate::body::{BodyStream, Json, Query};
     pub use axum::{
-        Json, Router,
-        body::Body,
-        extract::{Path, Query, State, ws},
+        Router,
+        body::{Body, Bytes},
+        extract::{Path, State, ws},
         http::{HeaderMap, StatusCode, header},
         response::{IntoResponse, Response},
         routing::{delete, get, patch, post, put},
     };
 }
 
-/// The environment a host starts a process with.
-pub mod env {
-    /// The address of the Host API's socket.
-    pub const HOST_SOCKET: &str = "WITTY_HOST_SOCKET";
-    /// The address this process must listen on.
-    pub const MODULE_SOCKET: &str = "WITTY_MODULE_SOCKET";
-    /// Which of the manifest's processes it is.
-    pub const PROCESS: &str = "WITTY_PROCESS";
-    /// The module's data folder, with the `data` capability.
-    pub const DATA: &str = "WITTY_DATA";
+/// The module's id, as its manifest says: what the host gives in `WITTY_MODULE`. Empty when the
+/// program wasn't started by a host.
+pub fn module_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| std::env::var(env::MODULE).unwrap_or_default())
 }
 
-/// The headers of a host's calls.
-pub mod headers {
-    /// Who asked, as base64url JSON: a [`RequestContext`](crate::module::RequestContext).
-    pub const CONTEXT: &str = "witty-context";
-    /// The token for host calls made while answering.
-    pub const TOKEN: &str = "witty-token";
-}
-
-/// The line of JSON a host writes to a process's standard input when it starts it. The input then
-/// stays open: when it closes, the host is gone, and the process stops.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Boot {
-    /// The process token for the Host API.
-    pub token: String,
-    /// When it runs out.
-    pub expires: Timestamp,
-    /// What the host's own calls carry, so nobody else's are answered.
-    pub secret: String,
+/// Where the server serves the module's own routes: `/api/v2/modules/<id>`, with no `/` at the end.
+/// A route `/hello` of the routes document is `{routes_base()}/hello` to an app or a view.
+pub fn routes_base() -> String {
+    format!("/api/v2/modules/{}", module_id())
 }
 
 /// The module's data folder, which it has with the `data` capability.
 pub fn data() -> Option<std::path::PathBuf> {
     std::env::var_os(env::DATA).filter(|v| !v.is_empty()).map(Into::into)
+}
+
+/// The module's cache folder, which it has with the `data` capability: for files it can make
+/// again, such as unpacked pages. It is never in a backup, it goes when the module is removed, and
+/// the host may empty it whenever the module isn't running. Keep it small: nothing trims it while
+/// the module runs.
+pub fn cache() -> Option<std::path::PathBuf> {
+    std::env::var_os(env::CACHE).filter(|v| !v.is_empty()).map(Into::into)
+}
+
+/// What a helper process (`helper: true` in `witty.json`) loads: the module's bundled native files
+/// and the library an administrator supplied. Only a helper gets these; the module's other
+/// programs reach a helper over a socket between its processes, and never load native code.
+pub mod bundled {
+    use super::env;
+    use std::path::PathBuf;
+
+    /// A file of the package's `bundled/<platform>/`, by its name, such as `libexample.so.2`:
+    /// its absolute path, to load. `None` outside a helper, for a name with a path separator or
+    /// that is `.` or `..`, and for a file that isn't there. It never looks anywhere else.
+    pub fn path(name: &str) -> Option<PathBuf> {
+        if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':']) || name.contains('\0') {
+            return None;
+        }
+        let dir = PathBuf::from(std::env::var_os(env::BUNDLED).filter(|v| !v.is_empty())?);
+        let file = dir.join(name);
+        file.is_file().then_some(file)
+    }
+
+    /// The one library file an administrator supplied, for a helper granted
+    /// `native.userLibrary`: an absolute path the host checked when it started the process.
+    pub fn user_library() -> Option<PathBuf> {
+        std::env::var_os(env::USER_LIBRARY).filter(|v| !v.is_empty()).map(PathBuf::from)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn names_with_a_path_are_refused_before_anything_is_read() {
+            for bad in ["", ".", "..", "../x.so", "a/b.so", "a\\b.dll", "/etc/x.so"] {
+                assert_eq!(super::path(bad), None, "{bad:?}");
+            }
+        }
+    }
 }

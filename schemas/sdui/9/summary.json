@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What a store shows about a module's screens",
+  "description": "What a module's screens add to the apps, as a store lists it.",
+  "type": "object",
+  "properties": {
+    "pages": {"description": "Its pages.", "type": "array", "items": {"$ref": "#/$defs/SummaryPage"}, "maxItems": 32},
+    "navigation": {
+      "description": "Its menu entries' labels, in order.",
+      "type": "array",
+      "items": {"type": "string", "maxLength": 40},
+      "maxItems": 16
+    },
+    "presets": {
+      "description": "The labels of the sections it offers in the page editor.",
+      "type": "array",
+      "items": {"type": "string", "maxLength": 40},
+      "maxItems": 32
+    },
+    "libraryKinds": {
+      "description": "The kinds of library its pages are for, such as games.",
+      "type": "array",
+      "items": {"type": "string", "maxLength": 40},
+      "maxItems": 16
+    },
+    "mediaKinds": {
+      "description": "The kinds of title its pages are for, such as game.",
+      "type": "array",
+      "items": {"type": "string", "maxLength": 40},
+      "maxItems": 16
+    },
+    "settings": {"description": "It has settings of its own.", "type": "boolean"},
+    "sources": {"description": "How many data sources it answers.", "type": "integer", "minimum": 0},
+    "inserts": {"description": "How many sections it puts on built-in pages.", "type": "integer", "minimum": 0}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "SummaryPage": {
+      "description": "One page of a module, as a store lists it.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name.", "type": "string"},
+        "kind": {"description": "What it is for: library, detail, custom.", "type": "string"},
+        "title": {"description": "Its heading, or its name when it has none.", "type": "string", "maxLength": 120}
+      },
+      "additionalProperties": false,
+      "required": ["id", "kind", "title"]
+    }
+  },
+  "$id": "https://schemas.wittymediaserver.com/sdui/9/summary.json"
+}

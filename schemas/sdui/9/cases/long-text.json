@@ -1,0 +1,271 @@
+{
+  "sdui": 9,
+  "id": "long-text",
+  "title": "Text longer than a device shows",
+  "checks": [
+    "titles are cut to 80 characters at a word, with an ellipsis",
+    "the overview to 400",
+    "nothing is cut mid-word when a space is near"
+  ],
+  "input": {
+    "page": {
+      "id": "long",
+      "kind": "detail",
+      "title": "Long",
+      "sections": [
+        {"id": "header", "component": "DetailHeader"},
+        {
+          "id": "row",
+          "component": "Shelf",
+          "props": {
+            "title": "A very long row title A very long row title A very long row title A very long row title A very long row title "
+          },
+          "source": {"item": "$item", "type": "similar"}
+        }
+      ]
+    },
+    "request": {
+      "formFactor": "phone",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "ios",
+      "locale": "en-GB",
+      "libraryKinds": ["movies", "shows", "music", "photos"],
+      "features": ["live-tv", "recommendations", "music"],
+      "vars": {
+        "item": "101",
+        "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach the End of Its Own Name, Part One: The Beginning"
+      }
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {"type": "similar"},
+          "items": [
+            {
+              "id": "101",
+              "kind": "movie",
+              "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach the End of Its Own Name, Part One: The Beginning",
+              "subtitle": "1991",
+              "overview": "A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. ",
+              "tagline": "Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. ",
+              "year": 1991,
+              "rating": 6.5,
+              "contentRating": "PG",
+              "runtimeSec": 5700,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
+              "route": "/item/101",
+              "playId": "101",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            }
+          ]
+        }
+      ],
+      "subject": {
+        "id": "101",
+        "kind": "movie",
+        "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach the End of Its Own Name, Part One: The Beginning",
+        "subtitle": "1991",
+        "overview": "A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. ",
+        "tagline": "Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. Longer than a tagline should be. ",
+        "year": 1991,
+        "rating": 6.5,
+        "contentRating": "PG",
+        "runtimeSec": 5700,
+        "genres": ["Adventure", "Family"],
+        "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
+        "route": "/item/101",
+        "playId": "101",
+        "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+      }
+    }
+  },
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "long", "kind": "detail", "title": "Long", "route": "/item/101", "params": {"item": "101"}},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Long"},
+        "children": [
+          {
+            "type": "DetailHeader",
+            "id": "header",
+            "props": {
+              "layout": "backdrop",
+              "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…",
+              "itemId": "101",
+              "kind": "movie",
+              "tagline": "Longer than a tagline should be. Longer than a tagline should be. Longer than a…",
+              "overview": "A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A…",
+              "facts": [
+                {"id": "year", "value": "1991"},
+                {"id": "runtime", "value": "1 hr 35 min"},
+                {"id": "contentRating", "value": "PG"},
+                {"id": "rating", "value": "6.5"},
+                {"id": "genres", "value": "Adventure, Family"}
+              ],
+              "images": {
+                "backdrop": {"url": "/api/items/101/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
+                "poster": {"url": "/api/items/101/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"}
+              },
+              "actions": [
+                {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "101", "params": {"resume": true}}, "primary": true},
+                {
+                  "id": "watchLater",
+                  "label": "Watch later",
+                  "icon": "clock",
+                  "action": {"type": "command", "item": "101", "op": "watchLater.add"},
+                  "pressed": false
+                },
+                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "101", "op": "watched.set"}},
+                {"id": "download", "label": "Download", "icon": "download", "action": {"type": "native", "to": "download", "params": {"item": "101"}}},
+                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "101"}}}
+              ]
+            },
+            "focus": {"order": 1, "default": true}
+          },
+          {
+            "type": "Shelf",
+            "id": "row",
+            "props": {
+              "title": "A very long row title A very long row title A very long row title A very long…",
+              "cardStyle": "poster",
+              "cardSize": "m",
+              "card": {"width": 120, "shape": "poster", "height": 180, "aspect": "2/3"},
+              "total": 1
+            },
+            "children": [
+              {
+                "type": "Card",
+                "id": "row:101",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…",
+                  "itemId": "101",
+                  "kind": "movie",
+                  "subtitle": "1991",
+                  "image": {"url": "/api/items/101/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                  "playId": "101"
+                },
+                "action": {"type": "navigate", "to": "/item/101"},
+                "focus": {"order": 2, "group": "row"}
+              }
+            ]
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "phone",
+        "scale": 3,
+        "breakpoint": "compact",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 40, "xs": 4},
+        "text": {"badge": 11, "body": 16, "caption": 13, "display": 28, "heading": 22, "pageTitle": 28, "title": 17},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 120, "m": 96, "s": 76}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 120, "m": 96, "s": 76}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 38, "m": 30, "s": 24}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 280, "m": 224, "s": 178}, "aspect": "16/9"}
+        },
+        "hero": {"width": 430, "height": 242},
+        "peek": 0.12,
+        "dock": {"placement": "sheet", "height": 0, "hintSize": 12},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 5,
+          "shelfItems": 12,
+          "gridItems": 30,
+          "listItems": 30,
+          "pageSize": 30,
+          "heroItems": 5,
+          "repeats": 10
+        },
+        "textLimits": {"title": 80, "subtitle": 80, "synopsis": 140, "overview": 400},
+        "externalLinks": true
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-3c84a8c617d839628829e996ba96ca9c\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Long", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Long"},
+        {
+          "id": "header",
+          "type": "DetailHeader",
+          "depth": 1,
+          "role": "region",
+          "label": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…",
+          "text": {
+            "facts": "1991 · 1 hr 35 min · PG · 6.5 · Adventure, Family",
+            "overview": "A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A sentence about the film that goes on a little. A…",
+            "tagline": "Longer than a tagline should be. Longer than a tagline should be. Longer than a…",
+            "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…"
+          },
+          "lines": {"overview": 4, "title": 2},
+          "textSize": 28,
+          "image": "backdrop 960, poster 480",
+          "buttons": ["*Play", "Watch later", "Mark watched", "Download", "Share"]
+        },
+        {
+          "id": "row",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "A very long row title A very long row title A very long row title A very long…",
+          "text": {"title": "A very long row title A very long row title A very long row title A very long…"},
+          "lines": {"title": 1},
+          "textSize": 17,
+          "cards": 1,
+          "cardStyle": "poster",
+          "cardWidth": 120,
+          "cardHeight": 180,
+          "peek": 0.12
+        },
+        {
+          "id": "row:101",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…, 1991",
+          "text": {"subtitle": "1991", "title": "The Extraordinarily Long and Winding Title of a Film That Never Seems to Reach…"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/101"
+        }
+      ],
+      "focus": {"order": ["header", "row:101"], "default": "header", "groups": {"row": ["row:101"]}}
+    }
+  }
+}

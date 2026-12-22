@@ -20,16 +20,19 @@ pub struct Project {
     /// Its manifest.
     pub manifest: Manifest,
     /// Its routes.
-    pub routes: Option<witty_gen::Doc>,
+    pub routes: Option<witty_doc::Doc>,
 }
 
 /// Runs every check that needs nothing built. The project is there unless the manifest itself is
 /// wrong.
 pub fn check(dir: &Path) -> (Option<Project>, Vec<Diagnostic>) {
-    let mut c = witty_manifest::check(dir, None);
+    let mut c = witty_manifest::check(dir, Some(witty_screens_kit::lint));
     c.found.extend(crate::weight::check(dir));
+    c.found.extend(crate::pack::unlicensed(dir));
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.into());
-    (c.manifest.map(|manifest| Project { dir, manifest, routes: c.routes }), c.found)
+    let p = c.manifest.map(|manifest| Project { dir, manifest, routes: c.routes });
+    c.found.extend(p.iter().flat_map(Project::calls));
+    (p, c.found)
 }
 
 /// Says whether a server version is in the `server` range of the module in a folder. `Err` when
@@ -62,6 +65,33 @@ impl Project {
         self.dir.join(".witty")
     }
 
+    /// The commands on its screens that call an operation its routes don't have, and data sources
+    /// that nothing runs.
+    fn calls(&self) -> Vec<Diagnostic> {
+        let Some(unknown) = crate::explain("WM1007") else { return Vec::new() };
+        let mut found = Vec::new();
+        for file in self.screens() {
+            let (Some(f), _) = witty_screens_kit::open(&self.dir, &file) else { continue };
+            let witty_screens_kit::Content::Module(mut ui) = f.content else { continue };
+            // A data source is answered by a process of the module.
+            if let (false, true, Some(idle)) = (ui.sources.is_empty(), self.manifest.processes.is_empty(), crate::explain("WM1009")) {
+                let why = "the screens have data sources of the module's own, and it has no process to answer them";
+                found.push(Diagnostic::new(idle, why).at(&file, "/sources").locate(&f.text));
+            }
+            let op = |id: &str| self.routes.iter().flat_map(|d| &d.ops).find(|o| o.id == id).map(|o| (o.method.clone(), o.path.clone()));
+            for i in ui.resolve(op) {
+                let why = format!("no route has the operationId {:?}", ui.commands[i].call);
+                found.push(Diagnostic::new(unknown, why).at(&file, format!("/commands/{i}/call")).locate(&f.text));
+            }
+        }
+        found
+    }
+
+    /// Its SDUI files, as paths in its folder.
+    pub fn screens(&self) -> Vec<String> {
+        self.manifest.ui.documents.iter().flat_map(|pattern| witty_manifest::files(&self.dir, pattern)).collect()
+    }
+
     /// Builds every process for this computer, and gives the program of each.
     pub fn programs(&self, release: bool, say: &mut dyn FnMut(&str)) -> Result<BTreeMap<String, PathBuf>, Vec<Diagnostic>> {
         build::all(self, Platform::here(), release, say)
@@ -69,8 +99,11 @@ impl Project {
 
     /// Starts the module on WittyHost, from programs built before.
     pub fn run(&self, programs: &BTreeMap<String, PathBuf>, change: impl FnOnce(&mut Options)) -> Result<WittyHost, witty_api::Problem> {
-        let commands = programs.iter().map(|(n, p)| (n.clone(), vec![p.to_string_lossy().into_owned()])).collect();
+        let (processes, own): (BTreeMap<_, _>, BTreeMap<_, _>) =
+            programs.iter().map(|(n, p)| (n.clone(), p.clone())).partition(|(n, _)| self.manifest.processes.contains_key(n));
+        let commands = processes.into_iter().map(|(n, p)| (n, vec![p.to_string_lossy().into_owned()])).collect();
         let mut o = Options::new(&self.dir, self.manifest.clone(), self.routes.clone(), commands);
+        o.programs = own;
         change(&mut o);
         WittyHost::start(o)
     }

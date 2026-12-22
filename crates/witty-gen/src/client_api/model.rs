@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{Doc, Kind, Limits, NamedSchema, Op, Param, Place, Prop};
+use witty_doc::{Doc, Kind, Limits, NamedSchema, Op, Param, Place, Prop};
 
 /// A contract, checked.
 #[derive(Debug)]
@@ -104,6 +104,8 @@ pub(super) struct Operation {
     pub path_params: Vec<String>,
     pub query: Vec<Field>,
     pub body: Option<String>,
+    /// The content types of a body sent as bytes, as they are (no JSON). It always has `max_body`.
+    pub upload: Vec<String>,
     pub status: u16,
     pub answer: Option<String>,
 }
@@ -295,7 +297,7 @@ fn operation(op: &Op) -> Result<Operation, String> {
         return Err(at(place, "its path and its path parameters don't match, or are in another order"));
     }
 
-    if op.body.is_some() && !op.body_required {
+    if (op.body.is_some() || !op.upload.is_empty()) && !op.body_required {
         return Err(at(place, "a requestBody is always required"));
     }
     if op.default_response.as_ref() != Some(&problem_response()) {
@@ -319,8 +321,12 @@ fn operation(op: &Op) -> Result<Operation, String> {
     if op.stream && !raw {
         return Err(at(place, "its content must be application/json, or x-witty-raw must be true"));
     }
+    if !op.upload.is_empty() && max_body.is_none() {
+        return Err(at(place, "a body that isn't JSON needs x-witty-max-body"));
+    }
     let answer = if raw { None } else { op.answer.clone() };
-    if (op.status == 204) != (answer.is_none() && !raw) {
+    // A raw answer may be 204 too: it sets a header, such as a cookie, and has no content.
+    if !raw && (op.status == 204) != answer.is_none() {
         return Err(at(place, "204 has no content, and every other status has some"));
     }
 
@@ -337,6 +343,7 @@ fn operation(op: &Op) -> Result<Operation, String> {
         path_params,
         query: query_params,
         body: op.body.clone(),
+        upload: op.upload.clone(),
         status: op.status,
         answer,
     })

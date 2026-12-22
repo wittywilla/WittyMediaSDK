@@ -25,11 +25,11 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `webEntry`, `webStyle`, `style` | `views.<name>.root` | a static web app in an isolated frame, holding no token |
 | `dataFormat`, `dataFrom` | `data.format`, `data.migrations` | |
 | `permissions: ["data"]` | `{"capability": "data", "why": "…"}` | every capability needs a reason |
-| `permissions: ["network"]` | `network` with `hosts`, or `any` | list every host. Discovery and UDP on the home network need `network.listen.lan` |
+| `permissions: ["network"]` | `network` with `hosts`, or `any` | list every host. Discovery and UDP on the home network need `network.listen.lan`, with the `ports` it binds ([docs/SANDBOX.md](SANDBOX.md)). Native code a module downloads needs `native.run` and a signed `native.json` |
 | `permissions: ["programs"]` | `programs` with the list, such as `"tool:ffmpeg"` | |
 | `permissions: ["devices"]` | `devices` with the classes: `tuner`, `gpu`, `optical`, `usb:<vid>:<pid>` | |
 | `requires` | `requires`, or better `uses` a shared feature | |
-| `capabilities.logTopics` (`name\|label\|description`) | `declares.logTopics` | |
+| `capabilities.logTopics` (`name\|label\|description`) | `declares.logTopics`: `[{ id, label, description? }]` | the strings are gone: each topic is an object |
 | `capabilities.doctor` | `extends.checks` and `runCheck` | |
 | `capabilities.rawExtensions` | `extends.scan.extensions` | |
 | `capabilities.dockerSettings` and other settings lists | `settings` (a JSON Schema) | the host draws the form |
@@ -39,7 +39,7 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `integration.data.backup` | `data.backup` and the `lifecycleBackup`/`lifecycleRestore` calls | |
 | `integration.lifecycle.uninstall` | `data.uninstall` and `lifecycleUninstall` | |
 | `integration.scan.libraryKinds`, `describe`, `identify`, `facet` | `extends.scan` (`identify`, `extensions`, `facets`) | |
-| `integration.web.players`, `readers`, `setup` | `extends.players`, `extends.readers`, `extends.setup` | |
+| `integration.web.players`, `readers`, `setup` | `extends.players`, `extends.readers`, `extends.setup` | A reader whose module opens the books itself (formats, chapters, comic archives) adds `book: true` and answers `readerInfo`, `readerPage`, `readerChapter` and `readerSearch` as host routes, see "Readers" in [VIEWS.md](VIEWS.md); it reads files with `readItemFile` and `Range` |
 | `integration.web.settings` | `settings` | |
 | `integration.web.routes` | SDUI pages in `ui.documents`, or `views` | |
 | `integration.web.takeover`, `cards`, `navFold`; `frame: fullscreen` | being settled with WittyScreens | don't port these parts until the SDK says how |
@@ -53,13 +53,19 @@ as a checklist: each one becomes a Rust test, or a `witty test` case, with the s
 | `wittymodule.Main`, the helper protocol on standard input and output, `--wms-helper` | `witty::Module::new().run()`: HTTP on a local socket. The host starts the process |
 | a helper's methods, one call at a time | `.route(...)` handlers for the module's own API, run at the same time |
 | `service` package, `X-Witty-User`, `X-Witty-Admin` | every handler gets `Cx`: who is asking, their roles, and a client for the Host API acting for them |
-| `WITTYMODULE_DATA`, `WITTYMODULE_WRITE` | `WITTY_DATA` with the `data` capability, folders picked by an admin with `files.read` |
+| `WITTYMODULE_DATA`, `WITTYMODULE_WRITE` | `WITTY_DATA` with the `data` capability; folders an admin picks are settings with `"format": "folder"` and `x-witty-access` read (`files.read`) or write (`files.write`) |
 | `WITTYMODULE_SETTINGS`, `settings.changed` | the Host API's settings, read when needed |
 | `WITTYMODULE_LOG`, `WITTYMODULE_LOG_TOPICS` | log lines on standard error, JSON or plain; the host keeps them |
 | `service.busy` | `health` answers `busy` |
 | a module's own copy of server data | the Host API's library, items and people, as the person asking |
 | the server's statistics routes (`/api/system/metrics*`) | the capability `stats.read` and `getStatsCatalog`, `getStatsNow`, `getStatsHistory`, `getStatsDrives`, `getStatsReport`, as the person asking. There is no stream: ask `getStatsNow` again every two seconds while someone is looking |
+| the server's playout, tuner and disc streams | `transcode` takes an item (with `file` and `media` for a disc), a `playout` list, a network `stream`, or one of the module's own `route`s, with a `live` window and an `output`; the answer is a session, `DELETE /v1/transcode/{session}` ends it. The real server does the media work |
+| a player's address with the server's own sign-in | a `ticket` route and `createTicket` (see [EXTENSION-POINTS.md](EXTENSION-POINTS.md)) |
+| what a profile may see, from the profile | `itemsAllowed`; `listItems` and `getItem` take `detail=true` for typed details and `watchedBy` (with `history.read`) for what a person has watched |
+| a module's own libraries and items in the server's database | held libraries: `createLibrary`, `putLibraryItems`, `putItemPicture`… under `library.write`; the kind's page is the module's through screens takeover |
+| now playing, screen time and the audit page | `startSession`, `changeSession`, `endSession` (capability `sessions`, event `session.stopped`) and `addAudit`, `listAudit` (capability `audit`) |
 | a page saving a file it made (`<a download>`) | `witty.save` of the view bridge, since a view's frame can't download |
+| WittyInk, the kit that handed a reader a `ReaderHost` | `sdk/ts/reader.js`: `readerHost(witty)` makes the part about the book (`key`, `book`, `pdf`, `comic`, `epub`, `saveProgress`, `report`...) from `witty.reader.*`, and WittyInk's `adaptHost(witty, host)` adds `annotations`, `settings` and `define` from the module's own routes. See [VIEWS.md](VIEWS.md#the-reader-kit). |
 
 ## The web part
 
@@ -109,7 +115,7 @@ with `witty_hostkit::catalog::read_catalog`, and a module's withdrawals with `wi
 
 ## Checking a port
 
-- `witty check --strict` and `witty test` pass, on the low-end profile.
+- `witty check --strict` and `witty test` pass: idle near zero (a failure otherwise), and any busy warning either fixed or explained.
 - Every old Go test has its Rust test, and the module's rows in the parity inventory (WittyMediaServer's
   `docs/plans/PARITY.md`) are each marked with the test that proves them.
 - No `.go` file is left in the repository.

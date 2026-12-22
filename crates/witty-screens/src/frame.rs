@@ -1,0 +1,2527 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The app's frame: the menu and the other regions around a page (the server's name, search,
+//! You, the clock, the key legend, the status bar and the system dock), laid out here so every
+//! app puts them in the same place, as [`crate::Stage`] does the page.
+//!
+//! [`Frame::new`] measures and places everything once for a menu, a look, a window and a theme.
+//! [`Frame::scene`] only paints what is there for the state the app is in: which entry is
+//! current, whether a menu, a drawer or a list is open. Places are in points from the top left of
+//! the screen, the same points as the page's, which is laid out in [`Frame::page`]: the whole
+//! screen, with insets where the frame is.
+
+use crate::catalogue::{catalogue, experience};
+use crate::scene::{
+    Access, Align, Colour, Family, Paint, Piece, Rect, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, Towards, View, When, Window,
+};
+use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, profile_for};
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use unicode_bidi::{BidiInfo, Level};
+
+wire! {
+    /// The server's name as the server sends it: its parts ready to draw, each in its own colour,
+    /// so an owner's colouring survives every look and theme.
+    ServerName {
+        /// The whole name, as it is read out.
+        name: String,
+        ;
+        /// Its parts, in order. None: the whole name in the text colour.
+        parts: Vec<NamePart>,
+        /// What its badge shows; its first letter when empty.
+        mark: String,
+    }
+}
+
+wire! {
+    /// One part of the server's name, in one colour.
+    NamePart {
+        /// What it says.
+        text: String,
+        ;
+        /// It is in the theme's colour for the name (`brandAccent`).
+        accent: bool,
+        /// Its own colour; none: the text colour, or the accent.
+        color: Option<NameColour>,
+        /// It is bold.
+        bold: bool,
+    }
+}
+
+wire! {
+    /// The colour of a part of the server's name.
+    NameColour {
+        /// fg (the text colour), accent (the theme's `brandAccent`), token (a colour of the
+        /// theme), static (a colour of its own) or gradient.
+        kind: String,
+        ;
+        /// The theme's colour, for token.
+        token: String,
+        /// `#rrggbb`, for static.
+        hex: String,
+        /// The colours from start to end, for gradient.
+        stops: Vec<String>,
+    }
+}
+
+impl ServerName {
+    /// A name in the text colour.
+    pub fn plain(name: impl Into<String>) -> Self {
+        Self { name: name.into(), ..Self::default() }
+    }
+
+    /// The name run by run, each in one colour: each part, and each letter of a gradient. The
+    /// frame draws these, and an editor's preview shows them, so the two can't differ. `Text` and
+    /// `Accent` are the theme's `Frame` colours `name` and `brand` (see [`NameHue::colour`]).
+    pub fn runs(&self, theme: &Theme) -> Vec<NameRun<'_>> {
+        if self.parts.is_empty() {
+            return vec![NameRun { text: self.name.as_str(), colour: NameHue::Text, bold: false }];
+        }
+        let own = |c: &NameColour| match c.kind.as_str() {
+            "accent" => NameHue::Accent,
+            "token" => NameHue::Own(theme.colour(&c.token)),
+            "static" => Colour::parse(&c.hex).map_or(NameHue::Text, NameHue::Own),
+            _ => NameHue::Text,
+        };
+        let mut out = Vec::new();
+        for p in &self.parts {
+            match p.color.as_ref().filter(|c| c.kind == "gradient" && c.stops.len() > 1) {
+                Some(g) => {
+                    let stops: Vec<Colour> = g.stops.iter().filter_map(|s| Colour::parse(s)).collect();
+                    let last = (p.text.chars().count().max(2) - 1) as f32;
+                    for (k, (from, ch)) in p.text.char_indices().enumerate() {
+                        let t = k as f32 / last * (stops.len().max(2) - 1) as f32;
+                        let a = stops.get(t as usize).copied().unwrap_or_default();
+                        let b = stops.get(t as usize + 1).or(stops.last()).copied().unwrap_or_default();
+                        let text = &p.text[from..from + ch.len_utf8()];
+                        out.push(NameRun { text, colour: NameHue::Own(mix(b, a, t.fract())), bold: p.bold });
+                    }
+                }
+                None => {
+                    let colour = match &p.color {
+                        Some(c) => own(c),
+                        None if p.accent => NameHue::Accent,
+                        None => NameHue::Text,
+                    };
+                    out.push(NameRun { text: p.text.as_str(), colour, bold: p.bold });
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A run of the server's name in one colour, as [`ServerName::runs`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NameRun<'d> {
+    /// What it says.
+    pub text: &'d str,
+    /// Its colour.
+    pub colour: NameHue,
+    /// It is bold.
+    pub bold: bool,
+}
+
+/// A colour of the server's name.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NameHue {
+    /// The theme's colour for the name: its `Frame` colour `name`.
+    Text,
+    /// The theme's colour for the name's accent: its `Frame` colour `brand`.
+    Accent,
+    /// A colour of its own.
+    Own(Colour),
+}
+
+impl NameHue {
+    /// The colour it is in this theme, on a plain bar.
+    pub fn colour(self, theme: &Theme) -> Colour {
+        match self {
+            Self::Text => theme.role("Frame", "name"),
+            Self::Accent => theme.role("Frame", "brand"),
+            Self::Own(c) => c,
+        }
+    }
+}
+
+/// What the frame is showing now. An app keeps it and changes it as it is used.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct FrameState {
+    /// The ID of the menu entry the page that is open belongs under.
+    pub current: String,
+    /// The address of the page that is open, which marks the view of a library's drawer it is.
+    pub route: String,
+    /// An expandable menu (a rail, a television's side menu) is open: while focus or a pointer is
+    /// in it.
+    pub open: bool,
+    /// The library whose drawer is open.
+    pub drawer: Option<i64>,
+    /// The More list is open.
+    pub more: bool,
+    /// The group whose list is open, on a bar.
+    pub group: String,
+    /// The time, as the app writes it in the person's language. Empty: no clock.
+    pub clock: String,
+    /// The page is scrolled under a bar that lies over it, which then has its own surface.
+    pub scrolled: bool,
+    /// A module's view that keeps playing in a corner after its page is left. Selecting it
+    /// opens its page; closing it clears this, and the app stops the view.
+    pub corner: Option<FrameCorner>,
+    /// How high the page's dock is when it is at the foot (its [`crate::DockScene`]'s height), so
+    /// the corner stands above it. 0: no dock there.
+    pub dock: f32,
+}
+
+/// A view that keeps playing in a corner of the screen, as a module's `corner` declares it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct FrameCorner {
+    /// What plays there, such as "Live TV".
+    pub label: String,
+    /// The page it plays on, which expanding it opens.
+    pub to: String,
+}
+
+/// Where the corner is on the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CornerAt {
+    /// The whole card: the view, and the row under it with its name and buttons.
+    pub card: Rect,
+    /// The 16:9 part the app draws the view in, after it paints the frame's scene.
+    pub view: Rect,
+}
+
+/// How the menu is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A column down one side: sidebar, rail, railDrawer, tvSideMenu.
+    Column,
+    /// A bar across: topTabs and the top bars of the other looks, tvTopMenu.
+    Bar,
+    /// A phone's bar of tabs, floating at the foot.
+    Tabs,
+    /// A headset's pill of tabs under the window.
+    Ornament,
+}
+
+/// Where the menu is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Edge {
+    Start,
+    End,
+    Top,
+    Bottom,
+}
+
+/// How the tabs of a bar are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Finish {
+    /// The chosen tab is a tinted pill.
+    Pill,
+    /// The chosen tab is underlined.
+    Under,
+    /// A floating pane of glass.
+    Gloss,
+    /// A cable box's bar: boxed tabs, the chosen one filled.
+    Cable,
+    /// A satellite box's brushed bar: dark words, bevelled tabs.
+    Bevel,
+    /// Teletext: capitals over coloured keys.
+    Tele,
+    /// Words across the middle, the chosen one underlined.
+    Cross,
+    /// A television's pills.
+    Tv,
+}
+
+/// Where a region that may be in the menu is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Spot {
+    /// In the menu, as an entry.
+    Nav,
+    /// At the end of the bar along the top.
+    Top,
+    /// A round button over the page.
+    Floating,
+    /// Not shown.
+    Hidden,
+}
+
+/// What a place in the frame holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum What {
+    /// A menu entry, by its place in the menu.
+    Entry(usize),
+    /// More, which opens the entries that don't fit.
+    More,
+    /// A group of entries on a bar, by its first entry.
+    Group(usize),
+    /// A heading in a column: Libraries, More, or a group's name by its first entry.
+    Heading(Head),
+    /// The server's name.
+    Brand,
+    /// The time.
+    Clock,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Head {
+    Libraries,
+    More,
+    Group(usize),
+}
+
+/// One thing in the frame and where it is, read from the left.
+#[derive(Debug, Clone, Copy)]
+struct Slot {
+    what: What,
+    rect: Rect,
+    /// In the menu's column, whose width changes as it opens.
+    column: bool,
+    /// In the menu's scrolling part.
+    scrolls: bool,
+    /// Its place among the tabs of a bar, for the colours of teletext keys.
+    k: usize,
+    /// It is drawn as an icon alone.
+    bare: bool,
+}
+
+/// The frame laid out for the status bar being there or not.
+#[derive(Debug, Clone, Default)]
+struct Geom {
+    /// The page's insets, read from the left: top, end, bottom, start.
+    insets: [f32; 4],
+    /// The regions, read from the left.
+    parts: Vec<(&'static str, Rect)>,
+    status: Option<Rect>,
+    strip: Option<Rect>,
+    nav: Rect,
+    slots: Vec<Slot>,
+    /// The menu's scrolling part and how long its content is.
+    scroll: Option<(Rect, f32)>,
+    /// Where things at the foot stand on: the top of a bar at the foot, or the safe area.
+    foot: f32,
+    legend: Option<Rect>,
+    float: Option<Rect>,
+    /// Where the clock goes when it isn't in a bar.
+    clock: Option<Rect>,
+}
+
+/// The colours the frame is drawn in.
+#[derive(Debug, Clone, Copy, Default)]
+struct Ink {
+    background: Colour,
+    surface: Colour,
+    text: Colour,
+    hint: Colour,
+    icon: Colour,
+    selected: Colour,
+    selected_text: Colour,
+    accent: Colour,
+    on_accent: Colour,
+    border: Colour,
+    outline: Colour,
+    field: Colour,
+    focus: Colour,
+    hover: Colour,
+    pressed: Colour,
+    scrim: Colour,
+    on_image: Colour,
+    name: Colour,
+    brand: Colour,
+    danger: Colour,
+    success: Colour,
+    warning: Colour,
+}
+
+/// The type the frame is set in.
+#[derive(Debug, Clone, Copy, Default)]
+struct Type {
+    label: TextStyle,
+    small: TextStyle,
+    name: TextStyle,
+    heading: TextStyle,
+    title: TextStyle,
+}
+
+/// A run of the server's name, measured.
+#[derive(Debug, Clone)]
+struct Run<'d> {
+    text: &'d str,
+    /// How far from the name's start it is.
+    at: f32,
+    w: f32,
+    colour: NameHue,
+    bold: bool,
+    /// Which way it runs within the name.
+    level: Level,
+}
+
+/// The focus groups of the frame, each `frame.<region>`.
+const GROUPS: [&str; 9] = [
+    "frame.nav",
+    "frame.nav.more",
+    "frame.nav.group",
+    "frame.nav.drawer",
+    "frame.brand",
+    "frame.search",
+    "frame.profile",
+    "frame.systemDock",
+    "frame.corner",
+];
+const NAV: usize = 0;
+const MORE: usize = 1;
+const GROUP: usize = 2;
+const DRAWER: usize = 3;
+const BRAND: usize = 4;
+const SEARCH: usize = 5;
+const PROFILE: usize = 6;
+const SYSTEM: usize = 7;
+const CORNER: usize = 8;
+
+/// The menu and the regions around a page, laid out for one window.
+pub struct Frame<'d> {
+    menu: &'d Menu,
+    server: &'d ServerName,
+    window: Window,
+    l: Layout,
+    ink: Ink,
+    ty: Type,
+    kind: Kind,
+    edge: Edge,
+    finish: Finish,
+    overlay: bool,
+    tv: bool,
+    /// A column shows its entries' names while closed.
+    named: bool,
+    /// The width of the column while it is open, and of a library's drawer: 0 when it has none.
+    open_w: f32,
+    drawer_w: f32,
+    bh: f32,
+    pad: f32,
+    gap: f32,
+    corner: f32,
+    ring: (f32, f32),
+    search: (Spot, Option<usize>),
+    profile: (Spot, Option<usize>),
+    legend: bool,
+    /// Where the page's dock goes; `None`: it is hidden.
+    dock: Option<&'static str>,
+    status_on: bool,
+    /// The system dock goes at the side, not the foot.
+    system_side: bool,
+    /// The clock is at the foot, with the key legend.
+    clock_dock: bool,
+    /// The menu's breadth, as the look gives it.
+    size: f32,
+    /// How wide each entry's label is.
+    widths: Vec<f32>,
+    /// The entries under More, in order.
+    more: Vec<usize>,
+    /// Each entry's label, in capitals for teletext keys.
+    shout: Vec<String>,
+    actions: Vec<Action>,
+    views: Vec<Vec<Action>>,
+    counts: Vec<String>,
+    more_w: f32,
+    clock_w: f32,
+    name: Vec<Run<'d>>,
+    name_w: f32,
+    /// Which way the name itself is read, whatever the app's language is: as its first letter is.
+    name_level: Level,
+    mark: String,
+    focus: Vec<Vec<Focus>>,
+    geoms: [Geom; 2],
+}
+
+/// The text style of a type role, as a page sets it.
+fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> TextStyle {
+    let size = l.text.get(role).copied().unwrap_or(16) as f32 * window.text_scale;
+    let heading = matches!(role, "display" | "heading" | "pageTitle");
+    let weight = if bold { "strong" } else { catalogue().theme["typeRoles"][role]["weight"].as_str().unwrap_or("body") };
+    TextStyle {
+        size,
+        line: (size * if heading { 1.2 } else { 1.35 }).round(),
+        weight: theme.weights.get(weight).copied().unwrap_or(if bold { 600 } else { 400 }),
+        family: if heading { Family::Display } else { Family::Body },
+    }
+}
+
+/// One colour laid over another by a share of it, 0 to 1.
+fn mix(a: Colour, b: Colour, share: f32) -> Colour {
+    let ([r, g, bl, al], [r2, g2, b2, a2]) = (a.parts(), b.parts());
+    let m = |x: u8, y: u8| (f32::from(x) * share + f32::from(y) * (1.0 - share)).round() as u32;
+    Colour(m(r, r2) << 24 | m(g, g2) << 16 | m(bl, b2) << 8 | m(al, a2))
+}
+
+fn clear(c: Colour) -> Colour {
+    Colour(c.0 & !255)
+}
+
+fn opaque(c: Colour) -> bool {
+    c.parts()[3] > 0
+}
+
+impl<'d> Frame<'d> {
+    /// Lays the frame out once for a menu, the shell of the look (`Menu::shell` or a document's
+    /// `layout.shell`), a window, a theme and the server's name.
+    pub fn new(
+        menu: &'d Menu,
+        shell: &Shell,
+        window: &Window,
+        theme: &Theme,
+        server: &'d ServerName,
+        measure: &mut dyn TextMeasure,
+    ) -> Self {
+        let ff = if menu.form_factor.is_empty() { "web" } else { menu.form_factor.as_str() };
+        let l = profile_for(ff, "");
+        let tv = ff == "tv";
+        let role = |r: &str| theme.role("Frame", r);
+        let ink = Ink {
+            background: role("background"),
+            surface: role("surface"),
+            text: role("text"),
+            hint: role("hintText"),
+            icon: role("icon"),
+            selected: role("selected"),
+            selected_text: role("selectedText"),
+            accent: role("accent"),
+            on_accent: role("onAccent"),
+            border: role("border"),
+            outline: role("outline"),
+            field: role("fieldOutline"),
+            focus: role("focus"),
+            hover: role("hover"),
+            pressed: role("pressed"),
+            scrim: role("scrim"),
+            on_image: role("onImage"),
+            name: role("name"),
+            brand: role("brand"),
+            danger: role("danger"),
+            success: role("success"),
+            warning: role("warning"),
+        };
+        let ty = Type {
+            label: style(&l, theme, window, "body", false),
+            small: style(&l, theme, window, "caption", false),
+            name: style(&l, theme, window, "title", true),
+            heading: style(&l, theme, window, "heading", false),
+            title: style(&l, theme, window, "title", false),
+        };
+        let wire = experience(&shell.experience).map(|x| &x.wire[ff]);
+        let wired = |key: &str| wire.and_then(|w| w[key].as_str()).unwrap_or("");
+        let (kind, finish) = match shell.nav.as_str() {
+            "sidebar" | "rail" | "railDrawer" | "tvSideMenu" => (Kind::Column, Finish::Pill),
+            "bottomTabs" => (Kind::Tabs, Finish::Pill),
+            "ornamentTabs" => (Kind::Ornament, Finish::Pill),
+            "floatingGlassBar" => (Kind::Bar, Finish::Gloss),
+            "cableBar" => (Kind::Bar, Finish::Cable),
+            "bevelBar" => (Kind::Bar, Finish::Bevel),
+            "teleKeys" => (Kind::Bar, Finish::Tele),
+            "crossbar" => (Kind::Bar, Finish::Cross),
+            "tvTopMenu" => (Kind::Bar, Finish::Tv),
+            _ if wired("style") == "under" => (Kind::Bar, Finish::Under),
+            _ => (Kind::Bar, Finish::Pill),
+        };
+        let placed =
+            |id: &str| shell.placements.get(id).cloned().unwrap_or_else(|| Placement { visible: Some(true), ..Placement::default() });
+        let shows = |p: &Placement| p.visible != Some(false);
+        let nav_at = placed("nav").position;
+        let edge = match kind {
+            Kind::Column if nav_at == "end" => Edge::End,
+            Kind::Column => Edge::Start,
+            Kind::Bar if nav_at == "bottom" => Edge::Bottom,
+            Kind::Bar => Edge::Top,
+            _ if nav_at == "top" => Edge::Top,
+            _ => Edge::Bottom,
+        };
+        let spot = |id: &str| {
+            let p = placed(id);
+            match p.position.as_str() {
+                _ if !shows(&p) => Spot::Hidden,
+                "top" => Spot::Top,
+                "floating" => Spot::Floating,
+                _ => Spot::Nav,
+            }
+        };
+        let entry = |f: &dyn Fn(&MenuEntry) -> bool| menu.items.iter().position(f);
+        let search = (spot("search"), entry(&|e| e.page == "search" || e.id == "search"));
+        let profile = (spot("profile"), entry(&|e| e.screen == "profiles"));
+        let brand = placed("brand");
+        let brand_at = match brand.position.as_str() {
+            _ if !shows(&brand) => "",
+            "" => match wired("brand") {
+                "centre" => "center",
+                "top" => "top",
+                _ => "start",
+            },
+            p => p,
+        };
+        let clock = placed("clock");
+        let clock_at =
+            if shows(&clock) && matches!(ff, "tv" | "headset") { if clock.position == "dock" { "dock" } else { "top" } } else { "" };
+        let dock = placed("dock");
+        let dock_at = match dock.position.as_str() {
+            _ if !shows(&dock) => None,
+            "top" => Some("top"),
+            "side" => Some("side"),
+            _ => Some("bottom"),
+        };
+        let status = placed("statusBar");
+        let system = placed("systemDock");
+        let pad = l.space("s") as f32;
+        let gap = l.space("m") as f32;
+        let least = if tv {
+            66.0
+        } else if matches!(ff, "phone" | "tablet" | "headset") {
+            44.0
+        } else {
+            36.0
+        };
+        let bh = (ty.label.line + 14.0).max(least);
+        let ts = window.text_scale.max(1.0);
+        let most = window.width * 0.45;
+        let size = shell.size as f32;
+        let named = shell.nav == "sidebar";
+        let expands = matches!(shell.nav.as_str(), "rail" | "railDrawer" | "tvSideMenu");
+        let open_w = if expands { (if shell.open > 0 { shell.open as f32 } else { size * 3.0 } * ts).min(most) } else { 0.0 };
+        let drawer_w = if shell.drawer > 0 { (shell.drawer as f32 * ts).min(most) } else { 0.0 };
+        let wide = |m: &mut dyn TextMeasure, text: &str, s: &TextStyle| m.measure(text, s, f32::INFINITY, 1).width.ceil();
+        let shout: Vec<String> =
+            menu.items.iter().map(|e| if finish == Finish::Tele { e.label.to_uppercase() } else { String::new() }).collect();
+        let label_style = if finish == Finish::Cross { ty.title } else { ty.label };
+        let label_bold = TextStyle { weight: ty.name.weight, ..label_style };
+        let widths: Vec<f32> = menu
+            .items
+            .iter()
+            .zip(&shout)
+            .map(|(e, up)| {
+                wide(measure, if up.is_empty() { &e.label } else { up }, if finish == Finish::Tele { &label_bold } else { &label_style })
+            })
+            .collect();
+        let group_w: Vec<f32> = menu
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                if !e.group.is_empty() && (i == 0 || menu.items[i - 1].group != e.group) {
+                    wide(measure, &e.group, &label_style)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let more_label = wide(measure, "More", &label_style);
+        // The server's name, run by run, measured.
+        let mut name = Vec::new();
+        let mut at = 0.0;
+        let runs = server.runs(theme);
+        let whole: String = runs.iter().map(|r| r.text).collect();
+        let bidi = BidiInfo::new(&whole, None);
+        let name_level = bidi.paragraphs.first().map_or(Level::ltr(), |p| p.level);
+        let mut from = 0;
+        for r in runs {
+            let style = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
+            // Cut where the direction changes: the space before a Latin word in a Hebrew name belongs to the name.
+            let level_at = |k: usize| bidi.levels.get(from + k).copied().unwrap_or(name_level);
+            let mut start = 0;
+            for (k, ch) in r.text.char_indices() {
+                let next = k + ch.len_utf8();
+                let level = level_at(start);
+                if next < r.text.len() && level_at(next) == level {
+                    continue;
+                }
+                let text = &r.text[start..next];
+                let w = wide(measure, text, &style);
+                name.push(Run { text, at, w, colour: r.colour, bold: r.bold, level });
+                at += w;
+                start = next;
+            }
+            from += r.text.len();
+        }
+        let mark = if server.mark.is_empty() {
+            server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+        } else {
+            server.mark.clone()
+        };
+        let action = |e: &MenuEntry| {
+            if e.kind == "native" && !e.screen.is_empty() { Action::native(e.screen.clone()) } else { Action::navigate(e.route.clone()) }
+        };
+        let actions = menu.items.iter().map(action).collect();
+        let views = menu
+            .items
+            .iter()
+            .map(|e| e.drawer.iter().flat_map(|d| &d.views).map(|v| Action::navigate(v.route.clone())).collect())
+            .collect();
+        let counts = menu
+            .items
+            .iter()
+            .map(|e| match e.drawer.as_ref().map_or(0, |d| d.count) {
+                0 => String::new(),
+                1 => "1 title".into(),
+                n => format!("{n} titles"),
+            })
+            .collect();
+        let most_views = menu.items.iter().map(|e| e.drawer.as_ref().map_or(0, |d| d.views.len())).max().unwrap_or(0);
+        let sizes = [menu.items.len() + 3, menu.items.len(), menu.items.len(), most_views, 1, 1, 1, 7, 2];
+        let focus = sizes
+            .iter()
+            .zip(GROUPS)
+            .map(|(n, g)| (1..=*n as u32).map(|order| Focus { order, group: g.into(), default: false }).collect())
+            .collect();
+        let clock_w = wide(measure, "00:00 PM", &ty.label);
+        let mut f = Self {
+            menu,
+            server,
+            window: window.clone(),
+            ink,
+            ty,
+            kind,
+            edge,
+            finish,
+            overlay: shell.overlay,
+            tv,
+            named,
+            open_w,
+            drawer_w: if expands { drawer_w } else { 0.0 },
+            bh,
+            pad,
+            gap,
+            corner: theme.corner("button"),
+            ring: (theme.corner("focusWidth"), theme.corner("focusOffset")),
+            search,
+            profile,
+            legend: tv && shows(&placed("legend")),
+            dock: dock_at,
+            status_on: status.visible == Some(true),
+            system_side: system.position == "side",
+            clock_dock: clock_at == "dock",
+            size,
+            more: Vec::new(),
+            widths: Vec::new(),
+            shout,
+            actions,
+            views,
+            counts,
+            more_w: 0.0,
+            clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
+            name,
+            name_w: at,
+            name_level,
+            mark,
+            focus,
+            geoms: [Geom::default(), Geom::default()],
+            l,
+        };
+        f.widths = widths;
+        let plan = Plan { brand_at, clock_at, group_w, more_label, overflow_scroll: menu.overflow == "scroll" };
+        f.geoms = [f.geom(false, &plan), f.geom(true, &plan)];
+        let more_w = f.more.iter().map(|i| f.widths[*i]).fold(more_label, f32::max);
+        f.more_w = (more_w + f.bh * 2.0).min(f.window.width - 2.0 * f.gap);
+        f
+    }
+}
+
+/// What the layout is worked out from.
+struct Plan<'a> {
+    brand_at: &'a str,
+    clock_at: &'a str,
+    group_w: Vec<f32>,
+    more_label: f32,
+    overflow_scroll: bool,
+}
+
+impl<'d> Frame<'d> {
+    /// The safe area, read from the left: top, end, bottom, start.
+    fn safe(&self) -> [f32; 4] {
+        let s = &self.l.safe_area;
+        let own = [s.top, s.right, s.bottom, s.left].map(|v| v as f32);
+        let [t, r, b, l] = std::array::from_fn::<f32, 4, _>(|i| own[i].max(self.window.insets[i]));
+        if self.window.right_to_left { [t, l, b, r] } else { [t, r, b, l] }
+    }
+
+    fn is_search(&self, i: usize) -> bool {
+        self.search.1 == Some(i)
+    }
+
+    fn is_profile(&self, i: usize) -> bool {
+        self.profile.1 == Some(i)
+    }
+
+    /// Whether an entry is drawn in the menu itself, not moved out of it to the top or hidden.
+    fn in_nav(&self, i: usize) -> bool {
+        !(self.is_search(i) && self.search.0 != Spot::Nav || self.is_profile(i) && self.profile.0 != Spot::Nav)
+    }
+
+    /// The width of a tab with a label.
+    fn tab_w(&self, label: f32, icon: bool) -> f32 {
+        let side = self.bh * 0.4;
+        match self.finish {
+            Finish::Tele | Finish::Cross => (label + 2.0 * side).ceil(),
+            _ => (label + 2.0 * side + if icon { self.ty.label.line + self.bh * 0.2 } else { 0.0 }).ceil(),
+        }
+    }
+
+    /// Lays the frame out, with the status bar or without.
+    fn geom(&mut self, status: bool, p: &Plan<'_>) -> Geom {
+        let (w, h) = (self.window.width, self.window.height);
+        let [st, se, sb, ss] = self.safe();
+        let mut g = Geom::default();
+        let mut top = 0.0;
+        let mut safe_top = st;
+        if status {
+            let r = Rect::new(0.0, 0.0, w, st + self.bh.max(self.ty.name.line) + 2.0 * self.pad);
+            g.status = Some(r);
+            g.parts.push(("statusBar", r));
+            top = r.h;
+            safe_top = 0.0;
+        }
+        let strip_h = self.bh.max(self.ty.name.line) + 2.0 * self.pad;
+        let brand = p.brand_at;
+        let tops: Vec<usize> = [self.search, self.profile].iter().filter(|(s, _)| *s == Spot::Top).filter_map(|(_, i)| *i).collect();
+        // The entries in the menu itself: main, at its end, and under More.
+        let mut main = Vec::new();
+        let mut end = Vec::new();
+        let mut more = Vec::new();
+        for (i, e) in self.menu.items.iter().enumerate().filter(|(i, _)| self.in_nav(*i)) {
+            let library = e.params.contains_key("library") || e.id == "collections";
+            match e.placement.as_str() {
+                "more" if self.kind == Kind::Column && library => main.push(i),
+                "more" => more.push(i),
+                "end" if self.kind != Kind::Tabs => end.push(i),
+                _ => main.push(i),
+            }
+        }
+        let mut foot = h - sb;
+        let mut insets = [st, se, sb, ss];
+        match self.kind {
+            Kind::Column => {
+                let inner = if self.named { (self.window.width * 0.45).min(self.named_w()) } else { self.rail_w() };
+                let side = if self.edge == Edge::Start { ss } else { se };
+                let cw = side + inner;
+                let x = if self.edge == Edge::Start { 0.0 } else { w - cw };
+                let col = Rect::new(x, top, cw, h - top);
+                g.nav = col;
+                g.parts.push(("nav", col));
+                let (cx, cwi) = (if self.edge == Edge::Start { side } else { x }, inner);
+                let row = |y: f32, what: What, scrolls: bool| Slot {
+                    what,
+                    rect: Rect::new(cx + self.pad, y, cwi - 2.0 * self.pad, self.bh),
+                    column: true,
+                    scrolls,
+                    k: 0,
+                    bare: false,
+                };
+                let mut y = top + safe_top + self.pad;
+                if !brand.is_empty() {
+                    g.slots.push(Slot {
+                        rect: Rect::new(cx + self.pad, y, cwi - 2.0 * self.pad, strip_h - 2.0 * self.pad),
+                        ..row(y, What::Brand, false)
+                    });
+                    y += strip_h;
+                }
+                // The end entries stand at the foot; the rest scroll above them when they don't fit.
+                let foot_top = h - sb - self.pad - end.len() as f32 * (self.bh + 2.0);
+                let start = y;
+                let heading_h = self.ty.small.line + self.pad;
+                let mut rows = Vec::new();
+                let mut seen_group = "";
+                let mut libraries = false;
+                for &i in &main {
+                    let e = &self.menu.items[i];
+                    if !e.group.is_empty() && e.group != seen_group {
+                        seen_group = &e.group;
+                        rows.push((What::Heading(Head::Group(i)), y));
+                        y += heading_h;
+                    } else if e.group.is_empty() && !libraries && e.params.contains_key("library") {
+                        libraries = true;
+                        rows.push((What::Heading(Head::Libraries), y));
+                        y += heading_h;
+                    }
+                    rows.push((What::Entry(i), y));
+                    y += self.bh + 2.0;
+                }
+                if !more.is_empty() {
+                    rows.push((What::Heading(Head::More), y));
+                    y += heading_h;
+                    for &i in &more {
+                        rows.push((What::Entry(i), y));
+                        y += self.bh + 2.0;
+                    }
+                }
+                let scrolls = y > foot_top;
+                if scrolls {
+                    g.scroll = Some((Rect::new(x, start, cw, foot_top - start), y - start));
+                }
+                for (what, y) in rows {
+                    let mut s = row(y, what, scrolls);
+                    if let What::Heading(_) = what {
+                        s.rect.h = heading_h;
+                    }
+                    g.slots.push(s);
+                }
+                for (k, &i) in end.iter().enumerate() {
+                    g.slots.push(row(foot_top + k as f32 * (self.bh + 2.0), What::Entry(i), false));
+                }
+                // Where pages keep no margin of their own (a television's safe area), the frame keeps one.
+                let room = cw + if self.l.safe_area.left > 0 { self.gap } else { 0.0 };
+                if self.edge == Edge::Start {
+                    insets[3] = insets[3].max(room);
+                } else {
+                    insets[1] = insets[1].max(room);
+                }
+                // Search and You, moved to the top, are at the end of a bar over the page.
+                if !tops.is_empty() {
+                    let sx = if self.edge == Edge::Start { cw } else { 0.0 };
+                    let strip = Rect::new(sx, top, w - cw, safe_top + strip_h);
+                    g.strip = Some(strip);
+                    g.parts.push(("brand", strip));
+                    let mut ex = strip.x + strip.w - (if self.edge == Edge::Start { se } else { 0.0 }) - self.gap;
+                    for &i in tops.iter().rev() {
+                        let bw = self.cluster_w(i);
+                        ex -= bw;
+                        g.slots.push(Slot {
+                            what: What::Entry(i),
+                            rect: Rect::new(ex, top + safe_top + self.pad, bw, self.bh),
+                            column: false,
+                            scrolls: false,
+                            k: 0,
+                            bare: !self.tv,
+                        });
+                        ex -= self.pad;
+                    }
+                    insets[0] = insets[0].max(strip.y + strip.h);
+                }
+                if p.clock_at == "top" {
+                    let r = Rect::new(
+                        w - se - self.clock_w - self.gap,
+                        top + (st.max(self.ty.label.line) - self.ty.label.line) / 2.0,
+                        self.clock_w,
+                        self.ty.label.line,
+                    );
+                    g.clock = Some(r);
+                }
+                self.more = more;
+            }
+            Kind::Bar => {
+                let bar_h = self.size.max(self.bh + 2.0 * self.l.space("xs") as f32);
+                // The server's name in a row of its own above the bar: at the top, in the middle,
+                // or always when the bar is at the foot.
+                let strip = !brand.is_empty() && (brand != "start" || self.edge == Edge::Bottom);
+                let mut y = top;
+                if strip {
+                    let r = Rect::new(0.0, top, w, safe_top + strip_h);
+                    g.strip = Some(r);
+                    g.parts.push(("brand", r));
+                    let bw = self.brand_w();
+                    let bx = if brand == "center" { (w - bw) / 2.0 } else { ss + self.gap };
+                    g.slots.push(Slot {
+                        what: What::Brand,
+                        rect: Rect::new(bx, top + safe_top + self.pad, bw, strip_h - 2.0 * self.pad),
+                        column: false,
+                        scrolls: false,
+                        k: 0,
+                        bare: false,
+                    });
+                    y = r.y + r.h;
+                    safe_top = 0.0;
+                }
+                let bar = if self.edge == Edge::Bottom {
+                    let r = Rect::new(0.0, h - sb - bar_h, w, bar_h + sb);
+                    foot = r.y;
+                    r
+                } else if self.finish == Finish::Gloss {
+                    Rect::new(ss + self.gap, y + safe_top + self.pad, w - ss - se - 2.0 * self.gap, bar_h)
+                } else {
+                    Rect::new(0.0, y, w, safe_top + bar_h)
+                };
+                g.nav = bar;
+                g.parts.push(("nav", bar));
+                let row_y = if self.edge == Edge::Bottom || self.finish == Finish::Gloss { bar.y } else { y + safe_top };
+                let ty = row_y + (bar_h - self.bh) / 2.0;
+                let gloss = self.finish == Finish::Gloss;
+                let mut x = if gloss { bar.x + self.gap } else { ss + self.gap };
+                let mut ex = if gloss { bar.x + bar.w - self.gap } else { w - se - self.gap };
+                if !strip && !brand.is_empty() {
+                    let bw = self.brand_w().min(bar.w * 0.3);
+                    g.slots.push(Slot {
+                        what: What::Brand,
+                        rect: Rect::new(x, ty, bw, self.bh),
+                        column: false,
+                        scrolls: false,
+                        k: 0,
+                        bare: false,
+                    });
+                    x += bw + self.gap;
+                }
+                // The end of the bar: You last, then the other end entries and search, then the clock.
+                let mut cluster: Vec<usize> = end.clone();
+                for i in tops.iter().copied() {
+                    if !cluster.contains(&i) {
+                        cluster.push(i);
+                    }
+                }
+                cluster.sort_by_key(|i| (self.is_profile(*i), *i));
+                for &i in cluster.iter().rev() {
+                    let bw = self.cluster_w(i);
+                    ex -= bw;
+                    g.slots.push(Slot {
+                        what: What::Entry(i),
+                        rect: Rect::new(ex, ty, bw, self.bh),
+                        column: false,
+                        scrolls: false,
+                        k: 0,
+                        bare: !self.tv,
+                    });
+                    ex -= self.pad;
+                }
+                if p.clock_at == "top" {
+                    ex -= self.clock_w;
+                    g.slots.push(Slot {
+                        what: What::Clock,
+                        rect: Rect::new(ex, ty, self.clock_w, self.bh),
+                        column: false,
+                        scrolls: false,
+                        k: 0,
+                        bare: false,
+                    });
+                    ex -= self.gap;
+                }
+                // The tabs: as many as fit, the rest under More; or all of them, scrolling.
+                let room = (ex - x).max(0.0);
+                let tabs = self.collapse(&main);
+                let tab_w = |t: &What| match *t {
+                    What::Entry(i) => self.tab_w(self.widths[i], true),
+                    What::Group(i) => self.tab_w(p.group_w[i], false),
+                    _ => 0.0,
+                };
+                let all: f32 = tabs.iter().map(|t| tab_w(t) + self.pad).sum::<f32>() - self.pad;
+                let more_tab = self.tab_w(p.more_label, true);
+                let mut shown = tabs.clone();
+                let mut scroll = false;
+                if p.overflow_scroll && all > room {
+                    scroll = true;
+                } else if all > room || !more.is_empty() {
+                    let mut used = 0.0;
+                    let mut n = 0;
+                    for t in &tabs {
+                        let tw = tab_w(t) + self.pad;
+                        if used + tw + more_tab > room {
+                            break;
+                        }
+                        used += tw;
+                        n += 1;
+                    }
+                    if n < tabs.len() {
+                        for t in &tabs[n..] {
+                            match *t {
+                                What::Entry(i) => more.push(i),
+                                What::Group(first) => {
+                                    let group = &self.menu.items[first].group;
+                                    for (i, e) in self.menu.items.iter().enumerate() {
+                                        if e.group == *group && main.contains(&i) {
+                                            more.push(i);
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        more.sort_by_key(|i| *i);
+                        shown.truncate(n);
+                    }
+                }
+                let total: f32 =
+                    shown.iter().map(|t| tab_w(t) + self.pad).sum::<f32>() + if more.is_empty() { 0.0 } else { more_tab + self.pad };
+                let mut tx = if self.finish == Finish::Cross { x + ((room - total).max(0.0) / 2.0) } else { x };
+                let start_x = tx;
+                for (k, t) in shown.iter().enumerate() {
+                    let tw = tab_w(t);
+                    g.slots.push(Slot { what: *t, rect: Rect::new(tx, ty, tw, self.bh), column: false, scrolls: scroll, k, bare: false });
+                    tx += tw + self.pad;
+                }
+                if scroll {
+                    g.scroll = Some((Rect::new(start_x, bar.y, room, bar.h), tx - start_x - self.pad));
+                }
+                if !more.is_empty() {
+                    g.slots.push(Slot {
+                        what: What::More,
+                        rect: Rect::new(tx, ty, more_tab, self.bh),
+                        column: false,
+                        scrolls: false,
+                        k: shown.len(),
+                        bare: false,
+                    });
+                }
+                if self.edge == Edge::Bottom {
+                    insets[2] = insets[2].max(h - bar.y);
+                } else {
+                    insets[0] = insets[0].max(bar.y + bar.h);
+                }
+                if let Some(s) = g.strip {
+                    insets[0] = insets[0].max(s.y + s.h);
+                }
+                self.more = more;
+            }
+            Kind::Tabs | Kind::Ornament => {
+                // The server's name, search and You in a row at the top.
+                let strip = !brand.is_empty() || !tops.is_empty() || p.clock_at == "top";
+                if strip {
+                    let r = Rect::new(0.0, top, w, safe_top + strip_h);
+                    g.strip = Some(r);
+                    g.parts.push(("brand", r));
+                    let row_y = top + safe_top + self.pad;
+                    if !brand.is_empty() {
+                        let bw = self.brand_w().min(w * 0.6);
+                        let bx = if brand == "center" { (w - bw) / 2.0 } else { ss + self.gap };
+                        g.slots.push(Slot {
+                            what: What::Brand,
+                            rect: Rect::new(bx, row_y, bw, strip_h - 2.0 * self.pad),
+                            column: false,
+                            scrolls: false,
+                            k: 0,
+                            bare: false,
+                        });
+                    }
+                    let mut ex = w - se - self.gap;
+                    for &i in tops.iter().rev() {
+                        let bw = self.cluster_w(i);
+                        ex -= bw;
+                        g.slots.push(Slot {
+                            what: What::Entry(i),
+                            rect: Rect::new(ex, row_y, bw, self.bh),
+                            column: false,
+                            scrolls: false,
+                            k: 0,
+                            bare: true,
+                        });
+                        ex -= self.pad;
+                    }
+                    if p.clock_at == "top" {
+                        ex -= self.clock_w;
+                        g.slots.push(Slot {
+                            what: What::Clock,
+                            rect: Rect::new(ex, row_y, self.clock_w, self.bh),
+                            column: false,
+                            scrolls: false,
+                            k: 0,
+                            bare: false,
+                        });
+                    }
+                    insets[0] = insets[0].max(r.y + r.h);
+                    if self.edge == Edge::Top {
+                        safe_top = 0.0;
+                    }
+                }
+                let at_top = self.edge == Edge::Top;
+                let you = main.iter().copied().find(|i| self.is_profile(*i));
+                let tabs: Vec<usize> = main.iter().copied().filter(|i| Some(*i) != you).collect();
+                if self.kind == Kind::Tabs {
+                    let bar_h = self.size.max(self.ty.label.line + self.ty.small.line + 2.0 * self.pad);
+                    let margin = if at_top { 0.0 } else { self.gap };
+                    let bw = w - ss - se - 2.0 * margin;
+                    let by = if at_top { g.strip.map_or(top + safe_top, |s| s.y + s.h) } else { h - sb - self.pad - bar_h };
+                    let bar = Rect::new(ss + margin, by, bw, bar_h);
+                    g.nav = bar;
+                    g.parts.push(("nav", bar));
+                    let min_tab = (self.bh * 1.4).max(64.0);
+                    let fixed = usize::from(you.is_some());
+                    let fit = ((bw / min_tab) as usize).max(2);
+                    let mut shown = tabs.clone();
+                    if shown.len() + fixed + usize::from(!more.is_empty()) > fit {
+                        let keep = fit.saturating_sub(fixed + 1).min(shown.len());
+                        let rest: Vec<usize> = shown.split_off(keep);
+                        more.splice(0..0, rest);
+                    }
+                    let n = shown.len() + fixed + usize::from(!more.is_empty());
+                    let slot_w = bw / n.max(1) as f32;
+                    let mut whats: Vec<What> = shown.iter().map(|i| What::Entry(*i)).collect();
+                    if !more.is_empty() {
+                        whats.push(What::More);
+                    }
+                    if let Some(i) = you {
+                        whats.push(What::Entry(i));
+                    }
+                    for (k, what) in whats.into_iter().enumerate() {
+                        g.slots.push(Slot {
+                            what,
+                            rect: Rect::new(bar.x + k as f32 * slot_w, bar.y, slot_w, bar_h),
+                            column: false,
+                            scrolls: false,
+                            k,
+                            bare: false,
+                        });
+                    }
+                    if at_top {
+                        insets[0] = insets[0].max(bar.y + bar.h);
+                    } else {
+                        foot = bar.y - self.pad;
+                        insets[2] = insets[2].max(h - foot);
+                    }
+                } else {
+                    // A pill as wide as its tabs, in the middle.
+                    let mut whats: Vec<What> = tabs.iter().chain(&end).chain(you.iter()).map(|i| What::Entry(*i)).collect();
+                    let widths: Vec<f32> =
+                        whats.iter().map(|t| if let What::Entry(i) = t { self.tab_w(self.widths[*i], true) } else { 0.0 }).collect();
+                    let room = w - ss - se - 4.0 * self.gap;
+                    let more_tab = self.tab_w(p.more_label, true);
+                    let mut used = 0.0;
+                    let mut n = 0;
+                    for tw in &widths {
+                        if used + tw + self.pad + if more.is_empty() { 0.0 } else { more_tab } > room {
+                            break;
+                        }
+                        used += tw + self.pad;
+                        n += 1;
+                    }
+                    if n < whats.len() {
+                        let rest: Vec<usize> =
+                            whats.split_off(n).into_iter().filter_map(|t| if let What::Entry(i) = t { Some(i) } else { None }).collect();
+                        more.splice(0..0, rest);
+                        used = widths[..n].iter().map(|w| w + self.pad).sum();
+                    }
+                    if !more.is_empty() {
+                        whats.push(What::More);
+                        used += more_tab + self.pad;
+                    }
+                    let bar_h = self.size.max(self.bh + 2.0 * self.pad);
+                    let pw = used - self.pad + 2.0 * self.gap;
+                    let by = if at_top {
+                        g.strip.map_or(top + safe_top + self.pad, |s| s.y + s.h + self.pad)
+                    } else {
+                        h - sb - self.pad - bar_h
+                    };
+                    let bar = Rect::new((w - pw) / 2.0, by, pw, bar_h);
+                    g.nav = bar;
+                    g.parts.push(("nav", bar));
+                    let mut tx = bar.x + self.gap;
+                    for (k, what) in whats.into_iter().enumerate() {
+                        let tw = match what {
+                            What::Entry(i) => self.tab_w(self.widths[i], true),
+                            _ => more_tab,
+                        };
+                        g.slots.push(Slot {
+                            what,
+                            rect: Rect::new(tx, by + (bar_h - self.bh) / 2.0, tw, self.bh),
+                            column: false,
+                            scrolls: false,
+                            k,
+                            bare: false,
+                        });
+                        tx += tw + self.pad;
+                    }
+                    if at_top {
+                        insets[0] = insets[0].max(bar.y + bar.h);
+                    } else {
+                        foot = bar.y - self.pad;
+                        insets[2] = insets[2].max(h - foot);
+                    }
+                }
+                self.more = more;
+            }
+        }
+        // Search as a round button over the page, at the foot on the end side.
+        if self.search.0 == Spot::Floating && self.search.1.is_some() {
+            let d = (self.bh * 1.25).round();
+            let r = Rect::new(
+                w - se - self.gap - d - if self.kind == Kind::Column && self.edge == Edge::End { g.nav.w } else { 0.0 },
+                foot - self.gap - d,
+                d,
+                d,
+            );
+            g.float = Some(r);
+            g.parts.push(("search", r));
+        }
+        if self.legend || p.clock_at == "dock" {
+            let line = self.ty.small.line.max(self.ty.label.line);
+            let r = Rect::new(w / 2.0, h - sb + ((sb - line) / 2.0).max(0.0), w / 2.0 - se, line);
+            let r = if sb < line { Rect { y: foot - line - self.pad, ..r } } else { r };
+            g.legend = Some(r);
+            g.parts.push(("legend", r));
+        }
+        g.foot = foot;
+        g.insets = insets;
+        g
+    }
+
+    /// A sidebar's breadth, grown with the text.
+    fn named_w(&self) -> f32 {
+        self.size * self.window.text_scale.max(1.0)
+    }
+
+    /// A rail's breadth: room for an icon whatever the text.
+    fn rail_w(&self) -> f32 {
+        self.size.max(self.bh + 2.0 * self.pad)
+    }
+
+    /// How wide the server's name is drawn: its badge and the name.
+    fn brand_w(&self) -> f32 {
+        let badge = self.badge();
+        if self.kind == Kind::Column && !self.named { badge } else { badge + self.pad + self.name_w }
+    }
+
+    fn badge(&self) -> f32 {
+        (self.bh * 0.8).round()
+    }
+
+    /// How wide a button at the end of a bar is.
+    fn cluster_w(&self, i: usize) -> f32 {
+        if self.tv {
+            return self.tab_w(self.widths[i], true);
+        }
+        if self.is_search(i) && self.search.0 == Spot::Top && !matches!(self.kind, Kind::Tabs | Kind::Ornament) {
+            return (self.window.width * 0.22).clamp(self.bh * 3.0, 320.0);
+        }
+        self.bh
+    }
+
+    /// The tabs of a bar: an entry, or a group of two or more of them.
+    fn collapse(&self, main: &[usize]) -> Vec<What> {
+        let mut out = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
+        for &i in main {
+            let g = self.menu.items[i].group.as_str();
+            let members = main.iter().filter(|j| self.menu.items[**j].group == g).count();
+            if g.is_empty() || members < 2 {
+                out.push(What::Entry(i));
+            } else if !seen.contains(&g) {
+                seen.push(g);
+                out.push(What::Group(i));
+            }
+        }
+        out
+    }
+
+    fn geom_for(&self, doc: Option<&Document>) -> &Geom {
+        let page = doc.and_then(|d| d.regions.as_ref()).is_some_and(|r| !r.status_bar.is_empty());
+        &self.geoms[usize::from(self.status_on || page)]
+    }
+
+    /// The window the page is laid out in: the whole screen, with insets where the frame is,
+    /// both where it takes room (a side menu, a bar) and where it lies over the page (an overlay
+    /// look's bar, a phone's bar at the foot, the system dock). Lay the page out in it and paint
+    /// it first, from the screen's top left; then paint [`Frame::scene`] over it. A page whose
+    /// document has no `layout.shell` (a full-screen page) has no frame: give it the screen.
+    pub fn page(&self, doc: Option<&Document>) -> Window {
+        let [t, e, b, s] = self.page_insets(doc);
+        let insets = if self.window.right_to_left { [t, s, b, e] } else { [t, e, b, s] };
+        Window { insets, ..self.window.clone() }
+    }
+
+    /// The page's insets, read from the left: top, end, bottom, start.
+    fn page_insets(&self, doc: Option<&Document>) -> [f32; 4] {
+        let mut ins = self.frame_insets(doc);
+        if self.side_dock(doc) {
+            ins[1] += crate::stage::side_dock_width(&self.l);
+        }
+        ins
+    }
+
+    /// Whether the page has a dock that is a column at the end edge: one with buttons, as a dock
+    /// with only a key legend is a bar.
+    fn side_dock(&self, doc: Option<&Document>) -> bool {
+        self.dock == Some("side") && self.l.dock.placement == "bottom" && doc.is_some_and(Document::dock_has_buttons)
+    }
+
+    /// The insets of the frame's own parts, without the page's dock: top, end, bottom, start.
+    fn frame_insets(&self, doc: Option<&Document>) -> [f32; 4] {
+        let g = self.geom_for(doc);
+        let mut ins = g.insets;
+        if let Some(r) = self.system_rect(doc, g) {
+            if self.system_side {
+                ins[1] = ins[1].max(self.window.width - r.x + self.gap);
+            } else {
+                ins[2] = ins[2].max(self.window.height - r.y + self.gap);
+            }
+        }
+        ins
+    }
+
+    /// Where the corner view is, when `state` has one: at the end edge, clear of a side menu
+    /// there, and above a bar at the foot, the system dock and the page's dock.
+    pub fn corner_at(&self, doc: Option<&Document>, state: &FrameState) -> Option<CornerAt> {
+        state.corner.as_ref()?;
+        let (w, h) = (self.window.width, self.window.height);
+        let g = self.geom_for(doc);
+        let [_, end, bottom, _] = self.page_insets(doc);
+        let mut floor = h - bottom;
+        if state.dock > 0.0 && self.dock == Some("bottom") {
+            floor = floor.min(g.foot - state.dock);
+        }
+        let share = if self.tv {
+            0.26
+        } else if w < 600.0 {
+            0.5
+        } else {
+            0.3
+        };
+        let cw = (w * share).clamp(160.0, 480.0).min(w - end - 2.0 * self.gap).round();
+        let vh = (cw * 9.0 / 16.0).round();
+        let card = Rect::new(w - end - self.gap - cw, floor - self.gap - vh - self.bh, cw, vh + self.bh);
+        let view = Rect { h: vh, ..card };
+        Some(CornerAt { card: self.turned(card), view: self.turned(view) })
+    }
+
+    /// The regions of the frame and where they are on the screen: statusBar, brand (the row at
+    /// the top), nav, search (when it floats), legend, dock (the column a dock at the side has). A region that isn't drawn isn't here.
+    pub fn parts(&self, doc: Option<&Document>) -> Vec<(&'static str, Rect)> {
+        let g = self.geom_for(doc);
+        let mut out: Vec<_> = g.parts.iter().map(|(n, r)| (*n, self.turned(*r))).collect();
+        if self.side_dock(doc) {
+            // The column the page leaves for its dock, between the bars.
+            let [top, end, _, _] = self.frame_insets(doc);
+            let w = crate::stage::side_dock_width(&self.l);
+            out.push(("dock", self.turned(Rect::new(self.window.width - end - w, top, w, g.foot - top))));
+        }
+        if let Some(r) = self.system_rect(doc, g) {
+            out.push(("systemDock", self.turned(r)));
+        }
+        out
+    }
+
+    /// Whether the menu lies over the page rather than taking room beside it.
+    pub fn overlays(&self) -> bool {
+        self.overlay || matches!(self.kind, Kind::Tabs | Kind::Ornament)
+    }
+
+    /// The direction from the page into the menu: Up to a bar at the top, Down to one at the
+    /// foot, Left or Right to a side menu (mirrored for a language read from the right).
+    pub fn edge(&self) -> Option<Towards> {
+        let rtl = self.window.right_to_left;
+        Some(match self.edge {
+            Edge::Top => Towards::Up,
+            Edge::Bottom => Towards::Down,
+            Edge::Start if rtl => Towards::Right,
+            Edge::Start => Towards::Left,
+            Edge::End if rtl => Towards::Left,
+            Edge::End => Towards::Right,
+        })
+    }
+
+    /// Whether Back on a page goes to the menu first, before it goes back: on a television.
+    pub fn back_to_menu(&self) -> bool {
+        self.tv
+    }
+
+    /// The stop focus goes to when it comes into the frame from the page: the current entry,
+    /// else the one nearest `from` (a place on the screen) that way, else the first.
+    pub fn enter(&self, scene: &Scene<'_>, state: &FrameState, from: Rect, view: &View) -> Option<usize> {
+        let current = scene
+            .stops
+            .iter()
+            .position(|s| s.part.is_empty() && s.node == state.current && s.focus.is_some_and(|f| f.group == GROUPS[NAV]));
+        current.or_else(|| scene.towards(from, self.edge()?, view)).or_else(|| (!scene.stops.is_empty()).then_some(0))
+    }
+
+    /// Where the page's dock goes, as big as its [`crate::DockScene`] says: at the foot, above a
+    /// bar there; under the bar at the top; or a column at the end edge, in the room the page
+    /// leaves it, centred between the bars, as the dock's region says. `None`: the dock is hidden.
+    pub fn dock_at(&self, doc: Option<&Document>, width: f32, height: f32) -> Option<Rect> {
+        let g = self.geom_for(doc);
+        let at = self.dock?;
+        if at == "side" {
+            let [top, end, _, _] = self.frame_insets(doc);
+            let y = (top + (g.foot - top - height) / 2.0).max(top);
+            return Some(self.turned(Rect::new(self.window.width - end - width, y, width, height)));
+        }
+        let y = if at == "top" { g.insets[0] } else { g.foot - height };
+        Some(Rect::new(0.0, y, self.window.width, height))
+    }
+
+    /// What selecting a stop of the frame's scene does. Opening More, a group, a menu or a
+    /// library's drawer changes `state` and answers `None`; an entry or a view answers the
+    /// action to carry out, and closes what was open.
+    pub fn pick<'s>(&'s self, scene: &Scene<'_>, stop: usize, state: &mut FrameState) -> Option<Cow<'s, Action>> {
+        let s = scene.stops.get(stop)?;
+        let close = |state: &mut FrameState| {
+            state.more = false;
+            state.group.clear();
+        };
+        match s.part {
+            "more" => {
+                state.more = !state.more;
+                state.group.clear();
+                None
+            }
+            "group" => {
+                state.group = if state.group == s.node { String::new() } else { s.node.to_owned() };
+                state.more = false;
+                None
+            }
+            "view" => {
+                let i = self
+                    .menu
+                    .items
+                    .iter()
+                    .position(|e| e.drawer.is_some() && e.params.get("library").and_then(|l| l.parse().ok()) == state.drawer)?;
+                let v = self.menu.items[i].drawer.as_ref()?.views.iter().position(|v| v.id == s.node)?;
+                state.drawer = None;
+                close(state);
+                Some(Cow::Borrowed(&self.views[i][v]))
+            }
+            "brand" => Some(Cow::Owned(Action::navigate("/"))),
+            "cornerExpand" => state.corner.take().map(|c| Cow::Owned(Action::navigate(c.to))),
+            "cornerClose" => {
+                state.corner = None;
+                None
+            }
+            _ => {
+                let i = self.menu.items.iter().position(|e| e.id == s.node)?;
+                close(state);
+                let library = self.menu.items[i].params.get("library").and_then(|l| l.parse().ok());
+                state.drawer = if self.drawer_w > 0.0 && self.menu.items[i].drawer.is_some() { library } else { None };
+                Some(Cow::Borrowed(&self.actions[i]))
+            }
+        }
+    }
+
+    /// The same place as it is for a language read from the right.
+    fn turned(&self, r: Rect) -> Rect {
+        if self.window.right_to_left { Rect { x: self.window.width - r.x - r.w, ..r } } else { r }
+    }
+
+    /// Where the system dock is for a page that has one, read from the left.
+    fn system_rect(&self, doc: Option<&Document>, g: &Geom) -> Option<Rect> {
+        let n = doc.and_then(|d| d.regions.as_ref()).map_or(0, |r| r.system_dock.len());
+        if n == 0 {
+            return None;
+        }
+        let d = (self.bh * 1.25).round();
+        let big = (d * 1.3).round();
+        let along = (n - 1) as f32 * (d + self.gap) + big;
+        let label = self.ty.small.line;
+        let [_, se, _, _] = self.safe();
+        Some(if self.system_side {
+            let x =
+                self.window.width - se - self.gap - big - if self.kind == Kind::Column && self.edge == Edge::End { g.nav.w } else { 0.0 };
+            Rect::new(x, (self.window.height - along) / 2.0, big, along)
+        } else {
+            Rect::new((self.window.width - along) / 2.0, g.foot - self.gap - big - label, along, big + label)
+        })
+    }
+}
+
+/// Paints into a scene, turning places round for a language read from the right.
+struct Brush<'a, 's> {
+    out: &'a mut Scene<'s>,
+    width: f32,
+    rtl: bool,
+    scroller: Option<usize>,
+    inside: Option<usize>,
+    ring: (f32, f32, Colour),
+    hover: (Colour, Colour),
+}
+
+impl<'s> Brush<'_, 's> {
+    fn turned(&self, r: Rect) -> Rect {
+        if self.rtl { Rect { x: self.width - r.x - r.w, ..r } } else { r }
+    }
+
+    fn put(&mut self, node: &'s str, part: &'s str, rect: Rect, when: When, paint: Paint<'s>) {
+        let rect = self.turned(rect);
+        self.out.pieces.push(Piece { node, part, rect, scroller: self.scroller, when, paint });
+    }
+
+    fn fill(&mut self, node: &'s str, rect: Rect, fill: Colour, corner: f32) {
+        if opaque(fill) {
+            self.put(node, "", rect, When::Always, Paint::Box { fill, line: Colour::default(), thick: 0.0, corner });
+        }
+    }
+
+    fn outline(&mut self, node: &'s str, rect: Rect, line: Colour, thick: f32, corner: f32) {
+        self.put(node, "", rect, When::Always, Paint::Box { fill: Colour::default(), line, thick, corner });
+    }
+
+    fn text(&mut self, node: &'s str, text: Cow<'s, str>, style: TextStyle, colour: Colour, r: Rect, align: Align) {
+        if !text.is_empty() {
+            let r = Rect { y: r.y + (r.h - style.line) / 2.0, h: style.line, ..r };
+            self.put(node, "", r, When::Always, Paint::Text { text, style, colour, lines: 1, align });
+        }
+    }
+
+    fn icon(&mut self, node: &'s str, name: &'s str, r: Rect, colour: Colour) {
+        if !name.is_empty() {
+            self.put(node, "", r, When::Always, Paint::Icon { name, colour });
+        }
+    }
+
+    fn tints(&mut self, node: &'s str, part: &'s str, r: Rect, corner: f32) {
+        let (hover, pressed) = self.hover;
+        for (fill, when) in [(hover, When::Hovered), (pressed, When::Pressed)] {
+            if opaque(fill) {
+                self.put(node, part, r, when, Paint::Box { fill, line: Colour::default(), thick: 0.0, corner });
+            }
+        }
+    }
+
+    fn stop(&mut self, node: &'s str, part: &'s str, r: Rect, corner: f32, focus: Option<&'s Focus>, action: Option<Cow<'s, Action>>) {
+        let (thick, off, colour) = self.ring;
+        let ring = Paint::Box { fill: Colour::default(), line: colour, thick, corner: corner + thick + off };
+        self.put(node, part, r.inset(-thick - off), When::Focused, ring);
+        self.tints(node, part, r, corner);
+        let rect = self.turned(r);
+        self.out.stops.push(Stop { node, part, rect, scroller: self.scroller, focus, action });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn say(&mut self, node: &'s str, part: &'s str, role: &str, label: &str, r: Rect, selected: bool, expanded: Option<bool>) -> usize {
+        let rect = self.turned(r);
+        let (scroller, parent) = (self.scroller, self.inside);
+        self.out.access.push(Access {
+            node,
+            part,
+            rect,
+            scroller,
+            parent,
+            role: role.into(),
+            label: label.into(),
+            place: None,
+            progress: None,
+            selected,
+            expanded,
+            checked: None,
+            mixed: false,
+            disabled: false,
+            input: "",
+            secret: false,
+            reveal: false,
+            range: None,
+        });
+        self.out.access.len() - 1
+    }
+}
+
+impl<'d> Frame<'d> {
+    fn group_focus(&self, group: usize, i: usize) -> Option<&Focus> {
+        self.focus.get(group).and_then(|g| g.get(i))
+    }
+
+    /// The colour of the server's name on a surface.
+    fn hue(&self, h: NameHue, bevel: bool) -> Colour {
+        match h {
+            NameHue::Text if bevel => self.bevel_words(),
+            NameHue::Text => self.ink.name,
+            NameHue::Accent if bevel => mix(self.ink.brand, self.bevel_words(), 0.55),
+            NameHue::Accent => self.ink.brand,
+            NameHue::Own(c) => c,
+        }
+    }
+
+    /// A brushed bar's colours: its top, its foot and its words.
+    fn bevel(&self) -> (Colour, Colour) {
+        (mix(self.ink.on_image, self.ink.hint, 0.9), mix(self.ink.on_image, self.ink.hint, 0.62))
+    }
+
+    fn bevel_words(&self) -> Colour {
+        let (a, b) = self.bevel();
+        let middle = mix(a, b, 0.5);
+        let dark = Colour(0x1a1c_20ff);
+        if dark.contrast(middle) >= self.ink.on_image.contrast(middle) { dark } else { self.ink.on_image }
+    }
+
+    /// Paints what is in the frame now, and says what can be selected in it. A page's status bar
+    /// and system dock come from its document (`regions`).
+    pub fn scene<'s>(&'s self, state: &FrameState, doc: Option<&'s Document>, measure: &mut dyn TextMeasure) -> Scene<'s> {
+        let g = self.geom_for(doc);
+        let (w, h) = (self.window.width, self.window.height);
+        let mut out = Scene { height: h, covers: [0.0, h], ..Scene::default() };
+        out.pieces.reserve(g.slots.len() * 6 + 16);
+        let mut b = Brush {
+            out: &mut out,
+            width: w,
+            rtl: self.window.right_to_left,
+            scroller: None,
+            inside: None,
+            ring: (self.ring.0, self.ring.1, self.ink.focus),
+            hover: (self.ink.hover, self.ink.pressed),
+        };
+        let bevel = self.finish == Finish::Bevel;
+        if let Some(r) = g.status {
+            self.status(&mut b, r, state, doc, measure);
+        }
+        if let Some(r) = g.strip {
+            let see_through = self.overlay && !state.scrolled;
+            if see_through {
+                b.put(
+                    "frame.brand",
+                    "",
+                    r,
+                    When::Always,
+                    Paint::Fade { from: self.ink.scrim, to: clear(self.ink.scrim), down: true, corner: 0.0 },
+                );
+            } else {
+                b.fill("frame.brand", r, self.ink.background, 0.0);
+            }
+        }
+        // The menu's own surface.
+        let nav = g.nav;
+        let root = b.say("frame.nav", "", "navigation", "Main navigation", nav, false, None);
+        match (self.kind, self.finish) {
+            (Kind::Column, _) => {
+                b.fill("frame.nav", nav, self.ink.background, 0.0);
+                let line = if self.edge == Edge::Start {
+                    Rect::new(nav.x + nav.w - 1.0, nav.y, 1.0, nav.h)
+                } else {
+                    Rect::new(nav.x, nav.y, 1.0, nav.h)
+                };
+                b.fill("frame.nav", line, self.ink.border, 0.0);
+            }
+            (Kind::Tabs | Kind::Ornament, _) => {
+                let corner = nav.h / 2.0;
+                b.fill("frame.nav", nav, mix(self.ink.surface, self.ink.background, 0.5), corner);
+                b.outline("frame.nav", nav, self.ink.border, 1.0, corner);
+            }
+            (_, Finish::Gloss) => {
+                let corner = nav.h / 2.0;
+                b.fill("frame.nav", nav, self.ink.surface, corner);
+                b.put(
+                    "frame.nav",
+                    "",
+                    nav,
+                    When::Always,
+                    Paint::Fade {
+                        from: mix(self.ink.on_image, clear(self.ink.on_image), 0.14),
+                        to: clear(self.ink.on_image),
+                        down: true,
+                        corner,
+                    },
+                );
+                b.outline("frame.nav", nav, self.ink.outline, 1.0, corner);
+            }
+            (_, Finish::Cable) => {
+                b.fill("frame.nav", nav, self.ink.background, 0.0);
+                let y = if self.edge == Edge::Bottom { nav.y } else { nav.y + nav.h - 2.0 };
+                b.fill("frame.nav", Rect::new(nav.x, y, nav.w, 2.0), self.ink.accent, 0.0);
+            }
+            (_, Finish::Bevel) => {
+                let (top, foot) = self.bevel();
+                b.put("frame.nav", "", nav, When::Always, Paint::Fade { from: top, to: foot, down: true, corner: 0.0 });
+                b.fill("frame.nav", Rect::new(nav.x, nav.y + nav.h - 1.0, nav.w, 1.0), self.ink.outline, 0.0);
+            }
+            (_, Finish::Cross | Finish::Tv) => {
+                if state.scrolled || !self.overlay && self.finish == Finish::Cross {
+                    b.put(
+                        "frame.nav",
+                        "",
+                        nav,
+                        When::Always,
+                        Paint::Fade {
+                            from: self.ink.background,
+                            to: clear(self.ink.background),
+                            down: self.edge != Edge::Bottom,
+                            corner: 0.0,
+                        },
+                    );
+                }
+            }
+            _ => {
+                if self.overlay && !state.scrolled {
+                    b.put(
+                        "frame.nav",
+                        "",
+                        nav,
+                        When::Always,
+                        Paint::Fade { from: self.ink.scrim, to: clear(self.ink.scrim), down: true, corner: 0.0 },
+                    );
+                } else {
+                    b.fill("frame.nav", nav, self.ink.background, 0.0);
+                    let y = if self.edge == Edge::Bottom { nav.y } else { nav.y + nav.h - 1.0 };
+                    b.fill("frame.nav", Rect::new(nav.x, y, nav.w, 1.0), self.ink.border, 0.0);
+                }
+            }
+        }
+        b.inside = Some(root);
+        // The part of the menu that scrolls.
+        let scroller = g.scroll.map(|(r, content)| {
+            let down = self.kind == Kind::Column;
+            b.out.scrollers.push(Scroller {
+                node: "frame.nav",
+                rect: b.turned(r),
+                content,
+                covers: [0.0, content],
+                from_right: self.window.right_to_left && !down,
+                down,
+            });
+            b.out.scrollers.len() - 1
+        });
+        let opened = self.kind == Kind::Column && self.open_w > 0.0 && state.open;
+        let mut at = [0usize; 8];
+        // An open column is drawn over the page, after everything else.
+        if !opened {
+            for s in &g.slots {
+                b.scroller = if s.scrolls { scroller } else { None };
+                self.slot(&mut b, s, s.rect, state, bevel, &mut at, self.named || self.kind != Kind::Column);
+            }
+        } else {
+            for s in g.slots.iter().filter(|s| !s.column) {
+                self.slot(&mut b, s, s.rect, state, bevel, &mut at, true);
+            }
+        }
+        b.scroller = None;
+        b.inside = None;
+        if let (Some(r), Some(i)) = (g.float, self.search.1) {
+            {
+                let e = &self.menu.items[i];
+                b.fill("frame.search", r, self.ink.accent, r.h / 2.0);
+                let icon = r.inset(r.h * 0.28);
+                b.icon(&e.id, &e.icon, icon, self.ink.on_accent);
+                b.say(&e.id, "", "button", &e.label, r, state.current == e.id, None);
+                b.stop(&e.id, "", r, r.h / 2.0, self.group_focus(SEARCH, 0), Some(Cow::Borrowed(&self.actions[i])));
+            }
+        }
+        if let Some(r) = g.clock.filter(|_| !state.clock.is_empty()) {
+            b.say("frame.clock", "", "timer", &state.clock, r, false, None);
+            b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, self.ink.selected_text, r, Align::End);
+        }
+        if let Some(r) = g.legend {
+            let has_dock = doc.is_some_and(|d| d.dock().is_some());
+            self.legend(&mut b, r, state, has_dock, measure);
+        }
+        self.system(&mut b, g, state, doc);
+        self.corner(&mut b, state, doc);
+        if opened {
+            let col = Rect { w: self.open_w + if self.edge == Edge::Start { self.safe()[3] } else { self.safe()[1] }, ..nav };
+            let col = if self.edge == Edge::End { Rect { x: w - col.w, ..col } } else { col };
+            b.fill("frame.nav", col, self.ink.background, 0.0);
+            b.outline("frame.nav", col, self.ink.border, 1.0, 0.0);
+            let inner_x = if self.edge == Edge::Start { col.x + self.safe()[3] } else { col.x };
+            b.inside = Some(root);
+            for s in g.slots.iter().filter(|s| s.column) {
+                b.scroller = if s.scrolls { scroller } else { None };
+                let r = Rect { x: inner_x + self.pad, w: self.open_w - 2.0 * self.pad, ..s.rect };
+                self.slot(&mut b, s, r, state, false, &mut at, true);
+            }
+            b.scroller = None;
+        }
+        if let Some(lib) = state.drawer.filter(|_| self.drawer_w > 0.0) {
+            self.drawer(&mut b, g, lib, state, opened, root);
+        }
+        if state.more && !self.more.is_empty() {
+            let anchor = g.slots.iter().find(|s| s.what == What::More).map_or(nav, |s| s.rect);
+            self.list(&mut b, g, anchor, &self.more, MORE, state, root);
+        } else if !state.group.is_empty() {
+            let members: Vec<usize> =
+                (0..self.menu.items.len()).filter(|i| self.menu.items[*i].group == state.group && !self.more.contains(i)).collect();
+            if let Some(anchor) = g.slots.iter().find(|s| matches!(s.what, What::Group(i) if self.menu.items[i].group == state.group)) {
+                self.list(&mut b, g, anchor.rect, &members, GROUP, state, root);
+            }
+        }
+        out
+    }
+
+    /// Paints one thing of the frame.
+    #[allow(clippy::too_many_arguments)]
+    fn slot<'s>(&'s self, b: &mut Brush<'_, 's>, s: &Slot, r: Rect, state: &FrameState, bevel: bool, at: &mut [usize; 8], named: bool) {
+        match s.what {
+            What::Brand => self.brand(b, r, bevel, named, at),
+            What::Clock => {
+                if !state.clock.is_empty() {
+                    b.say("frame.clock", "", "timer", &state.clock, r, false, None);
+                    let ink = if bevel { self.bevel_words() } else { self.ink.selected_text };
+                    b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, ink, r, Align::End);
+                }
+            }
+            What::Heading(head) => {
+                if !named {
+                    let line = Rect::new(r.x + r.w * 0.25, r.y + r.h / 2.0, r.w * 0.5, 1.0);
+                    b.fill("frame.nav", line, self.ink.border, 0.0);
+                    return;
+                }
+                let text: &'s str = match head {
+                    Head::Libraries => "Libraries",
+                    Head::More => "More",
+                    Head::Group(i) => &self.menu.items[i].group,
+                };
+                b.say("frame.nav", "", "heading 2", text, r, false, None);
+                b.text(
+                    "frame.nav",
+                    Cow::Borrowed(text),
+                    self.ty.small,
+                    self.ink.hint,
+                    Rect { x: r.x + self.pad, w: r.w - self.pad, ..r },
+                    Align::Start,
+                );
+            }
+            What::Entry(i) => {
+                let e = &self.menu.items[i];
+                let current = state.current == e.id;
+                let group = if self.is_search(i) && self.search.0 != Spot::Nav {
+                    SEARCH
+                } else if self.is_profile(i) && self.profile.0 != Spot::Nav {
+                    PROFILE
+                } else {
+                    NAV
+                };
+                let focus = self.group_focus(group, at[group]);
+                at[group] += 1;
+                let drawer = self.drawer_w > 0.0 && e.drawer.is_some();
+                let open = drawer && e.params.get("library").and_then(|l| l.parse().ok()) == state.drawer && state.drawer.is_some();
+                b.say(&e.id, "", "link", &e.label, r, current, drawer.then_some(open));
+                let label: &'s str = if self.shout[i].is_empty() { &e.label } else { &self.shout[i] };
+                let field =
+                    self.is_search(i) && self.search.0 == Spot::Top && !self.tv && !matches!(self.kind, Kind::Tabs | Kind::Ornament);
+                if self.is_profile(i) && (s.bare || self.kind == Kind::Bar && !self.tv) {
+                    let d = r.h.min(r.w);
+                    let c = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
+                    b.fill(&e.id, c, if current { self.ink.accent } else { self.ink.surface }, d / 2.0);
+                    b.outline(&e.id, c, self.ink.outline, 1.0, d / 2.0);
+                    b.icon(&e.id, "user", c.inset(d * 0.25), if current { self.ink.on_accent } else { self.ink.selected_text });
+                    b.stop(&e.id, "", c, d / 2.0, focus, Some(Cow::Borrowed(&self.actions[i])));
+                    return;
+                } else if field {
+                    // A search field: what it opens is the search page.
+                    let corner = self.corner.min(r.h / 2.0);
+                    b.fill(&e.id, r, self.ink.surface, corner);
+                    b.outline(&e.id, r, self.ink.field, 1.0, corner);
+                    let line = self.ty.label.line;
+                    let icon = Rect::new(r.x + r.h * 0.3, r.y + (r.h - line) / 2.0, line, line);
+                    b.icon(&e.id, "search", icon, self.ink.hint);
+                    let tx = icon.x + line + self.pad;
+                    b.text(
+                        &e.id,
+                        Cow::Borrowed("Search"),
+                        self.ty.label,
+                        self.ink.hint,
+                        Rect::new(tx, r.y, r.x + r.w - tx - self.pad, r.h),
+                        Align::Start,
+                    );
+                    b.stop(&e.id, "", r, corner, focus, Some(Cow::Borrowed(&self.actions[i])));
+                    return;
+                } else if s.bare {
+                    self.round(b, &e.id, &e.icon, r, current, bevel);
+                } else if self.kind == Kind::Tabs {
+                    self.stacked(b, &e.id, &e.icon, label, r, current);
+                } else {
+                    self.tab(b, &e.id, &e.icon, label, r, current, s.k, named, bevel);
+                }
+                b.stop(&e.id, "", r, self.tab_corner(r), focus, Some(Cow::Borrowed(&self.actions[i])));
+                if named && self.kind == Kind::Column && !self.counts[i].is_empty() && self.drawer_w > 0.0 {
+                    let cr = Rect { x: r.x + r.w * 0.6, w: r.w * 0.4 - self.pad, ..r };
+                    b.text(&e.id, Cow::Borrowed(&self.counts[i]), self.ty.small, self.ink.hint, cr, Align::End);
+                }
+            }
+            What::More => {
+                let here = self.more.iter().any(|i| self.menu.items[*i].id == state.current);
+                let label = if here { "More: the page open is here" } else { "More" };
+                b.say("frame.more", "more", "button", label, r, here, Some(state.more));
+                if self.kind == Kind::Tabs {
+                    self.stacked(b, "frame.more", "more", "More", r, here || state.more);
+                } else {
+                    self.tab(b, "frame.more", "more", "More", r, here || state.more, s.k, named, bevel);
+                }
+                let focus = self.group_focus(NAV, at[NAV]);
+                at[NAV] += 1;
+                b.stop("frame.more", "more", r, self.tab_corner(r), focus, None);
+            }
+            What::Group(first) => {
+                let name: &'s str = &self.menu.items[first].group;
+                let here = self.menu.items.iter().any(|e| e.group == *name && e.id == state.current);
+                let open = state.group == *name;
+                b.say(name, "group", "button", name, r, here, Some(open));
+                self.tab(b, name, "", name, r, here || open, s.k, named, bevel);
+                let focus = self.group_focus(NAV, at[NAV]);
+                at[NAV] += 1;
+                b.stop(name, "group", r, self.tab_corner(r), focus, None);
+            }
+        }
+    }
+
+    fn tab_corner(&self, r: Rect) -> f32 {
+        match self.finish {
+            Finish::Cable | Finish::Tele | Finish::Cross | Finish::Under => 0.0,
+            Finish::Bevel => self.corner.min(4.0),
+            _ if self.kind == Kind::Column => self.corner.min(r.h / 2.0),
+            _ => r.h / 2.0,
+        }
+    }
+
+    /// A tab: an icon and a label, the current one marked in the look's way.
+    #[allow(clippy::too_many_arguments)]
+    fn tab<'s>(
+        &'s self,
+        b: &mut Brush<'_, 's>,
+        node: &'s str,
+        icon: &'s str,
+        label: &'s str,
+        r: Rect,
+        current: bool,
+        k: usize,
+        named: bool,
+        bevel: bool,
+    ) {
+        let corner = self.tab_corner(r);
+        let mut ink = if current { self.ink.selected_text } else { self.ink.text };
+        match self.finish {
+            _ if self.kind == Kind::Column => {
+                if current {
+                    b.fill(node, r, self.ink.selected, corner);
+                    let bar = Rect::new(r.x, r.y + r.h * 0.2, 3.0, r.h * 0.6);
+                    b.fill(node, bar, self.ink.accent, 1.5);
+                }
+            }
+            Finish::Pill | Finish::Gloss | Finish::Tv => {
+                if current {
+                    b.fill(node, r, self.ink.selected, corner);
+                }
+            }
+            Finish::Under | Finish::Cross => {
+                if current {
+                    b.fill(node, Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0), self.ink.accent, 0.0);
+                }
+            }
+            Finish::Cable => {
+                if current {
+                    b.fill(node, r, self.ink.accent, 0.0);
+                    ink = self.ink.on_accent;
+                } else {
+                    b.outline(node, r, self.ink.outline, 1.0, 0.0);
+                    ink = self.ink.selected_text;
+                }
+            }
+            Finish::Bevel => {
+                let words = self.bevel_words();
+                if current {
+                    b.fill(node, r, self.ink.accent, corner);
+                    ink = self.ink.on_accent;
+                } else {
+                    b.put(
+                        node,
+                        "",
+                        r,
+                        When::Always,
+                        Paint::Fade { from: self.ink.on_image, to: mix(self.ink.on_image, self.ink.hint, 0.7), down: true, corner },
+                    );
+                    b.outline(node, r, mix(words, clear(words), 0.4), 1.0, corner);
+                    ink = words;
+                }
+            }
+            Finish::Tele => {
+                let keys = [self.ink.danger, self.ink.success, self.ink.warning, self.ink.accent];
+                b.fill(node, Rect::new(r.x, r.y + r.h - 4.0, r.w, 4.0), keys[k % 4], 0.0);
+                if current {
+                    b.fill(node, Rect { h: r.h - 4.0, ..r }, self.ink.selected, 0.0);
+                }
+                ink = self.ink.selected_text;
+            }
+        }
+        let _ = bevel;
+        let line = self.ty.label.line;
+        let side = r.h * 0.4;
+        let shown_icon = !icon.is_empty() && !matches!(self.finish, Finish::Tele | Finish::Cross) || self.kind == Kind::Column;
+        let column_closed = self.kind == Kind::Column && !named;
+        if column_closed {
+            let d = line.max(r.h * 0.45);
+            let ir = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
+            b.icon(node, if icon.is_empty() { "list" } else { icon }, ir, if current { self.ink.accent } else { self.ink.icon });
+            return;
+        }
+        let mut x = r.x + side;
+        if shown_icon && !icon.is_empty() {
+            b.icon(
+                node,
+                icon,
+                Rect::new(x, r.y + (r.h - line) / 2.0, line, line),
+                if current && self.finish != Finish::Cable && self.finish != Finish::Bevel { self.ink.accent } else { ink },
+            );
+            x += line + r.h * 0.2;
+        }
+        let style = match self.finish {
+            Finish::Cross => self.ty.title,
+            Finish::Tele => TextStyle { weight: self.ty.name.weight, ..self.ty.label },
+            _ if current => TextStyle { weight: self.ty.name.weight, ..self.ty.label },
+            _ => self.ty.label,
+        };
+        let style = if self.finish == Finish::Cross && current { TextStyle { weight: self.ty.name.weight, ..style } } else { style };
+        let tr = Rect::new(x, r.y, (r.x + r.w - side - x).max(0.0), r.h - if self.finish == Finish::Tele { 4.0 } else { 0.0 });
+        let align = if shown_icon || self.kind == Kind::Column { Align::Start } else { Align::Centre };
+        b.text(node, Cow::Borrowed(label), style, ink, tr, align);
+    }
+
+    /// A phone's tab: its icon over its name.
+    fn stacked<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, icon: &'s str, label: &'s str, r: Rect, current: bool) {
+        let line = self.ty.label.line;
+        let small = self.ty.small;
+        let top = r.y + (r.h - line - small.line) / 2.0;
+        let pill = Rect::new(r.x + (r.w - line * 2.2) / 2.0, top - 2.0, line * 2.2, line + 4.0);
+        if current {
+            b.fill(node, pill, self.ink.selected, pill.h / 2.0);
+        }
+        let ink = if current { self.ink.selected_text } else { self.ink.text };
+        b.icon(node, icon, Rect::new(r.x + (r.w - line) / 2.0, top, line, line), if current { self.ink.accent } else { ink });
+        b.text(node, Cow::Borrowed(label), small, ink, Rect::new(r.x + 2.0, top + line, r.w - 4.0, small.line), Align::Centre);
+    }
+
+    /// A round button with an icon.
+    fn round<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, icon: &'s str, r: Rect, current: bool, bevel: bool) {
+        let d = r.h.min(r.w);
+        let c = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
+        if current {
+            b.fill(node, c, self.ink.selected, d / 2.0);
+        }
+        let ink = if bevel {
+            self.bevel_words()
+        } else if current {
+            self.ink.accent
+        } else {
+            self.ink.icon
+        };
+        b.icon(node, icon, c.inset(d * 0.22), ink);
+    }
+
+    /// The server's badge and name.
+    fn brand<'s>(&'s self, b: &mut Brush<'_, 's>, r: Rect, bevel: bool, named: bool, at: &mut [usize; 8]) {
+        let d = self.badge();
+        let centred = self.kind == Kind::Column && !named;
+        let bx = if centred { r.x + (r.w - d) / 2.0 } else { r.x };
+        let badge = Rect::new(bx, r.y + (r.h - d) / 2.0, d, d);
+        let corner = self.corner.min(d / 4.0);
+        b.say("frame.brand", "brand", "link", &self.server.name, r, false, None);
+        b.fill("frame.brand", badge, self.ink.surface, corner);
+        b.outline("frame.brand", badge, self.ink.border, 1.0, corner);
+        let mark = TextStyle { size: (d * 0.5).round(), line: d, ..self.ty.name };
+        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, false), badge, Align::Centre);
+        if !centred {
+            let x = badge.x + d + self.pad;
+            self.name_in(b, "frame.brand", Rect::new(x, r.y, (r.x + r.w - x).max(0.0), r.h), self.ty.name, bevel);
+        }
+        // A television's remote skips the name, as the website's does: Home is the first tab.
+        if !self.tv {
+            let focus = self.group_focus(BRAND, at[BRAND]);
+            at[BRAND] += 1;
+            b.stop("frame.brand", "brand", r, corner, focus, Some(Cow::Owned(Action::navigate("/"))));
+        }
+    }
+
+    /// How the server's name fits in a width: the scale its type is drawn at, how many runs show,
+    /// and whether the last of them is cut short. A name that fits is never cut; one that doesn't
+    /// is drawn smaller first, down to three quarters, and only then cut, with an ellipsis.
+    fn fit_name(&self, room: f32) -> (f32, usize, bool) {
+        // Half a pixel either way is rounding, not a name too long.
+        let fits = |scale: f32| self.name_w * scale <= room + 0.5;
+        if fits(1.0) {
+            return (1.0, self.name.len(), false);
+        }
+        let scale = (room / self.name_w.max(1.0)).clamp(0.75, 1.0);
+        if fits(scale) {
+            return (scale, self.name.len(), false);
+        }
+        let dots = self.ty.name.size * scale;
+        (scale, self.name.iter().take_while(|r| r.at * scale + dots < room).count(), true)
+    }
+
+    /// Draws the server's name, run by run, in a rect, as [`Frame::fit_name`] fits it.
+    fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle, bevel: bool) {
+        let (scale, shown, cut) = self.fit_name(r.w);
+        let dots = style.size * scale;
+        let width = |k: usize, run: &Run<'_>| {
+            let w = run.w * scale;
+            if cut && k + 1 == shown { w.min(r.w - run.at * scale - dots).max(0.0) } else { w }
+        };
+        // The runs stand in the name's own order, not the app's: a Latin name is read from the left in an Arabic app
+        // too. The ellipsis ends the name, so it is ordered with it.
+        let mut widths: Vec<f32> = self.name.iter().take(shown).enumerate().map(|(k, run)| width(k, run)).collect();
+        let mut levels: Vec<Level> = self.name.iter().take(shown).map(|run| run.level).collect();
+        if cut {
+            widths.push(dots);
+            levels.push(self.name_level);
+        }
+        let whole: f32 = widths.iter().sum();
+        let mut places = vec![0.0; widths.len()];
+        let mut left = 0.0;
+        for k in BidiInfo::reorder_visual(&levels) {
+            // From the side the app is read from, as every place in the frame is before it is turned.
+            places[k] = r.x + if self.window.right_to_left { whole - left - widths[k] } else { left };
+            left += widths[k];
+        }
+        for (k, run) in self.name.iter().take(shown).enumerate() {
+            let weight = if run.bold { style.weight.max(700) } else { style.weight };
+            let s = TextStyle { size: style.size * scale, weight, ..style };
+            // One cut short keeps to the side it begins at.
+            let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
+            let rr = Rect::new(places[k], r.y, widths[k], r.h);
+            b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, bevel), rr, align);
+        }
+        if cut {
+            let colour = self.name.get(shown.saturating_sub(1)).map_or(NameHue::Text, |run| run.colour);
+            let s = TextStyle { size: style.size * scale, ..style };
+            b.text(node, Cow::Borrowed("…"), s, self.hue(colour, bevel), Rect::new(places[shown], r.y, dots, r.h), Align::Start);
+        }
+    }
+
+    /// The status bar: who is here, what the page says, the server's name and the time.
+    fn status<'s>(&'s self, b: &mut Brush<'_, 's>, r: Rect, state: &FrameState, doc: Option<&'s Document>, measure: &mut dyn TextMeasure) {
+        let [st, se, _, ss] = self.safe();
+        b.fill("frame.statusBar", r, self.ink.background, 0.0);
+        b.fill("frame.statusBar", Rect::new(r.x, r.y + r.h - 1.0, r.w, 1.0), self.ink.border, 0.0);
+        let inside = b.say("frame.statusBar", "", "status", "Status", r, false, None);
+        let before = b.inside.replace(inside);
+        let row = Rect::new(ss + self.gap, st + self.pad, r.w - ss - se - 2.0 * self.gap, r.h - st - 2.0 * self.pad);
+        let mut x = row.x;
+        let items = doc.and_then(|d| d.regions.as_ref()).map(|r| r.status_bar.as_slice()).unwrap_or_default();
+        if items.iter().any(|i| i.kind == "profile") {
+            let d = row.h.min(self.bh);
+            let c = Rect::new(x, row.y + (row.h - d) / 2.0, d, d);
+            b.fill("frame.statusBar", c, self.ink.accent, d / 2.0);
+            b.icon("frame.statusBar", "user", c.inset(d * 0.25), self.ink.on_accent);
+            x += d + self.pad;
+        }
+        for it in items.iter().filter(|i| matches!(i.kind.as_str(), "text" | "profile") && !i.text.is_empty()) {
+            let tw = measure.measure(&it.text, &self.ty.label, f32::INFINITY, 1).width.ceil().min(row.x + row.w / 2.0 - x).max(0.0);
+            b.say(&it.id, "", "text", &it.text, Rect::new(x, row.y, tw, row.h), false, None);
+            b.text(
+                &it.id,
+                Cow::Borrowed(it.text.as_str()),
+                self.ty.label,
+                self.ink.selected_text,
+                Rect::new(x, row.y, tw, row.h),
+                Align::Start,
+            );
+            x += tw + self.gap;
+        }
+        let mut ex = row.x + row.w;
+        if !state.clock.is_empty() {
+            let cw = measure.measure(&state.clock, &self.ty.name, f32::INFINITY, 1).width.ceil();
+            ex -= cw;
+            let cr = Rect::new(ex, row.y, cw, row.h);
+            b.say("frame.clock", "", "timer", &state.clock, cr, false, None);
+            b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.name, self.ink.selected_text, cr, Align::End);
+            ex -= self.gap;
+        }
+        if items.iter().any(|i| i.kind == "server") {
+            let nw = self.name_w.min(row.w / 3.0);
+            ex -= nw;
+            b.say("frame.statusBar", "", "text", &self.server.name, Rect::new(ex, row.y, nw, row.h), false, None);
+            self.name_in(b, "frame.statusBar", Rect::new(ex, row.y, nw, row.h), self.ty.name, false);
+        }
+        b.inside = before;
+    }
+
+    /// The keys a remote has for the frame, in the safe area at the foot.
+    fn legend<'s>(&'s self, b: &mut Brush<'_, 's>, r: Rect, state: &FrameState, has_dock: bool, measure: &mut dyn TextMeasure) {
+        let mut ex = r.x + r.w;
+        let line = r.h;
+        if self.clock_dock && !state.clock.is_empty() {
+            let cw = measure.measure(&state.clock, &self.ty.label, f32::INFINITY, 1).width.ceil();
+            ex -= cw;
+            let cr = Rect::new(ex, r.y, cw, line);
+            b.say("frame.clock", "", "timer", &state.clock, cr, false, None);
+            b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, self.ink.selected_text, cr, Align::End);
+            ex -= self.gap;
+        }
+        // A page with a dock has the keys in it.
+        if !self.legend || has_dock {
+            return;
+        }
+        let keys: [(&'static str, &'static str); 2] = [("OK", "Select"), ("Back", if self.back_to_menu() { "Menu" } else { "Back" })];
+        let small = self.ty.small;
+        for (key, label) in keys.iter().rev() {
+            let lw = measure.measure(label, &small, f32::INFINITY, 1).width.ceil();
+            let kw = measure.measure(key, &small, f32::INFINITY, 1).width.ceil() + self.pad * 2.0;
+            ex -= lw;
+            b.text("frame.legend", Cow::Borrowed(label), small, self.ink.text, Rect::new(ex, r.y, lw, line), Align::Start);
+            ex -= self.pad + kw;
+            let cap = Rect::new(ex, r.y, kw, line);
+            b.fill("frame.legend", cap, self.ink.surface, 4.0);
+            b.outline("frame.legend", cap, self.ink.outline, 1.0, 4.0);
+            b.text("frame.legend", Cow::Borrowed(key), small, self.ink.selected_text, cap, Align::Centre);
+            ex -= self.gap;
+        }
+    }
+
+    /// The system dock a page asks for: round buttons, the current one larger.
+    fn system<'s>(&'s self, b: &mut Brush<'_, 's>, g: &Geom, state: &FrameState, doc: Option<&'s Document>) {
+        let Some(area) = self.system_rect(doc, g) else { return };
+        let Some(entries) = doc.and_then(|d| d.regions.as_ref()).map(|r| &r.system_dock) else { return };
+        let inside = b.say("frame.systemDock", "", "navigation", "System", area, false, None);
+        let before = b.inside.replace(inside);
+        let d = (self.bh * 1.25).round();
+        let big = (d * 1.3).round();
+        let current = entries.iter().position(|e| e.route == state.route).or_else(|| entries.iter().position(|e| e.current));
+        let mut along = 0.0;
+        for (k, e) in entries.iter().enumerate() {
+            let on = current == Some(k);
+            let size = if on { big } else { d };
+            let c = if self.system_side {
+                Rect::new(area.x + (big - size) / 2.0, area.y + along, size, size)
+            } else {
+                Rect::new(area.x + along, area.y + (big - size) / 2.0, size, size)
+            };
+            along += size + self.gap;
+            b.fill(&e.id, c, if on { self.ink.accent } else { self.ink.surface }, size / 2.0);
+            b.outline(&e.id, c, self.ink.outline, 1.0, size / 2.0);
+            b.icon(&e.id, &e.icon, c.inset(size * 0.27), if on { self.ink.on_accent } else { self.ink.selected_text });
+            b.say(&e.id, "", "link", &e.label, c, on, None);
+            if on && !self.system_side {
+                let lr = Rect::new(c.x - self.gap, c.y + c.h, c.w + 2.0 * self.gap, self.ty.small.line);
+                b.text(&e.id, Cow::Borrowed(e.label.as_str()), self.ty.small, self.ink.selected_text, lr, Align::Centre);
+            }
+            let present = if e.present.is_empty() { None } else { Some(e.present.clone()) };
+            let action = Action { present: present.unwrap_or_default(), ..Action::navigate(e.route.clone()) };
+            b.stop(&e.id, "", c, size / 2.0, self.group_focus(SYSTEM, k), Some(Cow::Owned(action)));
+        }
+        b.inside = before;
+    }
+
+    /// The corner view's card: the app draws the view in its top, and under it are what plays
+    /// there and the buttons to open its page and to close it.
+    fn corner<'s>(&'s self, b: &mut Brush<'_, 's>, state: &FrameState, doc: Option<&'s Document>) {
+        let (Some(c), Some(at)) = (state.corner.as_ref(), self.corner_at(doc, state)) else { return };
+        // The brush turns what it is given for a language read from the right.
+        let card = self.turned(at.card);
+        let radius = self.corner.min(self.bh / 2.0);
+        b.fill("frame.corner", card, self.ink.surface, radius);
+        b.outline("frame.corner", card, self.ink.border, 1.0, radius);
+        let inside = b.say("frame.corner", "", "region", &c.label, card, false, None);
+        let before = b.inside.replace(inside);
+        let row = Rect::new(card.x, card.y + card.h - self.bh, card.w, self.bh);
+        let close = Rect::new(row.x + row.w - self.bh, row.y, self.bh, self.bh);
+        let open = Rect { x: close.x - self.bh, ..close };
+        let words = Rect::new(row.x + self.gap, row.y, (open.x - row.x - 2.0 * self.gap).max(0.0), row.h);
+        b.text("frame.corner", Cow::Owned(c.label.clone()), self.ty.label, self.ink.selected_text, words, Align::Start);
+        for (part, icon, r, say, action) in [
+            ("cornerExpand", "expand", open, format!("Open {}", c.label), Some(Cow::Owned(Action::navigate(c.to.clone())))),
+            ("cornerClose", "close", close, format!("Close {}", c.label), None),
+        ] {
+            b.icon("frame.corner", icon, r.inset(self.bh * 0.25), self.ink.icon);
+            b.say("frame.corner", part, "button", &say, r, false, None);
+            let k = usize::from(part == "cornerClose");
+            b.stop("frame.corner", part, r, self.bh / 2.0, self.group_focus(CORNER, k), action);
+        }
+        b.inside = before;
+    }
+
+    /// A library's drawer: its name and how many titles it has, then its views.
+    fn drawer<'s>(&'s self, b: &mut Brush<'_, 's>, g: &Geom, lib: i64, state: &FrameState, opened: bool, root: usize) {
+        let Some(i) =
+            self.menu.items.iter().position(|e| e.drawer.is_some() && e.params.get("library").is_some_and(|l| l.parse() == Ok(lib)))
+        else {
+            return;
+        };
+        let Some(d) = self.menu.items[i].drawer.as_ref() else { return };
+        let [st, _, sb, _] = self.safe();
+        let col_w = if opened { self.open_w + self.safe()[3] } else { g.nav.w };
+        let x = if self.edge == Edge::Start { col_w } else { self.window.width - col_w - self.drawer_w };
+        let r = Rect::new(x, g.nav.y, self.drawer_w, g.nav.h);
+        b.inside = Some(root);
+        b.fill("frame.nav.drawer", r, self.ink.surface, 0.0);
+        b.outline("frame.nav.drawer", r, self.ink.border, 1.0, 0.0);
+        let inside = b.say("frame.nav.drawer", "", "navigation", &d.title, r, false, None);
+        b.inside = Some(inside);
+        let mut y = r.y + (if g.status.is_some() { 0.0 } else { st }) + self.gap;
+        let icon = (self.bh * 1.2).round();
+        let ir = Rect::new(r.x + self.gap, y, icon, icon);
+        b.fill("frame.nav.drawer", ir, self.ink.selected, self.corner.min(icon / 4.0));
+        b.icon("frame.nav.drawer", &d.icon, ir.inset(icon * 0.25), self.ink.accent);
+        let tx = ir.x + icon + self.pad;
+        let tw = r.x + r.w - self.gap - tx;
+        let heading = self.ty.heading;
+        let has_count = !self.counts[i].is_empty();
+        let ty = if has_count { y + (icon - heading.line - self.ty.small.line) / 2.0 } else { y + (icon - heading.line) / 2.0 };
+        b.say("frame.nav.drawer", "", "heading 2", &d.title, Rect::new(tx, ty, tw, heading.line), false, None);
+        b.text(
+            "frame.nav.drawer",
+            Cow::Borrowed(d.title.as_str()),
+            heading,
+            self.ink.selected_text,
+            Rect::new(tx, ty, tw, heading.line),
+            Align::Start,
+        );
+        if has_count {
+            b.text(
+                "frame.nav.drawer",
+                Cow::Borrowed(self.counts[i].as_str()),
+                self.ty.small,
+                self.ink.hint,
+                Rect::new(tx, ty + heading.line, tw, self.ty.small.line),
+                Align::Start,
+            );
+        }
+        y += icon + self.gap;
+        for (k, v) in d.views.iter().enumerate() {
+            if y + self.bh > r.y + r.h - sb {
+                break;
+            }
+            let vr = Rect::new(r.x + self.pad, y, r.w - 2.0 * self.pad, self.bh);
+            let here = !state.route.is_empty() && state.route == v.route;
+            b.say(&v.id, "view", "link", &v.label, vr, here, None);
+            if here {
+                b.fill(&v.id, vr, self.ink.selected, self.corner.min(vr.h / 2.0));
+            }
+            let line = self.ty.label.line;
+            b.icon(
+                &v.id,
+                &v.icon,
+                Rect::new(vr.x + vr.h * 0.3, vr.y + (vr.h - line) / 2.0, line, line),
+                if here { self.ink.accent } else { self.ink.icon },
+            );
+            let lx = vr.x + vr.h * 0.3 + line + vr.h * 0.25;
+            b.text(
+                &v.id,
+                Cow::Borrowed(v.label.as_str()),
+                self.ty.label,
+                if here { self.ink.selected_text } else { self.ink.text },
+                Rect::new(lx, vr.y, vr.x + vr.w - lx, vr.h),
+                Align::Start,
+            );
+            b.stop(&v.id, "view", vr, self.corner.min(vr.h / 2.0), self.group_focus(DRAWER, k), Some(Cow::Borrowed(&self.views[i][k])));
+            y += self.bh + 2.0;
+        }
+        b.inside = Some(root);
+    }
+
+    /// The list under More or a group: by the button, or a sheet over a phone's bar.
+    #[allow(clippy::too_many_arguments)]
+    fn list<'s>(&'s self, b: &mut Brush<'_, 's>, g: &Geom, anchor: Rect, items: &[usize], group: usize, state: &FrameState, root: usize) {
+        let (w, h) = (self.window.width, self.window.height);
+        let heading_h = self.ty.small.line + self.pad;
+        let headings = items
+            .iter()
+            .enumerate()
+            .filter(|(k, i)| {
+                !self.menu.items[**i].group.is_empty() && (*k == 0 || self.menu.items[items[k - 1]].group != self.menu.items[**i].group)
+            })
+            .count()
+            * usize::from(group == MORE);
+        let tall = items.len() as f32 * (self.bh + 2.0) + headings as f32 * heading_h + 2.0 * self.pad;
+        let sheet = self.kind == Kind::Tabs;
+        let widest = items.iter().map(|i| self.widths[*i] + self.bh * 2.0).fold(anchor.w, f32::max);
+        let lw = if sheet { w - 2.0 * self.gap } else { self.more_w.max(widest).min(w - 2.0 * self.gap) };
+        let up = anchor.y + anchor.h / 2.0 > h / 2.0;
+        let room = if up { anchor.y - self.pad - g.insets[0] } else { h - anchor.y - anchor.h - self.pad - self.safe()[2] };
+        let lh = tall.min(room.max(self.bh * 2.0));
+        let x = if sheet { self.gap } else { (anchor.x + anchor.w - lw).clamp(self.gap, (w - lw - self.gap).max(self.gap)) };
+        let y = if up { anchor.y - self.pad - lh } else { anchor.y + anchor.h + self.pad };
+        let r = Rect::new(x, y, lw, lh);
+        let corner = self.corner.min(16.0);
+        b.inside = Some(root);
+        b.fill(GROUPS[group], r, self.ink.surface, corner);
+        b.outline(GROUPS[group], r, self.ink.outline, 1.0, corner);
+        let inside = b.say(GROUPS[group], "", "list", if group == MORE { "More" } else { &state.group }, r, false, None);
+        b.inside = Some(inside);
+        let mut y = r.y + self.pad;
+        let mut last = "";
+        for (k, &i) in items.iter().enumerate() {
+            let e = &self.menu.items[i];
+            if !e.group.is_empty() && e.group != last {
+                last = &e.group;
+                if group == MORE {
+                    let hr = Rect::new(r.x + self.gap, y, r.w - 2.0 * self.gap, heading_h);
+                    b.say(GROUPS[group], "", "heading 2", &e.group, hr, false, None);
+                    b.text(GROUPS[group], Cow::Borrowed(e.group.as_str()), self.ty.small, self.ink.hint, hr, Align::Start);
+                    y += heading_h;
+                }
+            }
+            if y + self.bh > r.y + r.h {
+                break;
+            }
+            let rr = Rect::new(r.x + self.pad, y, r.w - 2.0 * self.pad, self.bh);
+            let here = state.current == e.id;
+            b.say(&e.id, "", "link", &e.label, rr, here, None);
+            if here {
+                b.fill(&e.id, rr, self.ink.selected, self.corner.min(rr.h / 2.0));
+            }
+            let line = self.ty.label.line;
+            b.icon(
+                &e.id,
+                &e.icon,
+                Rect::new(rr.x + rr.h * 0.3, rr.y + (rr.h - line) / 2.0, line, line),
+                if here { self.ink.accent } else { self.ink.icon },
+            );
+            let lx = rr.x + rr.h * 0.3 + line + rr.h * 0.25;
+            b.text(
+                &e.id,
+                Cow::Borrowed(e.label.as_str()),
+                self.ty.label,
+                if here { self.ink.selected_text } else { self.ink.text },
+                Rect::new(lx, rr.y, rr.x + rr.w - lx, rr.h),
+                Align::Start,
+            );
+            b.stop(&e.id, "", rr, self.corner.min(rr.h / 2.0), self.group_focus(group, k), Some(Cow::Borrowed(&self.actions[i])));
+            y += self.bh + 2.0;
+        }
+        b.inside = Some(root);
+    }
+}
+
+wire! {
+    /// A frame as another renderer must lay it out, without points that depend on its fonts: the
+    /// page's insets, where the fixed parts are, and every entry in order with what it is.
+    NormalisedFrame {
+        /// The page's insets in it: top, right, bottom, left.
+        insets: [i64; 4],
+        ;
+        /// The parts the frame draws and where they are: x, y, width, height.
+        parts: Vec<NormalisedPart>,
+        /// Everything that can be selected, in the order focus meets it within each group.
+        entries: Vec<NormalisedEntry>,
+    }
+}
+
+wire! {
+    /// One part of the frame.
+    NormalisedPart {
+        /// statusBar, brand, nav, search, legend or systemDock.
+        id: String,
+        /// Where it is: x, y, width, height.
+        rect: [i64; 4],
+        ;
+    }
+}
+
+wire! {
+    /// One thing in the frame that can be selected.
+    NormalisedEntry {
+        /// The node: a menu entry's ID.
+        node: String,
+        /// Where it is: nav, nav.more, nav.group, nav.drawer, search, profile, systemDock.
+        group: String,
+        /// Its place in its group, from 1.
+        order: usize,
+        ;
+        /// The part of the node, when it has several.
+        part: String,
+        /// What it is to assistive technology: link, button, menuitem.
+        role: String,
+        /// What is read out.
+        label: String,
+        /// It is the current one.
+        selected: bool,
+        /// It opens a list or a drawer, which is open.
+        expanded: Option<bool>,
+    }
+}
+
+impl Frame<'_> {
+    /// The frame laid out as another renderer must match it (`witty screens test --layouts`).
+    pub fn normalise(&self, scene: &Scene<'_>, doc: Option<&Document>) -> NormalisedFrame {
+        let whole = |r: Rect| [r.x, r.y, r.w, r.h].map(|v| v.round() as i64);
+        let mut counted: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        let entries = scene
+            .stops
+            .iter()
+            .map(|s| {
+                let group = s.focus.map_or("", |f| f.group.as_str());
+                let order = counted.entry(group).or_default();
+                *order += 1;
+                let said = scene.access.iter().find(|a| a.node == s.node && a.part == s.part);
+                NormalisedEntry {
+                    node: s.node.into(),
+                    group: group.strip_prefix("frame.").unwrap_or(group).into(),
+                    order: *order,
+                    part: s.part.into(),
+                    role: said.map(|a| a.role.clone()).unwrap_or_default(),
+                    label: said.map(|a| a.label.clone()).unwrap_or_default(),
+                    selected: said.is_some_and(|a| a.selected),
+                    expanded: said.and_then(|a| a.expanded),
+                }
+            })
+            .collect();
+        NormalisedFrame {
+            insets: self.page(doc).insets.map(|v| v.round() as i64),
+            parts: self.parts(doc).into_iter().map(|(id, r)| NormalisedPart { id: id.into(), rect: whole(r) }).collect(),
+            entries,
+        }
+    }
+}

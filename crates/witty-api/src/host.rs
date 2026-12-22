@@ -5,7 +5,7 @@
 //! The WittyMediaServer Host API, version 7.0.0.
 
 use crate::rt::{self, Call, Caller, Operation, Problem, Timestamp};
-use axum::{Router, http::{HeaderMap, request::Parts}, response::Response};
+use axum::{Router, body::Body, http::{HeaderMap, request::Parts}, response::Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, future::Future, sync::Arc};
@@ -58,6 +58,9 @@ pub struct Grant {
     /// features
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// For network.listen.lan and network any: the port ranges the module may bind. They are the ones the manifest asked for, or the ones an administrator moved them to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<PortRange>,
 }
 
 /// Grants
@@ -76,6 +79,23 @@ pub struct Library {
     pub name: String,
     /// kind
     pub kind: String,
+    /// Whether the server reads the .nfo file that sits beside an item to fill in what it knows, an administrator's choice for this library. False unless an administrator turned it on.
+    #[serde(rename = "readNfo")]
+    pub read_nfo: bool,
+    /// The library's folders, as absolute paths on the server's computer. Given only to a module that holds library.write (a library it holds has none); left out otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    /// When the library was made.
+    #[serde(rename = "createdAt")]
+    pub created_at: Timestamp,
+    /// When the last scan of the library ended. Left out when it has never been scanned.
+    #[serde(rename = "lastScanAt", default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<Timestamp>,
+    /// How many items the library has.
+    #[serde(rename = "itemCount")]
+    pub item_count: i64,
+    /// Whether a scan of the library is going on now, as getLibraryScan tells in more detail.
+    pub scanning: bool,
 }
 
 /// Libraries
@@ -102,9 +122,9 @@ pub struct Item {
     /// added
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added: Option<Timestamp>,
-    /// An image path for GET /v1/images.
+    /// pictures
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub poster: Option<String>,
+    pub pictures: Option<ItemPictures>,
     /// parent
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
@@ -114,6 +134,41 @@ pub struct Item {
     /// Module-specific fields, namespaced \<module>.\<name>.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+    /// Tags a module gave an item of a library it holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<ItemDetail>,
+    /// What each person asked for with watchedBy has watched of the item, in the order asked. Only there when watchedBy was given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub watched: Vec<ItemWatched>,
+    /// When the item last changed.
+    #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<Timestamp>,
+    /// The route the item plays with, when a module set one (setPlayRoute). The server adds t=\<resume seconds>.
+    #[serde(rename = "playRoute", default, skip_serializing_if = "Option::is_none")]
+    pub play_route: Option<String>,
+    /// The reaction of the person the call acts for: 1 liked, -1 disliked, 0 none. Only there with the capability reactions.read and a person on the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<i64>,
+}
+
+/// Picture ids. An app draws one at /api/v2/pictures/\<id> (the server's getPicture); a module reads it with getPicture. One that is left out doesn't exist.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemPictures {
+    /// The upright cover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+    /// The wide picture behind the item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<String>,
+    /// The title drawn as a logo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// A small picture, a frame or a tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
 }
 
 /// ItemFile
@@ -123,11 +178,16 @@ pub struct ItemFile {
     pub index: i64,
     /// name
     pub name: String,
+    /// The file's path relative to the item's folder, or to its image for a disc image, with / between names, such as BDMV/PLAYLIST/00001.mpls. For a single file it is the name.
+    pub path: String,
     /// size
     pub size: i64,
     /// mime
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
+    /// When the file was last changed, as its disk says. With size it tells whether the file is still the one a module looked at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<Timestamp>,
 }
 
 /// ItemPage
@@ -154,6 +214,13 @@ pub struct ItemPatch {
     pub fields: BTreeMap<String, Value>,
 }
 
+/// The route an item plays with.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayRoute {
+    /// /play/\<kind>/\<module id>/…, or empty to clear it.
+    pub route: String,
+}
+
 /// ScanStarted
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScanStarted {
@@ -161,7 +228,24 @@ pub struct ScanStarted {
     pub task: String,
 }
 
-/// TranscodeRequest
+/// How a library's scan is going.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryScan {
+    /// Whether a scan of the library is going on.
+    pub running: bool,
+    /// The running scan's id, as library.scan.started gave it. Left out when none is running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan: Option<String>,
+    /// How many files the scan has looked at so far.
+    pub done: i64,
+    /// How many of them it has taken in as items so far.
+    pub found: i64,
+    /// When the running scan started. Left out when none is running.
+    #[serde(rename = "startedAt", default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<Timestamp>,
+}
+
+/// What to make a stream from: exactly one of item (optionally with file or media), input, route, playout, stream or feature. Item, input, route and playout are played by the host; stream is taken in from the network; feature is read from a route of the module that provides a shared feature. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeRequest {
     /// An item id; or
@@ -175,14 +259,72 @@ pub struct TranscodeRequest {
     /// Seconds into the input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
+    /// How many seconds to play from start (or from 0), more than 0: the stream stops there. With item, input or media. The host ends the playlist at the cut with #EXT-X-ENDLIST, so a player sees the end there. Not with live, playout, stream, feature, route or still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<f64>,
+    /// Copy the video stream as it is and make only the audio and container anew, when the client can play the source's video codec; the host falls back to a full transcode when it can't (or the stream needs burned-in subtitles, deinterlacing, a smaller maxHeight or an angle cut that can't be copied).
+    #[serde(rename = "copyVideo", default, skip_serializing_if = "Option::is_none")]
+    pub copy_video: Option<bool>,
+    /// Entries played one after another, at most 2000.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playout: Vec<PlayoutEntry>,
+    /// stream
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<StreamSource>,
+    /// feature
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<FeatureSource>,
+    /// live
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<LiveWindow>,
+    /// media
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<DiscMedia>,
+    /// The audio stream to play: its stream id, such as 0x80 for MPEG-PS, or a PID for m2ts. Needs media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// The subtitle stream to show, the same way. Needs media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// 4:3 or 16:9. Needs media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<String>,
+    /// The tallest picture to make, in pixels.
+    #[serde(rename = "maxHeight", default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i64>,
+    /// The angle of a multi-angle title, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<i64>,
+    /// Show interlaced video without combing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deinterlace: Option<bool>,
+    /// Make the stream the way that takes least from the computer, for a weak one.
+    #[serde(rename = "lowPower", default, skip_serializing_if = "Option::is_none")]
+    pub low_power: Option<bool>,
+    /// Answer one frame as a picture ({url}, no session) in place of a stream. For item or media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still: Option<bool>,
+    /// Which of the item's files to use: its index (an integer) or its relative path (a string, see ItemFile.path). With item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<Value>,
+    /// route
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteSource>,
+    /// output
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<TranscodeOutput>,
+    /// The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list. With item; 400 when the item has no disc detail or no title with that id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<i64>,
 }
 
-/// TranscodeStream
+/// A session the host runs, or a still. A session ends when it is deleted, or when nobody has asked for a segment of it for 60 seconds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeStream {
-    /// id
-    pub id: String,
-    /// Where apps play it, relative to the server.
+    /// The session, for DELETE /v1/transcode/{session}. Absent for a still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Where apps play it, relative to the server: the host's HLS playlist for the session, which the host serves with its segments. For a still, the picture.
     pub url: String,
 }
 
@@ -194,11 +336,23 @@ pub struct Settings {
     /// What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub person: BTreeMap<String, Value>,
+    /// The keys an administrator really set: not the ones whose value is only the default.
+    pub set: Vec<String>,
+    /// The keys the person the call acts for really set themselves: not the ones whose value is only the default. Only there when the call carries a person.
+    #[serde(rename = "personSet", default, skip_serializing_if = "Vec::is_empty")]
+    pub person_set: Vec<String>,
 }
 
 /// Settings of one person: only properties with x-witty-scope person.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PersonSettings {
+    /// values
+    pub values: BTreeMap<String, Value>,
+}
+
+/// Settings the server's admin sets: properties of the module's settings schema without x-witty-scope person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SettingsPut {
     /// values
     pub values: BTreeMap<String, Value>,
 }
@@ -275,7 +429,7 @@ pub struct Progress {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct User {
     /// id
-    pub id: i64,
+    pub id: String,
     /// name
     pub name: String,
     /// admin
@@ -327,7 +481,7 @@ pub struct Event {
 /// EmitEvent
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct EmitEvent {
-    /// One of the module's declared emit types, without the module prefix.
+    /// One of the module's declared emit types, without the module prefix; or the type of an event in the contract of a feature the module provides. The host delivers the first as \<module>.\<type>, and the second as \<feature>.\<type>, such as tv.tuner.channels-changed, to the modules that subscribe to it.
     pub r#type: String,
     /// Any JSON value.
     pub data: Value,
@@ -336,12 +490,12 @@ pub struct EmitEvent {
 /// Tool
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tool {
-    /// name
+    /// The name the manifest's programs lists it by, without tool:.
     pub name: String,
     /// version
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    /// path
+    /// The program's absolute path, to start it by.
     pub path: String,
 }
 
@@ -366,6 +520,9 @@ pub struct ScanFinished {
     /// removed
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed: Option<i64>,
+    /// The scan that finished, as library.scan.started and getLibraryScan gave it. Left out when the host can't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan: Option<String>,
 }
 
 /// ItemChange
@@ -384,7 +541,7 @@ pub struct ItemChange {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UserDeleted {
     /// user
-    pub user: i64,
+    pub user: String,
 }
 
 /// PlaybackChange
@@ -393,7 +550,7 @@ pub struct PlaybackChange {
     /// item
     pub item: String,
     /// user
-    pub user: i64,
+    pub user: String,
     /// position
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
@@ -767,7 +924,7 @@ pub struct StatsStream {
     pub id: String,
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// device
@@ -812,7 +969,7 @@ pub struct StatsGame {
     pub id: String,
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// title
@@ -1104,7 +1261,7 @@ pub struct StatsReportWatched {
 pub struct StatsReportBandwidth {
     /// userId
     #[serde(rename = "userId")]
-    pub user_id: i64,
+    pub user_id: String,
     /// user
     pub user: String,
     /// bytes
@@ -1165,6 +1322,872 @@ pub struct StatsReport {
     pub peak: Option<StatsReportPeak>,
 }
 
+/// A stretch of an item.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MarkerSpan {
+    /// Seconds into the item.
+    pub from: f64,
+    /// Seconds into the item.
+    pub to: f64,
+}
+
+/// A point in an item, from which something lasts to the end.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MarkerFrom {
+    /// Seconds into the item.
+    pub from: f64,
+}
+
+/// Where an item's intro and its credits are, when known.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemMarkers {
+    /// intro
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro: Option<MarkerSpan>,
+    /// credits
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<MarkerFrom>,
+}
+
+/// What a disc item is. The server fills it from the titles answer of the module providing the disc.playback feature: each title's n is its id here, and main is the main title. Modules don't report it at scan time.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemDisc {
+    /// format
+    pub format: ItemDiscFormat,
+    /// The id of the title that is the film (disc.titles\[].id).
+    #[serde(rename = "mainTitle", default, skip_serializing_if = "Option::is_none")]
+    pub main_title: Option<i64>,
+    /// How many chapters the main title has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapters: Option<i64>,
+    /// The disc is copy-protected.
+    pub encrypted: bool,
+    /// The disc's titles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub titles: Vec<DiscTitle>,
+}
+
+/// One title of a disc.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitle {
+    /// The module's stable title id (DVD title number, Blu-ray playlist number; 0 = main); never a position. The ids needn't be 0 to n in order. TranscodeRequest.title and PlayoutEntry.title name a title by it.
+    pub id: i64,
+    /// Seconds.
+    pub duration: f64,
+}
+
+/// A collection an item is in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemCollection {
+    /// id
+    pub id: String,
+    /// name
+    pub name: String,
+}
+
+/// The show an episode belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemShow {
+    /// The show's id.
+    pub id: String,
+    /// title
+    pub title: String,
+    /// sortTitle
+    #[serde(rename = "sortTitle", default, skip_serializing_if = "Option::is_none")]
+    pub sort_title: Option<String>,
+    /// network
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<String>,
+    /// genres
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub genres: Vec<String>,
+    /// The show's rating label, such as TV-14.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<String>,
+    /// The collections the show is in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<ItemCollection>,
+    /// The show's id at each metadata provider, by provider name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub providers: BTreeMap<String, String>,
+}
+
+/// What a channel rule or a guide needs to know about an item, asked for with detail=true. A value that isn't known is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemDetail {
+    /// genres
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub genres: Vec<String>,
+    /// network
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<String>,
+    /// studio
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio: Option<String>,
+    /// The air date, as YYYY-MM-DD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aired: Option<String>,
+    /// The release year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i64>,
+    /// The rating label, such as PG-13.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<String>,
+    /// The youngest age the certificate allows.
+    #[serde(rename = "minAge", default, skip_serializing_if = "Option::is_none")]
+    pub min_age: Option<i64>,
+    /// 0 to 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    /// Seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<f64>,
+    /// show
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<ItemShow>,
+    /// season
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i64>,
+    /// episode
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode: Option<i64>,
+    /// A special, outside the numbered seasons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special: Option<bool>,
+    /// The collections the item is in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<ItemCollection>,
+    /// sortTitle
+    #[serde(rename = "sortTitle", default, skip_serializing_if = "Option::is_none")]
+    pub sort_title: Option<String>,
+    /// The item is known but its file isn't there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<bool>,
+    /// markers
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub markers: Option<ItemMarkers>,
+    /// disc
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc: Option<ItemDisc>,
+    /// The brand the item belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<String>,
+    /// The item's id at each metadata provider, by provider name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub providers: BTreeMap<String, String>,
+    /// The last episode number a double episode covers, when it covers more than episode.
+    #[serde(rename = "episodeEnd", default, skip_serializing_if = "Option::is_none")]
+    pub episode_end: Option<i64>,
+    /// What the item is on disk: a file, a disc image or a disc folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ItemDetailSource>,
+}
+
+/// What one person has watched of an item, asked for with watchedBy.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemWatched {
+    /// The person's id.
+    pub person: String,
+    /// Watched to the end.
+    pub done: bool,
+    /// Seconds into the item the person got to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// When they last watched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+}
+
+/// One entry of a playout list: an item, or a slate. Each entry's audio starts at its video's start: the host resets the audio clock at each entry.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayoutEntry {
+    /// An item id; or
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The index of the item's file; the first when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<i64>,
+    /// Seconds into it to begin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<f64>,
+    /// Seconds into it to stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
+    /// slate
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slate: Option<Slate>,
+    /// How long the slate is shown, more than 0 and at most 3600.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
+    /// The title of a disc item to play: the id of one of disc.titles in the item's detail, the module's stable title id (DVD title number, Blu-ray playlist number; 0 = main), never a position in the list, as in the transcode request's title. 400 when the item has no title with that id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<i64>,
+}
+
+/// A network stream to take in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StreamSource {
+    /// An http or https address of an HLS or MPEG-TS stream.
+    pub url: String,
+}
+
+/// A route of the module that provides a shared feature, read by the host as an MPEG-TS input. The session ends the read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FeatureSource {
+    /// A shared feature the module lists in uses, such as example.weather. 403 WM2003 when it doesn't; 404 when no module provides it.
+    pub name: String,
+    /// The path of one of the provider's own routes, GET, read as an MPEG-TS input: it starts with /, is at most 512 characters, and has no query and no .. segment. A route marked x-witty-auth host may be read, and so may one of any other kind.
+    pub route: String,
+}
+
+/// A rolling buffer, for pause, start-over and catch-up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LiveWindow {
+    /// Seconds of rolling buffer, at most 21600 (6 hours).
+    pub window: f64,
+    /// Let a viewer start the programme again from its beginning within the window.
+    #[serde(rename = "startOver", default, skip_serializing_if = "Option::is_none")]
+    pub start_over: Option<bool>,
+}
+
+/// One stretch of a disc stream. Each may restart the disc's clock.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiscSegment {
+    /// Its length in bytes.
+    pub bytes: i64,
+    /// Where it starts on the timeline.
+    #[serde(rename = "startSec")]
+    pub start_sec: f64,
+    /// Its length in seconds.
+    #[serde(rename = "durationSec")]
+    pub duration_sec: f64,
+    /// Its first timestamp on a 90 kHz clock, -1 when it is only known once the stream is read.
+    #[serde(rename = "basePts", default, skip_serializing_if = "Option::is_none")]
+    pub base_pts: Option<i64>,
+}
+
+/// The picture and sound of one stretch of a disc, in the layout the disc modules use: files named relative to the item's folder or image, segments with clocks that restart between cells, and ranges that are zeros for the parts a disc doesn't record. The host reads these ranges from the item's files, and applies its encryption guard to the packs it reads.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiscMedia {
+    /// clip or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    /// Names the stream: the same token means the same bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    /// mpeg or mpegts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// The files the extents name, as ItemFile.path.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    /// The stream as byte ranges: \[file index into files, offset, length]. An offset of -1 is a range the disc doesn't record, which reads as length zero bytes. At most 65536 (a multi-angle title interleaves units about a second long).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extents: Vec<Vec<i64>>,
+    /// The stretches of the stream, in order, with their clocks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<DiscSegment>,
+    /// Stream id (MPEG-PS) or PID (transport streams) of the video, 0 for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<i64>,
+    /// Stream id or PID of the audio, 0 for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<i64>,
+    /// Play whichever audio stream shows up first.
+    #[serde(rename = "audioFirst", default, skip_serializing_if = "Option::is_none")]
+    pub audio_first: Option<bool>,
+    /// Play only the front channels.
+    #[serde(rename = "frontOnly", default, skip_serializing_if = "Option::is_none")]
+    pub front_only: Option<bool>,
+    /// Play again from the start when it ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#loop: Option<bool>,
+    /// Length in seconds.
+    #[serde(rename = "durationSec", default, skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<f64>,
+    /// How long to hold the last picture after the clip; -1 until the viewer acts.
+    #[serde(rename = "stillSec", default, skip_serializing_if = "Option::is_none")]
+    pub still_sec: Option<f64>,
+    /// deinterlace
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deinterlace: Option<bool>,
+    /// 4:3 or 16:9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<String>,
+    /// Where to begin, in seconds.
+    #[serde(rename = "startSec", default, skip_serializing_if = "Option::is_none")]
+    pub start_sec: Option<f64>,
+    /// The byte offset of the sync point at or before startSec.
+    #[serde(rename = "startOffset", default, skip_serializing_if = "Option::is_none")]
+    pub start_offset: Option<i64>,
+    /// That sync point's time.
+    #[serde(rename = "startAt", default, skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<f64>,
+    /// Its raw timestamp on a 90 kHz clock, -1 when unknown.
+    #[serde(rename = "startPts", default, skip_serializing_if = "Option::is_none")]
+    pub start_pts: Option<i64>,
+}
+
+/// A ticket for a part of the module's own routes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TicketRequest {
+    /// The module route path prefix the ticket is good for, such as /hls/news. It covers that path and everything under it.
+    pub path: String,
+    /// Seconds it lasts, 1 to 21600 (6 hours).
+    pub ttl: i64,
+    /// The person the module's route then acts for. Only the person the call itself acts for, when it acts for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+
+/// A signed ticket.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RouteTicket {
+    /// The signed ticket.
+    pub ticket: String,
+    /// ticket=\<the ticket>, ready to put after a ? or &.
+    pub query: String,
+}
+
+/// Items to check against a person's limits.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AllowedRequest {
+    /// The person's id.
+    pub person: String,
+    /// Item ids, at most 500.
+    pub items: Vec<String>,
+}
+
+/// Whether each item is allowed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Allowed {
+    /// One for each item asked about, in order.
+    pub allowed: Vec<bool>,
+}
+
+/// A library for the module to hold.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryNew {
+    /// name
+    pub name: String,
+    /// The library's kind, such as movies or commercials: any kind a module or the server declares.
+    pub kind: String,
+    /// Give the library a folder, in the server's library storage, for putLibraryFile to write into. An administrator may move it. Without it the library has none, and no file can be written into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<bool>,
+}
+
+/// A held library's new name.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryRename {
+    /// name
+    pub name: String,
+}
+
+/// One item of a held library.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryEntry {
+    /// The item's own address, \<module scheme>://…, which identifies it from one put to the next.
+    pub path: String,
+    /// kind
+    pub kind: String,
+    /// title
+    pub title: String,
+    /// tags
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// Module-specific fields, namespaced \<module>.\<name>.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, Value>,
+    /// The item's rating, such as {system: us-tv, value: TV-14}: the same value ratingsAllowed takes, so apps hold the item to each person's age limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<RatingValue>,
+}
+
+/// The whole set of a held library's items, at most 20000.
+pub type LibraryEntries = Vec<LibraryEntry>;
+
+/// The id an item has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryItemId {
+    /// path
+    pub path: String,
+    /// The item's id.
+    pub id: String,
+}
+
+/// Each entry's path, with its id.
+pub type LibraryItemIds = Vec<LibraryItemId>;
+
+/// What putLibraryFile made: the item when the scan was quick (201), or pending (202).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LibraryFileWritten {
+    /// item
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<Item>,
+    /// True when the scan hasn't finished: the item comes with the event library.item.added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
+}
+
+/// Someone starts playing, so the server counts it as theirs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayStart {
+    /// kind
+    pub kind: PlayStartKind,
+    /// item
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// title
+    pub title: String,
+    /// Who plays.
+    pub person: String,
+}
+
+/// A play session.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlaySession {
+    /// session
+    pub session: String,
+}
+
+/// What is happening now, for now playing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayChange {
+    /// Seconds in, or the module's own measure for a game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// state
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<PlayChangeState>,
+}
+
+/// The server ended a play session.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionStopped {
+    /// session
+    pub session: String,
+    /// Why the server ended it: screen-time, kind-off, signed-out or server.
+    pub reason: String,
+}
+
+/// Something an administrator should be able to see later.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    /// A lowercase dotted id, at most 64 characters, such as channel.record.
+    pub action: String,
+    /// What it was done to, at most 256 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// At most 2048 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Who did it, when it isn't the person the call acts for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+
+/// One row of the module's audit trail.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AuditRow {
+    /// time
+    pub time: Timestamp,
+    /// action
+    pub action: String,
+    /// target
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// person
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+
+/// A page of audit rows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AuditPage {
+    /// Newest first.
+    pub rows: Vec<AuditRow>,
+    /// The cursor of the next page; absent on the last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// One of the module's own GET routes, which the host reads as the input, as the module's own process and without a person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RouteSource {
+    /// The operationId of one of the module's own GET routes.
+    #[serde(rename = "operationId")]
+    pub operation_id: String,
+    /// The values of the route's path parameters.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub path: BTreeMap<String, String>,
+    /// The route's query.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub query: BTreeMap<String, String>,
+}
+
+/// What to make. The default is HLS, to a stream. Sample rate, bits and channels are for the audio formats.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeOutput {
+    /// jpeg and png are one picture, only with still. mpegts is a recording: the codecs copied, never encoded again, from a stream or feature source, to a file.
+    pub format: TranscodeOutputFormat,
+    /// Hertz, 8000 to 192000.
+    #[serde(rename = "sampleRate", default, skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<i64>,
+    /// Bits a sample: 16 or 24 for flac, 16, 24 or 32 for wav. Not for the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<i64>,
+    /// 1 to 8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<i64>,
+    /// stream (the default): played through the session's playlist, which only hls does. Or data:\<relative path>, a file in the module's data folder, which the other formats do and which needs the data capability. Or folder:\<setting>/\<relative path>, a file in the folder an administrator picked for that setting (format folder, x-witty-access write), which needs files.write. A recording (mpegts from a stream) answers at once with its session and goes on until DELETE /v1/transcode/{session} or the stream ends; then transcode.ended says why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Write at the end of the file that is there, in place of making a new one. Only for mpegts to folder:\<setting>/\<path>; anything else is 400 (WM3002). The file must exist, or 404.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub append: Option<bool>,
+}
+
+/// PortRange
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PortRange {
+    /// protocol
+    pub protocol: PortRangeProtocol,
+    /// from
+    pub from: i64,
+    /// to
+    pub to: i64,
+}
+
+/// NativeFile
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NativeFile {
+    /// Where the module downloaded it, relative to its data folder, with forward slashes.
+    pub file: String,
+}
+
+/// NativePath
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NativePath {
+    /// Where the file is now: in the module's native folder (WITTY_NATIVE), the only folder whose files may be run or loaded.
+    pub path: String,
+}
+
+/// A recording ended.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeEnded {
+    /// session
+    pub session: String,
+    /// done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came.
+    pub reason: TranscodeEndedReason,
+}
+
+/// What a person has watched of an item: at least one of position and done.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HistoryPut {
+    /// The person's id.
+    pub person: String,
+    /// Seconds into the item the person got to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// Watched to the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<bool>,
+}
+
+/// When a wake is due.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WakePut {
+    /// When, in seconds since 1970: after now and at most 366 days ahead.
+    pub at: i64,
+    /// The process to start; the module's main one when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+}
+
+/// A wake that came due.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WakeDue {
+    /// key
+    pub key: String,
+    /// The moment it was set for.
+    pub at: i64,
+}
+
+/// What the module is doing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActivityPut {
+    /// title
+    pub title: String,
+    /// How far it has got, when that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f64>,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The space of a folder's volume.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FolderSpace {
+    /// Bytes free for the module.
+    pub free: i64,
+    /// Bytes the volume holds.
+    pub total: i64,
+}
+
+/// New limits for a running stream: at least one of maxHeight and maxKbps.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeLimits {
+    /// The tallest picture to make from the next segment on, in pixels.
+    #[serde(rename = "maxHeight", default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i64>,
+    /// The most video bitrate to make from the next segment on, in kilobits a second.
+    #[serde(rename = "maxKbps", default, skip_serializing_if = "Option::is_none")]
+    pub max_kbps: Option<i64>,
+}
+
+/// What a slate shows: text, a picture or both, at least one of them, and perhaps what comes next.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Slate {
+    /// A line to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// A picture: a relative path in this module's data folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// A picture of an item, by the id it has in Item.pictures (getPicture). An unknown id is refused with 404.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// next
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<SlateNext>,
+}
+
+/// What comes after the slate.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SlateNext {
+    /// What comes next.
+    pub title: String,
+    /// Its picture, a path in the data folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Its picture, by id, as Slate.picture says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// When it starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+}
+
+/// Ratings to check against a person's limits.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RatingsAllowedRequest {
+    /// The person's id.
+    pub person: String,
+    /// The ratings to check, 1 to 200.
+    pub ratings: Vec<RatingValue>,
+}
+
+/// A rating.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RatingValue {
+    /// The rating system: us-tv, mpaa or age.
+    pub system: String,
+    /// The rating in that system, such as TV-14.
+    pub value: String,
+}
+
+/// Whether each rating is allowed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RatingsAllowed {
+    /// One for each rating asked about, in order.
+    pub allowed: Vec<bool>,
+}
+
+/// Who the server is and where people reach it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServerInfo {
+    /// The public base URL, with no trailing path.
+    pub address: String,
+    /// The server's name.
+    pub name: String,
+    /// The server's version.
+    pub version: String,
+    /// Whether the server's owner agreed to download logos (of channels and titles) from outside picture services. Until they do, the server refuses every such lookup, so a module can skip it and say where to agree (the server's settings). A module keeps no consent of its own.
+    #[serde(rename = "logoConsent")]
+    pub logo_consent: bool,
+}
+
+/// How busy playback is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayingNow {
+    /// The number of active play sessions on the server.
+    pub playing: i64,
+}
+
+/// The id a picture was given.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PictureMade {
+    /// The picture's id.
+    pub id: String,
+}
+
+/// ScanStartedEvent
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ScanStartedEvent {
+    /// library
+    pub library: String,
+    /// The scan's id: library.scan.progress, library.scan.finished and getLibraryScan give the same.
+    pub scan: String,
+}
+
+/// ScanProgress
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ScanProgress {
+    /// library
+    pub library: String,
+    /// scan
+    pub scan: String,
+    /// How many files the scan has looked at so far.
+    pub done: i64,
+    /// How many of them it has taken in as items so far.
+    pub found: i64,
+}
+
+/// A task to show on the server's Tasks page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TaskNew {
+    /// title
+    pub title: String,
+    /// A line more about what is going on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Whether the Tasks page offers a cancel button. The module is told with task.cancelled, and must still end the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancellable: Option<bool>,
+}
+
+/// The id a task was given.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TaskMade {
+    /// The task's id, for patchTask and task.cancelled.
+    pub id: String,
+}
+
+/// Only the fields given change.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TaskPatch {
+    /// How far it has got, when that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f64>,
+    /// detail
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// done, failed or cancelled ends the task, and it can't be changed afterwards. cancelled is the answer to task.cancelled: the module stopped the work an administrator cancelled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<TaskPatchState>,
+    /// How it ended, in a line, for the Tasks page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    /// What a diagnose found (extends.diagnose), given with state done on the task the host made for it. Only for such a task: on any other it is 400 with WM3002.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<DiagnoseReport>,
+}
+
+/// TaskCancelled
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TaskCancelled {
+    /// The task's id, as createTask gave it.
+    pub id: String,
+}
+
+/// Where an item's file or folder is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemLocation {
+    /// An absolute path on the server's computer, with the system's own separators.
+    pub path: String,
+}
+
+/// A video encoder the host can open.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Encoder {
+    /// The encoder's name in FFmpeg, such as h264_nvenc or libx264.
+    pub name: String,
+    /// The codec it makes, such as h264, hevc or av1.
+    pub codec: String,
+    /// What does the work: a hardware interface, or software on the processor.
+    pub api: EncoderApi,
+    /// Whether a hardware encoder does the work: false only for software.
+    pub hardware: bool,
+}
+
+/// The encoders of getEncoders.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EncoderList {
+    /// encoders
+    pub encoders: Vec<Encoder>,
+}
+
+/// What a diagnose of a folder or file found, for an administrator: a line, and each check with how it went.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoseReport {
+    /// What was found, in a line.
+    pub summary: String,
+    /// Each thing looked at, in the order to show them. At most 500.
+    pub checks: Vec<DiagnoseCheck>,
+}
+
+/// One check of a diagnose.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoseCheck {
+    /// The check's id, the same for the same check on every run.
+    pub id: String,
+    /// What was looked at.
+    pub title: String,
+    /// How it went.
+    pub status: DiagnoseCheckStatus,
+    /// More about it: what is wrong and what to do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The reaction of the person the call acts for to an item.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemReaction {
+    /// 1 likes the item, -1 dislikes it, 0 takes the reaction away.
+    pub value: i64,
+}
+
+/// A person's reaction to an item changed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemReactionChanged {
+    /// The item's id.
+    pub item: String,
+    /// The person's id.
+    pub person: String,
+    /// The reaction now: 1, -1 or 0 (none).
+    pub value: i64,
+}
+
+/// ItemsChange
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemsChange {
+    /// library
+    pub library: String,
+    /// The kind of all these items.
+    pub kind: String,
+    /// The ids of the items that are new.
+    pub added: Vec<String>,
+    /// The ids of the items that changed, and aren't new.
+    pub changed: Vec<String>,
+    /// The ids of the items that went.
+    pub removed: Vec<String>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -1183,6 +2206,195 @@ pub enum TranscodeRequestProfile {
     AudioFile,
 }
 
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ItemDiscFormat {
+    /// `dvd`
+    #[default]
+    #[serde(rename = "dvd")]
+    Dvd,
+    /// `bluray`
+    #[serde(rename = "bluray")]
+    Bluray,
+    /// `cd`
+    #[serde(rename = "cd")]
+    Cd,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ItemDetailSource {
+    /// `file`
+    #[default]
+    #[serde(rename = "file")]
+    File,
+    /// `disc-image`
+    #[serde(rename = "disc-image")]
+    DiscImage,
+    /// `disc-folder`
+    #[serde(rename = "disc-folder")]
+    DiscFolder,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayStartKind {
+    /// `game`
+    #[default]
+    #[serde(rename = "game")]
+    Game,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `read`
+    #[serde(rename = "read")]
+    Read,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayChangeState {
+    /// `playing`
+    #[default]
+    #[serde(rename = "playing")]
+    Playing,
+    /// `paused`
+    #[serde(rename = "paused")]
+    Paused,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TranscodeOutputFormat {
+    /// `hls`
+    #[default]
+    #[serde(rename = "hls")]
+    Hls,
+    /// `aac`
+    #[serde(rename = "aac")]
+    Aac,
+    /// `flac`
+    #[serde(rename = "flac")]
+    Flac,
+    /// `opus`
+    #[serde(rename = "opus")]
+    Opus,
+    /// `wav`
+    #[serde(rename = "wav")]
+    Wav,
+    /// `jpeg`
+    #[serde(rename = "jpeg")]
+    Jpeg,
+    /// `png`
+    #[serde(rename = "png")]
+    Png,
+    /// `mpegts`
+    #[serde(rename = "mpegts")]
+    Mpegts,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PortRangeProtocol {
+    /// `udp`
+    #[default]
+    #[serde(rename = "udp")]
+    Udp,
+    /// `tcp`
+    #[serde(rename = "tcp")]
+    Tcp,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TranscodeEndedReason {
+    /// `done`
+    #[default]
+    #[serde(rename = "done")]
+    Done,
+    /// `stopped`
+    #[serde(rename = "stopped")]
+    Stopped,
+    /// `encrypted`
+    #[serde(rename = "encrypted")]
+    Encrypted,
+    /// `unreachable`
+    #[serde(rename = "unreachable")]
+    Unreachable,
+    /// `disk`
+    #[serde(rename = "disk")]
+    Disk,
+    /// `refused`
+    #[serde(rename = "refused")]
+    Refused,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TaskPatchState {
+    /// `running`
+    #[default]
+    #[serde(rename = "running")]
+    Running,
+    /// `done`
+    #[serde(rename = "done")]
+    Done,
+    /// `failed`
+    #[serde(rename = "failed")]
+    Failed,
+    /// `cancelled`
+    #[serde(rename = "cancelled")]
+    Cancelled,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EncoderApi {
+    /// `nvenc`
+    #[default]
+    #[serde(rename = "nvenc")]
+    Nvenc,
+    /// `qsv`
+    #[serde(rename = "qsv")]
+    Qsv,
+    /// `vaapi`
+    #[serde(rename = "vaapi")]
+    Vaapi,
+    /// `videotoolbox`
+    #[serde(rename = "videotoolbox")]
+    Videotoolbox,
+    /// `amf`
+    #[serde(rename = "amf")]
+    Amf,
+    /// `v4l2m2m`
+    #[serde(rename = "v4l2m2m")]
+    V4l2m2m,
+    /// `software`
+    #[serde(rename = "software")]
+    Software,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiagnoseCheckStatus {
+    /// `ok`
+    #[default]
+    #[serde(rename = "ok")]
+    Ok,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+}
+
 /// What a call of `listItems` may say beyond its path.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListItemsParams {
@@ -1198,6 +2410,41 @@ pub struct ListItemsParams {
     pub limit: Option<i64>,
     /// cursor
     pub cursor: Option<String>,
+    /// true adds the typed detail object to each item.
+    pub detail: Option<bool>,
+    /// People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    pub watched_by: Option<String>,
+    /// 1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050.
+    pub reaction: Option<i64>,
+}
+
+/// What a call of `getItem` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetItemParams {
+    /// true adds the typed detail object to each item.
+    pub detail: Option<bool>,
+    /// People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.
+    pub watched_by: Option<String>,
+}
+
+/// What a call of `readItemFile` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReadItemFileParams {
+    /// The file by its relative path (see ItemFile.path), in place of index, which is then ignored (give 0). A path that leaves the item, with .. or a leading / or a drive, is refused with 400 and WM4010.
+    pub path: Option<String>,
+    /// The bytes wanted: bytes=a-b, bytes=a- or bytes=-n. Without it the whole file is answered.
+    pub range: Option<String>,
+}
+
+/// What a call of `readScanFile` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReadScanFileParams {
+    /// The library, as scanIdentify gave it (Identify.library).
+    pub library: String,
+    /// The file, as scanIdentify gave it (Identify.path), or one directly beside it, with the same folder in front. A name beside it with no exact match finds the one file whose name differs only in ASCII case.
+    pub path: String,
+    /// The bytes wanted: bytes=a-b or bytes=a-.
+    pub range: String,
 }
 
 /// What a call of `listStore` may say beyond its path.
@@ -1245,20 +2492,46 @@ pub struct GetStatsHistoryParams {
     pub series: Option<String>,
 }
 
+/// What a call of `listAudit` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListAuditParams {
+    /// limit
+    pub limit: Option<i64>,
+    /// cursor
+    pub cursor: Option<String>,
+}
+
+/// What a call of `openSocket` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OpenSocketParams {
+    /// What stands in the route's path and its query, as base64url JSON.
+    pub witty_socket: Option<String>,
+}
+
 /// Every operation of this API.
 pub const OPERATIONS: &[&Operation] = &[
     &HELLO,
     &RENEW_TOKEN,
     &GRANTS,
     &LIST_LIBRARIES,
+    &CREATE_LIBRARY,
+    &GET_LIBRARY_SCAN,
     &RESCAN_LIBRARY,
+    &CANCEL_LIBRARY_SCAN,
+    &PUT_LIBRARY_FILE,
+    &DELETE_LIBRARY_FILE,
     &LIST_ITEMS,
     &GET_ITEM,
     &UPDATE_ITEM,
+    &DELETE_ITEM,
+    &SET_PLAY_ROUTE,
+    &PUT_ITEM_REACTION,
     &READ_ITEM_FILE,
-    &GET_IMAGE,
+    &READ_SCAN_FILE,
+    &GET_PICTURE,
     &TRANSCODE,
     &GET_SETTINGS,
+    &PUT_SETTINGS,
     &PUT_MY_SETTINGS,
     &GET_SECRET,
     &LIST_STORE,
@@ -1276,9 +2549,43 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIST_FOLDER,
     &GET_STATS_CATALOG,
     &GET_STATS_NOW,
+    &PUT_HISTORY,
     &GET_STATS_HISTORY,
     &GET_STATS_DRIVES,
     &GET_STATS_REPORT,
+    &END_TRANSCODE,
+    &CHANGE_TRANSCODE,
+    &CREATE_TICKET,
+    &ITEMS_ALLOWED,
+    &RENAME_LIBRARY,
+    &DELETE_LIBRARY,
+    &PUT_LIBRARY_ITEMS,
+    &PUT_ITEM_PICTURE,
+    &DELETE_ITEM_PICTURE,
+    &START_SESSION,
+    &CHANGE_SESSION,
+    &END_SESSION,
+    &ADD_AUDIT,
+    &LIST_AUDIT,
+    &VERIFY_NATIVE,
+    &REMOVE_NATIVE,
+    &PUT_WAKE,
+    &DELETE_WAKE,
+    &GET_ACTIVITY,
+    &PUT_ACTIVITY,
+    &DELETE_ACTIVITY,
+    &GET_FOLDER_SPACE,
+    &RATINGS_ALLOWED,
+    &GET_SERVER,
+    &OPEN_SOCKET,
+    &CREATE_TASK,
+    &PATCH_TASK,
+    &WRITE_BESIDE,
+    &READ_BESIDE,
+    &DELETE_BESIDE,
+    &GET_ITEM_LOCATION,
+    &GET_ENCODERS,
+    &READ_UPLOAD,
 ];
 
 /// GET /v1/hello
@@ -1321,6 +2628,26 @@ pub const LIST_LIBRARIES: Operation = Operation {
     status: 200,
 };
 
+/// POST /v1/libraries
+pub const CREATE_LIBRARY: Operation = Operation {
+    id: "createLibrary",
+    method: "POST",
+    path: "/v1/libraries",
+    capability: "library.write",
+    since: "7.0",
+    status: 201,
+};
+
+/// GET /v1/libraries/{id}/scan
+pub const GET_LIBRARY_SCAN: Operation = Operation {
+    id: "getLibraryScan",
+    method: "GET",
+    path: "/v1/libraries/{id}/scan",
+    capability: "library.read",
+    since: "7.0",
+    status: 200,
+};
+
 /// POST /v1/libraries/{id}/scan
 pub const RESCAN_LIBRARY: Operation = Operation {
     id: "rescanLibrary",
@@ -1329,6 +2656,36 @@ pub const RESCAN_LIBRARY: Operation = Operation {
     capability: "library.write",
     since: "7.0",
     status: 202,
+};
+
+/// DELETE /v1/libraries/{id}/scan
+pub const CANCEL_LIBRARY_SCAN: Operation = Operation {
+    id: "cancelLibraryScan",
+    method: "DELETE",
+    path: "/v1/libraries/{id}/scan",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/libraries/{id}/files/{path}
+pub const PUT_LIBRARY_FILE: Operation = Operation {
+    id: "putLibraryFile",
+    method: "PUT",
+    path: "/v1/libraries/{id}/files/{path}",
+    capability: "library.files.write",
+    since: "7.0",
+    status: 201,
+};
+
+/// DELETE /v1/libraries/{id}/files/{path}
+pub const DELETE_LIBRARY_FILE: Operation = Operation {
+    id: "deleteLibraryFile",
+    method: "DELETE",
+    path: "/v1/libraries/{id}/files/{path}",
+    capability: "library.files.write",
+    since: "7.0",
+    status: 204,
 };
 
 /// GET /v1/items
@@ -1361,6 +2718,36 @@ pub const UPDATE_ITEM: Operation = Operation {
     status: 200,
 };
 
+/// DELETE /v1/items/{id}
+pub const DELETE_ITEM: Operation = Operation {
+    id: "deleteItem",
+    method: "DELETE",
+    path: "/v1/items/{id}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/items/{id}/play-route
+pub const SET_PLAY_ROUTE: Operation = Operation {
+    id: "setPlayRoute",
+    method: "PUT",
+    path: "/v1/items/{id}/play-route",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/items/{id}/reaction
+pub const PUT_ITEM_REACTION: Operation = Operation {
+    id: "putItemReaction",
+    method: "PUT",
+    path: "/v1/items/{id}/reaction",
+    capability: "reactions.write",
+    since: "7.0",
+    status: 204,
+};
+
 /// GET /v1/items/{id}/files/{index}
 pub const READ_ITEM_FILE: Operation = Operation {
     id: "readItemFile",
@@ -1371,11 +2758,21 @@ pub const READ_ITEM_FILE: Operation = Operation {
     status: 200,
 };
 
-/// GET /v1/images/{path}
-pub const GET_IMAGE: Operation = Operation {
-    id: "getImage",
+/// GET /v1/scan/files
+pub const READ_SCAN_FILE: Operation = Operation {
+    id: "readScanFile",
     method: "GET",
-    path: "/v1/images/{path}",
+    path: "/v1/scan/files",
+    capability: "media.read",
+    since: "7.0",
+    status: 206,
+};
+
+/// GET /v1/pictures/{id}
+pub const GET_PICTURE: Operation = Operation {
+    id: "getPicture",
+    method: "GET",
+    path: "/v1/pictures/{id}",
     capability: "library.read",
     since: "7.0",
     status: 200,
@@ -1399,6 +2796,16 @@ pub const GET_SETTINGS: Operation = Operation {
     capability: "",
     since: "7.0",
     status: 200,
+};
+
+/// PUT /v1/settings
+pub const PUT_SETTINGS: Operation = Operation {
+    id: "putSettings",
+    method: "PUT",
+    path: "/v1/settings",
+    capability: "",
+    since: "7.0",
+    status: 204,
 };
 
 /// PUT /v1/settings/me
@@ -1571,6 +2978,16 @@ pub const GET_STATS_NOW: Operation = Operation {
     status: 200,
 };
 
+/// PUT /v1/history/{item}
+pub const PUT_HISTORY: Operation = Operation {
+    id: "putHistory",
+    method: "PUT",
+    path: "/v1/history/{item}",
+    capability: "history.write",
+    since: "7.0",
+    status: 204,
+};
+
 /// GET /v1/stats/history
 pub const GET_STATS_HISTORY: Operation = Operation {
     id: "getStatsHistory",
@@ -1601,16 +3018,354 @@ pub const GET_STATS_REPORT: Operation = Operation {
     status: 200,
 };
 
+/// DELETE /v1/transcode/{session}
+pub const END_TRANSCODE: Operation = Operation {
+    id: "endTranscode",
+    method: "DELETE",
+    path: "/v1/transcode/{session}",
+    capability: "transcode",
+    since: "7.0",
+    status: 204,
+};
+
+/// PATCH /v1/transcode/{session}
+pub const CHANGE_TRANSCODE: Operation = Operation {
+    id: "changeTranscode",
+    method: "PATCH",
+    path: "/v1/transcode/{session}",
+    capability: "transcode",
+    since: "7.0",
+    status: 204,
+};
+
+/// POST /v1/tickets
+pub const CREATE_TICKET: Operation = Operation {
+    id: "createTicket",
+    method: "POST",
+    path: "/v1/tickets",
+    capability: "",
+    since: "7.0",
+    status: 201,
+};
+
+/// POST /v1/items/allowed
+pub const ITEMS_ALLOWED: Operation = Operation {
+    id: "itemsAllowed",
+    method: "POST",
+    path: "/v1/items/allowed",
+    capability: "library.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// PATCH /v1/libraries/{id}
+pub const RENAME_LIBRARY: Operation = Operation {
+    id: "renameLibrary",
+    method: "PATCH",
+    path: "/v1/libraries/{id}",
+    capability: "library.write",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/libraries/{id}
+pub const DELETE_LIBRARY: Operation = Operation {
+    id: "deleteLibrary",
+    method: "DELETE",
+    path: "/v1/libraries/{id}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/libraries/{id}/items
+pub const PUT_LIBRARY_ITEMS: Operation = Operation {
+    id: "putLibraryItems",
+    method: "PUT",
+    path: "/v1/libraries/{id}/items",
+    capability: "library.write",
+    since: "7.0",
+    status: 200,
+};
+
+/// PUT /v1/items/{id}/pictures/{kind}
+pub const PUT_ITEM_PICTURE: Operation = Operation {
+    id: "putItemPicture",
+    method: "PUT",
+    path: "/v1/items/{id}/pictures/{kind}",
+    capability: "library.write",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/items/{id}/pictures/{kind}
+pub const DELETE_ITEM_PICTURE: Operation = Operation {
+    id: "deleteItemPicture",
+    method: "DELETE",
+    path: "/v1/items/{id}/pictures/{kind}",
+    capability: "library.write",
+    since: "7.0",
+    status: 204,
+};
+
+/// POST /v1/sessions
+pub const START_SESSION: Operation = Operation {
+    id: "startSession",
+    method: "POST",
+    path: "/v1/sessions",
+    capability: "sessions",
+    since: "7.0",
+    status: 201,
+};
+
+/// PATCH /v1/sessions/{id}
+pub const CHANGE_SESSION: Operation = Operation {
+    id: "changeSession",
+    method: "PATCH",
+    path: "/v1/sessions/{id}",
+    capability: "sessions",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/sessions/{id}
+pub const END_SESSION: Operation = Operation {
+    id: "endSession",
+    method: "DELETE",
+    path: "/v1/sessions/{id}",
+    capability: "sessions",
+    since: "7.0",
+    status: 204,
+};
+
+/// POST /v1/audit
+pub const ADD_AUDIT: Operation = Operation {
+    id: "addAudit",
+    method: "POST",
+    path: "/v1/audit",
+    capability: "audit",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/audit
+pub const LIST_AUDIT: Operation = Operation {
+    id: "listAudit",
+    method: "GET",
+    path: "/v1/audit",
+    capability: "audit",
+    since: "7.0",
+    status: 200,
+};
+
+/// POST /v1/native/verify
+pub const VERIFY_NATIVE: Operation = Operation {
+    id: "verifyNative",
+    method: "POST",
+    path: "/v1/native/verify",
+    capability: "native.run",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/native/{name}
+pub const REMOVE_NATIVE: Operation = Operation {
+    id: "removeNative",
+    method: "DELETE",
+    path: "/v1/native/{name}",
+    capability: "native.run",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/wakes/{key}
+pub const PUT_WAKE: Operation = Operation {
+    id: "putWake",
+    method: "PUT",
+    path: "/v1/wakes/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// DELETE /v1/wakes/{key}
+pub const DELETE_WAKE: Operation = Operation {
+    id: "deleteWake",
+    method: "DELETE",
+    path: "/v1/wakes/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/activity
+pub const GET_ACTIVITY: Operation = Operation {
+    id: "getActivity",
+    method: "GET",
+    path: "/v1/activity",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
+/// PUT /v1/activities/{key}
+pub const PUT_ACTIVITY: Operation = Operation {
+    id: "putActivity",
+    method: "PUT",
+    path: "/v1/activities/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// DELETE /v1/activities/{key}
+pub const DELETE_ACTIVITY: Operation = Operation {
+    id: "deleteActivity",
+    method: "DELETE",
+    path: "/v1/activities/{key}",
+    capability: "jobs",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/folders/{setting}/space
+pub const GET_FOLDER_SPACE: Operation = Operation {
+    id: "getFolderSpace",
+    method: "GET",
+    path: "/v1/folders/{setting}/space",
+    capability: "files.read|files.write",
+    since: "7.0",
+    status: 200,
+};
+
+/// POST /v1/ratings/allowed
+pub const RATINGS_ALLOWED: Operation = Operation {
+    id: "ratingsAllowed",
+    method: "POST",
+    path: "/v1/ratings/allowed",
+    capability: "users.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/server
+pub const GET_SERVER: Operation = Operation {
+    id: "getServer",
+    method: "GET",
+    path: "/v1/server",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/sockets/{operationId}
+pub const OPEN_SOCKET: Operation = Operation {
+    id: "openSocket",
+    method: "GET",
+    path: "/v1/sockets/{operationId}",
+    capability: "",
+    since: "7.0",
+    status: 101,
+};
+
+/// POST /v1/tasks
+pub const CREATE_TASK: Operation = Operation {
+    id: "createTask",
+    method: "POST",
+    path: "/v1/tasks",
+    capability: "tasks",
+    since: "7.0",
+    status: 201,
+};
+
+/// PATCH /v1/tasks/{id}
+pub const PATCH_TASK: Operation = Operation {
+    id: "patchTask",
+    method: "PATCH",
+    path: "/v1/tasks/{id}",
+    capability: "tasks|diagnose",
+    since: "7.0",
+    status: 204,
+};
+
+/// PUT /v1/items/{id}/beside/{name}
+pub const WRITE_BESIDE: Operation = Operation {
+    id: "writeBeside",
+    method: "PUT",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/items/{id}/beside/{name}
+pub const READ_BESIDE: Operation = Operation {
+    id: "readBeside",
+    method: "GET",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/items/{id}/beside/{name}
+pub const DELETE_BESIDE: Operation = Operation {
+    id: "deleteBeside",
+    method: "DELETE",
+    path: "/v1/items/{id}/beside/{name}",
+    capability: "files.writeBeside",
+    since: "7.0",
+    status: 204,
+};
+
+/// GET /v1/items/{id}/location
+pub const GET_ITEM_LOCATION: Operation = Operation {
+    id: "getItemLocation",
+    method: "GET",
+    path: "/v1/items/{id}/location",
+    capability: "media.read.direct",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/system/encoders
+pub const GET_ENCODERS: Operation = Operation {
+    id: "getEncoders",
+    method: "GET",
+    path: "/v1/system/encoders",
+    capability: "transcode",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/uploads/{id}
+pub const READ_UPLOAD: Operation = Operation {
+    id: "readUpload",
+    method: "GET",
+    path: "/v1/uploads/{id}",
+    capability: "",
+    since: "7.0",
+    status: 200,
+};
+
 /// The events a host sends to the modules that subscribe to them.
 pub mod events {
     /// A library scan finished. Its data is a [`ScanFinished`](super::ScanFinished).
     pub const LIBRARY_SCAN_FINISHED: &str = "library.scan.finished";
+    /// A library scan started. Needs the capability scans.read to subscribe. Its data is a [`ScanStartedEvent`](super::ScanStartedEvent).
+    pub const LIBRARY_SCAN_STARTED: &str = "library.scan.started";
+    /// A scan has looked at more files: done of them looked at, found taken in as items. Sent at most once a second for each scan. Needs the capability scans.read to subscribe. Its data is a [`ScanProgress`](super::ScanProgress).
+    pub const LIBRARY_SCAN_PROGRESS: &str = "library.scan.progress";
     /// An item was added. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_ADDED: &str = "library.item.added";
     /// An item changed. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_CHANGED: &str = "library.item.changed";
     /// An item was removed. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_REMOVED: &str = "library.item.removed";
+    /// Items of one kind in a library were added, changed or removed, gathered into one event: at most one each 5 seconds for a library and kind, with at most 500 ids in each list (more come in the next). Subscribe to this one in place of library.item.added, changed and removed unless each item matters at once: a scan of a large library sends those thousands of times. Its data is a [`ItemsChange`](super::ItemsChange).
+    pub const LIBRARY_ITEMS_CHANGED: &str = "library.items.changed";
+    /// A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. Its data is a [`ItemReactionChanged`](super::ItemReactionChanged).
+    pub const ITEM_REACTION_CHANGED: &str = "item.reaction.changed";
     /// An administrator removed a library. Its data is a [`LibraryRemoved`](super::LibraryRemoved).
     pub const LIBRARY_REMOVED: &str = "library.removed";
     /// An account was deleted: remove everything kept about it. Its data is a [`UserDeleted`](super::UserDeleted).
@@ -1621,17 +3376,36 @@ pub mod events {
     pub const PLAYBACK_STOPPED: &str = "playback.stopped";
     /// Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. Its data is a [`SettingsChanged`](super::SettingsChanged).
     pub const SETTINGS_CHANGED: &str = "settings.changed";
+    /// The server ended a play session: screen time ran out, the kind was turned off, the person signed out. Its data is a [`SessionStopped`](super::SessionStopped).
+    pub const SESSION_STOPPED: &str = "session.stopped";
+    /// A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. Its data is a [`TranscodeEnded`](super::TranscodeEnded).
+    pub const TRANSCODE_ENDED: &str = "transcode.ended";
+    /// A wake the module set with putWake is due. The host started the process that gets this. Its data is a [`WakeDue`](super::WakeDue).
+    pub const WAKE_DUE: &str = "wake.due";
+    /// The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. Its data is a [`PlayingNow`](super::PlayingNow).
+    pub const ACTIVITY_CHANGED: &str = "activity.changed";
+    /// An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe. Its data is a [`TaskCancelled`](super::TaskCancelled).
+    pub const TASK_CANCELLED: &str = "task.cancelled";
     /// All of them.
     pub const ALL: &[&str] = &[
         LIBRARY_SCAN_FINISHED,
+        LIBRARY_SCAN_STARTED,
+        LIBRARY_SCAN_PROGRESS,
         LIBRARY_ITEM_ADDED,
         LIBRARY_ITEM_CHANGED,
         LIBRARY_ITEM_REMOVED,
+        LIBRARY_ITEMS_CHANGED,
+        ITEM_REACTION_CHANGED,
         LIBRARY_REMOVED,
         USER_DELETED,
         PLAYBACK_STARTED,
         PLAYBACK_STOPPED,
         SETTINGS_CHANGED,
+        SESSION_STOPPED,
+        TRANSCODE_ENDED,
+        WAKE_DUE,
+        ACTIVITY_CHANGED,
+        TASK_CANCELLED,
     ];
 }
 
@@ -1666,12 +3440,53 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Make a library that this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn create_library(&self, body: &LibraryNew) -> Result<Library, Problem> {
+        let rt_call = self.0.call(&CREATE_LIBRARY, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Whether a library is being scanned, and how far the scan has got.
+    ///
+    /// Needs the capability `library.read`.
+    pub async fn get_library_scan(&self, id: &str) -> Result<LibraryScan, Problem> {
+        let rt_call = self.0.call(&GET_LIBRARY_SCAN, &[id]);
+        rt_call.json(None::<&()>).await
+    }
+
     /// Start a scan of a library.
     ///
     /// Needs the capability `library.write`.
     pub async fn rescan_library(&self, id: &str) -> Result<ScanStarted, Problem> {
         let rt_call = self.0.call(&RESCAN_LIBRARY, &[id]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// Cancel the scan that is running in a library this module holds or created.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn cancel_library_scan(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&CANCEL_LIBRARY_SCAN, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Write a new file into a library's folder, and have the host scan it.
+    ///
+    /// Needs the capability `library.files.write`.
+    pub async fn put_library_file(&self, id: &str, path: &str, length: u64, data: Body) -> Result<LibraryFileWritten, Problem> {
+        let mut rt_call = self.0.call(&PUT_LIBRARY_FILE, &[id, path]);
+        rt_call = rt_call.upload(length, data);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Take away a file this module wrote with putLibraryFile, and its item.
+    ///
+    /// Needs the capability `library.files.write`.
+    pub async fn delete_library_file(&self, id: &str, path: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_LIBRARY_FILE, &[id, path]);
+        rt_call.empty(None::<&()>).await
     }
 
     /// Items, a page at a time.
@@ -1697,14 +3512,29 @@ impl HostClient {
         if let Some(v) = &q.cursor {
             rt_call = rt_call.query("cursor", &v.to_string());
         }
+        if let Some(v) = &q.detail {
+            rt_call = rt_call.query("detail", &v.to_string());
+        }
+        if let Some(v) = &q.watched_by {
+            rt_call = rt_call.query("watchedBy", &v.to_string());
+        }
+        if let Some(v) = &q.reaction {
+            rt_call = rt_call.query("reaction", &v.to_string());
+        }
         rt_call.json(None::<&()>).await
     }
 
     /// One item.
     ///
     /// Needs the capability `library.read`.
-    pub async fn get_item(&self, id: &str) -> Result<Item, Problem> {
-        let rt_call = self.0.call(&GET_ITEM, &[id]);
+    pub async fn get_item(&self, id: &str, q: &GetItemParams) -> Result<Item, Problem> {
+        let mut rt_call = self.0.call(&GET_ITEM, &[id]);
+        if let Some(v) = &q.detail {
+            rt_call = rt_call.query("detail", &v.to_string());
+        }
+        if let Some(v) = &q.watched_by {
+            rt_call = rt_call.query("watchedBy", &v.to_string());
+        }
         rt_call.json(None::<&()>).await
     }
 
@@ -1716,23 +3546,64 @@ impl HostClient {
         rt_call.json(Some(body)).await
     }
 
-    /// Read one of an item's files. Supports Range.
+    /// Remove an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn delete_item(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_ITEM, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Set the route an item plays with: the module's own player, at /play/\<kind>/\<module id>/…
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn set_play_route(&self, id: &str, body: &PlayRoute) -> Result<(), Problem> {
+        let rt_call = self.0.call(&SET_PLAY_ROUTE, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Set the reaction of the person this call acts for to an item.
+    ///
+    /// Needs the capability `reactions.write`.
+    pub async fn put_item_reaction(&self, id: &str, body: &ItemReaction) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_ITEM_REACTION, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
     ///
     /// Needs the capability `media.read`.
-    pub async fn read_item_file(&self, id: &str, index: i64, headers: HeaderMap) -> Result<Response, Problem> {
-        let rt_call = self.0.call(&READ_ITEM_FILE, &[id, &index.to_string()]).headers(headers);
+    pub async fn read_item_file(&self, id: &str, index: i64, q: &ReadItemFileParams, headers: HeaderMap) -> Result<Response, Problem> {
+        let mut rt_call = self.0.call(&READ_ITEM_FILE, &[id, &index.to_string()]).headers(headers);
+        if let Some(v) = &q.path {
+            rt_call = rt_call.query("path", &v.to_string());
+        }
+        if let Some(v) = &q.range {
+            rt_call = rt_call.header("Range", &v.to_string());
+        }
         rt_call.stream(None::<&()>).await
     }
 
-    /// An image the host keeps, such as a poster.
+    /// Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
+    ///
+    /// Needs the capability `media.read`.
+    pub async fn read_scan_file(&self, q: &ReadScanFileParams, headers: HeaderMap) -> Result<Response, Problem> {
+        let mut rt_call = self.0.call(&READ_SCAN_FILE, &[]).headers(headers);
+        rt_call = rt_call.query("library", &q.library.to_string());
+        rt_call = rt_call.query("path", &q.path.to_string());
+        rt_call = rt_call.header("Range", &q.range.to_string());
+        rt_call.stream(None::<&()>).await
+    }
+
+    /// A picture the host keeps, by its id.
     ///
     /// Needs the capability `library.read`.
-    pub async fn get_image(&self, path: &str, headers: HeaderMap) -> Result<Response, Problem> {
-        let rt_call = self.0.call(&GET_IMAGE, &[path]).headers(headers);
+    pub async fn get_picture(&self, id: &str, headers: HeaderMap) -> Result<Response, Problem> {
+        let rt_call = self.0.call(&GET_PICTURE, &[id]).headers(headers);
         rt_call.stream(None::<&()>).await
     }
 
-    /// Make a playable stream from an item or a file of the module's.
+    /// Make a playable stream from an item, a playout list, a network stream or a file of the module's.
     ///
     /// Needs the capability `transcode`.
     pub async fn transcode(&self, body: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
@@ -1744,6 +3615,12 @@ impl HostClient {
     pub async fn get_settings(&self) -> Result<Settings, Problem> {
         let rt_call = self.0.call(&GET_SETTINGS, &[]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// Change the server's settings for the module.
+    pub async fn put_settings(&self, body: &SettingsPut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_SETTINGS, &[]);
+        rt_call.empty(Some(body)).await
     }
 
     /// Set the settings the person this call acts for has of their own.
@@ -1902,6 +3779,14 @@ impl HostClient {
         rt_call.json(None::<&()>).await
     }
 
+    /// Record how far a person got in an item, or that they finished it.
+    ///
+    /// Needs the capability `history.write`.
+    pub async fn put_history(&self, item: &str, body: &HistoryPut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_HISTORY, &[item]);
+        rt_call.empty(Some(body)).await
+    }
+
     /// Charts' worth of past readings. Only for a person with the whole machine.
     ///
     /// Needs the capability `stats.read`.
@@ -1928,6 +3813,262 @@ impl HostClient {
     pub async fn get_stats_report(&self) -> Result<StatsReport, Problem> {
         let rt_call = self.0.call(&GET_STATS_REPORT, &[]);
         rt_call.json(None::<&()>).await
+    }
+
+    /// End a transcode session.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn end_transcode(&self, session: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&END_TRANSCODE, &[session]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Lower or raise the limits of a running stream.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn change_transcode(&self, session: &str, body: &TranscodeLimits) -> Result<(), Problem> {
+        let rt_call = self.0.call(&CHANGE_TRANSCODE, &[session]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Make a ticket for a prefix of the module's own routes.
+    pub async fn create_ticket(&self, body: &TicketRequest) -> Result<RouteTicket, Problem> {
+        let rt_call = self.0.call(&CREATE_TICKET, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Whether a person's profile limits allow each item.
+    ///
+    /// Needs the capability `library.read`.
+    pub async fn items_allowed(&self, body: &AllowedRequest) -> Result<Allowed, Problem> {
+        let rt_call = self.0.call(&ITEMS_ALLOWED, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Rename a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn rename_library(&self, id: &str, body: &LibraryRename) -> Result<Library, Problem> {
+        let rt_call = self.0.call(&RENAME_LIBRARY, &[id]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Remove a library this module holds, with its items.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn delete_library(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_LIBRARY, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Set the whole content of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn put_library_items(&self, id: &str, body: &LibraryEntries) -> Result<LibraryItemIds, Problem> {
+        let rt_call = self.0.call(&PUT_LIBRARY_ITEMS, &[id]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Set a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn put_item_picture(&self, id: &str, kind: &str, content_type: &str, data: Vec<u8>) -> Result<PictureMade, Problem> {
+        let mut rt_call = self.0.call(&PUT_ITEM_PICTURE, &[id, kind]);
+        rt_call = rt_call.raw(content_type, data);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Remove a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    pub async fn delete_item_picture(&self, id: &str, kind: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_ITEM_PICTURE, &[id, kind]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Say that a person starts playing.
+    ///
+    /// Needs the capability `sessions`.
+    pub async fn start_session(&self, body: &PlayStart) -> Result<PlaySession, Problem> {
+        let rt_call = self.0.call(&START_SESSION, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Say where a play session is, for now playing.
+    ///
+    /// Needs the capability `sessions`.
+    pub async fn change_session(&self, id: &str, body: &PlayChange) -> Result<(), Problem> {
+        let rt_call = self.0.call(&CHANGE_SESSION, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// End a play session.
+    ///
+    /// Needs the capability `sessions`.
+    pub async fn end_session(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&END_SESSION, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Write a row in the server's audit trail.
+    ///
+    /// Needs the capability `audit`.
+    pub async fn add_audit(&self, body: &AuditEntry) -> Result<(), Problem> {
+        let rt_call = self.0.call(&ADD_AUDIT, &[]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// This module's own audit rows.
+    ///
+    /// Needs the capability `audit`.
+    pub async fn list_audit(&self, q: &ListAuditParams) -> Result<AuditPage, Problem> {
+        let mut rt_call = self.0.call(&LIST_AUDIT, &[]);
+        if let Some(v) = &q.limit {
+            rt_call = rt_call.query("limit", &v.to_string());
+        }
+        if let Some(v) = &q.cursor {
+            rt_call = rt_call.query("cursor", &v.to_string());
+        }
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Check a downloaded file against the module's native.json, and make it runnable.
+    ///
+    /// Needs the capability `native.run`.
+    pub async fn verify_native(&self, body: &NativeFile) -> Result<NativePath, Problem> {
+        let rt_call = self.0.call(&VERIFY_NATIVE, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Remove a file from the module's native folder.
+    ///
+    /// Needs the capability `native.run`.
+    pub async fn remove_native(&self, name: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&REMOVE_NATIVE, &[name]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Ask the host to start the module at a time, and tell it with the event wake.due.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn put_wake(&self, key: &str, body: &WakePut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_WAKE, &[key]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Take a wake away.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn delete_wake(&self, key: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_WAKE, &[key]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// How many play sessions are active on the server now.
+    pub async fn get_activity(&self) -> Result<PlayingNow, Problem> {
+        let rt_call = self.0.call(&GET_ACTIVITY, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Show something the module is doing on the host's Tasks page, or change what is shown.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn put_activity(&self, key: &str, body: &ActivityPut) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PUT_ACTIVITY, &[key]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Take an activity off the Tasks page.
+    ///
+    /// Needs the capability `jobs`.
+    pub async fn delete_activity(&self, key: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_ACTIVITY, &[key]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// The free and total space of the volume a folder setting points at.
+    ///
+    /// Needs the capability `files.read` or `files.write`.
+    pub async fn get_folder_space(&self, setting: &str) -> Result<FolderSpace, Problem> {
+        let rt_call = self.0.call(&GET_FOLDER_SPACE, &[setting]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Whether a person's profile limits allow each rating.
+    ///
+    /// Needs the capability `users.read`.
+    pub async fn ratings_allowed(&self, body: &RatingsAllowedRequest) -> Result<RatingsAllowed, Problem> {
+        let rt_call = self.0.call(&RATINGS_ALLOWED, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// The server's address, name and version.
+    pub async fn get_server(&self) -> Result<ServerInfo, Problem> {
+        let rt_call = self.0.call(&GET_SERVER, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Show a task on the server's Tasks page, with a cancel button if it can be cancelled.
+    ///
+    /// Needs the capability `tasks`.
+    pub async fn create_task(&self, body: &TaskNew) -> Result<TaskMade, Problem> {
+        let rt_call = self.0.call(&CREATE_TASK, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// Change a task: its progress, its line of detail, or end it.
+    ///
+    /// Needs the capability `tasks` or `diagnose`.
+    pub async fn patch_task(&self, id: &str, body: &TaskPatch) -> Result<(), Problem> {
+        let rt_call = self.0.call(&PATCH_TASK, &[id]);
+        rt_call.empty(Some(body)).await
+    }
+
+    /// Write a small file beside an item, under a name the module's beside list allows.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn write_beside(&self, id: &str, name: &str, content_type: &str, data: Vec<u8>) -> Result<(), Problem> {
+        let mut rt_call = self.0.call(&WRITE_BESIDE, &[id, name]);
+        rt_call = rt_call.raw(content_type, data);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// Read a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn read_beside(&self, id: &str, name: &str, headers: HeaderMap) -> Result<Response, Problem> {
+        let rt_call = self.0.call(&READ_BESIDE, &[id, name]).headers(headers);
+        rt_call.stream(None::<&()>).await
+    }
+
+    /// Delete a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    pub async fn delete_beside(&self, id: &str, name: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&DELETE_BESIDE, &[id, name]);
+        rt_call.empty(None::<&()>).await
+    }
+
+    /// The absolute path of an item's file or folder, for a helper process that opens it directly.
+    ///
+    /// Needs the capability `media.read.direct`.
+    pub async fn get_item_location(&self, id: &str) -> Result<ItemLocation, Problem> {
+        let rt_call = self.0.call(&GET_ITEM_LOCATION, &[id]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// The video encoders the host's FFmpeg can really open.
+    ///
+    /// Needs the capability `transcode`.
+    pub async fn get_encoders(&self) -> Result<EncoderList, Problem> {
+        let rt_call = self.0.call(&GET_ENCODERS, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Read a file a person uploaded for one of this module's page commands. Supports Range.
+    pub async fn read_upload(&self, id: &str, headers: HeaderMap) -> Result<Response, Problem> {
+        let rt_call = self.0.call(&READ_UPLOAD, &[id]).headers(headers);
+        rt_call.stream(None::<&()>).await
     }
 
 }
@@ -1963,12 +4104,52 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("listLibraries")) }
     }
 
+    /// Make a library that this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn create_library(&self, ctx: Self::Ctx, body: LibraryNew) -> impl Future<Output = Result<Library, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("createLibrary")) }
+    }
+
+    /// Whether a library is being scanned, and how far the scan has got.
+    ///
+    /// Needs the capability `library.read`.
+    fn get_library_scan(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<LibraryScan, Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("getLibraryScan")) }
+    }
+
     /// Start a scan of a library.
     ///
     /// Needs the capability `library.write`.
     fn rescan_library(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<ScanStarted, Problem>> + Send {
         let _ = (ctx, id,);
         async { Err(Problem::not_answered("rescanLibrary")) }
+    }
+
+    /// Cancel the scan that is running in a library this module holds or created.
+    ///
+    /// Needs the capability `library.write`.
+    fn cancel_library_scan(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("cancelLibraryScan")) }
+    }
+
+    /// Write a new file into a library's folder, and have the host scan it.
+    ///
+    /// Needs the capability `library.files.write`.
+    fn put_library_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, path: String, data: Body) -> impl Future<Output = Result<(u16, LibraryFileWritten), Problem>> + Send {
+        let _ = (ctx, headers, id, path, data,);
+        async { Err(Problem::not_answered("putLibraryFile")) }
+    }
+
+    /// Take away a file this module wrote with putLibraryFile, and its item.
+    ///
+    /// Needs the capability `library.files.write`.
+    fn delete_library_file(&self, ctx: Self::Ctx, id: String, path: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, path,);
+        async { Err(Problem::not_answered("deleteLibraryFile")) }
     }
 
     /// Items, a page at a time.
@@ -1982,8 +4163,8 @@ pub trait HostApi: Send + Sync + 'static {
     /// One item.
     ///
     /// Needs the capability `library.read`.
-    fn get_item(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<Item, Problem>> + Send {
-        let _ = (ctx, id,);
+    fn get_item(&self, ctx: Self::Ctx, id: String, q: GetItemParams) -> impl Future<Output = Result<Item, Problem>> + Send {
+        let _ = (ctx, id, q,);
         async { Err(Problem::not_answered("getItem")) }
     }
 
@@ -1995,23 +4176,55 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("updateItem")) }
     }
 
-    /// Read one of an item's files. Supports Range.
+    /// Remove an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn delete_item(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("deleteItem")) }
+    }
+
+    /// Set the route an item plays with: the module's own player, at /play/\<kind>/\<module id>/…
+    ///
+    /// Needs the capability `library.write`.
+    fn set_play_route(&self, ctx: Self::Ctx, id: String, body: PlayRoute) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("setPlayRoute")) }
+    }
+
+    /// Set the reaction of the person this call acts for to an item.
+    ///
+    /// Needs the capability `reactions.write`.
+    fn put_item_reaction(&self, ctx: Self::Ctx, id: String, body: ItemReaction) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("putItemReaction")) }
+    }
+
+    /// Read one of an item's files, by its index or its relative path. Supports Range, at most 4 MiB a call.
     ///
     /// Needs the capability `media.read`.
-    fn read_item_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, index: i64) -> impl Future<Output = Result<Response, Problem>> + Send {
-        let _ = (ctx, headers, id, index,);
+    fn read_item_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, index: i64, q: ReadItemFileParams) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id, index, q,);
         async { Err(Problem::not_answered("readItemFile")) }
     }
 
-    /// An image the host keeps, such as a poster.
+    /// Read part of a file the host sent to this module's scanIdentify, by Range, at most 1 MiB a call.
     ///
-    /// Needs the capability `library.read`.
-    fn get_image(&self, ctx: Self::Ctx, headers: HeaderMap, path: String) -> impl Future<Output = Result<Response, Problem>> + Send {
-        let _ = (ctx, headers, path,);
-        async { Err(Problem::not_answered("getImage")) }
+    /// Needs the capability `media.read`.
+    fn read_scan_file(&self, ctx: Self::Ctx, headers: HeaderMap, q: ReadScanFileParams) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, q,);
+        async { Err(Problem::not_answered("readScanFile")) }
     }
 
-    /// Make a playable stream from an item or a file of the module's.
+    /// A picture the host keeps, by its id.
+    ///
+    /// Needs the capability `library.read`.
+    fn get_picture(&self, ctx: Self::Ctx, headers: HeaderMap, id: String) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id,);
+        async { Err(Problem::not_answered("getPicture")) }
+    }
+
+    /// Make a playable stream from an item, a playout list, a network stream or a file of the module's.
     ///
     /// Needs the capability `transcode`.
     fn transcode(&self, ctx: Self::Ctx, body: TranscodeRequest) -> impl Future<Output = Result<TranscodeStream, Problem>> + Send {
@@ -2023,6 +4236,12 @@ pub trait HostApi: Send + Sync + 'static {
     fn get_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Result<Settings, Problem>> + Send {
         let _ = (ctx,);
         async { Err(Problem::not_answered("getSettings")) }
+    }
+
+    /// Change the server's settings for the module.
+    fn put_settings(&self, ctx: Self::Ctx, body: SettingsPut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("putSettings")) }
     }
 
     /// Set the settings the person this call acts for has of their own.
@@ -2159,6 +4378,14 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("getStatsNow")) }
     }
 
+    /// Record how far a person got in an item, or that they finished it.
+    ///
+    /// Needs the capability `history.write`.
+    fn put_history(&self, ctx: Self::Ctx, item: String, body: HistoryPut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, item, body,);
+        async { Err(Problem::not_answered("putHistory")) }
+    }
+
     /// Charts' worth of past readings. Only for a person with the whole machine.
     ///
     /// Needs the capability `stats.read`.
@@ -2183,6 +4410,260 @@ pub trait HostApi: Send + Sync + 'static {
         async { Err(Problem::not_answered("getStatsReport")) }
     }
 
+    /// End a transcode session.
+    ///
+    /// Needs the capability `transcode`.
+    fn end_transcode(&self, ctx: Self::Ctx, session: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, session,);
+        async { Err(Problem::not_answered("endTranscode")) }
+    }
+
+    /// Lower or raise the limits of a running stream.
+    ///
+    /// Needs the capability `transcode`.
+    fn change_transcode(&self, ctx: Self::Ctx, session: String, body: TranscodeLimits) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, session, body,);
+        async { Err(Problem::not_answered("changeTranscode")) }
+    }
+
+    /// Make a ticket for a prefix of the module's own routes.
+    fn create_ticket(&self, ctx: Self::Ctx, body: TicketRequest) -> impl Future<Output = Result<RouteTicket, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("createTicket")) }
+    }
+
+    /// Whether a person's profile limits allow each item.
+    ///
+    /// Needs the capability `library.read`.
+    fn items_allowed(&self, ctx: Self::Ctx, body: AllowedRequest) -> impl Future<Output = Result<Allowed, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("itemsAllowed")) }
+    }
+
+    /// Rename a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn rename_library(&self, ctx: Self::Ctx, id: String, body: LibraryRename) -> impl Future<Output = Result<Library, Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("renameLibrary")) }
+    }
+
+    /// Remove a library this module holds, with its items.
+    ///
+    /// Needs the capability `library.write`.
+    fn delete_library(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("deleteLibrary")) }
+    }
+
+    /// Set the whole content of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn put_library_items(&self, ctx: Self::Ctx, id: String, body: LibraryEntries) -> impl Future<Output = Result<LibraryItemIds, Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("putLibraryItems")) }
+    }
+
+    /// Set a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn put_item_picture(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, kind: String, data: Vec<u8>) -> impl Future<Output = Result<PictureMade, Problem>> + Send {
+        let _ = (ctx, headers, id, kind, data,);
+        async { Err(Problem::not_answered("putItemPicture")) }
+    }
+
+    /// Remove a picture of an item of a library this module holds.
+    ///
+    /// Needs the capability `library.write`.
+    fn delete_item_picture(&self, ctx: Self::Ctx, id: String, kind: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, kind,);
+        async { Err(Problem::not_answered("deleteItemPicture")) }
+    }
+
+    /// Say that a person starts playing.
+    ///
+    /// Needs the capability `sessions`.
+    fn start_session(&self, ctx: Self::Ctx, body: PlayStart) -> impl Future<Output = Result<PlaySession, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("startSession")) }
+    }
+
+    /// Say where a play session is, for now playing.
+    ///
+    /// Needs the capability `sessions`.
+    fn change_session(&self, ctx: Self::Ctx, id: String, body: PlayChange) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("changeSession")) }
+    }
+
+    /// End a play session.
+    ///
+    /// Needs the capability `sessions`.
+    fn end_session(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("endSession")) }
+    }
+
+    /// Write a row in the server's audit trail.
+    ///
+    /// Needs the capability `audit`.
+    fn add_audit(&self, ctx: Self::Ctx, body: AuditEntry) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("addAudit")) }
+    }
+
+    /// This module's own audit rows.
+    ///
+    /// Needs the capability `audit`.
+    fn list_audit(&self, ctx: Self::Ctx, q: ListAuditParams) -> impl Future<Output = Result<AuditPage, Problem>> + Send {
+        let _ = (ctx, q,);
+        async { Err(Problem::not_answered("listAudit")) }
+    }
+
+    /// Check a downloaded file against the module's native.json, and make it runnable.
+    ///
+    /// Needs the capability `native.run`.
+    fn verify_native(&self, ctx: Self::Ctx, body: NativeFile) -> impl Future<Output = Result<NativePath, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("verifyNative")) }
+    }
+
+    /// Remove a file from the module's native folder.
+    ///
+    /// Needs the capability `native.run`.
+    fn remove_native(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, name,);
+        async { Err(Problem::not_answered("removeNative")) }
+    }
+
+    /// Ask the host to start the module at a time, and tell it with the event wake.due.
+    ///
+    /// Needs the capability `jobs`.
+    fn put_wake(&self, ctx: Self::Ctx, key: String, body: WakePut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key, body,);
+        async { Err(Problem::not_answered("putWake")) }
+    }
+
+    /// Take a wake away.
+    ///
+    /// Needs the capability `jobs`.
+    fn delete_wake(&self, ctx: Self::Ctx, key: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key,);
+        async { Err(Problem::not_answered("deleteWake")) }
+    }
+
+    /// How many play sessions are active on the server now.
+    fn get_activity(&self, ctx: Self::Ctx) -> impl Future<Output = Result<PlayingNow, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getActivity")) }
+    }
+
+    /// Show something the module is doing on the host's Tasks page, or change what is shown.
+    ///
+    /// Needs the capability `jobs`.
+    fn put_activity(&self, ctx: Self::Ctx, key: String, body: ActivityPut) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key, body,);
+        async { Err(Problem::not_answered("putActivity")) }
+    }
+
+    /// Take an activity off the Tasks page.
+    ///
+    /// Needs the capability `jobs`.
+    fn delete_activity(&self, ctx: Self::Ctx, key: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, key,);
+        async { Err(Problem::not_answered("deleteActivity")) }
+    }
+
+    /// The free and total space of the volume a folder setting points at.
+    ///
+    /// Needs the capability `files.read` or `files.write`.
+    fn get_folder_space(&self, ctx: Self::Ctx, setting: String) -> impl Future<Output = Result<FolderSpace, Problem>> + Send {
+        let _ = (ctx, setting,);
+        async { Err(Problem::not_answered("getFolderSpace")) }
+    }
+
+    /// Whether a person's profile limits allow each rating.
+    ///
+    /// Needs the capability `users.read`.
+    fn ratings_allowed(&self, ctx: Self::Ctx, body: RatingsAllowedRequest) -> impl Future<Output = Result<RatingsAllowed, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("ratingsAllowed")) }
+    }
+
+    /// The server's address, name and version.
+    fn get_server(&self, ctx: Self::Ctx) -> impl Future<Output = Result<ServerInfo, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getServer")) }
+    }
+
+    /// Open a two-way WebSocket from this process to another process of the module.
+    fn open_socket(&self, ctx: Self::Ctx, operation_id: String, q: OpenSocketParams, upgrade: axum::extract::ws::WebSocketUpgrade) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, operation_id, q, upgrade,);
+        async { Err(Problem::not_answered("openSocket")) }
+    }
+
+    /// Show a task on the server's Tasks page, with a cancel button if it can be cancelled.
+    ///
+    /// Needs the capability `tasks`.
+    fn create_task(&self, ctx: Self::Ctx, body: TaskNew) -> impl Future<Output = Result<TaskMade, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("createTask")) }
+    }
+
+    /// Change a task: its progress, its line of detail, or end it.
+    ///
+    /// Needs the capability `tasks` or `diagnose`.
+    fn patch_task(&self, ctx: Self::Ctx, id: String, body: TaskPatch) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, body,);
+        async { Err(Problem::not_answered("patchTask")) }
+    }
+
+    /// Write a small file beside an item, under a name the module's beside list allows.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn write_beside(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, name: String, data: Vec<u8>) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, headers, id, name, data,);
+        async { Err(Problem::not_answered("writeBeside")) }
+    }
+
+    /// Read a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn read_beside(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, name: String) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id, name,);
+        async { Err(Problem::not_answered("readBeside")) }
+    }
+
+    /// Delete a file the module wrote beside an item.
+    ///
+    /// Needs the capability `files.writeBeside`.
+    fn delete_beside(&self, ctx: Self::Ctx, id: String, name: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id, name,);
+        async { Err(Problem::not_answered("deleteBeside")) }
+    }
+
+    /// The absolute path of an item's file or folder, for a helper process that opens it directly.
+    ///
+    /// Needs the capability `media.read.direct`.
+    fn get_item_location(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<ItemLocation, Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("getItemLocation")) }
+    }
+
+    /// The video encoders the host's FFmpeg can really open.
+    ///
+    /// Needs the capability `transcode`.
+    fn get_encoders(&self, ctx: Self::Ctx) -> impl Future<Output = Result<EncoderList, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getEncoders")) }
+    }
+
+    /// Read a file a person uploaded for one of this module's page commands. Supports Range.
+    fn read_upload(&self, ctx: Self::Ctx, headers: HeaderMap, id: String) -> impl Future<Output = Result<Response, Problem>> + Send {
+        let _ = (ctx, headers, id,);
+        async { Err(Problem::not_answered("readUpload")) }
+    }
+
 }
 
 /// Serves the API. Every request goes through the guard first, which is where tokens and
@@ -2190,26 +4671,74 @@ pub trait HostApi: Send + Sync + 'static {
 pub fn router<A, G>(api: Arc<A>, guard: G) -> Router
 where
     A: HostApi,
-    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Clone + Send + Sync + 'static,
+    G: Fn(&'static Operation, &Parts) -> Result<A::Ctx, Problem> + Send + Sync + 'static,
 {
-    Router::new()
-        .route(HELLO.path, rt::on(&HELLO, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&HELLO, &api.hello(ctx).await?)
-        }))
-        .route(RENEW_TOKEN.path, rt::on(&RENEW_TOKEN, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&RENEW_TOKEN, &api.renew_token(ctx).await?)
-        }))
-        .route(GRANTS.path, rt::on(&GRANTS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GRANTS, &api.grants(ctx).await?)
-        }))
-        .route(LIST_LIBRARIES.path, rt::on(&LIST_LIBRARIES, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_LIBRARIES, &api.list_libraries(ctx).await?)
-        }))
-        .route(RESCAN_LIBRARY.path, rt::on(&RESCAN_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| async move {
+    let guard: rt::Guard<A::Ctx> = Arc::new(guard);
+    rt::router(vec![
+        rt::on(&HELLO, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&HELLO, &api.hello(ctx).await?)
+            }))
+        }),
+        rt::on(&RENEW_TOKEN, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&RENEW_TOKEN, &api.renew_token(ctx).await?)
+            }))
+        }),
+        rt::on(&GRANTS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GRANTS, &api.grants(ctx).await?)
+            }))
+        }),
+        rt::on(&LIST_LIBRARIES, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_LIBRARIES, &api.list_libraries(ctx).await?)
+            }))
+        }),
+        rt::on(&CREATE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&CREATE_LIBRARY, &api.create_library(ctx, body).await?)
+            }))
+        }),
+        rt::on(&GET_LIBRARY_SCAN, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            rt::json(&RESCAN_LIBRARY, &api.rescan_library(ctx, id).await?)
-        }))
-        .route(LIST_ITEMS.path, rt::on(&LIST_ITEMS, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_LIBRARY_SCAN, &api.get_library_scan(ctx, id).await?)
+            }))
+        }),
+        rt::on(&RESCAN_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                rt::json(&RESCAN_LIBRARY, &api.rescan_library(ctx, id).await?)
+            }))
+        }),
+        rt::on(&CANCEL_LIBRARY_SCAN, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                api.cancel_library_scan(ctx, id).await?;
+                rt::empty(&CANCEL_LIBRARY_SCAN)
+            }))
+        }),
+        rt::on(&PUT_LIBRARY_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let path = rt_call.path(1, "path")?;
+            let (headers, data) = rt_call.upload();
+            Ok(Box::pin(async move {
+                let (rt_status, rt_answer) = api.put_library_file(ctx, headers, id, path, data).await?;
+                rt::json_at(&PUT_LIBRARY_FILE, rt_status, &rt_answer)
+            }))
+        }),
+        rt::on(&DELETE_LIBRARY_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let path = rt_call.path(1, "path")?;
+            Ok(Box::pin(async move {
+                api.delete_library_file(ctx, id, path).await?;
+                rt::empty(&DELETE_LIBRARY_FILE)
+            }))
+        }),
+        rt::on(&LIST_ITEMS, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListItemsParams {
                 library: rt_call.query("library")?,
                 kind: rt_call.query("kind")?,
@@ -2217,131 +4746,509 @@ where
                 ids: rt_call.query("ids")?,
                 limit: rt_call.query("limit")?,
                 cursor: rt_call.query("cursor")?,
+                detail: rt_call.query("detail")?,
+                watched_by: rt_call.query("watchedBy")?,
+                reaction: rt_call.query("reaction")?,
             };
-            rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
-        }))
-        .route(GET_ITEM.path, rt::on(&GET_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_ITEMS, &api.list_items(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_ITEM, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            rt::json(&GET_ITEM, &api.get_item(ctx, id).await?)
-        }))
-        .route(UPDATE_ITEM.path, rt::on(&UPDATE_ITEM, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = GetItemParams {
+                detail: rt_call.query("detail")?,
+                watched_by: rt_call.query("watchedBy")?,
+            };
+            Ok(Box::pin(async move {
+                rt::json(&GET_ITEM, &api.get_item(ctx, id, q).await?)
+            }))
+        }),
+        rt::on(&UPDATE_ITEM, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
-            let body = rt_call.body().await?;
-            rt::json(&UPDATE_ITEM, &api.update_item(ctx, id, body).await?)
-        }))
-        .route(READ_ITEM_FILE.path, rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&UPDATE_ITEM, &api.update_item(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&DELETE_ITEM, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                api.delete_item(ctx, id).await?;
+                rt::empty(&DELETE_ITEM)
+            }))
+        }),
+        rt::on(&SET_PLAY_ROUTE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.set_play_route(ctx, id, body).await?;
+                rt::empty(&SET_PLAY_ROUTE)
+            }))
+        }),
+        rt::on(&PUT_ITEM_REACTION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_item_reaction(ctx, id, body).await?;
+                rt::empty(&PUT_ITEM_REACTION)
+            }))
+        }),
+        rt::on(&READ_ITEM_FILE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
             let index = rt_call.path(1, "index")?;
-            api.read_item_file(ctx, rt_call.headers(), id, index).await
-        }))
-        .route(GET_IMAGE.path, rt::on(&GET_IMAGE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let path = rt_call.path(0, "path")?;
-            api.get_image(ctx, rt_call.headers(), path).await
-        }))
-        .route(TRANSCODE.path, rt::on(&TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            rt::json(&TRANSCODE, &api.transcode(ctx, body).await?)
-        }))
-        .route(GET_SETTINGS.path, rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
-        }))
-        .route(PUT_MY_SETTINGS.path, rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.put_my_settings(ctx, body).await?;
-            rt::empty(&PUT_MY_SETTINGS)
-        }))
-        .route(GET_SECRET.path, rt::on(&GET_SECRET, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let q = ReadItemFileParams {
+                path: rt_call.query("path")?,
+                range: rt_call.header("Range")?,
+            };
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_item_file(ctx, headers, id, index, q).await
+            }))
+        }),
+        rt::on(&READ_SCAN_FILE, &api, &guard, |api, ctx, rt_call: Call| {
+            let q = ReadScanFileParams {
+                library: rt_call.query("library")?.ok_or_else(|| Problem::missing("library"))?,
+                path: rt_call.query("path")?.ok_or_else(|| Problem::missing("path"))?,
+                range: rt_call.header("Range")?.ok_or_else(|| Problem::missing("Range"))?,
+            };
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_scan_file(ctx, headers, q).await
+            }))
+        }),
+        rt::on(&GET_PICTURE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.get_picture(ctx, headers, id).await
+            }))
+        }),
+        rt::on(&TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&TRANSCODE, &api.transcode(ctx, body).await?)
+            }))
+        }),
+        rt::on(&GET_SETTINGS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_SETTINGS, &api.get_settings(ctx).await?)
+            }))
+        }),
+        rt::on(&PUT_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_settings(ctx, body).await?;
+                rt::empty(&PUT_SETTINGS)
+            }))
+        }),
+        rt::on(&PUT_MY_SETTINGS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_my_settings(ctx, body).await?;
+                rt::empty(&PUT_MY_SETTINGS)
+            }))
+        }),
+        rt::on(&GET_SECRET, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
-            rt::json(&GET_SECRET, &api.get_secret(ctx, name).await?)
-        }))
-        .route(LIST_STORE.path, rt::on(&LIST_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_SECRET, &api.get_secret(ctx, name).await?)
+            }))
+        }),
+        rt::on(&LIST_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListStoreParams {
                 prefix: rt_call.query("prefix")?,
                 cursor: rt_call.query("cursor")?,
             };
-            rt::json(&LIST_STORE, &api.list_store(ctx, q).await?)
-        }))
-        .route(GET_STORE.path, rt::on(&GET_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_STORE, &api.list_store(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            rt::json(&GET_STORE, &api.get_store(ctx, key).await?)
-        }))
-        .route(PUT_STORE.path, rt::on(&PUT_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STORE, &api.get_store(ctx, key).await?)
+            }))
+        }),
+        rt::on(&PUT_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
             let q = PutStoreParams {
                 if_match: rt_call.header("If-Match")?,
             };
-            let body = rt_call.body().await?;
-            rt::json(&PUT_STORE, &api.put_store(ctx, key, q, body).await?)
-        }))
-        .route(DELETE_STORE.path, rt::on(&DELETE_STORE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&PUT_STORE, &api.put_store(ctx, key, q, body).await?)
+            }))
+        }),
+        rt::on(&DELETE_STORE, &api, &guard, |api, ctx, rt_call: Call| {
             let key = rt_call.path(0, "key")?;
-            api.delete_store(ctx, key).await?;
-            rt::empty(&DELETE_STORE)
-        }))
-        .route(NOTIFY.path, rt::on(&NOTIFY, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.notify(ctx, body).await?;
-            rt::empty(&NOTIFY)
-        }))
-        .route(JOB_PROGRESS.path, rt::on(&JOB_PROGRESS, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.job_progress(ctx, body).await?;
-            rt::empty(&JOB_PROGRESS)
-        }))
-        .route(LIST_USERS.path, rt::on(&LIST_USERS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_USERS, &api.list_users(ctx).await?)
-        }))
-        .route(GET_FEATURE.path, rt::on(&GET_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                api.delete_store(ctx, key).await?;
+                rt::empty(&DELETE_STORE)
+            }))
+        }),
+        rt::on(&NOTIFY, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.notify(ctx, body).await?;
+                rt::empty(&NOTIFY)
+            }))
+        }),
+        rt::on(&JOB_PROGRESS, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.job_progress(ctx, body).await?;
+                rt::empty(&JOB_PROGRESS)
+            }))
+        }),
+        rt::on(&LIST_USERS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_USERS, &api.list_users(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_FEATURE, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
-            rt::json(&GET_FEATURE, &api.get_feature(ctx, name).await?)
-        }))
-        .route(CALL_FEATURE.path, rt::on(&CALL_FEATURE, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_FEATURE, &api.get_feature(ctx, name).await?)
+            }))
+        }),
+        rt::on(&CALL_FEATURE, &api, &guard, |api, ctx, rt_call: Call| {
             let name = rt_call.path(0, "name")?;
             let call = rt_call.path(1, "call")?;
-            let body = rt_call.body().await?;
-            rt::json(&CALL_FEATURE, &api.call_feature(ctx, name, call, body).await?)
-        }))
-        .route(EMIT_EVENT.path, rt::on(&EMIT_EVENT, &api, &guard, |api, ctx, rt_call: Call| async move {
-            let body = rt_call.body().await?;
-            api.emit_event(ctx, body).await?;
-            rt::empty(&EMIT_EVENT)
-        }))
-        .route(LIST_TOOLS.path, rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
-        }))
-        .route(LIST_PLACES.path, rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&LIST_PLACES, &api.list_places(ctx).await?)
-        }))
-        .route(LIST_FOLDER.path, rt::on(&LIST_FOLDER, &api, &guard, |api, ctx, rt_call: Call| async move {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&CALL_FEATURE, &api.call_feature(ctx, name, call, body).await?)
+            }))
+        }),
+        rt::on(&EMIT_EVENT, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.emit_event(ctx, body).await?;
+                rt::empty(&EMIT_EVENT)
+            }))
+        }),
+        rt::on(&LIST_TOOLS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_TOOLS, &api.list_tools(ctx).await?)
+            }))
+        }),
+        rt::on(&LIST_PLACES, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_PLACES, &api.list_places(ctx).await?)
+            }))
+        }),
+        rt::on(&LIST_FOLDER, &api, &guard, |api, ctx, rt_call: Call| {
             let q = ListFolderParams {
                 path: rt_call.query("path")?.ok_or_else(|| Problem::missing("path"))?,
                 show_hidden: rt_call.query("showHidden")?,
                 limit: rt_call.query("limit")?,
                 offset: rt_call.query("offset")?,
             };
-            rt::json(&LIST_FOLDER, &api.list_folder(ctx, q).await?)
-        }))
-        .route(GET_STATS_CATALOG.path, rt::on(&GET_STATS_CATALOG, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_STATS_CATALOG, &api.get_stats_catalog(ctx).await?)
-        }))
-        .route(GET_STATS_NOW.path, rt::on(&GET_STATS_NOW, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&LIST_FOLDER, &api.list_folder(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_CATALOG, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_CATALOG, &api.get_stats_catalog(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_NOW, &api, &guard, |api, ctx, rt_call: Call| {
             let q = GetStatsNowParams {
                 sections: rt_call.query("sections")?,
             };
-            rt::json(&GET_STATS_NOW, &api.get_stats_now(ctx, q).await?)
-        }))
-        .route(GET_STATS_HISTORY.path, rt::on(&GET_STATS_HISTORY, &api, &guard, |api, ctx, rt_call: Call| async move {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_NOW, &api.get_stats_now(ctx, q).await?)
+            }))
+        }),
+        rt::on(&PUT_HISTORY, &api, &guard, |api, ctx, rt_call: Call| {
+            let item = rt_call.path(0, "item")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_history(ctx, item, body).await?;
+                rt::empty(&PUT_HISTORY)
+            }))
+        }),
+        rt::on(&GET_STATS_HISTORY, &api, &guard, |api, ctx, rt_call: Call| {
             let q = GetStatsHistoryParams {
                 range: rt_call.query("range")?.ok_or_else(|| Problem::missing("range"))?,
                 series: rt_call.query("series")?,
             };
-            rt::json(&GET_STATS_HISTORY, &api.get_stats_history(ctx, q).await?)
-        }))
-        .route(GET_STATS_DRIVES.path, rt::on(&GET_STATS_DRIVES, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_STATS_DRIVES, &api.get_stats_drives(ctx).await?)
-        }))
-        .route(GET_STATS_REPORT.path, rt::on(&GET_STATS_REPORT, &api, &guard, |api, ctx, _: Call| async move {
-            rt::json(&GET_STATS_REPORT, &api.get_stats_report(ctx).await?)
-        }))
-        .fallback(rt::unknown)
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_HISTORY, &api.get_stats_history(ctx, q).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_DRIVES, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_DRIVES, &api.get_stats_drives(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_STATS_REPORT, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_STATS_REPORT, &api.get_stats_report(ctx).await?)
+            }))
+        }),
+        rt::on(&END_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {
+            let session = rt_call.path(0, "session")?;
+            Ok(Box::pin(async move {
+                api.end_transcode(ctx, session).await?;
+                rt::empty(&END_TRANSCODE)
+            }))
+        }),
+        rt::on(&CHANGE_TRANSCODE, &api, &guard, |api, ctx, rt_call: Call| {
+            let session = rt_call.path(0, "session")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.change_transcode(ctx, session, body).await?;
+                rt::empty(&CHANGE_TRANSCODE)
+            }))
+        }),
+        rt::on(&CREATE_TICKET, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&CREATE_TICKET, &api.create_ticket(ctx, body).await?)
+            }))
+        }),
+        rt::on(&ITEMS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&ITEMS_ALLOWED, &api.items_allowed(ctx, body).await?)
+            }))
+        }),
+        rt::on(&RENAME_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&RENAME_LIBRARY, &api.rename_library(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&DELETE_LIBRARY, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                api.delete_library(ctx, id).await?;
+                rt::empty(&DELETE_LIBRARY)
+            }))
+        }),
+        rt::on(&PUT_LIBRARY_ITEMS, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&PUT_LIBRARY_ITEMS, &api.put_library_items(ctx, id, body).await?)
+            }))
+        }),
+        rt::on(&PUT_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let kind = rt_call.path(1, "kind")?;
+            let rt_raw = rt_call.raw(2097152);
+            Ok(Box::pin(async move {
+                let (headers, data) = rt_raw.await?;
+                rt::json(&PUT_ITEM_PICTURE, &api.put_item_picture(ctx, headers, id, kind, data).await?)
+            }))
+        }),
+        rt::on(&DELETE_ITEM_PICTURE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let kind = rt_call.path(1, "kind")?;
+            Ok(Box::pin(async move {
+                api.delete_item_picture(ctx, id, kind).await?;
+                rt::empty(&DELETE_ITEM_PICTURE)
+            }))
+        }),
+        rt::on(&START_SESSION, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&START_SESSION, &api.start_session(ctx, body).await?)
+            }))
+        }),
+        rt::on(&CHANGE_SESSION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.change_session(ctx, id, body).await?;
+                rt::empty(&CHANGE_SESSION)
+            }))
+        }),
+        rt::on(&END_SESSION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                api.end_session(ctx, id).await?;
+                rt::empty(&END_SESSION)
+            }))
+        }),
+        rt::on(&ADD_AUDIT, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.add_audit(ctx, body).await?;
+                rt::empty(&ADD_AUDIT)
+            }))
+        }),
+        rt::on(&LIST_AUDIT, &api, &guard, |api, ctx, rt_call: Call| {
+            let q = ListAuditParams {
+                limit: rt_call.query("limit")?,
+                cursor: rt_call.query("cursor")?,
+            };
+            Ok(Box::pin(async move {
+                rt::json(&LIST_AUDIT, &api.list_audit(ctx, q).await?)
+            }))
+        }),
+        rt::on(&VERIFY_NATIVE, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&VERIFY_NATIVE, &api.verify_native(ctx, body).await?)
+            }))
+        }),
+        rt::on(&REMOVE_NATIVE, &api, &guard, |api, ctx, rt_call: Call| {
+            let name = rt_call.path(0, "name")?;
+            Ok(Box::pin(async move {
+                api.remove_native(ctx, name).await?;
+                rt::empty(&REMOVE_NATIVE)
+            }))
+        }),
+        rt::on(&PUT_WAKE, &api, &guard, |api, ctx, rt_call: Call| {
+            let key = rt_call.path(0, "key")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_wake(ctx, key, body).await?;
+                rt::empty(&PUT_WAKE)
+            }))
+        }),
+        rt::on(&DELETE_WAKE, &api, &guard, |api, ctx, rt_call: Call| {
+            let key = rt_call.path(0, "key")?;
+            Ok(Box::pin(async move {
+                api.delete_wake(ctx, key).await?;
+                rt::empty(&DELETE_WAKE)
+            }))
+        }),
+        rt::on(&GET_ACTIVITY, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_ACTIVITY, &api.get_activity(ctx).await?)
+            }))
+        }),
+        rt::on(&PUT_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| {
+            let key = rt_call.path(0, "key")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.put_activity(ctx, key, body).await?;
+                rt::empty(&PUT_ACTIVITY)
+            }))
+        }),
+        rt::on(&DELETE_ACTIVITY, &api, &guard, |api, ctx, rt_call: Call| {
+            let key = rt_call.path(0, "key")?;
+            Ok(Box::pin(async move {
+                api.delete_activity(ctx, key).await?;
+                rt::empty(&DELETE_ACTIVITY)
+            }))
+        }),
+        rt::on(&GET_FOLDER_SPACE, &api, &guard, |api, ctx, rt_call: Call| {
+            let setting = rt_call.path(0, "setting")?;
+            Ok(Box::pin(async move {
+                rt::json(&GET_FOLDER_SPACE, &api.get_folder_space(ctx, setting).await?)
+            }))
+        }),
+        rt::on(&RATINGS_ALLOWED, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&RATINGS_ALLOWED, &api.ratings_allowed(ctx, body).await?)
+            }))
+        }),
+        rt::on(&GET_SERVER, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_SERVER, &api.get_server(ctx).await?)
+            }))
+        }),
+        rt::on(&OPEN_SOCKET, &api, &guard, |api, ctx, rt_call: Call| {
+            let operation_id = rt_call.path(0, "operationId")?;
+            let q = OpenSocketParams {
+                witty_socket: rt_call.header("witty-socket")?,
+            };
+            let rt_upgrade = rt_call.upgrade();
+            Ok(Box::pin(async move {
+                let upgrade = rt_upgrade.await?;
+                api.open_socket(ctx, operation_id, q, upgrade).await
+            }))
+        }),
+        rt::on(&CREATE_TASK, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&CREATE_TASK, &api.create_task(ctx, body).await?)
+            }))
+        }),
+        rt::on(&PATCH_TASK, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                api.patch_task(ctx, id, body).await?;
+                rt::empty(&PATCH_TASK)
+            }))
+        }),
+        rt::on(&WRITE_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            let rt_raw = rt_call.raw(8388608);
+            Ok(Box::pin(async move {
+                let (headers, data) = rt_raw.await?;
+                api.write_beside(ctx, headers, id, name, data).await?;
+                rt::empty(&WRITE_BESIDE)
+            }))
+        }),
+        rt::on(&READ_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_beside(ctx, headers, id, name).await
+            }))
+        }),
+        rt::on(&DELETE_BESIDE, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let name = rt_call.path(1, "name")?;
+            Ok(Box::pin(async move {
+                api.delete_beside(ctx, id, name).await?;
+                rt::empty(&DELETE_BESIDE)
+            }))
+        }),
+        rt::on(&GET_ITEM_LOCATION, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                rt::json(&GET_ITEM_LOCATION, &api.get_item_location(ctx, id).await?)
+            }))
+        }),
+        rt::on(&GET_ENCODERS, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_ENCODERS, &api.get_encoders(ctx).await?)
+            }))
+        }),
+        rt::on(&READ_UPLOAD, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            let headers = rt_call.headers();
+            Ok(Box::pin(async move {
+                api.read_upload(ctx, headers, id).await
+            }))
+        }),
+    ])
 }

@@ -1,0 +1,234 @@
+[
+  {
+    "pattern": "/",
+    "page": "home"
+  },
+  {
+    "pattern": "/libraries",
+    "page": "libraries"
+  },
+  {
+    "pattern": "/library/{library}",
+    "page": "library",
+    "params": {
+      "library": "{library}"
+    }
+  },
+  {
+    "pattern": "/item/{item}",
+    "page": "detail",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/show/{show}",
+    "page": "detail",
+    "params": {
+      "show": "{show}"
+    }
+  },
+  {
+    "pattern": "/album/{library}",
+    "page": "detail",
+    "params": {
+      "album": "?album",
+      "artist": "?artist",
+      "library": "{library}"
+    }
+  },
+  {
+    "pattern": "/artist/{library}",
+    "page": "detail",
+    "params": {
+      "artist": "?name",
+      "library": "{library}"
+    }
+  },
+  {
+    "pattern": "/collections/{collection}",
+    "page": "detail",
+    "params": {
+      "collection": "{collection}"
+    }
+  },
+  {
+    "pattern": "/person/{person}",
+    "page": "detail",
+    "params": {
+      "person": "{person}"
+    }
+  },
+  {
+    "pattern": "/collections",
+    "page": "collections"
+  },
+  {
+    "pattern": "/search",
+    "page": "search",
+    "params": {
+      "q": "?q"
+    }
+  },
+  {
+    "pattern": "/music",
+    "page": "music"
+  },
+  {
+    "pattern": "/photos",
+    "page": "photos"
+  },
+  {
+    "pattern": "/books",
+    "page": "books"
+  },
+  {
+    "pattern": "/games",
+    "page": "games"
+  },
+  {
+    "pattern": "/studio/{name}",
+    "page": "studio",
+    "params": {
+      "name": "{name}"
+    }
+  },
+  {
+    "pattern": "/network/{name}",
+    "page": "network",
+    "params": {
+      "name": "{name}"
+    }
+  },
+  {
+    "pattern": "/category/{name}",
+    "page": "category",
+    "params": {
+      "name": "{name}"
+    }
+  },
+  {
+    "pattern": "/versions/{item}",
+    "page": "versions",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/save-to/{item}",
+    "page": "save-to",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/devices",
+    "page": "devices"
+  },
+  {
+    "pattern": "/creators",
+    "page": "creators"
+  },
+  {
+    "pattern": "/creator/{item}",
+    "page": "creator",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/comments/{item}",
+    "page": "comments",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/markers/{item}",
+    "page": "markers",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/canvas/{item}",
+    "page": "canvas",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/smart-list",
+    "page": "smart-list"
+  },
+  {
+    "pattern": "/manage/libraries",
+    "page": "manage-libraries"
+  },
+  {
+    "pattern": "/manage/library/{item}",
+    "page": "manage-library",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/manage/matches",
+    "page": "fix-matches"
+  },
+  {
+    "pattern": "/manage/match/{item}",
+    "page": "match",
+    "params": {
+      "item": "{item}"
+    }
+  },
+  {
+    "pattern": "/year",
+    "page": "year"
+  },
+  {
+    "pattern": "/activity",
+    "page": "activity"
+  },
+  {
+    "pattern": "/notifications",
+    "page": "notifications"
+  },
+  {
+    "pattern": "/page/{id}",
+    "page": "{id}"
+  },
+  {
+    "pattern": "/settings",
+    "native": "settings"
+  },
+  {
+    "pattern": "/settings/{section}",
+    "native": "settings"
+  },
+  {
+    "pattern": "/watch/{item}",
+    "native": "player"
+  },
+  {
+    "pattern": "/play/{item}",
+    "native": "player"
+  },
+  {
+    "pattern": "/read/{item}",
+    "native": "reader"
+  },
+  {
+    "pattern": "/game/{item}",
+    "native": "game"
+  },
+  {
+    "pattern": "/you",
+    "native": "profiles"
+  },
+  {
+    "pattern": "/pair",
+    "native": "pair"
+  }
+]

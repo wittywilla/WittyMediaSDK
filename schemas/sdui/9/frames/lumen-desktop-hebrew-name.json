@@ -1,0 +1,72 @@
+{
+  "id": "lumen-desktop-hebrew-name",
+  "title": "Top tabs in an app read from the left, with a server name read from the right",
+  "look": "lumen",
+  "formFactor": "desktop",
+  "width": 1280,
+  "height": 800,
+  "server": {
+    "name": "בית אור TV",
+    "parts": [
+      {
+        "text": "בית"
+      },
+      {
+        "text": " אור",
+        "color": {
+          "kind": "gradient",
+          "stops": [
+            "#ff4fa3",
+            "#ffd84a"
+          ]
+        }
+      },
+      {
+        "text": " TV",
+        "accent": true
+      }
+    ]
+  },
+  "libraries": [
+    {
+      "id": 1,
+      "name": "Films",
+      "kind": "movies",
+      "count": 240
+    },
+    {
+      "id": 2,
+      "name": "Shows",
+      "kind": "shows",
+      "count": 85
+    },
+    {
+      "id": 3,
+      "name": "Music",
+      "kind": "music",
+      "count": 1200
+    },
+    {
+      "id": 4,
+      "name": "Photos",
+      "kind": "photos",
+      "count": 3400
+    },
+    {
+      "id": 5,
+      "name": "Books",
+      "kind": "books",
+      "count": 60
+    },
+    {
+      "id": 6,
+      "name": "Games",
+      "kind": "games",
+      "count": 30
+    }
+  ],
+  "state": {
+    "current": "home"
+  },
+  "page": "home-desktop"
+}

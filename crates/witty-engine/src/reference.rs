@@ -7,7 +7,7 @@
 
 use serde_json::Value;
 use std::fmt::Write;
-use witty_gen::{Doc, Place};
+use witty_doc::{Doc, Place};
 
 /// Every page: its path in this repository, and its text.
 pub fn pages() -> Vec<(&'static str, String)> {
@@ -15,6 +15,7 @@ pub fn pages() -> Vec<(&'static str, String)> {
         ("docs/reference/manifest.md", schema_page("witty.json", witty_schemas::MANIFEST)),
         ("docs/reference/catalog.md", schema_page("catalog.json", witty_schemas::CATALOG)),
         ("docs/reference/withdrawals.md", schema_page("withdrawals.json", witty_schemas::WITHDRAWALS)),
+        ("docs/reference/native.md", native()),
         ("docs/reference/capabilities.md", capabilities()),
         ("docs/reference/host-api.md", api("What a module calls on its host", witty_schemas::HOST_API)),
         ("docs/reference/module-api.md", api("What a host calls on a module", witty_schemas::MODULE_API)),
@@ -42,12 +43,27 @@ fn errors() -> String {
     out
 }
 
+fn native() -> String {
+    let m: Value = serde_json::from_str(witty_schemas::NATIVE).expect("the tests read it");
+    let mut out = top("native.json");
+    let _ = write!(out, "\n{}\n\nA JSON list of at most {} entries, each:\n", m["description"].as_str().unwrap_or_default(), m["maxItems"]);
+    fields(&mut out, &m["items"]);
+    out
+}
+
 fn capabilities() -> String {
     let mut out = top("Capabilities");
     out += "\nA module asks for these in `permissions`, each with the reason an administrator reads.\n\n| Capability | Risk | What it opens | Since |\n| --- | --- | --- | --- |\n";
     for c in witty_schemas::capabilities() {
         let risk = format!("{:?}", c.risk).to_lowercase();
-        let _ = writeln!(out, "| `{}` | {risk} | {} | {} |", c.name, cell(&c.summary), c.since);
+        let mut what = c.summary.clone();
+        if c.opt_in {
+            what += " Opt-in: an administrator turns it on by itself, and the module asks for it as optional.";
+        }
+        if !c.consent.is_empty() {
+            what += &format!(" Consent says: \"{}\"", c.consent);
+        }
+        let _ = writeln!(out, "| `{}` | {risk} | {} | {} |", c.name, cell(&what), c.since);
     }
     out
 }
@@ -59,7 +75,7 @@ fn api(title: &str, text: &str) -> String {
     for o in &d.ops {
         let _ = write!(out, "\n## {}\n\n`{} {}`\n\n{}\n", o.id, o.method, o.path, cell(&o.summary));
         if !o.capability.is_empty() {
-            let _ = write!(out, "\nNeeds the capability `{}`.\n", o.capability);
+            let _ = write!(out, "\nNeeds the capability `{}`.\n", o.capability.replace('|', "` or `"));
         }
         if !o.params.is_empty() {
             out += "\n| Parameter | In | Required | |\n| --- | --- | --- | --- |\n";

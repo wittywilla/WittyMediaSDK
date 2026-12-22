@@ -13,7 +13,8 @@ pub const MAX_WIDTH: i64 = 4096;
 fn natural(kind: &str) -> (i64, i64) {
     match kind {
         "backdrop" => (1280, 720),
-        "thumb" => (200, 200),
+        "thumbnail" => (200, 200),
+        "logo" => (800, 300),
         _ => (600, 900),
     }
 }

@@ -1,0 +1,1069 @@
+[
+  {
+    "name": "CardBox",
+    "description": "The box every card of a row, grid or carousel is drawn in, in points for the device the page was fitted to.",
+    "fields": [
+      {
+        "name": "shape",
+        "type": "enum",
+        "label": "Card shape",
+        "required": true,
+        "options": [
+          {
+            "value": "poster",
+            "label": "poster"
+          },
+          {
+            "value": "landscape",
+            "label": "landscape"
+          },
+          {
+            "value": "square",
+            "label": "square"
+          },
+          {
+            "value": "circle",
+            "label": "circle"
+          },
+          {
+            "value": "chip",
+            "label": "chip"
+          }
+        ]
+      },
+      {
+        "name": "aspect",
+        "type": "string",
+        "label": "Aspect ratio, w/h"
+      },
+      {
+        "name": "width",
+        "type": "int",
+        "label": "Width",
+        "required": true
+      },
+      {
+        "name": "height",
+        "type": "int",
+        "label": "Height"
+      }
+    ]
+  },
+  {
+    "name": "Picture",
+    "description": "A picture on this server, sized for the device.",
+    "fields": [
+      {
+        "name": "url",
+        "type": "image",
+        "label": "Address",
+        "required": true
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "label": "Which picture: poster, backdrop, square, image"
+      },
+      {
+        "name": "aspect",
+        "type": "string",
+        "label": "Aspect ratio, w/h"
+      },
+      {
+        "name": "width",
+        "type": "int",
+        "label": "Width"
+      },
+      {
+        "name": "height",
+        "type": "int",
+        "label": "Height"
+      }
+    ]
+  },
+  {
+    "name": "More",
+    "description": "Where the next page of a section's items is asked for.",
+    "fields": [
+      {
+        "name": "url",
+        "type": "route",
+        "label": "Address of the next page",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Words of a button that asks for it"
+      }
+    ]
+  },
+  {
+    "name": "Size",
+    "description": "A size in points.",
+    "fields": [
+      {
+        "name": "width",
+        "type": "int",
+        "label": "Width",
+        "required": true
+      },
+      {
+        "name": "height",
+        "type": "int",
+        "label": "Height",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "Option",
+    "description": "One choice of a list.",
+    "fields": [
+      {
+        "name": "value",
+        "type": "string",
+        "label": "Value",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Label",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "SortChoice",
+    "description": "A filter bar's sort menu.",
+    "fields": [
+      {
+        "name": "options",
+        "type": "list",
+        "label": "Choices",
+        "required": true,
+        "shape": "SortOption"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "label": "The choice in use"
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "Descending now"
+      }
+    ]
+  },
+  {
+    "name": "CreditGroup",
+    "description": "One group of a Credits section: cast, directing, writing.",
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "label": "ID",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Heading",
+        "required": true
+      },
+      {
+        "name": "role",
+        "type": "string",
+        "label": "Role"
+      },
+      {
+        "name": "shown",
+        "type": "int",
+        "label": "People shown"
+      },
+      {
+        "name": "total",
+        "type": "int",
+        "label": "People in all"
+      }
+    ]
+  },
+  {
+    "name": "SeasonTab",
+    "description": "One season of a SeasonList's tabs.",
+    "fields": [
+      {
+        "name": "number",
+        "type": "int",
+        "label": "Season number",
+        "required": true
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title",
+        "required": true
+      },
+      {
+        "name": "count",
+        "type": "int",
+        "label": "Episodes"
+      },
+      {
+        "name": "unwatched",
+        "type": "int",
+        "label": "Episodes not watched"
+      },
+      {
+        "name": "url",
+        "type": "route",
+        "label": "Address of its episodes",
+        "required": true
+      },
+      {
+        "name": "selected",
+        "type": "bool",
+        "label": "Shown now"
+      }
+    ]
+  },
+  {
+    "name": "LegendKey",
+    "description": "One key of the key legend.",
+    "fields": [
+      {
+        "name": "action",
+        "type": "enum",
+        "label": "Key",
+        "required": true,
+        "options": [
+          {
+            "value": "select",
+            "label": "select"
+          },
+          {
+            "value": "back",
+            "label": "back"
+          },
+          {
+            "value": "options",
+            "label": "options"
+          },
+          {
+            "value": "play",
+            "label": "play"
+          },
+          {
+            "value": "search",
+            "label": "search"
+          },
+          {
+            "value": "menu",
+            "label": "menu"
+          },
+          {
+            "value": "left",
+            "label": "left"
+          },
+          {
+            "value": "right",
+            "label": "right"
+          },
+          {
+            "value": "up",
+            "label": "up"
+          },
+          {
+            "value": "down",
+            "label": "down"
+          }
+        ]
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "What it does here",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "Control",
+    "description": "The control a list row carries: a switch, a select, a field, a secret (a password or a pin, always masked), a slider, a check, a radio, a path or a colour.",
+    "fields": [
+      {
+        "name": "type",
+        "type": "enum",
+        "label": "Kind",
+        "required": true,
+        "options": [
+          {
+            "value": "switch",
+            "label": "switch"
+          },
+          {
+            "value": "select",
+            "label": "select"
+          },
+          {
+            "value": "field",
+            "label": "field"
+          },
+          {
+            "value": "secret",
+            "label": "secret"
+          },
+          {
+            "value": "slider",
+            "label": "slider"
+          },
+          {
+            "value": "check",
+            "label": "check"
+          },
+          {
+            "value": "radio",
+            "label": "radio"
+          },
+          {
+            "value": "path",
+            "label": "path"
+          },
+          {
+            "value": "colour",
+            "label": "colour"
+          }
+        ]
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "label": "Name inside its Form"
+      },
+      {
+        "name": "value",
+        "type": "any",
+        "label": "Value: bool, string or number by kind"
+      },
+      {
+        "name": "options",
+        "type": "list",
+        "label": "A select's choices",
+        "shape": "Option"
+      },
+      {
+        "name": "min",
+        "type": "number",
+        "label": "Slider minimum"
+      },
+      {
+        "name": "max",
+        "type": "number",
+        "label": "Slider maximum"
+      },
+      {
+        "name": "step",
+        "type": "number",
+        "label": "Slider step"
+      },
+      {
+        "name": "unit",
+        "type": "string",
+        "label": "Slider unit"
+      },
+      {
+        "name": "placeholder",
+        "type": "string",
+        "label": "Field placeholder"
+      },
+      {
+        "name": "maxLength",
+        "type": "int",
+        "label": "Field length"
+      },
+      {
+        "name": "multiline",
+        "type": "bool",
+        "label": "Field takes lines"
+      },
+      {
+        "name": "input",
+        "type": "enum",
+        "label": "Field input",
+        "options": [
+          {
+            "value": "text",
+            "label": "text"
+          },
+          {
+            "value": "number",
+            "label": "number"
+          },
+          {
+            "value": "url",
+            "label": "url"
+          },
+          {
+            "value": "search",
+            "label": "search"
+          },
+          {
+            "value": "email",
+            "label": "email"
+          },
+          {
+            "value": "time",
+            "label": "time"
+          },
+          {
+            "value": "date",
+            "label": "date"
+          },
+          {
+            "value": "password",
+            "label": "password"
+          },
+          {
+            "value": "pin",
+            "label": "pin"
+          }
+        ],
+        "help": "A field's kind of text; a secret's kind: password (the default) or pin."
+      },
+      {
+        "name": "autocomplete",
+        "type": "enum",
+        "label": "Fill-in hint: current-password, new-password or one-time-code",
+        "options": [
+          {
+            "value": "current-password",
+            "label": "current-password"
+          },
+          {
+            "value": "new-password",
+            "label": "new-password"
+          },
+          {
+            "value": "one-time-code",
+            "label": "one-time-code"
+          }
+        ]
+      },
+      {
+        "name": "hasValue",
+        "type": "bool",
+        "label": "A secret is stored"
+      },
+      {
+        "name": "reveal",
+        "type": "bool",
+        "label": "A secret may be shown while typed"
+      },
+      {
+        "name": "option",
+        "type": "string",
+        "label": "A check's or radio's value inside its group"
+      },
+      {
+        "name": "required",
+        "type": "bool",
+        "label": "It must have a value"
+      },
+      {
+        "name": "pattern",
+        "type": "string",
+        "label": "A regular expression the whole of a field's text must match"
+      },
+      {
+        "name": "patternHint",
+        "type": "string",
+        "label": "The pattern in words, shown when it isn't matched"
+      },
+      {
+        "name": "minLength",
+        "type": "int",
+        "label": "The fewest characters of a field"
+      },
+      {
+        "name": "matches",
+        "type": "string",
+        "label": "Another control whose value this one must have: type it again"
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "label": "What is wrong with it now"
+      },
+      {
+        "name": "pick",
+        "type": "enum",
+        "label": "A path's: folder or file",
+        "options": [
+          {
+            "value": "folder",
+            "label": "folder"
+          },
+          {
+            "value": "file",
+            "label": "file"
+          }
+        ]
+      },
+      {
+        "name": "root",
+        "type": "string",
+        "label": "Where a path's picker starts"
+      },
+      {
+        "name": "browse",
+        "type": "action",
+        "label": "A path's: the server's picker screen"
+      },
+      {
+        "name": "multiple",
+        "type": "bool",
+        "label": "A path's: more than one may be chosen"
+      },
+      {
+        "name": "allowEmpty",
+        "type": "bool",
+        "label": "A colour's: it may be left empty, for none"
+      },
+      {
+        "name": "showIf",
+        "type": "object",
+        "label": "Its row shows only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "enabledIf",
+        "type": "object",
+        "label": "It can be changed only while this holds",
+        "shape": "ControlCondition"
+      },
+      {
+        "name": "save",
+        "type": "action",
+        "label": "A command run as soon as it changes"
+      },
+      {
+        "name": "disabled",
+        "type": "bool",
+        "label": "Dimmed and out of focus"
+      },
+      {
+        "name": "why",
+        "type": "string",
+        "label": "Why it is disabled"
+      }
+    ]
+  },
+  {
+    "name": "HeaderImages",
+    "description": "A title header's pictures.",
+    "fields": [
+      {
+        "name": "poster",
+        "type": "object",
+        "label": "Poster",
+        "shape": "Picture"
+      },
+      {
+        "name": "backdrop",
+        "type": "object",
+        "label": "Backdrop",
+        "shape": "Picture"
+      },
+      {
+        "name": "logo",
+        "type": "object",
+        "label": "Logo",
+        "shape": "Picture"
+      }
+    ]
+  },
+  {
+    "name": "ActionButton",
+    "description": "A button inside a card, a row or a title header.",
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "label": "ID",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Words",
+        "required": true
+      },
+      {
+        "name": "icon",
+        "type": "icon",
+        "label": "Icon"
+      },
+      {
+        "name": "glyph",
+        "type": "enum",
+        "label": "The controller key it is drawn with",
+        "options": [
+          {
+            "value": "a",
+            "label": "a"
+          },
+          {
+            "value": "b",
+            "label": "b"
+          },
+          {
+            "value": "x",
+            "label": "x"
+          },
+          {
+            "value": "y",
+            "label": "y"
+          }
+        ]
+      },
+      {
+        "name": "primary",
+        "type": "bool",
+        "label": "The main button"
+      },
+      {
+        "name": "pressed",
+        "type": "bool",
+        "label": "Its state, for a button that is on or off"
+      },
+      {
+        "name": "action",
+        "type": "action",
+        "label": "What it does",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "Fact",
+    "description": "One fact in a title's line of facts: year, runtime, certificate.",
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "label": "Which fact",
+        "required": true
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "label": "In words",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "FilterField",
+    "description": "One filter of a filter bar.",
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "label": "The query parameter it sets",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Label",
+        "required": true
+      },
+      {
+        "name": "options",
+        "type": "list",
+        "label": "Choices",
+        "required": true,
+        "shape": "Option"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "label": "The choice in use"
+      }
+    ]
+  },
+  {
+    "name": "SeeAll",
+    "description": "Where See all goes.",
+    "fields": [
+      {
+        "name": "route",
+        "type": "route",
+        "label": "Route",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Words",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "LabelledAction",
+    "description": "A button an empty section offers.",
+    "fields": [
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Words",
+        "required": true
+      },
+      {
+        "name": "action",
+        "type": "action",
+        "label": "What it does",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "Programme",
+    "description": "Something on a channel.",
+    "fields": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "Title",
+        "required": true
+      },
+      {
+        "name": "start",
+        "type": "time",
+        "label": "Start, Unix seconds"
+      },
+      {
+        "name": "end",
+        "type": "time",
+        "label": "End, Unix seconds"
+      }
+    ]
+  },
+  {
+    "name": "GameTitles",
+    "description": "A game's titles.",
+    "fields": [
+      {
+        "name": "native",
+        "type": "string",
+        "label": "In its own language"
+      },
+      {
+        "name": "english",
+        "type": "string",
+        "label": "In English"
+      },
+      {
+        "name": "romanized",
+        "type": "string",
+        "label": "Romanized"
+      }
+    ]
+  },
+  {
+    "name": "Dismiss",
+    "description": "A notice's dismiss button and the command it runs.",
+    "fields": [
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Button words",
+        "required": true
+      },
+      {
+        "name": "op",
+        "type": "string",
+        "label": "Command",
+        "required": true
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Command parameters"
+      }
+    ]
+  },
+  {
+    "name": "TimeTick",
+    "description": "A time along the top of a TimeGrid.",
+    "fields": [
+      {
+        "name": "at",
+        "type": "time",
+        "label": "When, in seconds since 1970",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "How it is written: \"8:30 PM\", \"20:30\"",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "ControlCondition",
+    "description": "When a control shows or can be changed: while another control of its Form has a value.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The other control's name",
+        "required": true
+      },
+      {
+        "name": "equals",
+        "type": "any",
+        "label": "The value it must have; left out: any value that isn't empty, false or 0"
+      },
+      {
+        "name": "not",
+        "type": "bool",
+        "label": "It must not"
+      }
+    ]
+  },
+  {
+    "name": "Upload",
+    "description": "A file a button asks for and sends before it runs its command.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The upload's name on its screen",
+        "required": true
+      },
+      {
+        "name": "accept",
+        "type": "list",
+        "label": "What files it takes: types (video/*, image/png) or endings (.zip)"
+      },
+      {
+        "name": "maxMb",
+        "type": "int",
+        "label": "The largest file, in megabytes"
+      }
+    ]
+  },
+  {
+    "name": "SortOption",
+    "description": "One order of a filter bar's sort menu.",
+    "fields": [
+      {
+        "name": "value",
+        "type": "string",
+        "label": "Sent as sort",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Label",
+        "required": true
+      },
+      {
+        "name": "descFirst",
+        "type": "bool",
+        "label": "Starts descending"
+      }
+    ]
+  },
+  {
+    "name": "GuideColors",
+    "description": "The colours chosen for a guide, each as #rrggbb.",
+    "fields": [
+      {
+        "name": "background",
+        "type": "string",
+        "label": "Behind everything"
+      },
+      {
+        "name": "programmes",
+        "type": "string",
+        "label": "The cells"
+      },
+      {
+        "name": "onNow",
+        "type": "string",
+        "label": "Cells of what is on now"
+      },
+      {
+        "name": "highlight",
+        "type": "string",
+        "label": "What is highlighted"
+      },
+      {
+        "name": "accent",
+        "type": "string",
+        "label": "Numbers, the line at now, progress"
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "Words on the background"
+      }
+    ]
+  },
+  {
+    "name": "GuideLook",
+    "description": "The look a guide is drawn in: what was chosen, for the renderer to work the rest out from.",
+    "fields": [
+      {
+        "name": "name",
+        "type": "string",
+        "label": "The look",
+        "required": true
+      },
+      {
+        "name": "shape",
+        "type": "string",
+        "label": "Its layout, when it isn't the look's own"
+      },
+      {
+        "name": "typeface",
+        "type": "string",
+        "label": "Its type, when it isn't the layout's own"
+      },
+      {
+        "name": "density",
+        "type": "string",
+        "label": "compact, normal or large"
+      },
+      {
+        "name": "colors",
+        "type": "object",
+        "label": "The colours chosen"
+      },
+      {
+        "name": "nowLine",
+        "type": "bool",
+        "label": "The line at now"
+      },
+      {
+        "name": "progress",
+        "type": "bool",
+        "label": "Progress on what is on"
+      },
+      {
+        "name": "episodes",
+        "type": "bool",
+        "label": "Episode names"
+      },
+      {
+        "name": "logos",
+        "type": "bool",
+        "label": "Channel logos"
+      },
+      {
+        "name": "art",
+        "type": "bool",
+        "label": "The picture behind the top"
+      },
+      {
+        "name": "side",
+        "type": "string",
+        "label": "The preview's side, when it isn't the look's own"
+      }
+    ]
+  },
+  {
+    "name": "GuidePreview",
+    "description": "How a time grid's preview behaves.",
+    "fields": [
+      {
+        "name": "mode",
+        "type": "string",
+        "label": "highlight or last",
+        "required": true
+      },
+      {
+        "name": "width",
+        "type": "int",
+        "label": "How wide the picture was asked to be, in points; else the look's own share"
+      },
+      {
+        "name": "settleMs",
+        "type": "int",
+        "label": "Wait before playing, in milliseconds",
+        "required": true
+      },
+      {
+        "name": "sound",
+        "type": "bool",
+        "label": "Plays with sound"
+      },
+      {
+        "name": "bar",
+        "type": "string",
+        "label": "Where the app's buttons for it are: under or over",
+        "required": true
+      },
+      {
+        "name": "corner",
+        "type": "bool",
+        "label": "It plays in the corner of the app's frame, and the guide has the whole page"
+      }
+    ]
+  },
+  {
+    "name": "ChannelPreview",
+    "description": "What a time grid's preview shows for one channel.",
+    "fields": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What is on",
+        "required": true
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "More about it"
+      },
+      {
+        "name": "picture",
+        "type": "object",
+        "label": "Its picture",
+        "shape": "Picture"
+      },
+      {
+        "name": "live",
+        "type": "string",
+        "label": "The live stream's route"
+      },
+      {
+        "name": "slate",
+        "type": "bool",
+        "label": "Nothing on now: the back-soon slate"
+      },
+      {
+        "name": "slateText",
+        "type": "string",
+        "label": "The slate's words"
+      },
+      {
+        "name": "time",
+        "type": "string",
+        "label": "When what is on now starts and ends"
+      },
+      {
+        "name": "next",
+        "type": "string",
+        "label": "What is on next, and when"
+      }
+    ]
+  }
+]

@@ -1,0 +1,198 @@
+[
+  {
+    "type": "navigate",
+    "label": "Open a place",
+    "description": "Opens a route of the app; as layer, over the current screen.",
+    "fields": [
+      {
+        "name": "to",
+        "type": "route",
+        "label": "Route",
+        "required": true
+      },
+      {
+        "name": "as",
+        "type": "enum",
+        "label": "Shown as",
+        "options": [
+          {
+            "value": "layer",
+            "label": "layer"
+          }
+        ]
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "play",
+    "label": "Play",
+    "description": "Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is. With url instead of item, it plays a stream this server made for the person (a path under /api/v2/, such as a module's preview), inside the app in its shared player, never a browser tab: params.title names it and params.muted starts it without sound. The server only answers a stream it issued for this person's session.",
+    "fields": [
+      {
+        "name": "item",
+        "type": "string",
+        "label": "The title (or url)",
+        "required": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "label": "A stream this server made: a path under /api/v2/ (or item)"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Extra values, per type"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "native",
+    "label": "Open a native screen",
+    "description": "Opens a screen every app draws itself (catalogue nativeScreens).",
+    "fields": [
+      {
+        "name": "to",
+        "type": "string",
+        "label": "Native screen",
+        "required": true
+      },
+      {
+        "name": "item",
+        "type": "string",
+        "label": "What it is about"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Extra values, per type"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "external",
+    "label": "Open a web address",
+    "description": "Opens an http(s) address outside the app.",
+    "fields": [
+      {
+        "name": "url",
+        "type": "url",
+        "label": "Address",
+        "required": true
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "back",
+    "label": "Back",
+    "description": "Goes back, as the platform's own back does.",
+    "fields": []
+  },
+  {
+    "type": "command",
+    "label": "Run a command",
+    "description": "Runs a command of the catalogue (commands) with the item and params.",
+    "fields": [
+      {
+        "name": "op",
+        "type": "string",
+        "label": "Command",
+        "required": true
+      },
+      {
+        "name": "item",
+        "type": "string",
+        "label": "The title it acts on"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "Extra values, per type"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "upload",
+    "label": "Send a file",
+    "description": "Asks for a file, sends its bytes to POST /api/v2/uploads?action=<screen>/<params.name> (the server holds the action's own size limit by its name, answering 413 past it), then runs op with its params and params.upload set to the upload's ID. The ID belongs to that action and person, is used once, and lasts an hour; a module reads the bytes through its host. An app with no way to pick a file (a TV) leaves the control out.",
+    "fields": [
+      {
+        "name": "op",
+        "type": "string",
+        "label": "The command run with the file",
+        "required": true
+      },
+      {
+        "name": "item",
+        "type": "string",
+        "label": "The title it acts on"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "name (required: the upload's name on its screen), accept (a list of types, such as video/* or .png) and maxMb, and the command's own values"
+      },
+      {
+        "name": "confirm",
+        "type": "string",
+        "label": "A question asked before it is carried out"
+      }
+    ]
+  },
+  {
+    "type": "download",
+    "label": "Save a file",
+    "description": "Saves a file of this server, signed in: url is a path (/api/…), never a full address, and params.filename names it.",
+    "fields": [
+      {
+        "name": "url",
+        "type": "string",
+        "label": "The file's path on this server",
+        "required": true
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "label": "filename"
+      }
+    ]
+  },
+  {
+    "type": "copy",
+    "label": "Copy a text",
+    "description": "Puts params.text on the clipboard and says Copied; where the clipboard can't be reached, shows the text selected to copy by hand.",
+    "fields": [
+      {
+        "name": "params",
+        "type": "object",
+        "label": "text",
+        "required": true
+      }
+    ]
+  }
+]

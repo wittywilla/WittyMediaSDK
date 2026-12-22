@@ -7,23 +7,29 @@
 use crate::{News, Studio};
 use axum::{
     Json, Router,
-    body::{Body, to_bytes},
-    extract::{Path, Query, Request, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    extract::{Path, Request, State},
+    http::{Method, StatusCode, header},
     middleware::{self, Next},
     response::{
         IntoResponse, Response,
         sse::{Event, KeepAlive, Sse},
     },
-    routing::{get, post, put},
+    routing::{any, get, post, put},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 use tokio_stream::{StreamExt, wrappers::BroadcastStream};
+use tower::ServiceExt;
 use witty_api::Problem;
 use witty_diag::Diagnostic;
 use witty_engine::{build::Platform, new, pack};
+use witty_viewhost::ViewHost;
 
 /// The running page.
 #[derive(Debug)]
@@ -47,9 +53,34 @@ struct Door {
     key: String,
     /// In the cookie it gets for it.
     cookie: String,
-    /// In the address of every view, which can't have the cookie.
-    views: String,
     studio: Studio,
+    /// The module's views: their files, the bridge and the addresses they open. What views keep
+    /// with `storage` is kept in memory, and is gone when Studio stops.
+    views: ViewHost,
+    /// The screen editor of each file opened so far, so each file is watched once.
+    editors: Mutex<BTreeMap<PathBuf, Router>>,
+}
+
+/// Where the views are: the module Studio has open, and the host it runs on.
+struct Module(Studio);
+
+impl witty_viewhost::Source for Module {
+    fn host(&self) -> Option<witty_host::WittyHost> {
+        self.0.host()
+    }
+
+    fn module(&self) -> Option<(PathBuf, witty_manifest::Manifest)> {
+        let p = witty_engine::project::check(&self.0.dir()?).0?;
+        Some((p.dir, p.manifest))
+    }
+}
+
+impl Door {
+    fn new(host: String, key: String, cookie: String, views: String, studio: Studio) -> Self {
+        let source = Arc::new(Module(studio.clone()));
+        let views = ViewHost::new(source, witty_viewhost::Options { host: host.clone(), key: views });
+        Self { host, key, cookie, studio, views, editors: Mutex::default() }
+    }
 }
 
 type Shared = State<Arc<Door>>;
@@ -60,7 +91,7 @@ pub async fn serve(studio: Studio, port: u16) -> std::io::Result<Server> {
     let host = l.local_addr()?.to_string();
     let [key, cookie, views] = [(); 3].map(|()| witty_hostkit::secret());
     let url = format!("http://{host}/?key={key}");
-    let app = router(Arc::new(Door { host, key, cookie, views, studio }));
+    let app = router(Arc::new(Door::new(host, key, cookie, views, studio)));
     let task = tokio::spawn(async move { drop(axum::serve(l, app).await) });
     Ok(Server { url, task })
 }
@@ -78,31 +109,21 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/manifest", put(manifest))
         .route("/api/start", post(start))
         .route("/api/stop", post(stop))
-        .route("/api/call", post(call))
         .route("/api/job", post(job))
         .route("/api/run-check", post(run_check))
         .route("/api/event", post(event))
         .route("/api/settings", put(settings))
         .route("/api/settings/me", put(my_settings))
-        .route("/api/image", post(image))
         .route("/api/test", post(test))
         .route("/api/pack", post(package))
+        .route("/screens/{file}/", any(screens))
+        .route("/screens/{file}/{*rest}", any(screens))
+        .with_state(door.clone())
+        // The page relays what its views ask: the view host's bridge, behind the page's cookie.
+        .merge(door.views.bridge())
         .layer(middleware::from_fn_with_state(door.clone(), admit));
-    // A view has no cookie, so a picture's address holds a ticket that is good for that picture only.
-    own.route("/api/items/{id}/image", get(picture))
-        .route("/api/items/{id}/motion", get(motion))
-        .route("/view/{key}/{name}/{*file}", get(view))
-        .layer(middleware::from_fn_with_state(door.clone(), here))
-        .with_state(door)
-}
-
-/// Refuses a request that was sent to another name, as one is when a site points its own name at
-/// this computer.
-async fn here(State(d): Shared, r: Request, next: Next) -> Response {
-    if r.headers().get(header::HOST).is_none_or(|h| h.as_bytes() != d.host.as_bytes()) {
-        return StatusCode::MISDIRECTED_REQUEST.into_response();
-    }
-    next.run(r).await
+    // A view has no cookie, so the addresses it opens hold a ticket that is good for that one only.
+    door.views.here(own.merge(door.views.open()))
 }
 
 /// Lets in only the browser that opened the address with the key.
@@ -176,7 +197,7 @@ fn running(d: &Door) -> Result<witty_host::WittyHost, Problem> {
 
 async fn state(State(d): Shared) -> Json<Value> {
     let mut s = d.studio.state();
-    s["views"] = json!(format!("/view/{}/", d.views));
+    s["views"] = json!(d.views.views());
     Json(s)
 }
 
@@ -245,61 +266,6 @@ async fn stop(State(d): Shared) -> Json<Value> {
 }
 
 #[derive(Deserialize)]
-#[serde(default)]
-struct Call {
-    person: i64,
-    /// An operationId, with what goes in its path and query; or a method and a path.
-    operation: String,
-    path: Value,
-    query: BTreeMap<String, Value>,
-    method: String,
-    body: Value,
-}
-
-impl Default for Call {
-    fn default() -> Self {
-        Self { person: 1, operation: String::new(), path: Value::Null, query: BTreeMap::new(), method: String::new(), body: Value::Null }
-    }
-}
-
-fn plain(v: &Value) -> String {
-    v.as_str().map_or_else(|| v.to_string(), str::to_owned)
-}
-
-async fn call(State(d): Shared, Json(c): Json<Call>) -> Answer {
-    let h = running(&d)?;
-    let (method, mut uri) = if c.operation.is_empty() {
-        (c.method, plain(&c.path))
-    } else {
-        let op = h.routes().and_then(|r| r.named(&c.operation));
-        let op = op.ok_or_else(|| Problem::new(404, "WM3007", "There is no such operation", c.operation.clone()))?;
-        let mut path = op.path.clone();
-        for p in &op.params {
-            if let Some(v) = c.path.get(&p.name) {
-                path = path.replace(&format!("{{{}}}", p.name), &witty_api::rt::escape(&plain(v)));
-            }
-        }
-        (op.method.clone(), path)
-    };
-    for (i, (k, v)) in c.query.iter().enumerate() {
-        uri += &format!("{}{}={}", if i == 0 { '?' } else { '&' }, witty_api::rt::escape(k), witty_api::rt::escape(&plain(v)));
-    }
-    let body = if c.body.is_null() { Body::empty() } else { Body::from(c.body.to_string()) };
-    let r = axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/json").body(body);
-    let person = witty_host::people().into_iter().find(|p| p.id == c.person);
-    let a = h.request(person.as_ref(), r.map_err(|e| Problem::mismatch(e.to_string()))?).await?;
-    let status = a.status().as_u16();
-    let kind = a.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
-    let b = to_bytes(a.into_body(), witty_api::rt::MAX_BODY).await.map_err(|e| Problem::unreachable(e.to_string()))?;
-    let body = serde_json::from_slice(&b).unwrap_or_else(|_| match std::str::from_utf8(&b) {
-        Ok("") => Value::Null,
-        Ok(s) => s.into(),
-        Err(_) => format!("{} bytes", b.len()).into(),
-    });
-    Ok(Json(json!({"status": status, "type": kind, "body": body})))
-}
-
-#[derive(Deserialize)]
 struct Job {
     id: String,
 }
@@ -330,7 +296,7 @@ async fn settings(State(d): Shared, Json(s): Json<BTreeMap<String, Value>>) -> A
 
 #[derive(Deserialize)]
 struct Mine {
-    person: i64,
+    person: String,
     values: BTreeMap<String, Value>,
 }
 
@@ -339,55 +305,8 @@ async fn my_settings(State(d): Shared, Json(m): Json<Mine>) -> Answer {
     if !witty_host::people().iter().any(|p| p.id == m.person) {
         Err(Problem::mismatch(format!("there is no person {}", m.person)))?;
     }
-    running(&d)?.set_person_settings(m.person, m.values)?;
+    running(&d)?.set_person_settings(&m.person, m.values)?;
     Ok(state(State(d)).await)
-}
-
-#[derive(Deserialize)]
-struct Picture {
-    person: i64,
-    item: String,
-    kind: Option<String>,
-    width: Option<i64>,
-}
-
-/// What a view's `image` asks for: an address that shows the item's picture, for that person.
-async fn image(State(d): Shared, Json(p): Json<Picture>) -> Answer {
-    let person = witty_host::people().into_iter().find(|x| x.id == p.person);
-    let person = person.ok_or_else(|| Problem::mismatch(format!("there is no person {}", p.person)))?;
-    let (host, base) = (running(&d)?, format!("http://{}", d.host));
-    let url = match p.kind.as_deref() {
-        // The clip has no width, so it is ignored.
-        Some("motion") => host.motion_url(&base, &person, &p.item)?,
-        kind => host.image_url(&base, &person, &p.item, kind.unwrap_or("primary"), p.width)?,
-    };
-    Ok(Json(json!({ "url": url })))
-}
-
-/// A picture, for whoever holds its ticket.
-async fn picture(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
-    let found = d.studio.host().and_then(|h| h.picture(&id, q.get("ticket").map_or("", String::as_str)).ok());
-    let Some((kind, bytes)) = found else { return StatusCode::NOT_FOUND.into_response() };
-    let h = [
-        (header::CONTENT_TYPE, kind),
-        (header::CACHE_CONTROL, "private, max-age=60"),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
-    ];
-    (h, bytes).into_response()
-}
-
-/// An item's motion clip, for whoever holds its ticket.
-async fn motion(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>) -> Response {
-    let found = d.studio.host().and_then(|h| h.motion(&id, q.get("ticket").map_or("", String::as_str)).ok());
-    let Some((kind, bytes)) = found else { return StatusCode::NOT_FOUND.into_response() };
-    let h = [
-        (header::CONTENT_TYPE, kind),
-        (header::CACHE_CONTROL, "private, max-age=60"),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
-    ];
-    (h, bytes).into_response()
 }
 
 async fn test(State(d): Shared) -> Answer {
@@ -405,58 +324,29 @@ async fn package(State(d): Shared) -> Answer {
     Ok(Json(json!({"file": file, "size": size})))
 }
 
-/// A file of a view. The view runs in a frame with no origin of its own, so it has no cookie: the
-/// key in the address is what lets it in, and it can reach nothing but its own files.
-async fn view(
-    State(d): Shared,
-    Path((key, name, file)): Path<(String, String, String)>,
-    _: Query<BTreeMap<String, String>>,
-    h: HeaderMap,
-) -> Response {
+/// The editor of one of the module's screens files: the same one `witty screens edit` opens. The
+/// file's path is in the address, so an open editor keeps to its file when others come and go.
+async fn screens(State(d): Shared, Path(at): Path<BTreeMap<String, String>>, mut r: Request) -> Response {
     let none = || StatusCode::NOT_FOUND.into_response();
-    let project = d.studio.dir().and_then(|dir| witty_engine::project::check(&dir).0);
-    let Some(p) = project.filter(|_| key == d.views) else { return none() };
-    let Some(root) = p.manifest.views.get(&name).and_then(|v| p.dir.join(&v.root).canonicalize().ok()) else { return none() };
-    let Some(path) = root.join(&file).canonicalize().ok().filter(|f| f.starts_with(&root) && f.is_file()) else { return none() };
-    let Ok(bytes) = std::fs::read(&path) else { return none() };
-    let _ = h;
-    let own = format!("http://{}/view/{key}/{name}/", d.host);
-    // The pictures of the test library, and the outside hosts the view's manifest lists.
-    let pictures = format!("http://{}/api/items/", d.host);
-    let outside: String = p.manifest.views[&name].images.iter().map(|h| format!(" {h}")).collect();
-    let csp = format!(
-        "sandbox allow-scripts; default-src 'none'; script-src {own} 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; img-src {own} {pictures}{outside} data: blob:; font-src {own}; media-src {own} {pictures} blob:; worker-src blob:; frame-ancestors http://{}",
-        d.host
-    );
-    let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
-        "html" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "json" => "application/json",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "woff2" => "font/woff2",
-        "wasm" => "application/wasm",
-        _ => "application/octet-stream",
+    let Some(dir) = d.studio.dir() else { return none() };
+    let Some(p) = witty_engine::project::check(&dir).0 else { return none() };
+    let Some(file) = at.get("file").and_then(|f| p.screens().into_iter().find(|s| s == f)) else { return none() };
+    let rest = format!("/{}", at.get("rest").map_or("", String::as_str));
+    let Ok(uri) = rest.parse() else { return none() };
+    *r.uri_mut() = uri;
+    let editor = {
+        let mut all = d.editors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        all.retain(|f, _| f.starts_with(&p.dir));
+        all.entry(p.dir.join(&file)).or_insert_with(|| witty_screens_kit::editor::routes(&p.dir, &file)).clone()
     };
-    let mut r = (StatusCode::OK, bytes).into_response();
-    let headers = r.headers_mut();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    // Scripts of a frame with no origin are fetched as from a stranger.
-    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
-    if let Ok(v) = csp.parse() {
-        headers.insert(header::CONTENT_SECURITY_POLICY, v);
-    }
-    r
+    editor.oneshot(r).await.into_response()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::{Body, to_bytes};
+    use serde_json::Value;
     use tower::ServiceExt;
 
     fn door() -> (tempfile::TempDir, Arc<Door>) {
@@ -468,7 +358,7 @@ mod tests {
         let studio = Studio::default();
         *studio.0.dir.lock().unwrap() = Some(made.canonicalize().unwrap());
         let s = |s: &str| s.to_owned();
-        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio }))
+        (d, Arc::new(Door::new(s("127.0.0.1:1"), s("k"), s("c"), s("v"), studio)))
     }
 
     async fn ask(d: &Arc<Door>, method: &str, uri: &str, h: &[(&str, &str)]) -> Response {
@@ -480,6 +370,67 @@ mod tests {
             r = r.header(*k, *v);
         }
         router(d.clone()).oneshot(r.body(Body::empty()).unwrap()).await.unwrap()
+    }
+
+    /// A module with a view, a setting each person sets and a made-up library, on a running host.
+    async fn live() -> (tempfile::TempDir, Arc<Door>) {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().canonicalize().unwrap();
+        std::fs::create_dir(dir.join("web")).unwrap();
+        std::fs::write(dir.join("web/index.html"), "<p>hi").unwrap();
+        std::fs::write(
+            dir.join("settings.json"),
+            r#"{"type":"object","properties":{"greeting":{"type":"string","default":"Hello"},"volume":{"type":"integer","minimum":0,"maximum":10,"default":5,"x-witty-scope":"person"}}}"#,
+        )
+        .unwrap();
+        let manifest = json!({"id":"live","name":"Live","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
+            "api":"7","server":">=0.10.0-alpha","settings":"settings.json",
+            "views":{"home":{"root":"web","fallback":false,"images":["https://tiles.example.org","https://maps.example.net:8443"]},
+                     "plain":{"root":"web","fallback":false},"read":{"root":"web","fallback":false}},
+            "extends":{"readers":[{"formats":["cbz","pdf","epub"],"view":"read"}]},
+            "permissions":[{"capability":"library.read","why":"Shows the pictures of items."}]});
+        std::fs::write(dir.join("witty.json"), manifest.to_string()).unwrap();
+        let c = witty_manifest::check(&dir, None);
+        assert!(c.found.iter().all(|f| f.severity != witty_diag::Severity::Error), "{:?}", c.found);
+        let studio = Studio::default();
+        *studio.0.dir.lock().unwrap() = Some(dir.clone());
+        let o = witty_host::Options::new(&dir, c.manifest.unwrap(), c.routes, BTreeMap::new());
+        *studio.0.host.lock().unwrap() = Some(witty_host::WittyHost::start(o).unwrap());
+        let s = |s: &str| s.to_owned();
+        (d, Arc::new(Door::new(s("127.0.0.1:1"), s("k"), s("c"), s("v"), studio)))
+    }
+
+    /// A call from the page itself, with its cookie, and a body.
+    async fn page_call(d: &Arc<Door>, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let r = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", "127.0.0.1:1")
+            .header("cookie", "witty-studio-1=c")
+            .header("origin", "http://127.0.0.1:1")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let a = router(d.clone()).oneshot(r).await.unwrap();
+        let status = a.status().as_u16();
+        let b = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+
+    #[tokio::test]
+    async fn the_page_relays_its_views_behind_its_cookie() {
+        let (_t, d) = live().await;
+        let cookie = ("cookie", "witty-studio-1=c");
+        let origin = ("origin", "http://127.0.0.1:1");
+        // The bridge is the page's: its cookie and its origin, as the page's own calls.
+        assert_eq!(ask(&d, "POST", "/api/view/storage", &[origin]).await.status(), 401);
+        assert_eq!(ask(&d, "POST", "/api/view/storage", &[cookie]).await.status(), 401);
+        let (status, v) = page_call(&d, "POST", "/api/view/storage", serde_json::json!({"person": "2", "op": "keys"})).await;
+        assert_eq!((status, v), (200, serde_json::json!({"keys": []})));
+        // A view's files need no cookie, only the key in their address, and the state says where they are.
+        assert_eq!(ask(&d, "GET", "/view/v/home/index.html", &[]).await.status(), 200);
+        assert_eq!(ask(&d, "GET", "/view/v/home/index.html", &[("host", "evil.example.com")]).await.status(), 421);
+        assert_eq!(page_call(&d, "GET", "/api/state", Value::Null).await.1["views"], "/view/v/");
     }
 
     #[tokio::test]
@@ -502,188 +453,6 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn a_view_gets_its_own_files_and_no_others() {
-        let (_t, d) = door();
-        let a = ask(&d, "GET", "/view/v/home/index.html", &[]).await;
-        assert_eq!(a.status(), 200);
-        assert!(a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().starts_with("sandbox allow-scripts; default-src 'none'"));
-        for uri in [
-            "/view/x/home/index.html",
-            "/view/v/other/index.html",
-            "/view/v/home/..%2Fsecret.txt",
-            "/view/v/home/%2Fetc%2Fhosts",
-            "/view/v/home/",
-        ] {
-            assert!(ask(&d, "GET", uri, &[]).await.status().is_client_error(), "{uri}");
-        }
-    }
-
-    /// A module with a view, a setting each person sets and a made-up library, on a running host.
-    async fn live() -> (tempfile::TempDir, Arc<Door>) {
-        let d = tempfile::tempdir().unwrap();
-        let dir = d.path().canonicalize().unwrap();
-        std::fs::create_dir(dir.join("web")).unwrap();
-        std::fs::write(dir.join("web/index.html"), "<p>hi").unwrap();
-        std::fs::write(
-            dir.join("settings.json"),
-            r#"{"type":"object","properties":{"greeting":{"type":"string","default":"Hello"},"volume":{"type":"integer","minimum":0,"maximum":10,"default":5,"x-witty-scope":"person"}}}"#,
-        )
-        .unwrap();
-        let manifest = json!({"id":"live","name":"Live","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
-            "api":"7","server":">=0.10.0-alpha","settings":"settings.json",
-            "views":{"home":{"root":"web","fallback":false,"images":["https://tiles.example.org","https://maps.example.net:8443"]},
-                     "plain":{"root":"web","fallback":false}},
-            "permissions":[{"capability":"library.read","why":"Shows the pictures of items."}]});
-        std::fs::write(dir.join("witty.json"), manifest.to_string()).unwrap();
-        let c = witty_manifest::check(&dir, None);
-        assert!(c.found.iter().all(|f| f.severity != witty_diag::Severity::Error), "{:?}", c.found);
-        let studio = Studio::default();
-        *studio.0.dir.lock().unwrap() = Some(dir.clone());
-        let o = witty_host::Options::new(&dir, c.manifest.unwrap(), c.routes, BTreeMap::new());
-        *studio.0.host.lock().unwrap() = Some(witty_host::WittyHost::start(o).unwrap());
-        let s = |s: &str| s.to_owned();
-        (d, Arc::new(Door { host: s("127.0.0.1:1"), key: s("k"), cookie: s("c"), views: s("v"), studio }))
-    }
-
-    /// A call from the page itself, with its cookie, and a body.
-    async fn page_call(d: &Arc<Door>, method: &str, uri: &str, body: Value) -> (u16, Value) {
-        let r = axum::http::Request::builder()
-            .method(method)
-            .uri(uri)
-            .header("host", "127.0.0.1:1")
-            .header("cookie", "witty-studio-1=c")
-            .header("origin", "http://127.0.0.1:1")
-            .header("content-type", "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let a = router(d.clone()).oneshot(r).await.unwrap();
-        let status = a.status().as_u16();
-        let b = to_bytes(a.into_body(), 1 << 20).await.unwrap();
-        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
-    }
-
-    fn ticket_of(url: &str) -> String {
-        url.split("ticket=").nth(1).unwrap().to_owned()
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_view_may_ask_for_the_picture_of_an_item() {
-        let (_t, d) = live().await;
-        let (status, v) =
-            page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-1", "kind": "backdrop", "width": 640})).await;
-        assert_eq!(status, 200, "{v}");
-        let url = v["url"].as_str().unwrap().to_owned();
-        let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
-        assert!(path.starts_with("/api/items/item-1/image?ticket="), "{url}");
-
-        // The view has no cookie and is no page: only the address lets it in.
-        let a = ask(&d, "GET", path, &[]).await;
-        assert_eq!(a.status(), 200);
-        assert_eq!(a.headers()[header::CONTENT_TYPE], "image/svg+xml");
-        let text = String::from_utf8(to_bytes(a.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
-        assert!(text.contains("for Sam") && text.contains("Sample film one") && text.contains("width=\"640\""), "{text}");
-
-        // Not for another item, a ticket that was changed, none, nor a host with another name.
-        let other = format!("/api/items/item-2/image?ticket={}", ticket_of(&url));
-        for uri in [other.as_str(), &format!("{path}x"), "/api/items/item-1/image", "/api/items/nope/image?ticket=wtk_x.y"] {
-            assert_eq!(ask(&d, "GET", uri, &[]).await.status(), 404, "{uri}");
-        }
-        assert_eq!(ask(&d, "GET", path, &[("host", "evil.example.com")]).await.status(), 421);
-
-        // After it ran out.
-        let h = d.studio.host().unwrap();
-        let sam = witty_host::people()[1].clone();
-        let old = h.image_url_lasting("http://127.0.0.1:1", &sam, "item-1", "primary", None, std::time::Duration::ZERO).unwrap();
-        assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
-
-        // What can't be asked for.
-        for ask_for in [
-            json!({"person": 2, "item": "nope"}),
-            json!({"person": 9, "item": "item-1"}),
-            json!({"person": 2, "item": "item-1", "kind": "huge"}),
-            json!({"person": 2, "item": "item-1", "width": 5000}),
-        ] {
-            assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
-        }
-        assert_eq!(ask(&d, "POST", "/api/image", &[]).await.status(), 401, "the page's own call needs the cookie");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_view_may_ask_for_the_motion_clip_of_an_item() {
-        let (_t, d) = live().await;
-        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-5", "kind": "motion", "width": 99})).await;
-        assert_eq!(status, 200, "{v}");
-        let url = v["url"].as_str().unwrap().to_owned();
-        let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
-        assert!(path.starts_with("/api/items/item-5/motion?ticket="), "{url}");
-
-        // It serves for the person it was made for, to a view that has no cookie.
-        let a = ask(&d, "GET", path, &[]).await;
-        assert_eq!(a.status(), 200);
-        assert_eq!(a.headers()[header::CONTENT_TYPE], "video/mp4");
-        let bytes = to_bytes(a.into_body(), 1 << 20).await.unwrap();
-        assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
-        let h = d.studio.host().unwrap();
-        let sam = witty_host::people()[1].clone();
-        assert_eq!(h.motion("item-5", &ticket_of(&url)).unwrap().1, bytes.to_vec(), "the clip made for Sam");
-
-        // Not for another item, a changed ticket, none, a picture's address, nor another host name.
-        let picture =
-            page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-5"})).await.1["url"].as_str().unwrap().to_owned();
-        let other = format!("/api/items/item-1/motion?ticket={}", ticket_of(&url));
-        let as_picture = format!("/api/items/item-5/motion?ticket={}", ticket_of(&picture));
-        let as_clip = format!("/api/items/item-5/image?ticket={}", ticket_of(&url));
-        for uri in [other.as_str(), &format!("{path}x"), "/api/items/item-5/motion", as_picture.as_str(), as_clip.as_str()] {
-            assert_eq!(ask(&d, "GET", uri, &[]).await.status(), 404, "{uri}");
-        }
-        assert_eq!(ask(&d, "GET", path, &[("host", "evil.example.com")]).await.status(), 421);
-
-        // After it ran out.
-        let old = h.motion_url_lasting("http://127.0.0.1:1", &sam, "item-5", std::time::Duration::ZERO).unwrap();
-        assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
-
-        // An item with no clip gets the error, not an address; an unknown one, or another person, can't ask.
-        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "item-1", "kind": "motion"})).await;
-        assert_eq!((status, v["code"].as_str()), (404, Some("WM4008")), "{v}");
-        assert!(v.get("url").is_none(), "{v}");
-        for ask_for in [json!({"person": 2, "item": "nope", "kind": "motion"}), json!({"person": 9, "item": "item-5", "kind": "motion"})] {
-            assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
-        }
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_view_may_play_the_server_clips_and_no_other_media() {
-        let (_t, d) = live().await;
-        let csp = |a: Response| a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
-        let media = |c: &str| c.split("; ").find(|p| p.starts_with("media-src")).unwrap().to_owned();
-        for view in ["home", "plain"] {
-            let m = media(&csp(ask(&d, "GET", &format!("/view/v/{view}/index.html"), &[]).await));
-            assert!(m.contains("http://127.0.0.1:1/api/items/"), "{m}");
-            assert!(
-                !m.contains("example") && !m.contains('*') && !m.contains("https:") && !m.contains("http: "),
-                "only the view and the server: {m}"
-            );
-            assert_eq!(m.split(' ').filter(|p| p.starts_with("http")).count(), 2, "{m}");
-        }
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_view_loads_pictures_from_the_server_and_the_hosts_it_lists() {
-        let (_t, d) = live().await;
-        let csp = |a: Response| a.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
-        let img = |c: &str| c.split("; ").find(|p| p.starts_with("img-src")).unwrap().to_owned();
-        let listed = img(&csp(ask(&d, "GET", "/view/v/home/index.html", &[]).await));
-        assert!(listed.contains("http://127.0.0.1:1/api/items/"), "{listed}");
-        assert!(listed.contains(" https://tiles.example.org https://maps.example.net:8443 "), "{listed}");
-        let plain = img(&csp(ask(&d, "GET", "/view/v/plain/index.html", &[]).await));
-        assert!(plain.contains("/api/items/") && !plain.contains("example"), "{plain}");
-        for other in ["default-src 'none'", "script-src", "style-src", "font-src", "media-src"] {
-            let c = csp(ask(&d, "GET", "/view/v/home/index.html", &[]).await);
-            assert!(!c.split("; ").filter(|p| p.starts_with(other)).any(|p| p.contains("example.org")), "{other}");
-        }
-    }
-
     #[tokio::test(flavor = "multi_thread")]
     async fn your_settings_are_each_persons_own() {
         let (_t, d) = live().await;
@@ -695,21 +464,21 @@ mod tests {
         }
         assert_eq!(s["settings"], json!({"greeting": "Hello"}));
 
-        let (status, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": 9}})).await;
+        let (status, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": "2", "values": {"volume": 9}})).await;
         assert_eq!(status, 200, "{s}");
         assert_eq!((mine(&s, 2), mine(&s, 1), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 5}), json!({"volume": 5})));
 
         // Another's change leaves Sam's alone, and a null puts the default back.
-        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 3, "values": {"volume": 1}})).await;
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": "3", "values": {"volume": 1}})).await;
         assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 1})));
-        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": null}})).await;
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": "2", "values": {"volume": null}})).await;
         assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 5}), json!({"volume": 1})));
 
         // What isn't a person's to set, a wrong value and nobody are refused.
         for bad in [
-            json!({"person": 2, "values": {"greeting": "Hi"}}),
-            json!({"person": 2, "values": {"volume": 11}}),
-            json!({"person": 9, "values": {"volume": 2}}),
+            json!({"person": "2", "values": {"greeting": "Hi"}}),
+            json!({"person": "2", "values": {"volume": 11}}),
+            json!({"person": "9", "values": {"volume": 2}}),
         ] {
             assert_eq!(page_call(&d, "PUT", "/api/settings/me", bad.clone()).await.0, 400, "{bad}");
         }
@@ -721,10 +490,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_open_editor_keeps_to_its_file() {
+        let (_t, d) = door();
+        let dir = d.studio.dir().unwrap();
+        let manifest = std::fs::read_to_string(dir.join("witty.json")).unwrap();
+        std::fs::write(dir.join("witty.json"), manifest.replace("\"screens.json\"", "\"screens.json\", \"ui/*.json\"")).unwrap();
+        std::fs::create_dir(dir.join("ui")).unwrap();
+        let screens = std::fs::read_to_string(dir.join("screens.json")).unwrap();
+        std::fs::write(dir.join("ui/b c.json"), &screens).unwrap();
+        let cookie = ("cookie", "witty-studio-1=c");
+        let opens = async |uri: &str| {
+            let a = ask(&d, "GET", uri, &[cookie]).await;
+            let ok = a.status() == 200;
+            let b = to_bytes(a.into_body(), 1 << 24).await.unwrap();
+            ok.then(|| serde_json::from_slice::<Value>(&b).unwrap()["file"].as_str().unwrap().to_owned())
+        };
+        let at = "/screens/ui%2Fb%20c.json/api/open";
+        assert_eq!(opens(at).await.as_deref(), Some("ui/b c.json"));
+        // One that comes before it in the list.
+        std::fs::write(dir.join("ui/a.json"), &screens).unwrap();
+        assert_eq!(opens(at).await.as_deref(), Some("ui/b c.json"));
+        for uri in ["/screens/secret.txt/api/open", "/screens/..%2Fhello%2Fscreens.json/api/open", "/screens/0/api/open"] {
+            assert_eq!(opens(uri).await, None, "{uri}");
+        }
+        assert_eq!(ask(&d, "GET", at, &[]).await.status(), 401);
+        assert_eq!(ask(&d, "PUT", "/screens/screens.json/api/file", &[cookie]).await.status(), 401, "a save needs this page's origin");
+    }
+
+    #[tokio::test]
     async fn a_new_module_has_nothing_wrong() {
         let (_t, d) = door();
         let s = d.studio.state();
-        assert_eq!(s["problems"], json!([]));
+        let wrong: Vec<_> = s["problems"].as_array().unwrap().iter().filter(|p| p["severity"] != "info").collect();
+        assert!(wrong.is_empty(), "a note may be there, such as that it is unfinished: {wrong:?}");
         assert_eq!((&s["manifest"]["id"], &s["manifest"]["name"]), (&json!("hello"), &json!("A \"q\"")));
     }
 }

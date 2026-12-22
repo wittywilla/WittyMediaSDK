@@ -1,0 +1,96 @@
+[package]
+name = "witty-screens"
+description = "WittyMediaServer's server-driven UI: the page model, catalogue, validator and page renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["scene", "tools", "help", "package"]
+# Lays pages out: for what draws them. A server needs none of it.
+scene = ["dep:unicode-bidi"]
+# The validator, the normalised layout and the golden cases: for the editor, the CLI and tests.
+# A server that only renders turns it off with default-features = false.
+tools = ["help"]
+# The catalogue's words for an editor: help, examples, how each component is drawn. A server that serves no
+# editor leaves them out, and never holds them.
+help = []
+# Theme packages: reading, checking and writing the ZIP a theme is uploaded and downloaded as.
+package = ["dep:zip"]
+# The JSON Schemas of every type.
+schema = ["dep:schemars"]
+
+[dependencies]
+schemars = { workspace = true, optional = true }
+regex-lite.workspace = true
+# A control's pattern is checked by the full engine: Unicode classes (\p{L}) are what every app's
+# own engine takes.
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+flate2.workspace = true
+# Every place's time zones: the system's, Android's own database, and a bundled copy where a
+# system has none (Windows).
+# Which way each part of the server's name runs.
+unicode-bidi = { workspace = true, optional = true }
+zip = { workspace = true, optional = true }
+jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
+
+[build-dependencies]
+flate2.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+stats_alloc = "0.1"
+zip.workspace = true
+
+[[test]]
+name = "budget"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "frame"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "frame_budget"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "scene"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "words"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "cases"
+required-features = ["tools"]
+
+[[test]]
+name = "parts"
+required-features = ["tools"]
+
+[[test]]
+name = "catalogue_consistency"
+required-features = ["tools"]
+
+[[test]]
+name = "frame_placements"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "layout_rows"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "looks"
+required-features = ["tools"]

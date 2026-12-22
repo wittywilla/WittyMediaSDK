@@ -38,9 +38,52 @@ One version of a module.
 | `statusNote` | string | no | One line on what is missing or may break. |
 | `capabilities` | list of string | yes | The capabilities it asks for, so a store can show what it will want before anything is downloaded. |
 | `viewImages` | list of string | no | The outside hosts the module's views may load pictures from (views.&lt;name>.images in witty.json), without repeats and sorted, so a store can show them with the capabilities before anything is downloaded. Left out when there are none. |
+| `ports` | list of object | no | The ports the module may bind on the home network (permissions[].ports in witty.json), sorted and without repeats, so a store can show them with the capabilities before anything is downloaded. Left out when there are none. |
 | `published` | string | yes | When it was listed, as RFC 3339. |
+| `screens` | object | no | What its screens add to the apps, as witty_screens::Summary says it: taken from the screens files in the package. Left out without any. |
+| `adds` | object | no | What else it adds to a server. Left out when it adds nothing. |
 | `changelog` | string | no | What changed, as Markdown, at most 20000 characters. |
 | `packages` | list of [package](#package) | yes | The package for each platform, sorted by platform. |
+
+In `ports`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `protocol` | `"udp"`, `"tcp"` | yes |  |
+| `from` | integer | yes |  |
+| `to` | integer | yes |  |
+
+In `screens`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `pages` | list of object | no |  |
+| `navigation` | list of string | no |  |
+| `presets` | list of string | no |  |
+| `libraryKinds` | list of string | no |  |
+| `mediaKinds` | list of string | no |  |
+| `settings` | boolean | no |  |
+| `sources` | integer | no |  |
+| `inserts` | integer | no |  |
+
+In `pages`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `kind` | string | yes |  |
+| `title` | string | yes |  |
+
+In `adds`:
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `routes` | integer | no |  |
+| `views` | list of string | no |  |
+| `settings` | list of string | no |  |
+| `data` | boolean | no |  |
+| `features` | list of string | no |  |
+| `scans` | list of string | no |  |
 
 ## package
 
@@ -50,7 +93,7 @@ A package to download, and what it must be.
 | --- | --- | --- | --- |
 | `platform` | string | yes | &lt;os>-&lt;arch>, such as linux-x64, or any-any for a module without programs. |
 | `url` | string | yes |  |
-| `size` | integer | yes | In bytes. |
+| `size` | integer | yes | In bytes, at most 4 GB. |
 | `sha256` | string | yes | The digest of the whole file, in lowercase hexadecimal. |
 
 ## key
