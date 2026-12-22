@@ -27,9 +27,25 @@ const FRAME: usize = 8192;
 /// entry `fs_main`: the same translation the module's own effects go through. An [`EffectFile`]
 /// only comes from [`parse_effect`](witty_visualizer_core::effect_file::parse_effect), which has
 /// checked its source; what the translation makes of it is held to the same limits here. A shader
-/// compiler can still panic on a hostile text, so call it inside `catch_unwind`, and try the
-/// pipeline inside an error scope.
+/// compiler that panics here is an error like any other; try the pipeline of what comes out inside
+/// an error scope.
 pub fn own_effect_wgsl(effect: &EffectFile) -> Result<String, String> {
+    // The compiler follows an expression down by calling itself, so it gets a stack of its own,
+    // larger than a thread's usual one.
+    std::thread::scope(|threads| {
+        std::thread::Builder::new()
+            .stack_size(STACK)
+            .spawn_scoped(threads, || translate(effect))
+            .map_err(|e| e.to_string())?
+            .join()
+            .unwrap_or_else(|_| Err("This shader couldn't be translated.".into()))
+    })
+}
+
+/// The stack the translation runs on.
+const STACK: usize = 32 << 20;
+
+fn translate(effect: &EffectFile) -> Result<String, String> {
     use build::{EFFECT, entry_wgsl, join, library_items, parse, program_items_of, vulkan_program};
     let lib = LIB.replace("\r\n", "\n");
     let (module, info) = parse(&vulkan_program(&EFFECT, &[&lib, effect.source()], "effect"))?;

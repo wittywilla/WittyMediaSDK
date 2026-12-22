@@ -63,3 +63,11 @@ fn loops_in_functions_called_from_loops_add_up() {
     let body = effect("for (int i = 0; i < 16; i++) { s += g(s); }");
     assert!(validate_user_shader(&format!("{f}{g}{body}")).expect("refused").contains("too long"));
 }
+
+#[test]
+fn what_is_nested_too_deeply_is_refused() {
+    let loops = format!("{}{}", "for (int i = 0; i < 1; i++) {".repeat(40), "}".repeat(40));
+    assert!(validate_user_shader(&effect(&loops)).expect("refused").contains("nested too deeply"));
+    let sum = format!("s = {}1.0{};", "(".repeat(200), ")".repeat(200));
+    assert!(validate_module_shader(&effect(&sum)).expect("refused").contains("nested too deeply"));
+}

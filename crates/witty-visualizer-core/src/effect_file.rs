@@ -23,6 +23,10 @@ const LOOP_REACH: f64 = 10000.0;
 const LOOP_STEP: f64 = 0.01;
 /// Most times one loop may run, in an effect someone adds.
 pub const MAX_ITERATIONS: u64 = 64;
+/// How deep braces and brackets may go: shader compilers follow them down by calling themselves,
+/// and one that runs out of stack takes the app with it.
+const MOST_BRACES: usize = 16;
+const MOST_BRACKETS: usize = 32;
 /// The most operations one pixel may cost in the worst case, in an effect someone adds: every loop
 /// counted as often as it goes round, those inside others multiplied, and what is called from a
 /// loop counted every time.
@@ -556,6 +560,19 @@ fn check_shader(source: &str, budget: Budget) -> Result<(), String> {
     let tok = tokenize(source)?;
     if tok.len() > 6000 {
         return Err("This shader is too long.".into());
+    }
+    let (mut braces, mut brackets) = (0usize, 0usize);
+    for t in &tok {
+        match t.t.as_str() {
+            "{" => braces += 1,
+            "}" => braces = braces.saturating_sub(1),
+            "(" => brackets += 1,
+            ")" => brackets = brackets.saturating_sub(1),
+            _ => {}
+        }
+        if braces > MOST_BRACES || brackets > MOST_BRACKETS {
+            return Err(format!("Line {}: this is nested too deeply.", t.line));
+        }
     }
     let mut costs: HashMap<String, u64> = HashMap::new();
     let mut found = false;
