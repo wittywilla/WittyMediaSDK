@@ -15,6 +15,7 @@
 //! - `ask PORT`: connects to that port of this computer, says `hello`, and reads what comes back.
 //! - `again ...`: starts itself with the rest, and ends as that did.
 //! - `env NAME`: says the variable's value.
+//! - `take PID`: opens that process to write to its memory and run code in it.
 //! - `sleep SECONDS`: waits, to be ended from outside.
 
 use std::{
@@ -77,6 +78,11 @@ fn main() -> ExitCode {
         #[cfg(windows)]
         Some("bridge") => witty_sandbox::bridge(&arg).map_err(|e| e.to_string()),
         #[cfg(windows)]
+        Some("take") => match arg.parse() {
+            Ok(pid) => take(pid).map_err(|e| e.to_string()),
+            Err(e) => return wrong(&format!("{e}")),
+        },
+        #[cfg(windows)]
         Some("serve") => serve(&arg).map_err(|e| e.to_string()),
         _ => return wrong("read, write, connect, spawn, alloc or pipe"),
     };
@@ -109,6 +115,22 @@ fn ask(port: &str) -> std::io::Result<()> {
     let mut said = String::new();
     c.read_to_string(&mut said)?;
     writeln!(std::io::stderr(), "{said}")
+}
+
+/// Opens a process with all it takes to run code in it.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn take(pid: u32) -> std::io::Result<()> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_CREATE_THREAD, PROCESS_VM_OPERATION, PROCESS_VM_WRITE};
+    // SAFETY: it takes no pointers.
+    let h = unsafe { OpenProcess(PROCESS_CREATE_THREAD | PROCESS_VM_OPERATION | PROCESS_VM_WRITE, 0, pid) };
+    if h.is_null() {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: h is a new handle, ours.
+    drop(unsafe { OwnedHandle::from_raw_handle(h) });
+    Ok(())
 }
 
 /// Makes a pipe the host opens, and answers what it says.

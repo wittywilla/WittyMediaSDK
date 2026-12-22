@@ -55,6 +55,9 @@ async fn child() {
                     let said = [witty::env::BUNDLED, "LD_LIBRARY_PATH", witty::env::USER_LIBRARY].map(get).join("|");
                     Err(Problem::new(400, "X1", "env", said))
                 })
+                .job("raw-env", |_, _| async {
+                    Err(Problem::new(400, "X1", "env", format!("{:?}", std::env::var_os(witty::env::BUNDLED))))
+                })
                 .job("grow", |_, _| async {
                     let mut kept = vec![];
                     loop {
@@ -226,6 +229,18 @@ async fn a_helper_gets_its_bundled_folder_and_the_users_library_and_no_other() {
     r.p.stop().await;
 }
 
+/// On Unix a path is bytes, and needn't be UTF-8.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_of_any_name_is_passed_on_as_it_is() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/caf\xe9")).to_owned();
+    let r = run_as("module", false, |_| {}, Some(Helper { dir, user_library: None }), |_| {});
+    let said = job(&r.p, "raw-env").await.unwrap_err().detail;
+    assert!(said.contains(r"/caf\xE9"), "{said}");
+    r.p.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_crash_is_followed_by_a_new_start() {
     let r = run("module", false, |_| {});
@@ -335,6 +350,22 @@ mod contained {
             std::thread::sleep(Duration::from_secs(2));
             std::process::exit(0);
         });
+        bridge_if_asked();
+    }
+
+    /// Not a test: a bridge that takes memory until it is ended.
+    #[test]
+    fn greedy_bridge() {
+        println!();
+        if std::env::var_os("WITTY_BRIDGE").is_some() {
+            std::thread::spawn(|| {
+                let mut kept = vec![];
+                loop {
+                    kept.push(vec![1_u8; 8 << 20]);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            });
+        }
         bridge_if_asked();
     }
 
@@ -449,13 +480,33 @@ mod contained {
         drop(r.p.acquire().await.unwrap());
         let first = r.p.pid();
         until("it ends with its bridge", || r.p.state() == State::Waiting).await;
+        assert!(r.p.why().contains("bridge"), "{}", r.p.why());
+        assert!(r.log.lock().unwrap().iter().any(|l| l.contains("its bridge to its way out ended")), "{:?}", r.log.lock().unwrap());
         drop(r.p.acquire().await.unwrap());
         assert_ne!(r.p.pid(), first);
+        r.log.lock().unwrap().clear();
         r.p.stop().await;
+        assert!(
+            !r.log.lock().unwrap().iter().any(|l| l.contains("bridge")),
+            "one the host stops isn't told of: {:?}",
+            r.log.lock().unwrap()
+        );
 
         let r = c.run(|p| p.start = Duration::from_secs(3), bridge("no_such_test"), |_| {});
         assert!(r.p.acquire().await.is_err(), "it isn't started without its way out");
         assert!(r.p.why().contains("bridge"), "{}", r.p.why());
+        r.p.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_its_bridge_uses_is_in_its_budget() {
+        let c = Case::new("bridge-budget");
+        let command = [&c.program, "contained::greedy_bridge", "--exact", "--nocapture"].map(Into::into).into();
+        let bridge = Bridge { command, pipe: witty::socket::address(c.dir.path(), "none"), port: 1 };
+        let r = c.run(|p| (p.memory, p.measure) = (Some(200 << 20), Duration::from_millis(100)), Some(bridge), |_| {});
+        drop(r.p.acquire().await.unwrap());
+        until("it is over its budget", || r.p.state() == State::Waiting).await;
+        assert!(r.p.why().contains("WM5005"), "{}", r.p.why());
         r.p.stop().await;
     }
 

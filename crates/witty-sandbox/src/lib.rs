@@ -25,7 +25,7 @@ mod windows;
 #[cfg(windows)]
 pub use bridge::{bridge, bridge_port};
 #[cfg(windows)]
-pub use windows::{Pipe, PipeSecurity, Room, Sandboxed, Stdio, remove};
+pub use windows::{Pipe, PipeSecurity, Room, Sandboxed, Stdio, remove, starting, withdraw};
 
 /// Which parts of the policy this system enforces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

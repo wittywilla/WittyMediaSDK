@@ -24,7 +24,7 @@ use std::{
     },
     path::Path,
     ptr::{null, null_mut},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 use windows_sys::Win32::{
@@ -35,9 +35,9 @@ use windows_sys::Win32::{
     Security::{
         ACL,
         Authorization::{
-            ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, EXPLICIT_ACCESS_W, GRANT_ACCESS,
-            GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SDDL_REVISION_1, SE_FILE_OBJECT, SetEntriesInAclW,
-            SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
+            ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, EXPLICIT_ACCESS_W, GetNamedSecurityInfoW,
+            NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SDDL_REVISION_1, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW, SetNamedSecurityInfoW,
+            TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
         },
         CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, FreeSid,
         Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName},
@@ -92,13 +92,17 @@ pub struct Stdio {
 impl Sandbox {
     /// Makes the sandbox ready: its AppContainer, and the permissions on its folders. Slow for a
     /// big folder, so run it when a module is installed or its folders change, not at every start.
+    ///
+    /// What it says of a folder replaces what was said before, so one it could write and may now only
+    /// read is no longer written. A folder it isn't told of keeps what it had: [`withdraw`] takes that
+    /// back. A folder in another also has what the outer one gives.
     pub fn prepare(&self) -> io::Result<()> {
         let sid = Sid::profile(&self.name)?;
         for p in &self.read {
-            grant(p, &sid, READ, GRANT_ACCESS)?;
+            grant(p, &sid, READ, SET_ACCESS)?;
         }
         for p in &self.write {
-            grant(p, &sid, WRITE, GRANT_ACCESS)?;
+            grant(p, &sid, WRITE, SET_ACCESS)?;
         }
         Ok(())
     }
@@ -205,9 +209,17 @@ pub struct Room {
     sandbox: Sandbox,
 }
 
+/// Holds back every other start of a sandboxed program until it is dropped. While one starts, its
+/// standard handles can be inherited, and a program started the usual way at that moment would get
+/// them too. So a host that starts programs itself (`std::process::Command`) holds this while it does.
+pub fn starting() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Room {
     /// Starts a program in the sandbox, which [`Sandbox::prepare`] made ready. The program must be in
-    /// a folder or be a file it may read.
+    /// a folder or be a file it may read. It waits for [`starting`], so don't hold that here.
     pub fn spawn(&self, launch: &Launch, stdio: Stdio) -> io::Result<Sandboxed> {
         let sid = Sid::derive(&self.sandbox.name)?;
         let program: Vec<u16> = wide(launch.program.as_os_str());
@@ -229,6 +241,8 @@ impl Room {
         let env = environment(&vars)?;
         let dir = launch.dir.as_ref().map(|d| wide(d.as_os_str()));
 
+        let _alone = starting();
+        let stdio = stdio; // closed before the next start may begin, also when this one fails
         let given = [&stdio.stdin, &stdio.stdout, &stdio.stderr];
         let mut inherit: Vec<HANDLE> = given.iter().filter_map(|h| h.as_ref()).map(|h| h.as_raw_handle()).collect();
         inherit.sort();
@@ -325,9 +339,9 @@ impl Room {
                 )
             };
             if ok == 0 {
-                let e = last("listing its job");
-                if io::Error::last_os_error().raw_os_error() != Some(ERROR_MORE_DATA as i32) || most > 1 << 16 {
-                    return Err(e);
+                let e = io::Error::last_os_error(); // before anything else can change it
+                if e.raw_os_error() != Some(ERROR_MORE_DATA as i32) || most > 1 << 16 {
+                    return Err(saying("listing its job", &e));
                 }
                 most *= 4;
                 continue;
@@ -370,13 +384,28 @@ fn capabilities(network: Network) -> io::Result<Vec<AnySid>> {
 }
 
 /// Undoes [`Sandbox::prepare`]: takes the AppContainer's permissions off these folders, and
-/// removes the AppContainer. For a module that is uninstalled.
+/// removes the AppContainer. For a module that is uninstalled. A folder that is gone is passed over,
+/// and one that can't be changed doesn't keep the rest from being done: the first such error is given
+/// at the end.
 pub fn remove(name: &str, paths: &[&Path]) -> io::Result<()> {
-    if let Ok(sid) = Sid::derive(name) {
-        for p in paths {
-            grant(p, &sid, 0, REVOKE_ACCESS)?;
-        }
+    let mut done = Ok(());
+    for p in paths {
+        done = done.and(withdraw(name, p));
     }
+    done.and(remove_container(name))
+}
+
+/// Takes back what a sandbox may do with one folder or file, and leaves it the rest. One that is gone
+/// is fine. A program that runs keeps the files it has open, so end it first. What a folder around
+/// this one gives it stays.
+pub fn withdraw(name: &str, path: &Path) -> io::Result<()> {
+    match grant(path, &Sid::derive(name)?, 0, REVOKE_ACCESS) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        r => r,
+    }
+}
+
+fn remove_container(name: &str) -> io::Result<()> {
     let n = wide(OsStr::new(&container_name(name)));
     // SAFETY: n is a NUL-terminated wide string.
     let hr = unsafe { DeleteAppContainerProfile(n.as_ptr()) };
@@ -428,7 +457,7 @@ impl Drop for Told {
 unsafe extern "system" fn over(hears: *mut c_void, _: bool) {
     // SAFETY: this is the Hears given with the wait, which Told keeps until no call can come.
     let hears = unsafe { &*hears.cast::<Hears>() };
-    if let Some(f) = hears.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+    if let Some(f) = hears.lock().unwrap_or_else(PoisonError::into_inner).take() {
         f();
     }
 }
@@ -711,15 +740,17 @@ impl Drop for Attributes {
 
 /// The last error, saying what was being done.
 fn last(doing: &str) -> io::Error {
-    let e = io::Error::last_os_error();
+    saying(doing, &io::Error::last_os_error())
+}
+
+fn saying(doing: &str, e: &io::Error) -> io::Error {
     io::Error::new(e.kind(), format!("{doing}: {e}"))
 }
 
 /// An error code (a Win32 error or an HRESULT), saying what was being done.
 fn code(doing: &str, c: i32) -> io::Error {
     let c = if c < 0 && (c as u32) & 0xFFFF_0000 == 0x8007_0000 { c & 0xFFFF } else { c };
-    let e = io::Error::from_raw_os_error(c);
-    io::Error::new(e.kind(), format!("{doing}: {e}"))
+    saying(doing, &io::Error::from_raw_os_error(c))
 }
 
 fn wide(s: &OsStr) -> Vec<u16> {

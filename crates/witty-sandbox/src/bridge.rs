@@ -5,10 +5,11 @@
 //! AppContainer it reaches no port of the host's. It does reach the ports of programs in the same
 //! AppContainer, so the host starts a bridge beside it, which passes each connection on to the
 //! proxy's pipe. The bridge is in the same sandbox and knows no secret, so it can do nothing the
-//! program can't.
+//! program can't. It isn't safe from the program either, so what it uses counts as the program's.
 
 use std::{
     io::{self, Write},
+    sync::Arc,
     time::Duration,
 };
 use tokio::{
@@ -17,7 +18,7 @@ use tokio::{
         TcpListener, TcpStream,
         windows::named_pipe::{ClientOptions, NamedPipeClient},
     },
-    sync::Notify,
+    sync::{Notify, Semaphore},
 };
 
 /// What the line that says the port starts with.
@@ -26,6 +27,10 @@ const SAYS: &str = "witty-bridge ";
 /// How long a connection whose program has said all it will is kept with nothing coming back. It
 /// takes one of the way out's places until then, and most programs that say no more are gone.
 const QUIET: Duration = Duration::from_secs(10);
+
+/// How many connections it passes on at once: as many as the way out takes. More wait their turn
+/// before they are accepted, and cost nothing here.
+const MOST: usize = 64;
 
 /// Runs the bridge to the pipe at `address`, for as long as this process runs. The first line it
 /// writes to its standard output says its port: [`bridge_port`] reads it.
@@ -37,11 +42,16 @@ pub fn bridge(address: &str) -> io::Result<()> {
         let mut out = io::stdout();
         writeln!(out, "{SAYS}{}", l.local_addr()?.port())?;
         out.flush()?;
+        let places = Arc::new(Semaphore::new(MOST));
         loop {
+            let place = places.clone().acquire_owned().await.map_err(io::Error::other)?;
             match l.accept().await {
                 Ok((c, _)) => {
                     let address = address.to_owned();
-                    tokio::task::spawn_local(async move { drop(pass(c, &address).await) });
+                    tokio::task::spawn_local(async move {
+                        let _ = pass(c, &address).await;
+                        drop(place);
+                    });
                 }
                 // Out of handles, most likely: wait for some to close.
                 Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,

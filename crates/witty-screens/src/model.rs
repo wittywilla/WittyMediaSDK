@@ -814,7 +814,8 @@ wire! {
         trailing: String,
         /// A control drawn in its row.
         control: Option<Control>,
-        /// The buttons of its detail panel.
+        /// The buttons of its detail panel, and what modules add to its page: they follow the
+        /// header's own buttons.
         actions: Vec<ItemAction>,
         /// What its QR code stands for.
         link: String,
@@ -842,7 +843,7 @@ wire! {
 }
 
 wire! {
-    /// One button of an item's detail panel.
+    /// One button of an item's detail panel, or one a module adds to a title's page.
     ItemAction {
         /// Its name.
         id: String,
@@ -853,6 +854,8 @@ wire! {
         ;
         /// The key it is drawn with: a, b, x or y.
         glyph: String,
+        /// One of the catalogue's icons.
+        icon: String,
     }
 }
 

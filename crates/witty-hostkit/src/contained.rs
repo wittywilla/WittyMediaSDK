@@ -13,8 +13,11 @@
 //!   proxy by its port, and the sandbox has none of this computer's; so a [`Bridge`] is started
 //!   beside the process, whose port leads to the pipe.
 
+use std::ffi::OsString;
 #[cfg(windows)]
 use std::io;
+#[cfg(windows)]
+pub use witty_sandbox::starting;
 pub use witty_sandbox::{Layers, Network, Sandbox, layers};
 
 /// A sandbox for one process, made ready with `Sandbox::prepare`.
@@ -64,13 +67,18 @@ pub fn listen(sandbox: &Sandbox, address: &str) -> io::Result<witty_api::socket:
     witty_api::socket::Listener::bind_with(address, move |o, a| security.create(o, a))
 }
 
+/// The environment of a process. A value may hold a path, which needn't be UTF-8.
+pub(crate) type Vars = Vec<(String, OsString)>;
+
 /// Puts the bridge's port where the way out's stands in the variables that name a proxy.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn lead(env: &mut [(String, String)], from: u16, to: u16) {
+fn lead(env: &mut [(String, OsString)], from: u16, to: u16) {
     let (from, to) = (format!("@127.0.0.1:{from}"), format!("@127.0.0.1:{to}"));
     for (k, v) in env {
-        if k.to_ascii_lowercase().ends_with("_proxy") {
-            *v = v.replace(&from, &to);
+        if k.to_ascii_lowercase().ends_with("_proxy")
+            && let Some(s) = v.to_str()
+        {
+            *v = s.replace(&from, &to).into();
         }
     }
 }
@@ -80,7 +88,7 @@ pub(crate) use windows::start;
 
 #[cfg(windows)]
 mod windows {
-    use super::{BRIDGE, Contained, lead};
+    use super::{BRIDGE, Contained, Vars, lead};
     use std::{
         fs::File,
         io::{self, PipeReader, PipeWriter},
@@ -111,25 +119,31 @@ mod windows {
         io::pipe().map_err(|e| format!("a pipe for it: {e}"))
     }
 
-    /// Starts a process, and its bridge first when it has one. `env` is its whole environment.
+    /// Starts a process, and its bridge first when it has one. `env` is its whole environment. `alone`
+    /// is called when the bridge has ended, just before the process is ended for it.
     pub(crate) async fn start(
         c: &Contained,
         command: &[String],
         dir: &Path,
-        mut env: Vec<(String, String)>,
+        mut env: Vars,
         within: Duration,
+        alone: impl FnOnce() + Send + 'static,
     ) -> Result<Begun, String> {
         let room = c.sandbox.room(1 + u32::from(c.bridge.is_some())).map_err(|e| e.to_string())?;
         let (mut bridge, mut says) = (None, Vec::new());
         if let Some(b) = &c.bridge {
             let ((out, stdout), (errors, stderr)) = (pipe()?, pipe()?);
-            let mut vars = vec![(BRIDGE.to_owned(), b.pipe.clone())];
-            vars.extend(std::env::var("SystemRoot").ok().map(|v| ("SystemRoot".to_owned(), v))); // its sockets need it
+            let mut vars = vec![(BRIDGE.to_owned(), b.pipe.clone().into())];
+            vars.extend(std::env::var_os("SystemRoot").map(|v| ("SystemRoot".to_owned(), v))); // its sockets need it
             let io = Stdio { stdin: None, stdout: Some(stdout.into()), stderr: Some(stderr.into()) };
             let mut p = spawn(&room, &b.command, None, vars, io).await?;
             // The process is no use without its way out, and starts again with a new one.
             let all = room.clone();
-            p.when_ended(move || drop(all.kill())).map_err(|e| e.to_string())?;
+            p.when_ended(move || {
+                alone();
+                drop(all.kill());
+            })
+            .map_err(|e| e.to_string())?;
             let mut lines = BufReader::new(ours(out)).lines();
             let port = async {
                 while let Ok(Some(l)) = lines.next_line().await {
@@ -152,18 +166,12 @@ mod windows {
     }
 
     /// Starting a program can take a while on a busy computer, so it doesn't hold up the runtime.
-    async fn spawn(
-        room: &Room,
-        command: &[String],
-        dir: Option<&Path>,
-        env: Vec<(String, String)>,
-        io: Stdio,
-    ) -> Result<Sandboxed, String> {
+    async fn spawn(room: &Room, command: &[String], dir: Option<&Path>, env: Vars, io: Stdio) -> Result<Sandboxed, String> {
         let (program, args) = command.split_first().ok_or("there is no program to run")?;
         let launch = Launch {
             program: program.into(),
             args: args.iter().map(Into::into).collect(),
-            env: env.into_iter().map(|(k, v)| (k.into(), v.into())).collect(),
+            env: env.into_iter().map(|(k, v)| (k.into(), v)).collect(),
             dir: dir.map(Into::into),
         };
         let (room, program) = (room.clone(), program.clone());
@@ -176,7 +184,7 @@ mod windows {
 mod tests {
     #[test]
     fn only_the_proxys_port_is_led_elsewhere() {
-        let e = |k: &str, v: &str| (k.to_owned(), v.to_owned());
+        let e = |k: &str, v: &str| (k.to_owned(), std::ffi::OsString::from(v));
         let mut env = vec![
             e("HTTPS_PROXY", "http://module:s@127.0.0.1:4000"),
             e("http_proxy", "http://m:s@127.0.0.1:4000"),

@@ -32,16 +32,18 @@ Where a platform lacks a layer (Landlock on an old kernel), the host says so in 
 
 A module's process runs in an AppContainer of its own, in a job, put round it from outside: there is no launcher, and the module does nothing for it. The host:
 
-1. Makes a `Sandbox` for the module with the folders it may read and write. `prepare()` gives the AppContainer its permissions on them. That walks each folder, so it is done at install and when the folders change, not at each start.
+1. Makes a `Sandbox` for the module with the folders it may read and write. `prepare()` gives the AppContainer its permissions on them. That walks each folder, so it is done at install and when the folders change, not at each start. What it says of a folder replaces what was said before. A folder an administrator takes back needs `withdraw()`, with the module stopped, as a running program keeps the files it has open. `remove()` undoes all of it when the module is uninstalled.
 2. Listens for the module with `contained::listen`, once for the Host API and once for its egress proxy (`Egress::serve`). Only that AppContainer and the host's own account can open those pipes, so each module has its own.
 3. Gives the supervisor `Config::sandbox`. A process that has one is never started without it.
 
 Four things about AppContainers decide the rest:
 
 - **It can make a pipe only in a place of its own.** `WITTY_MODULE_SOCKET` is `\\.\pipe\LOCAL\<name>`, and the host opens the same pipe under the AppContainer's own path (`Sandbox::pipe`). No other AppContainer can open it.
-- **It reaches no port of the host's, but does reach the ports of its own AppContainer.** So the supervisor starts a small bridge beside the process, in the same AppContainer and job. It listens on a port and passes each connection to the proxy's pipe. The process finds the bridge's port in the proxy variables, so every HTTP client works as it is. The bridge has no secret and no rights the module lacks; when it ends, the process is started again with a new one. It is the host's own program, which calls `contained::bridge_if_asked()` first in its `main`, so the AppContainer must be allowed to read that file.
-- **The job holds the number of programs:** the process, and the bridge if it has one. With `programs`, that limit is off, and what the process starts is in the same AppContainer and job. The limits for each program work as they do without the sandbox. The bridge isn't counted in them.
+- **It reaches no port of the host's, but does reach the ports of its own AppContainer.** So the supervisor starts a small bridge beside the process, in the same AppContainer and job. It listens on a port and passes each connection to the proxy's pipe. The process finds the bridge's port in the proxy variables, so every HTTP client works as it is. The bridge has no secret and no rights the module lacks, and passes on 64 connections at once, as many as the proxy takes. When it ends, the log says so and the process is started again with a new one. It is the host's own program, which calls `contained::bridge_if_asked()` first in its `main`, so the AppContainer must be allowed to read that file.
+- **The job holds the number of programs:** the process, and the bridge if it has one. With `programs`, that limit is off, and what the process starts is in the same AppContainer and job. The limits for each program work as they do without the sandbox. The bridge counts as the module's own use: programs of one AppContainer can open each other, so a module could run code in its bridge.
 - **`TEMP` and `LOCALAPPDATA` are its own,** in the AppContainer's folder, whatever the host sets.
+
+A host that starts other programs itself holds `contained::starting()` while it does. While a sandboxed program starts, its standard handles can be inherited, and one of them carries the module's first token.
 
 `Network::Open` gives the AppContainer the internet and the home network without the proxy, which holds no names. It is for a module with `network` for any host, or `network.listen.lan`. It never opens this computer's own ports.
 

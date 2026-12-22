@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 use tempfile::TempDir;
-use witty_sandbox::{Launch, Network, Room, Sandbox, Sandboxed, Stdio, bridge_port, layers, remove};
+use witty_sandbox::{Launch, Network, Room, Sandbox, Sandboxed, Stdio, bridge_port, layers, remove, starting, withdraw};
 
 const GOT_OUT: u32 = 0;
 const STOPPED: u32 = 3;
@@ -119,6 +119,81 @@ fn only_its_own_folders() {
     assert_eq!(code, STOPPED, "it wrote to the person's own folder: {why}");
 
     assert_eq!(bare(&["read", s(&at(&theirs, "a.txt"))]), GOT_OUT, "outside, the probe can");
+}
+
+#[test]
+fn a_folder_it_may_only_read_from_now_on_is_no_longer_written() {
+    let mine = folder();
+    let old = mine.path().join("a.txt");
+    std::fs::write(&old, "x").unwrap();
+    let c = Case::new("less", &[], &[mine.path()], None);
+    assert_eq!(c.run(&["write", s(&old)]).0, GOT_OUT, "it may, at first");
+    Sandbox::new(c.sandbox.name()).read(probe()).read(mine.path()).prepare().unwrap();
+    assert_eq!(c.run(&["read", s(&old)]).0, GOT_OUT, "it still reads it");
+    for p in [old, mine.path().join("new.txt")] {
+        let (code, why) = c.run(&["write", s(&p)]);
+        assert_eq!(code, STOPPED, "it still writes {}: {why}", p.display());
+    }
+}
+
+#[test]
+fn one_folder_is_taken_back_alone() {
+    let (kept, gone) = (folder(), folder());
+    for d in [&kept, &gone] {
+        std::fs::write(d.path().join("a.txt"), "x").unwrap();
+    }
+    let c = Case::new("withdraw", &[], &[kept.path(), gone.path()], None);
+    let (kept, file) = (kept.path().join("a.txt"), gone.path().join("a.txt"));
+    assert_eq!(c.run(&["read", s(&file)]).0, GOT_OUT, "it may, at first");
+    withdraw(c.sandbox.name(), gone.path()).unwrap();
+    for how in ["read", "write"] {
+        let (code, why) = c.run(&[how, s(&file)]);
+        assert_eq!(code, STOPPED, "{how} still works: {why}");
+        assert_eq!(c.run(&[how, s(&kept)]).0, GOT_OUT, "the other folder is still its own");
+    }
+    withdraw(c.sandbox.name(), &gone.path().join("never/was")).unwrap();
+}
+
+#[test]
+fn removing_goes_on_past_a_folder_that_fails() {
+    let (deleted, left) = (folder(), folder());
+    let file = left.path().join("a.txt");
+    std::fs::write(&file, "x").unwrap();
+    let mut c = Case::new("remove", &[deleted.path(), left.path()], &[], None);
+    assert_eq!(c.run(&["read", s(&file)]).0, GOT_OUT, "it may, at first");
+    let home = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join("Packages");
+    let made = || {
+        let name = format!("witty.{}", c.sandbox.name()).to_lowercase();
+        std::fs::read_dir(&home).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().to_lowercase() == name)
+    };
+    assert!(made(), "its AppContainer has a folder");
+
+    let gone = deleted.path().to_owned();
+    drop(deleted);
+    let wrong = left.path().join("a|b"); // no such name can be
+    let e = remove(c.sandbox.name(), &[&gone, &wrong, left.path()]).unwrap_err();
+    assert!(e.to_string().contains("a|b"), "the first real error is given: {e}");
+    assert!(!made(), "its AppContainer is gone");
+
+    // The same name is the same sandbox, so it would still read the folder if it had been left.
+    c.granted = vec![probe()];
+    Sandbox::new(c.sandbox.name()).read(probe()).prepare().unwrap();
+    let (code, why) = c.run(&["read", s(&file)]);
+    assert_eq!(code, STOPPED, "the last folder kept its permissions: {why}");
+}
+
+#[test]
+fn a_start_waits_for_the_one_before() {
+    let c = Case::new("one-by-one", &[], &[], None);
+    let room = c.sandbox.room(1).unwrap();
+    let (told, hears) = std::sync::mpsc::channel();
+    let alone = starting();
+    std::thread::scope(|t| {
+        t.spawn(|| told.send(start(&room, &["sleep", "60"], Stdio::default())).unwrap());
+        assert!(hears.recv_timeout(Duration::from_millis(500)).is_err(), "it started beside another");
+        drop(alone);
+        hears.recv_timeout(Duration::from_secs(30)).expect("and then it starts");
+    });
 }
 
 #[test]
@@ -327,6 +402,48 @@ async fn the_bridge_leads_to_its_pipe() {
     answers.await.unwrap();
     let alone = tokio::task::spawn_blocking(move || c.run(&["loop"])).await.unwrap();
     assert_eq!(alone.0, GOT_OUT, "its own ports are its own: {}", alone.1);
+}
+
+/// More connections than the way out takes wait at the bridge's port, and cost it nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_bridge_passes_on_only_so_many_at_once() {
+    use tokio::net::{TcpStream, windows::named_pipe::ServerOptions};
+    let at = format!(r"\\.\pipe\witty-sandbox-test-{}-many", std::process::id());
+    let mut next = ServerOptions::new().first_pipe_instance(true).create(&at).unwrap();
+    let mut bridge = std::process::Command::new(probe()).args(["bridge", &at]).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(bridge.stdout.take().unwrap()), &mut line).unwrap();
+    let port = bridge_port(&line).expect("it says its port");
+    let mut programs = Vec::new();
+    for _ in 0..70 {
+        programs.push(TcpStream::connect(("127.0.0.1", port)).await.unwrap());
+    }
+    let mut open = Vec::new();
+    while let Ok(r) = tokio::time::timeout(Duration::from_secs(if open.len() < 64 { 30 } else { 1 }), next.connect()).await {
+        r.unwrap();
+        open.push(std::mem::replace(&mut next, ServerOptions::new().create(&at).unwrap()));
+    }
+    assert_eq!(open.len(), 64);
+    open.pop(); // the proxy is done with one, so another has its place
+    tokio::time::timeout(Duration::from_secs(30), next.connect()).await.expect("the next one comes").unwrap();
+    bridge.kill().unwrap();
+    bridge.wait().unwrap();
+}
+
+/// Why the bridge's use counts as the module's: a sandbox doesn't keep its own programs apart.
+#[test]
+fn programs_of_one_sandbox_can_open_each_other_and_no_other() {
+    let (c, other) = (Case::new("apart", &[], &[], None), Case::new("apart-other", &[], &[], None));
+    let room = c.sandbox.room(2).unwrap();
+    let (mine, theirs) = (start(&room, &["sleep", "60"], Stdio::default()), other.sandbox.room(1).unwrap());
+    let theirs = start(&theirs, &["sleep", "60"], Stdio::default());
+    let (code, why) = c.run_in(&room, &["take", &mine.pid().to_string()]);
+    assert_eq!(code, GOT_OUT, "{why}");
+    for pid in [theirs.pid(), std::process::id()] {
+        let (code, why) = c.run_in(&room, &["take", &pid.to_string()]);
+        assert_eq!(code, STOPPED, "it opened a process outside its sandbox: {why}");
+    }
+    assert_eq!(bare(&["take", &theirs.pid().to_string()]), GOT_OUT, "outside, the probe can");
 }
 
 #[test]

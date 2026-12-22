@@ -4,13 +4,14 @@
 //! The supervisor of one program.
 
 use crate::{
-    contained::Contained,
+    contained::{Contained, Vars},
     usage::{self, Usage},
 };
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use jiff::Timestamp;
 use std::{
     collections::HashMap,
+    ffi::OsString,
     fmt,
     path::PathBuf,
     pin::Pin,
@@ -287,12 +288,12 @@ struct Life {
     secret: String,
     started: Instant,
     /// Why the host ended it, when it did.
-    killed: Mutex<Option<String>>,
+    killed: Arc<Mutex<Option<String>>>,
     /// How it ended, once it has.
     ended: watch::Receiver<Option<String>>,
     /// It was told to end. Until its end is noticed it is still the running one, but no call is
     /// sent to it.
-    ending: AtomicBool,
+    ending: Arc<AtomicBool>,
     #[cfg(windows)]
     held: Mutex<Option<Held>>,
 }
@@ -302,8 +303,8 @@ struct Life {
 enum Held {
     /// A job, which ends them when it is closed.
     Job(win32job::Job),
-    /// The room of its sandbox, and its bridge there.
-    Room(witty_sandbox::Room, Option<witty_sandbox::Sandboxed>),
+    /// The room of its sandbox, and its bridge there, which is told of as long as it is kept.
+    Room { room: witty_sandbox::Room, _bridge: Option<witty_sandbox::Sandboxed> },
 }
 
 #[cfg(windows)]
@@ -311,7 +312,7 @@ impl Drop for Held {
     fn drop(&mut self) {
         // A job ends what is in it when it is closed. The room is also held by what waits for the
         // program's end, so it is told to.
-        if let Self::Room(room, _) = self {
+        if let Self::Room { room, .. } = self {
             let _ = room.kill(); // it may be empty already
         }
     }
@@ -324,6 +325,8 @@ struct Begun {
     socket: String,
     stdin: Input,
     says: Vec<Output>,
+    killed: Arc<Mutex<Option<String>>>,
+    ending: Arc<AtomicBool>,
     /// How it ended, once it has. Dropped, it ends the program.
     end: Pin<Box<dyn Future<Output = String> + Send>>,
     #[cfg(windows)]
@@ -526,19 +529,19 @@ impl Process {
 
     async fn launch(&self) -> Result<Arc<Life>, String> {
         let c = &self.0.c;
-        let mut env: Vec<(String, String)> =
-            basics().filter_map(|(k, v)| Some((k.to_owned(), v.into_string().ok()?))).chain(c.env.iter().cloned()).collect();
-        let mut set = |k: &str, v: &str| env.push((k.to_owned(), v.to_owned()));
-        set(witty_api::wire::env::HOST_SOCKET, &c.host);
-        set(witty_api::wire::env::PROCESS, &c.name);
-        set(witty_api::wire::env::MODULE, &c.module);
+        let given = c.env.iter().map(|(k, v)| (k.clone(), v.into()));
+        let mut env: Vars = basics().map(|(k, v)| (k.to_owned(), v)).chain(given).collect();
+        let mut set = |k: &str, v: OsString| env.push((k.to_owned(), v));
+        set(witty_api::wire::env::HOST_SOCKET, c.host.clone().into());
+        set(witty_api::wire::env::PROCESS, c.name.clone().into());
+        set(witty_api::wire::env::MODULE, c.module.clone().into());
         if let Some(h) = &c.helper {
-            set(witty_api::wire::env::BUNDLED, &h.dir.to_string_lossy());
+            set(witty_api::wire::env::BUNDLED, h.dir.clone().into());
             // Only the package's own folder: the system's are never added.
             #[cfg(target_os = "linux")]
-            set("LD_LIBRARY_PATH", &h.dir.to_string_lossy());
+            set("LD_LIBRARY_PATH", h.dir.clone().into());
             match h.user_library.as_deref().map(user_library) {
-                Some(Ok(p)) => set(witty_api::wire::env::USER_LIBRARY, &p.to_string_lossy()),
+                Some(Ok(p)) => set(witty_api::wire::env::USER_LIBRARY, p.into()),
                 Some(Err(why)) => (c.log)(format!("The library an administrator supplied isn't given to {}: {why}", c.name)),
                 None => {}
             }
@@ -570,16 +573,16 @@ impl Process {
             http: Http::new(&begun.socket),
             secret,
             started: Instant::now(),
-            killed: Mutex::default(),
+            killed: begun.killed,
             ended,
-            ending: AtomicBool::new(false),
+            ending: begun.ending,
             #[cfg(windows)]
             held: Mutex::new(begun.held),
         }))
     }
 
     /// Starts the program as the command says.
-    async fn bare(&self, env: Vec<(String, String)>) -> Result<Begun, String> {
+    async fn bare(&self, env: Vars) -> Result<Begun, String> {
         let c = &self.0.c;
         let (program, args) = c.command.split_first().ok_or("there is no program to run")?;
         let mut cmd = Command::new(program);
@@ -594,9 +597,14 @@ impl Process {
         let program = program.clone();
         #[cfg_attr(not(windows), allow(unused_variables))]
         let (mut child, job) = tokio::task::spawn_blocking(move || {
+            #[cfg(windows)]
+            let alone = witty_sandbox::starting();
             let child = cmd.spawn().map_err(|e| format!("{program}: {e}"))?;
             #[cfg(windows)]
-            let job = contain(&child);
+            let job = {
+                drop(alone);
+                contain(&child)
+            };
             #[cfg(not(windows))]
             let job = ();
             Ok::<_, String>((child, job))
@@ -608,6 +616,8 @@ impl Process {
             socket: c.socket.clone(),
             stdin: Box::new(child.stdin.take().expect("it is piped")),
             says: [child.stdout.take().map(boxed), child.stderr.take().map(boxed)].into_iter().flatten().collect(),
+            killed: Arc::default(),
+            ending: Arc::default(),
             end: Box::pin(async move { child.wait().await.map_or_else(|e| e.to_string(), |s| s.to_string()) }),
             #[cfg(windows)]
             held: job.map(Held::Job),
@@ -616,12 +626,22 @@ impl Process {
 
     /// Starts the program in its sandbox.
     #[cfg(windows)]
-    async fn contain(&self, b: &Contained, mut env: Vec<(String, String)>) -> Result<Begun, String> {
+    async fn contain(&self, b: &Contained, mut env: Vars) -> Result<Begun, String> {
         let c = &self.0.c;
         let name = c.socket.strip_prefix(r"\\.\pipe\").ok_or("its socket isn't a pipe of this computer")?;
         let at = b.sandbox.pipe(name).map_err(|e| e.to_string())?;
-        env.push((witty_api::wire::env::MODULE_SOCKET.to_owned(), at.inside));
-        let mut s = crate::contained::start(b, &c.command, &c.dir, env, c.policy.start).await?;
+        env.push((witty_api::wire::env::MODULE_SOCKET.to_owned(), at.inside.into()));
+        let (killed, ending) = (Arc::<Mutex<Option<String>>>::default(), Arc::<AtomicBool>::default());
+        let alone = {
+            let (killed, ending, log) = (killed.clone(), ending.clone(), c.log.clone());
+            move || {
+                // When the host ends the process, its bridge goes with it.
+                if !ending.load(Ordering::Relaxed) {
+                    ended_for(&killed, "its bridge to its way out ended", &log);
+                }
+            }
+        };
+        let mut s = crate::contained::start(b, &c.command, &c.dir, env, c.policy.start, alone).await?;
         let (over, ended) = tokio::sync::oneshot::channel();
         let tell = move || {
             let _ = over.send(()); // nobody hears it once the host has let go
@@ -632,6 +652,8 @@ impl Process {
             socket: at.outside,
             stdin: Box::new(s.stdin),
             says: s.says.into_iter().map(boxed).collect(),
+            killed,
+            ending,
             end: Box::pin(async move {
                 let _ = ended.await;
                 match s.process.wait(Some(Duration::ZERO)) {
@@ -640,14 +662,14 @@ impl Process {
                     Err(e) => e.to_string(),
                 }
             }),
-            held: Some(Held::Room(s.room, s.bridge)),
+            held: Some(Held::Room { room: s.room, _bridge: s.bridge }),
         })
     }
 
     /// No other system's sandbox is put round a program from outside. One that asks for it isn't
     /// started without.
     #[cfg(not(windows))]
-    async fn contain(&self, _: &Contained, _: Vec<(String, String)>) -> Result<Begun, String> {
+    async fn contain(&self, _: &Contained, _: Vars) -> Result<Begun, String> {
         Err("this system has no sandbox to start it in".into())
     }
 
@@ -667,7 +689,10 @@ impl Process {
         };
         tokio::select! {
             () = asking => Ok(()),
-            how = l.ended() => Err(format!("it ended while starting ({how})")),
+            how = l.ended() => {
+                let killed = l.killed.lock().expect("never held over a panic").take();
+                Err(killed.unwrap_or_else(|| format!("it ended while starting ({how})")))
+            }
             () = tokio::time::sleep(within) => Err(format!("it wasn't ready after {within:?}: {last}")),
         }
     }
@@ -941,8 +966,7 @@ impl Meter {
 
 impl Life {
     fn kill_for(&self, why: &str, log: &Told<String>) {
-        log(format!("the host ended this process: {why}"));
-        *self.killed.lock().expect("never held over a panic") = Some(format!("the host ended it, as {why}"));
+        ended_for(&self.killed, why, log);
         self.kill();
     }
 
@@ -952,6 +976,12 @@ impl Life {
         #[cfg(windows)]
         drop(self.held.lock().expect("never held over a panic").take()); // it ends all in it
     }
+}
+
+/// Says why the host ends a process, in its log and for its state.
+fn ended_for(killed: &Mutex<Option<String>>, why: &str, log: &Told<String>) {
+    log(format!("the host ended this process: {why}"));
+    *killed.lock().expect("never held over a panic") = Some(format!("the host ended it, as {why}"));
 }
 
 type Output = Box<dyn AsyncRead + Send + Unpin>;
@@ -1042,11 +1072,8 @@ impl Life {
                 Some(Held::Job(j)) => {
                     j.query_process_id_list().map(|l| l.into_iter().filter_map(|p| u32::try_from(p).ok()).collect()).unwrap_or_default()
                 }
-                // The bridge is the host's, and not in the module's budget.
-                Some(Held::Room(r, bridge)) => {
-                    let bridge = bridge.as_ref().map(witty_sandbox::Sandboxed::pid);
-                    r.members().unwrap_or_default().into_iter().filter(|p| Some(*p) != bridge).collect()
-                }
+                // With its bridge: only the module makes that work, and could run code of its own in it.
+                Some(Held::Room { room, .. }) => room.members().unwrap_or_default(),
                 None => Vec::new(),
             };
             if !list.is_empty() {
