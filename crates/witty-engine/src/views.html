@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A view, as an app opens it</title>
+<link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
+<script type="application/json" id="what">{{WHAT}}</script>
+<script type="module">
+  import { connect } from '/test/bridge.js'
+  const what = JSON.parse(document.getElementById('what').textContent)
+  const features = { fullscreen: 'fullscreen', autoplay: 'autoplay', gamepad: 'gamepad', 'clipboard-write': 'clipboard-write' }
+  const has = what.state.views[what.view.name].features ?? []
+  const frame = document.createElement('iframe')
+  frame.sandbox = `allow-scripts${has.includes('pointer-lock') ? ' allow-pointer-lock' : ''}`
+  frame.allow = has.map((f) => features[f]).filter(Boolean).map((f) => `${f} *`).join('; ')
+  frame.src = what.src
+  const nothing = () => {}
+  const theme = () => ({
+    mode: 'dark',
+    tokens: {
+      surface: '#101014', surfaceRaised: '#1a1a20', text: '#f4f4f6', textMuted: '#a5a5b0', accent: '#7c9cff', onAccent: '#0b0b10',
+      border: '#30303a', field: '#22222a', danger: '#ff7a7a', focus: '#ffffff', radius: 8, font: 'system-ui, sans-serif',
+    },
+  })
+  frame.addEventListener('load', () => connect(frame, {
+    ...what, theme, go: nothing, play: nothing, plays: nothing, note: nothing, key: nothing, size: nothing, close: nothing,
+  }), { once: true })
+  document.body.append(frame)
+</script>

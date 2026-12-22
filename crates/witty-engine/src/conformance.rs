@@ -189,6 +189,7 @@ struct Run<'a> {
     p: &'a Project,
     h: WittyHost,
     doc: Value,
+    programs: &'a BTreeMap<String, PathBuf>,
     used: BTreeMap<String, Used>,
 }
 
@@ -221,12 +222,12 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         o.people = test_people().into();
     })?;
     let doc = std::fs::read_to_string(p.dir.join(&p.manifest.routes)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    let mut r = Run { p, h, doc, used: BTreeMap::new() };
+    let mut r = Run { p, h, doc, programs, used: BTreeMap::new() };
     let mut tests = Vec::new();
     macro_rules! tests {
         ($($id:literal $title:literal $f:ident)*) => { $({
             let start = Instant::now();
-            let found = if p.manifest.processes.is_empty() { skip("the module runs nothing") } else { r.$f().await };
+            let found = if p.manifest.processes.is_empty() && $id != "views.load" { skip("the module runs nothing") } else { r.$f().await };
             let (outcome, found) = match found {
                 Ok(()) => (Outcome::Passed, vec![]),
                 Err(Found::Wrong(w)) if BUSY.contains(&$id) => (Outcome::Warned, w),
@@ -252,6 +253,8 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         "scan.identify" "A module that identifies files answers for one with its endings" identify
         "scan.facets" "A module with facets fills in every one" facets
         "features.answer" "A module that provides a feature answers every call of its contract" features
+        "views.load" "Every view comes up without an error or a request that fails" views
+        "programs.start" "Every program of the module's own starts, and stops when asked" own_programs
         "events.once" "An event that comes twice is fine" events
         "lifecycle.switch" "It can be turned off and on" switch
         "lifecycle.backup" "It can be backed up and restored" backup
@@ -832,6 +835,40 @@ impl Run<'_> {
         wrong(bad)
     }
 
+    /// Each view, opened once in a browser this computer has. It has no window and makes no sound.
+    async fn views(&mut self) -> Checked {
+        if self.p.manifest.views.is_empty() {
+            return skip("the module has no views");
+        }
+        match crate::views::load(&self.h, "admin").await {
+            crate::views::Loaded::NoBrowser(why) => skip(&why),
+            crate::views::Loaded::Views(found) => wrong(found),
+        }
+    }
+
+    /// The programs that are no process of it, which it starts itself (`programs` of the permission). Its
+    /// arguments are the module's to know, so each is started without any: one that says how it is used and
+    /// ends is fine, and so is one that runs until it is asked to stop.
+    async fn own_programs(&mut self) -> Checked {
+        let own: Vec<&str> = self.p.manifest.own_programs().collect();
+        if own.is_empty() {
+            return skip("the module starts no program of its own");
+        }
+        // Elsewhere a program could open a window, and nothing keeps it from that.
+        if !cfg!(target_os = "linux") {
+            return skip("they are tried on Linux, where they can't open a window");
+        }
+        let mut bad = vec![];
+        for name in own {
+            let Some(program) = self.programs.get(name) else {
+                bad.push(format!("{name} wasn't built"));
+                continue;
+            };
+            bad.extend(runs(program).await.err().map(|why| format!("{name} {why}")));
+        }
+        wrong(bad)
+    }
+
     async fn switch(&mut self) -> Checked {
         for p in self.h.processes().values() {
             let c = p.acquire().await?.client(&Asked::default())?;
@@ -914,6 +951,48 @@ impl Run<'_> {
             vec![]
         })
     }
+}
+
+/// Starts a program with nothing to do, no window to open and a folder of its own, and has it stop.
+#[cfg(target_os = "linux")]
+async fn runs(program: &std::path::Path) -> Result<(), String> {
+    use std::{os::unix::process::ExitStatusExt, process::Stdio};
+    let said = |e: std::io::Error| format!("couldn't be started: {e}");
+    let dir = tempfile::tempdir().map_err(said)?;
+    let printed = dir.path().join("printed");
+    let out = std::fs::File::create(&printed).map_err(said)?;
+    let mut c = tokio::process::Command::new(program);
+    c.env_clear().envs(std::env::var_os("PATH").map(|p| ("PATH", p))).env("HOME", dir.path()).current_dir(dir.path());
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(out).process_group(0).kill_on_drop(true);
+    let mut child = c.spawn().map_err(said)?;
+    let status = match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
+        Ok(status) => status.map_err(said)?,
+        Err(_) => {
+            if let Some(pid) = child.id() {
+                witty_hostkit::process::terminate(pid);
+            }
+            return match tokio::time::timeout(Duration::from_secs(5), child.wait()).await {
+                Ok(_) => Ok(()),
+                Err(_) => {
+                    let _ = child.kill().await;
+                    Err("was still running 5 s after being asked to stop, and had to be ended".into())
+                }
+            };
+        }
+    };
+    let why = match (status.signal(), status.code()) {
+        (Some(s), _) => format!("crashed as it started (signal {s})"),
+        // A shell's words for a program that can't be run, and a panic of a Rust one.
+        (_, Some(code @ (101 | 126 | 127))) => format!("failed as it started (exit code {code})"),
+        _ => return Ok(()),
+    };
+    let text = std::fs::read(&printed).unwrap_or_default();
+    Err(format!("{why}: {}", start_of(&text).trim()))
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn runs(_: &std::path::Path) -> Result<(), String> {
+    Ok(())
 }
 
 /// The first of an answer, to show.
@@ -1057,6 +1136,27 @@ mod budget_tests {
         assert_eq!(example_bytes("data:image/png;base64,iVBORw==").unwrap(), [0x89, b'P', b'N', b'G']);
         assert_eq!(example_bytes("plain").unwrap(), b"plain");
         assert!(example_bytes("data:image/png;base64,***").is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_program_starts_and_stops_or_says_why_not() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let program = |name: &str, body: &str| {
+            let p = d.path().join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p
+        };
+        runs(&program("usage", "echo usage >&2; exit 2")).await.unwrap();
+        runs(&program("stays", "exec sleep 60")).await.unwrap();
+        runs(&program("window", "test -z \"$DISPLAY$WAYLAND_DISPLAY\" || exit 127")).await.unwrap();
+        let lacks = runs(&program("lacks", "echo no library >&2; exit 127")).await.unwrap_err();
+        assert!(lacks.contains("127") && lacks.contains("no library"), "{lacks}");
+        assert!(runs(&program("crash", "kill -SEGV $$")).await.unwrap_err().contains("signal 11"));
+        assert!(runs(&program("deaf", "trap '' TERM; while :; do sleep 1; done")).await.unwrap_err().contains("had to be ended"));
+        assert!(runs(&d.path().join("missing")).await.is_err());
     }
 
     #[test]

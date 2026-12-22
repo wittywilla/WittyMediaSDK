@@ -155,6 +155,14 @@
             "pattern": "^https://"
           }
         },
+        "viewImageSettings": {
+          "description": "What the settings are called whose address the module's views load pictures from too (views.<name>.imageSettings in witty.json), without repeats and sorted: an administrator chooses those hosts after installing it. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "ports": {
           "description": "The ports the module may bind on the home network (permissions[].ports in witty.json), sorted and without repeats, so a store can show them with the capabilities before anything is downloaded. Left out when there are none.",
           "type": "array",

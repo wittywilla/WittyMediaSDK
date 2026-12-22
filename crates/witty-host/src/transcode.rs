@@ -70,6 +70,8 @@ pub struct Stream {
     pub seconds: (bool, bool),
     /// Its first segment was made at once (`warm`).
     pub warm: bool,
+    /// Something asked for its playlist or a segment, so a warm one is played now.
+    pub asked: bool,
     /// The route of the module that has the media's bytes, when `media` came with `route`.
     pub source: Option<RouteBytes>,
 }

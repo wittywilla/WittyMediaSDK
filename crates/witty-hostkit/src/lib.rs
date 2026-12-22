@@ -186,6 +186,12 @@ pub const CODES: &[Code] = &[
         fix: "Make it with witty catalog add, which keeps it sorted, and look for what is wrong with witty catalog check.",
     },
     Code {
+        code: "WM6015",
+        title: "The catalogue is newer than this reads",
+        explain: "The catalogue's format is newer than the one this server or tool reads, so it can't know what the fields mean. Nothing of it is used.",
+        fix: "Update the server or the SDK.",
+    },
+    Code {
         code: "WM6023",
         title: "It can't open the data",
         explain: "The module's data was kept by a later build than this one, or it is older than this one can bring up to date. Installing it could lose what people have saved.",
@@ -196,12 +202,6 @@ pub const CODES: &[Code] = &[
         title: "Not on that channel",
         explain: "The package is on another channel than the module follows, and that channel doesn't offer it. Nightly and testing have only their own builds. Alpha, beta and stable have theirs and what is steadier.",
         fix: "Choose the package's channel for the module, or get a package of the channel it follows.",
-    },
-    Code {
-        code: "WM6015",
-        title: "The catalogue is newer than this reads",
-        explain: "The catalogue's format is newer than the one this server or tool reads, so it can't know what the fields mean. Nothing of it is used.",
-        fix: "Update the server or the SDK.",
     },
 ];
 

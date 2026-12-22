@@ -232,6 +232,7 @@ fn the_view_bridge_is_read_the_same() {
         json!({"jsonrpc":"2.0","id":2,"result":null}),
         json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"no"}}),
         json!({"jsonrpc":"2.0","method":"visibility","params":{}}),
+        json!({"jsonrpc":"2.0","method":"controls","params":{"actions":["play","seek"]}}),
         json!({"jsonrpc":"2.0","id":3,"method":"image","params":{"item":"1","kind":"thumbnail","width":4096}}),
         json!({"jsonrpc":"2.0","id":4,"method":"close","params":{"result":{"folders":["/media/films"]}}}),
         json!({"jsonrpc":"2.0","id":5,"method":"save","params":{"name":"stats-cpu.csv","type":"text/csv; charset=utf-8","data":"a,b\n1,2\n"}}),

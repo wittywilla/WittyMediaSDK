@@ -591,7 +591,8 @@ fn a_server_command_and_a_buttons_own_actions_are_taken() {
     let page: witty_screens::Page = serde_json::from_value(serde_json::json!({
         "id": "backups", "kind": "custom", "title": "Backups",
         "sections": [
-            {"id": "check", "component": "Button", "props": {"label": "Check", "op": "admin.backup.check", "reauth": "password"}},
+            {"id": "check", "component": "Button", "props": {"label": "Check", "op": "admin.backup.check", "reauth": "password",
+                "params": {"keep": 1, "confirm": {"password": "a guess of the page's own"}}}},
             {"id": "get", "component": "Button", "props": {"label": "Download", "download": "/api/v2/backups/3", "filename": "backup.zip"}},
             {"id": "key", "component": "Button", "props": {"label": "Copy", "copy": "made-up-key"}},
             {"id": "restore", "component": "Button",
@@ -610,6 +611,8 @@ fn a_server_command_and_a_buttons_own_actions_are_taken() {
     let doc = witty_screens::render(&page, &ctx).unwrap();
     let action = |id: &str| doc.root.children.iter().find(|n| n.id == id).and_then(|n| n.action.as_deref().cloned()).unwrap();
     assert_eq!((action("check").kind.as_str(), action("check").reauth.as_str()), ("command", "password"));
+    let sent = action("check").params;
+    assert!(sent.contains_key("keep") && !sent.contains_key("confirm"), "only the app puts the password there: {sent:?}");
     assert_eq!((action("get").kind.as_str(), action("get").url.as_str()), ("download", "/api/v2/backups/3"));
     assert_eq!(action("key").kind, "copy");
     let up = action("restore");

@@ -357,9 +357,45 @@ const DEVICES = [{ id: 'living-room', name: 'Living room TV' }, { id: 'kitchen',
 let castTo = ''
 // The last thing the host asked the view (back, control), and whether the view handled it.
 let hostAsked = ''
+// What the open view says it takes control of (controls), or null when it said nothing since it loaded.
+let controls = null
+const CONTROLS = ['play', 'pause', 'seek', 'skip', 'stop', 'next', 'previous', 'volume']
+/** Shows what the view takes. Only that can be asked, and stop, which an app asks before it closes any view. */
+function showControls(name) {
+  const player = (state.manifest.extends?.players ?? []).some((p) => p.view === name)
+  const list = controls ?? (player ? CONTROLS : [])
+  const line = $('controls')
+  if (line) line.textContent = `It takes control of: ${list.join(', ') || 'nothing'}${controls ? '' : player ? ' (a player that sent no list takes all)' : ' (it sent no list)'}`
+  for (const b of document.querySelectorAll('button.control')) b.disabled = b.dataset.action !== 'stop' && !list.includes(b.dataset.action)
+}
 // Asks the open view something: set by bridge().
 let askView = async () => false
-const said = (answer) => (answer === 'refused' ? 'refused, it can’t now' : answer ? 'handled' : 'not handled')
+/** Goes back as an app does: the view first, then what it was given before, then the page under it. */
+async function goBack(name) {
+  const handled = await askView('back')
+  const before = handled ? undefined : earlier.pop()
+  if (before !== undefined) {
+    shownView = name
+    opened(before)
+  }
+  hostAsked = `back: ${handled ? 'the view handled it' : before === undefined ? 'not handled, the host goes back' : 'not handled, the view has what it was given before'}`
+  $('host-asked').textContent = hostAsked
+}
+// Tells the open view new params, as an app does when it opens the view that is open already.
+let tellView = () => {}
+// What the open view had before, for going back.
+let earlier = []
+const opened = (text) => {
+  try {
+    tellView('params', { params: JSON.parse(text.trim() || '{}') })
+  } catch (e) {
+    return toast(`What the view is given isn't JSON: ${e.message}`)
+  }
+  given[shownView] = text
+  if ($('params')) $('params').value = text
+  return true
+}
+const said = (answer) => (answer === 'silent' ? 'no answer in 15 s: it stays open, and the person may close it anyway' : answer === 'refused' ? 'refused, it can’t now' : answer ? 'handled' : 'not handled')
 
 /** The look of each mode, as the tokens of witty-schemas' themeTokens, for a view to set as CSS variables. */
 const THEMES = {
@@ -444,11 +480,13 @@ function views() {
       el('label', {}, 'Device picker picks', el('select', { id: 'cast-to', onchange: (e) => (castTo = e.target.value) },
         el('option', { value: '', selected: !castTo }, 'Nothing (cancelled)'),
         DEVICES.map((d) => el('option', { value: d.id, selected: d.id === castTo }, d.name)))),
-      el('button', { type: 'button', id: 'ask-back', onclick: async () => { hostAsked = `back: ${(await askView('back')) ? 'the view handled it' : 'not handled, the host goes back'}`; $('host-asked').textContent = hostAsked } }, 'Go back'),
+      el('button', { type: 'button', id: 'ask-back', onclick: () => goBack(name) }, 'Go back'),
       ['play', 'pause', 'stop', 'next', 'previous'].map((action) =>
-        el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `${action}: ${said(await askView('control', { action }))}`; $('host-asked').textContent = hostAsked } }, action)),
-      el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `seek 30: ${said(await askView('control', { action: 'seek', value: 30 }))}`; $('host-asked').textContent = hostAsked } }, 'seek 30 s'),
-      el('button', { type: 'button', className: 'control', onclick: async () => { hostAsked = `volume 0.5: ${said(await askView('control', { action: 'volume', value: 0.5 }))}`; $('host-asked').textContent = hostAsked } }, 'volume 50%')),
+        el('button', { type: 'button', className: 'control', 'data-action': action, onclick: async () => { hostAsked = `${action}: ${said(await askView('control', { action }))}`; $('host-asked').textContent = hostAsked } }, action)),
+      el('button', { type: 'button', className: 'control', 'data-action': 'skip', onclick: async () => { hostAsked = `skip 10: ${said(await askView('control', { action: 'skip', value: 10 }))}`; $('host-asked').textContent = hostAsked } }, 'skip 10 s'),
+      el('button', { type: 'button', className: 'control', 'data-action': 'seek', onclick: async () => { hostAsked = `seek 30: ${said(await askView('control', { action: 'seek', value: 30 }))}`; $('host-asked').textContent = hostAsked } }, 'seek 30 s'),
+      el('button', { type: 'button', className: 'control', 'data-action': 'volume', onclick: async () => { hostAsked = `volume 0.5: ${said(await askView('control', { action: 'volume', value: 0.5 }))}`; $('host-asked').textContent = hostAsked } }, 'volume 50%')),
+    el('p', { id: 'controls', className: 'quiet', role: 'status' }),
     el('p', { id: 'host-asked', className: 'quiet', role: 'status' }, hostAsked),
     v.display === 'dialog' || v.gives
       ? el('p', { className: 'quiet' }, `It opens as a dialog${v.gives ? ` and gives ${v.gives}` : ''}.`)
@@ -461,7 +499,8 @@ function views() {
       : null,
     reading[name]
       ? el('p', { className: 'quiet' }, `It is opened for ${reading[name]}, so its params are what a host gives a reader: the item, format, saved place, key and book. Its reader.* calls are about that book only.`)
-      : el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text),
+      : el('label', {}, 'What it is given (JSON, at most 16 KB), by the page that places it', text,
+          el('button', { type: 'button', id: 'open-again', onclick: () => { shownView = name; opened(text.value) } }, 'Give it to the open view')),
     el('div', { className: 'stage' }, f),
     el('section', { id: 'closed' }),
     el('p', { id: 'saved', className: 'quiet', role: 'status' }, saved ? `${saved.view} saved ${saved.name} (${typeof saved.size === 'number' ? `${saved.size} bytes` : saved.size}, ${saved.type})` : ''),
@@ -534,7 +573,12 @@ function bridge(f, name) {
       const why = needOne(p, 'view', 'page') ?? badParams(p.params)
       if (why) throw new Failed(`A host refuses this: ${why}`)
       if (p.view && !state.manifest.views[p.view]) throw new Failed(`The module has no view ${p.view}`)
-      if (p.view) { shownView = p.view; given[p.view] = JSON.stringify(p.params ?? {}); draw() }
+      if (p.view === name && !reading[name]) {
+        // It is open already, so it stays, and hears what it is given now.
+        shownView = name
+        const before = given[name] ?? ''
+        if (opened(JSON.stringify(p.params ?? {}))) earlier.push(before)
+      } else if (p.view) { shownView = p.view; given[p.view] = JSON.stringify(p.params ?? {}); draw() }
       else toast(`It opens the page ${p.page}${p.params ? ` with ${JSON.stringify(p.params)}` : ''}`)
     },
     play: async (p) => {
@@ -651,11 +695,11 @@ function bridge(f, name) {
   // The reader calls go to the host, with the book the page opened the view for: a view can't name another.
   for (const method of READER_CALLS) does[method] = (p) => ask('POST', '/api/reader', { person, view: name, item: reading[name] ?? null, method, params: p })
   // The host asks the view (back, control), and the view answers true when it handled it, or to control
-  // 'refused' when it can't now. One that doesn't answer in time didn't handle it, and refused a stop.
+  // 'refused' when it can't now. One that doesn't answer in time didn't handle it; after a stop it stays open.
   askView = (method, params) => new Promise((ok) => {
     const id = ++last
     const stop = method === 'control' && params?.action === 'stop'
-    const late = setTimeout(() => (waiting.delete(id), ok(stop ? 'refused' : false)), stop ? 15000 : 1000)
+    const late = setTimeout(() => (waiting.delete(id), ok(stop ? 'silent' : false)), stop ? 15000 : 1000)
     waiting.set(id, (r) => (clearTimeout(late), ok(method === 'control' && r === 'refused' ? r : r === true)))
     port.postMessage({ jsonrpc: '2.0', id, method, ...(params && { params }) })
   })
@@ -664,6 +708,12 @@ function bridge(f, name) {
       waiting.get(q.id)(q.result)
       waiting.delete(q.id)
       return
+    }
+    if (q?.jsonrpc === '2.0' && q.method === 'controls' && q.id === undefined) {
+      const list = q.params?.actions
+      if (!Array.isArray(list) || new Set(list).size !== list.length || !list.every((a) => CONTROLS.includes(a))) return toast(`A host drops this list of controls: it has only ${CONTROLS.join(', ')}, each at most once`)
+      controls = list
+      return showControls(name)
     }
     if (q?.jsonrpc !== '2.0' || !Number.isInteger(q.id) || !Object.hasOwn(does, q.method)) return
     try {
@@ -674,6 +724,10 @@ function bridge(f, name) {
   }
   // The frame has no origin to name. Only it gets the port. A new view starts with nothing closed.
   closed = null
+  earlier = []
+  controls = null
+  showControls(name)
+  tellView = (method, params) => port.postMessage({ jsonrpc: '2.0', method, params })
   f.contentWindow.postMessage({ witty: 7 }, '*', [port2])
 }
 

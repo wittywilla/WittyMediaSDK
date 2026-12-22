@@ -16,6 +16,7 @@ pub mod pack;
 pub mod picture;
 pub mod project;
 pub mod reference;
+mod views;
 mod weight;
 pub mod withdraw;
 

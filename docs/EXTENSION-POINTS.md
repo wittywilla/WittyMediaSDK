@@ -762,7 +762,7 @@ server checks what they typed:
 | An app's own request | The same headers |
 
 The module hears only `cx.confirmed()`, which is true only when the server checked the password with this
-request. Without one the answer is 403 WM4062, and with a wrong one 403 WM2011: the module isn't called. Wrong ones are counted as at sign-in: after a few, each has to wait longer (429 WM2013 with `Retry-After`), and until then a right one is refused too. An app
+request. Without one the answer is 403 WM4062, and with a wrong one 403 WM2011: the module isn't called. Wrong ones are counted as at sign-in: after a few, each has to wait longer (429 WM2013 with `Retry-After`), and until then a right one is refused too. They count for the person who is signed in and nobody else, and a restart doesn't end a wait. An app
 that gets WM4062 for something it didn't expect asks for the password and sends the request once more. An app or a
 host that doesn't know any of this refuses, and so does an app on its own, which has no passwords. A server slows
 down guesses as it does at sign-in.
@@ -813,11 +813,15 @@ A disc inside another file, such as an image in an archive, has no file of its o
 
 ### Starting without a wait: `TranscodeRequest.warm`
 
-`warm: true` makes the first segment at once, for what is likely to play next. Nobody asking for it for 60 seconds ends it like any session, and it counts among the sessions until then: warm one, not a list.
+`warm: true` makes the first segment at once, for what is likely to play next. Nobody asking for it for 60 seconds ends it like any session, and it counts among the sessions until then: warm one, not a list. When there is no room for another session, one that somebody plays ends the oldest warm session nobody asked for yet, and a warm one is refused as busy (503 WM4053). `Options::most_sessions` sets how many a `WittyHost` lets run.
 
 ### Saying what an item is: `ItemPatch.kind`
 
 `updateItem` with `kind` changes an item from one of the server's kinds to another, such as `movie` to `show`. It is for an item of a library the module holds, or one its scan hook identified, and for the kinds `extends.scan.itemKinds` lists. A kind an administrator chose stays (409 WM4065). A person's limits follow the new kind at once, and `library.items.changed` is sent once.
+
+### Rating an item: `ItemPatch.rating`
+
+`updateItem` with `rating: { system, value }` rates an item of the module's own, the same items `kind` may be given for, and every person's age limit holds it from then on. A rating an administrator chose stays (409 WM4066). One the host doesn't know hides the item from everyone whose profile is limited, and a rating can be changed but not taken away.
 
 ### Stopping a stream: `TranscodeRequest.length`
 
@@ -910,6 +914,12 @@ A route may have nothing to give until another was called: a person's picture, b
 ```
 
 `witty test` calls `getPicture` and expects the 404 with a problem as its body, then calls `putPicture` with its example, then expects the 200. WM1075 is for a setup that isn't an operation, is a GET, or is for a route that lists no 4xx.
+
+### How `witty test` opens views and starts programs
+
+`views.load` opens each view once in a browser the computer has (Chrome, Chromium or Edge, or the one `CHROME` names), as an administrator, and a reader view for a book of one of its formats. The browser has no window, makes no sound and reaches nothing but the host. A view fails when it doesn't load within 10 seconds, throws an error, writes one to the console, or asks for a file that isn't there. A call the host or the module refuses with a 4xx is the view's to show: the library is a small made-up one. A picture from an outside host isn't loaded and doesn't count. Without a browser the test is skipped, and says so; one that is there and won't start is a failure. `CHROME_FLAGS` adds flags. All views together have 40 seconds.
+
+`programs.start` starts each program of the module's own that is no process of it, with no arguments, an empty folder and no screen. It may end by itself with any exit code of its own, or run until it is asked to stop. A crash, a library that is missing (127), a Rust panic (101) or one that doesn't stop within 5 seconds fails. It runs on Linux, where nothing can open a window. The module's processes, helpers and optional ones too, are started and stopped by `process.start` and `process.stop`.
 
 ## Bundled native code
 

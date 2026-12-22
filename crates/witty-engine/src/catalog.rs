@@ -108,7 +108,7 @@ fn digest(file: &Path) -> Result<(String, u64)> {
 
 /// What a package's screens and manifest add to a server, as a catalogue lists them. Only the
 /// JSON files are read out of the package.
-fn adds_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Value>, Option<Adds>)> {
+fn adds_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Value>, Option<Adds>, Vec<String>)> {
     let bad = |e: zip::result::ZipError| cannot(format!("{}: {e}", path.display()));
     let dir = tempfile::tempdir().map_err(io(path))?;
     let mut z = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).map_err(io(path))?)).map_err(bad)?;
@@ -138,7 +138,13 @@ fn adds_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Value>, 
         features: m.provides.iter().map(|p| p.name.clone()).collect(),
         scans: m.extends.scan.iter().flat_map(|s| s.library_kinds.clone()).take(16).collect(),
     };
-    Ok((screens, Some(adds).filter(|a| *a != Adds::default())))
+    let settings: Value =
+        std::fs::read(dir.path().join(&m.settings)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let called = |k: &String| settings["properties"][k]["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(k).to_owned();
+    let mut pictures: Vec<String> = m.views.values().flat_map(|v| &v.image_settings).map(called).collect();
+    pictures.sort();
+    pictures.dedup();
+    Ok((screens, Some(adds).filter(|a| *a != Adds::default()), pictures))
 }
 
 /// The folder beside a catalogue its pictures are put in, one below it for each module.
@@ -290,6 +296,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
                     status_note: None,
                     capabilities: vec![],
                     view_images: vec![],
+                    view_image_settings: vec![],
                     ports: vec![],
                     published,
                     changelog: None,
@@ -307,7 +314,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
         (v.channel, v.line, v.data) = (release.channel(), m.said_line().map(Into::into), m.keeps());
         v.view_images = view_images;
         v.ports = ports;
-        (v.screens, v.adds) = adds_of(path, &m)?;
+        (v.screens, v.adds, v.view_image_settings) = adds_of(path, &m)?;
         v.status_note = Some(m.status_note.clone()).filter(|n| !n.is_empty());
         if note.is_some() {
             v.changelog = note;

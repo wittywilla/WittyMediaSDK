@@ -711,7 +711,7 @@ fn names(v: &Value) -> Vec<&str> {
 async fn items_can_be_asked_for_by_id() {
     let (_d, h) = start(json!({}), |_| {});
     let ids = |v: &Value| v["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
-    let (status, v) = ask(&h, 1, "ids=3,1,nope,5").await;
+    let (status, v) = ask(&h, 0, "ids=3,1,nope,5").await;
     assert_eq!((status, ids(&v)), (200, ["3", "1", "5"].map(String::from).to_vec()), "in the order asked, unknown ones left out");
     assert_eq!(ids(&ask(&h, 1, "ids=nope").await.1), Vec::<String>::new());
     assert_eq!(ids(&ask(&h, 1, "ids=1,1").await.1).len(), 2, "what is asked twice comes twice");
@@ -2150,7 +2150,7 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
     }
     let soon = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap_err();
     assert_eq!((soon.status, soon.code.as_str(), soon.retry_after.is_some()), (429, "WM2013", true));
-    let r = Request::get("/who").header("x-wms-confirm-password", "guess").body(Body::empty()).unwrap();
+    let r = Request::get("/ask/who").header("x-wms-confirm-password", "guess").body(Body::empty()).unwrap();
     assert_eq!(h.request(everyone.first(), r).await.unwrap().status(), 200);
     h.stop().await;
 }

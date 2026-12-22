@@ -257,6 +257,9 @@ pub struct ItemPatch {
     /// What it is: one of the server's own kinds that extends.scan.itemKinds of the manifest lists (WM4064 for any other), for an item of a library the module holds, or one its scan hook identified (403 WM4009). One an administrator chose stays (409 WM4065). What a person's limits leave out follows at once, by the new kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ItemPatchKind>,
+    /// Its content rating, held to each person's age limit from then on as LibraryEntry.rating is, for the same items kind may be given for (403 WM4009). One an administrator chose stays (409 WM4066), and none can be taken away here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<RatingValue>,
 }
 
 /// The route an item plays with.

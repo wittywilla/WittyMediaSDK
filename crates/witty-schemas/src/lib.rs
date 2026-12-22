@@ -764,6 +764,8 @@ mod tests {
             json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"next"}}),
             json!({"jsonrpc":"2.0","id":4,"result":true}),
             json!({"jsonrpc":"2.0","id":4,"result":"refused"}),
+            json!({"jsonrpc":"2.0","method":"controls","params":{"actions":[]}}),
+            json!({"jsonrpc":"2.0","method":"controls","params":{"actions":["play","pause","seek","skip","stop","next","previous","volume"]}}),
         ] {
             assert_eq!(check_bridge(&m), [], "{m}");
         }
@@ -803,6 +805,11 @@ mod tests {
             json!({"jsonrpc":"2.0","method":"theme.changed","params":{}}),
             json!({"jsonrpc":"2.0","method":"settings","params":{}}),
             json!({"jsonrpc":"2.0","method":"back"}),
+            json!({"jsonrpc":"2.0","method":"controls"}),
+            json!({"jsonrpc":"2.0","method":"controls","params":{}}),
+            json!({"jsonrpc":"2.0","method":"controls","params":{"actions":["play","play"]}}),
+            json!({"jsonrpc":"2.0","method":"controls","params":{"actions":["rewind"]}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"controls","params":{"actions":["play"]}}),
             json!({"jsonrpc":"2.0","id":3,"method":"back","params":{"x":1}}),
             json!({"jsonrpc":"2.0","id":4,"method":"control"}),
             json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"rewind"}}),

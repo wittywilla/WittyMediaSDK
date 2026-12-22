@@ -368,6 +368,12 @@ pub const CODES: &[Code] = &[
         fix: "Leave the item as it is.",
     },
     Code {
+        code: "WM4066",
+        title: "An administrator chose the rating",
+        explain: "updateItem gave a rating to an item whose rating an administrator set by hand. That one stays.",
+        fix: "Leave the item as it is.",
+    },
+    Code {
         code: "WM4062",
         title: "It needs your password",
         explain: "The route says x-witty-confirm, or the page command says reauth, so it runs only when the person has just given their password, and the request came without one. The module wasn't called. A host that has no passwords, such as an app on its own, always answers this.",
@@ -427,6 +433,10 @@ pub struct Options {
     pub admin_pictures: Vec<(String, String)>,
     /// Items whose kind an administrator chose, made by [`admin_kind`](Self::admin_kind).
     pub admin_kinds: Vec<String>,
+    /// Items whose rating an administrator chose, made by [`admin_rating`](Self::admin_rating).
+    pub admin_ratings: Vec<String>,
+    /// The most transcode sessions and recordings at once, set by [`most_sessions`](Self::most_sessions). 8.
+    pub most_sessions: usize,
     /// Play routes another module set, made by [`play_route_by`](Self::play_route_by).
     pub routes_by: Vec<(String, String, String)>,
     /// Disc detail given to items, made by [`disc`](Self::disc).
@@ -603,6 +613,8 @@ impl Options {
             identified: vec![],
             described: vec![],
             admin_kinds: vec![],
+            admin_ratings: vec![],
+            most_sessions: 8,
             can: vec![],
             admin_pictures: vec![],
             routes_by: vec![],
@@ -758,6 +770,22 @@ impl Options {
     #[must_use]
     pub fn admin_kind(mut self, item: &str) -> Self {
         self.admin_kinds.push(item.to_owned());
+        self
+    }
+
+    /// Marks an item as one whose rating an administrator chose: updateItem with another is refused with 409
+    /// WM4066, as a server does.
+    #[must_use]
+    pub fn admin_rating(mut self, item: &str) -> Self {
+        self.admin_ratings.push(item.to_owned());
+        self
+    }
+
+    /// Lets this many transcode sessions and recordings run at once. One more is refused as busy (503
+    /// WM4053), unless it can end a warm session that nobody asked for yet.
+    #[must_use]
+    pub fn most_sessions(mut self, most: usize) -> Self {
+        self.most_sessions = most;
         self
     }
 
@@ -1526,6 +1554,7 @@ impl WittyHost {
             .get_mut(session)
             .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no session {session:?}")))?;
         st.last = Instant::now();
+        st.asked = true;
         Ok(transcode::playlist(session, st.live, st.length))
     }
 
@@ -2491,6 +2520,7 @@ impl WittyHost {
         if right {
             s.guesses.right(&person.id);
         }
+        s.save()?;
         Ok(right)
     }
 

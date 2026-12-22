@@ -264,6 +264,8 @@ async fn state(State(d): Doored) -> Json<Value> {
         "module": m.id,
         "person": d.core.me,
         "views": views,
+        // These take every control until they say which.
+        "players": m.extends.players.iter().map(|p| &p.view).filter(|v| !v.is_empty()).collect::<Vec<_>>(),
         "viewsAt": d.views.views(),
         "look": d.core.config().look,
         "platform": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },

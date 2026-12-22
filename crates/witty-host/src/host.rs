@@ -105,6 +105,9 @@ pub struct State {
     pub reports: Vec<VersionReport>,
     /// The module's audit rows, oldest first.
     pub audit: Vec<AuditRow>,
+    /// The most sessions and recordings at once ([`Options::most_sessions`]).
+    #[serde(skip)]
+    pub most_sessions: usize,
     /// The transcode sessions that are running.
     #[serde(skip)]
     pub streams: BTreeMap<String, transcode::Stream>,
@@ -153,6 +156,10 @@ pub struct State {
     /// The pictures (item and kind) an administrator set by hand, which a module's own never replaces.
     #[serde(skip)]
     pub admin_pictures: std::collections::BTreeSet<(String, String)>,
+    /// The items whose rating an administrator chose, which no module changes.
+    pub admin_ratings: std::collections::BTreeSet<String>,
+    /// The ratings the module gave items it identified, by item.
+    pub item_ratings: BTreeMap<String, RatingValue>,
     /// The items whose kind an administrator chose, which no module changes.
     pub admin_kinds: std::collections::BTreeSet<String>,
     /// The items the module's scan hook described.
@@ -198,7 +205,6 @@ pub struct State {
     #[serde(skip)]
     pub reached: Option<witty_api::module::Reached>,
     /// The wrong passwords people gave to confirm something.
-    #[serde(skip)]
     pub guesses: witty_hostkit::guess::Guesses,
     /// Whether the owner agreed to download logos, from [`Options::logo_consent`](crate::Options::logo_consent).
     #[serde(skip)]
@@ -566,6 +572,8 @@ impl State {
         }
         s.admin_pictures = o.admin_pictures.iter().cloned().collect();
         s.admin_kinds = o.admin_kinds.iter().cloned().collect();
+        s.most_sessions = o.most_sessions;
+        s.admin_ratings = o.admin_ratings.iter().cloned().collect();
         for (item, by, route) in &o.routes_by {
             s.play_routes.insert(item.clone(), SetRoute { route: route.clone(), by: by.clone() });
         }
@@ -641,6 +649,7 @@ impl State {
         let rated = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == item.id).and_then(|i| i.rating.as_ref());
         let written =
             |(library, path, _): &&(String, String, RatingValue)| *library == item.library && item.files.iter().any(|f| f.path == *path);
+        let rated = rated.or_else(|| self.item_ratings.get(&item.id));
         let rated = rated.or_else(|| self.file_ratings.iter().find(written).map(|(_, _, r)| r));
         if let Some(r) = rated {
             d.certificate = Some(r.value.clone());
@@ -1247,9 +1256,8 @@ impl State {
         self.items.iter_mut().chain(held).find(|i| i.id == id)
     }
 
-    /// Whether a module may say that an item is of another kind: one of its own items, a kind its manifest
-    /// lists, and none an administrator chose.
-    fn may_set_kind(&self, m: &witty_manifest::Manifest, module: &str, id: &str, kind: &str) -> Result<(), Problem> {
+    /// Whether an item is the module's own: of a library it holds, or one its scan hook identified.
+    fn owned(&self, m: &witty_manifest::Manifest, module: &str, id: &str) -> Result<(), Problem> {
         self.item(id).ok_or_else(|| missing("item", id))?;
         let owns = self.identified.contains(id) || self.held.iter().any(|h| h.items.iter().any(|i| i.item.id == id));
         if !owns || module != m.id {
@@ -1261,6 +1269,34 @@ impl State {
             )
             .fix("Change only items of a library the module holds, or ones its scan hook identified."));
         }
+        Ok(())
+    }
+
+    /// Whether a module may give an item this rating: one of its own items, and none an administrator rated.
+    fn may_rate(&self, m: &witty_manifest::Manifest, module: &str, id: &str, r: &RatingValue) -> Result<(), Problem> {
+        self.owned(m, module, id)?;
+        if [&r.system, &r.value].iter().any(|t| !(1..=32).contains(&t.chars().count())) {
+            return Err(Problem::mismatch("rating has a system and a value of 1 to 32 characters each"));
+        }
+        if self.admin_ratings.contains(id) {
+            let why = format!("the rating of {id:?} was set by hand, and stays");
+            return Err(Problem::new(409, "WM4066", "An administrator chose the rating", why).fix("Leave it as it is."));
+        }
+        Ok(())
+    }
+
+    /// Keeps the rating a module gave an item: with an item it holds, or beside one it identified.
+    fn rate(&mut self, id: &str, r: RatingValue) {
+        match self.held.iter_mut().flat_map(|h| &mut h.items).find(|i| i.item.id == id) {
+            Some(i) => i.rating = Some(r),
+            None => _ = self.item_ratings.insert(id.to_owned(), r),
+        }
+    }
+
+    /// Whether a module may say that an item is of another kind: one of its own items, a kind its manifest
+    /// lists, and none an administrator chose.
+    fn may_set_kind(&self, m: &witty_manifest::Manifest, module: &str, id: &str, kind: &str) -> Result<(), Problem> {
+        self.owned(m, module, id)?;
         if !m.extends.scan.as_ref().is_some_and(|s| s.item_kinds.iter().any(|k| k == kind)) || witty_manifest::media_group(kind).is_none() {
             return Err(Problem::new(
                 400,
@@ -1371,6 +1407,23 @@ impl State {
     }
 
     /// Ends the sessions nobody has asked for lately, as of a moment. Gives how many ended.
+    /// Whether one more session may start. What somebody plays goes before what may be played next: it
+    /// ends the oldest warm session nobody has asked for, and a warm one is refused.
+    fn room_for_a_session(&mut self, warm: bool) -> Result<(), Problem> {
+        if self.streams.len() + self.recordings.len() < self.most_sessions {
+            return Ok(());
+        }
+        let waiting = self.streams.iter().filter(|(_, s)| s.warm && !s.asked).min_by_key(|(_, s)| s.last).map(|(id, _)| id.clone());
+        match waiting.filter(|_| !warm) {
+            Some(id) => {
+                self.streams.remove(&id);
+                self.started_by.remove(&id);
+                Ok(())
+            }
+            None => Err(witty_api::rt::Failure::Busy(Duration::from_secs(60)).into()),
+        }
+    }
+
     pub fn end_idle(&mut self, now: Instant) -> usize {
         let before = self.streams.len();
         self.streams.retain(|_, s| now.saturating_duration_since(s.last) < transcode::IDLE);
@@ -1816,6 +1869,9 @@ impl HostApi for Api {
             if let Some(kind) = b.kind {
                 s.may_set_kind(h.manifest(), &c.module, &id, kind_word(kind).as_str())?;
             }
+            if let Some(r) = &b.rating {
+                s.may_rate(h.manifest(), &c.module, &id, r)?;
+            }
             let i = s.item_for_change(&id).ok_or_else(|| missing("item", &id))?;
             if let Some(t) = b.title {
                 i.title = t;
@@ -1825,7 +1881,12 @@ impl HostApi for Api {
             if let Some(kind) = b.kind {
                 i.kind = kind_word(kind);
             }
-            i.clone()
+            let item = i.clone();
+            if let Some(r) = b.rating {
+                s.rate(&id, r);
+            }
+            s.save()?;
+            item
         };
         h.send(events::LIBRARY_ITEM_CHANGED, json!({"item": item.id, "library": item.library, "kind": item.kind}));
         Ok(item)
@@ -2070,6 +2131,9 @@ impl HostApi for Api {
         };
         let mut s = h.state();
         allowed(&s)?;
+        if let transcode::Made::Session { .. } | transcode::Made::Recording { .. } = made {
+            s.room_for_a_session(b.warm == Some(true))?;
+        }
         let id = format!("stream-{}", &witty_hostkit::secret()[..8]);
         // The provider of a feature's route is looked for after the request is known to be fine.
         let feature = b.feature.as_ref().map(|f| read_feature(&h, &f.name, &f.route)).transpose()?;
@@ -2130,6 +2194,7 @@ impl HostApi for Api {
                     hdr: b.hdr,
                     seconds,
                     warm: b.warm == Some(true),
+                    asked: false,
                     source,
                 };
                 s.streams.insert(id.clone(), stream);

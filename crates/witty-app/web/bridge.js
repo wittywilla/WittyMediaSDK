@@ -10,6 +10,15 @@ const MAX_SAVE = 64 * 1024 * 1024
 const READER = ['info', 'page', 'file', 'chapter', 'search', 'progress', 'report']
 const FILE_NAME = /^[^/\\:*?"<>|\u0000-\u001f]{1,120}$/
 
+/** What a view can take control of. */
+export const ACTIONS = ['play', 'pause', 'seek', 'skip', 'stop', 'next', 'previous', 'volume']
+
+/**
+ * Whether a view takes this action: it is in the list the view sent last (`controls`). One that sent none
+ * since it loaded takes nothing, unless it is a `player`, a view of an `extends.players` entry, which takes all.
+ */
+export const takes = (controls, player, action) => (controls ?? (player ? ACTIONS : [])).includes(action)
+
 const bytes = (v) => new TextEncoder().encode(typeof v === 'string' ? v : JSON.stringify(v)).length
 
 /** A refusal, with the problem the host gave when there is one. */
@@ -53,7 +62,7 @@ const badName = (name) => typeof name !== 'string' || !FILE_NAME.test(name) || n
  * Connects a frame that has loaded to the app.
  *
  * `o`: `state` (what the app is), `view` {name, params, reads}, `theme()` the look for views, and what the
- * page does for it: `go(route)`, `play(stream)`, `plays({item | key, at})`, `note(text, tone)`, `key(key)`, `close(result)`, `size(height)`.
+ * page does for it: `go(route)`, `play(stream)`, `plays({item | key, at})`, `note(text, tone)`, `key(key)`, `controls(actions)`, `close(result)`, `size(height)`.
  */
 export function connect(frame, o) {
   const { port1: port, port2 } = new MessageChannel()
@@ -175,6 +184,11 @@ export function connect(frame, o) {
       waiting.delete(q.id)
       return
     }
+    if (q?.jsonrpc === '2.0' && q.method === 'controls' && q.id === undefined) {
+      const list = q.params?.actions
+      if (Array.isArray(list) && new Set(list).size === list.length && list.every((a) => ACTIONS.includes(a))) o.controls?.(list)
+      return
+    }
     if (q?.jsonrpc !== '2.0' || !Number.isInteger(q.id) || !Object.hasOwn(does, q.method)) return
     // What it asks for as it closes doesn't wait for itself.
     const keep = q.method === 'call' || q.method.startsWith('reader.') || q.method.startsWith('storage.')
@@ -196,14 +210,14 @@ export function connect(frame, o) {
     /**
      * Asks the view something (back, control). `true` when it did it, `false` when it isn't the view's, and for
      * control 'refused' when it can't now. One that says nothing within a second didn't do it; a stop has 15
-     * seconds, and is refused then, as the view may still be saving. A page that never spoke to the app is
+     * seconds, and is 'silent' then: the view may still be saving, so the person decides. A page that never spoke to the app is
      * asked nothing.
      */
     asks: (method, params) => new Promise((ok) => {
       if (!spoke) return ok(false)
       const id = ++last
       const stop = method === 'control' && params?.action === 'stop'
-      const late = setTimeout(() => (waiting.delete(id), ok(stop ? 'refused' : false)), stop ? 15000 : 1000)
+      const late = setTimeout(() => (waiting.delete(id), ok(stop ? 'silent' : false)), stop ? 15000 : 1000)
       waiting.set(id, (r) => (clearTimeout(late), ok(method === 'control' && r === 'refused' ? r : r === true)))
       port.postMessage({ jsonrpc: '2.0', id, method, ...(params && { params }) })
     }),

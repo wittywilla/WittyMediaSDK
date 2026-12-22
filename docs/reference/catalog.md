@@ -43,6 +43,7 @@ One version of a module.
 | `statusNote` | string | no | One line on what is missing or may break. |
 | `capabilities` | list of string | yes | The capabilities it asks for, so a store can show what it will want before anything is downloaded. |
 | `viewImages` | list of string | no | The outside hosts the module's views may load pictures from (views.&lt;name>.images in witty.json), without repeats and sorted, so a store can show them with the capabilities before anything is downloaded. Left out when there are none. |
+| `viewImageSettings` | list of string | no | What the settings are called whose address the module's views load pictures from too (views.&lt;name>.imageSettings in witty.json), without repeats and sorted: an administrator chooses those hosts after installing it. Left out when there are none. |
 | `ports` | list of object | no | The ports the module may bind on the home network (permissions[].ports in witty.json), sorted and without repeats, so a store can show them with the capabilities before anything is downloaded. Left out when there are none. |
 | `published` | string | yes | When it was listed, as RFC 3339. |
 | `screens` | object | no | What its screens add to the apps, as witty_screens::Summary says it: taken from the screens files in the package. Left out without any. |
