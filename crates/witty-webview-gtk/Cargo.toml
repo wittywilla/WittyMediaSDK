@@ -1,0 +1,30 @@
+[package]
+name = "witty-webview-gtk"
+description = "The web view on Linux and FreeBSD as a library the app opens with its first view"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+# The library beside the app, and one an app's own crate can build that library from.
+crate-type = ["cdylib", "rlib"]
+test = false
+doctest = false
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+log.workspace = true
+witty-webview.workspace = true
+witty-webview-system.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
+raw-window-handle = "0.6"
+serde_json.workspace = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = "warn"
