@@ -612,6 +612,14 @@ static SOURCES: LazyLock<HashMap<&str, &SourceSpec>> = LazyLock::new(|| catalogu
 static STYLES: LazyLock<HashMap<&str, &CardStyleSpec>> =
     LazyLock::new(|| catalogue().card_styles.iter().map(|s| (s.style.as_str(), s)).collect());
 
+// The first of a name wins, as a scan finds it.
+static PAGE_KINDS: LazyLock<HashMap<&str, &PageKindSpec>> =
+    LazyLock::new(|| catalogue().page_kinds.iter().rev().map(|k| (k.kind.as_str(), k)).collect());
+static COMMANDS: LazyLock<HashMap<&str, &CommandSpec>> =
+    LazyLock::new(|| catalogue().commands.iter().rev().map(|c| (c.op.as_str(), c)).collect());
+static EXPERIENCES: LazyLock<HashMap<&str, &Experience>> =
+    LazyLock::new(|| catalogue().experiences.iter().rev().map(|e| (e.id.as_str(), e)).collect());
+
 /// The catalogue, without any module's additions (see [`crate::ModuleSet::catalogue`]).
 pub fn catalogue() -> &'static Catalogue {
     &CATALOGUE
@@ -639,7 +647,7 @@ pub fn card_style(name: &str) -> Option<&'static CardStyleSpec> {
 
 /// A kind of page by its name.
 pub fn page_kind(name: &str) -> Option<&'static PageKindSpec> {
-    catalogue().page_kinds.iter().find(|k| k.kind == name)
+    PAGE_KINDS.get(name).copied()
 }
 
 impl CommandSpec {
@@ -651,7 +659,7 @@ impl CommandSpec {
 
 /// A command of the server's, by its name.
 pub fn command(op: &str) -> Option<&'static CommandSpec> {
-    catalogue().commands.iter().find(|c| c.op == op)
+    COMMANDS.get(op).copied()
 }
 
 include!(concat!(env!("OUT_DIR"), "/stock_pages.rs"));
@@ -691,7 +699,7 @@ pub fn read_all() {
     stock_page_ids().for_each(|id| {
         let _ = stock_page(id);
     });
-    let _ = (icon(""), component(""), source(""), card_style(""));
+    let _ = (icon(""), component(""), source(""), card_style(""), page_kind(""), command(""), experience(""));
 }
 
 /// The IDs of the built-in pages, in the catalogue's order, without reading any of them.
@@ -701,7 +709,7 @@ pub fn stock_page_ids() -> impl Iterator<Item = &'static str> {
 
 /// A look by its ID.
 pub fn experience(id: &str) -> Option<&'static Experience> {
-    catalogue().experiences.iter().find(|e| e.id == id)
+    EXPERIENCES.get(id).copied()
 }
 
 impl ComponentSpec {

@@ -13,7 +13,7 @@
 use crate::{Action, Focus, catalogue};
 use serde::{Deserialize, Serialize, Serializer};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// A colour, 0xRRGGBBAA.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -92,6 +92,8 @@ pub struct Theme {
     pub shape: BTreeMap<String, f32>,
     /// body, medium, strong and heading to a font weight.
     pub weights: BTreeMap<String, u16>,
+    /// What each component's colour roles come to in this theme, worked out when it is made.
+    roles: HashMap<&'static str, HashMap<&'static str, Colour>>,
 }
 
 impl Theme {
@@ -112,7 +114,7 @@ impl Theme {
         }
         let f: File = serde_json::from_str(text)?;
         let colours = f.colors.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))).collect();
-        Ok(Self { colours, shape: f.shape, weights: f.kind.weights })
+        Ok(Self { roles: roles_of(&colours), colours, shape: f.shape, weights: f.kind.weights })
     }
 
     /// The house theme, for previews and tests.
@@ -123,9 +125,9 @@ impl Theme {
     /// This theme with the colours a scope changes.
     #[must_use]
     pub fn with(&self, tokens: &BTreeMap<String, String>) -> Self {
-        let mut out = self.clone();
-        out.colours.extend(tokens.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))));
-        out
+        let mut colours = self.colours.clone();
+        colours.extend(tokens.iter().filter_map(|(k, v)| Some((k.clone(), Colour::parse(v)?))));
+        Self { roles: roles_of(&colours), colours, shape: self.shape.clone(), weights: self.weights.clone() }
     }
 
     /// The colour of a token; nothing at all when the theme has none.
@@ -135,8 +137,7 @@ impl Theme {
 
     /// The colour a component uses for one of its roles.
     pub fn role(&self, component: &str, role: &str) -> Colour {
-        let tokens = catalogue::component(component).and_then(|c| c.tokens.as_ref());
-        self.colour(tokens.and_then(|t| t["colors"][role].as_str()).unwrap_or(""))
+        self.roles.get(component).and_then(|r| r.get(role)).copied().unwrap_or_default()
     }
 
     pub(crate) fn has_role(&self, component: &str, role: &str) -> bool {
@@ -146,6 +147,21 @@ impl Theme {
     pub(crate) fn corner(&self, token: &str) -> f32 {
         self.shape.get(token).copied().unwrap_or(0.0)
     }
+}
+
+/// Each component's colour roles in a theme's colours: what the catalogue's tokens name, and what
+/// the theme has for each.
+fn roles_of(colours: &BTreeMap<String, Colour>) -> HashMap<&'static str, HashMap<&'static str, Colour>> {
+    catalogue::catalogue()
+        .components
+        .iter()
+        .filter_map(|c| Some((c.kind.as_str(), c.tokens.as_ref()?["colors"].as_object()?)))
+        .map(|(kind, roles)| {
+            let held =
+                roles.iter().filter_map(|(role, token)| Some((role.as_str(), colours.get(token.as_str()?).copied().unwrap_or_default())));
+            (kind, held.collect())
+        })
+        .collect()
 }
 
 /// The window a page is laid out in, in points.

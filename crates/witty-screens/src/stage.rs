@@ -20,7 +20,19 @@ use crate::{Action, Document, Layout, Node, Props, PropsExt, profile_for};
 use serde::Deserialize;
 use serde_json::Value;
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use std::sync::LazyLock;
+
+/// The name of the weight each type role is set in, read from the catalogue once.
+static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let roles = catalogue().theme["typeRoles"].as_object();
+    roles.into_iter().flatten().filter_map(|(role, v)| Some((role.as_str(), v["weight"].as_str()?))).collect()
+});
+
+/// The theme a scope's tokens make of the one it is in, by where each is.
+type Scopes = RefCell<HashMap<(usize, usize), (Rc<Theme>, Rc<Theme>)>>;
 
 /// The widest a page's content gets on a desktop.
 const WIDEST: f32 = 1600.0;
@@ -31,6 +43,8 @@ pub struct Stage<'d> {
     layout: Cow<'d, Layout>,
     window: Window,
     theme: Rc<Theme>,
+    /// The themes the page's scopes make, kept so each is made once.
+    scopes: Scopes,
     /// Each section's top and height.
     blocks: Vec<(f32, f32)>,
     /// The whole page's height.
@@ -59,7 +73,16 @@ impl<'d> Stage<'d> {
     pub fn new(doc: &'d Document, window: &Window, theme: &Theme, measure: &mut dyn TextMeasure) -> Self {
         let layout = doc.layout.as_ref().map_or_else(|| Cow::Owned(profile_for("web", "")), Cow::Borrowed);
         let theme = Rc::new(doc.theme.as_ref().map_or_else(|| theme.clone(), |t| theme.with(&t.tokens)));
-        let mut s = Self { doc, layout, window: window.clone(), theme, blocks: Vec::new(), height: 0.0, first_line: 0.0 };
+        let mut s = Self {
+            doc,
+            layout,
+            window: window.clone(),
+            theme,
+            scopes: Scopes::default(),
+            blocks: Vec::new(),
+            height: 0.0,
+            first_line: 0.0,
+        };
         let view = View::default();
         let mut pen = s.pen(&view, measure, None);
         let (x, w) = pen.content();
@@ -101,6 +124,7 @@ impl<'d> Stage<'d> {
             l: &self.layout,
             window: &self.window,
             theme: self.theme.clone(),
+            scopes: &self.scopes,
             view,
             measure,
             out,
@@ -178,6 +202,7 @@ struct Pen<'a, 'd> {
     l: &'a Layout,
     window: &'a Window,
     theme: Rc<Theme>,
+    scopes: &'a Scopes,
     view: &'a View,
     measure: &'a mut dyn TextMeasure,
     out: Option<&'a mut Scene<'d>>,
@@ -289,7 +314,7 @@ impl<'d> Pen<'_, 'd> {
     fn style(&self, role: &str) -> TextStyle {
         let size = self.l.text.get(role).copied().unwrap_or(16) as f32 * self.window.text_scale;
         let heading = matches!(role, "display" | "heading" | "pageTitle");
-        let weight = catalogue().theme["typeRoles"][role]["weight"].as_str().unwrap_or("body");
+        let weight = TYPE_WEIGHTS.get(role).copied().unwrap_or("body");
         TextStyle {
             size,
             line: (size * if heading { 1.2 } else { 1.35 }).round(),
@@ -566,6 +591,18 @@ impl<'d> Pen<'_, 'd> {
         }
     }
 
+    /// The theme these tokens make of the one now in use, made once for each place they are.
+    fn scoped(&self, tokens: &'d BTreeMap<String, String>) -> Rc<Theme> {
+        let key = (Rc::as_ptr(&self.theme) as usize, std::ptr::from_ref(tokens) as usize);
+        if let Some((_, made)) = self.scopes.borrow().get(&key) {
+            return made.clone();
+        }
+        let made = Rc::new(self.theme.with(tokens));
+        // The theme it was made of is kept too, so that its place is never taken by another.
+        self.scopes.borrow_mut().insert(key, (self.theme.clone(), made.clone()));
+        made
+    }
+
     /// Draws a node and everything in it at the top of `r`, and answers its height.
     fn node(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect) -> f32 {
         self.placed(n, parent, r, None)
@@ -576,11 +613,11 @@ impl<'d> Pen<'_, 'd> {
         let before = (self.node, self.theme.clone(), self.inside);
         self.node = n;
         if !n.tokens.is_empty() {
-            self.theme = Rc::new(self.theme.with(&n.tokens));
+            self.theme = self.scoped(&n.tokens);
         }
         let mut entry = None;
         if self.drawing() {
-            let e = Normaliser { l: self.l, page: &self.doc.page.title }.element(n, 0, parent);
+            let e = Normaliser { l: self.l, page: &self.doc.page.title }.name(n, parent);
             // What holds cards is a list of them, named by its title.
             let role =
                 if matches!(n.component.as_str(), "Shelf" | "Grid" | "Carousel" | "NumberedRow" | "SeasonList" | "List" | "TrackList") {
@@ -909,7 +946,7 @@ impl<'d> Pen<'_, 'd> {
     fn one_card(&mut self, c: &'d Node, parent: &'d Node, r: Rect, titles: bool, place: [usize; 2]) {
         let before = (self.node, self.inside);
         self.node = c;
-        let e = Normaliser { l: self.l, page: "" }.element(c, 0, Some(parent));
+        let e = Normaliser { l: self.l, page: "" }.name(c, Some(parent));
         // One of a list, so a reader says which of how many; what it does is its stop's.
         self.say("", "listitem", &e.label, r, Some(place), e.progress);
         if c.component == "Card" {
@@ -1574,7 +1611,7 @@ impl<'d> Pen<'_, 'd> {
         let now = self.view.slides.get(&n.id).copied().unwrap_or(0) % count;
         let (slide, box_) = (&n.children[now], Rect { h, ..full });
         let before = (self.node, self.inside);
-        let label = Normaliser { l: self.l, page: "" }.element(slide, 0, Some(n)).label;
+        let label = Normaliser { l: self.l, page: "" }.name(slide, Some(n)).label;
         self.inside = self.say("", "group", &label, box_, Some([now + 1, count]), None).or(self.inside);
         let p = &slide.props;
         if !self.picture(p, "image", box_, 0.0, true) {
@@ -1726,7 +1763,7 @@ impl<'d> Pen<'_, 'd> {
     fn tab(&mut self, t: &'d Node, n: &'d Node, r: Rect, cross: bool, place: [usize; 2]) {
         let (before, line, on) = (self.node, self.style("title").line, t.props.flag("selected", false));
         self.node = t;
-        let label = Normaliser { l: self.l, page: "" }.element(t, 0, Some(n)).label;
+        let label = Normaliser { l: self.l, page: "" }.name(t, Some(n)).label;
         // Chosen is said as a state, not as words in the label.
         let label = label.strip_suffix(", selected").unwrap_or(&label).to_owned();
         if let Some(i) = self.say("", "tab", &label, r, Some(place), None)
@@ -1869,7 +1906,7 @@ impl<'d> Pen<'_, 'd> {
     fn one_card_row(&mut self, c: &'d Node, parent: &'d Node, r: Rect, place: [usize; 2]) {
         let before = (self.node, self.inside);
         self.node = c;
-        let e = Normaliser { l: self.l, page: "" }.element(c, 0, Some(parent));
+        let e = Normaliser { l: self.l, page: "" }.name(c, Some(parent));
         // One of a list, so a reader says which of how many; what it does is its stop's. The track
         // that is playing is the current one.
         if let Some(i) = self.say("", "listitem", &e.label, r, Some(place), e.progress)

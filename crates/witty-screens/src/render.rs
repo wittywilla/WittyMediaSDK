@@ -1307,7 +1307,7 @@ impl<'a> Renderer<'a> {
             return None;
         }
         if let Some(when) = m.get("when") {
-            let c: Condition = serde_json::from_value(when.clone()).ok()?;
+            let c = <Condition as serde::Deserialize>::deserialize(when).ok()?;
             if !evaluate(&c, self.ctx) {
                 return None;
             }
