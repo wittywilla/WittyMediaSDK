@@ -2014,6 +2014,109 @@ pub struct WakeDue {
     pub at: i64,
 }
 
+/// Whether this system can close a room.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoomSupport {
+    /// Whether startRoom starts anything here.
+    pub available: bool,
+    /// What this system lacks for it, each in one sentence for a person. Empty when it is available.
+    pub missing: Vec<String>,
+    /// How a room's memory is held. enforced: the system refuses what goes over. measured: the host looks ten times a second and ends a room that is over, so it can be over for a moment.
+    pub memory: RoomSupportMemory,
+    /// Whether a room can have named shared memory of its own here.
+    #[serde(rename = "sharedMemory")]
+    pub shared_memory: bool,
+}
+
+/// A program to start in a room.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoomStart {
+    /// Its name in rooms of witty.json.
+    pub room: String,
+    /// Its arguments, handed over as they are and never through a shell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// The files and folders it may read. The program itself, the system's libraries and, with gpu, the graphics driver need no entry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read: Vec<RoomRead>,
+    /// write
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write: Option<RoomWrite>,
+    /// write is also its home folder. Only with write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<bool>,
+    /// The memory of all its programs together, in MB. Without it the most the manifest says.
+    #[serde(rename = "memoryMb", default, skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<i64>,
+    /// How long it may run. Without it the longest the manifest says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<i64>,
+    /// It gets the graphics card. Only when the manifest says so, as the next two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<bool>,
+    /// It may write code and run it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jit: Option<bool>,
+    /// It gets named shared memory of its own. A system that can't keep it private answers 501 and WM4066.
+    #[serde(rename = "sharedMemory", default, skip_serializing_if = "Option::is_none")]
+    pub shared_memory: Option<bool>,
+}
+
+/// Something a room may read. Exactly one of item, native, data and package.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoomRead {
+    /// An item id, with file. The module must be allowed to read its media.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The index of the item's file; the first when left out. Only with item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<i64>,
+    /// The name of a file of native.json that verifyNative accepted. The host checks its hash again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<String>,
+    /// A file or folder in the module's data folder, relative, with forward slashes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    /// A file or folder in the module's package.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+}
+
+/// The folder a room may write.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoomWrite {
+    /// A folder in the module's data folder, relative, with forward slashes. It must exist.
+    pub data: String,
+}
+
+/// A room that runs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoomStarted {
+    /// The room's id, for stopRoom and room.ended.
+    pub id: String,
+    /// The address of its channel: a socket's path, or a pipe's name on Windows.
+    pub channel: String,
+    /// Where each entry of read is for the program, in the same order.
+    pub read: Vec<String>,
+    /// Where the folder of write is for the program. Without write it isn't there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write: Option<String>,
+}
+
+/// A room that ended.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoomEnded {
+    /// The room's id.
+    pub id: String,
+    /// ended: the program ended by itself, and code says how. stopped: stopRoom, or nobody opened the channel. memory, time: it went over its limit. crashed: the system ended it for a fault. module: the module ended or was no longer allowed rooms.
+    pub why: RoomEndedWhy,
+    /// The program's exit code, when it ended by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i64>,
+    /// The end of what it wrote to its error stream, at most 64 KB. It is the program's own text: show it as text, and never act on it.
+    pub log: String,
+}
+
 /// What the module is doing.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActivityPut {
@@ -2553,6 +2656,42 @@ pub enum TranscodeEndedReason {
 
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoomSupportMemory {
+    /// `enforced`
+    #[default]
+    #[serde(rename = "enforced")]
+    Enforced,
+    /// `measured`
+    #[serde(rename = "measured")]
+    Measured,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoomEndedWhy {
+    /// `ended`
+    #[default]
+    #[serde(rename = "ended")]
+    Ended,
+    /// `stopped`
+    #[serde(rename = "stopped")]
+    Stopped,
+    /// `memory`
+    #[serde(rename = "memory")]
+    Memory,
+    /// `time`
+    #[serde(rename = "time")]
+    Time,
+    /// `crashed`
+    #[serde(rename = "crashed")]
+    Crashed,
+    /// `module`
+    #[serde(rename = "module")]
+    Module,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TaskPatchState {
     /// `running`
     #[default]
@@ -2853,6 +2992,9 @@ pub const OPERATIONS: &[&Operation] = &[
     &LIST_AUDIT,
     &VERIFY_NATIVE,
     &REMOVE_NATIVE,
+    &GET_ROOM_SUPPORT,
+    &START_ROOM,
+    &STOP_ROOM,
     &PUT_WAKE,
     &DELETE_WAKE,
     &GET_ACTIVITY,
@@ -3512,6 +3654,36 @@ pub const REMOVE_NATIVE: Operation = Operation {
     status: 204,
 };
 
+/// GET /v1/rooms
+pub const GET_ROOM_SUPPORT: Operation = Operation {
+    id: "getRoomSupport",
+    method: "GET",
+    path: "/v1/rooms",
+    capability: "rooms.run",
+    since: "7.0",
+    status: 200,
+};
+
+/// POST /v1/rooms
+pub const START_ROOM: Operation = Operation {
+    id: "startRoom",
+    method: "POST",
+    path: "/v1/rooms",
+    capability: "rooms.run",
+    since: "7.0",
+    status: 200,
+};
+
+/// DELETE /v1/rooms/{id}
+pub const STOP_ROOM: Operation = Operation {
+    id: "stopRoom",
+    method: "DELETE",
+    path: "/v1/rooms/{id}",
+    capability: "rooms.run",
+    since: "7.0",
+    status: 204,
+};
+
 /// PUT /v1/wakes/{key}
 pub const PUT_WAKE: Operation = Operation {
     id: "putWake",
@@ -3718,6 +3890,8 @@ pub mod events {
     pub const TRANSCODE_ENDED: &str = "transcode.ended";
     /// A wake the module set with putWake is due. The host started the process that gets this. Its data is a [`WakeDue`](super::WakeDue).
     pub const WAKE_DUE: &str = "wake.due";
+    /// A room the module started has ended, and why. Its data is a [`RoomEnded`](super::RoomEnded).
+    pub const ROOM_ENDED: &str = "room.ended";
     /// The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. Its data is a [`PlayingNow`](super::PlayingNow).
     pub const ACTIVITY_CHANGED: &str = "activity.changed";
     /// An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe. Its data is a [`TaskCancelled`](super::TaskCancelled).
@@ -3741,6 +3915,7 @@ pub mod events {
         SESSION_STOPPED,
         TRANSCODE_ENDED,
         WAKE_DUE,
+        ROOM_ENDED,
         ACTIVITY_CHANGED,
         TASK_CANCELLED,
     ];
@@ -4378,6 +4553,30 @@ impl HostClient {
         rt_call.empty(None::<&()>).await
     }
 
+    /// Whether this system can close a room, and what is missing.
+    ///
+    /// Needs the capability `rooms.run`.
+    pub async fn get_room_support(&self) -> Result<RoomSupport, Problem> {
+        let rt_call = self.0.call(&GET_ROOM_SUPPORT, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// Start one of the module's programs in a closed room.
+    ///
+    /// Needs the capability `rooms.run`.
+    pub async fn start_room(&self, body: &RoomStart) -> Result<RoomStarted, Problem> {
+        let rt_call = self.0.call(&START_ROOM, &[]);
+        rt_call.json(Some(body)).await
+    }
+
+    /// End a room.
+    ///
+    /// Needs the capability `rooms.run`.
+    pub async fn stop_room(&self, id: &str) -> Result<(), Problem> {
+        let rt_call = self.0.call(&STOP_ROOM, &[id]);
+        rt_call.empty(None::<&()>).await
+    }
+
     /// Ask the host to start the module at a time, and tell it with the event wake.due.
     ///
     /// Needs the capability `jobs`.
@@ -5002,6 +5201,30 @@ pub trait HostApi: Send + Sync + 'static {
     fn remove_native(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Result<(), Problem>> + Send {
         let _ = (ctx, name,);
         async { Err(Problem::not_answered("removeNative")) }
+    }
+
+    /// Whether this system can close a room, and what is missing.
+    ///
+    /// Needs the capability `rooms.run`.
+    fn get_room_support(&self, ctx: Self::Ctx) -> impl Future<Output = Result<RoomSupport, Problem>> + Send {
+        let _ = (ctx,);
+        async { Err(Problem::not_answered("getRoomSupport")) }
+    }
+
+    /// Start one of the module's programs in a closed room.
+    ///
+    /// Needs the capability `rooms.run`.
+    fn start_room(&self, ctx: Self::Ctx, body: RoomStart) -> impl Future<Output = Result<RoomStarted, Problem>> + Send {
+        let _ = (ctx, body,);
+        async { Err(Problem::not_answered("startRoom")) }
+    }
+
+    /// End a room.
+    ///
+    /// Needs the capability `rooms.run`.
+    fn stop_room(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<(), Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("stopRoom")) }
     }
 
     /// Ask the host to start the module at a time, and tell it with the event wake.due.
@@ -5644,6 +5867,25 @@ where
             Ok(Box::pin(async move {
                 api.remove_native(ctx, name).await?;
                 rt::empty(&REMOVE_NATIVE)
+            }))
+        }),
+        rt::on(&GET_ROOM_SUPPORT, &api, &guard, |api, ctx, _: Call| {
+            Ok(Box::pin(async move {
+                rt::json(&GET_ROOM_SUPPORT, &api.get_room_support(ctx).await?)
+            }))
+        }),
+        rt::on(&START_ROOM, &api, &guard, |api, ctx, rt_call: Call| {
+            let rt_body = rt_call.bytes();
+            Ok(Box::pin(async move {
+                let body = rt::decode(&rt_body.await?)?;
+                rt::json(&START_ROOM, &api.start_room(ctx, body).await?)
+            }))
+        }),
+        rt::on(&STOP_ROOM, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                api.stop_room(ctx, id).await?;
+                rt::empty(&STOP_ROOM)
             }))
         }),
         rt::on(&PUT_WAKE, &api, &guard, |api, ctx, rt_call: Call| {

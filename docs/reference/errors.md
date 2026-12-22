@@ -633,6 +633,11 @@ What to do: List the package in launches, with why the module opens it.
 **Unknown kind.** The kinds of an entry of players, readers, menus or actions name neither a library or media kind of the server's nor one the module declares, so who it is for can't be told.
 
 What to do: Use one of the server's kinds, such as games or movie, or declare it in declares.libraryKinds or declares.mediaKinds.
+## WM1100
+
+**A room that can't be started.** rooms.&lt;name> in witty.json is a program the host starts in a closed room. The native.json of the module lists no program by the name it gives, or the module asks for rooms.run and lists no rooms, so nothing could ever be started.
+
+What to do: Name a file of native.json whose kind is program, or a program of the package, and take rooms.run out when there are no rooms.
 
 ## WM2001
 
@@ -1065,6 +1070,24 @@ What to do: List the kinds the module gives items in extends.scan.itemKinds.
 **An administrator chose the kind.** updateItem gave another kind to an item whose kind an administrator set by hand. That one stays.
 
 What to do: Leave the item as it is.
+
+## WM4069
+
+**This system can't close a room.** startRoom starts a program only in a closed room, and this system lacks something a room needs, or can't give it what the start asks for, such as shared memory of its own. The detail says what. Nothing was started, and no setting starts it without.
+
+What to do: Do without what the detail names, or run the server on a system that has it.
+
+## WM4067
+
+**A room can't have that file.** startRoom named a file or folder the module may not reach itself, one that isn't there, one that is a link or lies behind one, or a native file whose bytes aren't those native.json lists.
+
+What to do: Name a file in the module's data or package, a file of an item it may read, or a native file verifyNative accepted, by its own path and not a link's.
+
+## WM4068
+
+**More than the manifest says.** startRoom asked for more memory, more time or something else than rooms.&lt;name> of witty.json lists, or as many of these rooms run already as atOnce says.
+
+What to do: Ask for no more than the manifest says, or stop a room first.
 
 ## WM4069
 
