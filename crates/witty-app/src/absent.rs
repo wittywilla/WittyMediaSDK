@@ -5,12 +5,12 @@
 //! that would lead nowhere is taken out before the page is given to the app.
 
 use crate::{core::Core, own, visit::split};
-use serde_json::{Map, Value};
-use witty_screens::{Action, Menu, Node, PropsExt, command_module};
+use serde_json::{Map, Value, json};
+use witty_screens::{Action, Menu, Node, PropsExt, SectionItems, command_module};
 
 /// The kinds an action has. A prop that is an object of one of them is an action.
-const ACTIONS: [&str; 11] =
-    ["navigate", "play", "native", "external", "back", "copy", "download", "overview", "command", "upload", "submit"];
+const ACTIONS: [&str; 12] =
+    ["navigate", "play", "native", "external", "back", "copy", "download", "overview", "pause", "command", "upload", "submit"];
 
 /// The commands of a server an app has too. The others are about a server's own things.
 const COMMANDS: [&str; 8] =
@@ -56,7 +56,10 @@ impl Core {
     pub fn can(&self, a: &Action) -> bool {
         match a.kind.as_str() {
             "navigate" => self.reaches(&a.to),
-            "native" => a.to == "settings",
+            "native" => a.to == "settings" || (a.to == "moduleSettings" && (a.item.is_empty() || a.item == self.setup.manifest.id)),
+            // One the app has no address or no player for is refused, like a server's own.
+            "play" if !a.url.is_empty() => a.as_stream().is_some_and(|s| self.serves(&s.url)),
+            "play" if a.item.is_empty() => a.params.text("module") == self.setup.manifest.id && self.opens_keys(),
             "command" | "upload" => match command_module(&a.op) {
                 "" => match a.op.as_str() {
                     "control.open" => matches!(a.params.text("control"), "jump" | "sort" | "filter"),
@@ -116,11 +119,23 @@ impl Core {
         }
     }
 
-    /// The nodes that are left of some that go into a page.
-    pub fn pruned(&self, children: Vec<Node>) -> Vec<Node> {
-        let mut n = Node { children, ..Node::default() };
+    /// Takes out of a section that goes into a page what the app can't do. One with nothing left is empty.
+    pub fn prune_section(&self, got: &mut SectionItems) {
+        let mut n = Node {
+            children: std::mem::take(&mut got.items),
+            props: std::mem::take(&mut got.props),
+            action: got.action.take(),
+            ..Node::default()
+        };
+        if !got.next.is_empty() {
+            n.props.insert("more".into(), json!({"url": got.next}));
+        }
         self.prune(&mut n);
-        n.children
+        if n.props.remove(EMPTIED).is_some() && got.replace {
+            got.state = "empty".into();
+        }
+        n.props.remove("more");
+        (got.items, got.props, got.action) = (n.children, n.props, n.action);
     }
 
     /// Takes out of the menu what leads nowhere.
@@ -171,6 +186,10 @@ mod tests {
             button("other", json!({"type": "command", "op": "another:do"})),
             button("undeclared", json!({"type": "command", "op": "sample:nothing"})),
             button("queue", json!({"type": "command", "op": "queue.add"})),
+            button("pause", json!({"type": "pause", "to": "list"})),
+            button("elsewhere", json!({"type": "play", "url": "/api/v2/modules/another/1"})),
+            button("no-player", json!({"type": "play", "params": {"module": "sample", "key": "station/7"}})),
+            button("their-settings", json!({"type": "native", "to": "moduleSettings", "item": "another"})),
             button("nowhere", json!({"type": "navigate", "to": "/page/another"})),
             {"type": "List", "id": "list", "children": [
                 {"type": "ListItem", "id": "cast", "props": {"title": "Cast"}, "action": {"type": "native", "to": "cast"}},
@@ -183,7 +202,7 @@ mod tests {
         .unwrap();
         app.0.prune(&mut root);
         let left: Vec<&str> = root.children.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(left, ["page", "own", "settings", "header"], "and a list with nothing left in it goes too");
-        assert_eq!(root.children[3].props["actions"].as_array().unwrap().len(), 1);
+        assert_eq!(left, ["page", "own", "settings", "pause", "header"], "and a list with nothing left in it goes too");
+        assert_eq!(root.children[4].props["actions"].as_array().unwrap().len(), 1);
     }
 }

@@ -7,11 +7,11 @@
 
 use crate::{
     act,
-    core::{App, Core, locked},
+    core::{App, Core, clock, locked},
     draw::{Drawing, Drawn, Look, Moved, Picked, Seen},
     event::Note,
-    own,
-    visit::{Held, Shows, Visit, What},
+    play::Play,
+    visit::{Held, Refresh, Shows, Visit, What},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -22,17 +22,6 @@ use witty_screens::{
     Action, Answer, Document, Menu, PropsExt,
     scene::{TextMeasure, Towards},
 };
-
-/// Media to play.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct Stream {
-    /// Where it is: an address of the web, or one for [`App::get`].
-    pub url: String,
-    /// What it is called.
-    pub title: String,
-    /// It starts without sound.
-    pub muted: bool,
-}
 
 /// A file to save.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -62,9 +51,9 @@ pub struct Done {
     /// Say this.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<Note>,
-    /// Play this.
+    /// Play this in the app's own player, in place of what plays there.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stream: Option<Stream>,
+    pub play: Option<Box<Play>>,
     /// Put this on the clipboard.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
@@ -84,7 +73,7 @@ pub struct Done {
 }
 
 impl Done {
-    fn go(a: Action) -> Self {
+    pub(crate) fn go(a: Action) -> Self {
         Self { go: Some(a), ..Self::default() }
     }
 
@@ -93,9 +82,19 @@ impl Done {
     }
 
     /// A problem is something to say, never a failed call, as the page goes on.
-    fn told(p: &Problem) -> Self {
+    pub(crate) fn told(p: &Problem) -> Self {
         Self::note(Note::of(p))
     }
+}
+
+/// What came of [`Place::tick`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Ticked {
+    /// The page, or a part of it, was asked for again.
+    pub reread: bool,
+    /// What the countdowns that ran out ask for, each with its node: do each with [`Place::act`], as if it
+    /// was selected.
+    pub asks: Vec<(String, Action)>,
 }
 
 impl From<Result<(), Problem>> for Done {
@@ -203,18 +202,28 @@ impl Place {
     }
 
     fn drawing<T>(&self, look: &Look, seen: &Seen, f: impl FnOnce(&Drawing<'_>) -> T) -> T {
-        let v = locked(&self.held);
+        let mut v = locked(&self.held);
+        v.catch_up(&self.core);
+        let v = &*v;
         let mut seen = seen.clone();
         seen.frame.current.clone_from(&v.current);
         seen.frame.route.clone_from(&v.route);
-        f(&Drawing { menu: &v.menu, doc: v.doc(), layer: self.layer, look, seen: &seen })
+        f(&Drawing { menu: &v.menu, doc: v.doc(), layer: self.layer, look, seen: &seen, elapsed: v.elapsed(), rereads: &v.rereads })
     }
 
     /// Lays it out for a window with the app's own fonts, and gives the scenes to `paint`. It asks the
     /// module nothing, so it is for every frame that needs one. In a window of another kind (narrower than
     /// a phone, another language) call [`fit`](Self::fit) first.
     pub fn draw<T>(&self, look: &Look, seen: &Seen, measure: &mut dyn TextMeasure, paint: impl FnOnce(&Drawn<'_>) -> T) -> T {
-        self.drawing(look, seen, |d| d.draw(&self.core, measure, paint))
+        let mut near = Vec::new();
+        let out = self.drawing(look, seen, |d| {
+            d.draw(&self.core, measure, |d| {
+                near = d.page.as_ref().map(|p| p.refresh.iter().map(|id| (*id).to_owned()).collect()).unwrap_or_default();
+                paint(d)
+            })
+        });
+        locked(&self.held).near = near;
+        out
     }
 
     /// Where focus goes from a stop with an arrow key or a controller: along the page, and between the
@@ -251,13 +260,39 @@ impl Place {
         self.with(move |v, core, rt| v.again(core, rt, &look, true)).await
     }
 
+    /// Asks again for the live sections that are due and in the window as it was last drawn, and gives what
+    /// the countdowns that ran out ask for. Call it when [`Drawn::next`] says, on
+    /// [`Event::Live`](crate::Event::Live), and as the window is shown again after it was hidden; not while
+    /// it is hidden. Then draw again. A section that can't be had now stays as it is until it is due again.
+    pub async fn tick(&self, look: &Look) -> Ticked {
+        let (asks, due) = locked(&self.held).due(&self.core);
+        let mut reread = due.page && self.again(look).await.is_ok();
+        for (node, _) in due.sections {
+            reread |= self.with(move |v, core, rt| v.reread(core, rt, &node)).await.is_ok();
+        }
+        Ticked { reread, asks }
+    }
+
+    /// What a key of a remote or a keyboard does here besides moving and selecting, while focus is on
+    /// `focused` (a node, or nothing): one of [`PAGE_KEYS`](witty_screens::PAGE_KEYS). None: the page says
+    /// nothing of it, and the app does what the key usually does.
+    pub fn key(&self, focused: &str, key: &str) -> Option<Action> {
+        locked(&self.held).doc()?.key_action(focused, key)
+    }
+
+    /// What opening this place plays at once, in the app's own player: do it with [`act`](Self::act) as the
+    /// place opens. It is there for a file or an item the module has no view for but says how to play.
+    pub fn plays(&self) -> Option<Action> {
+        locked(&self.held).plays.clone()
+    }
+
     /// Does what an answer says of the places that are open, and gives the rest.
     async fn answered(&self, look: &Look, a: Answer) -> Done {
         let (own, answer, closes, over) = (look.clone(), a.clone(), a.close || a.go.is_some(), self.under.is_some());
         let ask = self.with(move |v, core, rt| {
-            let ask = v.answered(&answer);
-            if ask && !answer.close {
-                v.again(core, rt, &own, false)?;
+            let ask = v.answered(core, &answer);
+            if !answer.close {
+                v.refresh(core, rt, &own, &ask, false)?;
             }
             if !over {
                 v.fill(&answer.set);
@@ -268,15 +303,14 @@ impl Place {
         let ask = ask.await.unwrap_or_else(|p| {
             // A page whose thing was just removed isn't there to be asked for again.
             problem = Some(p).filter(|p| p.status != 404 || !closes);
-            false
+            Refresh::None
         });
         if let Some(u) = &self.under {
-            let (look, set) = (look.clone(), a.set.clone());
+            let (look, set, answer) = (look.clone(), a.set.clone(), a.clone());
             let done = with(u, &self.core, move |v, core, rt| {
-                if ask {
-                    let look = Look { width: v.look.width, height: v.look.height, ..look };
-                    v.again(core, rt, &look, true)?;
-                }
+                let look = Look { width: v.look.width, height: v.look.height, ..look };
+                v.refresh(core, rt, &look, &ask, true)?;
+                v.rereads.answered(&answer, clock());
                 v.fill(&set);
                 Ok(())
             });
@@ -303,16 +337,8 @@ impl Place {
                 Some(entry) => self.run(look, &Action::command("wittyapp:run", "").with("entry", entry), node).await,
                 None => Done::go(action.clone()),
             },
-            "play" if !action.url.is_empty() => {
-                let p = &action.params;
-                let stream = Stream { url: action.url.clone(), title: p.text("title").into(), muted: p.flag("muted", false) };
-                Done { stream: Some(stream), ..Done::default() }
-            }
-            "play" => {
-                let resume = if action.params.flag("resume", true) { "" } else { "false" };
-                Done::go(Action::navigate(own::address(&format!("/play/{}", witty_api::rt::escape(&action.item)), &[("resume", resume)])))
-            }
-            "native" if action.to == "settings" => Done::go(Action::navigate("/settings")),
+            "play" => self.core.play_action(action).await.unwrap_or_else(|p| Done::told(&p)),
+            "native" if matches!(action.to.as_str(), "settings" | "moduleSettings") => Done::go(Action::navigate("/settings")),
             "external" => web(&action.url).map_or_else(|p| Done::told(&p), |url| Done { web: Some(url), ..Done::default() }),
             "back" => Done { back: true, ..Done::default() },
             "copy" => Done { copy: Some(action.params.text("text").into()), ..Done::default() },
@@ -322,6 +348,10 @@ impl Place {
             }
             "overview" => {
                 locked(&self.held).overview(&action.to);
+                Done::default()
+            }
+            "pause" => {
+                locked(&self.held).pause(&action.to);
                 Done::default()
             }
             "command" | "upload" => match action.op.as_str() {
@@ -360,7 +390,7 @@ impl Place {
         };
         let done = act::command(&self.core, &save, &screen, node).await;
         if done.as_ref().map_or(true, |a| !a.errors.is_empty()) {
-            locked(&self.held).put_back(node, was);
+            locked(&self.held).put_back(node, &was);
         }
         match done {
             Ok(a) => self.answered(look, a).await,

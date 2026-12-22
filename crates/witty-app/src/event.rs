@@ -71,6 +71,12 @@ pub enum Event {
     },
     /// What pages show has changed: draw again, with [`Place::again`](crate::Place::again).
     Changed,
+    /// Something happened that a live section of a page follows: call [`Place::tick`](crate::Place::tick) for
+    /// the places that show.
+    Live {
+        /// What happened, as the section names it.
+        topic: String,
+    },
     /// The person chose how the app looks: `light`, `dark`, or empty to follow the system.
     Look {
         /// Which.
