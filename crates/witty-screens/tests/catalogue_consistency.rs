@@ -89,8 +89,14 @@ fn issues_on(page: &Page, example: bool, check: impl Fn(&Page) -> Vec<witty_scre
     let mut page = page.clone();
     // What it filters or steers.
     if page.sections[0].props.get("target").is_some_and(|t| t == "all") {
-        let grid = component("Grid").and_then(|c| c.example.clone()).expect("the Grid has an example");
-        page.sections.insert(0, serde_json::from_value(grid).unwrap());
+        let example = |c: &str| serde_json::from_value(component(c).and_then(|c| c.example.clone()).expect("it has an example")).unwrap();
+        // A dock is the last thing on a page, below the filter bar and its grid.
+        if page.sections[0].component == "Dock" {
+            page.sections.insert(0, example("FilterBar"));
+            page.sections.insert(1, example("Grid"));
+        } else {
+            page.sections.push(example("Grid"));
+        }
     }
     let mut best = first;
     for kind in &catalogue().page_kinds {

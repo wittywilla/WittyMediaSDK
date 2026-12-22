@@ -1477,7 +1477,7 @@
           {
             "type": "Form",
             "id": "online",
-            "props": {"title": "Sign-in", "submitLabel": "Save", "cancelLabel": "Cancel"},
+            "props": {"title": "Sign-in"},
             "children": [
               {
                 "type": "List",
@@ -1607,7 +1607,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-d49ac19ae391254e0dc5cfa3a52d1c19\"",
+        "etag": "W/\"sha256-f771865ac057690f4c848c85b698fdb0\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -1624,16 +1624,7 @@
       },
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Games-privacy"},
-        {
-          "id": "online",
-          "type": "Form",
-          "depth": 1,
-          "role": "form",
-          "label": "Sign-in",
-          "text": {"title": "Sign-in"},
-          "cards": 1,
-          "buttons": ["*Save", "Cancel"]
-        },
+        {"id": "online", "type": "Form", "depth": 1, "role": "form", "label": "Sign-in", "text": {"title": "Sign-in"}, "cards": 1},
         {"id": "rows", "type": "List", "depth": 2, "role": "list", "label": "Games-privacy", "cards": 5},
         {
           "id": "rows:password",

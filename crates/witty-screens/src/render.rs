@@ -2414,6 +2414,8 @@ fn read_only(n: &mut Node) {
             n.props.remove("submitLabel");
             n.props.remove("cancelLabel");
         }
+        // A remote still walks the rows, to read them and to move down the page.
+        "ListItem" if n.action.is_none() => _ = n.props.insert("focusable".into(), true.into()),
         "Notice" => {
             n.props.remove("dismiss");
             if changes(n) {

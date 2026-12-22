@@ -1172,7 +1172,7 @@ export interface ListItemProps {
   number?: string;
 }
 
-/** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
+/** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. One without an action is only shown: its controls are off and neither button is drawn. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
 export interface FormProps {
   /** The heading above the items. Placeholders such as {library} and {each} are filled in. */
   title?: string;
