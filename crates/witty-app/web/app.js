@@ -1,0 +1,1133 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+// The app's window. The app lays every page out with the renderer all apps share, and this puts what it
+// says where it says, turns what is selected into calls, and moves focus. It works out no layout itself.
+
+import { ask, connect, saveAs } from './bridge.js'
+
+const $ = (id) => document.getElementById(id)
+const app = $('app')
+const RTL = ['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'dv', 'ug', 'ckb', 'sd']
+const dark = matchMedia('(prefers-color-scheme: dark)')
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+const contrast = matchMedia('(prefers-contrast: more)')
+const touch = matchMedia('(pointer: coarse)')
+
+/** What the app is, from /app/state. */
+let state
+/** The place under everything, and the layers over it. */
+let base
+let layers = []
+const top = () => layers.at(-1) ?? base
+
+function el(tag, props = {}, ...children) {
+  const n = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue
+    if (k === 'on') for (const [e, f] of Object.entries(v)) n.addEventListener(e, f)
+    else if (k in n && !k.startsWith('aria')) n[k] = v
+    else n.setAttribute(k, v === true ? '' : v)
+  }
+  n.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false))
+  return n
+}
+const svg = (box, d, colour) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  s.setAttribute('viewBox', box)
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  p.setAttribute('d', d)
+  p.setAttribute('fill', colour)
+  p.setAttribute('fill-rule', 'evenodd')
+  s.append(p)
+  return s
+}
+const put = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` })
+const isDark = () => (state.look ? state.look === 'dark' : dark.matches)
+const isRtl = () => RTL.includes(navigator.language.split('-')[0].toLowerCase())
+const key = (node, part) => `${node}\n${part ?? ''}`
+
+// ---- Messages
+
+/** A short message: read out, and gone by itself unless something went wrong. */
+function note(n) {
+  const { title = '', text = '', tone = '', link = '', detail = '' } = typeof n === 'string' ? { text: n } : n
+  const bad = tone === 'danger' || tone === 'error'
+  const box = el('div', { className: `note ${bad ? 'danger' : tone}` },
+    el('div', {}, title && el('b', {}, title), text && el('span', { title: detail }, text),
+      link && el('p', {}, el('button', { type: 'button', on: { click: () => { box.remove(); go({ to: link }) } } }, 'Open'))),
+    el('button', { type: 'button', 'aria-label': 'Dismiss', on: { click: () => box.remove() } }, '×'))
+  if (bad) box.setAttribute('role', 'alert')
+  // A dialog of the system lies over everything else, so what is said while one is open is said in it.
+  const over = [...document.querySelectorAll('dialog[open]')].at(-1)
+  if (over) over.append($('notes'))
+  else if ($('notes').parentNode !== document.body) document.body.append($('notes'))
+  $('notes').append(box)
+  while ($('notes').children.length > 4) $('notes').firstChild.remove()
+  if (!bad) setTimeout(() => box.remove(), 7000)
+}
+const failed = (e) => note({ title: e.problem?.title ?? '', text: e.problem ? e.problem.detail : e.message, tone: 'danger' })
+
+// ---- Boxes that ask something
+
+/** Opens a box and gives what it closed with; undefined when it was dismissed. */
+function box(title, build) {
+  return new Promise((done) => {
+    let answer
+    const before = document.activeElement
+    const d = el('dialog', { 'aria-label': title })
+    const end = (v) => { answer = v; d.close() }
+    d.append(el('div', { className: 'box' }, el('h2', {}, title), build(end)))
+    d.addEventListener('close', () => {
+      if (d.contains($('notes'))) document.body.append($('notes'))
+      d.remove()
+      if (before?.isConnected) before.focus({ preventScroll: true })
+      done(answer)
+    })
+    d.addEventListener('click', (e) => { if (e.target === d) d.close() })
+    document.body.append(d)
+    d.showModal()
+    d.querySelector('[autofocus]')?.focus()
+  })
+}
+const button = (label, click, first) => el('button', { type: 'button', className: first ? 'first' : '', on: { click } }, label)
+
+const sure = (question, yes = 'Continue') =>
+  box(question, (end) => el('div', { className: 'ends' }, button('Cancel', () => end(false)), button(yes, () => end(true), true)))
+
+const phrase = (words) => box('Are you sure?', (end) => {
+  const field = el('input', { autofocus: true, autocomplete: 'off', spellcheck: false })
+  const go = button('Continue', () => end(true), true)
+  go.disabled = true
+  field.addEventListener('input', () => (go.disabled = field.value.trim() !== words))
+  field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !go.disabled) end(true) })
+  return [el('label', {}, `Type ${words} to go on.`, field), el('div', { className: 'ends' }, button('Cancel', () => end(false)), go)]
+})
+
+const pickOne = (title, options, value) => box(title, (end) => {
+  const list = el('div', { className: 'list', role: 'radiogroup', 'aria-label': title }, options.map((o) =>
+    el('button', { type: 'button', role: 'radio', 'aria-checked': String(String(o.value) === String(value ?? '')), autofocus: String(o.value) === String(value ?? ''), on: { click: () => end(o.value) } }, o.label || o.value || 'None')))
+  list.addEventListener('keydown', (e) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (!by) return
+    e.preventDefault()
+    const all = [...list.children]
+    all[(all.indexOf(document.activeElement) + by + all.length) % all.length].focus()
+  })
+  return list
+})
+
+const letters = () => box('Go to a letter', (end) => el('div', { className: 'letters' }, ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((l) => button(l, () => end(l)))))
+
+/** A stream in a player of its own. */
+function stream(url, title, at = 0, muted = false) {
+  const video = el('video', { controls: true, autoplay: true, src: url, muted })
+  video.addEventListener('loadedmetadata', () => { if (at) video.currentTime = at }, { once: true })
+  video.addEventListener('error', () => note({ title: 'It can’t be played here', text: 'This computer’s web view doesn’t know this kind of media. A server can convert it.', tone: 'danger' }))
+  return box(title || 'Playing', (end) => [video, el('div', { className: 'ends' }, button('Close', () => end()))]).then(() => { video.pause(); video.removeAttribute('src'); video.load() })
+}
+
+const copy = async (text) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    note({ text: 'Copied', tone: 'success' })
+  } catch {
+    await box('Copy this', (end) => {
+      const field = el('textarea', { readOnly: true, rows: 3, value: text, autofocus: true, on: { focus: (e) => e.target.select() } })
+      return [field, el('div', { className: 'ends' }, button('Close', () => end()))]
+    })
+  }
+}
+
+// ---- A place
+
+/** One open place: the page or the view at an address, in the frame or in a layer. */
+class Place {
+  constructor(root, layer) {
+    this.root = root
+    this.layer = layer
+    this.id = 0
+    this.route = ''
+    this.at = { page: 0, rows: {}, slides: {}, remembered: {}, menu: {}, frame: {} }
+    this.focus = null
+    this.asked = new Set()
+    this.pictures = new Map()
+    this.views = new Map()
+    this.turn = 0
+    this.scrolls = el('div', { className: 'scrolls', id: layer ? undefined : 'page', tabIndex: -1 })
+    this.content = el('div', { className: 'content' })
+    this.scrolls.append(this.content)
+    this.frame = el('div', { className: 'frame' })
+    this.dock = el('div', { className: 'dock' })
+    this.shows = el('div', { className: 'shows' })
+    root.append(this.frame, this.scrolls, this.dock)
+    this.scrolls.addEventListener('scroll', () => this.scrolled(), { passive: true })
+  }
+
+  size() {
+    return { width: this.width ?? this.root.clientWidth, height: this.height ?? this.root.clientHeight }
+  }
+
+  look() {
+    return {
+      ...this.size(), textScale: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1,
+      rightToLeft: isRtl(), reduceMotion: still.matches, highContrast: contrast.matches, boldText: false,
+      dark: isDark(), touch: touch.matches, locale: navigator.language, zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }
+  }
+
+  /** Asks the app about this place, and gives what it says. */
+  say(path, more = {}) {
+    return ask(`/app/${path}`, { visit: this.id, look: this.look(), seen: this.at, layer: this.layer, ...more })
+  }
+
+  /** Asks for something that is drawn. Only the last asked for is. */
+  async drawn(path, more) {
+    const turn = ++this.turn
+    const d = await this.say(path, more)
+    if (turn === this.turn && !this.ended) this.show(d)
+    return d
+  }
+
+  redraw() {
+    this.wants = true
+    this.busy ??= (async () => {
+      while (this.wants && !this.ended) {
+        this.wants = false
+        await this.drawn('draw')
+      }
+    })().catch((e) => (e.problem?.status === 410 ? this.open(this.route) : failed(e))).finally(() => (this.busy = null))
+    return this.busy
+  }
+
+  async open(route) {
+    this.at = { page: 0, rows: {}, slides: {}, remembered: {}, menu: {}, frame: {} }
+    this.focus = null
+    this.asked.clear()
+    const d = await this.drawn('open', { route })
+    this.scrolls.scrollTop = 0
+    return d
+  }
+
+  /** The page again, as something changed. What is being typed stays. */
+  again() {
+    if (!this.d || this.d.view) return this.redraw()
+    this.asked.clear()
+    return this.drawn('again').catch(failed)
+  }
+
+  end() {
+    this.ended = true
+    clearTimeout(this.timer)
+    for (const v of this.views.values()) v.link?.end()
+    this.views.clear()
+  }
+
+  // -- Painting
+
+  show(d) {
+    const same = this.id === d.visit
+    this.id = d.visit
+    this.route = d.route
+    this.d = d
+    if (!same) {
+      this.scrolls.replaceChildren(this.content)
+      this.whole?.remove()
+      for (const v of this.views.values()) v.link?.end()
+      this.views.clear()
+      this.shows.replaceChildren()
+    }
+    colours(d)
+    this.keepFocus(() => {
+      if (d.frame) this.paint(this.frame, d.frame, 'frame')
+      else this.frame.replaceChildren()
+      this.dock.hidden = !d.dock
+      if (d.dock) {
+        put(this.dock, d.dock.at)
+        this.paint(this.dock, d.dock.scene, 'dock')
+      }
+      if (d.view) this.showView(d)
+      else {
+        this.scrolls.hidden = false
+        // The page keeps its height until it is painted, so it doesn't jump.
+        this.content.style.height = `${d.page.height}px`
+        this.paint(this.content, d.page, 'page')
+        this.content.append(this.shows)
+        this.placeViews(d.page)
+        if (Math.abs(this.scrolls.scrollTop - this.at.page) > 1) this.scrolls.scrollTop = this.at.page
+      }
+    })
+    if (!this.layer) {
+      document.title = d.title === state.name ? d.title : `${d.title} · ${state.name}`
+      document.documentElement.dir = isRtl() ? 'rtl' : 'ltr'
+      if (d.language) document.documentElement.lang = d.language
+    }
+    this.sized?.(d)
+    if (d.note) note(d.note)
+    clearTimeout(this.timer)
+    if (d.refresh > 0) this.timer = setTimeout(() => (document.hidden ? (this.stale = true) : this.again()), d.refresh * 1000)
+    this.fetch()
+  }
+
+  /** Asks for the rest of what is near the window, once each. */
+  async fetch() {
+    const wanted = (this.d.page?.wanted ?? []).filter((w) => !this.asked.has(w.url))
+    if (!wanted.length || this.fetching) return
+    wanted.forEach((w) => this.asked.add(w.url))
+    this.fetching = true
+    try {
+      await this.drawn('more', { wanted })
+    } catch (e) {
+      failed(e)
+    } finally {
+      this.fetching = false
+      this.fetch()
+    }
+  }
+
+  paint(host, s, area) {
+    const paint = el('div', { className: 'paint', 'aria-hidden': 'true' })
+    const told = el('div', { className: 'told' })
+    const stops = el('div', { className: 'stops' })
+    const whens = []
+    // What scrolls has a box that clips it, with a little room for the focus ring around what is in it.
+    const rows = (s.scrollers ?? []).map((r) => {
+      const inside = el('div', { className: 'in' })
+      const n = el('div', { className: `row${r.down ? ' down' : ''}`, tabIndex: -1 }, inside)
+      put(n, { x: r.rect.x - 12, y: r.rect.y - 12, w: r.rect.w + 24, h: r.rect.h + 24 })
+      Object.assign(inside.style, r.down ? { height: `${r.content + 24}px` } : { width: `${Math.max(r.content, r.rect.w) + 24}px`, height: '100%' })
+      if (r.from_right) n.dir = 'rtl'
+      else n.dir = 'ltr'
+      const kept = area === 'frame' ? this.at.menu : this.at.rows
+      n.addEventListener('scroll', () => {
+        const to = Math.abs(r.down ? n.scrollTop : n.scrollLeft)
+        if (Math.abs((kept[r.node] ?? 0) - to) < 1) return
+        kept[r.node] = to
+        if (area !== 'frame' && ((to < r.covers[0] && r.covers[0] > 0) || (to > r.covers[1] && r.covers[1] < r.content - r.rect.w))) this.redraw()
+      }, { passive: true })
+      return { r, n, inside, at: kept[r.node] ?? 0 }
+    })
+    const place = (n, rect, i, into) => {
+      const row = rows[i]
+      if (!row) {
+        put(n, rect)
+        into.append(n)
+        return
+      }
+      if (!row.n.parentNode) into.append(row.n)
+      const { r } = row
+      // A row that starts at the right has its content's right end at its own.
+      const x = r.from_right ? rect.x - (r.rect.x + r.rect.w - Math.max(r.content, r.rect.w)) : rect.x - r.rect.x
+      put(n, { ...rect, x: x + 12, y: rect.y - r.rect.y + 12 })
+      row.inside.append(n)
+    }
+    const pictures = new Map()
+    for (const p of s.pieces) {
+      if (p.paint.kind === 'view') continue
+      const n = this.piece(p, pictures)
+      if (!n) continue
+      if (p.when !== 'always') {
+        n.classList.add('when')
+        whens.push([p, n])
+      }
+      n.dataset.node = p.node
+      place(n, p.rect, p.scroller, paint)
+    }
+    if (area === 'page') this.pictures = pictures
+    // The rows hold what is painted in them and what is selected in them, so neither is hidden from a
+    // screen reader as a whole: what is painted is, piece by piece.
+    paint.removeAttribute('aria-hidden')
+    for (const n of paint.querySelectorAll('.p')) n.setAttribute('aria-hidden', 'true')
+
+    const byKey = new Map()
+    s.stops.forEach((stop, i) => {
+      const n = this.stop(stop, s, area)
+      n.style.zIndex = String(s.stops.length - i)
+      byKey.set(key(stop.node, stop.part), n)
+      n.on = (when, on) => {
+        for (const [p, w] of whens) if (p.when === when && p.node === stop.node && (p.part ?? '') === (stop.part ?? '')) w.classList.toggle('on', on)
+      }
+      place(n, stop.rect, stop.scroller, stops)
+    })
+    this.describe(s, byKey, told, area)
+    host.replaceChildren(...[paint, told, stops].map((x) => x))
+    // A row was put where its first piece is, and what is selected in it lies over what is painted.
+    for (const { n, r, at } of rows) if (at) r.down ? (n.scrollTop = at) : (n.scrollLeft = r.from_right ? -at : at)
+    this[`${area}Stops`] = byKey
+  }
+
+  piece(p, pictures) {
+    const { paint, rect } = p
+    const n = el('div', { className: 'p' })
+    switch (paint.kind) {
+      case 'box':
+        n.style.background = paint.fill
+        if (paint.thick > 0) n.style.border = `${paint.thick}px solid ${paint.line}`
+        n.style.borderRadius = `${paint.corner}px`
+        return n
+      case 'fade':
+        n.style.background = `linear-gradient(${paint.down ? 'to bottom' : isRtl() ? 'to left' : 'to right'}, ${paint.from}, ${paint.to})`
+        n.style.borderRadius = `${paint.corner}px`
+        return n
+      case 'text': {
+        const { size, line, weight, font } = paint.style
+        Object.assign(n.style, { color: paint.colour, font: `${weight} ${size}px/${line}px "${font}", sans-serif` })
+        const side = { start: isRtl() ? 'right' : 'left', centre: 'center', end: isRtl() ? 'left' : 'right' }[paint.align]
+        paint.text.forEach((t, i) => {
+          const l = el('div', { className: 'line', dir: 'auto' }, t)
+          Object.assign(l.style, { top: `${i * line}px`, left: 0, width: `${rect.w}px`, textAlign: side })
+          n.append(l)
+        })
+        return n
+      }
+      case 'picture': {
+        n.style.background = paint.before
+        n.style.borderRadius = `${paint.corner}px`
+        // The same picture is the same element from one painting to the next, so it never blinks.
+        const at = `${paint.url} ${p.node} ${p.part ?? ''}`
+        const img = this.pictures.get(at) ?? el('img', { alt: '', decoding: 'async', draggable: false, src: paint.url, on: { error: (e) => (e.target.hidden = true) } })
+        img.style.objectFit = paint.fill ? 'cover' : 'contain'
+        pictures.set(at, img)
+        n.append(img)
+        return n
+      }
+      case 'icon':
+        if (!paint.path) return null
+        n.append(svg('0 0 24 24', paint.path, paint.colour))
+        return n
+      case 'code':
+        if (!paint.path) return null
+        n.style.background = '#fff'
+        n.append(svg(`-2 -2 ${paint.side + 4} ${paint.side + 4}`, paint.path, '#000'))
+        return n
+      default:
+        return null
+    }
+  }
+
+  /** What can be selected: a button of the system's, with nothing to see. */
+  stop(stop, s, area) {
+    const at = { area, node: stop.node, part: stop.part ?? '' }
+    if (stop.does?.search) return this.searchField(stop, at)
+    const n = el('div', { className: 'stop', tabIndex: 0, role: stop.action?.type === 'navigate' ? 'link' : 'button' })
+    const over = (on) => n.on('hovered', on)
+    n.addEventListener('pointerenter', () => over(true))
+    n.addEventListener('pointerleave', () => { over(false); n.on('pressed', false) })
+    n.addEventListener('pointerdown', () => n.on('pressed', true))
+    n.addEventListener('pointerup', () => n.on('pressed', false))
+    n.addEventListener('focus', () => {
+      this.focus = at
+      const group = stop.focus?.group
+      if (group) this.at.remembered[group] = stop.node
+      if (n.matches(':focus-visible')) n.on('focused', true)
+    })
+    n.addEventListener('blur', () => n.on('focused', false))
+    n.addEventListener('click', () => this.select(stop, at, n))
+    n.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+        e.preventDefault()
+        n.click()
+      }
+      if (e.key === 'F2') {
+        const i = s.stops.indexOf(stop)
+        const rename = (s.renames ?? []).find((r) => r.stop === i)
+        if (rename) this.act(rename.action, at)
+      }
+    })
+    n.at = at
+    return n
+  }
+
+  searchField(stop, at) {
+    const p = stop.does.search
+    let n = this.search
+    if (!n || n.dataset.node !== stop.node) {
+      n = el('input', { className: 'stop search', type: 'search', value: p.query ?? '', placeholder: p.placeholder ?? '', autocomplete: 'off', spellcheck: false })
+      n.dataset.node = stop.node
+      n.addEventListener('input', () => {
+        clearTimeout(this.typing)
+        this.typing = setTimeout(() => {
+          const words = n.value.trim()
+          if (words && words.length < (p.minLength ?? 0)) return
+          this.asked.clear()
+          this.drawn('param', { set: { q: n.value } }).catch(failed)
+        }, p.debounceMs ?? 250)
+      })
+      n.addEventListener('focus', () => (this.focus = n.at))
+      this.search = n
+    }
+    n.at = at
+    const line = 24
+    n.style.paddingInlineStart = `${line + 20}px`
+    n.style.color = 'var(--fg)'
+    return n
+  }
+
+  /** The page for a screen reader: the renderer's own tree. What can be selected has its words, and the
+   *  rest (headings, lists, what a picture shows) is there with nothing to see. */
+  describe(s, stops, told, area) {
+    const ids = `${this.layer ? `l${layers.indexOf(this)}` : 'b'}-${area}`
+    const made = s.access.map((a, i) => {
+      const own = stops.get(key(a.node, a.part)) ?? (a.part === 'control' ? stops.get(key(a.node, '')) : undefined)
+      const [role, level] = a.role.split(' ')
+      const acts = own && !['listitem', 'group', 'heading', 'text', 'list', 'main', 'img', 'region'].includes(role)
+      const n = acts ? own : el('div')
+      n.owns ??= []
+      n.id ||= `${ids}-${i}`
+      if (own && !acts) (own.setAttribute('aria-label', a.label), (own.id ||= `${ids}-s${i}`), n.owns.push(own.id))
+      if (role === 'text') n.textContent = a.label
+      else {
+        n.setAttribute('role', role === 'main' && this.layer ? 'group' : { select: 'combobox', field: 'textbox', secret: 'textbox', toggle: 'switch' }[role] ?? role)
+        if (a.label) n.setAttribute('aria-label', a.label)
+      }
+      if (level) n.setAttribute('aria-level', level)
+      if (a.place) (n.setAttribute('aria-posinset', a.place[0]), n.setAttribute('aria-setsize', a.place[1]))
+      if (a.selected) n.setAttribute(role === 'tab' ? 'aria-selected' : 'aria-current', role === 'tab' ? 'true' : 'page')
+      else if (role === 'tab') n.setAttribute('aria-selected', 'false')
+      if (a.expanded !== undefined) n.setAttribute('aria-expanded', a.expanded)
+      if (a.checked !== undefined) n.setAttribute('aria-checked', a.mixed ? 'mixed' : a.checked)
+      if (a.disabled) n.setAttribute('aria-disabled', 'true')
+      if (a.progress !== undefined) n.setAttribute('aria-description', `${a.progress}%`)
+      if (a.range) for (const [k, v] of [['valuemin', a.range.min], ['valuemax', a.range.max], ['valuenow', a.range.now], ['valuetext', a.range.text]]) n.setAttribute(`aria-${k}`, v)
+      if (!acts) {
+        put(n, a.rect)
+        told.append(n)
+      }
+      if (a.place?.[1] > 1 && role === 'group' && area === 'page') this.slides(a, stops, told)
+      return n
+    })
+    s.access.forEach((a, i) => { if (a.parent !== undefined && made[a.parent] !== made[i]) made[a.parent].owns.push(made[i].id) })
+    for (const n of made) if (n.owns.length) n.setAttribute('aria-owns', [...new Set(n.owns)].join(' '))
+  }
+
+  /** The buttons that turn a banner's slides. */
+  slides(a, _stops, told) {
+    const [now, count] = a.place
+    const turn = (by) => () => {
+      this.at.slides[a.node] = (now - 1 + by + count) % count
+      this.redraw()
+    }
+    for (const [by, label, side] of [[-1, 'The one before', 'left'], [1, 'The next one', 'right']]) {
+      const n = el('button', { className: 'turn', type: 'button', 'aria-label': label, on: { click: turn(isRtl() ? -by : by) } }, side === 'left' ? '‹' : '›')
+      Object.assign(n.style, { top: `${a.rect.y + a.rect.h / 2 - 20}px`, left: side === 'left' ? `${a.rect.x + 8}px` : `${a.rect.x + a.rect.w - 48}px`, color: '#fff', zIndex: 5 })
+      told.append(n)
+    }
+  }
+
+  // -- Focus
+
+  /** Paints without losing what has focus, or where it is in a field. */
+  keepFocus(paint) {
+    const had = this.root.contains(document.activeElement) ? document.activeElement : null
+    const typing = had === this.search && had ? [had.selectionStart, had.selectionEnd] : null
+    const visible = had?.matches(':focus-visible')
+    paint()
+    if (!had || had === this.scrolls || this.root.contains(document.activeElement)) return
+    const n = typing ? this.search : this.focus && this.found(this.focus)
+    if (!n?.isConnected) return this.scrolls.focus({ preventScroll: true })
+    n.focus({ preventScroll: true, focusVisible: visible })
+    if (typing) n.setSelectionRange(...typing)
+  }
+
+  found(at) {
+    return this[`${at.area}Stops`]?.get(key(at.node, at.part))
+  }
+
+  focusOn(at) {
+    const n = this.found(at)
+    if (!n) return false
+    n.focus({ preventScroll: true, focusVisible: true })
+    n.closest('.row') && n.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: still.matches ? 'auto' : 'smooth' })
+    return true
+  }
+
+  async move(towards) {
+    if (this.d?.view) return
+    for (let i = 0; i < 6; i++) {
+      const from = this.focus ?? { area: 'page', node: '', part: '' }
+      const to = await this.say('move', { ...from, towards })
+      if (!to) return
+      if (Math.abs(to.page - this.at.page) > 1) {
+        this.at.page = to.page
+        this.scrolls.scrollTo({ top: to.page, behavior: still.matches || to.scroll ? 'auto' : 'smooth' })
+      }
+      if (to.scroll) {
+        await this.redraw()
+        continue
+      }
+      if (!this.focusOn(to)) {
+        this.focus = to
+        await this.redraw()
+        this.focusOn(to)
+      }
+      return
+    }
+  }
+
+  scrolled() {
+    const y = this.scrolls.scrollTop
+    this.at.page = y
+    const [from, to] = this.d?.page?.covers ?? [0, Infinity]
+    const over = y > 4
+    if (over !== !!this.at.frame.scrolled) {
+      this.at.frame.scrolled = over
+      this.redraw()
+    } else if (y < from && from > 0 || y > to && to < this.d.page.height) this.redraw()
+  }
+
+  // -- Selecting
+
+  async select(stop, at, n) {
+    if (n.getAttribute('aria-disabled') === 'true') return
+    if (at.area === 'frame') {
+      const { action, frame } = await this.say('pick', at)
+      this.at.frame = frame
+      if (action) return this.act(action, at)
+      return this.redraw()
+    }
+    const does = stop.does
+    if (does?.control) return this.control(does.control, does.title, stop, at)
+    if (does?.choice) return this.choose(does.choice)
+    if (does?.more) return this.drawn('more', { wanted: [{ node: stop.node, url: does.more.url }] }).catch(failed)
+    if (at.part === 'clear') {
+      this.search.value = ''
+      return this.drawn('param', { set: { q: '' } }).catch(failed)
+    }
+    if (stop.action) return this.act(stop.action, at)
+  }
+
+  async choose(c) {
+    const value = await pickOne(c.label, c.options ?? [], c.value)
+    if (value === undefined) return
+    const set = { [c.name]: String(value) }
+    // The order that is chosen already is turned round.
+    if (c.name === 'sort') set.desc = String(value) === String(c.value) ? (c.desc ? '0' : '1') : ''
+    this.asked.clear()
+    this.at.page = 0
+    return this.drawn('param', { set }).catch(failed)
+  }
+
+  /** Does what something on the page says. */
+  async act(action, at) {
+    if (action.confirm && !(await sure(action.confirm))) return
+    if (action.phrase && !(await phrase(action.phrase))) return
+    // There is no one else to ask for a password: the app is the person's own, on their own computer.
+    if (action.reauth && !action.confirm && !(await sure('Do this now?'))) return
+    if (action.type === 'upload') {
+      const file = await this.file(action.params ?? {})
+      if (!file) return
+      try {
+        const { upload } = await ask(`/app/upload?${new URLSearchParams({ name: file.name })}`, file, { 'content-type': file.type || 'application/octet-stream' })
+        action = { ...action, params: { ...action.params, upload } }
+      } catch (e) {
+        return failed(e)
+      }
+    }
+    const under = this.layer ? (layers[layers.indexOf(this) - 1] ?? base).id : null
+    try {
+      await this.done(await this.say('act', { under, node: at.node, part: at.part, action }), at)
+    } catch (e) {
+      failed(e)
+    }
+  }
+
+  file({ accept = [], maxMb = 0 }) {
+    return new Promise((done) => {
+      const n = el('input', { type: 'file', accept: accept.join(','), hidden: true })
+      n.addEventListener('change', () => {
+        const f = n.files[0]
+        n.remove()
+        const most = Math.min(maxMb || 512, 512)
+        if (f && f.size > most * 1024 * 1024) (note({ text: `That file is more than ${most} MB.`, tone: 'danger' }), done(null))
+        else done(f)
+      })
+      n.addEventListener('cancel', () => (n.remove(), done(null)))
+      document.body.append(n)
+      n.click()
+    })
+  }
+
+  /** Does what the app answered: what is wrong first, then the page, then where to go, then the word. */
+  async done(a) {
+    if (a.wrong) {
+      await this.redraw()
+      const bad = this.d.page?.stops.find((s) => s.does?.control?.error)
+      if (bad) this.focusOn({ area: 'page', node: bad.node, part: bad.part ?? '' })
+      return
+    }
+    if (a.stream) return stream(a.stream.url, a.stream.title, 0, a.stream.muted)
+    if (a.copy !== undefined) return copy(a.copy)
+    if (a.download) return saveAs(a.download.url, a.download.name || 'download')
+    if (a.back) return back()
+    if (a.choices) {
+      if (!a.choices.length) return note('This page has nothing to choose here.')
+      const which = a.choices.length === 1 ? 0 : await pickOne('Filter by', a.choices.map((c, i) => ({ value: i, label: c.choice.label })))
+      if (which !== undefined) await this.choose(a.choices[which].choice)
+      return
+    }
+    if (a.letters !== undefined) {
+      const letter = await letters()
+      if (!letter) return
+      const { node } = await this.say('jump', { list: a.letters, letter })
+      await this.redraw()
+      const there = this.d.page.stops.find((s) => s.node === node)
+      if (there) (this.scrolls.scrollTo({ top: Math.max(0, there.rect.y - 120) }), this.focusOn({ area: 'page', node, part: '' }))
+      else note(`Nothing starts with ${letter}.`)
+      return
+    }
+    if (a.close && this.layer) closeLayer(this)
+    if (!this.ended) await this.redraw()
+    if (a.close) await top().redraw()
+    if (a.go) await go(a.go)
+    if (a.note) note(a.note)
+  }
+
+  /** Changes a control, with a field of the system where something is typed. */
+  async control(c, title, stop, at) {
+    const set = async (value) => {
+      const under = this.layer ? (layers[layers.indexOf(this) - 1] ?? base).id : null
+      try {
+        await this.done(await this.say('set', { under, node: stop.node, value }))
+      } catch (e) {
+        failed(e)
+      }
+    }
+    switch (c.type) {
+      case 'switch':
+      case 'check':
+        return set(!c.value)
+      case 'radio':
+        return set(true)
+      case 'select': {
+        const v = await pickOne(title, c.options ?? [], c.value)
+        return v === undefined ? undefined : set(v)
+      }
+      case 'slider': {
+        const v = await box(title, (end) => {
+          const n = el('input', { type: 'range', autofocus: true, min: c.min ?? 0, max: c.max ?? 100, step: c.step || 1, value: c.value ?? c.min ?? 0, 'aria-label': title })
+          const shown = el('output', {}, `${n.value} ${c.unit ?? ''}`)
+          n.addEventListener('input', () => (shown.textContent = `${n.value} ${c.unit ?? ''}`))
+          return [el('label', {}, shown, n), el('div', { className: 'ends' }, button('Cancel', () => end()), button('OK', () => end(Number(n.value)), true))]
+        })
+        return v === undefined ? undefined : set(v)
+      }
+      case 'colour': {
+        const v = await box(title, (end) => {
+          const n = el('input', { type: 'color', autofocus: true, value: /^#[0-9a-f]{6}/i.test(c.value ?? '') ? c.value.slice(0, 7) : '#808080', 'aria-label': title })
+          return [el('label', {}, 'Colour ', n), el('div', { className: 'ends' }, button('Cancel', () => end()), c.allowEmpty && button('No colour', () => end('')), button('OK', () => end(n.value), true))]
+        })
+        return v === undefined ? undefined : set(v)
+      }
+      default:
+        return c.multiline || c.type === 'list' || Array.isArray(c.value) ? this.lines(c, title, set) : this.typed(c, title, stop, at, set)
+    }
+  }
+
+  async lines(c, title, set) {
+    const list = Array.isArray(c.value)
+    const v = await box(title, (end) => {
+      const n = el('textarea', { rows: 8, autofocus: true, spellcheck: false, value: list ? c.value.join('\n') : (c.value ?? ''), placeholder: c.placeholder ?? '', 'aria-label': title })
+      if (c.maxLength) n.maxLength = c.maxLength
+      return [el('label', {}, c.placeholder ?? '', n), el('div', { className: 'ends' }, button('Cancel', () => end()), button('OK', () => end(n.value), true))]
+    })
+    if (v !== undefined) await set(list ? v.split('\n').map((l) => l.trim()).filter(Boolean) : v)
+  }
+
+  /** A field over the box the page drew for it. */
+  typed(c, title, stop, at, set) {
+    const line = this.d.page.pieces.filter((p) => p.node === stop.node && p.paint.kind === 'box' && p.paint.thick > 0 && p.when === 'always' && p.rect.w > 60 && p.rect.w < stop.rect.w).sort((a, b) => b.rect.w - a.rect.w)[0]
+    const secret = c.type === 'secret'
+    const pin = c.input === 'pin'
+    const kind = secret ? 'password' : ({ url: 'url', email: 'email', time: 'time', date: 'date' }[c.input] ?? 'text')
+    const n = el('input', { className: 'typed', type: kind, value: secret ? '' : (c.value ?? ''), placeholder: secret && c.hasValue ? 'Type a new one' : (c.placeholder ?? ''), 'aria-label': title, 'aria-invalid': c.error ? 'true' : undefined, autocomplete: c.autocomplete || 'off', spellcheck: false })
+    if (c.input === 'number') n.inputMode = 'decimal'
+    if (pin) n.inputMode = 'numeric'
+    if (c.maxLength) n.maxLength = c.maxLength
+    put(n, line?.rect ?? stop.rect)
+    const show = secret && c.reveal ? el('button', { type: 'button', className: 'plain', 'aria-pressed': 'false' }, 'Show') : null
+    let over = false
+    const end = async (keep) => {
+      if (over) return
+      over = true
+      const value = n.value
+      n.remove()
+      show?.remove()
+      const changed = secret ? value !== '' : value !== String(c.value ?? '')
+      if (keep && changed) {
+        const number = c.input === 'number' && value.trim() !== '' && Number.isFinite(Number(value))
+        await set(number ? Number(value) : value)
+      }
+    }
+    const next = async (keep) => (await end(keep), this.focusOn(at))
+    n.addEventListener('blur', (e) => { if (e.relatedTarget !== show) end(true) })
+    n.addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.key === 'Enter') next(true)
+      if (e.key === 'Escape') (e.preventDefault(), next(false))
+    })
+    this.content.append(n)
+    if (show) {
+      const r = line?.rect ?? stop.rect
+      Object.assign(show.style, { position: 'absolute', left: `${r.x}px`, top: `${r.y + r.h + 4}px`, zIndex: 5 })
+      show.addEventListener('click', () => {
+        n.type = n.type === 'password' ? 'text' : 'password'
+        show.textContent = n.type === 'password' ? 'Show' : 'Hide'
+        show.setAttribute('aria-pressed', String(n.type !== 'password'))
+        n.focus()
+      })
+      this.content.append(show)
+    }
+    n.style.zIndex = '4'
+    n.focus()
+    n.select()
+  }
+
+  // -- The module's views
+
+  link(frame, view, size) {
+    const held = { frame, link: null, name: view.name }
+    frame.addEventListener('load', () => {
+      held.link?.end()
+      held.link = connect(frame, {
+        state, view, theme: viewLook, note, go: (route) => go({ to: route }), play: (url, title, at) => stream(url, title, at),
+        key: (k) => { if (['Escape', 'GoBack', 'BrowserBack'].includes(k)) back(true) }, size,
+        close: (result) => this.closed(result),
+      })
+    })
+    return held
+  }
+
+  makeFrame(view) {
+    const features = { fullscreen: 'fullscreen', autoplay: 'autoplay', gamepad: 'gamepad', 'clipboard-write': 'clipboard-write' }
+    const meta = state.views[view.name] ?? {}
+    const allowed = (meta.features ?? []).map((f) => features[f]).filter(Boolean)
+    const box = `allow-scripts${(meta.features ?? []).includes('pointer-lock') ? ' allow-pointer-lock' : ''}`
+    return el('iframe', { title: meta.title || view.name, sandbox: box, allow: allowed.map((a) => `${a} *`).join('; '), allowFullscreen: allowed.includes('fullscreen'), src: `${state.viewsAt}${view.name}/index.html` })
+  }
+
+  /** The views a page has in it. One stays as it is while the page around it is painted again. */
+  placeViews(s) {
+    const seen = new Set()
+    for (const p of s.pieces.filter((p) => p.paint.kind === 'view')) {
+      const name = p.paint.name.replace(`${state.module}.`, '')
+      if (!state.views[name]) continue
+      seen.add(p.node)
+      let v = this.views.get(p.node)
+      if (!v) {
+        const view = { name, params: { ...p.paint.params, ...(p.paint.library && { library: p.paint.library }) } }
+        const frame = this.makeFrame(view)
+        v = this.link(frame, view, (h) => (frame.style.height = `${Math.min(h, v.most)}px`))
+        this.views.set(p.node, v)
+        this.shows.append(frame)
+      }
+      v.most = p.rect.h
+      put(v.frame, p.rect)
+    }
+    for (const [node, v] of this.views) {
+      if (seen.has(node)) continue
+      v.link?.end()
+      v.frame.remove()
+      this.views.delete(node)
+    }
+  }
+
+  /** A view that is the whole place. */
+  showView(d) {
+    this.scrolls.hidden = true
+    const [t, r, b, l] = d.view.whole ? [0, 0, 0, 0] : d.insets
+    if (!this.whole?.isConnected) {
+      const frame = this.makeFrame(d.view)
+      const bar = d.view.whole && el('div', { className: 'bar' }, el('button', { type: 'button', className: 'plain', on: { click: () => back() } }, 'Back'), el('h1', {}, d.title))
+      this.whole = el('div', { className: 'whole' }, bar, el('div', { className: 'fills' }, frame))
+      this.views.set('', this.link(frame, d.view, (h) => this.tall?.(h)))
+      this.root.append(this.whole)
+      frame.addEventListener('load', () => frame.focus(), { once: true })
+    }
+    this.frame.hidden = d.view.whole
+    Object.assign(this.whole.style, { top: `${t}px`, right: `${r}px`, bottom: `${b}px`, left: `${l}px`, zIndex: d.view.whole ? 3 : 1 })
+  }
+
+  async closed(result) {
+    if (this.layer) closeLayer(this)
+    else back(true)
+    // The folders a view found are added as if they were chosen one by one.
+    for (const path of result?.folders ?? []) await base.act({ type: 'command', op: 'wittyapp:add', params: { values: { path } } }, { node: '', part: '' })
+  }
+
+  /** Whether a view here used Back itself. */
+  async took() {
+    for (const v of this.views.values()) if (v.link && (await v.link.asks('back'))) return true
+    return false
+  }
+}
+
+// ---- The look
+
+function colours(d) {
+  const s = document.documentElement.style
+  for (const [k, v] of Object.entries(d.colours)) s.setProperty(`--${k}`, v)
+  for (const [k, v] of Object.entries(d.corners)) s.setProperty(`--${k}`, `${v}px`)
+  s.colorScheme = isDark() ? 'dark' : 'light'
+  s.fontSize = ''
+}
+
+function viewLook() {
+  const c = top()?.d?.colours ?? base?.d?.colours ?? {}
+  return {
+    mode: isDark() ? 'dark' : 'light',
+    tokens: {
+      surface: c.bg, surfaceRaised: c.bg2, text: c.fg, textMuted: c.fg2, accent: c.accent, onAccent: c.accentFg, border: c.border, field: c.bg3,
+      danger: c.danger, focus: c.focus, radius: base?.d?.corners?.field ?? 8, font: '"Inter", system-ui, sans-serif',
+    },
+  }
+}
+
+async function everything(what) {
+  for (const p of [base, ...layers]) await p[what]()
+}
+
+async function relook() {
+  await everything('redraw')
+  for (const p of [base, ...layers]) for (const v of p.views.values()) v.link?.tells('theme.changed', viewLook())
+}
+
+// ---- Going places
+
+/** Opens a place: over the page as a layer, in place of this one, or as the next. */
+async function go({ to, as = '' }) {
+  const view = /^\/view\/([^/?]+)/.exec(to)?.[1]
+  const layer = as === 'layer' || (view && state.views[decodeURIComponent(view)]?.display === 'dialog')
+  try {
+    if (layer) return await openLayer(to)
+    // What a layer leads to is under it, unless it goes on inside it.
+    if (as === 'replace' && layers.length) {
+      const l = layers.at(-1)
+      return await l.open(to)
+    }
+    while (layers.length) closeLayer(layers.at(-1))
+    keepPlace()
+    if (as !== 'replace') history.pushState({ n: (history.state?.n ?? 0) + 1 }, '')
+    await base.open(to)
+    keepPlace()
+    if (!base.d.view) base.scrolls.focus({ preventScroll: true })
+  } catch (e) {
+    failed(e)
+  }
+}
+
+/** Notes where the page is, for when it is come back to. */
+function keepPlace() {
+  if (!base?.id) return
+  history.replaceState({ n: history.state?.n ?? 0, visit: base.id, route: base.route, at: base.at, focus: base.focus }, '')
+}
+
+async function comeBack(s) {
+  while (layers.length) closeLayer(layers.at(-1))
+  if (!s?.route) return base.open('/').catch(failed)
+  Object.assign(base, { id: s.visit, at: s.at, focus: s.focus })
+  base.asked.clear()
+  // What was there before is drawn as it was, and then brought up to date.
+  try {
+    await base.drawn('draw')
+  } catch {
+    await base.open(s.route).catch(failed)
+    return
+  }
+  if (!base.d.view) base.scrolls.scrollTop = s.at.page
+  if (s.focus) base.focusOn(s.focus)
+  await base.again()
+}
+
+/** Goes back: out of a view that uses it, out of a layer, out of an open menu, or to the place before. */
+async function back(asked = false) {
+  const p = top()
+  if (!asked && p.views.size && (await p.took())) return
+  if (p.layer) return closeLayer(p)
+  const f = p.at.frame
+  if (f.more || f.group || (f.drawer !== undefined && f.drawer !== null)) {
+    Object.assign(f, { more: false, group: '', drawer: null })
+    return p.redraw()
+  }
+  if (history.state?.n > 0) history.back()
+}
+
+async function openLayer(route) {
+  const before = document.activeElement
+  const title = el('h1', {}, '')
+  const holds = el('div', { className: 'holds' })
+  const d = el('dialog', { className: 'layer' }, el('div', { className: 'bar' }, title, el('button', { type: 'button', className: 'plain', on: { click: () => closeLayer(p) } }, 'Close')), holds)
+  const root = el('div', { className: 'place' })
+  holds.append(root)
+  const p = new Place(root, true)
+  p.dialog = d
+  p.before = before
+  const fit = (high) => {
+    p.width = Math.min(640, innerWidth - 24)
+    p.height = Math.max(200, Math.min(high ?? 720, innerHeight - 100))
+    Object.assign(holds.style, { width: `${p.width}px`, height: `${p.height}px` })
+  }
+  fit()
+  p.fit = fit
+  p.tall = (h) => fit(h)
+  p.sized = (x) => {
+    title.textContent = x.title
+    d.setAttribute('aria-label', x.title)
+    // As high as what is in it, up to what fits.
+    if (x.page) holds.style.height = `${Math.max(200, Math.min(x.page.height + (x.dock?.at.h ?? 0), innerHeight - 100))}px`
+  }
+  d.addEventListener('cancel', (e) => { e.preventDefault(); back() })
+  layers.push(p)
+  document.body.append(d)
+  d.showModal()
+  try {
+    await p.open(route)
+    if (!p.d.view) p.move('down')
+  } catch (e) {
+    closeLayer(p)
+    throw e
+  }
+}
+
+function closeLayer(p) {
+  if (p.ended) return
+  p.end()
+  layers = layers.filter((l) => l !== p)
+  if (p.dialog.contains($('notes'))) document.body.append($('notes'))
+  p.dialog.close()
+  p.dialog.remove()
+  const under = top()
+  if (p.before?.isConnected) p.before.focus({ preventScroll: true })
+  else if (under.focus) under.focusOn(under.focus)
+}
+
+// ---- Keys, sizes and what the app tells
+
+addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || !base) return
+  const boxed = document.querySelector('dialog[open]:not(.layer)')
+  if (boxed) return
+  const typing = e.target.matches?.('input, textarea, select')
+  if (e.key === 'Tab') {
+    // In the order the page is read in: what is in a row that scrolls is elsewhere in the document.
+    const p = top()
+    const all = [p.frameStops, p.pageStops, p.dockStops].flatMap((m) => [...(m?.values() ?? [])]).filter((n) => n.isConnected)
+    const next = all[all.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1)]
+    if (all.includes(document.activeElement) && next) {
+      e.preventDefault()
+      next.focus({ focusVisible: true })
+    }
+    return
+  }
+  const arrow = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]
+  if (arrow && !e.altKey && !e.ctrlKey && !e.metaKey && !(typing && (arrow === 'left' || arrow === 'right'))) {
+    e.preventDefault()
+    const p = top()
+    // One step at a time, however long the key is held.
+    p.moving ??= p.move(arrow).catch(failed).finally(() => (p.moving = null))
+  } else if (e.key === 'Escape' || e.key === 'BrowserBack' || (e.altKey && e.key === 'ArrowLeft') || (e.metaKey && e.key === '[')) {
+    e.preventDefault()
+    back()
+  } else if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+    e.preventDefault()
+    go({ to: '/settings' })
+  } else if ((e.ctrlKey || e.metaKey) && e.key === 'f' && base.d?.frame?.stops.some((s) => s.action?.to === '/search' || s.node === 'search')) {
+    e.preventDefault()
+    go({ to: '/search' }).then(() => base.search?.focus())
+  }
+})
+addEventListener('popstate', (e) => { if (base) comeBack(e.state) })
+$('skip').addEventListener('click', (e) => { e.preventDefault(); base.scrolls.focus() })
+
+let sizing
+addEventListener('resize', () => {
+  sizing ??= requestAnimationFrame(() => {
+    sizing = null
+    layers.forEach((l) => l.fit())
+    everything('redraw')
+  })
+})
+for (const m of [still, contrast, touch]) m.addEventListener('change', () => base && everything('redraw'))
+dark.addEventListener('change', () => base && relook())
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !base) return
+  for (const p of [base, ...layers]) if (p.stale) (p.stale = false, p.again())
+})
+addEventListener('pagehide', keepPlace)
+
+const scans = new Map()
+let refreshed = 0
+let later
+function changed(wait) {
+  clearTimeout(later)
+  later = setTimeout(() => {
+    refreshed = Date.now()
+    if (document.hidden) for (const p of [base, ...layers]) p.stale = true
+    else everything('again')
+  }, wait)
+}
+
+function scan(n) {
+  if (n.running) scans.set(n.library, n)
+  else scans.delete(n.library)
+  const all = [...scans.values()]
+  const box = $('scan')
+  box.hidden = !all.length
+  // Said once as it starts and once as it ends, and only shown in between.
+  if (all.length) {
+    const done = all.reduce((s, x) => s + x.done, 0)
+    const text = `Reading ${all.length === 1 ? (all[0].name ?? 'a folder') : `${all.length} folders`}${done ? `: ${done.toLocaleString()} files` : ''}`
+    box.setAttribute('aria-live', done ? 'off' : 'polite')
+    box.textContent = text
+  } else note({ text: `${n.name ?? 'The folder'} is read.`, tone: 'success' })
+  if (!n.running) changed(100)
+  else if (Date.now() - refreshed > 5000) changed(500)
+}
+
+function gone(why) {
+  news.close()
+  base?.end()
+  document.querySelectorAll('dialog').forEach((d) => d.remove())
+  document.body.append(el('div', { className: 'gone', role: 'alert' }, el('div', {}, el('h1', {}, why), el('p', {}, 'You can close this. Start the app again to go on.'))))
+}
+
+let news
+function listen() {
+  news = new EventSource('/app/news')
+  let lost = 0
+  news.onopen = () => (lost = 0)
+  news.onerror = () => { if (++lost >= 3) gone(`${state.name} isn’t running`) }
+  news.onmessage = ({ data }) => {
+    const n = JSON.parse(data)
+    if (n.type === 'scan') scan(n)
+    else if (n.type === 'changed') changed(100)
+    else if (n.type === 'note') note(n)
+    else if (n.type === 'go') go({ to: n.route })
+    else if (n.type === 'look') (state.look = n.look, relook())
+    else if (n.type === 'quit' && !n.asked) gone(`${state.name} has stopped`)
+    else if (n.type === 'settings') {
+      ask('/api/view/settings', { person: state.person.id }).then((v) => { for (const p of [base, ...layers]) for (const x of p.views.values()) x.link?.tells('settings', v) }, () => {})
+    }
+  }
+}
+
+async function start() {
+  // The words are measured with these, so they are there before anything is painted.
+  await Promise.allSettled([document.fonts.load('400 16px Inter'), document.fonts.load('700 16px Inter')])
+  const r = await fetch('/app/state')
+  if (!r.ok) throw new Error(await r.text())
+  state = await r.json()
+  document.title = state.name
+  listen()
+  const root = el('div', { className: 'place' })
+  app.append(root)
+  base = new Place(root, false)
+  if (history.state?.route) await comeBack(history.state)
+  else {
+    history.replaceState({ n: 0 }, '')
+    await base.open('/')
+    keepPlace()
+  }
+  state.notes.forEach((text) => note({ text, tone: 'danger' }))
+}
+
+start().catch((e) => document.body.append(el('div', { className: 'gone', role: 'alert' }, el('div', {}, el('h1', {}, 'The app can’t open this page'), el('p', {}, e.message)))))
