@@ -75,6 +75,17 @@ fn a_failed_section_says_it_in_the_pages_language_and_retries() {
 }
 
 #[test]
+fn a_failed_section_says_why_when_there_is_something_to_say() {
+    let why = "Echo is taking too long to answer. Try again in a moment.";
+    let text = case_text("home-source-fails").replace(r#""fails": true"#, &format!(r#""fails": true, "says": "{why}""#));
+    let doc = rendered_text(&text, "en-GB");
+    let (stage, _) = scene(&doc);
+    let all = texts(&stage.scene(&View::default(), &mut RoughMeasure));
+    assert!(all.iter().any(|t| t.starts_with("Echo is taking")), "{all:?}");
+    assert!(all.iter().any(|t| t == "Try again") && !all.iter().any(|t| t == "This couldn't be loaded."), "{all:?}");
+}
+
+#[test]
 fn english_pages_keep_their_words_and_record_no_language() {
     let doc = rendered("home-source-fails", "en-GB");
     assert!(doc.meta.language.is_empty());

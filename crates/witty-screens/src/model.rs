@@ -442,7 +442,8 @@ wire! {
         /// Its place in the focus order.
         focus: Option<Focus>,
         /// "" when ready; "deferred" (ask props.more.url for its items as it nears the screen),
-        /// "empty" or "error".
+        /// "empty" or "error". One that failed has why in props.emptyTex
+        /// t when there is something to tell the person.
         state: String,
         /// The theme scope of it and everything in it.
         scope: String,

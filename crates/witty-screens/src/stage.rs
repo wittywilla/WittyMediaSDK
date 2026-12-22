@@ -796,7 +796,10 @@ impl<'d> Pen<'_, 'd> {
     /// What an empty or a failed section says. A failed one offers to try again: the button asks
     /// for the section's `more.url`, as the app does for the rest of its items.
     fn message(&mut self, p: &'d Props, r: Rect, failed: bool) -> f32 {
-        let text = if failed { Cow::Borrowed(self.word("couldntLoad")) } else { text_of(p, "emptyText") };
+        let text = match p.text("emptyText") {
+            "" if failed => Cow::Borrowed(self.word("couldntLoad")),
+            _ => text_of(p, "emptyText"),
+        };
         let mut h = self.text(text, "body", "secondaryText", r, 2, Align::Start);
         h += self.text(text_of(p, "emptyHint"), "caption", "secondaryText", Rect { y: r.y + h, ..r }, 3, Align::Start);
         let press = |label, action| Press { part: "empty", label, icon: "", style: Style::Secondary, action };
