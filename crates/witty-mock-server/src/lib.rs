@@ -1505,7 +1505,6 @@ fn visualizer_file(name: &str) -> Option<&'static str> {
         "effects.json",
         "lib.wgsl",
         "entry.wgsl",
-        "guard.json",
         "transitions.json",
         "palettes.json",
         "effects/pulse.wgsl",

@@ -14,7 +14,7 @@ use canvas::Canvas;
 use qrcodegen::{QrCode, QrCodeEcc};
 use vello_cpu::color::AlphaColor;
 use vello_cpu::kurbo::{Affine, BezPath, Circle, RoundedRect, Shape, Stroke};
-use vello_cpu::peniko::Gradient;
+use vello_cpu::peniko::{Gradient, ImageAlphaType};
 use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, When};
 
 pub use gpu::{Gpu, Handles};
@@ -120,13 +120,8 @@ impl Pictures {
         if w == 0 || h == 0 || rgba.len() != usize::from(w) * usize::from(h) * 4 {
             return None;
         }
-        let pixels = rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|&[r, g, b, a]| AlphaColor::from_rgba8(r, g, b, a).premultiply().to_rgba8())
-            .collect();
-        Some(Arc::new(Pixmap::from_parts(pixels, w, h)))
+        let straight = vello_cpu::PixelMetadata::new(ImageAlphaType::Alpha, true);
+        Some(Arc::new(Pixmap::from_parts(rgba.to_vec(), w, h, straight)))
     }
 }
 

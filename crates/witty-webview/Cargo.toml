@@ -9,7 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 log.workspace = true
 raw-window-handle = "0.6"
 # The order of keys is asked for here as well, as it changes what a map is in memory: the app and its web view library
@@ -23,7 +23,7 @@ ndk-context = "0.1"
 
 # The web view of Linux and FreeBSD is opened when the first view is (see `library`).
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
-libloading = "0.8"
+libloading = "0.9"
 
 [lints]
 workspace = true

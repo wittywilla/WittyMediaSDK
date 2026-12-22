@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 witty-scene.workspace = true
 witty-text.workspace = true
-vello_hybrid.workspace = true
+vello_gpu.workspace = true
 vello_common.workspace = true
 vello_cpu.workspace = true
 wgpu.workspace = true
@@ -24,8 +24,8 @@ witty-screens.workspace = true
 workspace = true
 
 [dev-dependencies]
-pollster = "0.4"
+pollster = "1"
 serde_json.workspace = true
 witty-mock-server.workspace = true
 witty-page.workspace = true
-naga = { version = "29", default-features = false, features = ["wgsl-in"] }
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }

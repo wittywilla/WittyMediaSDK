@@ -5,12 +5,11 @@ use std::sync::Arc;
 
 use parley::GlyphRun;
 use vello_common::TextureId;
-use vello_common::geometry::RectU16;
-use vello_cpu::color::{AlphaColor, PremulRgba8, Srgb};
-use vello_cpu::kurbo::{Affine, BezPath, Stroke};
-use vello_cpu::peniko::{Gradient, ImageQuality, ImageSampler};
-use vello_cpu::{Glyph, Image, ImageSource, PaintType, Pixmap};
-use vello_hybrid::SampleRect;
+use vello_common::paint::TextureRegion;
+use vello_cpu::color::{AlphaColor, Srgb};
+use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
+use vello_cpu::peniko::{Gradient, ImageAlphaType, ImageQuality, ImageSampler};
+use vello_cpu::{Glyph, Image, ImageSource, PaintType, PixelMetadata, Pixmap};
 
 use crate::gpu::Uploaded;
 use crate::{Overlay, Pictures, Video};
@@ -89,7 +88,7 @@ macro_rules! canvas {
             }
 
             fn pop_clip(&mut self) {
-                self.context.pop_clip_path();
+                self.context.pop_clip();
             }
 
             fn glyphs(&mut self, run: &GlyphRun<'_, ()>, (x, y): (f32, f32)) {
@@ -107,7 +106,9 @@ macro_rules! canvas {
                 if let Some(angle) = font.synthesis().skew() {
                     letters = letters.glyph_transform(Affine::skew(-f64::from(angle).to_radians().tan(), 0.0));
                 }
-                letters.fill_glyphs(glyphs);
+                if let Err(why) = letters.fill_glyphs(glyphs) {
+                    log::debug!("Some letters couldn't be drawn: {why:?}");
+                }
             }
         }
     };
@@ -131,10 +132,13 @@ canvas!(
         // Only drawing without a GPU gets here, where the copy is a small part of what it costs.
         // YUV and HDR frames are converted here, on the CPU: correct, and slower than the GPU's shader.
         let Some(rgba) = video.to_rgba() else { return };
-        let opaque = |pixel: &[u8; 4]| PremulRgba8 { r: pixel[0], g: pixel[1], b: pixel[2], a: 255 };
-        let pixels = rgba.as_chunks::<4>().0.iter().map(opaque).collect();
+        let mut pixels = Vec::from(rgba);
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            pixel[3] = 255;
+        }
         let (Ok(width), Ok(height)) = (u16::try_from(video.width), u16::try_from(video.height)) else { return };
-        let picture = Arc::new(Pixmap::from_parts(pixels, width, height));
+        let opaque = PixelMetadata::new(ImageAlphaType::AlphaPremultiplied, false);
+        let picture = Arc::new(Pixmap::from_parts(pixels, width, height, opaque));
         this.context.set_paint_transform(place);
         let sampler = ImageSampler::new().with_quality(ImageQuality::Low);
         this.context.set_paint(PaintType::Image(Image { image: ImageSource::Pixmap(picture), sampler }));
@@ -145,14 +149,8 @@ canvas!(
         if !overlay.is_whole() {
             return;
         }
-        let pixels = overlay
-            .premultiplied()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|[r, g, b, a]| PremulRgba8 { r: *r, g: *g, b: *b, a: *a })
-            .collect();
-        let picture = Arc::new(Pixmap::from_parts(pixels, width, height));
+        let pixels = Vec::from(overlay.premultiplied());
+        let picture = Arc::new(Pixmap::from_parts(pixels, width, height, PixelMetadata::default()));
         this.context.set_paint_transform(place);
         let sampler = ImageSampler::new().with_quality(ImageQuality::Medium);
         this.context.set_paint(PaintType::Image(Image { image: ImageSource::Pixmap(picture), sampler }));
@@ -169,8 +167,8 @@ pub struct Hybrid<'a> {
     pub views: &'a HashMap<String, (TextureId, u16, u16)>,
     /// The subtitles that are pictures, by their keys.
     pub overlays: &'a HashMap<u64, Uploaded>,
-    pub context: &'a mut vello_hybrid::Scene,
-    pub resources: &'a mut vello_hybrid::Resources,
+    pub context: &'a mut vello_gpu::Scene,
+    pub resources: &'a mut vello_gpu::Resources,
     pub uploaded: &'a HashMap<String, Uploaded>,
 }
 
@@ -178,36 +176,42 @@ canvas!(
     Hybrid,
     |this, url, _, path, place| {
         let Some(picture) = this.uploaded.get(url) else { return };
-        let whole = SampleRect {
-            source_region: RectU16::new(0, 0, picture.width, picture.height),
-            transform: place(picture.width.into(), picture.height.into()),
-        };
-        this.context.push_clip_path(path);
-        this.context.draw_texture_rects(picture.id, ImageQuality::Medium, [whole]);
-        this.context.pop_clip_path();
+        let size = (picture.width, picture.height);
+        let place = place(size.0.into(), size.1.into());
+        texture(this.context, path, picture.id, size, ImageQuality::Medium, place);
     },
     |this, video, path, place| {
         let Some((id, width, height)) = this.video else { return };
         // `place` puts the frame's pixels; the texture has more where effects are drawn at the screen's size.
         let by = (f64::from(video.width) / f64::from(width.max(1)), f64::from(video.height) / f64::from(height.max(1)));
         let place = place * Affine::scale_non_uniform(by.0, by.1);
-        let whole = SampleRect { source_region: RectU16::new(0, 0, width, height), transform: place };
-        this.context.push_clip_path(path);
-        this.context.draw_texture_rects(id, ImageQuality::Low, [whole]);
-        this.context.pop_clip_path();
+        texture(this.context, path, id, (width, height), ImageQuality::Low, place);
     },
     |this, overlay, path, place| {
         let Some(picture) = this.overlays.get(&overlay.key) else { return };
-        let whole = SampleRect { source_region: RectU16::new(0, 0, picture.width, picture.height), transform: place };
-        this.context.push_clip_path(path);
-        this.context.draw_texture_rects(picture.id, ImageQuality::Medium, [whole]);
-        this.context.pop_clip_path();
+        texture(this.context, path, picture.id, (picture.width, picture.height), ImageQuality::Medium, place);
     },
     |this, slot, path, place| {
         let Some((id, width, height)) = this.views.get(slot).copied() else { return };
-        let whole = SampleRect { source_region: RectU16::new(0, 0, width, height), transform: place };
-        this.context.push_clip_path(path);
-        this.context.draw_texture_rects(id, ImageQuality::Low, [whole]);
-        this.context.pop_clip_path();
+        texture(this.context, path, id, (width, height), ImageQuality::Low, place);
     }
 );
+
+/// Fills where the path and a texture's picture meet: a paint alone would smear the picture's edges past them.
+fn texture(
+    context: &mut vello_gpu::Scene,
+    path: &BezPath,
+    id: TextureId,
+    (width, height): (u16, u16),
+    quality: ImageQuality,
+    place: Affine,
+) {
+    let mut area = Rect::new(0.0, 0.0, width.into(), height.into()).to_path(0.1);
+    area.apply_affine(place);
+    let image = ImageSource::external_texture(id, TextureRegion::Full, true);
+    context.push_clip_path(path);
+    context.set_paint_transform(place);
+    context.set_paint(PaintType::Image(Image { image, sampler: ImageSampler::new().with_quality(quality) }));
+    context.fill_path(&area);
+    context.pop_clip();
+}

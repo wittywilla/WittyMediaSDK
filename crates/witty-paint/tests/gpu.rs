@@ -2,7 +2,6 @@
 
 use std::sync::OnceLock;
 
-use vello_cpu::peniko::color::PremulRgba8;
 use wgpu::{
     BufferDescriptor, BufferUsages, Extent3d, TexelCopyBufferInfo, TexelCopyBufferLayout, TextureDescriptor,
     TextureDimension, TextureFormat, TextureUsages,
@@ -82,7 +81,7 @@ fn with_gpu(
     });
     let view = target.create_view(&wgpu::TextureViewDescriptor::default());
     let views = make_views(device, queue);
-    let mut gpu = Gpu::new(device, format, width, height);
+    let mut gpu = Gpu::new(device, queue, format, width, height);
     // A few pictures go up in each frame, so it takes a few frames.
     for frame in 0.. {
         assert!(frame < 50, "the pictures never all arrive");
@@ -107,9 +106,8 @@ fn with_gpu(
     queue.submit([encoder.finish()]);
     copy.slice(..).map_async(wgpu::MapMode::Read, |done| done.unwrap());
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-    let bytes = copy.slice(..).get_mapped_range().to_vec();
-    let pixels = bytes.as_chunks::<4>().0.iter().map(|&[r, g, b, a]| PremulRgba8 { r, g, b, a }).collect();
-    Some(Pixmap::from_parts(pixels, width as u16, height as u16))
+    let bytes = copy.slice(..).get_mapped_range().unwrap().to_vec();
+    Some(Pixmap::from_parts(bytes, width as u16, height as u16, Default::default()))
 }
 
 #[test]

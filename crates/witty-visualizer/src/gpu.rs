@@ -1,12 +1,13 @@
 //! Draws an effect into a texture with wgpu: the effect, then (while one gives way to the next) the transition over two
-//! pictures, then the flash guard and its present pass. The guard is always on; there is no setting that skips it.
+//! pictures, then the flash guard's three passes. The guard is always on; there is no setting that skips it, and a
+//! [`Renderer`] that can't make or prove it is never used.
 //!
 //! The layout follows the module's own files: one uniform block at binding 0 (208 bytes, std140), `iAudio` at 1, `iPrev`
-//! at 2 and a linear clamped sampler at 3 for an effect; for a transition `iA`, `iB` and the sampler; for the guard the
-//! picture, the memory of the last frame, and a linear and a nearest sampler.
+//! at 2 and a linear clamped sampler at 3 for an effect; for a transition `iA`, `iB` and the sampler; for the guard's
+//! passes a picture, the memory of the last frame, and a linear and a nearest sampler.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor, BindGroupLayoutEntry,
@@ -15,13 +16,12 @@ use wgpu::{
     TextureDimension, TextureFormat, TextureSampleType, TextureUsages, TextureView, TextureViewDimension,
 };
 use witty_visualizer_core::analysis::{AUDIO_ROWS, SPECTRUM_BINS};
+use witty_visualizer_core::guard::{self, GuardFault, Language, Programs, Proof, Proved};
+use witty_visualizer_core::session::Plan;
 use witty_visualizer_core::uniforms::{UNIFORM_BYTES, Uniforms};
 
 use crate::data::Pack;
-use crate::session::Plan;
 
-/// The smallest picture drawn, so a tiny slot or a low share never makes a texture of nothing.
-const SMALLEST: u32 = 16;
 /// The pictures are 8 bits a colour, as the module's guard and transitions are made for.
 const FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 
@@ -57,14 +57,21 @@ struct Layer {
     effect: Option<usize>,
 }
 
+/// The pictures that follow the slot's size.
 struct Targets {
     size: (u32, u32),
     layers: [Layer; 2],
     current: usize,
     mixed: Target,
-    memory: [Target; 2],
-    memory_flip: usize,
     out: Target,
+}
+
+/// What the flash guard remembers. It is kept apart from [`Targets`]: a new size must not empty it, or a resize would
+/// be a way past the guard.
+struct Guarding {
+    reduced: Target,
+    memory: [Target; 2],
+    flip: usize,
 }
 
 fn clear(encoder: &mut CommandEncoder, view: &TextureView) {
@@ -79,29 +86,66 @@ fn clear(encoder: &mut CommandEncoder, view: &TextureView) {
     }));
 }
 
+/// The guard's memory starts as zeros, all four channels of it.
+fn zero(encoder: &mut CommandEncoder, view: &TextureView) {
+    drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+        })],
+        ..Default::default()
+    }));
+}
+
+impl Guarding {
+    fn new(device: &Device, queue: &Queue) -> Self {
+        let tiles = || Target::new(device, guard::TILES.0, guard::TILES.1);
+        let guarding = Self {
+            reduced: Target::new(device, guard::REDUCED.0, guard::REDUCED.1),
+            memory: [tiles(), tiles()],
+            flip: 0,
+        };
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for target in &guarding.memory {
+            zero(&mut encoder, &target.view);
+        }
+        queue.submit([encoder.finish()]);
+        guarding
+    }
+}
+
 impl Targets {
-    fn new(device: &Device, queue: &Queue, pack: &Pack, (width, height): (u32, u32)) -> Self {
+    fn new(device: &Device, queue: &Queue, (width, height): (u32, u32)) -> Self {
         let layer = || Layer {
             ping: [Target::new(device, width, height), Target::new(device, width, height)],
             flip: 0,
             effect: None,
         };
-        let (tiles_w, tiles_h) = pack.guard.tiles;
         let targets = Self {
             size: (width, height),
             layers: [layer(), layer()],
             current: 0,
             mixed: Target::new(device, width, height),
-            memory: [Target::new(device, tiles_w, tiles_h), Target::new(device, tiles_w, tiles_h)],
-            memory_flip: 0,
             out: Target::new(device, width, height),
         };
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for target in targets.layers.iter().flat_map(|layer| &layer.ping).chain(&targets.memory) {
+        for target in targets.layers.iter().flat_map(|layer| &layer.ping) {
             clear(&mut encoder, &target.view);
         }
         queue.submit([encoder.finish()]);
         targets
+    }
+}
+
+/// Runs `make`, and says what the graphics card refused in it instead of letting it take the app down.
+fn scoped<T>(device: &Device, make: impl FnOnce() -> T) -> Result<T, String> {
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let made = make();
+    match pollster::block_on(scope.pop()) {
+        Some(error) => Err(error.to_string()),
+        None => Ok(made),
     }
 }
 
@@ -131,6 +175,12 @@ fn sampler_entry(binding: u32) -> BindGroupLayoutEntry {
     entry(binding, BindingType::Sampler(SamplerBindingType::Filtering))
 }
 
+/// One effect's program, made the first time it is shown.
+struct Slot {
+    source: String,
+    pipeline: Option<RenderPipeline>,
+}
+
 /// Draws the visualizer's pictures on one device.
 pub struct Renderer {
     device: Device,
@@ -146,15 +196,19 @@ pub struct Renderer {
     frame_buffers: [Buffer; 2],
     mix_buffer: Buffer,
     guard_buffer: Buffer,
-    effects: HashMap<usize, RenderPipeline>,
+    /// In the order of the session's effects, as a plan names them by their place.
+    effects: Vec<Slot>,
     transitions: HashMap<usize, RenderPipeline>,
+    reduce_pass: RenderPipeline,
     guard_pass: RenderPipeline,
     present_pass: RenderPipeline,
+    guarding: Option<Guarding>,
     targets: Option<Targets>,
 }
 
 impl Renderer {
-    pub fn new(device: &Device, queue: &Queue, pack: Arc<Pack>) -> Self {
+    /// Fails when the flash guard's passes can't be made here. Call [`Renderer::prove`] before anything is drawn.
+    pub fn new(device: &Device, queue: &Queue, pack: Arc<Pack>) -> Result<Self, GuardFault> {
         let layout = |entries: &[BindGroupLayoutEntry]| {
             device.create_bind_group_layout(&BindGroupLayoutDescriptor { label: None, entries })
         };
@@ -187,10 +241,13 @@ impl Renderer {
                 mapped_at_creation: false,
             })
         };
-        let pipeline = |source: &str, layout: &BindGroupLayout| pipeline(device, source, layout);
-        let guard_pass = pipeline(&pack.guard.guard, &guard_layout);
-        let present_pass = pipeline(&pack.guard.present, &guard_layout);
-        Self {
+        let programs = Programs::new(Language::Wgsl);
+        let [reduce_pass, guard_pass, present_pass] = scoped(device, || {
+            [programs.reduce, programs.guard, programs.present].map(|source| pipeline(device, source, &guard_layout))
+        })
+        .map_err(|why| GuardFault(format!("the flash guard can't be made on this device: {why}")))?;
+        let effects = pack.shaders().iter().map(|source| Slot { source: source.clone(), pipeline: None }).collect();
+        Ok(Self {
             queue: queue.clone(),
             audio_view: audio.create_view(&wgpu::TextureViewDescriptor::default()),
             audio,
@@ -199,17 +256,115 @@ impl Renderer {
             frame_buffers: [buffer(UNIFORM_BYTES), buffer(UNIFORM_BYTES)],
             mix_buffer: buffer(32),
             guard_buffer: buffer(32),
-            effects: HashMap::new(),
+            effects,
             transitions: HashMap::new(),
+            reduce_pass,
             guard_pass,
             present_pass,
+            guarding: Some(Guarding::new(device, queue)),
             targets: None,
             effect_layout,
             mix_layout,
             guard_layout,
             device: device.clone(),
             pack,
+        })
+    }
+
+    /// The device it draws with: after a lost one there is another, and all of this is made and proved again.
+    pub fn device(&self) -> &Device {
+        &self.device
+    }
+
+    /// Runs the core's proof through the three passes, with a memory of its own, and reads back what comes out.
+    pub fn prove(&self) -> Result<Proved, GuardFault> {
+        scoped(&self.device, || self.proof())
+            .map_err(|why| GuardFault(format!("the flash guard can't run on this device: {why}")))?
+    }
+
+    fn proof(&self) -> Result<Proved, GuardFault> {
+        let (width, height) = guard::PROOF_SIZE;
+        let picture = Target::new(&self.device, width, height);
+        let shown = Target::new(&self.device, width, height);
+        let mut guarding = Guarding::new(&self.device, &self.queue);
+        // 256 bytes a row is what a copy to a buffer asks for, which 64 pixels are.
+        let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = self.device.create_buffer(&BufferDescriptor {
+            label: Some("visualizer proof"),
+            size: u64::from(row * height),
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let extent = Extent3d { width, height, depth_or_array_layers: 1 };
+        let mut proof = Proof::new();
+        while let Some(pixels) = proof.picture() {
+            self.queue.write_texture(
+                picture.texture.as_image_copy(),
+                &pixels,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) },
+                extent,
+            );
+            self.queue.write_buffer(&self.guard_buffer, 0, &proof.block());
+            let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            self.guarded(&mut encoder, &picture.view, &mut guarding, &shown.view);
+            encoder.copy_texture_to_buffer(
+                shown.texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(row),
+                        rows_per_image: Some(height),
+                    },
+                },
+                extent,
+            );
+            self.queue.submit([encoder.finish()]);
+            proof.shown(&self.read_back(&buffer, row, width, height)?)?;
         }
+        proof.finish()
+    }
+
+    fn read_back(&self, buffer: &Buffer, row: u32, width: u32, height: u32) -> Result<Vec<u8>, GuardFault> {
+        let fault = || GuardFault("the flash guard's picture couldn't be read back".into());
+        let (done, mapped) = mpsc::channel();
+        buffer.slice(..).map_async(wgpu::MapMode::Read, move |result| drop(done.send(result)));
+        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|_| fault())?;
+        mapped.recv().map_err(|_| fault())?.map_err(|_| fault())?;
+        let rgba = buffer
+            .slice(..)
+            .get_mapped_range()
+            .map_err(|_| fault())?
+            .chunks(row as usize)
+            .take(height as usize)
+            .flat_map(|line| line.iter().take(width as usize * 4).copied())
+            .collect();
+        buffer.unmap();
+        Ok(rgba)
+    }
+
+    /// The three passes: the picture averaged, each tile's gain worked out with what is remembered, and the picture
+    /// held back by it into `out`.
+    fn guarded(&self, encoder: &mut CommandEncoder, picture: &TextureView, guarding: &mut Guarding, out: &TextureView) {
+        let (before, after) = (guarding.flip, 1 - guarding.flip);
+        let bind = |picture: &TextureView, memory: &TextureView| {
+            self.device.create_bind_group(&BindGroupDescriptor {
+                label: None,
+                layout: &self.guard_layout,
+                entries: &[
+                    BindGroupEntry { binding: 0, resource: self.guard_buffer.as_entire_binding() },
+                    BindGroupEntry { binding: 1, resource: BindingResource::TextureView(picture) },
+                    BindGroupEntry { binding: 2, resource: BindingResource::TextureView(memory) },
+                    BindGroupEntry { binding: 3, resource: BindingResource::Sampler(&self.linear) },
+                    BindGroupEntry { binding: 4, resource: BindingResource::Sampler(&self.nearest) },
+                ],
+            })
+        };
+        let memory = [&guarding.memory[before].view, &guarding.memory[after].view];
+        run(encoder, &self.reduce_pass, &bind(picture, memory[0]), &guarding.reduced.view);
+        run(encoder, &self.guard_pass, &bind(&guarding.reduced.view, memory[0]), memory[1]);
+        run(encoder, &self.present_pass, &bind(picture, memory[1]), out);
+        guarding.flip = after;
     }
 
     /// The finished picture, once something has been drawn.
@@ -227,34 +382,45 @@ impl Renderer {
         self.targets.as_ref().map(|targets| targets.size)
     }
 
-    /// Lets go of every texture, for when nothing is showing. The programs stay, as they cost nothing while idle.
-    pub fn release(&mut self) {
-        self.targets = None;
+    /// Lets go of the program of an effect that was taken out; those after it move down by one, as in the session.
+    pub fn forget(&mut self, index: usize) {
+        if index < self.effects.len() {
+            self.effects.remove(index);
+        }
+        if let Some(targets) = &mut self.targets {
+            for layer in &mut targets.layers {
+                layer.effect = None;
+            }
+        }
     }
 
-    /// Draws one frame, `width` by `height` pixels before the plan's share is taken, and gives the picture.
-    pub fn draw(&mut self, plan: &Plan<'_>, width: u32, height: u32) -> &TextureView {
-        let size = (
-            ((f64::from(width) * plan.scale).round() as u32).max(SMALLEST),
-            ((f64::from(height) * plan.scale).round() as u32).max(SMALLEST),
-        );
+    /// Draws one frame at `size` pixels (the session's `picture_size`, which the guard sees all of) and gives the
+    /// picture. On a failure nothing new is shown, and the caller turns the visualizer off.
+    pub fn draw(&mut self, plan: &Plan<'_>, size: (u32, u32)) -> Result<&TextureView, String> {
+        let size = (size.0.clamp(1, guard::LARGEST.0), size.1.clamp(1, guard::LARGEST.1));
+        let device = self.device.clone();
+        scoped(&device, || self.frame(plan, size))??;
+        self.targets.as_ref().map(|targets| &targets.out.view).ok_or_else(|| "nothing was drawn".to_owned())
+    }
+
+    fn frame(&mut self, plan: &Plan<'_>, size: (u32, u32)) -> Result<(), String> {
         if self.targets.as_ref().is_none_or(|targets| targets.size != size) {
-            self.targets = Some(Targets::new(&self.device, &self.queue, &self.pack, size));
+            self.targets = Some(Targets::new(&self.device, &self.queue, size));
         }
         // Programs are made the first time an effect is shown.
         let mut wanted = vec![plan.effect];
         wanted.extend(plan.fading.iter().map(|fading| fading.effect));
         for index in wanted {
-            if !self.effects.contains_key(&index) {
-                let source = self.pack.source(&self.pack.effects[index].id).unwrap_or_default();
-                let made = pipeline(&self.device, &source, &self.effect_layout);
-                self.effects.insert(index, made);
+            let slot = self.effects.get_mut(index).ok_or("an effect that isn't here was asked for")?;
+            if slot.pipeline.is_none() {
+                slot.pipeline = Some(pipeline(&self.device, &slot.source, &self.effect_layout));
             }
         }
         if let Some(fading) = &plan.fading
             && !self.transitions.contains_key(&fading.transition)
         {
-            let made = pipeline(&self.device, &self.pack.transitions[fading.transition].wgsl, &self.mix_layout);
+            let source = self.pack.transitions().get(fading.transition).ok_or("a transition that isn't here")?;
+            let made = pipeline(&self.device, source, &self.mix_layout);
             self.transitions.insert(fading.transition, made);
         }
 
@@ -269,7 +435,7 @@ impl Renderer {
             Extent3d { width: SPECTRUM_BINS as u32, height: AUDIO_ROWS as u32, depth_or_array_layers: 1 },
         );
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let targets = self.targets.as_mut().expect("made above");
+        let targets = self.targets.as_mut().ok_or("nothing to draw on")?;
         let (w, h) = (size.0 as f32, size.1 as f32);
 
         // A new effect gets a clean layer; the one it replaces stays to fade out.
@@ -315,7 +481,8 @@ impl Renderer {
                 ],
             });
             let next = 1 - layer.flip;
-            run(&mut encoder, &self.effects[effect], &bind, &layer.ping[next].view);
+            let program = self.effects[*effect].pipeline.as_ref().ok_or("an effect with no program")?;
+            run(&mut encoder, program, &bind, &layer.ping[next].view);
             layer.flip = next;
         }
 
@@ -344,32 +511,16 @@ impl Renderer {
             picture = &targets.mixed.view;
         }
 
-        // The flash guard: look, remember, then show with what flashes held back.
-        let mut block = [0u8; 32];
-        let values = [plan.dt, plan.guard.dead_band as f32, plan.guard.rise as f32, 0.0, w, h, w / h, 0.0];
-        for (at, value) in values.iter().enumerate() {
-            block[at * 4..at * 4 + 4].copy_from_slice(&value.to_le_bytes());
-        }
-        self.queue.write_buffer(&self.guard_buffer, 0, &block);
-        let (before, after) = (targets.memory_flip, 1 - targets.memory_flip);
-        let guard_bind = |memory: &TextureView| {
-            self.device.create_bind_group(&BindGroupDescriptor {
-                label: None,
-                layout: &self.guard_layout,
-                entries: &[
-                    BindGroupEntry { binding: 0, resource: self.guard_buffer.as_entire_binding() },
-                    BindGroupEntry { binding: 1, resource: BindingResource::TextureView(picture) },
-                    BindGroupEntry { binding: 2, resource: BindingResource::TextureView(memory) },
-                    BindGroupEntry { binding: 3, resource: BindingResource::Sampler(&self.linear) },
-                    BindGroupEntry { binding: 4, resource: BindingResource::Sampler(&self.nearest) },
-                ],
-            })
-        };
-        run(&mut encoder, &self.guard_pass, &guard_bind(&targets.memory[before].view), &targets.memory[after].view);
-        run(&mut encoder, &self.present_pass, &guard_bind(&targets.memory[after].view), &targets.out.view);
-        targets.memory_flip = after;
+        // The flash guard, over whatever was made.
+        self.queue.write_buffer(&self.guard_buffer, 0, &guard::block(plan.guard, plan.dt, size.0, size.1));
+        let picture = picture.clone();
+        let out = targets.out.view.clone();
+        // The memory is taken out for the passes, which borrow the rest of the renderer, and put back.
+        let Some(mut guarding) = self.guarding.take() else { return Err("the flash guard is gone".to_owned()) };
+        self.guarded(&mut encoder, &picture, &mut guarding, &out);
+        self.guarding = Some(guarding);
         self.queue.submit([encoder.finish()]);
-        &self.targets.as_ref().expect("made above").out.view
+        Ok(())
     }
 }
 

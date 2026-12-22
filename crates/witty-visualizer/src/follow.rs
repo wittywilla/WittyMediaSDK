@@ -16,13 +16,12 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{Decoder, DecoderOptions};
+use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
+use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
 use witty_visualizer_core::tap::SampleTap;
 
@@ -131,7 +130,7 @@ fn place_now(shared: &Shared) -> (f64, bool) {
 
 struct Decoding {
     format: Box<dyn FormatReader>,
-    decoder: Box<dyn Decoder>,
+    decoder: Box<dyn AudioDecoder>,
     track: u32,
     rate: u32,
     time_base: Option<symphonia::core::units::TimeBase>,
@@ -139,20 +138,20 @@ struct Decoding {
 
 fn open_decoder(source: Box<dyn MediaSource>) -> Result<Decoding, String> {
     let stream = MediaSourceStream::new(source, Default::default());
-    let probed = symphonia::default::get_probe()
-        .format(&Hint::new(), stream, &FormatOptions::default(), &MetadataOptions::default())
+    let format = symphonia::default::get_probe()
+        .probe(&Hint::new(), stream, FormatOptions::default(), MetadataOptions::default())
         .map_err(|error| format!("it isn't a sound file that can be followed ({error})"))?;
-    let format = probed.format;
-    let track = format
+    let (track, params) = format
         .tracks()
         .iter()
-        .find(|track| track.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL)
+        .find_map(|track| Some((track, track.codec_params.as_ref()?.audio()?)))
         .ok_or("there is no sound in it")?;
-    let rate = track.codec_params.sample_rate.ok_or("it doesn't say its sample rate")?;
+    let rate = params.sample_rate.ok_or("it doesn't say its sample rate")?;
     let decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
+        .make_audio_decoder(params, &AudioDecoderOptions::default())
         .map_err(|error| format!("its sound can't be decoded here ({error})"))?;
-    Ok(Decoding { track: track.id, rate, time_base: track.codec_params.time_base, decoder, format })
+    let (track, time_base) = (track.id, track.time_base);
+    Ok(Decoding { track, rate, time_base, decoder, format })
 }
 
 fn run(shared: &Shared, source: Box<dyn MediaSource>, tap: &SampleTap) -> Result<(), String> {
@@ -162,7 +161,7 @@ fn run(shared: &Shared, source: Box<dyn MediaSource>, tap: &SampleTap) -> Result
     *lock(&shared.state) = Follow::Following;
     // Where the decoder is, in seconds of the file.
     let mut at = 0.0f64;
-    let mut buffer: Option<SampleBuffer<i16>> = None;
+    let mut samples: Vec<i16> = Vec::new();
     let mut stereo: Vec<i16> = Vec::new();
     while !shared.stop.load(Ordering::Relaxed) {
         let (place, going) = place_now(shared);
@@ -174,14 +173,14 @@ fn run(shared: &Shared, source: Box<dyn MediaSource>, tap: &SampleTap) -> Result
         let want = place + LEAD;
         // Far behind, or ahead because the player went back: move the decoder instead of decoding on to it.
         if want - at > JUMP || at - want > BEHIND {
-            let to = Time::new(want.max(0.0) as u64, want.max(0.0).fract());
+            let to = Time::try_from_secs_f64(want.max(0.0)).unwrap_or_default();
             match d.format.seek(SeekMode::Coarse, SeekTo::Time { time: to, track_id: Some(d.track) }) {
                 Ok(seeked) => {
                     d.decoder.reset();
-                    at = d.time_base.map_or(want, |base| {
-                        let time = base.calc_time(seeked.actual_ts);
-                        time.seconds as f64 + time.frac
-                    });
+                    at = d
+                        .time_base
+                        .and_then(|base| base.calc_time(seeked.actual_ts))
+                        .map_or(want, |time| time.as_secs_f64());
                 }
                 // Past the end of the file: there is nothing to hear there, and nothing to decode. The decoder waits as if it
                 // were at that place, so a player that goes back is followed by a seek again.
@@ -195,10 +194,10 @@ fn run(shared: &Shared, source: Box<dyn MediaSource>, tap: &SampleTap) -> Result
             continue;
         }
         let packet = match d.format.next_packet() {
-            Ok(packet) => packet,
+            Ok(Some(packet)) => packet,
             // The end of the file: nothing more to hear until the player goes back, which a seek follows. The decoder
             // counts as being where the player is, so it waits there and doesn't ask again.
-            Err(Error::IoError(_)) => {
+            Ok(None) | Err(Error::IoError(_)) => {
                 at = at.max(want);
                 *lock(&shared.decoded) = at;
                 continue;
@@ -206,21 +205,16 @@ fn run(shared: &Shared, source: Box<dyn MediaSource>, tap: &SampleTap) -> Result
             Err(Error::ResetRequired) => return Err("the file changed its sound".into()),
             Err(error) => return Err(format!("reading it failed ({error})")),
         };
-        if packet.track_id() != d.track {
+        if packet.track_id != d.track {
             continue;
         }
         match d.decoder.decode(&packet) {
             Ok(decoded) => {
-                let spec = *decoded.spec();
                 let frames = decoded.frames();
-                let channels = spec.channels.count().max(1);
-                let buffer = buffer.get_or_insert_with(|| SampleBuffer::new(decoded.capacity() as u64, spec));
-                if buffer.capacity() < frames * channels {
-                    *buffer = SampleBuffer::new(decoded.capacity() as u64, spec);
-                }
-                buffer.copy_interleaved_ref(decoded);
+                let channels = decoded.num_planes().max(1);
+                decoded.copy_to_vec_interleaved(&mut samples);
                 stereo.clear();
-                for frame in buffer.samples().chunks_exact(channels) {
+                for frame in samples.chunks_exact(channels) {
                     let left = frame[0];
                     stereo.extend_from_slice(&[left, frame.get(1).copied().unwrap_or(left)]);
                 }

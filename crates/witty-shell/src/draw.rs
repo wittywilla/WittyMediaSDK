@@ -115,6 +115,7 @@ impl WithGpu {
                 // The weaker of two GPUs is plenty, and saves the battery.
                 power_preference: wgpu::PowerPreference::LowPower,
                 force_fallback_adapter: false,
+                apply_limit_buckets: false,
                 compatible_surface: Some(&surface),
             })
             .await
@@ -149,6 +150,7 @@ impl WithGpu {
         let config = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
             format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
             width: size.width.max(1),
             height: size.height.max(1),
             present_mode: PresentMode::AutoVsync,
@@ -157,7 +159,7 @@ impl WithGpu {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        let painter = Gpu::new(&device, format, config.width, config.height);
+        let painter = Gpu::new(&device, &queue, format, config.width, config.height);
         Ok(Self { surface, device, queue, config, painter })
     }
 
@@ -213,7 +215,7 @@ impl WithGpu {
         )?;
         self.queue.submit([encoder.finish()]);
         window.pre_present_notify();
-        frame.present();
+        self.queue.present(frame);
         Ok(if more { Drawn::More } else { Drawn::Done })
     }
 }

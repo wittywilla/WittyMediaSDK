@@ -1,4 +1,5 @@
 {
+  "format": 1,
   "note": "Colour families the host moves between with the beat: a + b * cos(2 pi (c t + d)). Written for this project.",
   "palettes": [
     {
