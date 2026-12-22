@@ -19,9 +19,9 @@ use witty_manifest::FILE;
 /// A system and processor a module is built for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Platform {
-    /// `macos`, `linux` or `windows`.
+    /// `macos`, `linux`, `windows` or `freebsd`.
     pub os: &'static str,
-    /// `x64` or `arm64`.
+    /// `x64` or `arm64`, and on Linux also `armv7` or `x86` (32-bit).
     pub arch: &'static str,
     /// What Rust calls it.
     pub target: &'static str,
@@ -30,13 +30,17 @@ pub struct Platform {
 /// Every platform WittyMediaServer runs on. Linux programs carry their own C library, so one
 /// works on every distribution. A helper (`helper: true`) is the exception: see
 /// [`Platform::helper_target`].
-pub const PLATFORMS: [Platform; 6] = [
+pub const PLATFORMS: [Platform; 9] = [
     Platform { os: "linux", arch: "x64", target: "x86_64-unknown-linux-musl" },
     Platform { os: "linux", arch: "arm64", target: "aarch64-unknown-linux-musl" },
+    Platform { os: "linux", arch: "armv7", target: "armv7-unknown-linux-musleabihf" },
+    Platform { os: "linux", arch: "x86", target: "i686-unknown-linux-musl" },
     Platform { os: "macos", arch: "x64", target: "x86_64-apple-darwin" },
     Platform { os: "macos", arch: "arm64", target: "aarch64-apple-darwin" },
     Platform { os: "windows", arch: "x64", target: "x86_64-pc-windows-msvc" },
     Platform { os: "windows", arch: "arm64", target: "aarch64-pc-windows-msvc" },
+    // FreeBSD on arm64 has no Rust standard library to build with.
+    Platform { os: "freebsd", arch: "x64", target: "x86_64-unknown-freebsd" },
 ];
 
 impl fmt::Display for Platform {
@@ -56,8 +60,14 @@ impl FromStr for Platform {
 impl Platform {
     /// This computer's.
     pub fn here() -> Self {
-        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
-        let os = if cfg!(windows) { "windows" } else { std::env::consts::OS };
+        let arch = match std::env::consts::ARCH {
+            "aarch64" => "arm64",
+            "arm" => "armv7",
+            "x86" => "x86",
+            _ => "x64",
+        };
+        // Rust calls them `macos`, `linux`, `windows` and `freebsd` too.
+        let os = std::env::consts::OS;
         PLATFORMS.into_iter().find(|p| p.os == os && p.arch == arch).unwrap_or(PLATFORMS[0])
     }
 
@@ -68,6 +78,8 @@ impl Platform {
         match self.target {
             "x86_64-unknown-linux-musl" => "x86_64-unknown-linux-gnu",
             "aarch64-unknown-linux-musl" => "aarch64-unknown-linux-gnu",
+            "armv7-unknown-linux-musleabihf" => "armv7-unknown-linux-gnueabihf",
+            "i686-unknown-linux-musl" => "i686-unknown-linux-gnu",
             t => t,
         }
     }
@@ -172,9 +184,14 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
     let helper = p.manifest.processes.get(name).is_some_and(|p| p.helper);
     let target = if helper { to.helper_target() } else { to.target };
     let here = to == Platform::here();
+    // Linux programs for another processor, or from another system, need a linker and a C
+    // compiler for it. cargo-zigbuild brings both, so it is used when it is installed.
+    let cross = !here && to.os == "linux";
+    let zig = cross && Command::new("cargo").args(["zigbuild", "--help"]).output().is_ok_and(|o| o.status.success());
     // A module must not be built with what this tool was started with.
     let mut c = Command::new("cargo");
-    c.current_dir(&p.dir).args(["build", "--message-format=json-render-diagnostics", "--bin", bin]);
+    let subcommand = if zig { "zigbuild" } else { "build" };
+    c.current_dir(&p.dir).args([subcommand, "--message-format=json-render-diagnostics", "--bin", bin]);
     if release {
         c.arg("--release");
     }
@@ -209,7 +226,14 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
     });
     match ok.map_err(|e| failed(name, e))? {
         true => made.ok_or_else(|| failed(name, format!("cargo made no program called {bin}"))),
-        false => Err(failed(name, "cargo stopped with an error")),
+        false => {
+            let d = failed(name, "cargo stopped with an error");
+            Err(if cross && !zig {
+                d.fix(format!("Building for {to} here needs its linker. Run: pip install ziglang cargo-zigbuild"))
+            } else {
+                d
+            })
+        }
     }
 }
 
@@ -267,4 +291,20 @@ fn command(p: &Project, name: &str, command: &[String], to: Platform, say: &mut 
         return Err(failed(name, "its build command stopped with an error"));
     }
     if out.is_file() { Ok(out) } else { Err(failed(name, format!("its build command left nothing at WITTY_OUT, {}", out.display()))) }
+}
+
+/// The platforms are the server's, and each is one the manifest's `bundled` lists can name.
+#[cfg(test)]
+#[test]
+fn every_platform_reads_back_and_is_one_the_manifest_takes() {
+    let schema: Value = serde_json::from_str(witty_schemas::MANIFEST).expect("the schema is JSON");
+    let pattern = schema.pointer("/$defs/bundled/properties/files/propertyNames/pattern").and_then(Value::as_str);
+    for p in PLATFORMS {
+        assert_eq!(p.to_string().parse::<Platform>(), Ok(p));
+        assert!(!p.helper_target().contains("musl"), "{p}");
+        let (os, arch) = (p.os, p.arch);
+        assert!(pattern.is_none_or(|x| x.contains(os) && x.contains(arch)), "{p}");
+    }
+    assert!(pattern.is_some());
+    assert!("freebsd-arm64".parse::<Platform>().is_err());
 }
