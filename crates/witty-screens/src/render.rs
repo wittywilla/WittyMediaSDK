@@ -225,7 +225,7 @@ impl RenderContext<'_> {
 const MAX_REFRESH_SEC: i64 = 300;
 
 /// The page parameters a source that follows filters takes.
-const FILTERS: [&str; 23] = [
+const FILTERS: [&str; 24] = [
     "sort",
     "desc",
     "genre",
@@ -244,6 +244,7 @@ const FILTERS: [&str; 23] = [
     "minRating",
     "audio",
     "subtitle",
+    "audioFormat",
     "format",
     "reading",
     "edition",
@@ -1965,7 +1966,7 @@ impl<'a> Renderer<'a> {
             .filter_map(|s| all.iter().find(|o| o.value == *s))
             .map(|o| {
                 let mut m = json!({"value": o.value, "label": o.label});
-                if matches!(o.value.as_str(), "added" | "released" | "rating" | "year") {
+                if matches!(o.value.as_str(), "added" | "released" | "rating" | "year" | "quality") {
                     m["descFirst"] = true.into();
                 }
                 m

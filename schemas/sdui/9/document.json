@@ -1092,7 +1092,7 @@
         "fields": {"type": "array", "items": {"$ref": "#/$defs/FilterField"}, "description": "Filters"},
         "sorts": {
           "type": "array",
-          "items": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "shuffle"]},
+          "items": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "quality", "shuffle"]},
           "description": "The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending.",
           "default": ["title", "added", "released", "rating"]
         },

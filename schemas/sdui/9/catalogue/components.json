@@ -2150,6 +2150,30 @@
             "label": "Tag"
           },
           {
+            "value": "audio",
+            "label": "Spoken language"
+          },
+          {
+            "value": "subtitle",
+            "label": "Subtitles"
+          },
+          {
+            "value": "audioFormat",
+            "label": "Sound"
+          },
+          {
+            "value": "edition",
+            "label": "Edition"
+          },
+          {
+            "value": "series",
+            "label": "Film series"
+          },
+          {
+            "value": "kind",
+            "label": "Type"
+          },
+          {
             "value": "service",
             "label": "Streaming on"
           },
@@ -2202,6 +2226,10 @@
           {
             "value": "rating",
             "label": "Rating"
+          },
+          {
+            "value": "quality",
+            "label": "Best quality"
           },
           {
             "value": "shuffle",
