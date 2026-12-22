@@ -1,6 +1,6 @@
 //! Keys the shell hands to an app as they are, for what it has no event of its own.
 
-use winit::keyboard::{Key as Pressed, ModifiersState, NamedKey as Named};
+use winit::keyboard::{Key as Pressed, ModifiersState, NamedKey as Named, NativeKey};
 
 /// A key that isn't a character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -55,6 +55,18 @@ pub enum NamedKey {
     VolumeUp,
     VolumeDown,
     VolumeMute,
+    /// What a television's remote has besides.
+    ChannelUp,
+    ChannelDown,
+    /// Back to the channel before.
+    LastChannel,
+    Guide,
+    Info,
+    Record,
+    Red,
+    Green,
+    Yellow,
+    Blue,
 }
 
 /// A key press.
@@ -146,6 +158,30 @@ pub(crate) fn key_of(key: &Pressed) -> Option<Key> {
             Named::AudioVolumeUp => NamedKey::VolumeUp,
             Named::AudioVolumeDown => NamedKey::VolumeDown,
             Named::AudioVolumeMute => NamedKey::VolumeMute,
+            Named::ChannelUp => NamedKey::ChannelUp,
+            Named::ChannelDown => NamedKey::ChannelDown,
+            Named::NavigatePrevious => NamedKey::LastChannel,
+            Named::Guide => NamedKey::Guide,
+            Named::Info => NamedKey::Info,
+            Named::MediaRecord => NamedKey::Record,
+            Named::ColorF0Red => NamedKey::Red,
+            Named::ColorF1Green => NamedKey::Green,
+            Named::ColorF2Yellow => NamedKey::Yellow,
+            Named::ColorF3Blue => NamedKey::Blue,
+            _ => return None,
+        }),
+        // Android's numbers for them (`KeyEvent.KEYCODE_…`), which the window has no names for.
+        Pressed::Unidentified(NativeKey::Android(code)) => Key::Named(match code {
+            130 => NamedKey::Record,
+            165 => NamedKey::Info,
+            166 => NamedKey::ChannelUp,
+            167 => NamedKey::ChannelDown,
+            172 => NamedKey::Guide,
+            183 => NamedKey::Red,
+            184 => NamedKey::Green,
+            185 => NamedKey::Yellow,
+            186 => NamedKey::Blue,
+            229 => NamedKey::LastChannel,
             _ => return None,
         }),
         _ => return None,

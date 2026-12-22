@@ -65,6 +65,8 @@ pub fn says(role: Role) -> Says {
         Role::ComboBox => Says::ComboBox,
         Role::Region => Says::Region,
         Role::Form => Says::Form,
+        Role::Row => Says::Row,
+        Role::Cell => Says::GridCell,
     }
 }
 
@@ -461,6 +463,8 @@ mod tests {
             (Role::Form, Says::Form),
             (Role::Status, Says::Status),
             (Role::SearchField, Says::SearchInput),
+            (Role::Row, Says::Row),
+            (Role::Cell, Says::GridCell),
         ] {
             assert_eq!(spoken(Access::new(ours, "x")).role(), theirs);
         }

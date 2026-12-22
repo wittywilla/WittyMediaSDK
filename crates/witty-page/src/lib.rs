@@ -11,6 +11,7 @@ use witty_scene::{
 use witty_screens::{Document, Node, Props, PropsExt, SectionItems, Stage, scene as screens};
 
 mod frame;
+pub mod timegrid;
 
 pub use frame::{Chrome, CornerEnd, framed, parse_menu};
 
@@ -849,6 +850,8 @@ pub fn role_of(name: &str) -> Option<Role> {
         "combobox" => Role::ComboBox,
         "region" => Role::Region,
         "form" => Role::Form,
+        "row" => Role::Row,
+        "gridcell" => Role::Cell,
         "text" | "paragraph" => Role::Text,
         "group" => Role::Group,
         "none" | "separator" => return None,

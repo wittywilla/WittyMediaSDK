@@ -329,6 +329,10 @@ pub enum Role {
     Region,
     /// Fields that are filled in and sent together.
     Form,
+    /// A line of a table, such as a channel in a TV guide.
+    Row,
+    /// One place of a line of a table.
+    Cell,
 }
 
 /// Whether something is ticked.

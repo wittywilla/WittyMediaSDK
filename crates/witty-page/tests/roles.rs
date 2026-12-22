@@ -128,6 +128,8 @@ const ROLES: &[(&str, Option<Role>)] = &[
     ("checkbox", Some(Role::Checkbox)),
     ("region", Some(Role::Region)),
     ("form", Some(Role::Form)),
+    ("row", Some(Role::Row)),
+    ("gridcell", Some(Role::Cell)),
     // What the page means to be one: a slide, a banner that does nothing, the view of a module.
     ("group", Some(Role::Group)),
     ("none", None),
