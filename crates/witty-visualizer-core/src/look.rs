@@ -971,7 +971,7 @@ impl Builder<'_, '_> {
             })
             .collect();
         y = self.choice("cycleSec", y, w, "Change effect", Setting::CycleSec, &every);
-        let n = self.switch("random", y, w, "Random order".into(), None, Setting::Random);
+        let n = self.switch("random-order", y, w, "Random order".into(), None, Setting::Random);
         y += n.rect.h;
         self.push(n);
         y = self.favourites_only(y, w) + 0.5 * u;

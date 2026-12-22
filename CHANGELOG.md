@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **The visualizer in calm mode** fades between effects again, and no two of its controls share a key.
 - **The visualizer's effects have a budget for their whole work**, loops multiplied and calls counted, the shared library's too: 60,000 steps a pixel for an effect someone adds and 250,000 for the module's own (`checkShader`, `parse_effect(_, true)`), counted again after translation. The four beats may be indexed (`iBeats[i]`).
 - **`witty-visualizer-shader`:** an effect someone added becomes WGSL (`own_effect_wgsl`) in a crate of its own, so a native app needs no build tool and nothing else carries naga. It takes only an `EffectFile`, which `parse_effect` alone makes and always checks (its fields are now `info()` and `source()`); a loop's body can no longer change its counter.
 - **Parental switches say what they guard:** `parental` on views, menu entries, actions, players, readers, the visualizer, settings pages and, in the screens file, pages, sources, commands, menu entries, settings and inserts, and `x-witty-parental` on routes. The host refuses before the module is asked; `witty check` has `WM1095` to `WM1097`; new refusal `WM2012`. The module's runtime refuses the same things by the same reading of its files, and a socket or stream that is open ends when its switch goes off.
