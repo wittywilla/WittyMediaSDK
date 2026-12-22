@@ -1056,6 +1056,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "refreshSec": {
+            "type": "integer",
+            "format": "int64",
+            "description": "These show something that is changing now, such as how far a job has got: an app asks for the page again this many seconds after it was answered, for as long as answers say so. At most 300; 0 or left out, nothing is changing.",
+            "minimum": 0,
+            "maximum": 300
+          },
           "options": {
             "type": "object",
             "description": "How the person has chosen to see these, over the section's own props and by the same names: a TimeGrid's look, colors, previewSize and the rest. What the section has no such setting for is left out."

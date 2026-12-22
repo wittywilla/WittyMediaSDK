@@ -82,7 +82,7 @@ wire! {
         subtitle: usize,
         /// A synopsis.
         synopsis: usize,
-        /// An overview.
+        /// How much of an overview to show until More is pressed; a title's page is sent all of it.
         overview: usize,
         ;
     }

@@ -109,3 +109,30 @@ fn what_render_writes_is_in_the_locale() {
     let german = seasons("de");
     assert!(german.contains(&word("de", "season").replace("{num}", "2")) && !german.contains("Season 2"), "de left the seasons in English");
 }
+
+#[test]
+fn a_long_overview_opens_and_closes() {
+    let mut doc = rendered("long-text", "de");
+    let height = |doc: &Document, word: &str| {
+        let (mut stage, _) = scene(doc);
+        let drawn = stage.scene(&View::default(), &mut RoughMeasure);
+        let stop = drawn.stops.iter().find(|s| s.part == "overview").expect("a button under the overview");
+        let action = stop.action.as_deref().unwrap().clone();
+        assert_eq!(action.kind, "overview");
+        assert!(texts(&drawn).iter().any(|t| t == word), "no {word}");
+        let said = drawn.access.iter().find(|a| a.part == "overview").unwrap();
+        assert_eq!(said.expanded, Some(word == "Weniger anzeigen"));
+        (action.to, stage.height)
+    };
+    let (id, closed) = height(&doc, "Mehr lesen");
+    assert!(doc.toggle_overview(&id));
+    let open = height(&doc, "Weniger anzeigen").1;
+    assert!(open > closed);
+    // A page that comes again keeps what someone opened.
+    let mut again = rendered("long-text", "de");
+    again.keep_overviews(&doc);
+    assert_eq!(height(&again, "Weniger anzeigen").1, open);
+    assert!(doc.toggle_overview(&id));
+    assert_eq!(height(&doc, "Mehr lesen").1, closed);
+    assert!(!doc.toggle_overview("nobody"));
+}
