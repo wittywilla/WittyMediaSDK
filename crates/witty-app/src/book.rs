@@ -8,7 +8,7 @@
 
 use crate::{
     core::{Core, locked},
-    draw::Look,
+    draw::{Look, Margins},
     flow::{Chapter, Ink, Page, Sheet, What, inline},
     marks::{self, Mark},
     place::Place,
@@ -29,8 +29,6 @@ use witty_screens::{
 
 /// The node every piece of a page belongs to.
 const NODE: &str = "page";
-/// The widest a line of a book is, in letters' heights: a longer one is hard to read.
-const WIDEST: f32 = 36.0;
 
 /// Where to turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +91,8 @@ pub(crate) struct Reading {
     pub shown: Rect,
     /// The letters that are selected.
     pub selected: Option<Range<usize>>,
+    /// The sentence that is read aloud.
+    pub said: Option<Range<usize>>,
 }
 
 impl Reading {
@@ -356,7 +356,9 @@ impl Book {
         let piece = |part, rect, paint| Piece { node: NODE, part, rect, scroller: None, when: When::Always, paint };
         let ground = Paint::Box { fill: theme.colour("bg"), line: Default::default(), thick: 0.0, corner: 0.0 };
         scene.pieces.push(piece("", Rect::new(0.0, 0.0, window.width, window.height), ground));
+        let (edge, widest) = look.books.room(inner.w);
         if let Parts::Pages(n) = self.0.parts {
+            let inner = if look.books.margins == Margins::Wide { inner.inset(edge) } else { inner };
             r.shown = match self.0.sizes.get(r.at) {
                 Some((w, h)) => {
                     let fit = (inner.w / w).min(inner.h / h);
@@ -374,13 +376,13 @@ impl Book {
             return paint(&scene);
         }
         let size = 18.0 * window.text_scale;
-        let edge = (inner.w * 0.06).clamp(16.0, 64.0);
-        let wide = (inner.w - 2.0 * edge).min(size * WIDEST).max(80.0);
+        let wide = (inner.w - 2.0 * edge).min(size * widest).max(80.0);
         let high = (inner.h - 2.0 * edge).max(size * 3.0);
         let sheet = Sheet {
             area: Rect::new((inner.x + (inner.w - wide) / 2.0).round(), inner.y + edge, wide.round(), high.round()),
             size,
             heavier: if window.bold_text { 200 } else { 0 },
+            books: look.books,
         };
         if r.laid.as_ref().is_none_or(|(s, _)| *s != sheet) {
             let pages = r.chapter.pages(sheet, measure);

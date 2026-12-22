@@ -851,7 +851,9 @@ impl<'d> Pen<'_, 'd> {
         }
         let pic = Rect { h: aspect(r.w, &s.aspect).round(), ..r };
         let corner = if s.shape == "circle" { pic.w / 2.0 } else { self.theme.corner("card") };
-        if !self.picture(p, "image", pic, corner, true) {
+        if style == "book" && p.object("image").is_none_or(|m| m.text("url").is_empty()) && !p.text("title").is_empty() {
+            self.cover(p, pic, corner);
+        } else if !self.picture(p, "image", pic, corner, true) {
             let ground = self.role("surface");
             self.fill(pic, ground, corner);
             let side = (pic.h * 0.4).min(pic.w * 0.4);
@@ -888,6 +890,67 @@ impl<'d> Pen<'_, 'd> {
         }
         if n.focus.is_some() {
             self.stop("", pic, corner, n.action.as_deref().map(Cow::Borrowed));
+        }
+    }
+
+    /// The cover of a book that has none: its title and author in the look's own letters and colours. Which of
+    /// three designs it has goes by its title, so a shelf of them isn't all alike and each stays as it is.
+    fn cover(&mut self, p: &'d Props, r: Rect, corner: f32) {
+        let (title, author) = (text_of(p, "title"), text_of(p, "subtitle"));
+        let design = title.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) % 3;
+        let (ground, line, mark) = (self.role("surface"), self.role("border"), self.role("progress"));
+        self.fill(r, ground, corner);
+        let unit = r.w / 24.0;
+        let mut words = r.inset(unit * 2.5);
+        match design {
+            // A spine along the side reading starts.
+            0 => {
+                self.fill(Rect { w: unit * 1.5, ..r }, mark, 0.0);
+                (words.x, words.w) = (words.x + unit * 1.5, words.w - unit * 1.5);
+            }
+            // A band above the title.
+            1 => {
+                self.fill(Rect::new(words.x, words.y, words.w, unit * 1.2), mark, 0.0);
+                (words.y, words.h) = (words.y + unit * 3.0, words.h - unit * 3.0);
+            }
+            // A frame, and a short line under the title.
+            _ => {
+                self.line(r.inset(unit * 1.2), line, (corner - unit * 1.2).max(0.0));
+                words = words.inset(unit * 0.5);
+            }
+        }
+        // It is a picture, so its letters go by its size: the title under it is what grows with the person's.
+        let set = |size: f32, heading: bool, usual: TextStyle| TextStyle {
+            size,
+            line: (size * if heading { 1.2 } else { 1.35 }).round(),
+            ..usual
+        };
+        let small = set((unit * 1.7).max(9.0), false, self.style("caption"));
+        let low = if author.is_empty() { 0.0 } else { small.line * self.measure.measure(&author, &small, words.w, 2).lines as f32 };
+        let room = (words.h - low - unit * 2.0).max(0.0);
+        let mut large = TextStyle { family: Family::Display, weight: 700, ..set(unit * 3.0, true, self.style("title")) };
+        // A long title is set smaller, until its longest word and all its lines have room.
+        while large.size > unit * 1.6 {
+            let widest = title.split_whitespace().map(|w| self.measure.measure(w, &large, f32::INFINITY, 1).width).fold(0.0, f32::max);
+            let lines = self.measure.measure(&title, &large, words.w, u32::MAX).lines;
+            if widest <= words.w && large.line * lines as f32 <= room {
+                break;
+            }
+            large = set(large.size * 0.9, true, large);
+        }
+        let most = ((room / large.line) as u32).max(1);
+        let lines = self.measure.measure(&title, &large, words.w, most).lines;
+        let high = large.line * lines as f32;
+        let align = if design == 2 { Align::Centre } else { Align::Start };
+        let (text, quiet) = (self.role("text"), self.role("secondaryText"));
+        self.put(Rect { h: high, ..words }, When::Always, Paint::Text { text: title, style: large, colour: text, lines: most, align });
+        if design == 2 {
+            let rule = Rect::new(words.x + words.w * 0.35, words.y + high + unit, words.w * 0.3, (unit * 0.3).max(1.0));
+            self.fill(rule, mark, 0.0);
+        }
+        if low > 0.0 {
+            let foot = Rect::new(words.x, words.y + words.h - low, words.w, low);
+            self.put(foot, When::Always, Paint::Text { text: author, style: small, colour: quiet, lines: 2, align });
         }
     }
 

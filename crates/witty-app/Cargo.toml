@@ -10,11 +10,19 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Reading from the person's own WittyMediaServer: signing in, the books there, copies kept here. An app that
+# has no use for a server is built without it, and then holds no code that reaches for the network.
+server = ["dep:ed25519-dalek", "dep:keyring", "dep:ureq"]
+
 [dependencies]
 axum = { workspace = true, features = ["http1", "tokio", "json", "query", "ws"] }
 base64.workspace = true
 futures-util.workspace = true
+ed25519-dalek = { workspace = true, optional = true }
 getrandom.workspace = true
+# The system's own store for secrets: the Keychain, the Credential Manager, the Secret Service.
+keyring = { version = "4.2", optional = true }
 # A chapter of a book: its markup, the size of its pictures and where its lines may break.
 html5ever = "0.40"
 icu_segmenter = "2.4"
@@ -29,6 +37,7 @@ serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls"], optional = true }
 witty-api.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true

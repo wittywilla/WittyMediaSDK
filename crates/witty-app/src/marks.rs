@@ -189,7 +189,8 @@ fn boxes(page: &Page, of: &Range<usize>, measure: &mut dyn TextMeasure) -> Vec<R
     out
 }
 
-/// What is painted behind the words of a page: its highlights, and what is selected.
+/// What is painted behind the words of a page: its highlights, the sentence that is read aloud, and what is
+/// selected.
 pub(crate) fn behind_words(marks: &[Mark], r: &Reading, page: &Page, accent: Colour, measure: &mut dyn TextMeasure) -> Vec<(Rect, Colour)> {
     let mut out = Vec::new();
     for m in marks.iter().filter(|m| m.kind == "highlight" && m.chapter == r.at) {
@@ -197,7 +198,7 @@ pub(crate) fn behind_words(marks: &[Mark], r: &Reading, page: &Page, accent: Col
             out.extend(boxes(page, &of, measure).into_iter().map(|b| (b, through(colour(&m.color)))));
         }
     }
-    if let Some(of) = &r.selected {
+    for of in r.said.iter().chain(&r.selected) {
         out.extend(boxes(page, of, measure).into_iter().map(|b| (b, through(accent))));
     }
     out
@@ -229,9 +230,9 @@ impl Reading {
     }
 
     /// The letters the page that shows has.
-    fn on_page(&self) -> Range<usize> {
+    pub(crate) fn on_page(&self) -> Range<usize> {
         let next = self.laid.as_ref().and_then(|(_, p)| p.get(self.page() + 1)).map_or(self.chapter.letters + 1, |p| p.from);
-        self.sheet().map_or(0, |p| p.from)..next
+        self.sheet().map_or(self.letters, |p| p.from)..next
     }
 
     /// Where a letter stands on the page, and how high the chapter's text is.
@@ -522,7 +523,7 @@ mod tests {
     #[test]
     fn a_place_on_a_page_is_a_letter_and_letters_have_a_place() {
         let c = Chapter::read("<p>Some <b>bold</b> words that go on.</p><ul><li>one</ul>");
-        let sheet = Sheet { area: Rect::new(20.0, 20.0, 600.0, 400.0), size: 16.0, heavier: 0 };
+        let sheet = Sheet { area: Rect::new(20.0, 20.0, 600.0, 400.0), size: 16.0, heavier: 0, books: Default::default() };
         let pages = c.pages(sheet, &mut RoughMeasure);
         let of = c.range("Some ", "bold words").unwrap();
         assert_eq!(c.text()[of.clone()].iter().collect::<String>(), "bold words");

@@ -5,12 +5,13 @@
 //! pages for a window, with the app's own fonts. A place in it is a number of letters from its start, so
 //! it stays the same place in a window of another size or with larger text.
 
+use crate::draw::BookStyle;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use html5ever::{
     tendril::StrTendril,
     tokenizer::{BufferQueue, Tag, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts, states::RawKind},
 };
-use icu_segmenter::LineSegmenter;
+use icu_segmenter::{LineSegmenter, SentenceSegmenter};
 use std::{cell::RefCell, collections::HashMap, ops::Range};
 use witty_screens::scene::{Family, Rect, TextMeasure, TextStyle};
 
@@ -69,6 +70,8 @@ pub struct Chapter {
     pub letters: usize,
     /// The places its links lead to.
     pub places: HashMap<String, usize>,
+    /// The language it says it is in, as BCP 47 names it.
+    pub language: Option<String>,
 }
 
 #[derive(Default)]
@@ -188,6 +191,9 @@ impl Reading {
         if opens && let Some(id) = value(tag, "id").or_else(|| value(tag, "name").filter(|_| name == "a")) {
             let at = self.at();
             self.done.places.entry(id).or_insert(at);
+        }
+        if opens && self.done.language.is_none() {
+            self.done.language = value(tag, "lang").map(|l| l.trim().to_owned()).filter(|l| !l.is_empty() && l.len() < 36);
         }
         let kind = match name {
             "b" | "strong" | "th" => "bold",
@@ -317,6 +323,34 @@ impl Chapter {
         all
     }
 
+    /// Its sentences: the letters each one is, and its words as they are said. The number of a note stands in
+    /// a sentence without being a part of it.
+    pub fn sentences(&self) -> Vec<(Range<usize>, String)> {
+        let cut = SentenceSegmenter::new(Default::default());
+        let mut out = Vec::new();
+        for b in &self.blocks {
+            let What::Words { runs, .. } = &b.what else { continue };
+            let note = |r: &Run| r.set.small && r.text.chars().all(|c| c.is_numeric() || matches!(c, '*' | '†' | '‡' | '[' | ']' | ' '));
+            let letters: Vec<(char, bool)> = runs.iter().flat_map(|r| r.text.chars().map(|c| (c, !note(r)))).collect();
+            let whole: String = letters.iter().map(|(c, _)| *c).collect();
+            let mut from = 0;
+            for piece in cut.segment_str(&whole).collect::<Vec<_>>().windows(2) {
+                let long = whole[piece[0]..piece[1]].chars().count();
+                let of = from..from + long;
+                from = of.end;
+                let said: String = letters[of.clone()].iter().filter(|(_, said)| *said).map(|(c, _)| *c).collect();
+                if !said.chars().any(char::is_alphanumeric) {
+                    continue;
+                }
+                let blank = |i: &usize| letters[*i].0.is_whitespace();
+                let start = of.clone().find(|i| !blank(i)).unwrap_or(of.start);
+                let end = of.clone().rev().find(|i| !blank(i)).map_or(of.end, |i| i + 1);
+                out.push((b.from + start..b.from + end, said.split_whitespace().collect::<Vec<_>>().join(" ")));
+            }
+        }
+        out
+    }
+
     /// Where words are in it, as a number of letters: the first place `before` and `quote` stand together, else
     /// where `quote` does.
     pub fn find(&self, before: &str, quote: &str) -> Option<usize> {
@@ -388,6 +422,8 @@ pub struct Sheet {
     pub size: f32,
     /// How much heavier than usual.
     pub heavier: u16,
+    /// Which letters they have, and how far their lines are from each other.
+    pub books: BookStyle,
 }
 
 impl Sheet {
@@ -396,12 +432,12 @@ impl Sheet {
         let size = self.size * scale * if set.small { 0.75 } else { 1.0 };
         TextStyle {
             size,
-            line: (self.size * scale * if level > 0 { 1.25 } else { 1.55 }).round(),
+            line: (self.size * scale * if level > 0 { 1.25 } else { self.books.leading() }).round(),
             weight: (if level > 0 || set.bold { 700 } else { 400 } + self.heavier).min(900),
             family: match () {
                 () if set.mono => Family::Mono,
                 () if level > 0 => Family::Display,
-                () => Family::Serif,
+                () => self.books.family(),
             },
             italic: set.italic,
         }
@@ -536,7 +572,7 @@ impl Laying<'_> {
         });
         if level > 0 {
             // A heading stays with the first lines after it.
-            let after = line + self.sheet.size * 1.55 * 3.0;
+            let after = line + self.sheet.size * self.sheet.books.leading() * 3.0;
             if self.y + after > area.bottom() && after < area.h {
                 self.y = area.bottom() + 1.0;
             }
@@ -659,11 +695,21 @@ mod tests {
     }
 
     #[test]
+    fn sentences_are_what_is_said_and_know_their_letters() {
+        let c = Chapter::read("<html lang='en-GB'><h1>One</h1><p>It rained. <b>Then</b> it stopped.<sup>12</sup> \n</p><hr><p>* * *</p>");
+        let all = c.sentences();
+        let said: Vec<&str> = all.iter().map(|(_, s)| s.as_str()).collect();
+        assert_eq!(said, ["One", "It rained.", "Then it stopped."]);
+        assert_eq!(c.text()[all[1].0.clone()].iter().collect::<String>(), "It rained.");
+        assert_eq!(c.language.as_deref(), Some("en-GB"));
+    }
+
+    #[test]
     fn every_letter_is_on_one_page_and_places_go_up() {
         let html: String =
             (0..60).map(|i| format!("<p>Paragraph {i} has <i>some</i> words that go on for more than a line.</p>")).collect();
         let c = Chapter::read(&html);
-        let sheet = Sheet { area: Rect::new(20.0, 20.0, 300.0, 400.0), size: 16.0, heavier: 0 };
+        let sheet = Sheet { area: Rect::new(20.0, 20.0, 300.0, 400.0), size: 16.0, heavier: 0, books: BookStyle::default() };
         let pages = c.pages(sheet, &mut RoughMeasure);
         assert!(pages.len() > 3 && pages.windows(2).all(|p| p[0].from < p[1].from));
         let tight = |s: &str| s.split_whitespace().collect::<String>();
