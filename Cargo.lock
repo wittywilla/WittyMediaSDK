@@ -3106,6 +3106,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-visualizer-wasm"
+version = "0.10.0-alpha"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "witty-visualizer-core",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
