@@ -12,7 +12,7 @@
   {
     "op": "queue.play",
     "label": "Play all",
-    "description": "Plays everything the person can open in a music library, an album, an artist or a list (item), in place of this session's play queue: in its own order, or mixed up with params.shuffle.",
+    "description": "Plays everything the person can open in a music library, an album, an artist or a list, in place of this session's play queue: in its own order, or mixed up with params.shuffle. item is, on the page library, the library's number; collection-<n> for a playlist or a collection; anything else is an album's or an artist's number. A list's number without collection- plays something else.",
     "params": [
       {
         "name": "shuffle",

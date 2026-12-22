@@ -627,20 +627,60 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
     lists: Part::Packed(&LISTS_PART),
 });
 
-static ICONS: LazyLock<HashMap<&str, &Icon>> = LazyLock::new(|| catalogue().icons.icons.iter().map(|i| (i.name.as_str(), i)).collect());
+static ICONS: LazyLock<HashMap<&str, &Icon>> = LazyLock::new(|| ICONS_PART.icons.iter().map(|i| (i.name.as_str(), i)).collect());
 static COMPONENTS: LazyLock<HashMap<&str, &ComponentSpec>> =
-    LazyLock::new(|| catalogue().components.iter().map(|c| (c.kind.as_str(), c)).collect());
-static SOURCES: LazyLock<HashMap<&str, &SourceSpec>> = LazyLock::new(|| catalogue().sources.iter().map(|s| (s.kind.as_str(), s)).collect());
-static STYLES: LazyLock<HashMap<&str, &CardStyleSpec>> =
-    LazyLock::new(|| catalogue().card_styles.iter().map(|s| (s.style.as_str(), s)).collect());
+    LazyLock::new(|| COMPONENTS_PART.iter().map(|c| (c.kind.as_str(), c)).collect());
+static SOURCES: LazyLock<HashMap<&str, &SourceSpec>> = LazyLock::new(|| SOURCES_PART.iter().map(|s| (s.kind.as_str(), s)).collect());
+static STYLES: LazyLock<HashMap<&str, &CardStyleSpec>> = LazyLock::new(|| CARD_STYLES_PART.iter().map(|s| (s.style.as_str(), s)).collect());
 
 // The first of a name wins, as a scan finds it.
 static PAGE_KINDS: LazyLock<HashMap<&str, &PageKindSpec>> =
-    LazyLock::new(|| catalogue().page_kinds.iter().rev().map(|k| (k.kind.as_str(), k)).collect());
-static COMMANDS: LazyLock<HashMap<&str, &CommandSpec>> =
-    LazyLock::new(|| catalogue().commands.iter().rev().map(|c| (c.op.as_str(), c)).collect());
+    LazyLock::new(|| PAGE_KINDS_PART.iter().rev().map(|k| (k.kind.as_str(), k)).collect());
+static COMMANDS: LazyLock<HashMap<&str, &CommandSpec>> = LazyLock::new(|| COMMANDS_PART.iter().rev().map(|c| (c.op.as_str(), c)).collect());
 static EXPERIENCES: LazyLock<HashMap<&str, &Experience>> =
-    LazyLock::new(|| catalogue().experiences.iter().rev().map(|e| (e.id.as_str(), e)).collect());
+    LazyLock::new(|| EXPERIENCES_PART.iter().rev().map(|e| (e.id.as_str(), e)).collect());
+
+// What draws asks for a part by itself. `catalogue()` holds every part, so a program that calls it
+// carries them all, with the code that reads them; the browser's frame needs few.
+
+/// What the theme tokens of components mean.
+pub(crate) fn theme() -> &'static Value {
+    &THEME_PART
+}
+
+/// The device profiles, by form factor.
+pub(crate) fn profiles() -> &'static BTreeMap<String, Layout> {
+    &PROFILES_PART
+}
+
+/// The short lists.
+pub(crate) fn lists() -> &'static Lists {
+    &LISTS_PART
+}
+
+/// The words the renderer writes itself.
+pub(crate) fn words() -> &'static crate::words::Words {
+    &WORDS_PART
+}
+
+/// The built-in themes.
+pub(crate) fn themes() -> &'static crate::themes::ThemeSet {
+    &THEMES_PART
+}
+
+/// Each component's colour roles, and the theme's token for each.
+#[cfg(feature = "scene")]
+pub(crate) fn colour_roles() -> &'static HashMap<String, HashMap<String, String>> {
+    static ROLES: LazyLock<HashMap<String, HashMap<String, String>>> = LazyLock::new(|| part!("tokens"));
+    &ROLES
+}
+
+/// How a look of the app draws its frame, by form factor: [`Experience::wire`] alone.
+#[cfg(feature = "scene")]
+pub(crate) fn wire(experience: &str) -> Option<&'static Value> {
+    static WIRES: LazyLock<HashMap<String, Value>> = LazyLock::new(|| part!("wires"));
+    WIRES.get(experience)
+}
 
 /// The catalogue, without any module's additions (see [`crate::ModuleSet::catalogue`]).
 pub fn catalogue() -> &'static Catalogue {

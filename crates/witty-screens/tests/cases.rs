@@ -9,7 +9,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use witty_screens::canned::{Case, SectionAnswer};
-use witty_screens::{VERSION, to_readable, validate_density, validate_module, validate_page, validate_personal};
+use witty_screens::catalogue::{catalogue, stock_page, stock_page_ids};
+use witty_screens::{ModuleSet, VERSION, to_readable, validate_density, validate_module, validate_page, validate_personal};
 
 fn cases() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/sdui/9/cases");
@@ -39,6 +40,50 @@ fn differences(at: &str, want: &Value, got: &Value, out: &mut Vec<String>) {
 
 fn short(v: &Value) -> String {
     v.to_string().chars().take(160).collect()
+}
+
+/// Every address in the app that a page, its samples or what is drawn of them leads to.
+fn addresses(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => {
+            for (k, v) in m {
+                match v {
+                    Value::String(s) if matches!(k.as_str(), "route" | "to" | "live") && s.starts_with('/') => out.push(s.clone()),
+                    _ => addresses(v, out),
+                }
+            }
+        }
+        Value::Array(l) => l.iter().for_each(|v| addresses(v, out)),
+        _ => {}
+    }
+}
+
+/// A link on a built-in page or in a sample opens something: a route of the catalogue's or of the case's
+/// modules. What is under `/m/` and `/views/` belongs to a module, which may not be in the case.
+#[test]
+fn every_link_leads_somewhere() {
+    let mut wrong = Vec::new();
+    let mut look = |what: &str, v: &Value, modules: &ModuleSet| {
+        let mut all = Vec::new();
+        addresses(v, &mut all);
+        // One a page fills in (`$item`, `{id}`) is looked at where it is drawn.
+        all.retain(|a| !a.contains(['$', '{']) && !a.starts_with("/m/") && !a.starts_with("/views/") && modules.route(a).is_none());
+        wrong.extend(all.into_iter().map(|a| format!("{what}: {a}")));
+    };
+    let none = ModuleSet::default();
+    for id in stock_page_ids() {
+        look(id, &serde_json::to_value(stock_page(id).unwrap()).unwrap(), &none);
+    }
+    look("the menu", &serde_json::to_value(&*catalogue().stock_navigation).unwrap(), &none);
+    for path in cases() {
+        let case: Case = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let modules = case.input.modules();
+        look(&case.id, &serde_json::to_value(&case.input).unwrap(), &modules);
+        look(&case.id, &serde_json::to_value(case.input.run().unwrap()).unwrap(), &modules);
+    }
+    wrong.sort();
+    wrong.dedup();
+    assert!(wrong.is_empty(), "nothing is at:\n{}", wrong.join("\n"));
 }
 
 #[test]

@@ -439,7 +439,7 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/1/logo"},
-              "route": "/tv/watch/lib-1",
+              "route": "/m/madeuptv/watch/lib-1",
               "scope": "wittytv"
             },
             {
@@ -450,7 +450,7 @@
               "now": {"title": "The Early Programme", "start": 1794423600, "end": 1794427200},
               "next": {"title": "The Late Programme", "start": 1794427200, "end": 1794430800},
               "images": {"logo": "/api/channels/2/logo"},
-              "route": "/tv/watch/lib-2",
+              "route": "/m/madeuptv/watch/lib-2",
               "scope": "wittytv"
             }
           ]

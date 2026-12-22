@@ -100,6 +100,32 @@ fn a_task_is_for_administrators() {
     assert!(!serde_json::to_string(&doc).unwrap().contains("Looking for the intro"));
 }
 
+/// Play all and Shuffle name a library, a list, an album and an artist as the server tells them apart. Until it
+/// serves the command, nothing sends it.
+#[test]
+fn play_all_says_what_to_play() {
+    fn sent(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::Object(m) => {
+                if m.get("op").is_some_and(|op| op == "queue.play") {
+                    out.push(m["item"].as_str().unwrap().to_owned());
+                }
+                m.values().for_each(|v| sent(v, out));
+            }
+            serde_json::Value::Array(l) => l.iter().for_each(|v| sent(v, out)),
+            _ => {}
+        }
+    }
+    let waits = witty_screens::catalogue::command("queue.play").unwrap().pending;
+    for (id, item) in
+        [("play-all-library", "3"), ("play-all-collection", "collection-13"), ("play-all-album", "5002"), ("play-all-artist", "5001")]
+    {
+        let mut all = Vec::new();
+        sent(&serde_json::to_value(document(&case(id))).unwrap(), &mut all);
+        assert_eq!(all, if waits { vec![] } else { vec![item.to_owned(); 2] }, "{id}");
+    }
+}
+
 /// A title's row never holds a button for a command that nothing answers.
 #[test]
 fn a_command_that_waits_for_the_server_is_no_button() {

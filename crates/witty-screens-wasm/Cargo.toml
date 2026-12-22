@@ -16,10 +16,10 @@ workspace = true
 
 [features]
 # Frames from the golden frame files, for `witty screens test --layouts`; a page never needs it.
-golden = []
+golden = ["witty-screens/tools"]
 
 [dependencies]
-witty-screens = { workspace = true, default-features = false, features = ["scene", "tools", "help"] }
+witty-screens = { workspace = true, default-features = false, features = ["scene"] }
 wasm-bindgen = "0.2.130"
 js-sys = "0.3.107"
 serde = { version = "1", features = ["derive"] }

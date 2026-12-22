@@ -759,14 +759,14 @@
               "kind": "collection",
               "title": "Sunday morning",
               "subtitle": "24 songs",
-              "route": "/collection/p1"
+              "route": "/collections/p1"
             },
             {
               "id": "p2",
               "kind": "collection",
               "title": "Long drives",
               "subtitle": "61 songs",
-              "route": "/collection/p2"
+              "route": "/collections/p2"
             }
           ]
         },

@@ -6,7 +6,8 @@
 //!
 //! Sizes are in points: what platforms call points, dp or CSS pixels.
 
-use crate::{Shell, catalogue::catalogue};
+use crate::Shell;
+use crate::catalogue::{lists, profiles};
 use std::collections::BTreeMap;
 
 wire! {
@@ -155,7 +156,7 @@ wire! {
 /// The profile of a form factor and class. One that isn't known gets the web's; a television's
 /// class that isn't known, the smaller one's.
 pub fn profile_for(form_factor: &str, class: &str) -> Layout {
-    let profiles = &catalogue().profiles;
+    let profiles = profiles();
     profiles.get(&format!("{form_factor}-{class}")).or_else(|| profiles.get(form_factor)).unwrap_or(&profiles["web"]).clone()
 }
 
@@ -183,7 +184,7 @@ impl Layout {
     /// The profile at another density: compact takes a quarter off the spacing, spacious adds one.
     #[must_use]
     pub fn with_density(mut self, density: &str) -> Self {
-        if density == self.density || !catalogue().lists.densities.iter().any(|d| d == density) {
+        if density == self.density || !lists().densities.iter().any(|d| d == density) {
             return self;
         }
         let percent = match density {

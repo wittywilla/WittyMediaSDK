@@ -6,7 +6,7 @@
 //! app's language; a language that has no entry for it, and a word with no entry at all, fall back
 //! to English.
 
-use crate::catalogue::catalogue;
+use crate::catalogue::words;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -33,7 +33,7 @@ pub struct Words {
 fn reading(locale: &str) -> impl Iterator<Item = String> {
     let tag = locale.replace('_', "-").to_lowercase();
     let primary = tag.split('-').next().unwrap_or("").to_owned();
-    let d = &catalogue().words.defaults;
+    let d = &words().defaults;
     let own = |k: &str| d.iter().find(|(from, _)| from.eq_ignore_ascii_case(k)).map(|(_, to)| to.to_lowercase());
     [Some(tag.clone()), own(&tag), Some(primary.clone()), own(&primary)].into_iter().flatten().filter(|t| !t.is_empty())
 }
@@ -42,14 +42,14 @@ fn reading(locale: &str) -> impl Iterator<Item = String> {
 /// language with no words is. A page records it in [`crate::Meta::language`], so that what draws
 /// it speaks the same.
 pub fn language(locale: &str) -> &'static str {
-    let own = &catalogue().words.locales;
+    let own = &words().locales;
     reading(locale).find_map(|t| own.iter().find(|l| l.eq_ignore_ascii_case(&t))).map_or("", |l| l.as_str())
 }
 
 /// A word in a language: the app's locale, or what [`language`] answered. English when the
 /// language has no such word, and empty when there is no such word.
 pub fn word(locale: &str, id: &str) -> &'static str {
-    let Some(entry) = catalogue().words.words.get(id) else { return "" };
+    let Some(entry) = words().words.get(id) else { return "" };
     let own = |k: &str| entry.iter().find(|(l, _)| l.eq_ignore_ascii_case(k)).map(|(_, t)| t.as_str());
     reading(locale).find_map(|t| own(&t)).or_else(|| own("en")).unwrap_or("")
 }
@@ -116,7 +116,7 @@ mod tests {
     /// A missing word falls back to English, so it is only said, never an error; a malformed one is.
     #[test]
     fn every_shipped_language_is_well_formed_and_says_what_it_lacks() {
-        let w = &catalogue().words;
+        let w = words();
         assert_eq!(w.locales, SHIPPED);
         assert!(w.defaults.values().all(|d| w.locales.contains(d)), "a default is a shipped locale");
         let mut lacking: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn the_sources_ask_only_for_words_there_are_and_every_word_is_asked() {
-        let w = &catalogue().words.words;
+        let w = &words().words;
         let mut used = std::collections::BTreeSet::new();
         for (name, src) in SOURCES {
             // The tests of a source ask for words too.

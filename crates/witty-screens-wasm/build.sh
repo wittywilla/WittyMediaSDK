@@ -23,7 +23,10 @@ if [ "$have" != "$want" ]; then
 fi
 
 cargo build --locked -p witty-screens-wasm $features --profile wasm --target wasm32-unknown-unknown --manifest-path "$root/Cargo.toml"
-wasm-bindgen --target web --out-dir "$out" --out-name witty_screens "$target/wasm32-unknown-unknown/wasm/witty_screens_wasm.wasm"
+# The names of its functions are for whoever measures it: --keep-names, after the folder.
+names=--remove-name-section
+[ "${2:-}" = --keep-names ] && names=
+wasm-bindgen --target web $names --out-dir "$out" --out-name witty_screens "$target/wasm32-unknown-unknown/wasm/witty_screens_wasm.wasm"
 
 [ -n "$features" ] && exit 0
 budget=$(sed -n 's/^ *"wasmGzipBytes": *\([0-9]*\).*/\1/p' "$root/schemas/sdui/9/budgets.json")

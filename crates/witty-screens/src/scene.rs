@@ -141,7 +141,7 @@ impl Theme {
     }
 
     pub(crate) fn has_role(&self, component: &str, role: &str) -> bool {
-        catalogue::component(component).and_then(|c| c.tokens.as_ref()).is_some_and(|t| t["colors"][role].is_string())
+        catalogue::colour_roles().get(component).is_some_and(|roles| roles.contains_key(role))
     }
 
     pub(crate) fn corner(&self, token: &str) -> f32 {
@@ -152,16 +152,10 @@ impl Theme {
 /// Each component's colour roles in a theme's colours: what the catalogue's tokens name, and what
 /// the theme has for each.
 pub(crate) fn roles_of(colours: &BTreeMap<String, Colour>) -> HashMap<&'static str, HashMap<&'static str, Colour>> {
-    catalogue::catalogue()
-        .components
-        .iter()
-        .filter_map(|c| Some((c.kind.as_str(), c.tokens.as_ref()?["colors"].as_object()?)))
-        .map(|(kind, roles)| {
-            let held =
-                roles.iter().filter_map(|(role, token)| Some((role.as_str(), colours.get(token.as_str()?).copied().unwrap_or_default())));
-            (kind, held.collect())
-        })
-        .collect()
+    let held = |roles: &'static HashMap<String, String>| {
+        roles.iter().map(|(role, token)| (role.as_str(), colours.get(token).copied().unwrap_or_default())).collect()
+    };
+    catalogue::colour_roles().iter().map(|(kind, roles)| (kind.as_str(), held(roles))).collect()
 }
 
 /// The window a page is laid out in, in points.

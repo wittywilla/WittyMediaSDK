@@ -4,7 +4,7 @@
 //! Looks: how the app's frame is drawn and what a look changes about every page. A look is data
 //! (`schemas/sdui/9/catalogue/experiences.json`); this applies it.
 
-use crate::catalogue::{self, catalogue};
+use crate::catalogue::{self, lists};
 use crate::{Condition, Page, Props, PropsExt, Section};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -197,7 +197,7 @@ pub fn merge_placements(layers: &[&RegionPlacements]) -> RegionPlacements {
         }
         (r.id.clone(), out)
     };
-    catalogue().lists.regions.iter().map(place).collect()
+    lists().regions.iter().map(place).collect()
 }
 
 /// A page changed for a look, made of the catalogue's own components, so an app draws it like

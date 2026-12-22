@@ -193,7 +193,9 @@ impl Frame {
         Ok(witty_screens::side_dock_width(&layout))
     }
 
-    /// The frame as `witty screens test --layouts` compares it: a `NormalisedFrame`.
+    /// Only in a build with the `golden` feature: the frame as `witty screens test --layouts` compares it,
+    /// a `NormalisedFrame`.
+    #[cfg(feature = "golden")]
     pub fn normalise(&self, state: &str, doc: &str) -> Result<String, JsError> {
         let (state, doc): (FrameState, _) = (read("the state", state)?, document(doc)?);
         let frame = self.laid();
