@@ -8,7 +8,7 @@
 use crate::{
     act,
     core::{App, Core, clock, locked},
-    draw::{Drawing, Drawn, Look, Moved, Picked, Seen},
+    draw::{Drawing, Drawn, Guided, Look, Moved, Picked, Seen},
     event::Note,
     play::Play,
     visit::{Held, Refresh, Shows, Visit, What},
@@ -19,7 +19,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use tokio::runtime::Handle;
 use witty_api::Problem;
 use witty_screens::{
-    Action, Answer, Document, Menu, PropsExt,
+    Action, Answer, Document, GuideMove, Menu, PropsExt,
     scene::{TextMeasure, Towards},
 };
 
@@ -237,6 +237,13 @@ impl Place {
         measure: &mut dyn TextMeasure,
     ) -> Option<Moved> {
         self.drawing(look, seen, |d| d.step(&self.core, from, towards, measure))
+    }
+
+    /// Where a move through the guide around `node`, which has the focus, leads: another row, or the guide at
+    /// another time. [`GuideMove::of_key`] says which key is which move. None: there is no guide there, or it
+    /// doesn't go that way, and the key does what it usually does.
+    pub fn guide(&self, look: &Look, seen: &Seen, node: &str, to: GuideMove, measure: &mut dyn TextMeasure) -> Option<Guided> {
+        self.drawing(look, seen, |d| d.guide(&self.core, node, to, measure))
     }
 
     /// What selecting a stop of the frame does.

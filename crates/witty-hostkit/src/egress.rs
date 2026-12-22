@@ -150,20 +150,25 @@ pub async fn resolve_internet(host: &str, port: u16) -> io::Result<Vec<SocketAdd
 }
 
 /// Checks the address an administrator gives a setting that a view loads pictures from
-/// (`views.<name>.imageSettings`), and gives the origin the view's `img-src` gets: https, a host name
+/// (`views.<name>.imageSettings`), and gives the origins the view's `img-src` gets, more than one for a
+/// template (a setting of format `address-template`) with an `{s:…}` list: https, a host name
 /// and never an address in the home network or on this computer, by its name nor by where the name
 /// leads now. A name that doesn't resolve is fine: nothing loads from it.
 ///
 /// # Errors
 /// Why the address can't be one.
-pub async fn picture_host(address: &str) -> Result<String, String> {
-    let origin = witty_manifest::picture_origin(address)?;
-    let host = origin.trim_start_matches("https://");
-    let (name, port) = host.rsplit_once(':').map_or((host, 443), |(n, p)| (n, p.parse().unwrap_or(443)));
-    match resolve_internet(name, port).await {
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Err(e.to_string()),
-        _ => Ok(origin),
+pub async fn picture_hosts(address: &str, template: bool) -> Result<Vec<String>, String> {
+    let origins = witty_manifest::picture_origins(address, template)?;
+    for origin in &origins {
+        let host = origin.trim_start_matches("https://");
+        let (name, port) = host.rsplit_once(':').map_or((host, 443), |(n, p)| (n, p.parse().unwrap_or(443)));
+        if let Err(e) = resolve_internet(name, port).await
+            && e.kind() == io::ErrorKind::PermissionDenied
+        {
+            return Err(e.to_string());
+        }
     }
+    Ok(origins)
 }
 
 fn public(a: Ipv4Addr) -> bool {

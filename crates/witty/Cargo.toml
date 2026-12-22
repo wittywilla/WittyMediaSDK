@@ -23,6 +23,7 @@ tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal","fs","io-util"] }
 tower-http.workspace = true
 witty-api.workspace = true
+witty-doc.workspace = true
 witty-screens = { workspace = true, default-features = false }
 
 [dev-dependencies]

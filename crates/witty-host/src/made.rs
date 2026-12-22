@@ -207,10 +207,10 @@ fn collection(n: i64) -> ItemCollection {
     ItemCollection { id: format!("collection-{n}"), name: format!("Sample collection {n}") }
 }
 
-/// Whether a person's profile is limited: it has an age ceiling, or a kind switched off. A
+/// Whether a person's profile is limited: it has an age ceiling, or a kind of media or channel switched off. A
 /// module's parental features that are off count too, which the host adds.
 pub fn limited(person: &Person) -> bool {
-    person.max_age.is_some() || !person.kinds_off.is_empty()
+    person.max_age.is_some() || !person.kinds_off.is_empty() || !person.channels_off.is_empty()
 }
 
 /// Whether a module's parental feature is off for a person: Sam has the first one the module

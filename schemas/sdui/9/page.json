@@ -35,6 +35,10 @@
     "frame": {
       "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
       "type": "string"
+    },
+    "parental": {
+      "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+      "type": "string"
     }
   },
   "additionalProperties": false,
@@ -1172,8 +1176,7 @@
         "look": {
           "type": "string",
           "enum": ["modern", "classic", "satellite", "teletext", "listings", "bigpicture", "outline", "compact", "custom"],
-          "description": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own.",
-          "default": "modern"
+          "description": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Left out, it is the one the chosen theme goes with, else the app's look."
         },
         "shape": {
           "type": "string",

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use witty_screens::{
-    Action, DockScene, Document, Frame, FrameState, Menu, Node, PropsExt, Rereads, ServerName, Shell, Stage,
+    Action, DockScene, Document, Frame, FrameState, GuideGo, GuideMove, Menu, Node, PropsExt, Rereads, ServerName, Shell, Stage,
     scene::{Rect, Scene, Stop, TextMeasure, Theme, Towards, View, Window},
 };
 
@@ -39,6 +39,9 @@ pub struct Look {
     pub locale: String,
     /// The time zone, by name.
     pub zone: String,
+    /// The theme the person chose, when it isn't the plain light or dark one.
+    #[serde(skip)]
+    pub wears: Option<std::sync::Arc<Theme>>,
 }
 
 impl Look {
@@ -57,6 +60,9 @@ impl Look {
 
     /// The colours and shapes pages have in it.
     pub fn theme(&self) -> Theme {
+        if let Some(own) = &self.wears {
+            return (**own).clone();
+        }
         Theme::named(if self.dark { "default" } else { "light" }).unwrap_or_else(Theme::sample)
     }
 
@@ -212,6 +218,16 @@ pub struct Moved {
     pub scroll: bool,
 }
 
+/// What a key that moves through a guide comes to.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Guided {
+    /// Focus goes there, on another row.
+    To(Moved),
+    /// This is carried out with [`Place::act`](crate::Place::act): the guide at another time.
+    Act(Box<Action>),
+}
+
 /// The scenes of a drawing, laid out.
 struct Laid<'a> {
     frame: Option<Frame<'a>>,
@@ -264,6 +280,39 @@ impl<'a> Drawing<'a> {
         let stop = scene.stops.iter().position(|s| s.node == node && s.part == part);
         let action = stop.and_then(|i| f.pick(&scene, i, &mut state)).map(|a| a.into_owned());
         Picked { action, frame: state }
+    }
+
+    /// Where a move through the guide around a node leads. A page of it is as many rows as the window shows.
+    pub fn guide(&self, core: &Core, node: &str, to: GuideMove, text: &mut dyn TextMeasure) -> Option<Guided> {
+        let doc = self.doc?;
+        let rows = &doc.guide_around(node)?.children;
+        let server = ServerName::plain(core.name.clone());
+        let l = self.lay(&server, text);
+        let view = self.seen.view(self.elapsed);
+        let page = l.stage.as_ref()?.scene(&view, text);
+        // The rows this scene holds, with their places in the guide.
+        let held: Vec<(usize, Rect)> = page
+            .access
+            .iter()
+            .filter(|a| a.role == "row")
+            .filter_map(|a| rows.iter().position(|r| r.id == a.node).map(|i| (i, a.rect)))
+            .collect();
+        let (top, bottom) = (view.page + l.window.insets[0], view.page + l.window.height - l.window.insets[2]);
+        let whole = held.iter().filter(|(_, r)| r.y >= top && r.bottom() <= bottom).count();
+        let id = match doc.guide_move(node, to, whole)? {
+            GuideGo::Run(a) => return Some(Guided::Act(Box::new(a))),
+            GuideGo::Focus(id) => id,
+        };
+        let moved = |part: &str, page: f32| Guided::To(Moved { area: "page", node: id.clone(), part: part.into(), page, scroll: false });
+        if let Some(i) = page.stops.iter().position(|s| s.node == id) {
+            return Some(moved(page.stops[i].part, page.reveal(i, &view, &l.window)));
+        }
+        // Further than this scene goes: every row is as high as the ones that are here.
+        let there = rows.iter().position(|r| r.children.iter().any(|s| s.id == id))?;
+        let (i, r) = held.first()?;
+        let y = r.y + (there as f32 - *i as f32) * r.h;
+        let most = (page.height - l.window.height).max(0.0);
+        Some(moved("", (y - (l.window.height - r.h) / 2.0).clamp(0.0, most)))
     }
 
     /// Where focus goes from a stop: along the page as every app has it, and between the page, its

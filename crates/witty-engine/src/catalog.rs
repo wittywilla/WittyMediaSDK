@@ -487,6 +487,18 @@ mod tests {
     use super::*;
     use sha2::Digest;
 
+    /// The catalogue takes as many of a module's pages as a summary lists.
+    #[test]
+    fn the_schema_has_the_summarys_limits() {
+        let schema: serde_json::Value = serde_json::from_str(include_str!("../../../schemas/7/catalog.json")).unwrap();
+        fn screens(v: &serde_json::Value) -> Option<&serde_json::Value> {
+            v.pointer("/screens/properties/pages/maxItems")
+                .or_else(|| v.as_object().and_then(|m| m.values().find_map(screens)))
+                .or_else(|| v.as_array().and_then(|l| l.iter().find_map(screens)))
+        }
+        assert_eq!(screens(&schema), Some(&witty_screens::SUMMARY_PAGES.into()));
+    }
+
     fn key(d: &Path, name: &str) -> (PathBuf, String) {
         let (private, public) = pack::keygen();
         let k = d.join(name);

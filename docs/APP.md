@@ -63,6 +63,7 @@ app.stop().await;
 | `App::events()` | What happens: `Go`, `Note`, `Scan`, `Changed`, `Live`, `Look`, `Settings`, `Closed` and `Quit`. It costs nothing while nothing happens |
 | `App::get(address, headers)` | The bytes of a picture or a stream a page names (`/api/app/picture/…`, `/api/v2/modules/…`) |
 | `App::folders()`, `add_folder(…)` | The folders the module scans, for a module that has libraries |
+| `App::entries()`, `entry(item)` | [What is in the folders](#more-than-one-module), as plain data |
 | `App::export()`, `import(kept)` | [What is kept](#what-is-kept), to move it |
 | `App::absent()` | What the module does on a server and can't do here, for a page that says so |
 | `Door::open(app, web)`, `view(route)`, `address()` | The module's views at an address of this computer, and the whole app as a page for a browser |
@@ -101,15 +102,61 @@ A `Place` is a page or a view that is open. Keep it to come back to: what was ty
 The app has one player, for what the module gives a stream of and no view: a page's `play` action, a queue, or an item or a key
 the module answers `playOpen` for. A module's view for an item is a place to go to, as before.
 
-- `Done::play` is what to play: `stream` (`witty_screens::Stream`), and the `queue` with `start` and `shuffle` when it is in one.
+- `Done::play` is what to play: `stream` (`witty_screens::Stream`), and the `queue` with `start` when it is in one. A shuffled queue
+  comes in the order it plays.
   `App::get` gives the bytes of its addresses.
 - At the end, and for Next and Previous, comes the one beside it in the queue, else the stream's `next` or `previous`. One that is
-  a stream plays as it is; an item or a key goes to `App::play`, which gives a `Done` again.
+  a stream plays as it is; an item of a queue goes to `App::play_in` with the whole queue, and anything else to `App::play`. Each
+  gives a `Done` again.
+- A queue may hold items that a view of the module's plays or shows: then `Done::go` leads there. Say `App::closed(route)` when that
+  place closes, by itself or by the person. When its item is finished the answer is the next of the queue; when it isn't, the
+  queue stops and waits. `App::queue()` and `Event::Queue` say what waits, `App::go_on()` goes on with it from where it was left,
+  `App::forget_queue()` lets it go, and `App::keep_queue()` is for a player that was closed before the end of its queue.
 - `renew` gives the whole stream again with fresh addresses: get it `RENEW_BEFORE_SEC` before `ttl` runs out, or when an address is
   refused, and go on where it was. `now_playing` gives the title, subtitle and picture of now: get it every `NOW_PLAYING_SEC`.
 - `App::played` every ten seconds or so, on a pause and at the end keeps where the person is, for what says `keep`. `App::stopped`
   when the player closes or plays something else ends the session.
 - `Place::plays()` is what a place plays as it opens: a file with no view for it but a stream. Do it with `act`.
+
+### Guides
+
+`Place::key` does what a page gives the colour keys, Play, Info and Menu. In a guide, `GuideMove::of_key` says which way a key goes and
+`Place::guide` where that leads: another row to focus, with where the page is scrolled to, or an action that brings another time. When
+it gives nothing, the key does what it usually does.
+
+| Key | In a guide |
+| --- | --- |
+| Page up, Page down, Channel up, Channel down | As many rows as the window shows |
+| Home, End | The first and the last row |
+| Shift with Left or Right, Rewind, Fast forward | The time before and after |
+| Shift with Page up or Page down, Previous track, Next track | The same time a day before and after |
+| Shift with Home, Guide | Now |
+
+### Books
+
+A module that takes books apart (`book: true` on its reader) needs no web view: the app draws the pages itself, with the fonts and
+colours of everything else. `Place::book()` gives a `Book`, or nothing when the module only has its view.
+
+- `title()`, `contents()`, `len()`, `right_to_left()`, `place()` (the pages or chapters behind the person, with how far into this
+  one, and how many there are) and `sheet()` (the page of the chapter) say what it is and where the person is.
+- `draw(look, measure, paint)` lays out the page for the window and gives its scene. `App::get` gives the pictures it names. A link
+  is a stop: `book.follow` with `to` is for `follow`, and one of the kind `external` is for the person's browser.
+- `turn(Next | Back | First | Last)`, `go(place)`, `follow(to)`, `search(words)` and `show(hit)` move, and each keeps the place where
+  the module's own view keeps it. `turn` goes by the page as it was last drawn.
+- `marks()` are the bookmarks, highlights and handwriting the module keeps, when it has the operations `listAnnotations`,
+  `addAnnotation`, `updateAnnotation` and `removeAnnotation` (`keeps_marks()`). `toggle_bookmark()`, `select(from, to, measure)` with
+  `highlight(color, note)`, `change_mark`, `remove_mark`, `show_mark` and `highlight_at` work with them. `draw` paints highlights and
+  what is selected.
+- `strokes(measure)` is the handwriting of the page in points of the window, for the app to draw over it, and `write(stroke, measure)`
+  keeps a line. It is kept as the module's view keeps it, in heights of the text or points of the page, so it moves with the words.
+  A page takes it when `reader.info` says its `sizes` (`takes_ink()`).
+
+### More than one module
+
+An `App` runs one module. An app that needs several, such as one that reads books, comics and papers, starts one `App` for each, with a
+data folder of its own, and asks each in turn to `open` a file: what a module doesn't open is 415. `App::entries()` gives what each
+found in the folders, with its author, series, cover and how far the person got, so the app shows them on one shelf. `add_folder` and
+`remove_folder` of each keep them on the same folders.
 
 ### Views
 

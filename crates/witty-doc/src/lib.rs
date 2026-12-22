@@ -4,6 +4,8 @@
 //! Reading an OpenAPI 3.1 document into the model the host, the generator and the engine share. It
 //! is small on purpose: a server and a module read their routes with it, so it takes only serde_json.
 
+pub mod parental;
+
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,6 +49,8 @@ pub struct Schema {
     pub type_name: String,
     /// Whether `additionalProperties: false` closes it, so a property it doesn't list is refused.
     pub closed: bool,
+    /// Whether it may be null: its `type` lists `null`, or it is one of a schema and `null`.
+    pub nullable: bool,
     /// Every keyword it has, in the document's order, for a generator that allows fewer than
     /// this reader does.
     pub keys: Vec<String>,
@@ -62,6 +66,7 @@ impl Schema {
             format: String::new(),
             type_name: String::new(),
             closed: false,
+            nullable: false,
             keys: Vec::new(),
         }
     }
@@ -87,6 +92,8 @@ pub enum Kind {
     Any,
     /// One of `components.schemas`, by name.
     Ref(String),
+    /// A schema of the module API, which the Host API shares, by its name.
+    Shared(String),
     /// An object with these properties.
     Object(Vec<Prop>),
     /// An object of any names, with values of one type.
@@ -237,7 +244,7 @@ type Result<T> = std::result::Result<T, String>;
 const METHODS: [&str; 6] = ["get", "put", "post", "patch", "delete", "head"];
 
 /// Keywords a generator acts on, or may leave to validation against the document itself.
-const UNDERSTOOD: [&str; 18] = [
+const UNDERSTOOD: [&str; 26] = [
     "type",
     "properties",
     "required",
@@ -256,6 +263,14 @@ const UNDERSTOOD: [&str; 18] = [
     "pattern",
     "default",
     "examples",
+    "title",
+    "const",
+    "readOnly",
+    "writeOnly",
+    "deprecated",
+    "allOf",
+    "anyOf",
+    "oneOf",
 ];
 
 fn text(v: &Value, k: &str) -> String {
@@ -265,6 +280,9 @@ fn text(v: &Value, k: &str) -> String {
 fn keys(v: &Value) -> Vec<String> {
     v.as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect()
 }
+
+/// Where the Host API points at a schema of the module API, so that both have the same one.
+const SHARED: &str = "https://schemas.wittymediaserver.com/module/7/module-api.json#/components/schemas/";
 
 /// The name a `$ref` points at, or an empty string when it doesn't point into `components/schemas`.
 fn named(reference: &str) -> &str {
@@ -488,14 +506,50 @@ fn schema(v: &Value, at: &str, names: &BTreeSet<&str>, depth: usize) -> Result<S
         return Err(format!("{at}: {k:?} isn't supported in an API document"));
     }
     let below = |v: &Value, name: &str| schema(v, &format!("{at}/{name}"), names, depth + 1);
-    let kind = if let Some(r) = v["$ref"].as_str() {
+    if let Some(of) = ["allOf", "anyOf", "oneOf"].into_iter().find(|k| o.contains_key(*k)) {
+        // One schema with something said about it here, or one that may be null: a type a generator can
+        // write. Validation goes by the document itself.
+        let null = |v: &&Value| v["type"] == "null";
+        let all: Vec<&Value> = v[of].as_array().into_iter().flatten().collect();
+        let mut rest = all.iter().filter(|v| of == "allOf" || !null(v));
+        let (Some(one), None) = (rest.next(), rest.next()) else {
+            return Err(format!("{at}: {of} here holds one schema, or with anyOf and oneOf one and null"));
+        };
+        if ["type", "properties", "items", "enum", "$ref", "const"].iter().any(|k| o.contains_key(*k)) {
+            return Err(format!("{at}: {of} stands alone, with no type beside it"));
+        }
+        let s = below(one, of)?;
+        let description = if text(v, "description").is_empty() { s.description.clone() } else { text(v, "description") };
+        return Ok(Schema { nullable: s.nullable || all.iter().any(null), description, keys: keys(v), ..s });
+    }
+    // A type and null, in either order.
+    let listed: Option<Vec<&str>> = v["type"].as_array().map(|l| l.iter().filter_map(Value::as_str).filter(|t| *t != "null").collect());
+    let nullable = v["type"].as_array().is_some_and(|l| l.iter().any(|t| t == "null"));
+    let said = match &listed {
+        Some(l) => match l[..] {
+            [one] if nullable => Some(one),
+            _ => return Err(format!("{at}: a list of types here is one type and null")),
+        },
+        None => v["type"].as_str(),
+    };
+    let kind = if let Some(name) = v["$ref"].as_str().and_then(|r| r.strip_prefix(SHARED)) {
+        Kind::Shared(name.to_owned())
+    } else if let Some(r) = v["$ref"].as_str() {
         Kind::Ref(names.get(named(r)).ok_or(format!("{at}: there is nothing at {r}"))?.to_string())
     } else if let Some(l) = v["enum"].as_array() {
         Kind::Enum(
             l.iter().map(|x| x.as_str().map(str::to_owned)).collect::<Option<_>>().ok_or(format!("{at}: an enum here holds strings"))?,
         )
+    } else if let Some(c) = o.get("const") {
+        match c {
+            Value::String(s) => Kind::Enum(vec![s.clone()]),
+            Value::Bool(_) => Kind::Boolean,
+            Value::Number(n) if n.is_f64() => Kind::Number,
+            Value::Number(_) => Kind::Integer,
+            _ => return Err(format!("{at}: a const here is a string, a number, or true or false")),
+        }
     } else {
-        match v["type"].as_str() {
+        match said {
             None if !o.contains_key("type") => Kind::Any,
             Some("string") if v["format"] == "date-time" => Kind::Time,
             Some("string") => Kind::String,
@@ -535,8 +589,9 @@ fn schema(v: &Value, at: &str, names: &BTreeSet<&str>, depth: usize) -> Result<S
         kind,
         limits,
         format: text(v, "format"),
-        type_name: text(v, "type"),
+        type_name: said.unwrap_or_default().to_owned(),
         closed: v["additionalProperties"] == false,
+        nullable,
         keys: keys(v),
     })
 }
@@ -572,6 +627,28 @@ mod tests {
             Doc::load_contract(&given).unwrap();
             let e = Doc::load(&given).unwrap_err();
             assert!(e.contains(want), "{given}\ngave {e:?}, want {want:?}");
+        }
+    }
+
+    #[test]
+    fn a_schema_may_be_null_or_one_value() {
+        let with =
+            |x: &str| doc(&format!(r#""operationId":"a",{ID},{OK}"#)).replacen(r#""x":{"type":"string"}"#, &format!(r#""x":{x}"#), 1);
+        let read = |x: &str| match Doc::load(&with(x)).map(|d| d.schemas[0].schema.kind.clone()) {
+            Ok(Kind::Object(p)) => Ok(p[0].schema.clone()),
+            Ok(k) => panic!("{k:?}"),
+            Err(e) => Err(e),
+        };
+        let s = read(r##"{"description":"d","anyOf":[{"$ref":"#/components/schemas/A"},{"type":"null"}]}"##).unwrap();
+        assert!(s.nullable && s.description == "d" && matches!(s.kind, Kind::Ref(r) if r == "A"));
+        let s = read(r#"{"type":["integer","null"],"readOnly":true}"#).unwrap();
+        assert!(s.nullable && matches!(s.kind, Kind::Integer));
+        let s = read(r##"{"allOf":[{"$ref":"#/components/schemas/A"}]}"##).unwrap();
+        assert!(!s.nullable && matches!(s.kind, Kind::Ref(_)));
+        assert!(matches!(read(r#"{"const":"v"}"#).unwrap().kind, Kind::Enum(v) if v == ["v"]));
+        assert!(matches!(read(r#"{"const":2}"#).unwrap().kind, Kind::Integer));
+        for wrong in [r#"{"type":["string","integer"]}"#, r#"{"oneOf":[{"type":"string"},{"type":"integer"}]}"#, r#"{"not":{}}"#] {
+            assert!(read(wrong).is_err(), "{wrong}");
         }
     }
 

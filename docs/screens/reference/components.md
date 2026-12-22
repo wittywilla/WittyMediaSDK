@@ -793,7 +793,7 @@ Needs a data source.
 | `keys` | list | What a key does while focus is on this: each has a key (red, green, yellow, blue, play, info or menu), a label for the key legend, and one of to, native, op and copy. {item} in an address is the highlighted slot, {row} its row, and a command without an item is about the slot and has params.row. Without one for play, Play plays the highlighted row. |
 | `chooseSet` | action | What runs when the person chooses another set of channels, with params.set added (in the address of a navigate): the sets are the source's options.sets ({value, label} each) and options.set is the one shown. |
 | `rowsPerPage` | int | How many rows a page asks its source for: 25, 50, 75 or 100. Else all. |
-| `look` | `modern`, `classic`, `satellite`, `teletext`, `listings`, `bigpicture`, `outline`, `compact`, `custom` | How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Default: `"modern"`. |
+| `look` | `modern`, `classic`, `satellite`, `teletext`, `listings`, `bigpicture`, `outline`, `compact`, `custom` | How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Left out, it is the one the chosen theme goes with, else the app's look. |
 | `shape` | `auto`, `box`, `modern`, `receiver`, `teletext`, `listings`, `cinema`, `outline`, `compact` | Proportions, corners and rules, when they aren't the look's own. Default: `"auto"`. |
 | `typeface` | `auto`, `plain`, `narrow`, `mono`, `serif` | Type Default: `"auto"`. |
 | `density` | `compact`, `normal`, `large` | Row size Default: `"normal"`. |

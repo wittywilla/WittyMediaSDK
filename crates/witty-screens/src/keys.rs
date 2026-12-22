@@ -36,6 +36,25 @@ pub enum GuideMove {
     Now,
 }
 
+impl GuideMove {
+    /// What a key does in a guide, by the name keyboards and remotes give it (`KeyboardEvent.key`), so it
+    /// does the same in every app. `None`: the key is for something else.
+    pub fn of_key(key: &str, shift: bool) -> Option<Self> {
+        Some(match (key, shift) {
+            ("PageUp" | "ChannelUp", false) => Self::PageUp,
+            ("PageDown" | "ChannelDown", false) => Self::PageDown,
+            ("Home", false) => Self::First,
+            ("End", false) => Self::Last,
+            ("ArrowLeft", true) | ("MediaRewind", false) => Self::Earlier,
+            ("ArrowRight", true) | ("MediaFastForward", false) => Self::Later,
+            ("PageUp", true) | ("MediaTrackPrevious", false) => Self::DayBack,
+            ("PageDown", true) | ("MediaTrackNext", false) => Self::DayOn,
+            ("Home", true) | ("Guide", false) => Self::Now,
+            _ => return None,
+        })
+    }
+}
+
 /// What moving through a guide comes to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GuideGo {
@@ -108,6 +127,21 @@ impl Document {
         legend(&self.root, key).map(|a| filled(a, row, slot))
     }
 
+    /// The guide around a node: its `TimeGrid`, whose children are its rows.
+    pub fn guide_around(&self, focused: &str) -> Option<&Node> {
+        let mut path = Vec::new();
+        way(&self.root, focused, &mut path);
+        path.into_iter().find(|n| n.component == "TimeGrid")
+    }
+
+    /// Whether the page has a guide on it.
+    pub fn has_guide(&self) -> bool {
+        fn any(n: &Node) -> bool {
+            n.component == "TimeGrid" || n.children.iter().any(any)
+        }
+        any(&self.root)
+    }
+
     /// Where a move through the guide around `focused` leads. `page` is how many rows are in view.
     /// `None`: there is no guide there, or it can't go that way.
     pub fn guide_move(&self, focused: &str, to: GuideMove, page: usize) -> Option<GuideGo> {
@@ -165,6 +199,13 @@ fn filled(mut a: Action, row: &str, slot: &str) -> Action {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_key_goes_one_way_through_a_guide() {
+        assert_eq!(GuideMove::of_key("ChannelDown", false), Some(GuideMove::PageDown));
+        assert_eq!(GuideMove::of_key("PageDown", true), Some(GuideMove::DayOn));
+        assert_eq!(GuideMove::of_key("ArrowLeft", false), None, "an arrow alone moves the highlight");
+    }
 
     #[test]
     fn a_value_goes_into_an_address_or_among_the_values() {

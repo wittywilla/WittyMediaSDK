@@ -17,6 +17,10 @@ use std::collections::HashMap;
 pub const FORMAT_VERSION: u64 = 1;
 /// The most an effect someone adds may weigh.
 pub const MAX_USER_BYTES: usize = 16 * 1024;
+/// The furthest from zero a loop's counter may start or end, and its smallest step: beyond them a
+/// `float` counter can stop moving, and the loop never end.
+const LOOP_REACH: f64 = 10000.0;
+const LOOP_STEP: f64 = 0.01;
 /// Most times one loop may run.
 pub const MAX_ITERATIONS: u64 = 64;
 /// The most operations one pixel may cost in the worst case.
@@ -66,13 +70,24 @@ pub struct EffectInfo {
     pub params: Vec<Param>,
 }
 
-/// An effect read from a file.
+/// An effect read from a file. Only [`parse_effect`] makes one, and only of a source that passed
+/// the check, so what takes an `EffectFile` needs no check of its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EffectFile {
+    info: EffectInfo,
+    source: String,
+}
+
+impl EffectFile {
     /// The description.
-    pub info: EffectInfo,
+    pub fn info(&self) -> &EffectInfo {
+        &self.info
+    }
+
     /// The GLSL after the description.
-    pub source: String,
+    pub fn source(&self) -> &str {
+        &self.source
+    }
 }
 
 fn hidden(c: char) -> bool {
@@ -97,7 +112,7 @@ fn fail<T>(s: impl Into<String>) -> Result<T, String> {
     Err(s.into())
 }
 
-/// Reads an effect file. The error says what is wrong in words a person can act on.
+/// Reads an effect file. A built-in one may be larger; its source is checked all the same. The error says what is wrong in words a person can act on.
 pub fn parse_effect(text: &str, builtin: bool) -> Result<EffectFile, String> {
     if !builtin && text.encode_utf16().count() > MAX_USER_BYTES {
         return fail(format!("This file is too large. An effect can be up to {} KB.", MAX_USER_BYTES / 1024));
@@ -170,7 +185,7 @@ pub fn parse_effect(text: &str, builtin: bool) -> Result<EffectFile, String> {
     }
     let params = parse_params(meta.get("params"))?;
     let source = trimmed.get(end + 2..).unwrap_or("").to_string();
-    if !builtin && let Some(why) = validate_user_shader(&source) {
+    if let Some(why) = validate_user_shader(&source) {
         return fail(why);
     }
     Ok(EffectFile { info: EffectInfo { id, name, description, author, license, tags, cost, motion, feedback, params }, source })
@@ -386,8 +401,32 @@ fn tk(tok: &[Tok], i: usize) -> Option<&str> {
     tok.get(i).map(|t| t.t.as_str())
 }
 
-// Reads for (int i = 0; i < 8; i++) and its close relatives: how many times it runs, and where the body starts.
-fn loop_runs(tok: &[Tok], at: usize) -> Result<(u64, usize), String> {
+/// Whether the counter at `k` is written to there: assigned, or counted up or down. A loop whose
+/// body does that may never end.
+fn written(tok: &[Tok], k: usize) -> bool {
+    // A declaration of the same name is another variable.
+    if k > 0 && matches!(tok[k - 1].t.as_str(), "int" | "float") {
+        return false;
+    }
+    let mut before = k;
+    while before > 0 && tok[before - 1].t == "(" {
+        before -= 1;
+    }
+    let mut after = k + 1;
+    while tk(tok, after) == Some(")") {
+        after += 1;
+    }
+    let (next, then) = (tk(tok, after).unwrap_or(""), tk(tok, after + 1).unwrap_or(""));
+    matches!(before.checked_sub(1).and_then(|i| tk(tok, i)), Some("++" | "--"))
+        || matches!(next, "=" | "+=" | "-=" | "*=" | "/=" | "++" | "--")
+        || (matches!(next, "%" | "&" | "|" | "^") && then == "=")
+        || (next == "<" && then == "<=")
+        || (next == ">" && then == ">=")
+}
+
+// Reads for (int i = 0; i < 8; i++) and its close relatives: how many times it runs, where the body
+// starts, and the counter's name.
+fn loop_runs(tok: &[Tok], at: usize) -> Result<(u64, usize, String), String> {
     let where_ = format!("Line {}:", tok[at].line);
     let needs = format!("{where_} a loop must look like for (int i = 0; i < 8; i++), with plain numbers.");
     let mut i = at + 1;
@@ -454,7 +493,10 @@ fn loop_runs(tok: &[Tok], at: usize) -> Result<(u64, usize), String> {
     if runs > MAX_ITERATIONS {
         return Err(format!("{where_} a loop can run at most {MAX_ITERATIONS} times, and this one runs {runs}."));
     }
-    Ok((runs, i))
+    if from.abs() > LOOP_REACH || to.abs() > LOOP_REACH || step.abs() < LOOP_STEP {
+        return Err(needs);
+    }
+    Ok((runs, i, name))
 }
 
 /// Returns why a shader someone adds can't be used, or `None` if it's fine.
@@ -523,10 +565,10 @@ fn check_shader(source: &str) -> Result<(), String> {
             return Err(format!("Line {}: \"{name}\" has no body.", t.line));
         }
         let mut cost: u64 = 0;
-        // (multiplier before the loop, brace depth the loop body opened at)
-        let mut stack: Vec<(u64, i64)> = Vec::new();
+        // (multiplier before the loop, brace depth the loop body opened at, its counter)
+        let mut stack: Vec<(u64, i64, String)> = Vec::new();
         let (mut mult, mut braces): (u64, i64) = (1, 0);
-        let mut pending: Option<u64> = None;
+        let mut pending: Option<(u64, String)> = None;
         let mut k = j;
         while k < tok.len() {
             let w = tok[k].t.as_str();
@@ -538,8 +580,8 @@ fn check_shader(source: &str) -> Result<(), String> {
             }
             if w == "{" {
                 braces += 1;
-                if let Some(runs) = pending.take() {
-                    stack.push((mult, braces));
+                if let Some((runs, counter)) = pending.take() {
+                    stack.push((mult, braces, counter));
                     mult = mult.saturating_mul(runs);
                 }
             } else if w == "}" {
@@ -551,13 +593,18 @@ fn check_shader(source: &str) -> Result<(), String> {
                     break;
                 }
             } else if w == "for" {
-                let (runs, body) = loop_runs(&tok, k)?;
+                let (runs, body, counter) = loop_runs(&tok, k)?;
                 if tk(&tok, body) != Some("{") {
                     return Err(format!("Line {}: a loop's body must be in {{ }}.", tok[k].line));
                 }
-                pending = Some(runs);
+                // Going round costs something even where the body does nothing.
+                cost = cost.saturating_add(mult.saturating_mul(runs));
+                pending = Some((runs, counter));
                 k = body - 1;
             } else {
+                if stack.iter().any(|s| s.2 == w) && written(&tok, k) {
+                    return Err(format!("Line {}: \"{w}\" counts a loop, so the loop's body can't change it.", tok[k].line));
+                }
                 cost = cost.saturating_add(mult);
                 if is_word(w) && tk(&tok, k + 1) == Some("(") {
                     if let Some(c) = costs.get(w) {

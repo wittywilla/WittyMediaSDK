@@ -460,6 +460,7 @@ fn style(l: &Layout, theme: &Theme, window: &Window, role: &str, bold: bool) -> 
             .saturating_add(if window.bold_text { 200 } else { 0 })
             .min(900),
         family: if heading { Family::Display } else { Family::Body },
+        italic: false,
     }
 }
 
@@ -612,12 +613,8 @@ impl<'d> Frame<'d> {
             menu.items.iter().map(|e| if finish == Finish::Tele { e.label.to_uppercase() } else { String::new() }).collect();
         // An entry is drawn heavier while it is the current one, so each has the room of that.
         let label_style = heavy(if finish == Finish::Cross { &ty.title } else { &ty.label }, &ty);
-        let widths: Vec<f32> = menu
-            .items
-            .iter()
-            .zip(&shout)
-            .map(|(e, up)| wide(measure, if up.is_empty() { &e.label } else { up }, &label_style))
-            .collect();
+        let widths: Vec<f32> =
+            menu.items.iter().zip(&shout).map(|(e, up)| wide(measure, if up.is_empty() { &e.label } else { up }, &label_style)).collect();
         let group_w: Vec<f32> = menu
             .items
             .iter()

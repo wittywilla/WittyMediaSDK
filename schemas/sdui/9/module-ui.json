@@ -123,6 +123,10 @@
         "frame": {
           "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
           "type": "string"
+        },
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -519,7 +523,11 @@
         "page": {"description": "The page's ID: home.", "type": "string"},
         "section": {"description": "The section.", "$ref": "#/$defs/Section"},
         "after": {"description": "The section it goes after.", "type": "string"},
-        "before": {"description": "The section it goes before. Neither: at the end.", "type": "string"}
+        "before": {"description": "The section it goes before. Neither: at the end.", "type": "string"},
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
+        }
       },
       "additionalProperties": false,
       "required": ["page", "section"]
@@ -608,7 +616,11 @@
         "title": {"description": "A good title for a section that uses it.", "type": "string"},
         "example": {"description": "The source written out."},
         "module": {"description": "The module that answers it.", "type": "string"},
-        "topShelf": {"description": "Whether a module offers it for the tvOS Top Shelf.", "type": "boolean"}
+        "topShelf": {"description": "Whether a module offers it for the tvOS Top Shelf.", "type": "boolean"},
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
+        }
       },
       "additionalProperties": false,
       "required": ["type", "label", "yields", "cardStyle"]
@@ -631,10 +643,18 @@
         "description": {"description": "What it does.", "type": "string"},
         "body": {"description": "In a module's file: the request's body, with the same placeholders inside strings.", "type": "string"},
         "params": {"description": "Its parameters.", "type": "array", "items": {"$ref": "#/$defs/CommandParam"}},
+        "reauth": {
+          "description": "It runs only when the person has just given their password. The app asks for it, whatever the button says, and sends it as `params.confirm`; the server checks it, never passes it on, and refuses the command without it (WM4062). The route a `call` names says `x-witty-confirm`.",
+          "type": "boolean"
+        },
         "module": {"description": "The module it belongs to.", "type": "string"},
         "pending": {
           "description": "The server doesn't carry it out yet: the shape is agreed, and posting it answers 501 until it does.",
           "type": "boolean"
+        },
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -674,6 +694,10 @@
           "description": "Kinds of library (such as games) that get no entries of their own while this entry is shown: they are reached through it.",
           "type": "array",
           "items": {"type": "string"}
+        },
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -689,7 +713,11 @@
         "icon": {"description": "Its icon.", "type": "string"},
         "admin": {"description": "Only administrators see it.", "type": "boolean"},
         "slot": {"description": "A place in Settings it goes into besides the module's own: you.games or people.profile.", "type": "string"},
-        "tv": {"description": "How much of it a television offers.", "type": "string"}
+        "tv": {"description": "How much of it a television offers.", "type": "string"},
+        "parental": {
+          "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+          "type": "string"
+        }
       },
       "additionalProperties": false,
       "required": ["id", "title", "groups"]
@@ -1484,8 +1512,7 @@
         "look": {
           "type": "string",
           "enum": ["modern", "classic", "satellite", "teletext", "listings", "bigpicture", "outline", "compact", "custom"],
-          "description": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own.",
-          "default": "modern"
+          "description": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Left out, it is the one the chosen theme goes with, else the app's look."
         },
         "shape": {
           "type": "string",

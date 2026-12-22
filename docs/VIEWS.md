@@ -14,7 +14,8 @@ const witty = await connect()
 | `witty.call(operation, { path, query, body })` | Calls one of the module's own routes, as the person. Answers JSON, or an `ArrayBuffer` for a route that answers an image, audio, video or `application/octet-stream`; see "Bytes in an answer". |
 | `witty.navigate({ view \| page, params? })` | Opens another view of the module, or a page of the app, below. |
 | `witty.play({ item \| key \| stream, at?, mini? })` | Hands playback to the app's own player, below. |
-| `witty.cast({ item?, view?, params? })` | Opens the host's device picker, below. |
+| `witty.cast({ item?, key?, view?, params? })` | Opens the host's device picker, below. |
+| `witty.share({ item \| items, title? })` | Opens the app's own share dialog, below. |
 | `witty.notify(text, tone)` | Shows a short message. |
 | `witty.resize(height)` | For a view inside another page. |
 | `witty.close(result)` | Closes the view. A view that gives something closes with its result, below. |
@@ -26,7 +27,7 @@ const witty = await connect()
 | `witty.settings.get/save`, `witty.on('settings', fn)` | The person's own settings of the module, below. |
 | `witty.socket(operation, { path, query })` | Opens a WebSocket to one of the module's routes, below. |
 | `witty.media(operation, { path, query })` | The address of audio or video one of the module's routes streams, below. |
-| `witty.on(name, fn)` | Hears `theme.changed`, `visibility`, `settings` and `message`; answers `back` and `control`, below. |
+| `witty.on(name, fn)` | Hears `theme.changed`, `visibility`, `settings`, `params` and `message`; answers `back` and `control`, below. |
 | `witty.reader.*` | The calls of a reader view: the book's pages, file and chapters, search, progress and a log line. Annotations, settings and definitions are the reader module's own routes, called with `witty.call`. See "Readers", below. |
 
 ## Saving a file the view made
@@ -77,22 +78,33 @@ A module's `settings.json` properties marked `"x-witty-scope": "person"` are set
 
 - `witty.navigate({ view, params? })` opens **another view of the same module**; `witty.navigate({ page, params? })` opens a page of the app, by its SDUI page id. **Exactly one** of `view` and `page` is allowed. `params` is an object of text, numbers and true or false, at most 4 KB written out; the opened view has it as `witty.params`. (An item or library is opened with `page`.)
 - `witty.play({ item, at?, mini? })` or `witty.play({ stream, at?, mini? })` hands playback to the app's own player: exactly one of `item` (an item id), `key` (the module's own name of what to play: the host asks the module with `playOpen`, see [EXTENSION-POINTS.md](EXTENSION-POINTS.md#playing-without-a-page-open-and-playopen)) and `stream` (an `http://` or `https://` address of a network stream, which may come with `title`, `subtitle` and `live: true`). `at` is the seconds to begin at, and `mini: true` is the player's corner mode.
-- `witty.cast({ item?, view?, params? })` opens the host's device picker and answers `{ device: { id, name } }`, or `{ cancelled: true }` when the person picks none or the host has no device to offer. It casts the `item`, or a `view` of this module (not both), or what is playing when neither is given. WittyStudio offers two made-up devices, and a setting above the view says which one the picker picks (none, so cancelled, at first).
+- `witty.share({ item })` or `witty.share({ items, title? })` opens the **app's own share dialog** for an item, or for at most 500, such as an album's. It answers `{ result: 'done' }` or `{ result: 'cancelled' }`, and never with whom. An item the person may not see refuses the whole call. `WittyHost::shareable` is that check.
+- `witty.cast({ item?, view?, params? })` opens the host's device picker and answers `{ device: { id, name } }`, or `{ cancelled: true }` when the person picks none or the host has no device to offer. It casts the `item`, a `key` of the module's own, or a `view` of this module (one of them), or what is playing when neither is given. WittyStudio offers two made-up devices, and a setting above the view says which one the picker picks (none, so cancelled, at first).
 - `witty.copy({ text })` puts `text` on the person's clipboard and answers `{ copied: true }`. The text is at most 1 MiB, or the call is a bad request. Where the app can't, it shows its own "Press Ctrl+C to copy" with the text selected and answers `{ copied: false }`. A view never uses `navigator.clipboard`, so every app behaves the same.
 - `witty.open({ url })` opens a link outside the app, in the system browser or mail app, under the host's link rules. Only `http:`, `https:` and `mailto:` addresses of at most 2 KiB; anything else is a bad request. It answers `{ opened: true }`, or `{ opened: false }` when the link rules refuse it.
 
 ## The host asks the view: `back` and `control`
 
-`witty.on('back', fn)` and `witty.on('control', fn)` are asked, not told: the host sends a request and waits for the view's answer, up to a second.
+`witty.on('back', fn)` and `witty.on('control', fn)` are asked, not told: the host sends a request and waits for the view's answer, which may be a promise. It waits a second, and 15 seconds for `control` with `stop`.
 
 - **`back`**: the person went back (a back button, a remote's back key, a swipe). A listener that returns `true` (or a promise of `true`) says the view handled it (it closed a panel, say), and the host does nothing more. Anything else, or no listener, and the host goes back itself.
-- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `skip`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (to that time, 0 or more), seconds for `skip` (from where it is, negative to go back, as Rewind and Fast-forward send), and 0 to 1 for `volume`, and is left out for the rest. Return `true` when handled.
+- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `skip`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (to that time, 0 or more), seconds for `skip` (from where it is, negative to go back, as Rewind and Fast-forward send), and 0 to 1 for `volume`, and is left out for the rest. Before the app closes any view it asks `stop`, too.
+
+| The answer to `control` | What the app does |
+| --- | --- |
+| `true` | The view did it. Nothing more |
+| `false`, anything else, or no listener | It isn't the view's: the app may act itself. After `stop` it closes the view |
+| `'refused'` | It is the view's, and can't be done now. The app keeps the view open and says so |
+| No answer in time | As `false`, and after `stop` as `'refused'`: a view that still saves is never closed |
+
+While the app waits for `stop` it shows that it is busy. The person can always close the view by hand, after a warning.
 
 ```js
 witty.on('control', ({ action, value }) => {
   if (action === 'pause') { video.pause(); return true }
   if (action === 'seek') { video.currentTime = value; return true }
   if (action === 'skip') { video.currentTime += value; return true }
+  if (action === 'stop') return save().then(() => true, () => 'refused')
 })
 ```
 
@@ -190,7 +202,8 @@ A map needs its tile servers. List their origins in the manifest:
 
 - Origins only: `https://host` or `https://host:port`, in lower case, no path, query, user name or wildcard. At most 8. Anything else is refused by `witty check` with WM1015.
 - They are added to that view's `img-src` and to nothing else: scripts, styles, fonts, frames and `fetch` still can't leave.
-- When the **owner chooses the host**, such as a map's tile server, name the setting instead: `"imageSettings": ["tiles"]`, at most 4. It is a server setting of `"format": "uri"` (WM1091), and the view may load pictures from the origin of the address an administrator saves there. Only https and only a name on the internet: an address in numbers, in the home network or on the server is refused when it is saved (WM4057). Only an administrator changes it, never the module itself. The view reads the address with `witty.settings`, or from its module.
+- When the **owner chooses the host**, such as a map's tile server, name the setting instead: `"imageSettings": ["tiles"]`, at most 4. It is a server setting of `"format": "uri"` or `"format": "address-template"` (WM1091), and the view may load pictures from the origin of the address an administrator saves there. Only https and only a name on the internet: an address in numbers, in the home network or on the server is refused when it is saved (WM4057). Only an administrator changes it, never the module itself. The view reads the address with `witty.settings`, or from its module.
+- **`"format": "address-template"`** is the whole address of a map's tiles in one setting: `https://{s:a,b,c}.tiles.example.org/{z}/{x}/{y}.png?key=…`. `{z}`, `{x}` and `{y}` are each there once, after the host. The first part of the host may be a list, `{s:a,b,c}`, of 1 to 8 names, and the view may load from each. The same rules hold as for any `imageSettings` address, on every name: https, and a host on the internet. A default that breaks them is WM1093, and a saved value WM4057. `tileAddress(template, { z, x, y })` of `bridge.js` makes a tile's address.
 - They let the person's browser reach outside, so they are shown to an administrator with the module's permissions when it is installed, as `network` hosts are. A catalogue lists them in `viewImages` of each version, so a store can show them before anything is downloaded.
 
 ## What a view is given: `params`
@@ -203,6 +216,14 @@ const library = witty.params.library
 ```
 
 A view opened by an `extends.actions` entry with `run: { "view": "<name>" }` is given `params: { "item": "<id>" }` for an action `on: "item"`, and `{ "library": "<id>" }` for `on: "library"` (see [EXTENSION-POINTS.md](EXTENSION-POINTS.md), Item actions). A view opened by `witty.navigate` has the `params` it was given.
+
+**Opened again while it is open.** When the app opens the view that is on the screen already (a `navigate` from the view itself, a link, an action, a notification), the page **isn't loaded again**. The host sends the bridge's `params` notification, `witty.params` is the new object, and `witty.on('params', (params) => ...)` hears it. The view shows what they say. The app keeps a step in its history for each, so Back sends the earlier `params` the same way (after `back` was asked and not handled). It comes for the same params too: the person asked for them again.
+
+```js
+const show = ({ album }) => album ? openAlbum(album) : openAll()
+show(witty.params)
+witty.on('params', show)
+```
 
 ## What a view gives: dialogs and `close(result)`
 
@@ -261,7 +282,7 @@ The module has four routes, all `x-witty-auth: "host"` (only the host asks them;
 
 | operationId | Route | Query | Answers |
 | --- | --- | --- | --- |
-| `readerInfo` | `/reader/{item}/info` | | JSON as `reader.info` (schema `readerInfoResult`): `{ pages }` for a comic or a PDF, `{ spine, toc, words }` for an EPUB. At most 8 MiB. |
+| `readerInfo` | `/reader/{item}/info` | | JSON as `reader.info` (schema `readerInfoResult`): `{ pages }` for a comic, `{ pages, toc, sizes }` for a PDF, `{ spine, toc, words }` for an EPUB, each with `title` and `author` when the book says them. At most 8 MiB. |
 | `readerPage` | `/reader/{item}/pages/{n}` | | The bytes of page `n` (from 0) as an image, with its `Content-Type`. At most 16 MiB. |
 | `readerChapter` | `/reader/{item}/chapter` | `path`: a path from `spine` | The chapter as sanitised HTML, with its pictures inline as `data:` addresses so the view needs no more calls, `Content-Type: text/html`. No script, frame, event handler or address that runs code. At most 8 MiB. |
 | `readerSearch` | `/reader/{item}/search` | `q` | JSON as `reader.search` (schema `readerSearchResult`): `{ hits }`, at most 200 of `{ chapter, snippet, quote, prefix }`; the host cuts a longer list. At most 8 MiB. |
@@ -358,3 +379,9 @@ const host = await readerHost(await connect())
 A person's notes, the reader settings and definitions are the module's routes (above). WittyInk's `adaptHost(witty, host)` adds them to this object as `annotations`, `settings` and `define`.
 
 `witty dev` and WittyStudio run a made-up library of one book of each format (a comic of five pictures drawn by code, a PDF of a few hundred bytes, an EPUB of two chapters), and the Views page has a list, "Open as a reader for", for a view that `extends.readers` names. Progress and reports are kept for the people of the test host; annotations and settings are the module's own. The test host's chapter sanitiser is a few lines for its own made-up chapters; a real host's is stricter.
+
+## What not every host can do
+
+`witty.can('cast')`, `witty.can('share')` and `witty.can('people')` say whether the host can send something to
+another device, has a share dialog, and has more than one person. Leave the control out when it is false: a host
+that doesn't say it can't. A module hears the same in `can` of the Host API's `hello`.

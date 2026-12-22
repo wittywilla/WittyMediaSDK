@@ -9,6 +9,7 @@ use crate::{
     core::{App, Core, ME, Opens, locked},
     own,
     place::Done,
+    queue,
 };
 use axum::{
     body::Body,
@@ -40,14 +41,11 @@ fn listed<S: Serializer>(queue: &[Queued], s: S) -> Result<S::Ok, S::Error> {
 pub struct Play {
     /// What plays now, from `at` seconds in.
     pub stream: Stream,
-    /// What plays one after another. Empty: after this one comes its `next`, which [`App::play`] opens.
+    /// What plays one after another, in the order it plays: one that is shuffled is already. Empty: after this one comes its `next`, which [`App::play`] opens.
     #[serde(serialize_with = "listed", skip_serializing_if = "Vec::is_empty")]
     pub queue: Vec<Queued>,
     /// Where in the queue this one is.
     pub start: usize,
-    /// The rest of the queue plays in any order.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub shuffle: bool,
 }
 
 /// Something of the module's that plays: the routes behind its addresses.
@@ -61,12 +59,12 @@ pub(crate) struct Running {
     pictures: HashMap<String, String>,
 }
 
-fn unplayable(why: &str) -> Problem {
+pub(crate) fn unplayable(why: &str) -> Problem {
     Problem::new(502, "WM4058", "There is nothing the player can play", why.to_owned())
 }
 
 /// Where an item is played by one of the module's views.
-fn route_to(item: &str, at: Option<f64>) -> String {
+pub(crate) fn route_to(item: &str, at: Option<f64>) -> String {
     // From the beginning is said as such: 0 on its own is where nothing was seen yet.
     let (at, resume) = match at {
         Some(a) if a > 0.0 => (a.to_string(), ""),
@@ -155,26 +153,22 @@ impl Core {
         let (queue, start) = a.queued().unwrap_or_default();
         let at = a.params.num("at").filter(|t| t.is_finite() && *t >= 0.0);
         let at = at.or((!a.params.flag("resume", true)).then_some(0.0));
-        let mut done = if !a.url.is_empty() {
+        if !queue.is_empty() {
+            let (queue, start) = if a.params.flag("shuffle", false) { (queue::shuffled(queue, start), 0) } else { (queue, start) };
+            return self.play_in(queue, start, at).await;
+        }
+        if !a.url.is_empty() {
             let stream =
                 a.as_stream().filter(|s| self.serves(&s.url)).ok_or_else(|| unplayable("the page has no address of this app's for it"))?;
-            Done { play: Some(Box::new(Play { stream, ..Play::default() })), ..Done::default() }
+            Ok(Done { play: Some(Box::new(Play { stream, ..Play::default() })), ..Done::default() })
         } else if !a.item.is_empty() {
-            let first = match queue.get(start) {
-                Some(Queued::Item(id)) => id.clone(),
-                _ => a.item.clone(),
-            };
-            self.plays(&PlayRef { item: first, ..PlayRef::default() }, at).await?
+            self.plays(&PlayRef { item: a.item.clone(), ..PlayRef::default() }, at).await
         } else {
             if a.params.text("module") != self.setup.manifest.id {
                 return Err(Problem::not_answered("playing something of another module's, which a server does"));
             }
-            self.plays(&PlayRef { key: a.params.text("key").into(), ..PlayRef::default() }, at).await?
-        };
-        if let Some(p) = &mut done.play {
-            (p.queue, p.start, p.shuffle) = (queue, start, a.params.flag("shuffle", false));
+            self.plays(&PlayRef { key: a.params.text("key").into(), ..PlayRef::default() }, at).await
         }
-        Ok(done)
     }
 
     /// What is asked of [`PLAYING`]: what a session shows now, or its stream with fresh addresses.

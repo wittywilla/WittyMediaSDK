@@ -186,7 +186,7 @@ impl Core {
         Some(is)
     }
 
-    fn operation(&self, id: &str) -> Option<crate::act::Request> {
+    pub(crate) fn operation(&self, id: &str) -> Option<crate::act::Request> {
         let op = self.host.routes()?.named(id)?;
         Some(crate::act::Request { method: op.method.clone(), path: op.path.clone(), body: Value::Null })
     }
