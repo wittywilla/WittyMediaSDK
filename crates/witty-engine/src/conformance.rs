@@ -18,7 +18,7 @@ use std::{
 use witty_api::{Problem, module::JobRunWhy};
 use witty_diag::Diagnostic;
 use witty_doc::{Kind, Op, Place};
-use witty_host::{WittyHost, people};
+use witty_host::WittyHost;
 use witty_hostkit::{
     process::{Asked, State},
     routes::{Auth, auth},
@@ -185,6 +185,23 @@ struct Run<'a> {
     used: BTreeMap<String, Used>,
 }
 
+/// The people `witty test` tries a module as, each with settings and storage of their own: `admin`
+/// (an administrator), `adult` (a grown-up with nothing limited) and `kid` (under 13, with games
+/// and music turned off, and every parental feature of the module off). A feature's example says
+/// `"as": "adult"` to run as one; routes run as `admin` and `adult`.
+pub fn test_people() -> [witty_api::module::Person; 3] {
+    use witty_api::module::{Person, PersonKindsOff};
+    let one = |id: &str, name: &str, admin: bool, max_age: Option<i64>, kinds_off: Vec<PersonKindsOff>| {
+        let limited = max_age.is_some() || !kinds_off.is_empty();
+        Person { id: id.into(), name: name.into(), admin, max_age, kinds_off, limited, ..Default::default() }
+    };
+    [
+        one("admin", "Admin", true, None, vec![]),
+        one("adult", "Adult", false, None, vec![]),
+        one("kid", "Kid", false, Some(12), vec![PersonKindsOff::Game, PersonKindsOff::Music]),
+    ]
+}
+
 /// Tries a module, from programs built before. `told` hears of each test as it ends.
 pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut (dyn FnMut(&Test) + Send)) -> Result<Results, Problem> {
     // No idle stop, and no health visits of the host's own: the checks ask for health themselves,
@@ -193,7 +210,8 @@ pub async fn test(p: &Project, programs: &BTreeMap<String, PathBuf>, told: &mut 
         o.adjust = |policy| {
             policy.idle = None;
             policy.health = Duration::from_secs(24 * 60 * 60);
-        }
+        };
+        o.people = test_people().into();
     })?;
     let doc = std::fs::read_to_string(p.dir.join(&p.manifest.routes)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let mut r = Run { p, h, doc, used: BTreeMap::new() };
@@ -386,7 +404,7 @@ impl Run<'_> {
                 }
             };
             tried += 1;
-            let [admin, person, _] = people();
+            let [admin, person, _] = test_people();
             let who = if auth(op) == Auth::Admin { admin } else { person };
             match self.h.request(Some(&who), r).await {
                 Err(p) => bad.push(format!("{}: {p}", op.id)),
@@ -419,7 +437,7 @@ impl Run<'_> {
 
     async fn routes_refuse(&mut self) -> Checked {
         let Some(routes) = self.h.routes().cloned() else { return skip("the module has no routes") };
-        let admin = &people()[0];
+        let admin = &test_people()[0];
         let mut bad = vec![];
         let mut tried = 0;
         for op in routes.all() {
@@ -638,30 +656,54 @@ impl Run<'_> {
                     continue;
                 }
             };
-            let c = l.client(&self.h.asked(None, &f.process, Duration::from_secs(30)))?;
             for call in contract["calls"].as_array().into_iter().flatten() {
                 let name = call["name"].as_str().unwrap_or_default();
                 let Some(answer_schema) = witty_schemas::compile(&call["response"]).ok() else { continue };
                 for (n, e) in call["examples"].as_array().into_iter().flatten().enumerate() {
                     let within = Duration::from_secs(30);
+                    let at = format!("{}.{name} example {n}", f.name);
+                    // With no "as" an example runs for nobody; with one, as that person.
+                    let person = match e["as"].as_str() {
+                        None => None,
+                        Some(who) => match test_people().into_iter().find(|p| p.id == who) {
+                            Some(p) => Some(p),
+                            None => {
+                                bad.push(format!("{at}: as {who:?} isn't one of admin, adult and kid"));
+                                continue;
+                            }
+                        },
+                    };
+                    let c = l.client(&self.h.asked(person.as_ref(), &f.process, within))?;
                     match tokio::time::timeout(within, c.answer_feature(&f.name, name, &e["request"])).await {
-                        Err(_) => bad.push(format!("{}.{name} example {n} wasn't answered after {within:?}", f.name)),
+                        Err(_) => bad.push(format!("{at} wasn't answered after {within:?}")),
                         Ok(Err(p)) if e.get("problem").is_some() => {
                             let (status, code) = (e["problem"]["status"].as_u64(), e["problem"]["code"].as_str());
                             if status != Some(u64::from(p.status)) || code.is_some_and(|c| c != p.code) {
-                                bad.push(format!("{}.{name} example {n}: expected the problem {}, got {p}", f.name, e["problem"]));
+                                bad.push(format!("{at}: expected the problem {}, got {p}", e["problem"]));
                             }
                         }
                         Ok(Ok(_)) if e.get("problem").is_some() => {
-                            bad.push(format!("{}.{name} example {n}: expected the problem {}, got an answer", f.name, e["problem"]));
+                            bad.push(format!("{at}: expected the problem {}, got an answer", e["problem"]));
                         }
-                        Ok(Err(p)) => bad.push(format!("{}.{name} example {n}: {p}", f.name)),
+                        Ok(Err(p)) => bad.push(format!("{at}: {p}")),
                         Ok(Ok(a)) => {
                             if let Some(m) = witty_schemas::mismatches(&answer_schema, &a).first() {
-                                bad.push(format!(
-                                    "{}.{name} example {n}: the answer doesn't fit the contract at {}: {}",
-                                    f.name, m.pointer, m.message
-                                ));
+                                bad.push(format!("{at}: the answer doesn't fit the contract at {}: {}", m.pointer, m.message));
+                            }
+                        }
+                    }
+                    // An example for a person that is answered is tried for nobody too: it has to refuse.
+                    if person.is_some() && e.get("problem").is_none() {
+                        let c = l.client(&self.h.asked(None, &f.process, within))?;
+                        let who = e["as"].as_str().unwrap_or_default();
+                        match tokio::time::timeout(within, c.answer_feature(&f.name, name, &e["request"])).await {
+                            Err(_) => bad.push(format!("{at} wasn't answered for nobody after {within:?}")),
+                            Ok(Err(p)) if matches!(p.status, 401 | 403) => {}
+                            Ok(Err(p)) => {
+                                bad.push(format!("{at}: for nobody it should refuse with 401 or 403 (it answers as {who}), got {p}"))
+                            }
+                            Ok(Ok(_)) => {
+                                bad.push(format!("{at}: it answered for nobody, and should refuse with 401 or 403 (it answers as {who})"))
                             }
                         }
                     }
@@ -700,9 +742,10 @@ impl Run<'_> {
             "library.scan.progress" => json!({"library": "101", "scan": "scan-1", "done": 3, "found": 1}),
             "task.cancelled" => json!({"id": "task-1"}),
             "library.removed" => json!({"library": "101", "kind": "movies"}),
-            "user.deleted" => json!({"user": 999}),
+            "user.deleted" => json!({"user": "999"}),
+            "item.reaction.changed" => json!({"item": "1", "person": "adult", "value": 1}),
             "settings.changed" => json!({"keys": []}),
-            k if k.starts_with("playback.") => json!({"item": "1", "user": 2, "position": 1.0}),
+            k if k.starts_with("playback.") => json!({"item": "1", "user": "2", "position": 1.0}),
             _ => json!({"item": "1", "library": "101", "kind": "movie"}),
         }
     }
@@ -756,11 +799,11 @@ impl Run<'_> {
     }
 
     async fn forget(&mut self) -> Checked {
-        let about = |k: &String| k.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s == "2");
+        let about = |k: &String| k.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s == "adult");
         if !self.h.stored().iter().any(about) {
             return skip("the store has no entry with an account's id in its key");
         }
-        self.h.delete_person(2);
+        self.h.delete_person("adult");
         for _ in 0..100 {
             if !self.h.stored().iter().any(about) {
                 return Ok(());
@@ -768,7 +811,7 @@ impl Run<'_> {
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
         let left: Vec<String> = self.h.stored().into_iter().filter(about).collect();
-        wrong(vec![format!("after user.deleted for account 2, the store still has {}", left.join(", "))])
+        wrong(vec![format!("after user.deleted for the account adult, the store still has {}", left.join(", "))])
     }
 
     async fn memory(&mut self) -> Checked {

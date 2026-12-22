@@ -16,8 +16,7 @@ use std::{
 use witty::{
     Cx, Module, Problem,
     host::{
-        AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams, PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TaskNew, TaskPatch, TaskPatchState, Encoder, EncoderApi,
-        TicketRequest, TranscodeRequest,
+        AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams, PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TaskNew, TaskPatch, TaskPatchState, Encoder, EncoderApi, TicketRequest, TranscodeRequest, ItemPage, ItemReaction,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
 };
@@ -135,6 +134,7 @@ async fn child() {
             let key = format!("activity-{}", e.data["playing"]);
             cx.host().put_store(&key, &Default::default(), &StorePut { value: e.data }).await.map(drop)
         })
+        .event("item.reaction.changed", |_, _| async { Ok(()) })
         .event("library.scan.started", |_, _| async { Ok(()) })
         .event("library.scan.progress", |_, _| async { Ok(()) })
         .event("library.scan.finished", |_, _| async { Ok(()) })
@@ -261,7 +261,7 @@ async fn items_carry_details_and_what_a_person_watched() {
     assert_eq!(d.providers["sample-db"], "2");
     assert_eq!((d.brand.as_deref(), d.studio.as_deref()), (Some("Sample Brand"), Some("Sample Studio")));
     assert!(d.genres.len() == 1 && d.runtime.is_some() && d.markers.is_some_and(|m| m.intro.is_some() && m.credits.is_some()));
-    assert_eq!((film.watched[0].person, film.watched[0].done, film.watched[0].position), (2, false, Some(1200.0)));
+    assert_eq!((film.watched[0].person.as_str(), film.watched[0].done, film.watched[0].position), ("2", false, Some(1200.0)));
     let done = c.get_item("1", &GetItemParams { detail: None, watched_by: Some("2".into()) }).await.unwrap();
     assert_eq!(done.watched.iter().map(|w| w.done).collect::<Vec<_>>(), [true]);
     let disc = c.get_item("7", &GetItemParams { detail: Some(true), watched_by: None }).await.unwrap();
@@ -281,7 +281,7 @@ async fn items_carry_details_and_what_a_person_watched() {
     );
     // Many people at once, in the order asked, each once.
     let two = c.get_item("1", &GetItemParams { detail: None, watched_by: Some("3,2,3".into()) }).await.unwrap();
-    assert_eq!(two.watched.iter().map(|w| (w.person, w.done)).collect::<Vec<_>>(), [(3, false), (2, true)]);
+    assert_eq!(two.watched.iter().map(|w| (w.person.as_str(), w.done)).collect::<Vec<_>>(), [("3", false), ("2", true)]);
     let many = (1..=51).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
     assert_eq!(refused(c.get_item("1", &GetItemParams { detail: None, watched_by: Some(many) }).await).0, 400);
     assert_eq!(refused(c.get_item("1", &GetItemParams { detail: None, watched_by: Some("2,99".into()) }).await).0, 404);
@@ -931,14 +931,19 @@ async fn a_ticket_acts_for_the_person_the_call_acts_for() {
     // A call for a person makes a ticket for that person.
     let mine = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: None }).await.unwrap();
     assert_eq!(who(&mine.query).await, "Sam");
-    let named = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(2) }).await.unwrap();
+    let named =
+        h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some("2".into()) }).await.unwrap();
     assert_eq!(who(&named.query).await, "Sam");
     // It can't name someone else, and a call for nobody can name a known person.
-    let r = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(3) }).await;
+    let r = h.client(Some(&sam)).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some("3".into()) }).await;
     assert_eq!(refused(r), (403, "WM2003".into()));
-    let given = h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(robin.id) }).await.unwrap();
+    let given =
+        h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(robin.id.clone()) }).await.unwrap();
     assert_eq!(who(&given.query).await, "Robin");
-    assert_eq!(refused(h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some(99) }).await).0, 404);
+    assert_eq!(
+        refused(h.client(None).create_ticket(&TicketRequest { path: "/hls".into(), ttl: 60, person: Some("99".into()) }).await).0,
+        404
+    );
     h.stop().await;
 }
 
@@ -960,18 +965,18 @@ async fn a_persons_limits_decide_which_items_are_allowed() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     let ids: Vec<String> = ["1", "2", "3", "nope", "4"].map(Into::into).into();
-    let allowed = |person| {
+    let allowed = |person: String| {
         let (c, items) = (c.clone(), ids.clone());
         async move { c.items_allowed(&AllowedRequest { person, items }).await.unwrap().allowed }
     };
-    assert_eq!(allowed(1).await, [true, true, true, false, true], "an administrator has no ceiling");
-    assert_eq!(allowed(2).await, [true, true, false, false, true], "Sam is under 13: item 2 is from 12, item 3 from 16");
-    assert_eq!(allowed(3).await, [true, true, false, false, true], "Robin is under 16");
-    let many = |n: usize| AllowedRequest { person: 2, items: vec!["1".into(); n] };
+    assert_eq!(allowed("1".into()).await, [true, true, true, false, true], "an administrator has no ceiling");
+    assert_eq!(allowed("2".into()).await, [true, true, false, false, true], "Sam is under 13: item 2 is from 12, item 3 from 16");
+    assert_eq!(allowed("3".into()).await, [true, true, false, false, true], "Robin is under 16");
+    let many = |n: usize| AllowedRequest { person: "2".into(), items: vec!["1".into(); n] };
     assert_eq!(c.items_allowed(&many(500)).await.unwrap().allowed.len(), 500);
     assert_eq!(refused(c.items_allowed(&many(501)).await), (400, "WM3002".into()));
     assert!(c.items_allowed(&many(0)).await.unwrap().allowed.is_empty());
-    assert_eq!(refused(c.items_allowed(&AllowedRequest { person: 99, items: vec![] }).await).0, 404);
+    assert_eq!(refused(c.items_allowed(&AllowedRequest { person: "99".into(), items: vec![] }).await).0, 404);
     assert_eq!(refused(h.client_with(None, &caps(&["transcode"])).items_allowed(&many(1)).await), (403, "WM2003".into()));
     h.stop().await;
 }
@@ -1225,7 +1230,7 @@ async fn wait(h: &WittyHost, key: &str) {
     panic!("it never came: {:?}", h.record().since(0));
 }
 
-fn start_play(kind: &str, person: i64) -> PlayStart {
+fn start_play(kind: &str, person: &str) -> PlayStart {
     serde_json::from_value(json!({"kind": kind, "title": "Something", "person": person})).unwrap()
 }
 
@@ -1234,7 +1239,7 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     h.process("").unwrap().acquire().await.unwrap();
     let c = h.client(None);
-    let s = c.start_session(&PlayStart { item: Some("1".into()), ..start_play("video", 2) }).await.unwrap();
+    let s = c.start_session(&PlayStart { item: Some("1".into()), ..start_play("video", "2") }).await.unwrap();
     assert!(!s.session.is_empty());
     c.change_session(&s.session, &PlayChange { position: Some(30.5), state: None }).await.unwrap();
     c.change_session(&s.session, &serde_json::from_value(json!({"state": "paused"})).unwrap()).await.unwrap();
@@ -1244,38 +1249,41 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
     c.end_session(&s.session).await.unwrap();
     assert_eq!(refused(c.end_session(&s.session).await).0, 404);
     assert_eq!(refused(c.change_session(&s.session, &PlayChange::default()).await).0, 404);
-    assert_eq!(refused(c.start_session(&PlayStart { item: Some("nope".into()), ..start_play("video", 2) }).await).0, 404);
-    assert_eq!(refused(c.start_session(&PlayStart { title: " ".into(), ..start_play("video", 2) }).await).0, 400);
-    assert_eq!(refused(c.start_session(&start_play("video", 99)).await).0, 404);
+    assert_eq!(refused(c.start_session(&PlayStart { item: Some("nope".into()), ..start_play("video", "2") }).await).0, 404);
+    assert_eq!(refused(c.start_session(&PlayStart { title: " ".into(), ..start_play("video", "2") }).await).0, 400);
+    assert_eq!(refused(c.start_session(&start_play("video", "99")).await).0, 404);
     for kind in ["music", "read", "game"] {
-        assert!(c.start_session(&start_play(kind, 2)).await.is_ok(), "{kind}");
+        assert!(c.start_session(&start_play(kind, "2")).await.is_ok(), "{kind}");
     }
     assert_eq!(h.plays().len(), 3);
 
     // A person acts for themselves.
-    let r = h.client(Some(&sam())).start_session(&start_play("video", 3)).await;
+    let r = h.client(Some(&sam())).start_session(&start_play("video", "3")).await;
     assert_eq!(refused(r), (403, "WM2003".into()));
-    assert!(h.client(Some(&sam())).start_session(&start_play("video", 2)).await.is_ok());
+    assert!(h.client(Some(&sam())).start_session(&start_play("video", "2")).await.is_ok());
 
     // Robin: no games, and an hour of screen time.
-    assert_eq!(refused(c.start_session(&start_play("game", 3)).await), (403, "WM4013".into()));
-    let robin = c.start_session(&start_play("video", 3)).await.unwrap();
-    h.spend_screen_time(3, 1800.0);
+    assert_eq!(refused(c.start_session(&start_play("game", "3")).await), (403, "WM4013".into()));
+    let robin = c.start_session(&start_play("video", "3")).await.unwrap();
+    h.spend_screen_time("3", 1800.0);
     assert!(h.plays().iter().any(|p| p.0 == robin.session), "half the time is left");
-    h.spend_screen_time(3, 1800.0);
+    h.spend_screen_time("3", 1800.0);
     wait(&h, "stopped").await;
     assert!(!h.plays().iter().any(|p| p.0 == robin.session), "the server ended it");
     let heard = delivered(&h, "session.stopped", 1).await;
     assert_eq!(heard[0], json!({"session": robin.session, "reason": "screen-time"}));
-    assert_eq!(refused(c.start_session(&start_play("music", 3)).await), (403, "WM4012".into()));
-    assert!(c.start_session(&start_play("music", 2)).await.is_ok(), "others are fine");
+    assert_eq!(refused(c.start_session(&start_play("music", "3")).await), (403, "WM4012".into()));
+    assert!(c.start_session(&start_play("music", "2")).await.is_ok(), "others are fine");
 
     // Signed out.
     let before = h.plays().len();
-    h.sign_out(2);
-    assert!(h.plays().len() < before && h.plays().iter().all(|p| p.1 != 2));
-    assert_eq!(refused(c.start_session(&start_play("video", 2)).await), (403, "WM4014".into()));
-    assert_eq!(refused(h.client_with(None, &caps(&["library.read"])).start_session(&start_play("video", 1)).await), (403, "WM2003".into()));
+    h.sign_out("2");
+    assert!(h.plays().len() < before && h.plays().iter().all(|p| p.1 != "2"));
+    assert_eq!(refused(c.start_session(&start_play("video", "2")).await), (403, "WM4014".into()));
+    assert_eq!(
+        refused(h.client_with(None, &caps(&["library.read"])).start_session(&start_play("video", "1")).await),
+        (403, "WM2003".into())
+    );
     h.stop().await;
 }
 
@@ -1283,12 +1291,17 @@ async fn the_server_refuses_and_stops_play_that_isnt_allowed() {
 async fn the_audit_trail_holds_the_modules_own_rows() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let add = |action: &str, target: Option<&str>, detail: Option<&str>, person: Option<i64>| {
-        let b = AuditEntry { action: action.into(), target: target.map(Into::into), detail: detail.map(Into::into), person };
+    let add = |action: &str, target: Option<&str>, detail: Option<&str>, person: Option<&str>| {
+        let b = AuditEntry {
+            action: action.into(),
+            target: target.map(Into::into),
+            detail: detail.map(Into::into),
+            person: person.map(Into::into),
+        };
         let c = c.clone();
         async move { c.add_audit(&b).await }
     };
-    add("channel.record", Some("channel-4"), Some("Started a recording"), Some(2)).await.unwrap();
+    add("channel.record", Some("channel-4"), Some("Started a recording"), Some("2")).await.unwrap();
     add("tuner.lock", None, None, None).await.unwrap();
     add("a", None, None, None).await.unwrap();
     add(&format!("a.{}", "b".repeat(62)), None, None, None).await.unwrap();
@@ -1304,7 +1317,7 @@ async fn the_audit_trail_holds_the_modules_own_rows() {
         ("65 characters", add(&format!("a.{}", "b".repeat(63)), None, None, None).await),
         ("a long detail", add("x", None, Some(&"d".repeat(2049)), None).await),
         ("a long target", add("x", Some(&"t".repeat(257)), None, None).await),
-        ("an unknown person", add("x", None, None, Some(99)).await),
+        ("an unknown person", add("x", None, None, Some("99")).await),
     ] {
         assert!(r.is_err(), "{what}");
     }
@@ -1314,11 +1327,11 @@ async fn the_audit_trail_holds_the_modules_own_rows() {
     let rest = c.list_audit(&ListAuditParams { limit: Some(10), cursor: page.next.clone() }).await.unwrap();
     assert_eq!((rest.rows.len(), rest.next), (3, None));
     assert_eq!(rest.rows[2].action, "channel.record");
-    assert_eq!((rest.rows[2].target.as_deref(), rest.rows[2].person), (Some("channel-4"), Some(2)));
+    assert_eq!((rest.rows[2].target.as_deref(), rest.rows[2].person.as_deref()), (Some("channel-4"), Some("2")));
     // A person's call is written with the person.
     h.client(Some(&sam())).add_audit(&AuditEntry { action: "who".into(), ..Default::default() }).await.unwrap();
-    assert_eq!(c.list_audit(&ListAuditParams::default()).await.unwrap().rows[0].person, Some(2));
-    let r = h.client(Some(&sam())).add_audit(&AuditEntry { action: "who".into(), person: Some(3), ..Default::default() }).await;
+    assert_eq!(c.list_audit(&ListAuditParams::default()).await.unwrap().rows[0].person.as_deref(), Some("2"));
+    let r = h.client(Some(&sam())).add_audit(&AuditEntry { action: "who".into(), person: Some("3".into()), ..Default::default() }).await;
     assert_eq!(refused(r), (403, "WM2003".into()));
     assert_eq!(
         refused(h.client_with(None, &caps(&["library.read"])).add_audit(&AuditEntry { action: "a".into(), ..Default::default() }).await),
@@ -1480,31 +1493,31 @@ async fn a_play_route_is_the_modules_own_on_its_own_items() {
 async fn history_is_recorded_for_a_person_and_shows_as_watched() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let put = |person: i64, position: Option<f64>, done: Option<bool>| HistoryPut { person, position, done };
+    let put = |person: &str, position: Option<f64>, done: Option<bool>| HistoryPut { person: person.into(), position, done };
     let watched = |item: &'static str, who: &'static str| {
         let c = h.client(None);
         async move {
             let i = c.get_item(item, &GetItemParams { detail: None, watched_by: Some(who.into()) }).await.unwrap();
-            i.watched.iter().map(|w| (w.person, w.done, w.position)).collect::<Vec<_>>()
+            i.watched.iter().map(|w| (w.person.parse::<i64>().unwrap(), w.done, w.position)).collect::<Vec<_>>()
         }
     };
     assert_eq!(watched("3", "2,3").await, [(2, false, None), (3, false, None)]);
-    c.put_history("3", &put(2, Some(90.5), None)).await.unwrap();
+    c.put_history("3", &put("2", Some(90.5), None)).await.unwrap();
     assert_eq!(watched("3", "2,3").await, [(2, false, Some(90.5)), (3, false, None)], "only that person's");
     // What is left out stays: done is set and the position is kept.
-    c.put_history("3", &put(2, None, Some(true))).await.unwrap();
+    c.put_history("3", &put("2", None, Some(true))).await.unwrap();
     assert_eq!(watched("3", "2").await, [(2, true, Some(90.5))]);
     // It writes over what was made up.
-    c.put_history("1", &put(2, None, Some(false))).await.unwrap();
+    c.put_history("1", &put("2", None, Some(false))).await.unwrap();
     assert_eq!(watched("1", "2").await, [(2, false, None)]);
 
-    assert_eq!(refused(c.put_history("3", &put(2, None, None)).await).0, 400);
-    assert_eq!(refused(c.put_history("3", &put(2, Some(-1.0), None)).await).0, 400);
-    assert_eq!(refused(c.put_history("no-such-item", &put(2, Some(1.0), None)).await).0, 404);
-    assert_eq!(refused(c.put_history("3", &put(99, Some(1.0), None)).await).0, 404);
+    assert_eq!(refused(c.put_history("3", &put("2", None, None)).await).0, 400);
+    assert_eq!(refused(c.put_history("3", &put("2", Some(-1.0), None)).await).0, 400);
+    assert_eq!(refused(c.put_history("no-such-item", &put("2", Some(1.0), None)).await).0, 404);
+    assert_eq!(refused(c.put_history("3", &put("99", Some(1.0), None)).await).0, 404);
     // A module that may only read history can't write it.
     let reads = h.client_with(None, &caps(&["history.read", "library.read"]));
-    assert_eq!(refused(reads.put_history("3", &put(2, Some(5.0), None)).await), (403, "WM2003".into()));
+    assert_eq!(refused(reads.put_history("3", &put("2", Some(5.0), None)).await), (403, "WM2003".into()));
     assert_eq!(watched("3", "2").await, [(2, true, Some(90.5))]);
     h.stop().await;
 }
@@ -1994,7 +2007,7 @@ async fn a_persons_limits_decide_which_ratings_are_allowed() {
     let rating = |system: &str, value: &str| witty::host::RatingValue { system: system.into(), value: value.into() };
     let ask = |person: i64, ratings: Vec<witty::host::RatingValue>| {
         let c = c.clone();
-        async move { c.ratings_allowed(&witty::host::RatingsAllowedRequest { person, ratings }).await.map(|a| a.allowed) }
+        async move { c.ratings_allowed(&witty::host::RatingsAllowedRequest { person: person.to_string(), ratings }).await.map(|a| a.allowed) }
     };
     let all = vec![
         rating("us-tv", "TV-Y"),
@@ -2042,7 +2055,7 @@ async fn a_persons_limits_decide_which_ratings_are_allowed() {
     assert_eq!(
         refused(
             h.client_with(None, &caps(&["library.read"]))
-                .ratings_allowed(&witty::host::RatingsAllowedRequest { person: 2, ratings: many(1) })
+                .ratings_allowed(&witty::host::RatingsAllowedRequest { person: "2".into(), ratings: many(1) })
                 .await
         ),
         (403, "WM2003".into())
@@ -2814,4 +2827,97 @@ async fn the_doctor_asks_the_module_for_its_checks() {
 async fn a_module_without_extends_doctor_has_no_doctor() {
     let (_d, h) = start(&with_provide(vec![permission("store")]), json!({}), |_| {});
     assert_eq!(refused(h.doctor().await), (404, "WM3007".into()));
+}
+
+fn with_reactions() -> Vec<Value> {
+    let mut all = everything();
+    all.extend([permission("reactions.read"), permission("reactions.write")]);
+    all
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_likes_and_dislikes_items_and_a_module_that_reads_them_hears_it() {
+    let (_d, h) = start(&with_reactions(), json!({"events": {"subscribe": ["item.reaction.changed"]}}), |_| {});
+    let _running = h.process("").unwrap().acquire().await.unwrap();
+    let (sam, robin) = (people()[1].clone(), people()[2].clone());
+    let (me, nobody) = (h.client(Some(&sam)), h.client(None));
+    let reaction = |c: &witty::host::HostClient, id: &'static str| {
+        let c = c.clone();
+        async move { c.get_item(id, &GetItemParams::default()).await.unwrap().reaction }
+    };
+    let ids = |p: ItemPage| p.items.into_iter().map(|i| i.id).collect::<Vec<_>>();
+    let liked = |v: i64| ListItemsParams { reaction: Some(v), ..Default::default() };
+
+    // Nothing at first: 0 for a person, and nothing at all for a call that acts for nobody.
+    assert_eq!(reaction(&me, "1").await, Some(0));
+    assert_eq!(reaction(&nobody, "1").await, None);
+    me.put_item_reaction("1", &ItemReaction { value: 1 }).await.unwrap();
+    me.put_item_reaction("2", &ItemReaction { value: -1 }).await.unwrap();
+    me.put_item_reaction("2", &ItemReaction { value: -1 }).await.unwrap(); // the same again changes nothing
+    assert_eq!((reaction(&me, "1").await, reaction(&me, "2").await, reaction(&me, "3").await), (Some(1), Some(-1), Some(0)));
+    assert_eq!(reaction(&h.client(Some(&robin)), "1").await, Some(0), "it is Sam's, not Robin's");
+    assert_eq!(reaction(&nobody, "1").await, None);
+
+    // Listing by it: the person's own.
+    assert_eq!(ids(me.list_items(&liked(1)).await.unwrap()), ["1"]);
+    assert_eq!(ids(me.list_items(&liked(-1)).await.unwrap()), ["2"]);
+    assert!(ids(h.client(Some(&robin)).list_items(&liked(1)).await.unwrap()).is_empty());
+    let shown = me.list_items(&ListItemsParams { ids: Some("2,1".into()), ..Default::default() }).await.unwrap();
+    assert_eq!(shown.items.iter().map(|i| i.reaction).collect::<Vec<_>>(), [Some(-1), Some(1)]);
+
+    // It is taken away with 0, and what is refused changes nothing.
+    me.put_item_reaction("1", &ItemReaction { value: 0 }).await.unwrap();
+    assert_eq!(reaction(&me, "1").await, Some(0));
+    assert_eq!(refused(nobody.put_item_reaction("1", &ItemReaction { value: 1 }).await), (400, "WM4050".into()));
+    assert_eq!(refused(nobody.list_items(&liked(1)).await), (400, "WM4050".into()));
+    assert_eq!(refused(me.put_item_reaction("1", &ItemReaction { value: 2 }).await), (400, "WM4051".into()));
+    assert_eq!(refused(me.put_item_reaction("1", &ItemReaction { value: -2 }).await), (400, "WM4051".into()));
+    assert_eq!(refused(me.list_items(&liked(0)).await), (400, "WM4051".into()));
+    assert_eq!(refused(me.put_item_reaction("nope", &ItemReaction { value: 1 }).await), (404, "WM4001".into()));
+    assert_eq!(reaction(&me, "1").await, Some(0));
+
+    // The capabilities: reading shows it and filters by it, writing sets it.
+    let reads = h.client_with(Some(&sam), &caps(&["library.read", "reactions.read"]));
+    let writes = h.client_with(Some(&sam), &caps(&["library.read", "reactions.write"]));
+    assert_eq!(reaction(&reads, "2").await, Some(-1));
+    assert_eq!(reaction(&writes, "2").await, None, "without reactions.read the item doesn't say");
+    assert_eq!(refused(reads.put_item_reaction("1", &ItemReaction { value: 1 }).await), (403, "WM2003".into()));
+    assert_eq!(refused(writes.list_items(&liked(-1)).await), (403, "WM2003".into()));
+    writes.put_item_reaction("3", &ItemReaction { value: 1 }).await.unwrap();
+    assert_eq!(reaction(&me, "3").await, Some(1));
+
+    // The host's own react does what the person's call does; an unknown item, person or value is refused.
+    h.react("3", "3", -1).unwrap();
+    assert_eq!(reaction(&h.client(Some(&robin)), "3").await, Some(-1));
+    assert_eq!(h.react("nope", "3", 1).unwrap_err().code, "WM4001");
+    assert_eq!(h.react("3", "99", 1).unwrap_err().code, "WM4001");
+    assert_eq!(h.react("3", "3", 7).unwrap_err().code, "WM4051");
+
+    // The module hears each change, once, with who and what.
+    let told = delivered(&h, "item.reaction.changed", 5).await;
+    let want = [
+        json!({"item": "1", "person": "2", "value": 1}),
+        json!({"item": "2", "person": "2", "value": -1}),
+        json!({"item": "1", "person": "2", "value": 0}),
+        json!({"item": "3", "person": "2", "value": 1}),
+        json!({"item": "3", "person": "3", "value": -1}),
+    ];
+    assert_eq!(told.len(), want.len(), "{told:?}");
+    for w in &want {
+        assert!(told.contains(w), "{w} in {told:?}");
+    }
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reaction_is_kept_with_the_host_for_the_next_time() {
+    let keep = tempfile::tempdir().unwrap();
+    let k = keep.path().to_owned();
+    let (_d, h) = start(&with_reactions(), json!({}), |o| o.keep = Some(k.clone()));
+    h.react("1", "2", 1).unwrap();
+    h.stop().await;
+    let (_d, h) = start(&with_reactions(), json!({}), |o| o.keep = Some(k));
+    let sam = people()[1].clone();
+    assert_eq!(h.client(Some(&sam)).get_item("1", &GetItemParams::default()).await.unwrap().reaction, Some(1));
+    h.stop().await;
 }

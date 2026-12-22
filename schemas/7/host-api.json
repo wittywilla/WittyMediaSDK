@@ -443,8 +443,20 @@
             "schema": {
               "type": "string"
             },
-            "description": "People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
+            "description": "People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
             "required": false
+          },
+          {
+            "name": "reaction",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "required": false,
+            "description": "1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050."
           }
         ],
         "responses": {
@@ -497,7 +509,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
+            "description": "People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003.",
             "required": false
           }
         ],
@@ -616,6 +628,46 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PlayRoute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/items/{id}/reaction": {
+      "put": {
+        "operationId": "putItemReaction",
+        "summary": "Set the reaction of the person this call acts for to an item.",
+        "description": "1 likes the item, -1 dislikes it and 0 takes the reaction away. Needs a person: a call that acts for nobody (a job or an event) is refused with 400 and WM4050. A value other than -1, 0 or 1 is 400 and WM4051. An item that doesn't exist or that the person may not see is 404. The item then shows the value in reaction (with reactions.read), and a module with reactions.read hears item.reaction.changed.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "library"
+        ],
+        "x-witty-capability": "reactions.write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemReaction"
               }
             }
           }
@@ -3065,6 +3117,41 @@
         }
       }
     },
+    "item.reaction.changed": {
+      "post": {
+        "operationId": "on_item_reaction_changed",
+        "summary": "A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "item.reaction.changed",
+        "x-witty-capability": "reactions.read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ItemReactionChanged"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
     "library.removed": {
       "post": {
         "operationId": "on_library_removed",
@@ -3703,6 +3790,13 @@
           "playRoute": {
             "type": "string",
             "description": "The route the item plays with, when a module set one (setPlayRoute). The server adds t=<resume seconds>."
+          },
+          "reaction": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "The reaction of the person the call acts for: 1 liked, -1 disliked, 0 none. Only there with the capability reactions.read and a person on the call."
           }
         },
         "additionalProperties": false,
@@ -4015,11 +4109,26 @@
               "description": "Any JSON value."
             },
             "description": "What the person the call acts for has set, with the defaults of person-scoped properties filled in. Only there when the call carries a person."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys an administrator really set: not the ones whose value is only the default."
+          },
+          "personSet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys the person the call acts for really set themselves: not the ones whose value is only the default. Only there when the call carries a person."
           }
         },
         "additionalProperties": false,
         "required": [
-          "values"
+          "values",
+          "set"
         ],
         "description": "The module's settings: what an admin set, validated against the module's settings schema. Person-scoped properties have their defaults in values too, so a call without a person still reads something."
       },
@@ -4183,8 +4292,9 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "name": {
             "type": "string"
@@ -4378,8 +4488,9 @@
         "type": "object",
         "properties": {
           "user": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -4394,8 +4505,9 @@
             "type": "string"
           },
           "user": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "position": {
             "type": "number"
@@ -5076,8 +5188,9 @@
             "type": "string"
           },
           "userId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "user": {
             "type": "string"
@@ -5148,8 +5261,9 @@
             "type": "string"
           },
           "userId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "user": {
             "type": "string"
@@ -5715,8 +5829,9 @@
         "type": "object",
         "properties": {
           "userId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "user": {
             "type": "string"
@@ -6120,9 +6235,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "done": {
             "type": "boolean",
@@ -6385,9 +6501,10 @@
             "maximum": 21600
           },
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person the module's route then acts for. Only the person the call itself acts for, when it acts for one."
+            "type": "string",
+            "description": "The person the module's route then acts for. Only the person the call itself acts for, when it acts for one.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6420,9 +6537,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "items": {
             "type": "array",
@@ -6609,9 +6727,10 @@
             "maxLength": 200
           },
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Who plays."
+            "type": "string",
+            "description": "Who plays.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6691,9 +6810,10 @@
             "maxLength": 2048
           },
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Who did it, when it isn't the person the call acts for."
+            "type": "string",
+            "description": "Who did it, when it isn't the person the call acts for.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6719,8 +6839,9 @@
             "type": "string"
           },
           "person": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false,
@@ -6907,9 +7028,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "position": {
             "type": "number",
@@ -7092,9 +7214,10 @@
         "type": "object",
         "properties": {
           "person": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The person's id."
+            "type": "string",
+            "description": "The person's id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "ratings": {
             "type": "array",
@@ -7476,6 +7599,52 @@
           "status"
         ],
         "description": "One check of a diagnose."
+      },
+      "ItemReaction": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "1 likes the item, -1 dislikes it, 0 takes the reaction away."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ],
+        "description": "The reaction of the person the call acts for to an item."
+      },
+      "ItemReactionChanged": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The item's id."
+          },
+          "person": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The person's id."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "The reaction now: 1, -1 or 0 (none)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "person",
+          "value"
+        ],
+        "description": "A person's reaction to an item changed."
       }
     },
     "responses": {

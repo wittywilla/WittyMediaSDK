@@ -419,6 +419,9 @@ async fn the_host_api() {
     assert!(h.set_settings([("colour".to_owned(), json!(1))].into()).is_err());
     h.set_settings([("colour".to_owned(), json!("blue"))].into()).unwrap();
     assert_eq!(ask(&h, sam, "settings").await.1["values"]["colour"], "blue");
+    // The key an administrator set is in set, and only it: the defaults aren't.
+    assert_eq!(ask(&h, sam, "settings").await.1["set"], json!(["colour"]));
+    assert_eq!(h.person_settings("2")["volume"], 5, "a person's default");
 
     ask(&h, sam, "notify").await;
     assert_eq!(ask(&h, sam, "emit").await.0, 200);
@@ -458,7 +461,7 @@ async fn jobs_and_events() {
     assert_eq!(states, ["started", "not ok"]);
     assert_eq!(h.run_check("other").await.unwrap_err().status, 404);
 
-    h.delete_person(2);
+    h.delete_person("2");
     wait(&h, "deleted").await;
     h.stop().await;
 }
@@ -478,11 +481,16 @@ async fn a_person_has_settings_of_their_own() {
     assert_eq!(ask(&h, sam, "settings").await.1["person"]["volume"], 9);
     assert_eq!(ask(&h, admin, "settings").await.1["person"]["volume"], 5);
     assert_eq!(ask(&h, sam, "settings").await.1["values"]["volume"], 5, "the server's values keep the default");
-    assert_eq!(h.person_settings(people().get(sam).unwrap().id)["volume"], 9);
+    assert_eq!(h.person_settings(&people().get(sam).unwrap().id)["volume"], 9);
+    // Which keys were really set: Sam's own volume is, the default colour and the admin's volume are not.
+    assert_eq!(ask(&h, sam, "settings").await.1["personSet"], json!(["volume"]));
+    assert!(ask(&h, admin, "settings").await.1.get("personSet").is_none(), "the admin set none of their own");
+    assert_eq!(ask(&h, sam, "settings").await.1["set"], json!([]), "no administrator set anything yet");
 
     // Null takes it away, so the default applies again.
     assert_eq!(ask(&h, sam, "mine-clear").await.0, 200);
     assert_eq!(ask(&h, sam, "settings").await.1["person"]["volume"], 5);
+    assert!(ask(&h, sam, "settings").await.1.get("personSet").is_none(), "null puts the default back, so it is no longer set");
 
     // What isn't allowed, and what it says.
     let wrong = ask(&h, sam, "mine-wrong").await;
@@ -498,6 +506,38 @@ async fn a_person_has_settings_of_their_own() {
     // An admin changes the server's, not a person's.
     let by_admin = h.set_settings([("volume".to_owned(), json!(1))].into()).unwrap_err();
     assert!(by_admin.detail.starts_with("volume "), "{by_admin:?}");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_has_the_made_up_people_or_the_ones_a_test_gives() {
+    use witty::module::{Person, PersonKindsOff};
+    // The made-up ones have string ids, an age ceiling and the kinds that are off.
+    let [alex, sam, robin] = people();
+    assert_eq!((alex.id.as_str(), alex.admin, alex.limited, alex.max_age, alex.kinds_off.is_empty()), ("1", true, false, None, true));
+    assert_eq!((sam.id.as_str(), sam.limited, sam.max_age, sam.kinds_off.is_empty()), ("2", true, Some(12), true));
+    assert_eq!((robin.id.as_str(), robin.limited, robin.max_age, robin.kinds_off), ("3", true, Some(15), vec![PersonKindsOff::Game]));
+
+    // A test may give others, each with settings of their own.
+    let adult = Person { id: "adult".into(), name: "Adult".into(), ..Default::default() };
+    let kid = Person {
+        id: "kid".into(),
+        name: "Kid".into(),
+        max_age: Some(12),
+        kinds_off: vec![PersonKindsOff::Game, PersonKindsOff::Music],
+        ..Default::default()
+    };
+    let (_d, h) = start(json!({}), |o| o.people = vec![adult.clone(), kid.clone()]);
+    let got = h.people();
+    assert_eq!(got.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["adult", "kid"]);
+    assert_eq!((got[0].limited, got[1].limited), (false, true), "a kid is limited by the ceiling and the kinds");
+    assert_eq!((got[1].max_age, got[1].kinds_off.clone()), (Some(12), vec![PersonKindsOff::Game, PersonKindsOff::Music]));
+    h.set_person_settings("kid", [("volume".to_owned(), json!(2))].into()).unwrap();
+    assert_eq!((h.person_settings("kid")["volume"].clone(), h.person_settings("adult")["volume"].clone()), (json!(2), json!(5)));
+    // The module sees the person as the host knows them, even when the test passed a bare one.
+    let bare = Person { id: "kid".into(), ..Default::default() };
+    let told = h.asked(Some(&bare), "main", Duration::from_secs(1)).context.person.unwrap();
+    assert_eq!((told.max_age, told.kinds_off.len(), told.limited), (Some(12), 2, true));
     h.stop().await;
 }
 
@@ -535,7 +575,7 @@ async fn an_event_waits_for_a_module_that_sleeps_and_outlives_the_host() {
     let keep = tempfile::tempdir().unwrap();
     let k = keep.path().to_owned();
     let (_d, h) = start(json!({}), |o| o.keep = Some(k.clone()));
-    h.delete_person(2);
+    h.delete_person("2");
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(h.record().since(0).iter().all(|e| e.kind != Kind::State), "the event doesn't ask to start the module");
     h.stop().await;
@@ -547,7 +587,7 @@ async fn an_event_waits_for_a_module_that_sleeps_and_outlives_the_host() {
 
     // One that says so does start it.
     let (_d, h) = start(json!({"events":{"subscribe":[{"type":"user.deleted","wake":true}]}}), |_| {});
-    h.delete_person(2);
+    h.delete_person("2");
     wait(&h, "deleted").await;
     h.stop().await;
 }
@@ -876,7 +916,7 @@ async fn web(h: &WittyHost) -> String {
         get(move |Path(op): Path<String>, Query(q): Query<BTreeMap<String, String>>, ws: WebSocketUpgrade| {
             let h = h.clone();
             async move {
-                let from = q.get("as").and_then(|a| a.parse().ok());
+                let from = q.get("as").map(String::as_str);
                 let r: Response = h.accept_socket(ws, &op, q.get("ticket").map_or("", String::as_str), from).await;
                 r
             }
@@ -1443,7 +1483,7 @@ async fn media(
     h: &WittyHost,
     ticket: &str,
     op: &str,
-    from: Option<i64>,
+    from: Option<&str>,
     range: Option<&str>,
 ) -> Result<(u16, axum::http::HeaderMap, Vec<u8>), Problem> {
     let mut m = axum::http::HeaderMap::new();
@@ -1468,11 +1508,11 @@ async fn a_view_plays_a_route_with_ranges_from_a_signed_address() {
     let t = ticket_of(&url);
     let want: Vec<u8> = (0..1000_u32).map(|i| (i % 251) as u8).collect();
 
-    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), None).await.unwrap();
+    let (status, head, body) = media(&h, &t, "clip", Some(&sam.id), None).await.unwrap();
     assert_eq!((status, body.len(), head["accept-ranges"].to_str().unwrap()), (200, 1000, "bytes"));
     assert_eq!(head["content-type"], "video/mp4");
     // A range goes through to the module, and its 206 and Content-Range come back.
-    let (status, head, body) = media(&h, &t, "clip", Some(sam.id), Some("bytes=100-199")).await.unwrap();
+    let (status, head, body) = media(&h, &t, "clip", Some(&sam.id), Some("bytes=100-199")).await.unwrap();
     assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 100-199/1000", &want[100..200]));
     let (status, head, body) = media(&h, &t, "clip", None, Some("bytes=990-")).await.unwrap();
     assert_eq!((status, head["content-range"].to_str().unwrap(), &body[..]), (206, "bytes 990-999/1000", &want[990..]));
@@ -1492,7 +1532,7 @@ async fn a_media_address_is_for_one_route_one_person_and_ten_minutes() {
     let code = |r: Result<_, Problem>| r.map(|_: (u16, _, Vec<u8>)| ()).unwrap_err().code;
     // Another route, another person, a socket's address, and nonsense are all turned away.
     assert_eq!(code(media(&h, &t, "ask", None, None).await), "WM2009");
-    assert_eq!(code(media(&h, &t, "clip", Some(admin.id), None).await), "WM2009");
+    assert_eq!(code(media(&h, &t, "clip", Some(&admin.id), None).await), "WM2009");
     assert!(media(&h, "nonsense", "clip", None, None).await.is_err());
     let socket = ticket_of(&h.socket_url("http://x", &sam, &wanted("echo", &[], &[])).unwrap());
     assert_eq!(code(media(&h, &socket, "echo", None, None).await), "WM2009");
@@ -1846,6 +1886,29 @@ async fn every_reader_call_works_for_the_item_the_view_was_opened_with() {
     ok("11", "reader.progress", json!({"position": 1.5, "total": 2}));
     assert_eq!(h.reader_open(&sam, "read", "11").unwrap()["start"], 1.5, "it starts where the person stopped");
     assert_eq!(h.readers().progress(2, "11"), Some((1.5, 2.0)));
+    assert_eq!(h.readers().progress("2", "11"), Some((1.5, 2.0)));
+    let a = ok(
+        "11",
+        "reader.annotations.add",
+        json!({"annotation": {"kind": "highlight", "chapter": 1, "pos": 0.3, "quote": "the fog", "color": "yellow"}}),
+    );
+    let id = a["annotation"]["id"].as_i64().unwrap();
+    assert_eq!((a["annotation"]["note"].as_str(), a["annotation"]["prefix"].as_str()), (Some(""), Some("")), "what is left out is empty");
+    ok("11", "reader.annotations.update", json!({"id": id, "patch": {"note": "mine", "color": "green"}}));
+    let list = ok("11", "reader.annotations.list", json!({}))["annotations"].clone();
+    assert_eq!(
+        (list[0]["note"].as_str(), list[0]["color"].as_str(), list[0]["quote"].as_str()),
+        (Some("mine"), Some("green"), Some("the fog"))
+    );
+    ok("11", "reader.annotations.remove", json!({"id": id}));
+    assert_eq!(ok("11", "reader.annotations.list", json!({}))["annotations"], json!([]));
+    assert_eq!(call(&h, 1, "read", Some("11"), "reader.annotations.remove", json!({"id": id})).unwrap_err().status, 404);
+    assert_eq!(ok("11", "reader.settings.get", json!({})), json!({"values": {}}));
+    ok("11", "reader.settings.save", json!({"values": {"font": "serif", "size": 18}}));
+    assert_eq!(ok("11", "reader.settings.get", json!({}))["values"]["size"], 18);
+    let d = ok("11", "reader.define", json!({"word": "Lantern"}));
+    assert!(d["definitions"][0]["meanings"][0]["definitions"][0]["definition"].as_str().unwrap().contains("light"), "{d}");
+    assert_eq!(ok("11", "reader.define", json!({"word": "zebra"})), json!({"definitions": []}));
     ok("11", "reader.report", json!({"level": "warn", "message": "a chapter could not be loaded", "detail": {"page": "2"}}));
     let reports = h.readers().reports();
     assert_eq!(
@@ -1920,12 +1983,56 @@ async fn progress_belongs_to_one_person_and_book() {
     call(&h, 2, "read", Some("11"), "reader.progress", json!({"position": 0.5, "total": 2})).unwrap();
     let r = h.readers();
     assert_eq!(
-        (r.progress(2, "11"), r.progress(3, "11"), r.progress(4, "11"), r.progress(2, "10")),
+        (r.progress("2", "11"), r.progress("3", "11"), r.progress("4", "11"), r.progress("2", "10")),
         (Some((1.25, 2.0)), Some((0.5, 2.0)), None, Some((0.0, 1.0)))
     );
     let start = |p: usize| h.reader_open(&people()[p], "read", "11").unwrap()["start"].clone();
     assert_eq!((start(1), start(2), start(0)), (json!(1.25), json!(0.5), json!(0.0)));
     h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reader_settings_are_shared_by_every_reader_module() {
+    let shared = Readers::default();
+    let (_a, one) = reader_module("one", &["cbz"], &shared);
+    let (_b, two) = reader_module("two", &["pdf"], &shared);
+    let (_c, alone) = reader_module("alone", &["pdf"], &Readers::default());
+    let get =
+        |h: &WittyHost, person, item| call(h, person, "read", Some(item), "reader.settings.get", json!({})).unwrap()["values"].clone();
+    call(&one, 1, "read", Some("9"), "reader.settings.save", json!({"values": {"font": "serif", "theme": "dark"}})).unwrap();
+    assert_eq!(get(&two, 1, "10"), json!({"font": "serif", "theme": "dark"}), "the other reader module sees it");
+    assert_eq!(get(&two, 2, "10"), json!({}), "it is the person's");
+    call(&two, 1, "read", Some("10"), "reader.settings.save", json!({"values": {"font": "sans"}})).unwrap();
+    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
+    assert_eq!(get(&alone, 1, "10"), json!({}), "a host that doesn't share has its own");
+
+    // At most 16 KB, and a refused save keeps what was there.
+    let big = json!({"values": {"x": "y".repeat(16 * 1024)}});
+    assert_eq!(call(&one, 1, "read", Some("9"), "reader.settings.save", big).unwrap_err().status, 400);
+    assert_eq!(get(&one, 1, "9"), json!({"font": "sans"}));
+    let edge = json!({"values": {"x": "y".repeat(16 * 1024 - 8)}});
+    assert!(call(&one, 1, "read", Some("9"), "reader.settings.save", edge).is_ok());
+
+    // Annotations and where people stopped are shared too: one server, one set.
+    call(&one, 1, "read", Some("9"), "reader.annotations.add", json!({"annotation": {"kind": "bookmark", "chapter": 3}})).unwrap();
+    assert_eq!(shared.annotations("2", "9"), 1);
+    one.stop().await;
+    two.stop().await;
+    alone.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_dictionary_is_missing_when_a_host_has_none() {
+    let (_a, with) = reader_module("with", &["epub"], &Readers::default());
+    let (_b, without) = reader_module("without", &["epub"], &Readers::without_dictionary());
+    let define = |h: &WittyHost| call(h, 1, "read", Some("11"), "reader.define", json!({"word": "fog"}));
+    assert_eq!(define(&with).unwrap()["definitions"][0]["word"], "fog");
+    let e = define(&without).unwrap_err();
+    assert_eq!((e.status, e.code.as_str()), (404, "WM4017"));
+    // Nothing else is missing with it.
+    assert!(call(&without, 1, "read", Some("11"), "reader.search", json!({"q": "fog"})).is_ok());
+    with.stop().await;
+    without.stop().await;
 }
 
 /// The first call of a process started on demand is answered at once, with several hosts starting

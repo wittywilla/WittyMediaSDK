@@ -137,7 +137,8 @@ Needs the capability `library.read`.
 | `limit` | query | no |  |
 | `cursor` | query | no |  |
 | `detail` | query | no | true adds the typed detail object to each item. |
-| `watchedBy` | query | no | People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `watchedBy` | query | no | People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `reaction` | query | no | 1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050. |
 
 Answers 200: `ItemPage`.
 
@@ -153,7 +154,7 @@ Needs the capability `library.read`.
 | --- | --- | --- | --- |
 | `id` | path | yes |  |
 | `detail` | query | no | true adds the typed detail object to each item. |
-| `watchedBy` | query | no | People's ids separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
+| `watchedBy` | query | no | People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 
 Answers 200: `Item`.
 
@@ -198,6 +199,20 @@ Needs the capability `library.write`.
 | `id` | path | yes |  |
 
 Takes `PlayRoute`. Answers 204: nothing.
+
+## putItemReaction
+
+`PUT /v1/items/{id}/reaction`
+
+Set the reaction of the person this call acts for to an item.
+
+Needs the capability `reactions.write`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Takes `ItemReaction`. Answers 204: nothing.
 
 ## readItemFile
 
@@ -891,6 +906,7 @@ Answers 200: a stream of bytes.
 | `library.item.added` | `ItemChange` | An item was added. |
 | `library.item.changed` | `ItemChange` | An item changed. |
 | `library.item.removed` | `ItemChange` | An item was removed. |
+| `item.reaction.changed` | `ItemReactionChanged` | A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. |
 | `library.removed` | `LibraryRemoved` | An administrator removed a library. |
 | `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |

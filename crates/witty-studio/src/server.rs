@@ -64,7 +64,7 @@ struct Door {
 }
 
 /// What views keep: by person and module, then by key.
-type Kept = BTreeMap<(i64, String), BTreeMap<String, Value>>;
+type Kept = BTreeMap<(String, String), BTreeMap<String, Value>>;
 
 /// The scripts of the host kit (`kit/view/`), embedded when Studio is built.
 mod kit {
@@ -282,7 +282,7 @@ async fn stop(State(d): Shared) -> Json<Value> {
 #[derive(Deserialize)]
 #[serde(default)]
 struct Call {
-    person: i64,
+    person: String,
     /// An operationId, with what goes in its path and query; or a method and a path.
     operation: String,
     path: Value,
@@ -293,7 +293,14 @@ struct Call {
 
 impl Default for Call {
     fn default() -> Self {
-        Self { person: 1, operation: String::new(), path: Value::Null, query: BTreeMap::new(), method: String::new(), body: Value::Null }
+        Self {
+            person: "1".into(),
+            operation: String::new(),
+            path: Value::Null,
+            query: BTreeMap::new(),
+            method: String::new(),
+            body: Value::Null,
+        }
     }
 }
 
@@ -306,7 +313,7 @@ async fn call(State(d): Shared, Json(c): Json<Call>) -> Result<Response, Failed>
     let (method, uri) = address(&h, &c)?;
     let body = if c.body.is_null() { Body::empty() } else { Body::from(c.body.to_string()) };
     let r = axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/json").body(body);
-    answer(&h, c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+    answer(&h, &c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
 }
 
 /// What the bridge's `call` sends when its body is bytes: the body is the request's, streamed as
@@ -315,7 +322,7 @@ async fn call_raw(State(d): Shared, Query(q): Query<BTreeMap<String, String>>, b
     let h = running(&d)?;
     let json = |k: &str| q.get(k).map(|v| serde_json::from_str::<Value>(v)).transpose().map_err(|e| Problem::mismatch(format!("{k}: {e}")));
     let c = Call {
-        person: q.get("person").and_then(|p| p.parse().ok()).unwrap_or(1),
+        person: q.get("person").cloned().unwrap_or_else(|| "1".into()),
         operation: q.get("operation").cloned().unwrap_or_default(),
         path: json("path")?.unwrap_or(Value::Null),
         query: serde_json::from_value(json("query")?.unwrap_or(Value::Null)).unwrap_or_default(),
@@ -324,7 +331,7 @@ async fn call_raw(State(d): Shared, Query(q): Query<BTreeMap<String, String>>, b
     let (method, uri) = address(&h, &c)?;
     let r =
         axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/octet-stream").body(body);
-    answer(&h, c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+    answer(&h, &c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
 }
 
 /// The method and address of a call: of an operation, with its path and query filled in.
@@ -354,6 +361,26 @@ fn address(h: &witty_host::WittyHost, c: &Call) -> Result<(String, String), Prob
 /// constant memory and with no size cap, with its status, content type, length and range, so the
 /// page gives the view an `ArrayBuffer`.
 async fn answer(h: &witty_host::WittyHost, person: i64, r: axum::http::Request<Body>) -> Result<Response, Failed> {
+    let person = witty_host::people().into_iter().find(|p| p.id == person);
+    let a = h.request(person.as_ref(), r).await?;
+    let status = a.status().as_u16();
+    let kind = a.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+    if status < 400 && witty_schemas::is_binary_type(&kind) {
+        return Ok(streamed(a));
+    }
+    let b = to_bytes(a.into_body(), witty_api::rt::MAX_BODY).await.map_err(|e| Problem::unreachable(e.to_string()))?;
+    let body = serde_json::from_slice(&b).unwrap_or_else(|_| match std::str::from_utf8(&b) {
+        Ok("") => Value::Null,
+        Ok(s) => s.into(),
+        Err(_) => format!("{} bytes", b.len()).into(),
+    });
+    Ok(Json(json!({"status": status, "type": kind, "body": body})).into_response())
+}
+
+/// Makes a call as a person, and tells what came of it: `{status, type, body}` as JSON. A route
+/// that answers bytes (`witty_schemas::BINARY_TYPES`: images, audio, video, octet-stream) is
+/// passed on as they are, with their own content type, so the page gives the view an `ArrayBuffer`.
+async fn answer(h: &witty_host::WittyHost, person: &str, r: axum::http::Request<Body>) -> Result<Response, Failed> {
     let person = witty_host::people().into_iter().find(|p| p.id == person);
     let a = h.request(person.as_ref(), r).await?;
     let status = a.status().as_u16();
@@ -457,7 +484,7 @@ async fn settings(State(d): Shared, Json(s): Json<BTreeMap<String, Value>>) -> A
 
 #[derive(Deserialize)]
 struct Mine {
-    person: i64,
+    person: String,
     values: BTreeMap<String, Value>,
 }
 
@@ -466,13 +493,13 @@ async fn my_settings(State(d): Shared, Json(m): Json<Mine>) -> Answer {
     if !witty_host::people().iter().any(|p| p.id == m.person) {
         Err(Problem::mismatch(format!("there is no person {}", m.person)))?;
     }
-    running(&d)?.set_person_settings(m.person, m.values)?;
+    running(&d)?.set_person_settings(&m.person, m.values)?;
     Ok(state(State(d)).await)
 }
 
 #[derive(Deserialize)]
 struct Picture {
-    person: i64,
+    person: String,
     item: String,
     kind: Option<String>,
     width: Option<i64>,
@@ -501,30 +528,30 @@ fn kit_file(files: &[(&str, &[u8])], name: &str) -> Response {
     (h, bytes.to_vec()).into_response()
 }
 
-fn known_person(id: i64) -> Result<witty_api::module::Person, Problem> {
+fn known_person(id: &str) -> Result<witty_api::module::Person, Problem> {
     witty_host::people().into_iter().find(|x| x.id == id).ok_or_else(|| Problem::mismatch(format!("there is no person {id}")))
 }
 
 #[derive(Deserialize)]
 struct ViewSettings {
-    person: i64,
+    person: String,
     values: Option<BTreeMap<String, Value>>,
 }
 
 /// A view's `settings.get` and `settings.save`: what a made-up person has set for themselves, and
 /// saving it as the module's own putMySettings would, which refuses any key that isn't theirs.
 async fn view_settings(State(d): Shared, Json(s): Json<ViewSettings>) -> Answer {
-    let person = known_person(s.person)?;
+    let person = known_person(&s.person)?;
     let h = running(&d)?;
     if let Some(values) = s.values {
-        h.set_person_settings(person.id, values)?;
+        h.set_person_settings(&person.id, values)?;
     }
-    Ok(Json(json!({ "values": h.person_settings(person.id) })))
+    Ok(Json(json!({ "values": h.person_settings(&person.id) })))
 }
 
 #[derive(Deserialize)]
 struct Keep {
-    person: i64,
+    person: String,
     op: String,
     key: Option<String>,
     value: Option<Value>,
@@ -532,14 +559,14 @@ struct Keep {
 
 /// A view's `storage`, for a made-up person and this module, which all its views share.
 async fn view_storage(State(d): Shared, Json(k): Json<Keep>) -> Answer {
-    known_person(k.person)?;
+    known_person(&k.person)?;
     let module = running(&d)?.manifest().id.clone();
     let key = || match k.key.as_deref() {
         Some(key) if (1..=128).contains(&key.chars().count()) => Ok(key.to_owned()),
         _ => Err(Problem::mismatch("key is 1 to 128 characters")),
     };
     let mut all = d.storage.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mine = all.entry((k.person, module)).or_default();
+    let mine = all.entry((k.person.clone(), module)).or_default();
     Ok(Json(match k.op.as_str() {
         "get" => mine.get(&key()?).map_or_else(|| json!({}), |v| json!({ "value": v })),
         "set" => {
@@ -574,7 +601,7 @@ async fn image(State(d): Shared, Json(p): Json<Picture>) -> Answer {
 
 #[derive(Deserialize)]
 struct Socket {
-    person: i64,
+    person: String,
     view: String,
     #[serde(rename = "operationId")]
     operation: String,
@@ -657,25 +684,25 @@ async fn motion(State(d): Shared, Path(id): Path<String>, Query(q): Query<BTreeM
     (h, bytes).into_response()
 }
 
-fn person_of(id: i64) -> Result<witty_api::module::Person, Problem> {
+fn person_of(id: &str) -> Result<witty_api::module::Person, Problem> {
     witty_host::people().into_iter().find(|x| x.id == id).ok_or_else(|| Problem::mismatch(format!("there is no person {id}")))
 }
 
 #[derive(Deserialize)]
 struct OpenReader {
-    person: i64,
+    person: String,
     view: String,
     item: String,
 }
 
 /// What a reader view is given when the page opens it for an item: the params of its `hello`.
 async fn reader_open(State(d): Shared, Json(o): Json<OpenReader>) -> Answer {
-    Ok(Json(running(&d)?.reader_open(&person_of(o.person)?, &o.view, &o.item)?))
+    Ok(Json(running(&d)?.reader_open(&person_of(&o.person)?, &o.view, &o.item)?))
 }
 
 #[derive(Deserialize)]
 struct ReaderCall {
-    person: i64,
+    person: String,
     view: String,
     /// What the page opened the view for, if it did. The view can't say it.
     item: Option<String>,
@@ -689,6 +716,27 @@ async fn reader(State(d): Shared, Json(c): Json<ReaderCall>) -> Answer {
     let (host, base) = (running(&d)?, format!("http://{}", d.host));
     let params = if c.params.is_null() { json!({}) } else { c.params };
     Ok(Json(host.reader_ask(&base, &person_of(c.person)?, &c.view, c.item.as_deref(), &c.method, params).await?))
+}
+
+/// What a reader's asset is served with. A view has no origin, so it reads these as a stranger,
+/// and may read how long they are and which part it got.
+fn reader_headers(kind: &str) -> HeaderMap {
+    let mut h = HeaderMap::new();
+    for (k, v) in [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "private, max-age=60"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        (header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Length, Content-Range, Accept-Ranges"),
+        (header::ACCEPT_RANGES, "bytes"),
+    ] {
+        if let Ok(v) = HeaderValue::from_str(v) {
+            h.insert(k, v);
+        }
+    }
+
+    Ok(Json(host.reader_call(&base, &person_of(&c.person)?, &c.view, c.item.as_deref(), &c.method, params)?))
 }
 
 /// What a reader's asset is served with. A view has no origin, so it reads these as a stranger,
@@ -1008,7 +1056,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_view_may_ask_for_the_picture_of_an_item() {
         let (_t, d) = live().await;
-        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "1", "kind": "backdrop", "width": 640})).await;
+        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": "2", "item": "1", "kind": "backdrop", "width": 640})).await;
         assert_eq!(status, 200, "{v}");
         let url = v["url"].as_str().unwrap().to_owned();
         let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
@@ -1036,10 +1084,10 @@ mod tests {
 
         // What can't be asked for.
         for ask_for in [
-            json!({"person": 2, "item": "nope"}),
-            json!({"person": 9, "item": "1"}),
-            json!({"person": 2, "item": "1", "kind": "huge"}),
-            json!({"person": 2, "item": "1", "width": 5000}),
+            json!({"person": "2", "item": "nope"}),
+            json!({"person": "9", "item": "1"}),
+            json!({"person": "2", "item": "1", "kind": "huge"}),
+            json!({"person": "2", "item": "1", "width": 5000}),
         ] {
             assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
         }
@@ -1049,7 +1097,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_view_may_ask_for_the_motion_clip_of_an_item() {
         let (_t, d) = live().await;
-        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "5", "kind": "motion", "width": 99})).await;
+        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": "2", "item": "5", "kind": "motion", "width": 99})).await;
         assert_eq!(status, 200, "{v}");
         let url = v["url"].as_str().unwrap().to_owned();
         let path = url.strip_prefix("http://127.0.0.1:1").unwrap();
@@ -1066,7 +1114,7 @@ mod tests {
         assert_eq!(h.motion("5", &ticket_of(&url)).unwrap().1, bytes.to_vec(), "the clip made for Sam");
 
         // Not for another item, a changed ticket, none, a picture's address, nor another host name.
-        let picture = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "5"})).await.1["url"].as_str().unwrap().to_owned();
+        let picture = page_call(&d, "POST", "/api/image", json!({"person": "2", "item": "5"})).await.1["url"].as_str().unwrap().to_owned();
         let other = format!("/api/items/1/motion?ticket={}", ticket_of(&url));
         let as_picture = format!("/api/items/5/motion?ticket={}", ticket_of(&picture));
         let as_clip = format!("/api/items/5/image?ticket={}", ticket_of(&url));
@@ -1080,10 +1128,10 @@ mod tests {
         assert_eq!(ask(&d, "GET", old.strip_prefix("http://127.0.0.1:1").unwrap(), &[]).await.status(), 404);
 
         // An item with no clip gets the error, not an address; an unknown one, or another person, can't ask.
-        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": 2, "item": "1", "kind": "motion"})).await;
+        let (status, v) = page_call(&d, "POST", "/api/image", json!({"person": "2", "item": "1", "kind": "motion"})).await;
         assert_eq!((status, v["code"].as_str()), (404, Some("WM4008")), "{v}");
         assert!(v.get("url").is_none(), "{v}");
-        for ask_for in [json!({"person": 2, "item": "nope", "kind": "motion"}), json!({"person": 9, "item": "5", "kind": "motion"})] {
+        for ask_for in [json!({"person": "2", "item": "nope", "kind": "motion"}), json!({"person": "9", "item": "5", "kind": "motion"})] {
             assert!(page_call(&d, "POST", "/api/image", ask_for.clone()).await.0 >= 400, "{ask_for}");
         }
     }
@@ -1095,8 +1143,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_reader_view_is_given_its_book_and_asks_only_about_it() {
         let (_t, d) = live().await;
-        let read = |item: Option<&str>, method: &str, params: Value| json!({"person": 2, "view": "read", "item": item, "method": method, "params": params});
-        let (status, p) = page_call(&d, "POST", "/api/reader/open", json!({"person": 2, "view": "read", "item": "11"})).await;
+        let read = |item: Option<&str>, method: &str, params: Value| json!({"person": "2", "view": "read", "item": item, "method": method, "params": params});
+        let (status, p) = page_call(&d, "POST", "/api/reader/open", json!({"person": "2", "view": "read", "item": "11"})).await;
         assert_eq!((status, &p["format"], &p["book"]["title"]), (200, &json!("epub"), &json!("Sample novel")), "{p}");
         assert_eq!(witty_schemas::check_reader_params(&p), []);
 
@@ -1109,14 +1157,14 @@ mod tests {
         for (view, item, want) in
             [("plain", Some("11"), "WM4015"), ("home", Some("11"), "WM4015"), ("read", None, "WM4015"), ("read", Some("6"), "WM4019")]
         {
-            let ask_for = json!({"person": 2, "view": view, "item": item, "method": "reader.info", "params": {}});
+            let ask_for = json!({"person": "2", "view": view, "item": item, "method": "reader.info", "params": {}});
             let (status, v) = page_call(&d, "POST", "/api/reader", ask_for).await;
             assert_eq!((v["code"].as_str(), status >= 400), (Some(want), true), "{view} {item:?}: {v}");
         }
         for (ask_for, why) in [
-            (json!({"person": 9, "view": "read", "item": "11", "method": "reader.info"}), "nobody"),
-            (json!({"person": 2, "view": "read", "item": "11", "method": "image", "params": {"item": "11"}}), "not a reader call"),
-            (json!({"person": 2, "view": "read", "item": "11", "method": "reader.page", "params": {"n": "1"}}), "bad parameters"),
+            (json!({"person": "9", "view": "read", "item": "11", "method": "reader.info"}), "nobody"),
+            (json!({"person": "2", "view": "read", "item": "11", "method": "image", "params": {"item": "11"}}), "not a reader call"),
+            (json!({"person": "2", "view": "read", "item": "11", "method": "reader.page", "params": {"n": "1"}}), "bad parameters"),
         ] {
             assert_eq!(page_call(&d, "POST", "/api/reader", ask_for).await.0, 400, "{why}");
         }
@@ -1127,7 +1175,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn the_file_of_a_book_is_served_in_parts_for_one_ticket() {
         let (_t, d) = live().await;
-        let read = |item: &str, method: &str| json!({"person": 2, "view": "read", "item": item, "method": method, "params": {}});
+        let read = |item: &str, method: &str| json!({"person": "2", "view": "read", "item": item, "method": method, "params": {}});
         let (status, v) = page_call(&d, "POST", "/api/reader", read("10", "reader.file")).await;
         assert_eq!((status, &v["size"]), (200, &json!(605)), "{v}");
         let url = v["url"].as_str().unwrap().to_owned();
@@ -1189,7 +1237,7 @@ mod tests {
                     &d,
                     "POST",
                     "/api/reader",
-                    json!({"person": 2, "view": "read", "item": item, "method": method, "params": params}),
+                    json!({"person": "2", "view": "read", "item": item, "method": method, "params": params}),
                 )
                 .await
                 .1;
@@ -1305,15 +1353,15 @@ mod tests {
 
         // The module has no socket route, so it can't be asked for one; nor can a person who isn't there.
         for body in [
-            json!({"person": 1, "view": "home", "operationId": "live", "path": {}, "query": {}}),
-            json!({"person": 9, "view": "home", "operationId": "live", "path": {}, "query": {}}),
+            json!({"person": "1", "view": "home", "operationId": "live", "path": {}, "query": {}}),
+            json!({"person": "9", "view": "home", "operationId": "live", "path": {}, "query": {}}),
         ] {
             assert!(page_call(&d, "POST", "/api/socket", body.clone()).await.0 >= 400, "{body}");
         }
         // Media is asked for the same way: a route the module doesn't have, or a person who isn't there, gets nothing.
         for body in [
-            json!({"person": 1, "view": "home", "operationId": "clip", "path": {}, "query": {}}),
-            json!({"person": 9, "view": "home", "operationId": "clip"}),
+            json!({"person": "1", "view": "home", "operationId": "clip", "path": {}, "query": {}}),
+            json!({"person": "9", "view": "home", "operationId": "clip"}),
         ] {
             assert!(page_call(&d, "POST", "/api/media", body.clone()).await.0 >= 400, "{body}");
         }
@@ -1351,21 +1399,21 @@ mod tests {
         }
         assert_eq!(s["settings"], json!({"greeting": "Hello"}));
 
-        let (status, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": 9}})).await;
+        let (status, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": "2", "values": {"volume": 9}})).await;
         assert_eq!(status, 200, "{s}");
         assert_eq!((mine(&s, 2), mine(&s, 1), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 5}), json!({"volume": 5})));
 
         // Another's change leaves Sam's alone, and a null puts the default back.
-        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 3, "values": {"volume": 1}})).await;
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": "3", "values": {"volume": 1}})).await;
         assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 9}), json!({"volume": 1})));
-        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": 2, "values": {"volume": null}})).await;
+        let (_, s) = page_call(&d, "PUT", "/api/settings/me", json!({"person": "2", "values": {"volume": null}})).await;
         assert_eq!((mine(&s, 2), mine(&s, 3)), (json!({"volume": 5}), json!({"volume": 1})));
 
         // What isn't a person's to set, a wrong value and nobody are refused.
         for bad in [
-            json!({"person": 2, "values": {"greeting": "Hi"}}),
-            json!({"person": 2, "values": {"volume": 11}}),
-            json!({"person": 9, "values": {"volume": 2}}),
+            json!({"person": "2", "values": {"greeting": "Hi"}}),
+            json!({"person": "2", "values": {"volume": 11}}),
+            json!({"person": "9", "values": {"volume": 2}}),
         ] {
             assert_eq!(page_call(&d, "PUT", "/api/settings/me", bad.clone()).await.0, 400, "{bad}");
         }
@@ -1386,7 +1434,11 @@ mod tests {
                     &d,
                     "POST",
                     "/api/view/settings",
-                    if values.is_null() { json!({"person": who}) } else { json!({"person": who, "values": values}) },
+                    if values.is_null() {
+                        json!({"person": who.to_string()})
+                    } else {
+                        json!({"person": who.to_string(), "values": values})
+                    },
                 )
                 .await
             }
@@ -1401,7 +1453,7 @@ mod tests {
 
         let store = |who: i64, view: &str, op: &str, key: Value, value: Value| {
             let d = d.clone();
-            let body = json!({"person": who, "view": view, "op": op, "key": key, "value": value});
+            let body = json!({"person": who.to_string(), "view": view, "op": op, "key": key, "value": value});
             async move { page_call(&d, "POST", "/api/view/storage", body).await }
         };
         assert_eq!(store(2, "home", "get", json!("a"), Value::Null).await, (200, json!({})));

@@ -23,7 +23,7 @@ let tab = 'overview'
 let entries = []
 let tests = null
 let draft = null
-let person = 1
+let person = '1'
 
 class Failed extends Error {}
 
@@ -210,9 +210,9 @@ function manifest() {
 const json = (v) => el('pre', { tabIndex: 0 }, typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 
 function who() {
-  return el('label', {}, 'As', el('select', { onchange: (e) => (person = Number(e.target.value)) },
+  return el('label', {}, 'As', el('select', { onchange: (e) => (person = e.target.value) },
     state.people.map((p) => el('option', { value: p.id, selected: p.id === person }, p.name)),
-    el('option', { value: 0, selected: person === 0 }, 'Nobody')))
+    el('option', { value: '', selected: person === '' }, 'Nobody')))
 }
 
 function tryIt() {
@@ -285,9 +285,9 @@ function settings() {
 }
 
 function yourSettings() {
-  const pick = el('label', {}, 'As', el('select', { onchange: (e) => { person = Number(e.target.value); draw() } },
+  const pick = el('label', {}, 'As', el('select', { onchange: (e) => { person = e.target.value; draw() } },
     state.people.map((p) => el('option', { value: p.id, selected: p.id === person }, p.name)),
-    el('option', { value: 0, selected: person === 0 }, 'Nobody')))
+    el('option', { value: '', selected: person === '' }, 'Nobody')))
   const mine = state.personSettings[person]
   if (!mine) return [pick, el('p', { className: 'quiet' }, 'Nobody has settings of their own: choose a person.')]
   const text = el('textarea', { rows: 5, value: JSON.stringify(mine, null, 2) })
@@ -454,7 +454,7 @@ function bridge(f, name) {
   const does = {
     hello: async () => {
       const p = state.people.find((p) => p.id === person)
-      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { id: String(person), name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
       if (reading[name]) {
         try {
           hello.params = await ask('POST', '/api/reader/open', { person, view: name, item: reading[name] })

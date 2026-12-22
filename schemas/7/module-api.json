@@ -1192,8 +1192,10 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The profile's id: a string the server keeps for the profile for as long as it exists."
           },
           "name": {
             "type": "string"
@@ -1214,6 +1216,24 @@
           "limited": {
             "type": "boolean",
             "description": "The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
+          },
+          "maxAge": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none."
+          },
+          "kindsOff": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "game",
+                "video",
+                "music",
+                "read"
+              ]
+            },
+            "description": "The kinds of media (game, video, music, read) this profile may not use. Empty when none is off."
           }
         },
         "additionalProperties": false,
@@ -1221,6 +1241,7 @@
           "id",
           "name",
           "admin",
+          "kindsOff",
           "limited"
         ]
       },

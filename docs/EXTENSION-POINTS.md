@@ -313,6 +313,42 @@ library. It is false until they do.
 - `h.scan_identify` sends the files with the manifest's `batch` and `hashes`, refuses an answer of the wrong length, and
   records the pictures a result names: `h.artwork()`.
 
+## People
+
+Every call that acts for a person carries them in `Witty-Context` (`Cx::person()`):
+
+- **`id`** is a string of 1 to 128 characters: the server's profile id, the same as `hello.person.id` of a view. Every
+  place that names a person (`person` and `watchedBy` of the Host API, `AuditEntry.person`, the `user` of
+  `user.deleted` and `playback.*`, the `userId` of the statistics) takes and gives that string.
+- **`maxAge`** (optional) is the profile's age ceiling in years: the oldest rating it may see. It is left out when the
+  profile has none.
+- **`kindsOff`** (always there, may be empty) lists the kinds `game`, `video`, `music` and `read` the profile may not
+  use. `limited` is true when `maxAge` is there, `kindsOff` isn't empty, or a parental feature is off.
+
+`getSettings` says which keys were really set: `set` lists the keys an administrator set, and `personSet` (only with a
+person on the call) the keys that person set themselves. A key in neither only has its default (`Settings::is_set(key)`
+asks). `witty-host` keeps these: a key is in `set` once `putSettings` or `h.set_settings` changed it, and in
+`personSet` once `putMySettings` did and until the person puts the default back with null.
+
+`witty test` runs a module as three people, `admin`, `adult` and `kid` (see `features.answer` below); `witty-host`
+gives the same to a test with `Options::people(...)`, and its made-up people are Alex `"1"` (administrator), Sam `"2"`
+(`maxAge` 12) and Robin `"3"` (`maxAge` 15, games off).
+
+## Reactions
+
+A module that likes and dislikes items (favourites, a thumbs up) uses two capabilities, each of medium risk:
+`reactions.read` and `reactions.write`.
+
+- **`Item.reaction`** is -1 (disliked), 0 or 1 (liked) for the person the call acts for. It is there only with
+  `reactions.read` and a person on the call.
+- **`PUT /v1/items/{id}/reaction`** with `{value: -1|0|1}` (`reactions.write`) sets it for the call's person, and 0 takes
+  it away. A call without a person is 400 with WM4050, another value 400 with WM4051, an unknown item 404.
+- **`listItems?reaction=1`** (or `-1`) lists only the items the person liked (or disliked). It needs `reactions.read` (403
+  with WM2003 without), a person (WM4050) and a value of 1 or -1 (WM4051).
+- **`item.reaction.changed`** `{item, person, value}` tells a module with `reactions.read` (subscribing to it needs the
+  capability, as for `scans.read`: WM2002) that a reaction changed, whoever changed it.
+- `witty-host` has `h.react(item, person, value)`, which does what the person's own call does and sends the event.
+
 ## Tasks
 
 A module that does something long (an import, a download, a rebuild) shows it on the server's Tasks page with the
@@ -904,7 +940,13 @@ copy it; a small one for tests is [`schemas/7/features/example.echo.json`](../sc
   (WM3010).
 - **`witty test`** (`features.answer`) calls the module with every example's request and checks the
   answer against the call's response schema, so a module that provides a feature must answer every
-  call.
+  call. An example with no `as` runs with no person on the call. An example may say
+  `"as": "admin"`, `"as": "adult"` or `"as": "kid"`, and then runs as that one of the three people
+  `witty test` has: `admin` (an administrator), `adult` (nothing limited) and `kid` (`maxAge` 12,
+  games and music in `kindsOff`, the module's parental features off), each with settings and
+  storage of their own. An example with `as` whose expected answer is a success is also run with
+  no person, and the module has to refuse that with 401 or 403, so the allowed and the refused way
+  are both tried. An example that expects a `problem` runs only as the person it names.
 - **WittyHost** checks `callFeature` against it: a call the contract doesn't have is 404, a request
   that doesn't fit is 400, and an answer that doesn't fit is 502 (WM3006).
 

@@ -182,37 +182,37 @@ pub fn now(viewers: Viewers, person: Option<&Person>, q: &GetStatsNowParams, n: 
     }
     if want("streams") {
         out.streams = [
-            ("s-1", 1, "Alex (admin)", "Living room TV", "direct", vec![], 8200.0, "Sample film one"),
-            ("s-2", 2, "Sam", "Phone", "transcode", vec!["The phone can't play this container.".to_owned()], 3100.0, "Sample film two"),
+            ("s-1", "1", "Alex (admin)", "Living room TV", "direct", vec![], 8200.0, "Sample film one"),
+            ("s-2", "2", "Sam", "Phone", "transcode", vec!["The phone can't play this container.".to_owned()], 3100.0, "Sample film two"),
         ]
         .into_iter()
         .filter(|s| a.full || s.1 == p.id)
         .map(|(id, user_id, user, device, decision, reasons, kbps, title)| StatsStream {
             id: id.into(),
-            user_id,
+            user_id: user_id.into(),
             user: user.into(),
             device: Some(device.into()),
             r#where: Some("Home network".into()),
-            item_id: Some(user_id),
+            item_id: user_id.parse().ok(),
             title: Some(title.into()),
             decision: decision.into(),
             reasons: reasons.into_iter().map(|r: String| r).collect(),
             width: Some(1920),
             height: Some(1080),
             file_kbps: Some(8200.0),
-            sending_kbps: kbps + w(user_id as f64) * 200.0,
+            sending_kbps: kbps + w(user_id.parse().unwrap_or(0.0)) * 200.0,
             bytes: 1_200_000_000 + n as i64 * (kbps as i64 * 125 * 2),
             started_at: unix() - 1800,
         })
         .collect();
     }
     if want("games") {
-        out.games = [("g-1", 3, "Robin", "Sample game")]
+        out.games = [("g-1", "3", "Robin", "Sample game")]
             .into_iter()
             .filter(|g| a.full || g.1 == p.id)
             .map(|(id, user_id, user, title)| StatsGame {
                 id: id.into(),
-                user_id,
+                user_id: user_id.into(),
                 user: user.into(),
                 title: title.into(),
                 core: Some("sample-core".into()),
@@ -462,8 +462,8 @@ pub fn report(viewers: Viewers, person: Option<&Person>, libraries: &[(String, S
             .map(|h| StatsReportLogHour { hour: now / 3600 * 3600 - h * 3600, warnings: h % 5, errors: i64::from(h == 3) })
             .collect();
         out.bandwidth = vec![
-            StatsReportBandwidth { user_id: 1, user: "Alex (admin)".into(), bytes: 80 * gb },
-            StatsReportBandwidth { user_id: 2, user: "Sam".into(), bytes: 20 * gb },
+            StatsReportBandwidth { user_id: "1".into(), user: "Alex (admin)".into(), bytes: 80 * gb },
+            StatsReportBandwidth { user_id: "2".into(), user: "Sam".into(), bytes: 20 * gb },
         ];
         out.peak = Some(StatsReportPeak { streams: 3, at: Some(now - 7200) });
     }
@@ -474,13 +474,19 @@ pub fn report(viewers: Viewers, person: Option<&Person>, libraries: &[(String, S
 mod tests {
     use super::*;
 
-    fn person(id: i64, admin: bool, limits: &[&str]) -> Person {
-        Person { id, name: format!("p{id}"), admin, limits: limits.iter().map(|s| s.to_string()).collect(), ..Default::default() }
+    fn person(id: &str, admin: bool, limits: &[&str]) -> Person {
+        Person {
+            id: id.into(),
+            name: format!("p{id}"),
+            admin,
+            limits: limits.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn adults_are_people_with_nothing_limited() {
-        let (adult, child, admin) = (person(2, false, &[]), person(3, false, &["explicit"]), person(1, true, &[]));
+        let (adult, child, admin) = (person("2", false, &[]), person("3", false, &["explicit"]), person("1", true, &[]));
         for (v, who, visible, full) in [
             (Viewers::Admins, &adult, false, false),
             (Viewers::Adults, &adult, true, false),
@@ -501,7 +507,7 @@ mod tests {
 
     #[test]
     fn readings_are_the_same_for_the_same_count_and_move_between() {
-        let admin = person(1, true, &[]);
+        let admin = person("1", true, &[]);
         let q = GetStatsNowParams { sections: Some("cpu".into()) };
         let at = |n| now(Viewers::Everyone, Some(&admin), &q, n).unwrap().cpu.unwrap().percent;
         assert_eq!(at(4), at(4));
