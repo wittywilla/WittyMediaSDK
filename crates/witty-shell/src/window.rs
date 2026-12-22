@@ -5,9 +5,10 @@ use std::time::{Duration, Instant};
 use accesskit::Action as Asked;
 use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
+use winit::data_transfer::{DataTransferId, TypedData};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text, Views};
@@ -16,6 +17,7 @@ use witty_scene::{Action, Axis, Direction, Insets, Node, NodeId, Paint, Rect, Ro
 use crate::access::{Adapter, Request, Requests, announcer, said, tree};
 use crate::comfort::Comfort;
 use crate::draw::{Drawing, Drawn};
+use crate::drops::Drag;
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
 use crate::geometry::{Screen, place};
 use crate::keys::{Modifiers, key_of};
@@ -131,6 +133,7 @@ pub fn run(
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
         press: None,
+        drag: None,
         bare: false,
         small: None,
         wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos"))),
@@ -220,6 +223,8 @@ struct Shell {
     modifiers: ModifiersState,
     pointer: PhysicalPosition<f64>,
     press: Option<Press>,
+    /// The files being dragged over the window.
+    drag: Option<Drag>,
     /// The pointer and the system's bars are hidden, for a picture alone.
     bare: bool,
     /// The window is a small one over the others, and where it was before.
@@ -982,6 +987,36 @@ impl Shell {
         }
     }
 
+    /// The source of a drag said what it holds. That may be after it was dropped.
+    fn dragged_files(
+        &mut self,
+        id: DataTransferId,
+        serial: AsyncRequestSerial,
+        value: &dyn TypedData,
+        event_loop: &dyn ActiveEventLoop,
+    ) {
+        let Some(drag) = self.drag.take_if(|drag| drag.id == id && drag.asked == serial) else { return };
+        let files = crate::drops::files(value);
+        if files.is_empty() || !self.tell(Event::FilesOver(files.len()), event_loop) {
+            if !drag.dropped {
+                crate::drops::refuse(id, event_loop);
+            }
+        } else if drag.dropped {
+            self.tell(Event::FilesDropped(files), event_loop);
+        } else {
+            self.drag = Some(Drag { files: Some(files), ..drag });
+        }
+    }
+
+    fn dropped(&mut self, id: DataTransferId, event_loop: &dyn ActiveEventLoop) {
+        let Some(mut drag) = self.drag.take_if(|drag| drag.id == id) else { return };
+        match drag.files.take() {
+            Some(files) => drop(self.tell(Event::FilesDropped(files), event_loop)),
+            // What was dropped is still on its way.
+            None => self.drag = Some(Drag { dropped: true, ..drag }),
+        }
+    }
+
     /// Tells the app where what is held on to is now.
     fn grab(&mut self, id: NodeId, at: PhysicalPosition<f64>, done: bool, event_loop: &dyn ActiveEventLoop) {
         let (x, y) = self.points(at);
@@ -1333,6 +1368,17 @@ impl ApplicationHandler for Shell {
                     _ => return,
                 };
                 self.scroll(self.pointer, -dx, -dy);
+            }
+            WindowEvent::DragEntered { id, .. } => self.drag = Drag::entered(id, event_loop),
+            WindowEvent::DataTransferReceived { id, serial, value } => {
+                self.dragged_files(id, serial, value.as_ref(), event_loop);
+            }
+            WindowEvent::DragDropped { id, .. } => self.dropped(id, event_loop),
+            WindowEvent::DragLeft { id } => {
+                // The app is told only of files it was told were there.
+                if self.drag.take_if(|drag| drag.id == id).is_some_and(|drag| drag.files.is_some()) {
+                    self.tell(Event::FilesLeft, event_loop);
+                }
             }
             _ => {}
         }

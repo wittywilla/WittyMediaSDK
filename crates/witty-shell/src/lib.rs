@@ -9,6 +9,7 @@ mod activity;
 mod clock;
 mod comfort;
 mod draw;
+mod drops;
 mod geometry;
 mod keys;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -22,6 +23,7 @@ mod links;
 pub mod system;
 mod window;
 
+use std::path::PathBuf;
 use std::time::Instant;
 
 use witty_paint::{Handles, Pictures, Text, Video, Views};
@@ -93,6 +95,14 @@ pub enum Event {
     /// can be seen.
     Hidden,
     Shown,
+    /// Files or folders are being dragged over the window, this many of them. An app that wants them takes this; when it
+    /// doesn't, the system shows that they can't be dropped here, and neither of the next two comes. Never on a phone or
+    /// TV.
+    FilesOver(usize),
+    /// The files that were over the window went away without being dropped.
+    FilesLeft,
+    /// The files that were over the window were dropped on it. Folders come as themselves, not as what is in them.
+    FilesDropped(Vec<PathBuf>),
     /// OK was pressed on this field, which has nothing typed into it yet, on a television or with a controller in hand:
     /// the app may put a keyboard on the screen for it. When it doesn't take it, the system's comes, where it has one.
     Typing(NodeId),
