@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.wittymediaserver.com/module/7/catalog.json",
   "title": "catalog.json: the modules a store offers (module API 7)",
-  "description": "The list a server reads from a store, at most 8 MB. Modules are sorted by id, and each module's versions newest first. It is signed by the store's own key: the file `catalog.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64. A reader ignores fields it doesn't know, and refuses a format newer than it reads. Each module's publisher is the key that signed its first package, and a package signed with another key is never listed for it.",
+  "description": "The list a server reads from a store, at most 8 MB. Modules are sorted by id, and each module's versions by kind, newest first. What a module's entry says about it (its name, summary, categories, icon and screenshots) is from the newest version of its steadiest channel. It is signed by the store's own key: the file `catalog.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64. A reader ignores fields it doesn't know, and refuses a format newer than it reads. Each module's publisher is the key that signed its first package, and a package signed with another key is never listed for it.",
   "type": "object",
   "required": ["format", "modules"],
   "properties": {
@@ -62,8 +62,20 @@
             "type": "string"
           }
         },
+        "icon": {
+          "description": "Its icon.",
+          "$ref": "#/$defs/picture"
+        },
+        "screenshots": {
+          "description": "Pictures of it, in the order to show them. None is an SVG. Left out when there are none.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/picture"
+          }
+        },
         "versions": {
-          "description": "Its versions, newest first.",
+          "description": "Its versions: stable, beta and alpha ones together, by number; then testing builds; then nightly ones. Each of the three newest first.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -80,10 +92,35 @@
     "version": {
       "description": "One version of a module.",
       "type": "object",
-      "required": ["version", "api", "server", "status", "capabilities", "published", "packages"],
+      "required": ["version", "channel", "api", "server", "status", "capabilities", "published", "packages"],
       "properties": {
         "version": {
-          "$ref": "#/$defs/semver"
+          "$ref": "#/$defs/release"
+        },
+        "channel": {
+          "description": "The channel it is on: the one its version says.",
+          "enum": ["nightly", "testing", "alpha", "beta", "stable"]
+        },
+        "line": {
+          "description": "The release a testing or nightly build leads to, as in its witty.json. Left out for a numbered version.",
+          "$ref": "#/$defs/line"
+        },
+        "data": {
+          "description": "The data it keeps, so a server knows before a download whether the build can open what is there. Left out when it keeps none.",
+          "type": "object",
+          "required": ["format", "migratesFrom"],
+          "properties": {
+            "format": {
+              "description": "The format it keeps its data in.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "migratesFrom": {
+              "description": "The oldest format it can bring up to its own.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
         },
         "api": {
           "description": "The module API minor it needs: \"7\" or \"7.N\".",
@@ -307,10 +344,55 @@
       "type": "string",
       "pattern": "^ed25519:[A-Za-z0-9+/]{43}=$"
     },
-    "semver": {
-      "description": "Semantic version; a pre-release names the channel (alpha or beta).",
+    "release": {
+      "description": "A version, which says its channel: `1.2.3` is stable, `1.2.3-alpha` or `1.2.3-alpha.2` alpha, and `1.2.3-beta` or `1.2.3-beta.2` beta. A build that is work in progress has its date in UTC and which build of that day it is: `2026.12.22-testing.1` or `2026.12.22-nightly.1`. A date is never compared with a number.",
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.[0-9]+)?)?$"
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.(0|[1-9][0-9]*))?)?$|^[1-9][0-9]{3}\\.([1-9]|1[0-2])\\.([1-9]|[12][0-9]|3[01])-(testing|nightly)\\.[1-9][0-9]*$"
+    },
+    "line": {
+      "description": "A release line, `X.Y`: every version `X.Y.*`, with its pre-releases.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "picture": {
+      "description": "A picture a store shows, and what it must be.",
+      "type": "object",
+      "required": ["url", "sha256", "size", "type", "width", "height"],
+      "properties": {
+        "url": {
+          "description": "Where to get it: an https address, or a path from the folder this file is in.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "sha256": {
+          "description": "The digest of the whole file, in lowercase hexadecimal.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "description": "In bytes, at most 4 MB.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4194304
+        },
+        "type": {
+          "description": "What it is. Only an icon may be an SVG.",
+          "enum": ["image/png", "image/jpeg", "image/webp", "image/svg+xml"]
+        },
+        "width": {
+          "description": "In pixels.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "height": {
+          "description": "In pixels.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        }
+      }
     }
   }
 }

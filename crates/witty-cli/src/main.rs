@@ -74,6 +74,9 @@ enum Command {
         /// Also fail when witty.json's server range doesn't include this server version, such as 0.10.3-alpha
         #[arg(long)]
         server: Option<String>,
+        /// That server's release line, such as 0.10, when its version is a date
+        #[arg(long, requires = "server")]
+        line: Option<String>,
     },
     /// Raise the version in witty.json and every file that says it
     Bump {
@@ -394,14 +397,14 @@ async fn run(c: Cli) -> Result<Done, Done> {
             }
             Done::ok(json!({"version": version, "notes": notes}), notes)
         }
-        Command::Check { folders, strict, server } => {
+        Command::Check { folders, strict, server, line } => {
             let many = folders.len() > 1;
             let folders = if folders.is_empty() { vec![dir] } else { folders };
             let mut all = vec![];
             for dir in folders {
                 let (project, mut found) = project::check(&dir);
                 if let (Some(p), Some(server)) = (&project, &server) {
-                    found.extend(project::check_server(&dir, &p.manifest, server).map_err(usage)?);
+                    found.extend(project::check_server(&dir, &p.manifest, server, line.as_deref()).map_err(usage)?);
                 }
                 if many {
                     // Say which module each is in.

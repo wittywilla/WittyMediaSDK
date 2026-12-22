@@ -6,6 +6,7 @@
 //! capabilities).
 
 mod check;
+pub mod release;
 mod types;
 
 pub use check::{

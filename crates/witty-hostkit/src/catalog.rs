@@ -10,6 +10,7 @@ use crate::{CODES, package::signed_by};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use witty_diag::{Code, Diagnostic};
+use witty_manifest::release::{Server, fits, has_api};
 
 /// The format this reads: the module API it is for.
 pub const FORMAT: u32 = 7;
@@ -125,9 +126,9 @@ impl Version {
         self.packages.iter().find(|p| p.platform == platform).or_else(|| self.packages.iter().find(|p| p.platform == ANY))
     }
 
-    /// Whether a server of this version and module API can run it.
-    pub fn supports(&self, server: &str, api: &str) -> bool {
-        witty_manifest::fits(&self.server, server) == Some(true) && crate::package::has_api(api, &self.api)
+    /// Whether a server can run it.
+    pub fn supports(&self, server: &Server<'_>) -> bool {
+        fits(&self.server, server.version, server.line) == Some(true) && has_api(server.api, &self.api)
     }
 
     /// Whether this entry is of the version a manifest describes, and says of it what it says.
@@ -415,8 +416,9 @@ mod tests {
         let mut any = v.clone();
         any.packages[0].platform = ANY.into();
         assert!(any.package("windows-x64").is_some());
-        assert!(v.supports("0.10.1-alpha", "7.2"));
-        assert!(!v.supports("0.9.5", "7.2") && !v.supports("0.10.1", "6"));
+        let runs = |version, line, api| v.supports(&Server { version, line, api });
+        assert!(runs("0.10.1-alpha", None, "7.2") && runs("2026.12.22-testing.1", Some("0.10"), "7.2"));
+        assert!(!runs("0.9.5", None, "7.2") && !runs("0.10.1", None, "6") && !runs("2026.12.22-testing.1", Some("0.9"), "7.2"));
         let manifest = witty_manifest::parse(
             r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7",
             "server":">=0.10.0-alpha","permissions":[{"capability":"network","why":"Reads the weather.","hosts":["a.example.com"]}]}"#,

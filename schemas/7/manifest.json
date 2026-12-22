@@ -32,7 +32,12 @@
       "maxLength": 64
     },
     "version": {
-      "$ref": "#/$defs/semver"
+      "description": "In a module's source it is a number. A testing or nightly package has a date, which `witty pack --channel` writes into the package, with its line.",
+      "$ref": "#/$defs/release"
+    },
+    "line": {
+      "description": "The release a testing or nightly build leads to, as `X.Y`. A version that is a date needs it, and ranges are checked against it. A numbered version never has one, as it says so itself. `witty pack --channel` writes it.",
+      "$ref": "#/$defs/line"
     },
     "publisher": {
       "description": "The publisher's id in the catalogue, whose key signs the package.",
@@ -86,8 +91,17 @@
       "$ref": "#/$defs/path"
     },
     "icon": {
-      "description": "An SVG or PNG in the package.",
+      "description": "An SVG or PNG in the package, at most 1 MB.",
       "$ref": "#/$defs/path"
+    },
+    "screenshots": {
+      "description": "Pictures of the module a store shows, in this order: PNG, JPEG or WebP files in the package, each at most 4 MB and 8192 pixels a side.",
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/path"
+      }
     },
     "categories": {
       "type": "array",
@@ -326,9 +340,19 @@
   ],
   "$defs": {
     "semver": {
-      "description": "Semantic version; a pre-release names the channel (alpha or beta).",
+      "description": "Semantic version, perhaps an alpha or beta one.",
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.[0-9]+)?)?$"
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.(0|[1-9][0-9]*))?)?$"
+    },
+    "release": {
+      "description": "A version, which says its channel: `1.2.3` is stable, `1.2.3-alpha` or `1.2.3-alpha.2` alpha, and `1.2.3-beta` or `1.2.3-beta.2` beta. A build that is work in progress has its date in UTC and which build of that day it is: `2026.12.22-testing.1` or `2026.12.22-nightly.1`. A date is never compared with a number.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.(0|[1-9][0-9]*))?)?$|^[1-9][0-9]{3}\\.([1-9]|1[0-2])\\.([1-9]|[12][0-9]|3[01])-(testing|nightly)\\.[1-9][0-9]*$"
+    },
+    "line": {
+      "description": "A release line, `X.Y`: every version `X.Y.*`, with its pre-releases.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
     },
     "range": {
       "description": "A version range: \">=1.2.0 <2.0.0\", \"^1.2.0\", \"~1.2.0\" or an exact version.",
@@ -1586,6 +1610,11 @@
       "properties": {
         "format": {
           "description": "The shape of the data this version keeps. Raised on every migration.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "migratesFrom": {
+          "description": "The oldest format the migrations can bring up to this one. 1, so every earlier one, without it.",
           "type": "integer",
           "minimum": 1
         },

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use crate::{BUNDLED, Contribution, FILE, Manifest, Opens, Run};
+use crate::{BUNDLED, Contribution, FILE, Manifest, Opens, Run, release::Release};
 use regex_lite::Regex;
 use serde_json::Value;
 use std::{
@@ -76,6 +76,10 @@ codes! {
     WM1080 "A hidden section with nothing in its place" "A settings page with hidden: true takes the server's own section with that id out of the menu, so it has to say in launch which page of the module opens instead." "Add launch, or take hidden out."
     WM1081 "A description that is too long" "The Markdown file description names is what a store shows about a module, and what a release changes and what stays with it go there too. It may have at most 8000 characters." "Shorten it, and link to the rest."
     WM1082 "An unfinished version" "status says experimental or incomplete. A server says so and installs it only when an administrator agrees. This is a note, and never fails a check." "Set status to stable or beta when the version is finished."
+    WM1083 "The release line isn't as it should be" "A testing or nightly build has a date for a version, so it says in line which release it leads to: ranges are checked against that. A numbered version says it itself, and never has a line." "Leave line out of the module's own witty.json, and give version a number. witty pack --channel testing writes a date and its line into the package."
+    WM1084 "Not a version" "A version is 1.2.3, or 1.2.3-alpha, 1.2.3-alpha.2, 1.2.3-beta or 1.2.3-beta.2 for one before it. A testing or nightly build has a real date and its number that day, such as 2026.12.22-testing.1. No other suffix is known, and no number starts with a zero." "Give the module a numbered version. witty pack --channel writes a date into the package."
+    WM1085 "Data from a later format" "data.migratesFrom is the oldest format this version can bring up to data.format, so it can't be a later one." "Set it to data.format or lower, or leave it out when every earlier format can be brought up."
+    WM1086 "A picture a store can't show" "The icon or a screenshot isn't a picture a store takes: an SVG or PNG icon of at most 1 MB, and PNG, JPEG or WebP screenshots of at most 4 MB each, all of 1 to 8192 pixels a side. An SVG needs a width and height, or a viewBox." "Save the picture again in one of those forms, or smaller."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -145,7 +149,8 @@ pub fn parse(text: &str) -> Result<Manifest, Vec<Diagnostic>> {
     let wrong: Vec<_> = witty_schemas::check_manifest(&doc)
         .into_iter()
         .map(|m| {
-            let mut d = Diagnostic::new(&WM1003, m.message).at(FILE, &m.pointer).locate(text);
+            let code = if m.pointer == "/version" && m.keyword == "pattern" { &WM1084 } else { &WM1003 };
+            let mut d = Diagnostic::new(code, m.message).at(FILE, &m.pointer).locate(text);
             let hint = match m.keyword.as_str() {
                 _ if ["/delivery", "/minServer"].contains(&m.pointer.as_str()) => {
                     "That is the manifest of module API 6. Module API 7 has one kind of module: witty schema manifest"
@@ -161,7 +166,24 @@ pub fn parse(text: &str) -> Result<Manifest, Vec<Diagnostic>> {
             d
         })
         .collect();
-    if wrong.is_empty() { serde_json::from_value(doc).map_err(bad) } else { Err(wrong) }
+    if !wrong.is_empty() {
+        return Err(wrong);
+    }
+    let m: Manifest = serde_json::from_value(doc).map_err(bad)?;
+    let wrong = |code, at: &str, why: String| Err(vec![Diagnostic::new(code, why).at(FILE, at).locate(text)]);
+    match m.version.parse::<Release>() {
+        Err(why) => return wrong(&WM1084, "/version", why),
+        Ok(r) => {
+            if let Err(why) = r.line(m.said_line()) {
+                return wrong(&WM1083, if m.line.is_empty() { "/version" } else { "/line" }, why);
+            }
+        }
+    }
+    if let Some(d) = m.keeps().filter(|d| d.migrates_from > d.format) {
+        let why = format!("it brings up data from format {}, and keeps format {}", d.migrates_from, d.format);
+        return wrong(&WM1085, "/data/migratesFrom", why);
+    }
+    Ok(m)
 }
 
 /// What [`check_with`] checks besides the manifest itself.
@@ -270,6 +292,7 @@ pub fn packed(dir: &Path, m: &Manifest) -> std::collections::BTreeSet<String> {
     let credits = m.bundled.iter().flat_map(|b| [&b.text, &b.offer]);
     out.extend(
         one.chain(credits)
+            .chain(&m.screenshots)
             .chain(m.provides.iter().map(|p| &p.contract))
             .chain(m.events.emit.iter().map(|e| &e.schema))
             .filter(|f| !f.is_empty())
@@ -1400,6 +1423,9 @@ impl Checker<'_> {
                 self.path(name, at, false);
             }
         }
+        for (i, name) in self.m.screenshots.iter().enumerate() {
+            self.path(name, &pointer!["screenshots", i], false);
+        }
         let long = std::fs::read_to_string(self.dir.join(&self.m.description)).unwrap_or_default().chars().count();
         if !self.m.description.is_empty() && long > LONGEST_DESCRIPTION {
             let why = format!("{} has {long} characters, and may have {LONGEST_DESCRIPTION}", self.m.description);
@@ -2028,6 +2054,60 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(codes(module(pages(json!({"hidden":true}))).path()), ["WM1080 /settingsPages/0/hidden"]);
+    }
+
+    #[test]
+    fn a_version_is_a_number_or_a_date_with_its_line() {
+        for (version, line, want) in [
+            ("0.5.0-beta.2", None, vec![]),
+            ("2026.12.22-testing.1", Some("0.5"), vec![]),
+            ("2026.12.22-nightly.12", Some("0.10"), vec![]),
+            ("0.5.0", Some("0.5"), vec!["WM1083 /line"]),
+            ("2026.12.22", Some("0.5"), vec!["WM1083 /line"]),
+            ("2026.12.22-testing.1", None, vec!["WM1083 /version"]),
+            ("2026.12.22-testing.1", Some("0.5.0"), vec!["WM1003 /line"]),
+            ("2026.12.22-testing.1", Some("0.05"), vec!["WM1003 /line"]),
+            ("0.5.0-rc.1", None, vec!["WM1084 /version"]),
+            ("0.5.0-dev", None, vec!["WM1084 /version"]),
+            ("0.5.0-alpha.01", None, vec!["WM1084 /version"]),
+            ("0.5.0-testing.1", None, vec!["WM1084 /version"]),
+            ("2026.12.22-testing", Some("0.5"), vec!["WM1084 /version"]),
+            ("2026.12.22-testing.0", Some("0.5"), vec!["WM1084 /version"]),
+            ("2026.02.03-testing.1", Some("0.5"), vec!["WM1084 /version"]),
+            // The schema can't know which months are short.
+            ("2026.2.30-testing.1", Some("0.5"), vec!["WM1084 /version"]),
+        ] {
+            let mut m = json!({"version": version});
+            if let Some(l) = line {
+                m["line"] = json!(l);
+            }
+            assert_eq!(codes(module(m).path()), want, "{version} {line:?}");
+        }
+    }
+
+    #[test]
+    fn data_is_brought_up_from_an_earlier_format() {
+        let of = |data: &str| {
+            let text = r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha""#;
+            parse(&format!("{text}{data}}}")).map(|m| m.keeps().map(|d| (d.format, d.migrates_from)))
+        };
+        assert_eq!(of("").unwrap(), None);
+        assert_eq!(of(r#","data":{"backup":"library"}"#).unwrap(), Some((1, 1)), "format 1, when it doesn't say");
+        assert_eq!(of(r#","data":{"format":4,"migrations":"main"}"#).unwrap(), Some((4, 1)));
+        assert_eq!(of(r#","data":{"format":4,"migratesFrom":3,"migrations":"main"}"#).unwrap(), Some((4, 3)));
+        let e = of(r#","data":{"format":2,"migratesFrom":3,"migrations":"main"}"#).unwrap_err();
+        assert_eq!((e[0].code.as_str(), e[0].pointer.as_str()), ("WM1085", "/data/migratesFrom"));
+    }
+
+    #[test]
+    fn a_screenshot_is_a_file_that_is_packed() {
+        let d = module(json!({"screenshots":["shots/one.png"]}));
+        assert_eq!(codes(d.path()), ["WM1004 /screenshots/0"]);
+        std::fs::create_dir(d.path().join("shots")).unwrap();
+        std::fs::write(d.path().join("shots/one.png"), "x").unwrap();
+        assert!(codes(d.path()).is_empty());
+        let m = check(d.path(), None).manifest.unwrap();
+        assert!(packed(d.path(), &m).contains("shots/one.png"));
     }
 
     #[test]

@@ -10,7 +10,7 @@ use witty_hostkit::{
 };
 
 const CATALOG: &str = r#"{"format":7,"modules":[{"id":"hello","name":"H","summary":"Greets.","publisher":"ed25519:AAAA","repo":"a/b",
-"categories":["tools"],"versions":[{"version":"1.0.0","api":"7","server":">=0.10.0-alpha","status":"stable","capabilities":[],
+"categories":["tools"],"versions":[{"version":"1.0.0","channel":"stable","api":"7","server":">=0.10.0-alpha","status":"stable","capabilities":[],
 "published":"2026-01-01T00:00:00Z","packages":[{"platform":"any","url":"https://example.com/a.wmod","size":5,"sha256":"00"}]}]}]}"#;
 const WITHDRAWALS: &str = r#"{"format":1,"module":"hello","withdrawn":[{"version":"1.0.0","severity":"broken","reason":"It loses data.",
 "at":"2026-12-01T10:00:00Z"}]}"#;

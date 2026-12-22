@@ -3,6 +3,7 @@
 
 #![allow(missing_docs, reason = "schemas/7/manifest.json says what each field means, and is what editors show")]
 
+use crate::release;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, time::Duration};
 
@@ -27,6 +28,7 @@ object! {
         id: String,
         name: String,
         version: String,
+        line: String,
         publisher: String,
         license: String,
         repo: String,
@@ -38,6 +40,7 @@ object! {
         summary: String,
         description: String,
         icon: String,
+        screenshots: Vec<String>,
         categories: Vec<String>,
         requires: BTreeMap<String, String>,
         permissions: Vec<Permission>,
@@ -188,7 +191,7 @@ object! {
     /// An event sent, with the schema of its data.
     Emit { r#type: String, schema: String, }
     /// What the module keeps.
-    Data { format: Option<u32>, migrations: String, backup: String, export: bool, uninstall: String, personal: bool, }
+    Data { format: Option<u32>, migrates_from: Option<u32>, migrations: String, backup: String, export: bool, uninstall: String, personal: bool, }
     /// What the module may write into a library's folder.
     LibraryFiles { max_bytes: Option<u64>, }
     /// How one process is made.
@@ -248,6 +251,16 @@ impl Subscription {
 }
 
 impl Manifest {
+    /// The release line it says beside its version, when it says one.
+    pub fn said_line(&self) -> Option<&str> {
+        Some(self.line.as_str()).filter(|l| !l.is_empty())
+    }
+
+    /// The data it keeps, when it keeps any.
+    pub fn keeps(&self) -> Option<release::Data> {
+        self.data.as_ref().map(|d| release::Data { format: d.format.unwrap_or(1), migrates_from: d.migrates_from.unwrap_or(1) })
+    }
+
     /// The programs of its own that it starts and that are no process of it: what `programs` lists
     /// that is neither a tool of the host nor one of its processes.
     pub fn own_programs(&self) -> impl Iterator<Item = &str> {
@@ -346,65 +359,4 @@ pub fn size(s: &str) -> Option<u64> {
         _ => return None,
     };
     s[..split].parse::<u64>().ok()?.checked_mul(unit)
-}
-
-/// Whether a version is in a range of the manifest's kind, such as `^1.2.0` or `>=0.10.0-alpha`.
-/// Pre-releases count as versions like any other, and those of a range's excluded end are out too:
-/// `<0.11.0` leaves out `0.11.0-alpha`. `None` when either can't be read.
-pub fn fits(range: &str, version: &str) -> Option<bool> {
-    use semver::{Prerelease, Version};
-    let v = Version::parse(version).ok()?;
-    let before = |major, minor, patch| Version { pre: Prerelease::new("0").expect("it is one"), ..Version::new(major, minor, patch) };
-    if let Some(r) = range.strip_prefix('^') {
-        let from = Version::parse(r).ok()?;
-        let to = match (from.major, from.minor, from.patch) {
-            (0, 0, p) => before(0, 0, p + 1),
-            (0, m, _) => before(0, m + 1, 0),
-            (m, _, _) => before(m + 1, 0, 0),
-        };
-        return Some(v >= from && v < to);
-    }
-    if let Some(r) = range.strip_prefix('~') {
-        let from = Version::parse(r).ok()?;
-        return Some(v >= from && v < before(from.major, from.minor + 1, 0));
-    }
-    let mut ok = true;
-    for part in range.split(' ') {
-        let sign = part.trim_end_matches(|c: char| !['<', '>', '='].contains(&c));
-        let sign = &sign[..sign.len().min(2)];
-        let end = Version::parse(&part[sign.len()..]).ok()?;
-        ok &= match sign {
-            ">=" => v >= end,
-            ">" => v > end,
-            "<=" => v <= end,
-            "<" if end.pre.is_empty() => v < before(end.major, end.minor, end.patch),
-            "<" => v < end,
-            "" => v == end,
-            _ => return None,
-        };
-    }
-    Some(ok)
-}
-
-#[cfg(test)]
-#[test]
-fn versions_fit_ranges() {
-    for (range, version, want) in [
-        (">=0.10.0-alpha", "0.10.1-alpha", Some(true)),
-        (">=0.10.0-alpha <0.11.0", "0.11.0-alpha", Some(false)),
-        (">=0.10.0 <=0.11.0", "0.11.0", Some(true)),
-        (">=0.10.0", "0.10.0-alpha", Some(false)),
-        (">1.0.0", "1.0.0", Some(false)),
-        ("^1.2.0", "1.9.0-beta", Some(true)),
-        ("^1.2.0", "2.0.0-alpha", Some(false)),
-        ("^0.2.0", "0.3.0", Some(false)),
-        ("^0.0.3", "0.0.4", Some(false)),
-        ("~1.2.0", "1.3.0-alpha", Some(false)),
-        ("1.2.3", "1.2.3", Some(true)),
-        ("1.2.3", "1.2.4", Some(false)),
-        ("", "1.0.0", None),
-        (">=1.0.0", "x", None),
-    ] {
-        assert_eq!(fits(range, version), want, "{range} {version}");
-    }
 }

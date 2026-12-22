@@ -305,6 +305,7 @@ mod tests {
         package::{Host, install},
         withdrawals::{Entry, Severity, Withdrawals},
     };
+    use witty_manifest::release::Server;
 
     fn read(p: &Path) -> Files {
         let mut z = ZipArchive::new(BufReader::new(File::open(p).unwrap())).unwrap();
@@ -539,7 +540,7 @@ mod tests {
             p
         };
         let modules = d.path().join("modules");
-        let host = Host { version: "0.10.3-alpha", api: "7.2", platform: "linux-x64" };
+        let host = Host { server: Server { version: "0.10.3-alpha", line: None, api: "7.2" }, platform: "linux-x64" };
         let put = |p: &Path| install(p, None, &host, &modules, None);
         let first = make("1.0.0-alpha", "", &ours);
         let i = put(&first).unwrap();
@@ -551,9 +552,9 @@ mod tests {
         assert_eq!(code(put(&make("1.0.0-beta", "", &theirs))), "WM6006");
         put(&make("1.0.0-beta", "", &ours)).unwrap();
 
-        let old = Host { version: "0.9.5-alpha", ..host };
+        let old = Host { server: Server { version: "0.9.5-alpha", ..host.server }, ..host };
         assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, None)), "WM6010");
-        let old = Host { api: "8.0", ..host };
+        let old = Host { server: Server { api: "8.0", ..host.server }, ..host };
         assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, None)), "WM6010");
         let runs = r#""processes":{"main":{"limits":{"memory":"8MB","cpu":0.1}}},"build":{"main":{"kind":"command","command":["sh","-c","echo > $WITTY_OUT"]}},"#;
         if cfg!(unix) {
@@ -581,7 +582,7 @@ mod tests {
         std::fs::write(&k, keygen().0).unwrap();
         sign(&p, &k).unwrap();
         let modules = d.path().join("modules");
-        let host = Host { version: "0.10.3-alpha", api: "7.2", platform: "linux-x64" };
+        let host = Host { server: Server { version: "0.10.3-alpha", line: None, api: "7.2" }, platform: "linux-x64" };
         let list = |module: &str, version: &str, severity| Withdrawals {
             format: 1,
             module: module.into(),

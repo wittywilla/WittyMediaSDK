@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use witty_diag::Diagnostic;
-use witty_manifest::{FILE, fits};
+use witty_manifest::{FILE, release::fits};
 
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
@@ -202,7 +202,7 @@ pub fn raise_range(range: &str, version: &str) -> std::result::Result<String, St
         }
     }
     let out = std::iter::once(format!(">={version}")).chain(upper).collect::<Vec<_>>().join(" ");
-    match fits(&out, version) {
+    match fits(&out, version, None) {
         Some(true) => Ok(out),
         _ => Err(format!("{version} is beyond the upper end of {range:?}: change the range by hand")),
     }
