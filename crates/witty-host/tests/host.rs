@@ -1797,7 +1797,8 @@ async fn a_diagnose_reports_stops_when_cancelled_and_fails_when_it_goes_quiet() 
 async fn an_upload_is_read_only_by_the_module_its_command_got_it_and_only_for_a_while() {
     use witty_host::Durations;
     let (_d, h) = start(json!({}), |o| {
-        o.durations = Durations { upload_after_answer: Duration::from_secs(2), upload_most: Duration::from_secs(8), ..Durations::default() }
+        o.durations =
+            Durations { upload_after_answer: Duration::from_secs(200), upload_most: Duration::from_secs(800), ..Durations::default() }
     });
     let sam = 1;
     let bytes: Vec<u8> = (0..300_000_u32).map(|i| (i % 253) as u8).collect();
@@ -1832,17 +1833,17 @@ async fn an_upload_is_read_only_by_the_module_its_command_got_it_and_only_for_a_
     assert_eq!(other.upload(&id).await.unwrap_err().code, "WM4001");
     assert_eq!(other.upload(&id).await.unwrap_err().status, 404);
     assert_eq!(h.client(None).upload("upload-nope").await.unwrap_err().code, "WM4001");
-    // A while after the command answered, it is gone.
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    // A while after the command answered, it is gone. (The host's clock is moved on, here and below:
+    // waiting for real makes a busy machine fail.)
+    h.advance(Duration::from_secs(201));
     assert_eq!(ask(&h, sam, &format!("upload-{id}")).await.1["code"], "WM4001");
-    // And never more than its most after it came, however lately a command answered. (The host's
-    // clock is moved on for the wait before the command.)
+    // And never more than its most after it came, however lately a command answered.
     let late = h.upload(b"late".to_vec(), "late.txt", "text/plain");
-    h.advance(Duration::from_secs(7));
+    h.advance(Duration::from_secs(700));
     h.upload_command(people().get(sam), "take", "clips", &late).await.unwrap();
     assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.0, 200);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.1["code"], "WM4001", "8 s after it came, 1.5 s after the answer");
+    h.advance(Duration::from_secs(101));
+    assert_eq!(ask(&h, sam, &format!("upload-{late}")).await.1["code"], "WM4001", "801 s after it came, 101 s after the answer");
     h.stop().await;
 }
 
