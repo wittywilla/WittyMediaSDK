@@ -123,6 +123,7 @@ What a `command` action can run.
 | `rewind.open` | Client-handled, in the game player: opens the player's rewind panel. No request. |
 | `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. |
 | `refresh` | Asks for the page again. |
+| `section.retry` | Client-handled, from the Try again button of a section that could not be loaded: asks params.url (the section's more.url) again, as it does for the rest of the section's items, and draws what it answers in place of the message (params.node is the section). |
 | `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. |
 | `setup.done` | Administrators: marks a module's setup step finished (params.module, params.step), as a wizard's Finish does, so "Finish setting up" leaves Home; skip only puts it off. |
 | `settings.save` | Saves values of a module's settings page (params.module, params.page): params.values, {name: value}, at params.scope, profile (the person's own, for settings the module declares person-scoped) or server (administrators). A control's save on change sends its own {name: value} as params.values. |

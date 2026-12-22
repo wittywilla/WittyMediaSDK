@@ -232,6 +232,7 @@ Added by the server:
 - **desktop:** Picture with a hover scrim and play button when it can be played, title and subtitle under it; a context menu on right click.
 - **phone:** Picture, then title and subtitle under it in the title and caption sizes. A long press opens the app's own item menu.
 - **tv:** The picture at the row's card size with the system focus effect (lift, parallax on tvOS; scale 1.08 and a 3-point ring in token accent elsewhere); the title appears under the focused card only, unless showTitles.
+- **empty:** No picture to draw: the shape filled with token surface and the item kind's icon (a library icon when it has none) in token hintText. The title still stands under it, and the card takes focus and acts as any other.
 - **error:** The picture's place filled with token bg3 and the item kind's icon.
 - **loading:** A grey rounded rectangle of the card's shape.
 
@@ -255,6 +256,8 @@ Added by the server:
 - **desktop:** Text tabs with an underline in token accent, left-aligned; arrow keys move between them, Enter selects.
 - **phone:** A segmented control (segments) or a scrolling row of text tabs with an underline (tabs); swiping the content sideways changes tab.
 - **tv:** A row of pills centred above the content; left and right move between them and the content changes as focus moves; down enters the content.
+- **empty:** A tab whose sections all have nothing to show keeps its place in the bar, with an empty panel.
+- **loading:** After a tab is chosen the page is asked for again with tab=<id>: the chosen tab is drawn selected at once and the earlier content stays, dimmed, until the answer arrives.
 
 ```json
 {
@@ -424,6 +427,9 @@ Added by the server:
 **Accessibility.** Role: region, labelled by the title.
 
 - **all:** A panel at elevation 1 with its title in the heading size. continue holds a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data.
+- **empty:** Left out of the grid by the server when its source has nothing: no panel and no gap are drawn.
+- **error:** Left out in the same way; the other widgets keep their cells.
+- **loading:** The panel and its heading, with grey rows where the cards will be.
 
 ```json
 {
@@ -835,6 +841,8 @@ Added by the server:
 |---|---|---|
 | `preview` | object of ChannelPreview | What the preview shows for it |
 
+**Accessibility.** Role: row, in the grid. Label: the channel, "<number> <name>"; the row's gridcells are its slots, so a reader hears the channel first and then each programme with its time. A dimmed row is read as unavailable.
+
 
 ## TimeSlot
 
@@ -854,6 +862,8 @@ One thing on a TimeGrid's row, placed by its start and end. Made by the server.
 | `time` | string | Its start and end written for the person: "8:00 PM to 9:00 PM". |
 | `actions` | list of ActionButton | What holding Select, a long press or a right click offers. |
 | `itemId` | string | Item |
+
+**Accessibility.** Role: gridcell, in its row. Label: "<title>, <subtitle>, <time>, <flags>", then "On now" while it is: the programme, then when it is on, the channel being the row's name. A slot with a progress is the one on now.
 
 
 ## Banner
@@ -955,6 +965,8 @@ Added by the server:
 **Accessibility.** Role: status (alert for warning and danger). Label: "<title>. <text>".
 
 - **all:** A rounded block in token bg2 with a 4-point bar at its leading edge in the tone's colour (accent, ok, warn, danger), the icon, title in the title size, text in body, and the button at the end (below on a phone). With dismiss, a second, quieter button beside the first (after it; below it on a phone) runs dismiss.op with dismiss.params, then the page is asked for again. It takes focus only when it has a button; on a TV each button is its own focus stop, the main one first.
+- **busy:** While its button's command runs the button shows a spinner and ignores presses; the notice keeps its place.
+- **dismissed:** Once dismiss.op has run, the page is asked for again and the notice is gone from it.
 
 ```json
 {
@@ -1086,9 +1098,17 @@ A button that opens a place in the app, one of the app's own screens, or a web p
 | `copy` | text | A text put on the clipboard; the app says Copied. |
 | `back` | bool | Closes the page: Back. Default: `false`. |
 
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `disabled` | bool | The button's command is not carried out by the server yet: it is drawn but cannot be pressed. |
+
 **Accessibility.** Role: button (link on the web when it navigates). Label: the label.
 
 - **all:** The platform's own button: filled in token accent with accentFg text (primary), outlined (secondary) or text only (ghost); at least 44 points tall on touch devices, 66 on a television.
+- **busy:** While its command runs the button keeps its size, shows a spinner where its icon is, ignores presses and is read as busy; it is as before once the command answers.
+- **disabled:** Drawn as any button, but pressing it does nothing and assistive technology reads it as disabled. The server sets props.disabled on a button whose command it does not carry out yet.
 
 ```json
 {
@@ -1120,6 +1140,8 @@ Added by the server:
 **Accessibility.** Role: img with alt as its label; hidden when alt is empty and it isn't a link.
 
 - **all:** The picture at the content width (at most 960 points) in its aspect, asked for at the width in props.image. Focusable only with a to.
+- **error:** The same rectangle filled with token bg3 with the photo icon in token hintText. Its alt text is still its label.
+- **loading:** A rectangle of the aspect filled with token surface (rounded when rounded), no spinner, until the picture arrives.
 
 ```json
 {
@@ -1157,6 +1179,7 @@ Added by the server:
 - **desktop:** A search field at most 560 points wide with a clear button while it holds text. With a target, the grid under it narrows as the person types, after the pause; Escape clears it.
 - **phone:** A search field under the title with a clear button while it holds text. With a target, the grid narrows as the person types, after the pause, without leaving the page.
 - **tv:** A search field the remote reaches first; OK opens the keyboard, and with a target the grid under it narrows as letters are typed, after the pause. Back clears it, then leaves.
+- **searching:** From the pause after the last letter until the answer arrives, the clear button's icon is a spinner. The field stays editable, and with a target the grid keeps its items, dimmed, until the new ones arrive.
 
 ```json
 {
@@ -1239,6 +1262,7 @@ Added by the server:
 
 **Accessibility.** Role: button when it opens something, else text. Label: "<title>, <subtitle>, <trailing>".
 
+- **disabled:** A row whose control's conditions don't hold: its words and control in token hintText, the control off and read as disabled, no stop for focus. Its own action, if it has one, still works.
 
 ## Form
 

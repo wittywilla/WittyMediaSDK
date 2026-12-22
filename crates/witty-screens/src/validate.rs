@@ -659,7 +659,7 @@ impl<'m> Validator<'m> {
                 self.err(format!("{at}/label"), "Say what it orders by, such as Series.", "an order needs a label");
             }
         }
-        if list.is_empty() && p.texts("sorts").is_some_and(|s| s.is_empty()) {
+        if list.is_empty() && p.texts("sorts").is_some_and(|s| s.is_empty()) && p.array("fields").is_empty() {
             self.warn(at, "Name an order in sorts or ownSorts, or leave sorts out.", "the filter bar offers no order");
         }
     }

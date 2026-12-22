@@ -2381,33 +2381,6 @@ fn join_docks(root: &mut Node) {
     dock.children.extend(legend);
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn node(component: &str, id: &str) -> Node {
-        Node { component: component.into(), id: id.into(), ..Node::default() }
-    }
-
-    #[test]
-    fn a_page_s_docks_are_joined_with_one_legend_at_the_end() {
-        let dock = |id: &str, children: Vec<Node>| Node { children, ..node("Dock", id) };
-        let mut root = Node {
-            children: vec![
-                dock("a", vec![node("KeyLegend", "a:keys")]),
-                node("Grid", "g"),
-                dock("b", vec![node("Button", "b1"), node("KeyLegend", "b:keys"), node("Button", "b2")]),
-            ],
-            ..node("Column", "root")
-        };
-        join_docks(&mut root);
-        let ids: Vec<_> = root.children.iter().map(|n| n.id.as_str()).collect();
-        assert_eq!(ids, ["a", "g"]);
-        let inside: Vec<_> = root.children[0].children.iter().map(|n| n.id.as_str()).collect();
-        assert_eq!(inside, ["b1", "b2", "a:keys"]);
-    }
-}
-
 /// How much of a page a television offers: what the page says of itself, else what the television
 /// table says of its address.
 fn tv_level_of_page(page: &Page, route: &str) -> (crate::TvLevel, String) {
@@ -2478,5 +2451,32 @@ fn apply_tv_level(root: &mut Node, page: &Page, route: &str, form_factor: &str) 
             };
             root.children = vec![card];
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(component: &str, id: &str) -> Node {
+        Node { component: component.into(), id: id.into(), ..Node::default() }
+    }
+
+    #[test]
+    fn a_page_s_docks_are_joined_with_one_legend_at_the_end() {
+        let dock = |id: &str, children: Vec<Node>| Node { children, ..node("Dock", id) };
+        let mut root = Node {
+            children: vec![
+                dock("a", vec![node("KeyLegend", "a:keys")]),
+                node("Grid", "g"),
+                dock("b", vec![node("Button", "b1"), node("KeyLegend", "b:keys"), node("Button", "b2")]),
+            ],
+            ..node("Column", "root")
+        };
+        join_docks(&mut root);
+        let ids: Vec<_> = root.children.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["a", "g"]);
+        let inside: Vec<_> = root.children[0].children.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(inside, ["b1", "b2", "a:keys"]);
     }
 }

@@ -483,7 +483,11 @@
         "source": {"description": "builtin, config or draft.", "type": "string"},
         "configRevision": {"description": "The revision of the configuration.", "type": "integer"},
         "ttlSeconds": {"description": "How long to show it before asking again.", "type": "integer"},
-        "refreshSec": {"description": "Something on it is in progress: ask again this many seconds after the last answer.", "type": "integer"}
+        "refreshSec": {"description": "Something on it is in progress: ask again this many seconds after the last answer.", "type": "integer"},
+        "language": {
+          "description": "The language its words are in, when it is not English: the catalogue's `words` locale the app's own language was read as. What draws the page says its own words in it.",
+          "type": "string"
+        }
       },
       "additionalProperties": false
     },
@@ -1585,6 +1589,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1641,6 +1646,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1808,6 +1814,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1837,7 +1844,11 @@
         "download": {"type": "string", "description": "A file on this server to save: a path beginning /api/.", "maxLength": 600},
         "filename": {"type": "string", "description": "The download's file name."},
         "copy": {"type": "string", "description": "A text put on the clipboard; the app says Copied."},
-        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false}
+        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false},
+        "disabled": {
+          "type": "boolean",
+          "description": "The button's command is not carried out by the server yet: it is drawn but cannot be pressed."
+        }
       },
       "additionalProperties": false
     },
@@ -2012,6 +2023,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -2085,6 +2097,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"

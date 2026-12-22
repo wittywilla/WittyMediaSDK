@@ -366,7 +366,7 @@ fn a_theme_file_is_checked_strictly() {
     f.scene.as_mut().unwrap().layers.push(serde_json::json!({"type": "image", "file": "missing.png"}));
     f.tv_theme = "nope".into();
     let e = f.check(&BTreeSet::new()).unwrap_err();
-    for says in ["id", "overrides.bg", "overrides.focus", "radius", "heroScrim", "missing.png", "tvTheme"] {
+    for says in ["id", "overrides.bg", "overrides.focus", "radius", "heroScrim", "scene.layers", "tvTheme"] {
         assert!(e.0.iter().any(|p| p.contains(says)), "{says}: {e}");
     }
     let unknown = r##"{"name": "x", "builtin": true, "seeds": {}}"##;
@@ -449,7 +449,7 @@ fn installed_themes_are_kept_while_their_package_is_the_same() {
     let memo = ThemeMemo::new();
     let mut reads = 0;
     let file = themes::built_in("oled").unwrap().file.clone();
-    let mut read = |n: &mut i32| -> Result<ThemeData, ()> {
+    let read = |n: &mut i32| -> Result<ThemeData, ()> {
         *n += 1;
         Ok(ThemeData::work_out(ThemeFile { id: "x".into(), ..file.clone() }, false).unwrap())
     };

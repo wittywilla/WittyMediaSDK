@@ -2236,7 +2236,7 @@
               "person"
             ],
             "cardStyle": "person",
-            "description": "The game this profile is playing with others: the room first (a view: its code for the host), then each player as a person, or Waiting\u2026 for a free seat.",
+            "description": "The game this profile is playing with others: the room first (a view: its code for the host), then each player as a person, or Waiting… for a free seat.",
             "icon": "users",
             "params": [
               {
@@ -2521,6 +2521,56 @@
             "path": "/api/v2/modules/wittyplay/setup/games",
             "description": "Administrators: WittyPlay's first-run step is put off; everything in it is in WittyPlay's Settings.",
             "body": "{\"skip\":true}"
+          },
+          {
+            "op": "wittyplay:kids.friends",
+            "label": "Choose a Kids profile's friends",
+            "description": "WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends.",
+            "params": [
+              {
+                "name": "friends",
+                "type": "ints",
+                "label": "Profiles",
+                "required": true
+              }
+            ]
+          },
+          {
+            "op": "wittyplay:memory.delete",
+            "label": "Delete this memory",
+            "description": "WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name).",
+            "params": [
+              {
+                "name": "name",
+                "type": "string",
+                "label": "Screenshot",
+                "required": true
+              }
+            ]
+          },
+          {
+            "op": "wittyplay:online.set",
+            "label": "Save friends and privacy",
+            "description": "WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all).",
+            "params": [
+              {
+                "name": "sharePlaying",
+                "type": "bool",
+                "label": "Show friends what I play",
+                "required": true
+              },
+              {
+                "name": "appearOnline",
+                "type": "bool",
+                "label": "Appear online",
+                "required": true
+              }
+            ]
+          },
+          {
+            "op": "wittyplay:screenshot.keep",
+            "label": "Keep the screenshot",
+            "description": "WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories."
           }
         ],
         "navigation": [

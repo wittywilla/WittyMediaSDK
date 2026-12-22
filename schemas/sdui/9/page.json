@@ -1283,6 +1283,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1339,6 +1340,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1505,6 +1507,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1718,6 +1721,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1783,6 +1787,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"

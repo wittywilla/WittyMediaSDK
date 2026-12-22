@@ -22,14 +22,16 @@
       "additionalProperties": {"$ref": "#/$defs/Layout"}
     },
     "theme": {"description": "What the theme tokens of components mean."},
+    "themes": {"description": "The built-in themes and the design tables every theme shares.", "$ref": "#/$defs/ThemeSet"},
     "tvThemes": {"description": "The looks of live TV."},
     "remote": {"description": "The keys of the remote."},
-    "tvLevels": {"description": "How much of each screen a television offers."},
-    "settingsMenu": {"description": "The settings menu."},
+    "tvLevels": {"description": "How much of each screen a television offers.", "$ref": "#/$defs/TvLevels"},
+    "settingsMenu": {"description": "The settings menu.", "$ref": "#/$defs/SettingsMenu"},
     "stockPages": {"description": "The built-in pages.", "type": "array", "items": {"$ref": "#/$defs/Page"}},
     "stockNavigation": {"description": "The built-in menu.", "$ref": "#/$defs/Navigation"},
     "presets": {"description": "The presets.", "type": "array", "items": {"$ref": "#/$defs/Preset"}},
     "icons": {"description": "The icons and their shapes.", "$ref": "#/$defs/IconSet"},
+    "words": {"description": "The words the renderer writes itself, in every language it ships.", "$ref": "#/$defs/Words"},
     "nativeViews": {"type": "array", "items": {"$ref": "#/$defs/EnumOption"}},
     "music": true,
     "placeholders": {"type": "array", "items": {"$ref": "#/$defs/EnumOption"}},
@@ -72,6 +74,7 @@
     "experiences",
     "profiles",
     "theme",
+    "themes",
     "tvThemes",
     "remote",
     "tvLevels",
@@ -80,6 +83,7 @@
     "stockNavigation",
     "presets",
     "icons",
+    "words",
     "nativeViews",
     "music",
     "placeholders",
@@ -599,6 +603,292 @@
       "additionalProperties": false,
       "required": ["experience", "nav", "size"]
     },
+    "ThemeSet": {
+      "description": "The themes part of the catalogue: the house type and shadow, the design tables every theme shares, and the built-in themes.",
+      "type": "object",
+      "properties": {
+        "type": {"description": "The house type: what a theme that sets none has.", "$ref": "#/$defs/TypeTokens"},
+        "shadow": {"description": "The house shadow.", "$ref": "#/$defs/ShadowTone"},
+        "design": {
+          "description": "The design tables every theme shares: type scale, spacing, layout, elevation, density, layers, the corner scale, depth, motion, controls, cards, focus, input, navigation, the ten-foot units, poster tilt and ten-foot adjustments."
+        },
+        "themes": {"description": "The built-in themes, the house theme first.", "type": "array", "items": {"$ref": "#/$defs/ThemeFile"}}
+      },
+      "additionalProperties": false,
+      "required": ["type", "shadow", "design", "themes"]
+    },
+    "TypeTokens": {
+      "description": "A theme's typefaces and weights. Sizes are the device's.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "Page titles and headings: families, best first, ending in a generic one.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "body": {"description": "Everything else.", "type": "array", "items": {"type": "string"}},
+        "mono": {"description": "Code.", "type": "array", "items": {"type": "string"}},
+        "weights": {
+          "description": "body, medium, strong and heading: 100 to 900.",
+          "type": "object",
+          "additionalProperties": {"type": "integer", "maximum": 65535, "minimum": 0}
+        }
+      },
+      "additionalProperties": false
+    },
+    "ShadowTone": {
+      "description": "The colour of a theme's drop shadows and how strong they are: what lifted surfaces cast.",
+      "type": "object",
+      "properties": {
+        "color": {"description": "The colour, opaque.", "type": "string"},
+        "panel": {"description": "How strong the shadow of panels, menus and dialogs is (elevation 3), 0 to 1.", "type": "number"},
+        "card": {"description": "How strong the shadow of cards is (elevation 2), 0 to 1.", "type": "number"}
+      },
+      "additionalProperties": false,
+      "required": ["color", "panel", "card"]
+    },
+    "ThemeFile": {
+      "description": "A theme as it is written: the built-in ones in the catalogue, and a theme someone made in its package's `theme.json`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its ID: lower-case letters, digits, dots, dashes and underscores, up to 64. A package may leave it out: its file's name is used.",
+          "type": "string"
+        },
+        "name": {"description": "What a menu calls it.", "type": "string"},
+        "description": {"description": "What it looks like.", "type": "string"},
+        "author": {"description": "Who made it.", "type": "string"},
+        "version": {"description": "Its version.", "type": "string"},
+        "scheme": {"description": "Dark or light.", "$ref": "#/$defs/Scheme", "default": "dark"},
+        "seeds": {"description": "The colours it is made from, each `#rrggbb`.", "$ref": "#/$defs/Seeds"},
+        "overrides": {
+          "description": "Colours it sets itself instead of having them worked out, by token name.",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "radius": {"description": "The medium corner, in points: every other corner follows it. 10 when left out.", "type": "number"},
+        "shape": {"description": "Corners it sets itself, by part, in points.", "type": "object", "additionalProperties": {"type": "number"}},
+        "type": {
+          "description": "Its typefaces and weights; what it leaves out is the house type.",
+          "anyOf": [{"$ref": "#/$defs/TypeTokens"}, {"type": "null"}]
+        },
+        "tv": {"description": "Its ten-foot colours.", "anyOf": [{"$ref": "#/$defs/TvOwn"}, {"type": "null"}]},
+        "finish": {
+          "description": "Its glass and gloss; worked out from its colours when left out.",
+          "anyOf": [{"$ref": "#/$defs/Finish"}, {"type": "null"}]
+        },
+        "scene": {
+          "description": "Its background scene; a gradient of its page colours when left out.",
+          "anyOf": [{"$ref": "#/$defs/Scene"}, {"type": "null"}]
+        },
+        "shadow": {"description": "Its drop shadows; black when left out.", "anyOf": [{"$ref": "#/$defs/ShadowTone"}, {"type": "null"}]},
+        "tvTheme": {"description": "The look of live TV it suggests (`tvThemes`).", "type": "string"},
+        "fonts": {"description": "The typefaces its package carries.", "type": "array", "items": {"$ref": "#/$defs/FontFace"}}
+      },
+      "additionalProperties": false,
+      "required": ["name", "seeds"]
+    },
+    "Scheme": {
+      "description": "Dark or light: which way text and outlines move to stay readable, and which a device that follows its own setting picks.",
+      "oneOf": [
+        {"description": "Light text on dark surfaces.", "type": "string", "const": "dark"},
+        {"description": "Dark text on light surfaces.", "type": "string", "const": "light"}
+      ]
+    },
+    "Seeds": {
+      "description": "The colours a theme is made from: everything else is worked out from these.",
+      "type": "object",
+      "properties": {
+        "bg": {"description": "The page.", "type": "string"},
+        "bg2": {"description": "Side menus, panels and dialogs.", "type": "string"},
+        "bg3": {"description": "Fields, cards and hovered rows.", "type": "string"},
+        "bg4": {"description": "Pressed buttons and scroll bars.", "type": "string"},
+        "fg": {"description": "Main text.", "type": "string"},
+        "fg2": {"description": "Secondary text.", "type": "string"},
+        "fg3": {"description": "Hints and captions.", "type": "string"},
+        "accent": {"description": "Buttons, highlights, progress and what is selected.", "type": "string"},
+        "danger": {"description": "Errors and what can't be undone.", "type": "string"},
+        "ok": {"description": "What went well.", "type": "string"},
+        "warn": {"description": "What needs a look.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["bg", "bg2", "bg3", "bg4", "fg", "fg2", "fg3", "accent", "danger", "ok", "warn"]
+    },
+    "TvOwn": {
+      "description": "A theme's own ten-foot colours. What it leaves out is worked out from its text colour.",
+      "type": "object",
+      "properties": {
+        "ringColor": {"description": "The focus ring on a screen across the room; the text colour when left out.", "type": "string"},
+        "tvText": {"description": "Body text a step stronger for distance; worked out from the text colour when left out.", "type": "string"},
+        "heroScrim": {
+          "description": "How solid the scrim in the page colour behind words over a picture is, above 0 to 1; 0.8 when left out.",
+          "type": ["number", "null"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Finish": {
+      "description": "How a theme finishes surfaces and controls. Renderers draw it at the level the experience's effects say.",
+      "type": "object",
+      "properties": {
+        "glass": {"description": "The glass recipe.", "anyOf": [{"$ref": "#/$defs/Glass"}, {"type": "null"}]},
+        "gloss": {
+          "description": "A glossy button's five stops: highlight, upper body, lower body, glow and edge.",
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "Glass": {
+      "description": "One glass recipe: a top and a bottom fill, an edge and a shadow colour.",
+      "type": "object",
+      "properties": {
+        "hi": {"description": "The top fill.", "type": "string"},
+        "lo": {"description": "The bottom fill.", "type": "string"},
+        "edge": {"description": "The edge.", "type": "string"},
+        "shadow": {"description": "The shadow.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["hi", "lo", "edge", "shadow"]
+    },
+    "Scene": {
+      "description": "The background behind the page and under the menu: layers drawn bottom first, places in percent of the window. Each layer is an object whose `type` is `gradient` (`angle` in degrees, `stops` with `at` in percent and `color`), `radial` (a soft light at `x`, `y`, `w` by `h`, `color`, `fade`), `shape` (a `kind` of `circle` or `hill` at `x`, `y` of `size`, with a `color` or `stops`) or `image` (a `file` of the theme's package, with `fit` of `cover` or `contain`). On modest hardware, and with reduced transparency or motion, only the first is drawn.",
+      "type": "object",
+      "properties": {"layers": {"description": "The layers.", "type": "array", "items": true}},
+      "additionalProperties": false,
+      "required": ["layers"]
+    },
+    "FontFace": {
+      "description": "A typeface a theme's package carries: its `type` names the family.",
+      "type": "object",
+      "properties": {
+        "family": {"description": "The family it is one face of.", "type": "string"},
+        "file": {"description": "The font file in the package: woff2, woff, ttf or otf.", "type": "string"},
+        "weight": {"description": "Its weight, 100 to 900; 400 when left out.", "type": ["integer", "null"], "maximum": 65535, "minimum": 0},
+        "italic": {"description": "Whether it is the italic face.", "type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["family", "file"]
+    },
+    "TvLevels": {
+      "description": "The table of what a television offers.",
+      "type": "object",
+      "properties": {
+        "levels": {"description": "The levels, in order.", "type": "array", "items": {"$ref": "#/$defs/TvLevel"}},
+        "default": {"description": "The level of what the table doesn't name.", "$ref": "#/$defs/TvLevel"},
+        "note": {"description": "What a television device says: the address and a QR code follow it.", "type": "string"},
+        "noteDesktop": {"description": "What a computer in TV mode says, with a button to leave TV mode.", "type": "string"},
+        "screens": {
+          "description": "The screens that aren't full, by address; the first that fits wins, so a narrower address comes before a wider one.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/TvScreen"}
+        },
+        "parts": {"description": "The parts of screens that aren't full.", "type": "array", "items": {"$ref": "#/$defs/TvPart"}}
+      },
+      "additionalProperties": false,
+      "required": ["levels", "default", "note", "noteDesktop", "screens", "parts"]
+    },
+    "TvLevel": {
+      "description": "How much of a screen or a part of one a television offers.",
+      "oneOf": [
+        {"description": "Everything works with a remote or a controller.", "type": "string", "const": "full"},
+        {"description": "The values are shown, nothing can be changed.", "type": "string", "const": "view"},
+        {"description": "A card in its place says to change this on a computer.", "type": "string", "const": "desktopOnly"}
+      ]
+    },
+    "TvScreen": {
+      "description": "One screen's level, found by its address.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name.", "type": "string"},
+        "path": {
+          "description": "Its address as a pattern: `:name` is one part of an address, and a `*` at the end is the rest of it, or nothing.",
+          "type": "string"
+        },
+        "level": {"description": "How much of it a television offers.", "$ref": "#/$defs/TvLevel"},
+        "title": {"description": "What a card calls it.", "type": "string"},
+        "summary": {"description": "What `GET /api/sdui/tv-summary/{summary}` says is set now.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["id", "path", "level", "title"]
+    },
+    "TvPart": {
+      "description": "A part of a screen that is otherwise usable on a television, such as the theme maker in Appearance, found by its ID.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name: the area it is in, a dot, and what it is.", "type": "string"},
+        "level": {"description": "How much of it a television offers.", "$ref": "#/$defs/TvLevel"},
+        "title": {"description": "What a card calls it.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["id", "level", "title"]
+    },
+    "SettingsMenu": {
+      "description": "The settings menu.",
+      "type": "object",
+      "properties": {
+        "note": {"description": "What it is.", "type": "string"},
+        "conditions": {"description": "The conditions a row may ask.", "type": "array", "items": {"type": "string"}},
+        "values": {"description": "What a row may show on its right.", "type": "array", "items": {"type": "string"}},
+        "groups": {"description": "The groups, in order.", "type": "array", "items": {"$ref": "#/$defs/MenuGroup"}}
+      },
+      "additionalProperties": false,
+      "required": ["note", "conditions", "values", "groups"]
+    },
+    "MenuGroup": {
+      "description": "One group of rows.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name in code.", "type": "string"},
+        "key": {"description": "The apps' word for it.", "type": "string"},
+        "title": {"description": "Its English words.", "type": "string"},
+        "rows": {"description": "Its rows, in order.", "type": "array", "items": {"$ref": "#/$defs/MenuRow"}}
+      },
+      "additionalProperties": false,
+      "required": ["id", "key", "title", "rows"]
+    },
+    "MenuRow": {
+      "description": "One row of the settings menu.",
+      "type": "object",
+      "properties": {
+        "id": {"description": "Its name in code.", "type": "string"},
+        "key": {"description": "The apps' word for it.", "type": "string"},
+        "title": {"description": "Its English words.", "type": "string"},
+        "icon": {"description": "Its symbol on each kind of app.", "$ref": "#/$defs/MenuIcons"},
+        "tint": {"description": "The colour of its icon's tile: a colour, or `danger`.", "type": "string"},
+        "native": {"description": "An app's own screen for it.", "type": "string"},
+        "path": {
+          "description": "The server's page for it, opened where an app has no screen of its own; also where a television's QR code leads.",
+          "type": "string"
+        },
+        "sdui": {"description": "The page is a server-drawn page every app draws itself.", "type": "boolean"},
+        "part": {"description": "An app's own editor in the television table (`tvLevels` parts).", "type": "string"},
+        "when": {
+          "description": "Conditions that all must hold for it to show; one an app doesn't know keeps it out.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "value": {"description": "What it shows on its right: one of the menu's `values`.", "type": "string"},
+        "summary": {
+          "description": "What a television shows on a row it can't change; else the page's in the television table.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["id", "key", "title", "icon", "tint"]
+    },
+    "MenuIcons": {
+      "description": "The symbol of a row on each kind of app.",
+      "type": "object",
+      "properties": {
+        "android": {"description": "A Material Symbols name.", "type": "string"},
+        "apple": {"description": "An SF Symbols name.", "type": "string"},
+        "web": {"description": "The web's own icon.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["android", "apple", "web"]
+    },
     "Page": {
       "description": "A page as it is written: sections from top to bottom.",
       "type": "object",
@@ -1013,6 +1303,29 @@
       },
       "additionalProperties": false,
       "required": ["name", "path"]
+    },
+    "Words": {
+      "description": "The words, by ID and then by language.",
+      "type": "object",
+      "properties": {
+        "locales": {
+          "description": "The languages besides English that the words are translated into: a language tag each, with a region where the languages of two regions differ (`pt-BR`, `pt-PT`).",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "defaults": {
+          "description": "The locale a language, or a tag the app may send instead, is read as when it has no entry of its own: `pt` is `pt-BR`, `nb` is `no`.",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "words": {
+          "description": "Each word: its text in English (`en`) and in each of the locales that has it. A language that lacks a word says it in English. A brace stands for a value: `{num}`, `{value}`, `{count}`, `{title}`.",
+          "type": "object",
+          "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}
+        }
+      },
+      "additionalProperties": false,
+      "required": ["locales", "defaults", "words"]
     },
     "Region": {
       "description": "One region of the app's frame.",
@@ -1944,6 +2257,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -2000,6 +2314,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -2166,6 +2481,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -2379,6 +2695,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -2444,6 +2761,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"

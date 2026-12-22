@@ -1324,6 +1324,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1380,6 +1381,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1547,6 +1549,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1576,7 +1579,11 @@
         "download": {"type": "string", "description": "A file on this server to save: a path beginning /api/.", "maxLength": 600},
         "filename": {"type": "string", "description": "The download's file name."},
         "copy": {"type": "string", "description": "A text put on the clipboard; the app says Copied."},
-        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false}
+        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false},
+        "disabled": {
+          "type": "boolean",
+          "description": "The button's command is not carried out by the server yet: it is drawn but cannot be pressed."
+        }
       },
       "additionalProperties": false
     },
@@ -1751,6 +1758,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"
@@ -1824,6 +1832,7 @@
                 "rewind.open",
                 "controller.remap",
                 "refresh",
+                "section.retry",
                 "setup.skip",
                 "setup.done",
                 "settings.save"

@@ -18,7 +18,7 @@ fn unname_seasons(v: &mut serde_json::Value) {
     match v {
         serde_json::Value::Object(m) => {
             if m.get("kind").is_some_and(|k| k == "season") {
-                m.remove("title");
+                m.insert("title".into(), "".into());
             }
             m.values_mut().for_each(unname_seasons);
         }
