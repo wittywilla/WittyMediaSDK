@@ -125,7 +125,7 @@ fn what_render_writes_is_in_the_locale() {
 fn a_long_overview_opens_and_closes() {
     let mut doc = rendered("long-text", "de");
     let height = |doc: &Document, word: &str| {
-        let (mut stage, _) = scene(doc);
+        let (stage, _) = scene(doc);
         let drawn = stage.scene(&View::default(), &mut RoughMeasure);
         let stop = drawn.stops.iter().find(|s| s.part == "overview").expect("a button under the overview");
         let action = stop.action.as_deref().unwrap().clone();
