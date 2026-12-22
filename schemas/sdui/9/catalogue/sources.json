@@ -745,6 +745,34 @@
         ]
       },
       {
+        "name": "audio",
+        "type": "string",
+        "label": "Spoken language",
+        "maxLength": 60,
+        "help": "A language's code, such as en."
+      },
+      {
+        "name": "subtitle",
+        "type": "string",
+        "label": "Subtitles",
+        "maxLength": 60,
+        "help": "A language's code, in the file or beside it."
+      },
+      {
+        "name": "audioFormat",
+        "type": "string",
+        "label": "Sound",
+        "maxLength": 60,
+        "help": "Such as AC-3 5.1."
+      },
+      {
+        "name": "edition",
+        "type": "string",
+        "label": "Edition",
+        "maxLength": 60,
+        "help": "Such as Director's Cut."
+      },
+      {
         "name": "watched",
         "type": "enum",
         "label": "Watched",
@@ -806,6 +834,10 @@
           {
             "value": "rating",
             "label": "Score"
+          },
+          {
+            "value": "quality",
+            "label": "Best quality"
           },
           {
             "value": "shuffle",

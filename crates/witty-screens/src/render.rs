@@ -228,7 +228,7 @@ impl RenderContext<'_> {
 const MAX_REFRESH_SEC: i64 = 300;
 
 /// The page parameters a source that follows filters takes.
-const FILTERS: [&str; 23] = [
+const FILTERS: [&str; 24] = [
     "sort",
     "desc",
     "genre",
@@ -247,6 +247,7 @@ const FILTERS: [&str; 23] = [
     "minRating",
     "audio",
     "subtitle",
+    "audioFormat",
     "format",
     "reading",
     "edition",
@@ -735,8 +736,7 @@ impl<'a> Renderer<'a> {
         q.remove("tab");
         q.extend(extra.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
         q.insert("cursor".into(), offset.to_string());
-        let q: Vec<_> = q.iter().map(|(k, v)| format!("{}={}", query_escape(k), query_escape(v))).collect();
-        format!("{}/screens/{}/sections/{}/items?{}", self.ctx.base_path, self.page.id, path_escape(id), q.join("&"))
+        format!("{}/screens/{}/sections/{}/items?{}", self.ctx.base_path, self.page.id, path_escape(id), more_query(q))
     }
 
     /// A word the renderer writes, in the app's language.
@@ -1968,7 +1968,7 @@ impl<'a> Renderer<'a> {
             .filter_map(|s| all.iter().find(|o| o.value == *s))
             .map(|o| {
                 let mut m = json!({"value": o.value, "label": o.label});
-                if matches!(o.value.as_str(), "added" | "released" | "rating" | "year") {
+                if matches!(o.value.as_str(), "added" | "released" | "rating" | "year" | "quality") {
                     m["descFirst"] = true.into();
                 }
                 m
@@ -2289,6 +2289,22 @@ fn play_label(loc: &str, it: &Item) -> (&'static str, &'static str) {
     (words::word(loc, id), icon)
 }
 
+/// What an address of more items names itself; anything else is in its `query`.
+const MORE_NAMES: [&str; 11] = ["cursor", "season", "item", "show", "library", "collection", "person", "album", "artist", "name", "q"];
+
+/// The query of an address of more items: what the page is about by name, and the rest of its address (the filters and
+/// the order) as one.
+fn more_query(all: BTreeMap<String, String>) -> String {
+    let pairs = |q: &BTreeMap<String, String>| {
+        q.iter().map(|(k, v)| format!("{}={}", query_escape(k), query_escape(v))).collect::<Vec<_>>().join("&")
+    };
+    let (mut named, rest): (BTreeMap<_, _>, BTreeMap<_, _>) = all.into_iter().partition(|(k, _)| MORE_NAMES.contains(&k.as_str()));
+    if !rest.is_empty() {
+        named.insert("query".into(), pairs(&rest));
+    }
+    pairs(&named)
+}
+
 /// The buttons a DetailHeader offers: those asked for that the item can do, in that order.
 fn header_buttons(loc: &str, it: &Item, want: &[String]) -> Vec<Value> {
     let play = first_of(&[&it.next_id, &it.play_id]);
@@ -2563,6 +2579,14 @@ mod tests {
 
     fn node(component: &str, id: &str) -> Node {
         Node { component: component.into(), id: id.into(), ..Node::default() }
+    }
+
+    #[test]
+    fn more_of_a_filtered_list_is_asked_for_with_its_filters() {
+        let query = |pairs: &[(&str, &str)]| more_query(pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect());
+        assert_eq!(query(&[("cursor", "48"), ("library", "1")]), "cursor=48&library=1");
+        let filtered = query(&[("cursor", "48"), ("library", "1"), ("sort", "added"), ("genre", "A&B")]);
+        assert_eq!(filtered, format!("cursor=48&library=1&query={}", query_escape(&format!("genre={}&sort=added", query_escape("A&B")))));
     }
 
     #[test]
