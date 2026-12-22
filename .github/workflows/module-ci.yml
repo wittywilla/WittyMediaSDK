@@ -111,7 +111,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.web.outputs.test == 'true'
         with:
-          node-version: 22
+          node-version: 26
       - name: Run the web tests
         if: steps.web.outputs.test == 'true'
         run: |
@@ -147,7 +147,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.has.outputs.browser == 'true'
         with:
-          node-version: 22
+          node-version: 26
       - name: Build the views and check them in Chrome
         if: steps.has.outputs.browser == 'true'
         env:

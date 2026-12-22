@@ -59,7 +59,7 @@ jobs:
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 22
+          node-version: 26
       - name: Web tests, when the module has them
         run: |
           if [ -f package.json ] && node -e 'process.exit(require("./package.json").scripts?.test ? 0 : 1)'; then
@@ -115,7 +115,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends musl-tools
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 22
+          node-version: 26
       # A web part that is built before it is packed.
       - name: Build the web part, when the module has a build script
         run: |
@@ -211,7 +211,7 @@ jobs:
         with:
           name: notes
           path: notes
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: release/*.wmod
           fail_on_unmatched_files: true

@@ -46,6 +46,9 @@ jobs:
               echo "CARGO_BUILD_JOBS=6"
             } >> "$GITHUB_ENV"
           fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --no-fail-fast --locked
@@ -119,10 +122,13 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
       - name: The workflows of a new module, and the reusable ones
         run: |
           # Go checks what it downloads against its checksum database.
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           cargo build --locked -p witty-cli
           witty="$PWD/target/debug/witty"
           cd "$RUNNER_TEMP"
