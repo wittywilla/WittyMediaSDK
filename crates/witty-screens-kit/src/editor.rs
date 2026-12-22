@@ -8,7 +8,7 @@
 
 use crate::{
     draw::{FRAMES, Options, draw, frame, mock},
-    file::{read, views},
+    file::{declared, read},
     lint_file, svg,
 };
 use axum::{
@@ -169,7 +169,7 @@ async fn open(State(e): Shared) -> Answer {
         Err(why) => return Err(refuse(StatusCode::UNPROCESSABLE_ENTITY, format!("{} can't be read: {why}.", e.file))),
     };
     let c = catalogue();
-    let own = read(&e.file, &text, views(&e.dir)).0.map(|f| f.modules().catalogue());
+    let own = read(&e.file, &text, declared(&e.dir)).0.map(|f| f.modules().catalogue());
     let all = own.as_ref().unwrap_or(c);
     Ok(Json(json!({
         "file": e.file, "text": text, "sdui": VERSION, "frames": FRAMES,
@@ -189,7 +189,7 @@ struct Text {
 
 /// What is wrong with a text, and the pages in it.
 async fn problems(State(e): Shared, Json(t): Json<Text>) -> Json<Value> {
-    let (f, mut found) = read(&e.file, &t.text, views(&e.dir));
+    let (f, mut found) = read(&e.file, &t.text, declared(&e.dir));
     let m = mock(&e.dir, &e.file).unwrap_or_default();
     if let Some(f) = f.as_ref().filter(|_| found.iter().all(|d| d.severity != Severity::Error)) {
         found.extend(lint_file(f, m.as_ref()));
@@ -245,7 +245,7 @@ fn spots<'a>(s: &'a Scene<'_>, view: &View) -> Vec<Spot<'a>> {
 /// A page on one device: pictures of what is near the window, and what a remote does there.
 async fn drawn(State(e): Shared, Json(a): Json<Ask>) -> Answer {
     let Some(on) = frame(&a.frame) else { return Err(refuse(StatusCode::BAD_REQUEST, "There is no such device.")) };
-    let f = read(&e.file, &a.text, views(&e.dir))
+    let f = read(&e.file, &a.text, declared(&e.dir))
         .0
         .ok_or_else(|| refuse(StatusCode::UNPROCESSABLE_ENTITY, "The file has mistakes that must be fixed before it can be drawn."))?;
     let m = mock(&e.dir, &e.file).unwrap_or_default();

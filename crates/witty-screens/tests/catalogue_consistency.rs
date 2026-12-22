@@ -400,7 +400,7 @@ fn concrete(pattern: &str) -> String {
 #[test]
 fn the_television_table_has_its_screens_and_parts() {
     let t = &catalogue().tv_levels;
-    assert_eq!((t.screens.len(), t.parts.len()), (26, 17), "the table's screens and parts");
+    assert_eq!((t.screens.len(), t.parts.len()), (30, 17), "the table's screens and parts");
     assert_eq!(t.levels, [TvLevel::Full, TvLevel::View, TvLevel::DesktopOnly]);
     assert_eq!(t.default, TvLevel::Full);
     assert!(t.note.contains("computer") && !t.note_desktop.is_empty());
@@ -438,6 +438,10 @@ fn only_a_few_screens_are_view_and_the_rest_need_a_computer() {
         "settings.health",
         "settings.reset",
         "settings.logs",
+        "settings.general",
+        "settings.language",
+        "settings.formats",
+        "settings.tasks",
         "settings.diagnoser",
         "manage",
         "fix-matches",
@@ -533,9 +537,9 @@ fn the_settings_menu_has_the_groups_of_the_row() {
             ("account", "Account", 4),
             ("household", "Household", 3),
             ("yours", "Yours", 10),
-            ("modules", "Modules", 2),
+            ("modules", "Modules", 3),
             ("device", "On this device", 7),
-            ("server", "Server", 16),
+            ("server", "Server", 20),
             ("maintenance", "Maintenance", 5),
             ("help", "Help and about", 5),
         ]
@@ -610,7 +614,7 @@ fn every_row_of_the_settings_menu_resolves_to_something_that_exists() {
         assert!(menu.rows().any(|r| r.when.contains(c)), "the condition {c} is asked by a row");
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(menu.rows().count(), 52);
+    assert_eq!(menu.rows().count(), 57);
 }
 
 /// A row whose page a television can't change says so by the table, by its path or its part.
