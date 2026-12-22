@@ -692,6 +692,9 @@ wire! {
         ttl_seconds: i64,
         /// Something on it is in progress: ask again this many seconds after the last answer.
         refresh_sec: i64,
+        /// The language its words are in, when it is not English: the catalogue's `words` locale the
+        /// app's own language was read as. What draws the page says its own words in it.
+        language: String,
     }
 }
 

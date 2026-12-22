@@ -2975,6 +2975,7 @@ dependencies = [
  "sha2",
  "stats_alloc",
  "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]

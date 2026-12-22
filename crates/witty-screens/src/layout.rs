@@ -294,12 +294,18 @@ pub fn aspect_height(width: i64, aspect: &str) -> i64 {
 /// adds an ellipsis. Every renderer that shortens text itself uses this rule.
 pub fn truncate(s: &str, limit: usize) -> String {
     let s = s.trim();
-    let chars: Vec<char> = s.chars().collect();
-    if limit == 0 || chars.len() <= limit {
+    // Bytes are at least characters, so a short string is no longer than the limit in either.
+    if limit == 0 || s.len() <= limit || s.char_indices().nth(limit).is_none() {
         return s.into();
     }
     let end = limit - 1;
-    let cut = (end.saturating_sub(19).max(1)..=end).rev().find(|i| chars[*i] == ' ').unwrap_or(end);
-    let kept: String = chars[..cut].iter().collect();
-    kept.trim_end_matches([' ', ',', '.', ';', ':', '-', '–', '—']).to_owned() + "…"
+    let lo = end.saturating_sub(19).max(1);
+    let space = s.char_indices().enumerate().skip(lo).take((end + 1).saturating_sub(lo)).filter(|(_, (_, c))| *c == ' ').last();
+    let cut = match space {
+        Some((_, (at, _))) => at,
+        None => s.char_indices().nth(end).map_or(s.len(), |(at, _)| at),
+    };
+    let mut kept = s[..cut].trim_end_matches([' ', ',', '.', ';', ':', '-', '–', '—']).to_owned();
+    kept.push('…');
+    kept
 }

@@ -302,6 +302,17 @@ impl Renderer<'_> {
         if let Some(next) = it.next.as_ref().filter(|_| shows("next")) {
             set("next", programme(next, lim.title));
         }
+        // A style that shows facts has the line a hero slide has; one that shows a logo has the
+        // title's own art, when the item has any.
+        if shows("facts") {
+            let line = crate::render::facts(&self.ctx.locale, it, &["year", "runtime", "contentRating", "genres"]);
+            if !line.is_empty() {
+                set("facts", line.into());
+            }
+        }
+        if let Some((_, src)) = first_image(it, &["logo"]).filter(|_| shows("logo")) {
+            set("logo", self.picture(src, self.l.hero.width / 3, "", "logo"));
+        }
         let kinds: Vec<&str> = spec.image.iter().map(String::as_str).collect();
         match first_image(it, &kinds) {
             Some((kind, src)) if !spec.aspect.is_empty() => {

@@ -1,0 +1,1603 @@
+{
+  "type": {
+    "display": [
+      "Inter",
+      "Segoe UI Variable Text",
+      "system-ui",
+      "-apple-system",
+      "Segoe UI",
+      "Roboto",
+      "Helvetica",
+      "Arial",
+      "sans-serif"
+    ],
+    "body": [
+      "Inter",
+      "Segoe UI Variable Text",
+      "system-ui",
+      "-apple-system",
+      "Segoe UI",
+      "Roboto",
+      "Helvetica",
+      "Arial",
+      "sans-serif"
+    ],
+    "mono": [
+      "ui-monospace",
+      "Cascadia Mono",
+      "SFMono-Regular",
+      "Menlo",
+      "Consolas",
+      "monospace"
+    ],
+    "weights": {
+      "body": 400,
+      "medium": 500,
+      "strong": 600,
+      "heading": 650
+    }
+  },
+  "shadow": {
+    "color": "#000000",
+    "panel": 0.45,
+    "card": 0.5
+  },
+  "design": {
+    "version": 1,
+    "type": {
+      "scale": {
+        "2xs": 11,
+        "xs": 12,
+        "sm": 13,
+        "md": 14,
+        "base": 15,
+        "lg": 17,
+        "xl": 20,
+        "2xl": 24,
+        "3xl": 30,
+        "4xl": 38,
+        "5xl": 48
+      },
+      "pageTitle": {
+        "min": 24,
+        "max": 30
+      },
+      "display": {
+        "min": 30,
+        "max": 48
+      },
+      "leading": {
+        "tight": 1.14,
+        "snug": 1.32,
+        "body": 1.55
+      },
+      "tracking": {
+        "display": -0.022,
+        "heading": -0.012,
+        "label": 0.07
+      },
+      "weight": {
+        "body": 400,
+        "medium": 500,
+        "strong": 600,
+        "heading": 650
+      },
+      "role": {
+        "pageTitle": {
+          "size": 30,
+          "weight": 650,
+          "leading": 1.14,
+          "tracking": -0.012
+        },
+        "heading": {
+          "size": 20,
+          "weight": 650,
+          "leading": 1.32,
+          "tracking": -0.012
+        },
+        "title": {
+          "size": 17,
+          "weight": 600,
+          "leading": 1.32,
+          "tracking": 0.0
+        },
+        "body": {
+          "size": 15,
+          "weight": 400,
+          "leading": 1.55,
+          "tracking": 0.0
+        },
+        "caption": {
+          "size": 12,
+          "weight": 400,
+          "leading": 1.32,
+          "tracking": 0.0
+        },
+        "label": {
+          "size": 11,
+          "weight": 600,
+          "leading": 1.32,
+          "tracking": 0.07
+        },
+        "display": {
+          "size": 48,
+          "weight": 650,
+          "leading": 1.14,
+          "tracking": -0.022
+        }
+      }
+    },
+    "space": {
+      "1": 4,
+      "2": 8,
+      "3": 12,
+      "4": 16,
+      "5": 20,
+      "6": 24,
+      "8": 32,
+      "10": 40,
+      "12": 48,
+      "16": 64,
+      "none": 0,
+      "xs": 4,
+      "s": 8,
+      "m": 16,
+      "l": 24,
+      "xl": 40
+    },
+    "layout": {
+      "gutter": {
+        "min": 16,
+        "max": 40
+      },
+      "sectionGap": {
+        "min": 28,
+        "max": 44
+      },
+      "pageMax": 1600,
+      "topBar": 64,
+      "sidebar": 240,
+      "rail": 76,
+      "tabBar": 60,
+      "breakpoints": {
+        "compact": {
+          "max": 600
+        },
+        "medium": {
+          "min": 600,
+          "max": 840
+        },
+        "expanded": {
+          "min": 840,
+          "max": 1200
+        },
+        "large": {
+          "min": 1200
+        }
+      }
+    },
+    "elevation": {
+      "0": {
+        "fill": "bg",
+        "line": null,
+        "shadow": []
+      },
+      "1": {
+        "fill": "bg2",
+        "line": "border",
+        "shadow": []
+      },
+      "2": {
+        "fill": "bg3",
+        "line": "border",
+        "shadow": [
+          {
+            "y": 10,
+            "blur": 24,
+            "opacity": 0.5
+          }
+        ]
+      },
+      "3": {
+        "fill": "bg3",
+        "line": "borderStrong",
+        "shadow": [
+          {
+            "y": 10,
+            "blur": 30,
+            "opacity": 0.45
+          }
+        ]
+      }
+    },
+    "density": {
+      "default": "comfortable",
+      "tvDefault": "comfortable",
+      "steps": {
+        "compact": {
+          "space": 0.75,
+          "control": 0.875
+        },
+        "comfortable": {
+          "space": 1.0,
+          "control": 1.0
+        },
+        "spacious": {
+          "space": 1.25,
+          "control": 1.125
+        }
+      }
+    },
+    "layers": {
+      "sticky": 10,
+      "tabbar": 25,
+      "dock": 45,
+      "topbar": 55,
+      "scrim": 56,
+      "drawer": 57,
+      "modal": 60,
+      "fullscreen": 70,
+      "popover": 80,
+      "toast": 100
+    },
+    "shape": {
+      "radiusMultiple": {
+        "xs": 0.4,
+        "sm": 0.6,
+        "md": 1,
+        "lg": 1.4,
+        "xl": 2.0
+      },
+      "pill": 999,
+      "roles": {
+        "card": "md",
+        "button": "md",
+        "field": "md",
+        "row": "md",
+        "thumb": "sm",
+        "chip": "pill",
+        "badge": "xs",
+        "image": "lg",
+        "sheet": "lg",
+        "dialog": "xl"
+      }
+    },
+    "depth": {
+      "resting": [
+        {
+          "y": 1,
+          "blur": 2,
+          "opacity": 0.16
+        },
+        {
+          "y": 2,
+          "blur": 8,
+          "opacity": 0.14
+        }
+      ]
+    },
+    "motion": {
+      "duration": {
+        "press": 90,
+        "hoverFocus": 150,
+        "appear": 240,
+        "backdrop": 420
+      },
+      "easing": {
+        "out": [
+          0.2,
+          0.8,
+          0.2,
+          1.0
+        ],
+        "standard": [
+          0.4,
+          0.0,
+          0.2,
+          1.0
+        ]
+      },
+      "focusMove": 120,
+      "screen": 240,
+      "hero": 600,
+      "reduced": {
+        "focusMove": "cut",
+        "screen": "cut",
+        "hero": "cut",
+        "lift": "off",
+        "tilt": "off",
+        "marquee": "off",
+        "press": "keep",
+        "progress": "keep"
+      }
+    },
+    "control": {
+      "height": {
+        "default": 40,
+        "small": 32,
+        "large": 46
+      },
+      "heightTouch": {
+        "default": 44,
+        "small": 44,
+        "large": 50
+      },
+      "minTarget": 24
+    },
+    "card": {
+      "width": 148,
+      "wideWidth": 260,
+      "posterRatio": [
+        2,
+        3
+      ],
+      "wideRatio": [
+        16,
+        9
+      ],
+      "albumRatio": [
+        1,
+        1
+      ]
+    },
+    "focus": {
+      "width": 2,
+      "offset": 2,
+      "scale": 1.0,
+      "style": {
+        "media": "ring-lift",
+        "control": "fill",
+        "field": "ring"
+      },
+      "input": {
+        "pointer": {
+          "width": 2,
+          "offset": 2,
+          "scale": 1.0
+        },
+        "keys": {
+          "width": 3,
+          "offset": 3,
+          "scale": 1.0
+        },
+        "tv": {
+          "width": 4,
+          "offset": 4,
+          "scale": 1.06
+        }
+      }
+    },
+    "input": {
+      "actions": [
+        "move",
+        "select",
+        "back",
+        "options",
+        "search",
+        "tabPrev",
+        "tabNext",
+        "pageUp",
+        "pageDown",
+        "top",
+        "playPause",
+        "seek",
+        "dock",
+        "help"
+      ],
+      "keyboard": {
+        "move": [
+          "ArrowUp",
+          "ArrowDown",
+          "ArrowLeft",
+          "ArrowRight"
+        ],
+        "select": [
+          "Enter",
+          "Space"
+        ],
+        "back": [
+          "Escape",
+          "Backspace",
+          "Alt+ArrowLeft"
+        ],
+        "options": [
+          "Period",
+          "Shift+F10",
+          "ContextMenu"
+        ],
+        "search": [
+          "Slash",
+          "Ctrl+K"
+        ],
+        "tabPrev": [
+          "Ctrl+BracketLeft",
+          "PageUp"
+        ],
+        "tabNext": [
+          "Ctrl+BracketRight",
+          "PageDown"
+        ],
+        "pageUp": [
+          "PageUp"
+        ],
+        "pageDown": [
+          "PageDown"
+        ],
+        "top": [
+          "Home"
+        ],
+        "playPause": [
+          "Space",
+          "KeyK"
+        ],
+        "seek": [
+          "ArrowLeft",
+          "ArrowRight",
+          "KeyJ",
+          "KeyL"
+        ],
+        "dock": [
+          "Tab"
+        ],
+        "help": [
+          "Shift+Slash"
+        ]
+      },
+      "gamepad": {
+        "move": [
+          "DPad",
+          "LeftStick"
+        ],
+        "select": [
+          "A"
+        ],
+        "back": [
+          "B"
+        ],
+        "options": [
+          "X",
+          "HoldA"
+        ],
+        "search": [
+          "Y"
+        ],
+        "tabPrev": [
+          "LB"
+        ],
+        "tabNext": [
+          "RB"
+        ],
+        "pageUp": [
+          "LT"
+        ],
+        "pageDown": [
+          "RT"
+        ],
+        "top": [
+          "RightStickClick"
+        ],
+        "playPause": [
+          "A"
+        ],
+        "seek": [
+          "LB",
+          "RB"
+        ],
+        "dock": [
+          "Start"
+        ],
+        "help": [
+          "Back+Start"
+        ]
+      },
+      "remote": {
+        "move": [
+          "DPad"
+        ],
+        "select": [
+          "OK"
+        ],
+        "back": [
+          "Back"
+        ],
+        "options": [
+          "LongOK",
+          "Menu",
+          "Options"
+        ],
+        "search": [
+          "Search"
+        ],
+        "tabPrev": [
+          "ChannelUp"
+        ],
+        "tabNext": [
+          "ChannelDown"
+        ],
+        "pageUp": [
+          "ChannelUp"
+        ],
+        "pageDown": [
+          "ChannelDown"
+        ],
+        "top": [
+          "DoubleUp"
+        ],
+        "playPause": [
+          "PlayPause"
+        ],
+        "seek": [
+          "MediaRewind",
+          "MediaFastForward"
+        ],
+        "dock": [
+          "Menu"
+        ],
+        "help": [
+          "HoldMenu"
+        ]
+      },
+      "glyphs": {
+        "keyboard": "key caps",
+        "gamepad": "A B X Y LB RB LT RT Start",
+        "remote": "OK Back Menu"
+      }
+    },
+    "nav": {
+      "zones": [
+        "bar",
+        "stage",
+        "dock",
+        "layer"
+      ],
+      "backLadder": [
+        "layer",
+        "dock",
+        "stage",
+        "bar",
+        "home",
+        "exit"
+      ],
+      "bumpers": {
+        "prev": "LB",
+        "next": "RB"
+      },
+      "wrap": false,
+      "rememberPerGroup": true,
+      "enterFromOutside": "last-or-first",
+      "weights": {
+        "offLine": {
+          "left": 4,
+          "right": 4,
+          "up": 1.2,
+          "down": 1.2
+        },
+        "offCentre": {
+          "left": 0.1,
+          "right": 0.1,
+          "up": 0.3,
+          "down": 0.3
+        },
+        "leavesLine": {
+          "left": 4000,
+          "right": 4000,
+          "up": 0,
+          "down": 0
+        }
+      }
+    },
+    "tv": {
+      "unit": {
+        "appleTv": 1,
+        "androidTv": 0.5
+      },
+      "safe": {
+        "x": 90,
+        "y": 60
+      },
+      "gutter": 90,
+      "topBar": {
+        "height": 88,
+        "top": 24,
+        "pill": 56,
+        "gap": 16
+      },
+      "rail": {
+        "closed": 120,
+        "open": 400
+      },
+      "type": {
+        "display": 76,
+        "pageTitle": 57,
+        "heading": 48,
+        "title": 38,
+        "body": 29,
+        "caption": 25,
+        "label": 25
+      },
+      "target": {
+        "min": 66
+      },
+      "focus": {
+        "ring": 4,
+        "gap": 4,
+        "scale": 1.06,
+        "lift": 6,
+        "concentric": true
+      },
+      "shelf": {
+        "rowGap": 56,
+        "cardGap": 24,
+        "peek": 0.18,
+        "padTop": 24,
+        "padBottom": 24
+      },
+      "card": {
+        "poster": {
+          "w": 250,
+          "h": 375
+        },
+        "wide": {
+          "w": 420,
+          "h": 236
+        },
+        "square": {
+          "w": 300,
+          "h": 300
+        },
+        "circle": 200,
+        "channel": {
+          "w": 280,
+          "h": 158
+        }
+      },
+      "dock": {
+        "height": 112,
+        "hintSize": 25
+      }
+    },
+    "posterTilt": {
+      "maxDegrees": 7.0,
+      "scale": 1.05
+    },
+    "tenFoot": {
+      "textScale": 1.25,
+      "focus": {
+        "width": 3,
+        "offset": 3,
+        "scale": 1.04
+      },
+      "cardWidth": 200,
+      "wideCardWidth": 340,
+      "minGutter": 48,
+      "minTarget": 48
+    }
+  },
+  "themes": [
+    {
+      "id": "default",
+      "name": "Witty",
+      "description": "The house look: deep slate with a violet accent.",
+      "author": "WittyMediaServer",
+      "version": "9",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#0f1115",
+        "bg2": "#171a21",
+        "bg3": "#1f232c",
+        "bg4": "#2a2f3a",
+        "fg": "#e8eaf0",
+        "fg2": "#a9afbd",
+        "fg3": "#848b99",
+        "accent": "#6334ff",
+        "danger": "#ff5c6c",
+        "ok": "#3ad29f",
+        "warn": "#e0a030"
+      },
+      "overrides": {
+        "accentHover": "#6a4df0",
+        "brandAccent": "#9271ff",
+        "controlLine": "#6f7480"
+      },
+      "radius": 10
+    },
+    {
+      "id": "light",
+      "name": "Light",
+      "description": "Clean, bright grey with a violet accent.",
+      "author": "WittyMediaServer",
+      "version": "10",
+      "scheme": "light",
+      "seeds": {
+        "bg": "#f4f5f8",
+        "bg2": "#ffffff",
+        "bg3": "#eaedf2",
+        "bg4": "#dadfe7",
+        "fg": "#15171c",
+        "fg2": "#4a5160",
+        "fg3": "#636b7a",
+        "accent": "#5d3fe0",
+        "danger": "#b92131",
+        "ok": "#0f6b46",
+        "warn": "#895200"
+      },
+      "overrides": {
+        "accentHover": "#5838c9",
+        "controlLine": "#838992"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.81
+      },
+      "shadow": {
+        "color": "#141928",
+        "panel": 0.12,
+        "card": 0.18
+      }
+    },
+    {
+      "id": "midnight",
+      "name": "Midnight",
+      "description": "Blue-black, with a clear blue accent.",
+      "author": "WittyMediaServer",
+      "version": "5",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#0b1120",
+        "bg2": "#111a2e",
+        "bg3": "#18233b",
+        "bg4": "#22304d",
+        "fg": "#e6ecf7",
+        "fg2": "#a8b4ca",
+        "fg3": "#8592aa",
+        "accent": "#1251e9",
+        "danger": "#ff6b78",
+        "ok": "#3ad29f",
+        "warn": "#e8ae3f"
+      },
+      "overrides": {
+        "accentHover": "#2560d4",
+        "accentText": "#6ea4ff"
+      },
+      "radius": 10,
+      "tv": {
+        "tvText": "#e8eef8",
+        "heroScrim": 0.79
+      },
+      "tvTheme": "modern"
+    },
+    {
+      "id": "oled",
+      "name": "True black",
+      "description": "Pure black, kind to OLED screens at night.",
+      "author": "WittyMediaServer",
+      "version": "10",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#000000",
+        "bg2": "#0b0b0d",
+        "bg3": "#141417",
+        "bg4": "#1f1f23",
+        "fg": "#f2f2f5",
+        "fg2": "#adadb6",
+        "fg3": "#8b8b95",
+        "accent": "#6334ff",
+        "danger": "#ff5c6c",
+        "ok": "#3ad29f",
+        "warn": "#e0a030"
+      },
+      "overrides": {
+        "accentHover": "#6a4df0",
+        "accentText": "#9f86ff"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.75
+      }
+    },
+    {
+      "id": "cinema",
+      "name": "Cinema",
+      "description": "Warm near-black and amber, for a dim room.",
+      "author": "WittyMediaServer",
+      "version": "5",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#14110e",
+        "bg2": "#1c1815",
+        "bg3": "#25201b",
+        "bg4": "#312a24",
+        "fg": "#f2ece4",
+        "fg2": "#b9afa3",
+        "fg3": "#968c80",
+        "accent": "#e8a33a",
+        "danger": "#ff6f6a",
+        "ok": "#58cf9a",
+        "warn": "#eeb159"
+      },
+      "overrides": {
+        "accentHover": "#d18f28",
+        "accentFg": "#17120a",
+        "accentText": "#eeb159"
+      },
+      "radius": 10
+    },
+    {
+      "id": "evergreen",
+      "name": "Evergreen",
+      "description": "Dark forest tones with a fresh green.",
+      "author": "WittyMediaServer",
+      "version": "5",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#0d1512",
+        "bg2": "#141e1a",
+        "bg3": "#1b2823",
+        "bg4": "#25352e",
+        "fg": "#e6efe9",
+        "fg2": "#a6b6ad",
+        "fg3": "#83948a",
+        "accent": "#2fb67c",
+        "danger": "#ff6b78",
+        "ok": "#4fcf97",
+        "warn": "#e0a030"
+      },
+      "overrides": {
+        "accentHover": "#259a68",
+        "accentFg": "#06140e",
+        "accentText": "#4fcf97"
+      },
+      "radius": 10,
+      "tv": {
+        "tvText": "#e8f1eb"
+      }
+    },
+    {
+      "id": "paper",
+      "name": "Paper",
+      "description": "Warm off-white and rust, easy on the eyes by day.",
+      "author": "WittyMediaServer",
+      "version": "6",
+      "scheme": "light",
+      "seeds": {
+        "bg": "#f6f2ea",
+        "bg2": "#fffdf8",
+        "bg3": "#ece6da",
+        "bg4": "#ddd5c6",
+        "fg": "#221d16",
+        "fg2": "#574e41",
+        "fg3": "#6d6354",
+        "accent": "#97461b",
+        "danger": "#b2212d",
+        "ok": "#116944",
+        "warn": "#824e00"
+      },
+      "overrides": {
+        "accentHover": "#8a3f16",
+        "controlLine": "#8b8272"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.81
+      },
+      "shadow": {
+        "color": "#141928",
+        "panel": 0.12,
+        "card": 0.18
+      }
+    },
+    {
+      "id": "cable",
+      "name": "Cable blue",
+      "description": "A cable guide: deep blue, white text and yellow highlights.",
+      "author": "WittyMediaServer",
+      "version": "3",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#08125e",
+        "bg2": "#0b1a8a",
+        "bg3": "#0f2bb8",
+        "bg4": "#2740bf",
+        "fg": "#ffffff",
+        "fg2": "#d6defc",
+        "fg3": "#a9b1d9",
+        "accent": "#ffd84a",
+        "danger": "#ff9ca4",
+        "ok": "#40d3a2",
+        "warn": "#e8ae3f"
+      },
+      "overrides": {
+        "accentFg": "#08125e"
+      },
+      "radius": 2,
+      "tv": {
+        "heroScrim": 0.74
+      },
+      "scene": {
+        "layers": [
+          {
+            "type": "gradient",
+            "angle": 180,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#0b1a8a"
+              },
+              {
+                "at": 100,
+                "color": "#08125e"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "satellite",
+      "name": "Satellite",
+      "description": "Silver bars on dark teal with orange highlights.",
+      "author": "WittyMediaServer",
+      "version": "5",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#0c1418",
+        "bg2": "#16262e",
+        "bg3": "#1f3540",
+        "bg4": "#344852",
+        "fg": "#eef3f6",
+        "fg2": "#aebdc6",
+        "fg3": "#98a5ab",
+        "accent": "#ff8a1f",
+        "danger": "#ff828d",
+        "ok": "#3ad29f",
+        "warn": "#e8ae3f"
+      },
+      "overrides": {
+        "accentFg": "#1a0e00",
+        "accentText": "#ffa84d"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.77
+      },
+      "scene": {
+        "layers": [
+          {
+            "type": "gradient",
+            "angle": 180,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#10303a"
+              },
+              {
+                "at": 100,
+                "color": "#0c1418"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teletext",
+      "name": "Teletext",
+      "description": "Eight bright colours on black and blue, as teletext has.",
+      "author": "WittyMediaServer",
+      "version": "2",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#000000",
+        "bg2": "#0000a8",
+        "bg3": "#00005a",
+        "bg4": "#1a1a6a",
+        "fg": "#ffffff",
+        "fg2": "#00ffff",
+        "fg3": "#00c7c7",
+        "accent": "#ffff00",
+        "danger": "#ff6b78",
+        "ok": "#3ad29f",
+        "warn": "#e8ae3f"
+      },
+      "overrides": {
+        "accentFg": "#000000"
+      },
+      "radius": 2,
+      "tv": {
+        "heroScrim": 0.74
+      },
+      "scene": {
+        "layers": [
+          {
+            "type": "gradient",
+            "angle": 180,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#000000"
+              },
+              {
+                "at": 100,
+                "color": "#000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "contrast",
+      "name": "High contrast",
+      "description": "Black and white with bright yellow, for the clearest reading.",
+      "author": "WittyMediaServer",
+      "version": "4",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#000000",
+        "bg2": "#000000",
+        "bg3": "#141414",
+        "bg4": "#2b2b2b",
+        "fg": "#ffffff",
+        "fg2": "#e8e8e8",
+        "fg3": "#d0d0d0",
+        "accent": "#ffe14d",
+        "danger": "#ff9c9c",
+        "ok": "#6df2b8",
+        "warn": "#ffc95c"
+      },
+      "overrides": {
+        "accentHover": "#ffd400",
+        "accentFg": "#000000",
+        "border": "#ffffff66",
+        "controlLine": "#b0b0b0"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.88
+      }
+    },
+    {
+      "id": "aeroaurora",
+      "name": "Aero Aurora",
+      "description": "Night glass: deep blue to teal, with a cyan glow.",
+      "author": "WittyMediaServer",
+      "version": "6",
+      "scheme": "dark",
+      "seeds": {
+        "bg": "#0b2a4a",
+        "bg2": "#123a5e",
+        "bg3": "#194a74",
+        "bg4": "#2e5b82",
+        "fg": "#eaf6ff",
+        "fg2": "#b0d3e8",
+        "fg3": "#b7cddc",
+        "accent": "#38c6f4",
+        "danger": "#ffb5bc",
+        "ok": "#7fe2c0",
+        "warn": "#efc576"
+      },
+      "overrides": {
+        "accentFg": "#00243a",
+        "accentText": "#7fdcff"
+      },
+      "radius": 10,
+      "finish": {
+        "glass": {
+          "hi": "rgba(255,255,255,.22)",
+          "lo": "rgba(255,255,255,.08)",
+          "edge": "rgba(255,255,255,.38)",
+          "shadow": "rgba(0,0,0,.4)"
+        },
+        "gloss": [
+          "#9aeaff",
+          "#38c6f4",
+          "#1a9fd0",
+          "#5fd6ff",
+          "#0f7ea6"
+        ]
+      },
+      "scene": {
+        "layers": [
+          {
+            "type": "gradient",
+            "angle": 180,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#0a1f3d"
+              },
+              {
+                "at": 55,
+                "color": "#0d3458"
+              },
+              {
+                "at": 100,
+                "color": "#0e3548"
+              }
+            ]
+          },
+          {
+            "type": "radial",
+            "x": 78,
+            "y": 8,
+            "w": 60,
+            "h": 45,
+            "color": "rgba(255,255,255,.12)",
+            "fade": 100
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 12,
+            "y": 22,
+            "size": 9,
+            "color": "rgba(255,255,255,0.3)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 30,
+            "y": 12,
+            "size": 5,
+            "color": "rgba(255,255,255,0.22)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 62,
+            "y": 30,
+            "size": 7,
+            "color": "rgba(255,255,255,0.26)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 86,
+            "y": 18,
+            "size": 11,
+            "color": "rgba(255,255,255,0.2)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 48,
+            "y": 55,
+            "size": 6,
+            "color": "rgba(255,255,255,0.18)"
+          },
+          {
+            "type": "shape",
+            "kind": "hill",
+            "x": 50,
+            "y": 100,
+            "size": 70,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#0d3636"
+              },
+              {
+                "at": 100,
+                "color": "#0d3646"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "aeroday",
+      "name": "Aero Day",
+      "description": "Sky blue glass: gloss, gradients and a leaf-green hill.",
+      "author": "WittyMediaServer",
+      "version": "6",
+      "scheme": "light",
+      "seeds": {
+        "bg": "#cfeeff",
+        "bg2": "#ffffff",
+        "bg3": "#e7f6ff",
+        "bg4": "#d1e3ee",
+        "fg": "#0b3a5a",
+        "fg2": "#2a5e7d",
+        "fg3": "#395d72",
+        "accent": "#166fa1",
+        "danger": "#b4212e",
+        "ok": "#116b45",
+        "warn": "#875100"
+      },
+      "overrides": {
+        "accentHover": "#1a88c5",
+        "accentText": "#095c92",
+        "controlLine": "#688aa0"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.9
+      },
+      "finish": {
+        "glass": {
+          "hi": "rgba(255,255,255,.9)",
+          "lo": "rgba(255,255,255,.5)",
+          "edge": "#ffffff",
+          "shadow": "rgba(20,120,200,.25)"
+        },
+        "gloss": [
+          "#4d839a",
+          "#187ab0",
+          "#0b79ba",
+          "#2881aa",
+          "#0a6aa8"
+        ]
+      },
+      "scene": {
+        "layers": [
+          {
+            "type": "gradient",
+            "angle": 180,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#abe3ff"
+              },
+              {
+                "at": 48,
+                "color": "#bfeaff"
+              },
+              {
+                "at": 100,
+                "color": "#e1f8d6"
+              }
+            ]
+          },
+          {
+            "type": "radial",
+            "x": 78,
+            "y": 8,
+            "w": 60,
+            "h": 45,
+            "color": "rgba(255,255,255,.35)",
+            "fade": 100
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 12,
+            "y": 22,
+            "size": 9,
+            "color": "rgba(255,255,255,0.3)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 30,
+            "y": 12,
+            "size": 5,
+            "color": "rgba(255,255,255,0.22)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 62,
+            "y": 30,
+            "size": 7,
+            "color": "rgba(255,255,255,0.26)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 86,
+            "y": 18,
+            "size": 11,
+            "color": "rgba(255,255,255,0.2)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 48,
+            "y": 55,
+            "size": 6,
+            "color": "rgba(255,255,255,0.18)"
+          },
+          {
+            "type": "shape",
+            "kind": "hill",
+            "x": 50,
+            "y": 100,
+            "size": 70,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#b9e9a4"
+              },
+              {
+                "at": 100,
+                "color": "#a8eab8"
+              }
+            ]
+          }
+        ]
+      },
+      "shadow": {
+        "color": "#141928",
+        "panel": 0.14,
+        "card": 0.18
+      }
+    },
+    {
+      "id": "aeromeadow",
+      "name": "Aero Meadow",
+      "description": "Spring green glass over a bright meadow.",
+      "author": "WittyMediaServer",
+      "version": "5",
+      "scheme": "light",
+      "seeds": {
+        "bg": "#d9f5cc",
+        "bg2": "#ffffff",
+        "bg3": "#ecfae4",
+        "bg4": "#d6e7d1",
+        "fg": "#0d3a22",
+        "fg2": "#2d6643",
+        "fg3": "#3c6348",
+        "accent": "#217a36",
+        "danger": "#b8222f",
+        "ok": "#116b45",
+        "warn": "#8a5300"
+      },
+      "overrides": {
+        "accentHover": "#299944",
+        "accentText": "#14692d",
+        "controlLine": "#708f78"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.9
+      },
+      "finish": {
+        "glass": {
+          "hi": "rgba(255,255,255,.9)",
+          "lo": "rgba(255,255,255,.5)",
+          "edge": "#ffffff",
+          "shadow": "rgba(20,140,80,.25)"
+        },
+        "gloss": [
+          "#59855c",
+          "#24843b",
+          "#1e8438",
+          "#348946",
+          "#146b2e"
+        ]
+      },
+      "scene": {
+        "layers": [
+          {
+            "type": "gradient",
+            "angle": 180,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#bfeaff"
+              },
+              {
+                "at": 45,
+                "color": "#d9f5cc"
+              },
+              {
+                "at": 100,
+                "color": "#b1ecc2"
+              }
+            ]
+          },
+          {
+            "type": "radial",
+            "x": 78,
+            "y": 8,
+            "w": 60,
+            "h": 45,
+            "color": "rgba(255,255,255,.35)",
+            "fade": 100
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 12,
+            "y": 22,
+            "size": 9,
+            "color": "rgba(255,255,255,0.3)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 30,
+            "y": 12,
+            "size": 5,
+            "color": "rgba(255,255,255,0.22)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 62,
+            "y": 30,
+            "size": 7,
+            "color": "rgba(255,255,255,0.26)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 86,
+            "y": 18,
+            "size": 11,
+            "color": "rgba(255,255,255,0.2)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 48,
+            "y": 55,
+            "size": 6,
+            "color": "rgba(255,255,255,0.18)"
+          },
+          {
+            "type": "shape",
+            "kind": "hill",
+            "x": 50,
+            "y": 100,
+            "size": 70,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#b3ecbe"
+              },
+              {
+                "at": 100,
+                "color": "#afecc3"
+              }
+            ]
+          }
+        ]
+      },
+      "shadow": {
+        "color": "#141928",
+        "panel": 0.14,
+        "card": 0.18
+      }
+    },
+    {
+      "id": "aerosunset",
+      "name": "Aero Sunset",
+      "description": "Golden-hour glass, orange to pink to violet.",
+      "author": "WittyMediaServer",
+      "version": "6",
+      "scheme": "light",
+      "seeds": {
+        "bg": "#ffd9b8",
+        "bg2": "#fff6ee",
+        "bg3": "#ffe9d6",
+        "bg4": "#edd4c6",
+        "fg": "#4a1b3a",
+        "fg2": "#7a3d62",
+        "fg3": "#6e4556",
+        "accent": "#b23800",
+        "danger": "#ab202c",
+        "ok": "#106441",
+        "warn": "#7d4b00"
+      },
+      "overrides": {
+        "accentHover": "#e06b36",
+        "accentText": "#8f340c",
+        "controlLine": "#99757d"
+      },
+      "radius": 10,
+      "tv": {
+        "heroScrim": 0.89
+      },
+      "finish": {
+        "glass": {
+          "hi": "rgba(255,255,255,.9)",
+          "lo": "rgba(255,255,255,.5)",
+          "edge": "#ffffff",
+          "shadow": "rgba(160,60,120,.25)"
+        },
+        "gloss": [
+          "#9a7453",
+          "#b8582c",
+          "#c64c17",
+          "#ad693d",
+          "#b3410f"
+        ]
+      },
+      "scene": {
+        "layers": [
+          {
+            "type": "gradient",
+            "angle": 180,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#ffd9a8"
+              },
+              {
+                "at": 50,
+                "color": "#ffc4a0"
+              },
+              {
+                "at": 100,
+                "color": "#f0c3e4"
+              }
+            ]
+          },
+          {
+            "type": "radial",
+            "x": 78,
+            "y": 8,
+            "w": 60,
+            "h": 45,
+            "color": "rgba(255,255,255,.35)",
+            "fade": 100
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 12,
+            "y": 22,
+            "size": 9,
+            "color": "rgba(255,255,255,0.3)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 30,
+            "y": 12,
+            "size": 5,
+            "color": "rgba(255,255,255,0.22)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 62,
+            "y": 30,
+            "size": 7,
+            "color": "rgba(255,255,255,0.26)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 86,
+            "y": 18,
+            "size": 11,
+            "color": "rgba(255,255,255,0.2)"
+          },
+          {
+            "type": "shape",
+            "kind": "circle",
+            "x": 48,
+            "y": 55,
+            "size": 6,
+            "color": "rgba(255,255,255,0.18)"
+          },
+          {
+            "type": "shape",
+            "kind": "hill",
+            "x": 50,
+            "y": 100,
+            "size": 70,
+            "stops": [
+              {
+                "at": 0,
+                "color": "#f1c4e8"
+              },
+              {
+                "at": 100,
+                "color": "#e1c7f1"
+              }
+            ]
+          }
+        ]
+      },
+      "shadow": {
+        "color": "#141928",
+        "panel": 0.14,
+        "card": 0.18
+      }
+    }
+  ]
+}

@@ -42,13 +42,6 @@
       "summary": "channels"
     },
     {
-      "id": "settings.tuners",
-      "path": "/settings/tuners/*",
-      "level": "desktopOnly",
-      "title": "Tuners",
-      "summary": "channels"
-    },
-    {
       "id": "settings.transcoding",
       "path": "/settings/transcoding",
       "level": "desktopOnly",
@@ -177,37 +170,10 @@
       "title": "Smart lists"
     },
     {
-      "id": "tv.channel-editor",
-      "path": "/tv/channels/:id",
-      "level": "desktopOnly",
-      "title": "Channel editor",
-      "summary": "channels"
-    },
-    {
-      "id": "tv.channels",
-      "path": "/tv/channels",
-      "level": "view",
-      "title": "WittyTV channels",
-      "summary": "channels"
-    },
-    {
-      "id": "design",
-      "path": "/design/*",
-      "level": "desktopOnly",
-      "title": "Design review"
-    },
-    {
       "id": "settings.game-metadata",
       "path": "/settings/game-metadata",
       "level": "desktopOnly",
       "title": "Game metadata"
-    },
-    {
-      "id": "wittyplay.libraries",
-      "path": "/wittyplay/settings/libraries",
-      "level": "desktopOnly",
-      "title": "Game libraries",
-      "summary": "libraries"
     }
   ],
   "parts": [

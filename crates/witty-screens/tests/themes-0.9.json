@@ -1,0 +1,1896 @@
+{
+ "$comment": "The fifteen built-in themes as 0.9 shipped them: what the Rust themes must reproduce.",
+ "themes": {
+  "aeroaurora": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#0b2a4a",
+    "bg2": "#123a5e",
+    "bg3": "#194a74",
+    "bg4": "#2e5b82",
+    "fg": "#eaf6ff",
+    "fg2": "#b0d3e8",
+    "fg3": "#b7cddc",
+    "accent": "#38c6f4",
+    "accentHover": "#31aed7",
+    "accentFg": "#00243a",
+    "accentText": "#7fdcff",
+    "brandAccent": "#7fdcff",
+    "danger": "#ffb5bc",
+    "ok": "#7fe2c0",
+    "warn": "#efc576",
+    "border": "#eaf6ff1a",
+    "borderStrong": "#eaf6ff33",
+    "controlLine": "#4f9ad9",
+    "hover": "#eaf6ff12",
+    "pressed": "#eaf6ff1f",
+    "accentSoft": "#38c6f424",
+    "accentLine": "#38c6f473",
+    "okSoft": "#7fe2c021",
+    "warnSoft": "#efc57621",
+    "dangerSoft": "#ffb5bc1c",
+    "focus": "#7fdcff",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#eaf6ff",
+    "heroScrim": 0.8,
+    "tvText": "#ecf7ff"
+   },
+   "finish": {
+    "glass": {
+     "hi": "rgba(255,255,255,.22)",
+     "lo": "rgba(255,255,255,.08)",
+     "edge": "rgba(255,255,255,.38)",
+     "shadow": "rgba(0,0,0,.4)"
+    },
+    "gloss": [
+     "#9aeaff",
+     "#38c6f4",
+     "#1a9fd0",
+     "#5fd6ff",
+     "#0f7ea6"
+    ]
+   },
+   "scene": {
+    "layers": [
+     {
+      "type": "gradient",
+      "angle": 180,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#0a1f3d"
+       },
+       {
+        "at": 55,
+        "color": "#0d3458"
+       },
+       {
+        "at": 100,
+        "color": "#0e3548"
+       }
+      ]
+     },
+     {
+      "type": "radial",
+      "x": 78,
+      "y": 8,
+      "w": 60,
+      "h": 45,
+      "color": "rgba(255,255,255,.12)",
+      "fade": 100
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 12,
+      "y": 22,
+      "size": 9,
+      "color": "rgba(255,255,255,0.3)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 30,
+      "y": 12,
+      "size": 5,
+      "color": "rgba(255,255,255,0.22)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 62,
+      "y": 30,
+      "size": 7,
+      "color": "rgba(255,255,255,0.26)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 86,
+      "y": 18,
+      "size": 11,
+      "color": "rgba(255,255,255,0.2)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 48,
+      "y": 55,
+      "size": 6,
+      "color": "rgba(255,255,255,0.18)"
+     },
+     {
+      "type": "shape",
+      "kind": "hill",
+      "x": 50,
+      "y": 100,
+      "size": 70,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#0d3636"
+       },
+       {
+        "at": 100,
+        "color": "#0d3646"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "aeroday": {
+   "scheme": "light",
+   "colors": {
+    "bg": "#cfeeff",
+    "bg2": "#ffffff",
+    "bg3": "#e7f6ff",
+    "bg4": "#d1e3ee",
+    "fg": "#0b3a5a",
+    "fg2": "#2a5e7d",
+    "fg3": "#395d72",
+    "accent": "#166fa1",
+    "accentHover": "#1a88c5",
+    "accentFg": "#ffffff",
+    "accentText": "#095c92",
+    "brandAccent": "#095c92",
+    "danger": "#b4212e",
+    "ok": "#116b45",
+    "warn": "#875100",
+    "border": "#0b3a5a1a",
+    "borderStrong": "#0b3a5a33",
+    "controlLine": "#688aa0",
+    "hover": "#0b3a5a12",
+    "pressed": "#0b3a5a1f",
+    "accentSoft": "#166fa124",
+    "accentLine": "#166fa173",
+    "okSoft": "#116b4521",
+    "warnSoft": "#87510021",
+    "dangerSoft": "#b4212e1c",
+    "focus": "#095c92",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#14182073"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#0b3a5a",
+    "heroScrim": 0.9,
+    "tvText": "#0a3451"
+   },
+   "finish": {
+    "glass": {
+     "hi": "rgba(255,255,255,.9)",
+     "lo": "rgba(255,255,255,.5)",
+     "edge": "#ffffff",
+     "shadow": "rgba(20,120,200,.25)"
+    },
+    "gloss": [
+     "#4d839a",
+     "#187ab0",
+     "#0b79ba",
+     "#2881aa",
+     "#0a6aa8"
+    ]
+   },
+   "scene": {
+    "layers": [
+     {
+      "type": "gradient",
+      "angle": 180,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#abe3ff"
+       },
+       {
+        "at": 48,
+        "color": "#bfeaff"
+       },
+       {
+        "at": 100,
+        "color": "#e1f8d6"
+       }
+      ]
+     },
+     {
+      "type": "radial",
+      "x": 78,
+      "y": 8,
+      "w": 60,
+      "h": 45,
+      "color": "rgba(255,255,255,.35)",
+      "fade": 100
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 12,
+      "y": 22,
+      "size": 9,
+      "color": "rgba(255,255,255,0.3)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 30,
+      "y": 12,
+      "size": 5,
+      "color": "rgba(255,255,255,0.22)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 62,
+      "y": 30,
+      "size": 7,
+      "color": "rgba(255,255,255,0.26)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 86,
+      "y": 18,
+      "size": 11,
+      "color": "rgba(255,255,255,0.2)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 48,
+      "y": 55,
+      "size": 6,
+      "color": "rgba(255,255,255,0.18)"
+     },
+     {
+      "type": "shape",
+      "kind": "hill",
+      "x": 50,
+      "y": 100,
+      "size": 70,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#b9e9a4"
+       },
+       {
+        "at": 100,
+        "color": "#a8eab8"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "aeromeadow": {
+   "scheme": "light",
+   "colors": {
+    "bg": "#d9f5cc",
+    "bg2": "#ffffff",
+    "bg3": "#ecfae4",
+    "bg4": "#d6e7d1",
+    "fg": "#0d3a22",
+    "fg2": "#2d6643",
+    "fg3": "#3c6348",
+    "accent": "#217a36",
+    "accentHover": "#299944",
+    "accentFg": "#ffffff",
+    "accentText": "#14692d",
+    "brandAccent": "#14692d",
+    "danger": "#b8222f",
+    "ok": "#116b45",
+    "warn": "#8a5300",
+    "border": "#0d3a221a",
+    "borderStrong": "#0d3a2233",
+    "controlLine": "#708f78",
+    "hover": "#0d3a2212",
+    "pressed": "#0d3a221f",
+    "accentSoft": "#217a3624",
+    "accentLine": "#217a3673",
+    "okSoft": "#116b4521",
+    "warnSoft": "#8a530021",
+    "dangerSoft": "#b8222f1c",
+    "focus": "#14692d",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#14182073"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#0d3a22",
+    "heroScrim": 0.9,
+    "tvText": "#0c341f"
+   },
+   "finish": {
+    "glass": {
+     "hi": "rgba(255,255,255,.9)",
+     "lo": "rgba(255,255,255,.5)",
+     "edge": "#ffffff",
+     "shadow": "rgba(20,140,80,.25)"
+    },
+    "gloss": [
+     "#59855c",
+     "#24843b",
+     "#1e8438",
+     "#348946",
+     "#146b2e"
+    ]
+   },
+   "scene": {
+    "layers": [
+     {
+      "type": "gradient",
+      "angle": 180,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#bfeaff"
+       },
+       {
+        "at": 45,
+        "color": "#d9f5cc"
+       },
+       {
+        "at": 100,
+        "color": "#b1ecc2"
+       }
+      ]
+     },
+     {
+      "type": "radial",
+      "x": 78,
+      "y": 8,
+      "w": 60,
+      "h": 45,
+      "color": "rgba(255,255,255,.35)",
+      "fade": 100
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 12,
+      "y": 22,
+      "size": 9,
+      "color": "rgba(255,255,255,0.3)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 30,
+      "y": 12,
+      "size": 5,
+      "color": "rgba(255,255,255,0.22)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 62,
+      "y": 30,
+      "size": 7,
+      "color": "rgba(255,255,255,0.26)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 86,
+      "y": 18,
+      "size": 11,
+      "color": "rgba(255,255,255,0.2)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 48,
+      "y": 55,
+      "size": 6,
+      "color": "rgba(255,255,255,0.18)"
+     },
+     {
+      "type": "shape",
+      "kind": "hill",
+      "x": 50,
+      "y": 100,
+      "size": 70,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#b3ecbe"
+       },
+       {
+        "at": 100,
+        "color": "#afecc3"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "aerosunset": {
+   "scheme": "light",
+   "colors": {
+    "bg": "#ffd9b8",
+    "bg2": "#fff6ee",
+    "bg3": "#ffe9d6",
+    "bg4": "#edd4c6",
+    "fg": "#4a1b3a",
+    "fg2": "#7a3d62",
+    "fg3": "#6e4556",
+    "accent": "#b23800",
+    "accentHover": "#e06b36",
+    "accentFg": "#ffffff",
+    "accentText": "#8f340c",
+    "brandAccent": "#8f340c",
+    "danger": "#ab202c",
+    "ok": "#106441",
+    "warn": "#7d4b00",
+    "border": "#4a1b3a1a",
+    "borderStrong": "#4a1b3a33",
+    "controlLine": "#99757d",
+    "hover": "#4a1b3a12",
+    "pressed": "#4a1b3a1f",
+    "accentSoft": "#b2380024",
+    "accentLine": "#b2380073",
+    "okSoft": "#10644121",
+    "warnSoft": "#7d4b0021",
+    "dangerSoft": "#ab202c1c",
+    "focus": "#8f340c",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#14182073"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#4a1b3a",
+    "heroScrim": 0.89,
+    "tvText": "#431834"
+   },
+   "finish": {
+    "glass": {
+     "hi": "rgba(255,255,255,.9)",
+     "lo": "rgba(255,255,255,.5)",
+     "edge": "#ffffff",
+     "shadow": "rgba(160,60,120,.25)"
+    },
+    "gloss": [
+     "#9a7453",
+     "#b8582c",
+     "#c64c17",
+     "#ad693d",
+     "#b3410f"
+    ]
+   },
+   "scene": {
+    "layers": [
+     {
+      "type": "gradient",
+      "angle": 180,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#ffd9a8"
+       },
+       {
+        "at": 50,
+        "color": "#ffc4a0"
+       },
+       {
+        "at": 100,
+        "color": "#f0c3e4"
+       }
+      ]
+     },
+     {
+      "type": "radial",
+      "x": 78,
+      "y": 8,
+      "w": 60,
+      "h": 45,
+      "color": "rgba(255,255,255,.35)",
+      "fade": 100
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 12,
+      "y": 22,
+      "size": 9,
+      "color": "rgba(255,255,255,0.3)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 30,
+      "y": 12,
+      "size": 5,
+      "color": "rgba(255,255,255,0.22)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 62,
+      "y": 30,
+      "size": 7,
+      "color": "rgba(255,255,255,0.26)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 86,
+      "y": 18,
+      "size": 11,
+      "color": "rgba(255,255,255,0.2)"
+     },
+     {
+      "type": "shape",
+      "kind": "circle",
+      "x": 48,
+      "y": 55,
+      "size": 6,
+      "color": "rgba(255,255,255,0.18)"
+     },
+     {
+      "type": "shape",
+      "kind": "hill",
+      "x": 50,
+      "y": 100,
+      "size": 70,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#f1c4e8"
+       },
+       {
+        "at": 100,
+        "color": "#e1c7f1"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "cable": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#08125e",
+    "bg2": "#0b1a8a",
+    "bg3": "#0f2bb8",
+    "bg4": "#2740bf",
+    "fg": "#ffffff",
+    "fg2": "#d6defc",
+    "fg3": "#a9b1d9",
+    "accent": "#ffd84a",
+    "accentHover": "#e0be41",
+    "accentFg": "#08125e",
+    "accentText": "#ffd84a",
+    "brandAccent": "#ffd84a",
+    "danger": "#ff9ca4",
+    "ok": "#40d3a2",
+    "warn": "#e8ae3f",
+    "border": "#ffffff1a",
+    "borderStrong": "#ffffff33",
+    "controlLine": "#6d83f3",
+    "hover": "#ffffff12",
+    "pressed": "#ffffff1f",
+    "accentSoft": "#ffd84a24",
+    "accentLine": "#ffd84a73",
+    "okSoft": "#40d3a221",
+    "warnSoft": "#e8ae3f21",
+    "dangerSoft": "#ff9ca41c",
+    "focus": "#ffd84a",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 2,
+   "shape": {
+    "radius": 2,
+    "card": 2,
+    "button": 2,
+    "field": 2,
+    "row": 2,
+    "thumb": 1.2,
+    "chip": 999,
+    "badge": 0.8,
+    "image": 2.8,
+    "sheet": 2.8,
+    "dialog": 4,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#ffffff",
+    "heroScrim": 0.74,
+    "tvText": "#ffffff"
+   },
+   "scene": {
+    "layers": [
+     {
+      "type": "gradient",
+      "angle": 180,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#0b1a8a"
+       },
+       {
+        "at": 100,
+        "color": "#08125e"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "cinema": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#14110e",
+    "bg2": "#1c1815",
+    "bg3": "#25201b",
+    "bg4": "#312a24",
+    "fg": "#f2ece4",
+    "fg2": "#b9afa3",
+    "fg3": "#968c80",
+    "accent": "#e8a33a",
+    "accentHover": "#d18f28",
+    "accentFg": "#17120a",
+    "accentText": "#eeb159",
+    "brandAccent": "#eeb159",
+    "danger": "#ff6f6a",
+    "ok": "#58cf9a",
+    "warn": "#eeb159",
+    "border": "#f2ece41a",
+    "borderStrong": "#f2ece433",
+    "controlLine": "#796958",
+    "hover": "#f2ece412",
+    "pressed": "#f2ece41f",
+    "accentSoft": "#e8a33a24",
+    "accentLine": "#e8a33a73",
+    "okSoft": "#58cf9a21",
+    "warnSoft": "#eeb15921",
+    "dangerSoft": "#ff6f6a1c",
+    "focus": "#eeb159",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#f2ece4",
+    "heroScrim": 0.8,
+    "tvText": "#f3eee7"
+   }
+  },
+  "contrast": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#000000",
+    "bg2": "#000000",
+    "bg3": "#141414",
+    "bg4": "#2b2b2b",
+    "fg": "#ffffff",
+    "fg2": "#e8e8e8",
+    "fg3": "#d0d0d0",
+    "accent": "#ffe14d",
+    "accentHover": "#ffd400",
+    "accentFg": "#000000",
+    "accentText": "#ffe14d",
+    "brandAccent": "#ffe14d",
+    "danger": "#ff9c9c",
+    "ok": "#6df2b8",
+    "warn": "#ffc95c",
+    "border": "#ffffff66",
+    "borderStrong": "#ffffff33",
+    "controlLine": "#b0b0b0",
+    "hover": "#ffffff12",
+    "pressed": "#ffffff1f",
+    "accentSoft": "#ffe14d24",
+    "accentLine": "#ffe14d73",
+    "okSoft": "#6df2b821",
+    "warnSoft": "#ffc95c21",
+    "dangerSoft": "#ff9c9c1c",
+    "focus": "#ffe14d",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#ffffff",
+    "heroScrim": 0.88,
+    "tvText": "#ffffff"
+   }
+  },
+  "default": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#0f1115",
+    "bg2": "#171a21",
+    "bg3": "#1f232c",
+    "bg4": "#2a2f3a",
+    "fg": "#e8eaf0",
+    "fg2": "#a9afbd",
+    "fg3": "#848b99",
+    "accent": "#6334ff",
+    "accentHover": "#6a4df0",
+    "accentFg": "#ffffff",
+    "accentText": "#9a7bff",
+    "brandAccent": "#9271ff",
+    "danger": "#ff5c6c",
+    "ok": "#3ad29f",
+    "warn": "#e0a030",
+    "border": "#e8eaf01a",
+    "borderStrong": "#e8eaf033",
+    "controlLine": "#6f7480",
+    "hover": "#e8eaf012",
+    "pressed": "#e8eaf01f",
+    "accentSoft": "#6334ff24",
+    "accentLine": "#6334ff73",
+    "okSoft": "#3ad29f21",
+    "warnSoft": "#e0a03021",
+    "dangerSoft": "#ff5c6c1c",
+    "focus": "#9a7bff",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#e8eaf0",
+    "heroScrim": 0.8,
+    "tvText": "#eaecf2"
+   }
+  },
+  "evergreen": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#0d1512",
+    "bg2": "#141e1a",
+    "bg3": "#1b2823",
+    "bg4": "#25352e",
+    "fg": "#e6efe9",
+    "fg2": "#a6b6ad",
+    "fg3": "#83948a",
+    "accent": "#2fb67c",
+    "accentHover": "#259a68",
+    "accentFg": "#06140e",
+    "accentText": "#4fcf97",
+    "brandAccent": "#4fcf97",
+    "danger": "#ff6b78",
+    "ok": "#4fcf97",
+    "warn": "#e0a030",
+    "border": "#e6efe91a",
+    "borderStrong": "#e6efe933",
+    "controlLine": "#507768",
+    "hover": "#e6efe912",
+    "pressed": "#e6efe91f",
+    "accentSoft": "#2fb67c24",
+    "accentLine": "#2fb67c73",
+    "okSoft": "#4fcf9721",
+    "warnSoft": "#e0a03021",
+    "dangerSoft": "#ff6b781c",
+    "focus": "#4fcf97",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#e6efe9",
+    "heroScrim": 0.8,
+    "tvText": "#e8f1eb"
+   }
+  },
+  "light": {
+   "scheme": "light",
+   "colors": {
+    "bg": "#f4f5f8",
+    "bg2": "#ffffff",
+    "bg3": "#eaedf2",
+    "bg4": "#dadfe7",
+    "fg": "#15171c",
+    "fg2": "#4a5160",
+    "fg3": "#636b7a",
+    "accent": "#5d3fe0",
+    "accentHover": "#5838c9",
+    "accentFg": "#ffffff",
+    "accentText": "#5b3de0",
+    "brandAccent": "#5b3de0",
+    "danger": "#b92131",
+    "ok": "#0f6b46",
+    "warn": "#895200",
+    "border": "#15171c1a",
+    "borderStrong": "#15171c33",
+    "controlLine": "#838992",
+    "hover": "#15171c12",
+    "pressed": "#15171c1f",
+    "accentSoft": "#5d3fe024",
+    "accentLine": "#5d3fe073",
+    "okSoft": "#0f6b4621",
+    "warnSoft": "#89520021",
+    "dangerSoft": "#b921311c",
+    "focus": "#5b3de0",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#14182073"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#15171c",
+    "heroScrim": 0.81,
+    "tvText": "#131519"
+   }
+  },
+  "midnight": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#0b1120",
+    "bg2": "#111a2e",
+    "bg3": "#18233b",
+    "bg4": "#22304d",
+    "fg": "#e6ecf7",
+    "fg2": "#a8b4ca",
+    "fg3": "#8592aa",
+    "accent": "#1251e9",
+    "accentHover": "#2560d4",
+    "accentFg": "#ffffff",
+    "accentText": "#6ea4ff",
+    "brandAccent": "#6ea4ff",
+    "danger": "#ff6b78",
+    "ok": "#3ad29f",
+    "warn": "#e8ae3f",
+    "border": "#e6ecf71a",
+    "borderStrong": "#e6ecf733",
+    "controlLine": "#496bb4",
+    "hover": "#e6ecf712",
+    "pressed": "#e6ecf71f",
+    "accentSoft": "#1251e924",
+    "accentLine": "#1251e973",
+    "okSoft": "#3ad29f21",
+    "warnSoft": "#e8ae3f21",
+    "dangerSoft": "#ff6b781c",
+    "focus": "#6ea4ff",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#e6ecf7",
+    "heroScrim": 0.79,
+    "tvText": "#e8eef8"
+   }
+  },
+  "oled": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#000000",
+    "bg2": "#0b0b0d",
+    "bg3": "#141417",
+    "bg4": "#1f1f23",
+    "fg": "#f2f2f5",
+    "fg2": "#adadb6",
+    "fg3": "#8b8b95",
+    "accent": "#6334ff",
+    "accentHover": "#6a4df0",
+    "accentFg": "#ffffff",
+    "accentText": "#9f86ff",
+    "brandAccent": "#9f86ff",
+    "danger": "#ff5c6c",
+    "ok": "#3ad29f",
+    "warn": "#e0a030",
+    "border": "#f2f2f51a",
+    "borderStrong": "#f2f2f533",
+    "controlLine": "#616170",
+    "hover": "#f2f2f512",
+    "pressed": "#f2f2f51f",
+    "accentSoft": "#6334ff24",
+    "accentLine": "#6334ff73",
+    "okSoft": "#3ad29f21",
+    "warnSoft": "#e0a03021",
+    "dangerSoft": "#ff5c6c1c",
+    "focus": "#9f86ff",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#f2f2f5",
+    "heroScrim": 0.75,
+    "tvText": "#f3f3f6"
+   }
+  },
+  "paper": {
+   "scheme": "light",
+   "colors": {
+    "bg": "#f6f2ea",
+    "bg2": "#fffdf8",
+    "bg3": "#ece6da",
+    "bg4": "#ddd5c6",
+    "fg": "#221d16",
+    "fg2": "#574e41",
+    "fg3": "#6d6354",
+    "accent": "#97461b",
+    "accentHover": "#8a3f16",
+    "accentFg": "#ffffff",
+    "accentText": "#93441a",
+    "brandAccent": "#93441a",
+    "danger": "#b2212d",
+    "ok": "#116944",
+    "warn": "#824e00",
+    "border": "#221d161a",
+    "borderStrong": "#221d1633",
+    "controlLine": "#8b8272",
+    "hover": "#221d1612",
+    "pressed": "#221d161f",
+    "accentSoft": "#97461b24",
+    "accentLine": "#97461b73",
+    "okSoft": "#11694421",
+    "warnSoft": "#824e0021",
+    "dangerSoft": "#b2212d1c",
+    "focus": "#93441a",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#14182073"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#221d16",
+    "heroScrim": 0.81,
+    "tvText": "#1f1a14"
+   }
+  },
+  "satellite": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#0c1418",
+    "bg2": "#16262e",
+    "bg3": "#1f3540",
+    "bg4": "#344852",
+    "fg": "#eef3f6",
+    "fg2": "#aebdc6",
+    "fg3": "#98a5ab",
+    "accent": "#ff8a1f",
+    "accentHover": "#e0791b",
+    "accentFg": "#1a0e00",
+    "accentText": "#ffa84d",
+    "brandAccent": "#ffa84d",
+    "danger": "#ff828d",
+    "ok": "#3ad29f",
+    "warn": "#e8ae3f",
+    "border": "#eef3f61a",
+    "borderStrong": "#eef3f633",
+    "controlLine": "#4c829d",
+    "hover": "#eef3f612",
+    "pressed": "#eef3f61f",
+    "accentSoft": "#ff8a1f24",
+    "accentLine": "#ff8a1f73",
+    "okSoft": "#3ad29f21",
+    "warnSoft": "#e8ae3f21",
+    "dangerSoft": "#ff828d1c",
+    "focus": "#ffa84d",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 10,
+   "shape": {
+    "radius": 10,
+    "card": 10,
+    "button": 10,
+    "field": 10,
+    "row": 10,
+    "thumb": 6,
+    "chip": 999,
+    "badge": 4,
+    "image": 14,
+    "sheet": 14,
+    "dialog": 20,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#eef3f6",
+    "heroScrim": 0.77,
+    "tvText": "#f0f4f7"
+   },
+   "scene": {
+    "layers": [
+     {
+      "type": "gradient",
+      "angle": 180,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#10303a"
+       },
+       {
+        "at": 100,
+        "color": "#0c1418"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "teletext": {
+   "scheme": "dark",
+   "colors": {
+    "bg": "#000000",
+    "bg2": "#0000a8",
+    "bg3": "#00005a",
+    "bg4": "#1a1a6a",
+    "fg": "#ffffff",
+    "fg2": "#00ffff",
+    "fg3": "#00c7c7",
+    "accent": "#ffff00",
+    "accentHover": "#e0e000",
+    "accentFg": "#000000",
+    "accentText": "#ffff00",
+    "brandAccent": "#ffff00",
+    "danger": "#ff6b78",
+    "ok": "#3ad29f",
+    "warn": "#e8ae3f",
+    "border": "#ffffff1a",
+    "borderStrong": "#ffffff33",
+    "controlLine": "#6262ff",
+    "hover": "#ffffff12",
+    "pressed": "#ffffff1f",
+    "accentSoft": "#ffff0024",
+    "accentLine": "#ffff0073",
+    "okSoft": "#3ad29f21",
+    "warnSoft": "#e8ae3f21",
+    "dangerSoft": "#ff6b781c",
+    "focus": "#ffff00",
+    "onImage": "#ffffff",
+    "scrim": "#000000ad",
+    "overlay": "#00000099"
+   },
+   "radius": 2,
+   "shape": {
+    "radius": 2,
+    "card": 2,
+    "button": 2,
+    "field": 2,
+    "row": 2,
+    "thumb": 1.2,
+    "chip": 999,
+    "badge": 0.8,
+    "image": 2.8,
+    "sheet": 2.8,
+    "dialog": 4,
+    "pill": 999,
+    "focusWidth": 2,
+    "focusOffset": 2,
+    "focusScale": 1
+   },
+   "type": {
+    "display": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "body": [
+     "Inter",
+     "Segoe UI Variable Text",
+     "system-ui",
+     "-apple-system",
+     "Segoe UI",
+     "Roboto",
+     "Helvetica",
+     "Arial",
+     "sans-serif"
+    ],
+    "mono": [
+     "ui-monospace",
+     "Cascadia Mono",
+     "SFMono-Regular",
+     "Menlo",
+     "Consolas",
+     "monospace"
+    ],
+    "weights": {
+     "body": 400,
+     "medium": 500,
+     "strong": 600,
+     "heading": 650
+    }
+   },
+   "tv": {
+    "ringColor": "#ffffff",
+    "heroScrim": 0.74,
+    "tvText": "#ffffff"
+   },
+   "scene": {
+    "layers": [
+     {
+      "type": "gradient",
+      "angle": 180,
+      "stops": [
+       {
+        "at": 0,
+        "color": "#000000"
+       },
+       {
+        "at": 100,
+        "color": "#000000"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1957,136 +1957,8 @@
       "root": {
         "type": "Page",
         "id": "page",
-        "props": {"title": "Home"},
+        "props": {"title": "Home", "density": "compact"},
         "children": [
-          {
-            "type": "Hero",
-            "id": "hero",
-            "props": {"style": "billboard", "title": "Featured", "autoAdvanceSec": 8, "size": {"width": 430, "height": 242}},
-            "children": [
-              {
-                "type": "Card",
-                "id": "hero:101",
-                "props": {
-                  "style": "hero",
-                  "shape": "landscape",
-                  "title": "Film 1",
-                  "itemId": "101",
-                  "kind": "movie",
-                  "image": {"url": "/api/items/101/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
-                  "facts": [
-                    {"id": "year", "value": "1991"},
-                    {"id": "runtime", "value": "1 hr 35 min"},
-                    {"id": "contentRating", "value": "PG"},
-                    {"id": "genres", "value": "Adventure, Family"}
-                  ],
-                  "synopsis": "A small crew sets out to find film number 1 and learns what was at home all along.",
-                  "actions": [
-                    {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "101", "params": {"resume": true}}, "primary": true},
-                    {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/101"}}
-                  ]
-                },
-                "action": {"type": "navigate", "to": "/item/101"}
-              },
-              {
-                "type": "Card",
-                "id": "hero:102",
-                "props": {
-                  "style": "hero",
-                  "shape": "landscape",
-                  "title": "Film 2",
-                  "itemId": "102",
-                  "kind": "movie",
-                  "image": {"url": "/api/items/102/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
-                  "facts": [
-                    {"id": "year", "value": "1992"},
-                    {"id": "runtime", "value": "1 hr 40 min"},
-                    {"id": "contentRating", "value": "PG"},
-                    {"id": "genres", "value": "Adventure, Family"}
-                  ],
-                  "synopsis": "A small crew sets out to find film number 2 and learns what was at home all along.",
-                  "actions": [
-                    {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "102", "params": {"resume": true}}, "primary": true},
-                    {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/102"}}
-                  ]
-                },
-                "action": {"type": "navigate", "to": "/item/102"}
-              },
-              {
-                "type": "Card",
-                "id": "hero:103",
-                "props": {
-                  "style": "hero",
-                  "shape": "landscape",
-                  "title": "Film 3",
-                  "itemId": "103",
-                  "kind": "movie",
-                  "image": {"url": "/api/items/103/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
-                  "facts": [
-                    {"id": "year", "value": "1993"},
-                    {"id": "runtime", "value": "1 hr 45 min"},
-                    {"id": "contentRating", "value": "PG"},
-                    {"id": "genres", "value": "Adventure, Family"}
-                  ],
-                  "synopsis": "A small crew sets out to find film number 3 and learns what was at home all along.",
-                  "actions": [
-                    {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "103", "params": {"resume": true}}, "primary": true},
-                    {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/103"}}
-                  ]
-                },
-                "action": {"type": "navigate", "to": "/item/103"}
-              },
-              {
-                "type": "Card",
-                "id": "hero:104",
-                "props": {
-                  "style": "hero",
-                  "shape": "landscape",
-                  "title": "Film 4",
-                  "itemId": "104",
-                  "kind": "movie",
-                  "image": {"url": "/api/items/104/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
-                  "facts": [
-                    {"id": "year", "value": "1994"},
-                    {"id": "runtime", "value": "1 hr 50 min"},
-                    {"id": "contentRating", "value": "PG"},
-                    {"id": "genres", "value": "Adventure, Family"}
-                  ],
-                  "synopsis": "A small crew sets out to find film number 4 and learns what was at home all along.",
-                  "actions": [
-                    {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "104", "params": {"resume": true}}, "primary": true},
-                    {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/104"}}
-                  ]
-                },
-                "action": {"type": "navigate", "to": "/item/104"}
-              },
-              {
-                "type": "Card",
-                "id": "hero:105",
-                "props": {
-                  "style": "hero",
-                  "shape": "landscape",
-                  "title": "Film 5",
-                  "itemId": "105",
-                  "kind": "movie",
-                  "image": {"url": "/api/items/105/backdrop?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "backdrop"},
-                  "facts": [
-                    {"id": "year", "value": "1995"},
-                    {"id": "runtime", "value": "1 hr 55 min"},
-                    {"id": "contentRating", "value": "PG"},
-                    {"id": "genres", "value": "Adventure, Family"}
-                  ],
-                  "synopsis": "A small crew sets out to find film number 5 and learns what was at home all along.",
-                  "actions": [
-                    {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "105", "params": {"resume": true}}, "primary": true},
-                    {"id": "details", "label": "More info", "icon": "info", "action": {"type": "navigate", "to": "/item/105"}}
-                  ]
-                },
-                "action": {"type": "navigate", "to": "/item/105"}
-              }
-            ],
-            "focus": {"order": 1, "default": true}
-          },
           {
             "type": "Shelf",
             "id": "libraries",
@@ -2097,28 +1969,28 @@
                 "id": "libraries:lib1",
                 "props": {"style": "chip", "shape": "chip", "title": "Films", "itemId": "lib1", "kind": "library", "icon": "movie"},
                 "action": {"type": "navigate", "to": "/library/1"},
-                "focus": {"order": 2, "group": "libraries"}
+                "focus": {"order": 1, "group": "libraries", "default": true}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib2",
                 "props": {"style": "chip", "shape": "chip", "title": "Shows", "itemId": "lib2", "kind": "library", "icon": "show"},
                 "action": {"type": "navigate", "to": "/library/2"},
-                "focus": {"order": 3, "group": "libraries"}
+                "focus": {"order": 2, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib3",
                 "props": {"style": "chip", "shape": "chip", "title": "Music", "itemId": "lib3", "kind": "library", "icon": "music"},
                 "action": {"type": "navigate", "to": "/library/3"},
-                "focus": {"order": 4, "group": "libraries"}
+                "focus": {"order": 3, "group": "libraries"}
               },
               {
                 "type": "Card",
                 "id": "libraries:lib4",
                 "props": {"style": "chip", "shape": "chip", "title": "Photos", "itemId": "lib4", "kind": "library", "icon": "photo"},
                 "action": {"type": "navigate", "to": "/library/4"},
-                "focus": {"order": 5, "group": "libraries"}
+                "focus": {"order": 4, "group": "libraries"}
               }
             ]
           },
@@ -2149,7 +2021,7 @@
                   "playId": "103"
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 6, "group": "jump"}
+                "focus": {"order": 5, "group": "jump"}
               },
               {
                 "type": "Card",
@@ -2167,7 +2039,7 @@
                   "playId": "1204"
                 },
                 "action": {"type": "navigate", "to": "/item/1204"},
-                "focus": {"order": 7, "group": "jump"}
+                "focus": {"order": 6, "group": "jump"}
               },
               {
                 "type": "Card",
@@ -2183,7 +2055,7 @@
                   "image": {"url": "/api/items/8001/poster?w=960", "width": 960, "height": 540, "aspect": "16/9", "kind": "poster"}
                 },
                 "action": {"type": "navigate", "to": "/item/8001"},
-                "focus": {"order": 8, "group": "jump"}
+                "focus": {"order": 7, "group": "jump"}
               }
             ]
           },
@@ -2212,7 +2084,7 @@
                   "playId": "103"
                 },
                 "action": {"type": "navigate", "to": "/item/103"},
-                "focus": {"order": 9, "group": "foryou"}
+                "focus": {"order": 8, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2228,7 +2100,7 @@
                   "playId": "104"
                 },
                 "action": {"type": "navigate", "to": "/item/104"},
-                "focus": {"order": 10, "group": "foryou"}
+                "focus": {"order": 9, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2244,7 +2116,7 @@
                   "playId": "105"
                 },
                 "action": {"type": "navigate", "to": "/item/105"},
-                "focus": {"order": 11, "group": "foryou"}
+                "focus": {"order": 10, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2260,7 +2132,7 @@
                   "playId": "106"
                 },
                 "action": {"type": "navigate", "to": "/item/106"},
-                "focus": {"order": 12, "group": "foryou"}
+                "focus": {"order": 11, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2276,7 +2148,7 @@
                   "playId": "107"
                 },
                 "action": {"type": "navigate", "to": "/item/107"},
-                "focus": {"order": 13, "group": "foryou"}
+                "focus": {"order": 12, "group": "foryou"}
               },
               {
                 "type": "Card",
@@ -2292,7 +2164,7 @@
                   "playId": "108"
                 },
                 "action": {"type": "navigate", "to": "/item/108"},
-                "focus": {"order": 14, "group": "foryou"}
+                "focus": {"order": 13, "group": "foryou"}
               }
             ]
           },
@@ -2321,7 +2193,7 @@
                   "playId": "1205"
                 },
                 "action": {"type": "navigate", "to": "/item/1205"},
-                "focus": {"order": 15, "group": "nextup"}
+                "focus": {"order": 14, "group": "nextup"}
               },
               {
                 "type": "Card",
@@ -2337,7 +2209,7 @@
                   "playId": "2102"
                 },
                 "action": {"type": "navigate", "to": "/item/2102"},
-                "focus": {"order": 16, "group": "nextup"}
+                "focus": {"order": 15, "group": "nextup"}
               }
             ]
           },
@@ -2349,9 +2221,90 @@
               "cardStyle": "poster",
               "cardSize": "m",
               "card": {"width": 120, "shape": "poster", "height": 180, "aspect": "2/3"},
-              "more": {"url": "/api/v2/screens/home/sections/view-7/items?cursor=0"}
+              "total": 5
             },
-            "state": "deferred"
+            "children": [
+              {
+                "type": "Card",
+                "id": "view-7:101",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 1",
+                  "itemId": "101",
+                  "kind": "movie",
+                  "subtitle": "1991",
+                  "image": {"url": "/api/items/101/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                  "playId": "101"
+                },
+                "action": {"type": "navigate", "to": "/item/101"},
+                "focus": {"order": 16, "group": "view-7"}
+              },
+              {
+                "type": "Card",
+                "id": "view-7:102",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 2",
+                  "itemId": "102",
+                  "kind": "movie",
+                  "subtitle": "1992",
+                  "image": {"url": "/api/items/102/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                  "playId": "102"
+                },
+                "action": {"type": "navigate", "to": "/item/102"},
+                "focus": {"order": 17, "group": "view-7"}
+              },
+              {
+                "type": "Card",
+                "id": "view-7:103",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 3",
+                  "itemId": "103",
+                  "kind": "movie",
+                  "subtitle": "1993",
+                  "image": {"url": "/api/items/103/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                  "playId": "103"
+                },
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 18, "group": "view-7"}
+              },
+              {
+                "type": "Card",
+                "id": "view-7:104",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 4",
+                  "itemId": "104",
+                  "kind": "movie",
+                  "subtitle": "1994",
+                  "image": {"url": "/api/items/104/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                  "playId": "104"
+                },
+                "action": {"type": "navigate", "to": "/item/104"},
+                "focus": {"order": 19, "group": "view-7"}
+              },
+              {
+                "type": "Card",
+                "id": "view-7:105",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 5",
+                  "itemId": "105",
+                  "kind": "movie",
+                  "subtitle": "1995",
+                  "image": {"url": "/api/items/105/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                  "playId": "105"
+                },
+                "action": {"type": "navigate", "to": "/item/105"},
+                "focus": {"order": 20, "group": "view-7"}
+              }
+            ]
           },
           {
             "type": "Shelf",
@@ -2414,7 +2367,7 @@
               "buttonLabel": "Play something"
             },
             "action": {"type": "play", "item": "107", "params": {"resume": true}},
-            "focus": {"order": 17}
+            "focus": {"order": 21}
           }
         ]
       },
@@ -2424,8 +2377,8 @@
         "breakpoint": "compact",
         "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
         "focusEngine": false,
-        "density": "comfortable",
-        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 40, "xs": 4},
+        "density": "compact",
+        "spacing": {"l": 18, "m": 12, "none": 0, "s": 6, "xl": 30, "xs": 2},
         "text": {"badge": 11, "body": 16, "caption": 13, "display": 28, "heading": 22, "pageTitle": 28, "title": 17},
         "cards": {
           "album": {"shape": "square", "width": {"l": 180, "m": 144, "s": 114}, "aspect": "1/1"},
@@ -2469,7 +2422,7 @@
       "personal": {
         "editable": false,
         "sections": [
-          {"id": "hero", "title": "Featured"},
+          {"id": "hero", "title": "Featured", "hidden": true},
           {"id": "libraries", "title": "Your libraries"},
           {"id": "jump", "title": "Jump back in"},
           {"id": "foryou", "title": "Recommended for you"},
@@ -2481,105 +2434,20 @@
           {"id": "recent-4", "title": "Recently added in Photos"},
           {"id": "shuffle", "title": "Can't decide?"}
         ],
+        "density": "compact",
         "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-02e9bd865c1cc3bcc9a9d982f9ba8d9e\"",
+        "etag": "W/\"sha256-d789bfb2ef84436c76d11c2495590f54\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
     },
     "layout": {
-      "page": {"title": "Home", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},
+      "page": {"title": "Home", "formFactor": "phone", "breakpoint": "compact", "density": "compact", "contentWidth": 366, "sectionGap": 12},
       "visible": [
         {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Home"},
-        {
-          "id": "hero",
-          "type": "Hero",
-          "depth": 1,
-          "role": "region",
-          "label": "Featured",
-          "text": {"autoAdvance": "8 s"},
-          "cards": 5,
-          "cardWidth": 430,
-          "cardHeight": 242
-        },
-        {
-          "id": "hero:101",
-          "type": "Card",
-          "depth": 2,
-          "role": "group",
-          "label": "Film 1, 1991, 1 hr 35 min, PG, Adventure, Family",
-          "text": {
-            "facts": "1991 · 1 hr 35 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 1 and learns what was at home all along.",
-            "title": "Film 1"
-          },
-          "lines": {"synopsis": 3, "title": 2},
-          "image": "backdrop 960",
-          "buttons": ["*Play", "More info"]
-        },
-        {
-          "id": "hero:102",
-          "type": "Card",
-          "depth": 2,
-          "role": "group",
-          "label": "Film 2, 1992, 1 hr 40 min, PG, Adventure, Family",
-          "text": {
-            "facts": "1992 · 1 hr 40 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 2 and learns what was at home all along.",
-            "title": "Film 2"
-          },
-          "lines": {"synopsis": 3, "title": 2},
-          "image": "backdrop 960",
-          "buttons": ["*Play", "More info"]
-        },
-        {
-          "id": "hero:103",
-          "type": "Card",
-          "depth": 2,
-          "role": "group",
-          "label": "Film 3, 1993, 1 hr 45 min, PG, Adventure, Family",
-          "text": {
-            "facts": "1993 · 1 hr 45 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 3 and learns what was at home all along.",
-            "title": "Film 3"
-          },
-          "lines": {"synopsis": 3, "title": 2},
-          "image": "backdrop 960",
-          "buttons": ["*Play", "More info"]
-        },
-        {
-          "id": "hero:104",
-          "type": "Card",
-          "depth": 2,
-          "role": "group",
-          "label": "Film 4, 1994, 1 hr 50 min, PG, Adventure, Family",
-          "text": {
-            "facts": "1994 · 1 hr 50 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 4 and learns what was at home all along.",
-            "title": "Film 4"
-          },
-          "lines": {"synopsis": 3, "title": 2},
-          "image": "backdrop 960",
-          "buttons": ["*Play", "More info"]
-        },
-        {
-          "id": "hero:105",
-          "type": "Card",
-          "depth": 2,
-          "role": "group",
-          "label": "Film 5, 1995, 1 hr 55 min, PG, Adventure, Family",
-          "text": {
-            "facts": "1995 · 1 hr 55 min · PG · Adventure, Family",
-            "synopsis": "A small crew sets out to find film number 5 and learns what was at home all along.",
-            "title": "Film 5"
-          },
-          "lines": {"synopsis": 3, "title": 2},
-          "image": "backdrop 960",
-          "buttons": ["*Play", "More info"]
-        },
         {
           "id": "libraries",
           "type": "Shelf",
@@ -2827,16 +2695,74 @@
           "depth": 1,
           "role": "list",
           "label": "Unwatched in 4K",
-          "state": "deferred",
           "text": {"title": "Unwatched in 4K"},
           "lines": {"title": 1},
           "textSize": 17,
-          "cards": 0,
-          "placeholders": 3,
+          "cards": 5,
           "cardStyle": "poster",
           "cardWidth": 120,
           "cardHeight": 180,
           "peek": 0.12
+        },
+        {
+          "id": "view-7:101",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 1, 1991",
+          "text": {"subtitle": "1991", "title": "Film 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/101"
+        },
+        {
+          "id": "view-7:102",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 2, 1992",
+          "text": {"subtitle": "1992", "title": "Film 2"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/102"
+        },
+        {
+          "id": "view-7:103",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "view-7:104",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 4, 1994",
+          "text": {"subtitle": "1994", "title": "Film 4"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/104"
+        },
+        {
+          "id": "view-7:105",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 5, 1995",
+          "text": {"subtitle": "1995", "title": "Film 5"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/105"
         },
         {
           "id": "recent-1",
@@ -2920,7 +2846,6 @@
       ],
       "focus": {
         "order": [
-          "hero",
           "libraries:lib1",
           "libraries:lib2",
           "libraries:lib3",
@@ -2936,14 +2861,20 @@
           "foryou:108",
           "nextup:1205",
           "nextup:2102",
+          "view-7:101",
+          "view-7:102",
+          "view-7:103",
+          "view-7:104",
+          "view-7:105",
           "shuffle"
         ],
-        "default": "hero",
+        "default": "libraries:lib1",
         "groups": {
           "foryou": ["foryou:103", "foryou:104", "foryou:105", "foryou:106", "foryou:107", "foryou:108"],
           "jump": ["jump:103", "jump:1204", "jump:8001"],
           "libraries": ["libraries:lib1", "libraries:lib2", "libraries:lib3", "libraries:lib4"],
-          "nextup": ["nextup:1205", "nextup:2102"]
+          "nextup": ["nextup:1205", "nextup:2102"],
+          "view-7": ["view-7:101", "view-7:102", "view-7:103", "view-7:104", "view-7:105"]
         }
       }
     }
