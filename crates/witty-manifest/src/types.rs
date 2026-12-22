@@ -58,6 +58,7 @@ object! {
         settings: String,
         settings_pages: Vec<SettingsPage>,
         native: String,
+        rooms: BTreeMap<String, Room>,
         library_files: Option<LibraryFiles>,
         bundled: Vec<Bundled>,
         locales: String,
@@ -114,6 +115,20 @@ object! {
         opt_in: String,
         limits: Limits,
     }
+    /// A program the module has the host start in a closed room, and the most a start may ask for.
+    Room {
+        program: RoomProgram,
+        /// How many may run at once: one when it isn't said.
+        at_once: Option<u32>,
+        memory_mb: u64,
+        seconds: u64,
+        gpu: bool,
+        jit: bool,
+        shared_memory: bool,
+        why: String,
+    }
+    /// Which program a room runs: one of the package's, or one `native.json` lists.
+    RoomProgram { package: String, native: String, }
     /// What a process may use.
     Limits { memory: String, cpu: Option<f64>, processes: Option<u32>, files: Option<u32>, disk: String, reason: String, }
     /// The module's SDUI documents.

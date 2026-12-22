@@ -1122,7 +1122,7 @@ async fn a_module_rates_its_own_items_and_the_age_limit_holds_at_once() {
     assert_eq!(refused(c.update_item("2", &to("TV-G")).await), (403, "WM4009".into()), "not one it identified: no way round a limit");
     let other = h.client_as_module("another", &["library.write".into()]);
     assert_eq!(refused(other.update_item("1", &to("TV-G")).await), (403, "WM4009".into()));
-    assert_eq!(refused(c.update_item("3", &to("TV-G")).await), (409, "WM4066".into()), "an administrator's stays");
+    assert_eq!(refused(c.update_item("3", &to("TV-G")).await), (409, "WM4069".into()), "an administrator's stays");
     assert_eq!(refused(c.update_item("1", &to("")).await).0, 400);
     c.update_item("1", &to("TV-MA")).await.unwrap();
     assert_eq!(refused(kid.get_item("1", &GetItemParams::default()).await).0, 404, "over their age");

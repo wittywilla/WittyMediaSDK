@@ -1280,7 +1280,7 @@ impl State {
         }
         if self.admin_ratings.contains(id) {
             let why = format!("the rating of {id:?} was set by hand, and stays");
-            return Err(Problem::new(409, "WM4066", "An administrator chose the rating", why).fix("Leave it as it is."));
+            return Err(Problem::new(409, "WM4069", "An administrator chose the rating", why).fix("Leave it as it is."));
         }
         Ok(())
     }

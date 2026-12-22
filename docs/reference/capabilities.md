@@ -43,3 +43,4 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `files.writeBeside` | medium | Write, read and delete small files beside an item, such as a sheet or a description, only under the names the module lists in beside. It changes only files it wrote itself. | 7.0 |
 | `media.read.direct` | high | For a helper process only: ask for the path of an item's file or folder, and open it directly, read-only, with a native library such as a disc reader. Opt-in: an administrator has to grant it. | 7.0 |
 | `diagnose` | medium | Look at a folder or file an administrator picks for a diagnose, read-only and for that task only, and report what it finds on the Tasks page. | 7.0 |
+| `rooms.run` | high | Have the host start programs of the module's, as witty.json lists them, each in a closed room: no network, no other files than the ones named for it, no other programs, and limits on memory and time. | 7.0 |

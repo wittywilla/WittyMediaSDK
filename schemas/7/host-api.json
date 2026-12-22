@@ -2616,6 +2616,98 @@
         }
       }
     },
+    "/v1/rooms": {
+      "get": {
+        "operationId": "getRoomSupport",
+        "summary": "Whether this system can close a room, and what is missing.",
+        "description": "The host tries it, and doesn't guess from the system's version. While available is false startRoom answers 501 and WM4066.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "rooms"
+        ],
+        "x-witty-capability": "rooms.run",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSupport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startRoom",
+        "summary": "Start one of the module's programs in a closed room.",
+        "description": "The program is an entry of rooms in witty.json. It gets the files named here, read-only and only them, no network and no environment of its own choosing. Its standard input and output are the channel: a socket (on Windows a pipe) at the address the answer gives, which only this module may open, once, within 10 seconds, or the room ends. When the module closes it, the program's input ends. The room ends with the module. A system that can't close a room starts nothing: 501 and WM4066. A path or file the module may not reach itself, or that is a link: 403 and WM4067. More rooms at once, or more memory or time, than the manifest says: 409 and WM4068.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "rooms"
+        ],
+        "x-witty-capability": "rooms.run",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/rooms/{id}": {
+      "delete": {
+        "operationId": "stopRoom",
+        "summary": "End a room.",
+        "description": "Its program's input ends, and what still runs after 5 seconds is ended. room.ended says how it went. A room that has ended already is 404.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "rooms"
+        ],
+        "x-witty-capability": "rooms.run",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/v1/wakes/{key}": {
       "put": {
         "operationId": "putWake",
@@ -3821,6 +3913,41 @@
         }
       }
     },
+    "room.ended": {
+      "post": {
+        "operationId": "on_room_ended",
+        "summary": "A room the module started has ended, and why.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "room.ended",
+        "x-witty-capability": "rooms.run",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/RoomEnded"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
     "activity.changed": {
       "post": {
         "operationId": "on_activity_changed",
@@ -4409,7 +4536,7 @@
           },
           "rating": {
             "$ref": "#/components/schemas/RatingValue",
-            "description": "Its content rating, held to each person's age limit from then on as LibraryEntry.rating is, for the same items kind may be given for (403 WM4009). One an administrator chose stays (409 WM4066), and none can be taken away here."
+            "description": "Its content rating, held to each person's age limit from then on as LibraryEntry.rating is, for the same items kind may be given for (403 WM4009). One an administrator chose stays (409 WM4069), and none can be taken away here."
           }
         },
         "additionalProperties": false,
@@ -7687,6 +7814,215 @@
           "at"
         ],
         "description": "A wake that came due."
+      },
+      "RoomSupport": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether startRoom starts anything here."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What this system lacks for it, each in one sentence for a person. Empty when it is available."
+          },
+          "memory": {
+            "enum": [
+              "enforced",
+              "measured"
+            ],
+            "description": "How a room's memory is held. enforced: the system refuses what goes over. measured: the host looks ten times a second and ends a room that is over, so it can be over for a moment."
+          },
+          "sharedMemory": {
+            "type": "boolean",
+            "description": "Whether a room can have named shared memory of its own here."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "available",
+          "missing",
+          "memory",
+          "sharedMemory"
+        ],
+        "description": "Whether this system can close a room."
+      },
+      "RoomStart": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string",
+            "description": "Its name in rooms of witty.json."
+          },
+          "args": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Its arguments, handed over as they are and never through a shell."
+          },
+          "read": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "#/components/schemas/RoomRead"
+            },
+            "description": "The files and folders it may read. The program itself, the system's libraries and, with gpu, the graphics driver need no entry."
+          },
+          "write": {
+            "$ref": "#/components/schemas/RoomWrite"
+          },
+          "home": {
+            "type": "boolean",
+            "description": "write is also its home folder. Only with write."
+          },
+          "memoryMb": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 16,
+            "maximum": 65536,
+            "description": "The memory of all its programs together, in MB. Without it the most the manifest says."
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 604800,
+            "description": "How long it may run. Without it the longest the manifest says."
+          },
+          "gpu": {
+            "type": "boolean",
+            "description": "It gets the graphics card. Only when the manifest says so, as the next two."
+          },
+          "jit": {
+            "type": "boolean",
+            "description": "It may write code and run it."
+          },
+          "sharedMemory": {
+            "type": "boolean",
+            "description": "It gets named shared memory of its own. A system that can't keep it private answers 501 and WM4066."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "room"
+        ],
+        "description": "A program to start in a room."
+      },
+      "RoomRead": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "An item id, with file. The module must be allowed to read its media."
+          },
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The index of the item's file; the first when left out. Only with item."
+          },
+          "native": {
+            "type": "string",
+            "description": "The name of a file of native.json that verifyNative accepted. The host checks its hash again."
+          },
+          "data": {
+            "type": "string",
+            "description": "A file or folder in the module's data folder, relative, with forward slashes."
+          },
+          "package": {
+            "type": "string",
+            "description": "A file or folder in the module's package."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Something a room may read. Exactly one of item, native, data and package."
+      },
+      "RoomWrite": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "A folder in the module's data folder, relative, with forward slashes. It must exist."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "data"
+        ],
+        "description": "The folder a room may write."
+      },
+      "RoomStarted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The room's id, for stopRoom and room.ended."
+          },
+          "channel": {
+            "type": "string",
+            "description": "The address of its channel: a socket's path, or a pipe's name on Windows."
+          },
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where each entry of read is for the program, in the same order."
+          },
+          "write": {
+            "type": "string",
+            "description": "Where the folder of write is for the program. Without write it isn't there."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "channel",
+          "read"
+        ],
+        "description": "A room that runs."
+      },
+      "RoomEnded": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The room's id."
+          },
+          "why": {
+            "enum": [
+              "ended",
+              "stopped",
+              "memory",
+              "time",
+              "crashed",
+              "module"
+            ],
+            "description": "ended: the program ended by itself, and code says how. stopped: stopRoom, or nobody opened the channel. memory, time: it went over its limit. crashed: the system ended it for a fault. module: the module ended or was no longer allowed rooms."
+          },
+          "code": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The program's exit code, when it ended by itself."
+          },
+          "log": {
+            "type": "string",
+            "description": "The end of what it wrote to its error stream, at most 64 KB. It is the program's own text: show it as text, and never act on it."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "why",
+          "log"
+        ],
+        "description": "A room that ended."
       },
       "ActivityPut": {
         "type": "object",

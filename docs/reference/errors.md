@@ -58,6 +58,12 @@ What to do: Add the property.
 
 What to do: Compare it with the schema at the place shown.
 
+## SD1020
+
+**Screens file too large.** A module's screens file is at most 1 MB. A server refuses a larger one at install, whatever is in it.
+
+What to do: Take out what is written twice: use a component of the module's own for a section many pages have, and keep pictures and long texts in files of their own.
+
 ## SD1100
 
 **Refused by the catalogue.** The file fits the schema but not the catalogue's rules: a name that doesn't exist, a source on the wrong kind of page, an ID used twice. A server refuses it at install.
@@ -622,6 +628,12 @@ What to do: Give the source or command parental, or the route x-witty-parental, 
 
 What to do: List the package in launches, with why the module opens it.
 
+## WM1100
+
+**A room that can't be started.** rooms.&lt;name> in witty.json is a program the host starts in a closed room. The native.json of the module lists no program by the name it gives, or the module asks for rooms.run and lists no rooms, so nothing could ever be started.
+
+What to do: Name a file of native.json whose kind is program, or a program of the package, and take rooms.run out when there are no rooms.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -1056,6 +1068,24 @@ What to do: Leave the item as it is.
 
 ## WM4066
 
+**This system can't close a room.** startRoom starts a program only in a closed room, and this system lacks something a room needs, or can't give it what the start asks for, such as shared memory of its own. The detail says what. Nothing was started, and no setting starts it without.
+
+What to do: Do without what the detail names, or run the server on a system that has it.
+
+## WM4067
+
+**A room can't have that file.** startRoom named a file or folder the module may not reach itself, one that isn't there, one that is a link or lies behind one, or a native file whose bytes aren't those native.json lists.
+
+What to do: Name a file in the module's data or package, a file of an item it may read, or a native file verifyNative accepted, by its own path and not a link's.
+
+## WM4068
+
+**More than the manifest says.** startRoom asked for more memory, more time or something else than rooms.&lt;name> of witty.json lists, or as many of these rooms run already as atOnce says.
+
+What to do: Ask for no more than the manifest says, or stop a room first.
+
+## WM4069
+
 **An administrator chose the rating.** updateItem gave a rating to an item whose rating an administrator set by hand. That one stays.
 
 What to do: Leave the item as it is.
@@ -1143,6 +1173,12 @@ What to do: Do long work in a job and answer at once, or raise x-witty-timeout o
 **A route answered more than it may.** The route says x-witty-max-answer, and the answer is larger.
 
 What to do: Page the answer, or raise x-witty-max-answer on the route.
+
+## WM5015
+
+**The screens file is too large.** A module's screens file (ui.documents in witty.json) is at most 1 MB. WittyHost doesn't start a module with a larger one, as a server doesn't install it.
+
+What to do: Take out what is written twice: use a component of the module's own for a section many pages have, and keep pictures and long texts in files of their own.
 
 ## WM6001
 

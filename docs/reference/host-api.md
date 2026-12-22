@@ -829,6 +829,40 @@ Needs the capability `native.run`.
 
 Answers 204: nothing.
 
+## getRoomSupport
+
+`GET /v1/rooms`
+
+Whether this system can close a room, and what is missing.
+
+Needs the capability `rooms.run`.
+
+Answers 200: `RoomSupport`.
+
+## startRoom
+
+`POST /v1/rooms`
+
+Start one of the module's programs in a closed room.
+
+Needs the capability `rooms.run`.
+
+Takes `RoomStart`. Answers 200: `RoomStarted`.
+
+## stopRoom
+
+`DELETE /v1/rooms/{id}`
+
+End a room.
+
+Needs the capability `rooms.run`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 204: nothing.
+
 ## putWake
 
 `PUT /v1/wakes/{key}`
@@ -1064,5 +1098,6 @@ Answers 200: a stream of bytes.
 | `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |
 | `transcode.ended` | `TranscodeEnded` | A session ended that takes a stream in, a live one or a recording, or that reads the media from a route of the module: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk, refused or source. Words only, never an address or a path. |
 | `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
+| `room.ended` | `RoomEnded` | A room the module started has ended, and why. |
 | `activity.changed` | `PlayingNow` | The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. |
 | `task.cancelled` | `TaskCancelled` | An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe. |

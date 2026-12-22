@@ -40,6 +40,7 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `settings` | [path](#path) | no | Settings and secrets an admin sets, as a JSON Schema in the package. The host draws the form and stores the values. |
 | `settingsPages` | list of object | no | Pages the server draws the module's settings on, in order, at most 4. A settings property says which with x-witty-page; one without goes on the first page. The server draws them; the module only says what is on each. |
 | `native` | [path](#path) | no | The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run. |
+| `rooms` | names to [room](#room) | no | The programs the module has the host start in a closed room (startRoom), by name: one that works on files nobody can vouch for, such as a decoder or an emulator. A room has no network, no sound, no input devices and no files but those a start names; everything else goes over its channel. Needs the capability rooms.run. |
 | `libraryFiles` | object | no | What the module may write into a library's folder with putLibraryFile (capability library.files.write). |
 | `bundled` | list of [bundled](#bundled) | no | The native parts the package bundles or the module links, each credited in the package's CREDITS.md and credits.json, and each with its licence text. An entry without files is a part linked into a program, or one the module downloads; one with files lists them per platform, under bundled/&lt;os>-&lt;arch>/. Only the module's helper processes (helper: true) reach them. |
 | `locales` | [path](#path) | no | Folder of &lt;lang>.json string tables. |
@@ -502,3 +503,16 @@ A bundled native part. witty check says what is missing (WM1036 to WM1038), so t
 | `text` | [path](#path) | no | The full text of its licence, in the package. |
 | `offer` | [path](#path) | no | A written offer of its source, in the package, for a GPL or LGPL part whose source isn't at an https address. |
 | `files` | names to list of [path](#path) | no | Its files, for each platform it is built for, each under bundled/&lt;os>-&lt;arch>/. An entry that ends in / lists the whole folder tree under it, which has to hold a file. witty pack puts only a platform's own into its package. |
+
+## room
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `program` | object or object | yes | The program: one of the package's, or a file of native.json (of kind program), which also needs native.run. |
+| `atOnce` | integer | no | How many of these rooms may run at once. Without it, one. |
+| `memoryMb` | integer | yes | The most memory a start may ask for, in MB (1048576 bytes), for all the room's programs together. It also counts against the module's own. |
+| `seconds` | integer | yes | The longest a start may ask for. The host ends the room then. |
+| `gpu` | boolean | no | A start may ask for the graphics card. |
+| `jit` | boolean | no | A start may ask to write code and run it, as an emulator that translates does. |
+| `sharedMemory` | boolean | no | A start may ask for named shared memory, private to the room and counted as its memory. |
+| `why` | string | yes | What it is for, in one sentence. An administrator reads it with the limits. |

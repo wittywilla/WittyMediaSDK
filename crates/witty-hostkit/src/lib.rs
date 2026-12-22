@@ -66,6 +66,24 @@ pub const CODES: &[Code] = &[
         fix: "Wait for as long as Retry-After says.",
     },
     Code {
+        code: "WM4066",
+        title: "This system can't close a room",
+        explain: "startRoom starts a program only in a closed room, and this system lacks something a room needs, or can't give it what the start asks for, such as shared memory of its own. The detail says what. Nothing was started, and no setting starts it without.",
+        fix: "Do without what the detail names, or run the server on a system that has it.",
+    },
+    Code {
+        code: "WM4067",
+        title: "A room can't have that file",
+        explain: "startRoom named a file or folder the module may not reach itself, one that isn't there, one that is a link or lies behind one, or a native file whose bytes aren't those native.json lists.",
+        fix: "Name a file in the module's data or package, a file of an item it may read, or a native file verifyNative accepted, by its own path and not a link's.",
+    },
+    Code {
+        code: "WM4068",
+        title: "More than the manifest says",
+        explain: "startRoom asked for more memory, more time or something else than rooms.<name> of witty.json lists, or as many of these rooms run already as atOnce says.",
+        fix: "Ask for no more than the manifest says, or stop a room first.",
+    },
+    Code {
         code: "WM5001",
         title: "The process didn't start",
         explain: "The program ended, or didn't answer that it was ready, before its time was up.",

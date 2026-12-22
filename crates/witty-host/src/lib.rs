@@ -387,7 +387,7 @@ pub const CODES: &[Code] = &[
         fix: "Leave the item as it is.",
     },
     Code {
-        code: "WM4066",
+        code: "WM4069",
         title: "An administrator chose the rating",
         explain: "updateItem gave a rating to an item whose rating an administrator set by hand. That one stays.",
         fix: "Leave the item as it is.",
@@ -793,7 +793,7 @@ impl Options {
     }
 
     /// Marks an item as one whose rating an administrator chose: updateItem with another is refused with 409
-    /// WM4066, as a server does.
+    /// WM4069, as a server does.
     #[must_use]
     pub fn admin_rating(mut self, item: &str) -> Self {
         self.admin_ratings.push(item.to_owned());

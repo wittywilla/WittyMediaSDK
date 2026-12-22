@@ -316,6 +316,18 @@
       "description": "The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run.",
       "$ref": "#/$defs/path"
     },
+    "rooms": {
+      "description": "The programs the module has the host start in a closed room (startRoom), by name: one that works on files nobody can vouch for, such as a decoder or an emulator. A room has no network, no sound, no input devices and no files but those a start names; everything else goes over its channel. Needs the capability rooms.run.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/room"
+      }
+    },
     "libraryFiles": {
       "description": "What the module may write into a library's folder with putLibraryFile (capability library.files.write).",
       "type": "object",
@@ -1905,6 +1917,86 @@
               "$ref": "#/$defs/path"
             }
           }
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": [
+        "program",
+        "memoryMb",
+        "seconds",
+        "why"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "program": {
+          "description": "The program: one of the package's, or a file of native.json (of kind program), which also needs native.run.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "package"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "package": {
+                  "description": "Its path in the package, or its name in bin/<os>-<arch>/ or bundled/<os>-<arch>/ of this system. On Windows .exe is added.",
+                  "$ref": "#/$defs/path"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "native"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "native": {
+                  "description": "Its name in native.json. On Windows .exe is added when the list has it so.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                }
+              }
+            }
+          ]
+        },
+        "atOnce": {
+          "description": "How many of these rooms may run at once. Without it, one.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "memoryMb": {
+          "description": "The most memory a start may ask for, in MB (1048576 bytes), for all the room's programs together. It also counts against the module's own.",
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 65536
+        },
+        "seconds": {
+          "description": "The longest a start may ask for. The host ends the room then.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 604800
+        },
+        "gpu": {
+          "description": "A start may ask for the graphics card.",
+          "type": "boolean"
+        },
+        "jit": {
+          "description": "A start may ask to write code and run it, as an emulator that translates does.",
+          "type": "boolean"
+        },
+        "sharedMemory": {
+          "description": "A start may ask for named shared memory, private to the room and counted as its memory.",
+          "type": "boolean"
+        },
+        "why": {
+          "description": "What it is for, in one sentence. An administrator reads it with the limits.",
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 300
         }
       }
     }

@@ -80,8 +80,6 @@ codes! {
     WM1084 "Not a version" "A version is 1.2.3, or 1.2.3-alpha, 1.2.3-alpha.2, 1.2.3-beta or 1.2.3-beta.2 for one before it. A testing or nightly build has a real date and its number that day, such as 2026.12.22-testing.1. No other suffix is known, and no number starts with a zero." "Give the module a numbered version. witty pack --channel writes a date into the package."
     WM1085 "Data from a later format" "data.migratesFrom is the oldest format this version can bring up to data.format, so it can't be a later one." "Set it to data.format or lower, or leave it out when every earlier format can be brought up."
     WM1086 "A picture a store can't show" "The icon or a screenshot isn't a picture a store takes: an SVG or PNG icon of at most 1 MB, and PNG, JPEG or WebP screenshots of at most 4 MB each, all of 1 to 8192 pixels a side. An SVG needs a width and height, or a viewBox." "Save the picture again in one of those forms, or smaller."
-    WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
-    WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM1090 "A player that plays nothing" "An extends.players entry has no view, no stream and not open, so nothing would happen when a person plays an item; or it has both stream and open, which are two answers to one question." "Give the entry a view, a stream (a GET route with item), or open: true, for which the module answers playOpen."
     WM1091 "A setting that can't hold a view's picture host" "views.<name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri or address-template that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules." "Make the setting {\"type\": \"string\", \"format\": \"uri\"} for the server, with an https default or an empty one, or take it out of imageSettings."
     WM1092 "A container image that can change unseen" "The permission containers lists an image with no tag, or with latest. The administrator agrees to what is listed, and such a name stands for another image tomorrow." "Name a tag that says the version, such as :1.4.2, or the image's digest (@sha256:...)."
@@ -91,6 +89,9 @@ codes! {
     WM1096 "A switch that guards nothing" "declares.parental has a switch that no parental or x-witty-parental names, so a host hides and refuses nothing when it is off. Only the module's own checks, if it has any, act on it." "Put parental on what the switch is for, or take the switch out. A switch the module only checks itself may stay."
     WM1097 "Guarded in one place, open in another" "A source, command or route is used only by parts a parental switch guards, and isn't guarded itself. It can still be asked for by itself while the switch is off." "Give the source or command parental, or the route x-witty-parental, with the same switch."
     WM1098 "An app the module doesn't list" "A launch action in a screens file opens a package that launches doesn't list, so a host takes it out and nobody sees it." "List the package in launches, with why the module opens it."
+    WM1100 "A room that can't be started" "rooms.<name> in witty.json is a program the host starts in a closed room. The native.json of the module lists no program by the name it gives, or the module asks for rooms.run and lists no rooms, so nothing could ever be started." "Name a file of native.json whose kind is program, or a program of the package, and take rooms.run out when there are no rooms."
+    WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
+    WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
     WM2008 "Ports without the home network" "A network permission lists ports, but it only reaches the listed hosts. Ports to bind belong to a module that reaches the home network: network.listen.lan, or network with any." "Put the ports on a network.listen.lan permission, or ask for network with any."
     WM3010 "Bad API document" "A routes document isn't an OpenAPI 3.1 document, or a feature's contract isn't in the form of schemas/7/feature.json (witty schema feature), so no client can be made from it." "Correct what the message names. The routes of a module made with witty new show the form."
@@ -340,6 +341,7 @@ pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
     c.ports();
     c.beside();
     c.native();
+    c.rooms();
     c.bundled();
     c.helpers();
     let routes = c.routes();
@@ -812,6 +814,33 @@ impl Checker<'_> {
             let key = ["name", "os", "arch"].map(|k| e[k].as_str().unwrap_or_default().to_owned());
             if !seen.insert(key.clone()) {
                 self.bad_in(&WM1019, &file, &pointer![i], format!("{} for {} {} is listed twice", key[0], key[1], key[2]));
+            }
+        }
+    }
+
+    /// The programs it has started in rooms, and the capabilities that go with them.
+    fn rooms(&mut self) {
+        let m = self.m;
+        if m.rooms.is_empty() {
+            if let Some(i) = m.permissions.iter().position(|p| p.capability == "rooms.run") {
+                self.bad(&WM1100, &pointer!["permissions", i], "rooms.run needs a room: list its program in rooms");
+            }
+            return;
+        }
+        self.needs("rooms.run", "/rooms", "starting programs in rooms");
+        if m.rooms.values().all(|r| r.program.native.is_empty()) {
+            return;
+        }
+        self.needs("native.run", "/rooms", "a room whose program is in native.json");
+        let list = if m.native.is_empty() { None } else { self.json(&m.native) };
+        for (name, r) in m.rooms.iter().filter(|(_, r)| !r.program.native.is_empty()) {
+            let native = &r.program.native;
+            let listed = list.as_ref().and_then(Value::as_array).into_iter().flatten().any(|e| {
+                let called = e["name"].as_str().unwrap_or_default();
+                e["kind"] == "program" && (called == native || e["os"] == "windows" && called.strip_suffix(".exe") == Some(native))
+            });
+            if !listed {
+                self.bad(&WM1100, &pointer!["rooms", name, "program", "native"], format!("native.json lists no program {native:?}"));
             }
         }
     }
@@ -2209,6 +2238,7 @@ mod tests {
                 vec![],
             ),
             (json!({"events":{"subscribe":["task.cancelled"]}}), vec!["WM2002 /events/subscribe/0"]),
+            (json!({"events":{"subscribe":["room.ended"]}}), vec!["WM2002 /events/subscribe/0"]),
             (json!({"events":{"subscribe":["task.cancelled"]},"permissions":[{"capability":"tasks","why":why}]}), vec![]),
             (json!({"events":{"subscribe":["item.reaction.changed"]}}), vec!["WM2002 /events/subscribe/0"]),
             (
@@ -2935,6 +2965,29 @@ mod tests {
             ),
         ] {
             let d = module(more.clone());
+            assert_eq!(codes(d.path()), want, "{more}");
+        }
+    }
+
+    #[test]
+    fn a_room_runs_a_program_the_module_has() {
+        let why = "Runs the emulator, which reads files nobody can vouch for.";
+        let ask = |all: &[&str]| all.iter().map(|c| json!({"capability":c,"why":why})).collect::<Vec<_>>();
+        let room = |program: Value| json!({"game":{"program":program,"memoryMb":2048,"seconds":3600,"why":why}});
+        let of_package = room(json!({"package":"game-runner"}));
+        let e = |name: &str, os: &str, kind: &str| json!({"name":name,"sha256":"a".repeat(64),"os":os,"arch":"x86_64","kind":kind,"size":1});
+        for (more, want) in [
+            (json!({"rooms":of_package,"permissions":ask(&["rooms.run"])}), vec![]),
+            (json!({"rooms":of_package}), vec!["WM2002 /rooms"]),
+            (json!({"permissions":ask(&["rooms.run"])}), vec!["WM1100 /permissions/0"]),
+            (json!({"rooms":room(json!({"package":"../sh"})),"permissions":ask(&["rooms.run"])}), vec!["WM1003 /rooms/game/program"]),
+            (json!({"rooms":room(json!({"native":"runner"})),"native":"native.json","permissions":ask(&["rooms.run","native.run"])}), vec![]),
+            (json!({"rooms":room(json!({"native":"core"})),"native":"native.json","permissions":ask(&["rooms.run","native.run"])}),
+                vec!["WM1100 /rooms/game/program/native"]),
+        ] {
+            let d = module(more.clone());
+            let list = json!([e("runner", "linux", "program"), e("runner.exe", "windows", "program"), e("core", "linux", "library")]);
+            std::fs::write(d.path().join("native.json"), list.to_string()).unwrap();
             assert_eq!(codes(d.path()), want, "{more}");
         }
     }
