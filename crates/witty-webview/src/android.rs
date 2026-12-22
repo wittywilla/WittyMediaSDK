@@ -134,6 +134,33 @@ pub fn pick_image() -> bool {
     .is_some()
 }
 
+/// Asks for leave to show notifications.
+pub fn ask_to_notify() {
+    with_java(|env, activity, class| {
+        env.call_static_method(
+            class,
+            jni_str!("askToNotify"),
+            jni_sig!("(Landroid/app/Activity;)V"),
+            &[JValue::Object(activity)],
+        )?;
+        Ok(())
+    });
+}
+
+/// Shows a notification of the app's.
+pub fn notify(title: &str, body: &str) {
+    with_java(|env, activity, class| {
+        let (title, body) = (env.new_string(title)?, env.new_string(body)?);
+        env.call_static_method(
+            class,
+            jni_str!("notify"),
+            jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)V"),
+            &[JValue::Object(activity), JValue::Object(&title), JValue::Object(&body)],
+        )?;
+        Ok(())
+    });
+}
+
 /// Calls a static method of the Java class that takes the activity and the view's name first, then a flag or none.
 fn call_flag(key: &str, show: Option<bool>, method: &str) -> bool {
     with_java(|env, activity, class| {
