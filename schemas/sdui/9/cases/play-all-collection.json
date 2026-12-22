@@ -1,0 +1,148 @@
+{
+  "sdui": 9,
+  "id": "play-all-collection",
+  "title": "Play all in a list",
+  "checks": [
+    "Play and Shuffle send collection-13, not 13, once the server serves queue.play"
+  ],
+  "input": {
+    "page": {
+      "id": "detail-collection",
+      "kind": "detail",
+      "title": "{title}",
+      "icon": "collection",
+      "match": {
+        "mediaKind": "collection"
+      },
+      "sections": [
+        {
+          "id": "header",
+          "component": "DetailHeader",
+          "props": {
+            "actions": [
+              "play",
+              "shuffle",
+              "share"
+            ],
+            "facts": [
+              "count"
+            ],
+            "layout": "compact"
+          }
+        },
+        {
+          "id": "all",
+          "component": "Grid",
+          "props": {
+            "empty": "message",
+            "emptyText": "Nothing in this collection yet."
+          },
+          "source": {
+            "collection": "$collection",
+            "type": "collection"
+          }
+        }
+      ]
+    },
+    "request": {
+      "formFactor": "tv",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "tvos",
+      "locale": "en-GB",
+      "libraryKinds": [
+        "movies",
+        "shows",
+        "music",
+        "photos"
+      ],
+      "features": [
+        "live-tv",
+        "recommendations",
+        "music"
+      ],
+      "vars": {
+        "collection": "13",
+        "title": "Road trip"
+      }
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {
+            "collection": "13",
+            "type": "collection"
+          },
+          "items": [
+            {
+              "id": "6000",
+              "kind": "track",
+              "title": "Song 1",
+              "subtitle": "The Examples",
+              "runtimeSec": 180,
+              "artist": "The Examples",
+              "track": 1,
+              "playId": "6000",
+              "can": [
+                "play"
+              ]
+            },
+            {
+              "id": "6001",
+              "kind": "track",
+              "title": "Song 2",
+              "subtitle": "The Examples",
+              "runtimeSec": 187,
+              "artist": "The Examples",
+              "track": 2,
+              "playId": "6001",
+              "can": [
+                "play"
+              ]
+            },
+            {
+              "id": "6002",
+              "kind": "track",
+              "title": "Song 3",
+              "subtitle": "The Examples",
+              "runtimeSec": 194,
+              "artist": "The Examples",
+              "track": 3,
+              "playId": "6002",
+              "can": [
+                "play"
+              ]
+            },
+            {
+              "id": "6003",
+              "kind": "track",
+              "title": "Song 4",
+              "subtitle": "The Examples",
+              "runtimeSec": 201,
+              "artist": "The Examples",
+              "track": 4,
+              "playId": "6003",
+              "can": [
+                "play"
+              ]
+            }
+          ]
+        }
+      ],
+      "subject": {
+        "id": "collection-13",
+        "kind": "collection",
+        "title": "Road trip",
+        "count": 4,
+        "can": [
+          "play",
+          "share"
+        ]
+      }
+    }
+  },
+  "expected": {}
+}

@@ -32,6 +32,16 @@ something, such as a rating it doesn't know for a person with limits, it is left
 | `itemTask` | Everything, for anyone but an administrator. |
 
 - `hasShelves` and `hasMusicVideos` are false unless the server worked them out for this person.
+- `queue.play` is told what to play by its `item`, and by the page it comes from:
+
+  | Sent from | `item` |
+  | --- | --- |
+  | The page `library` | The music library's number |
+  | A playlist's or a collection's page | `collection-<n>`, never the number alone |
+  | An album's or an artist's page | Its number |
+
+  A page about one of the last three gets Play and Shuffle from its subject's `kind` and `id`, when `can` has
+  `play`: leave that out of a list with nothing in it that this person can play.
 - `queue.play` puts only what the person can open and play in the queue, and checks it again when it runs:
   the page's button is no permission. With nothing left it answers with an error and leaves the queue alone.
 - An error's words never name what was left out.

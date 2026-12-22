@@ -2212,7 +2212,8 @@ impl<'a> Renderer<'a> {
         if !images.is_empty() {
             n.props.insert("images".into(), images.into());
         }
-        let mut buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"));
+        let queues = catalogue::command(PLAY_ALL).is_some_and(|c| !c.pending);
+        let mut buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"), queues);
         // A module's button may be for some kinds of title only.
         let fits = |a: &&crate::ItemAction| a.kinds.is_empty() || a.kinds.iter().any(|k| *k == it.kind || it.kinds.contains(k));
         let own: Vec<_> = it.actions.iter().filter(fits).cloned().collect();
@@ -2697,9 +2698,25 @@ fn more_query(all: BTreeMap<String, String>) -> String {
     pairs(&named)
 }
 
-/// The buttons a DetailHeader offers: those asked for that the item can do, in that order.
-fn header_buttons(loc: &str, it: &Item, want: &[String]) -> Vec<Value> {
+/// The command that puts all of an album, an artist's songs, a list or a music library in the queue.
+const PLAY_ALL: &str = "queue.play";
+
+/// What `queue.play` is sent for what a page is about: a list's `collection-<n>`, an album's or an
+/// artist's own number. A bare number for a list would play the title of that number.
+fn all_of(it: &Item) -> Option<String> {
+    match it.kind.as_str() {
+        "collection" | "playlist" if it.id.starts_with("collection-") => Some(it.id.clone()),
+        "collection" | "playlist" if !it.id.is_empty() => Some(format!("collection-{}", it.id)),
+        "album" | "artist" if !it.id.is_empty() => Some(it.id.clone()),
+        _ => None,
+    }
+}
+
+/// The buttons a DetailHeader offers: those asked for that the item can do, in that order. When the
+/// server `queues` all of something, that is what playing an album, an artist or a list does.
+fn header_buttons(loc: &str, it: &Item, want: &[String], queues: bool) -> Vec<Value> {
     let play = first_of(&[&it.next_id, &it.play_id]);
+    let all = all_of(it).filter(|_| queues).map(|id| Action::command(PLAY_ALL, id));
     let can = |what: &str| it.can.iter().any(|c| c == what);
     let native =
         |id: &str, label: &str, icon: &str| Some(button(id, words::word(loc, label), icon, Action::native(id).with("item", it.id.clone())));
@@ -2708,6 +2725,15 @@ fn header_buttons(loc: &str, it: &Item, want: &[String]) -> Vec<Value> {
         // Shuffle and Add to queue are kinds of playing; Go to artist needs only an artist.
         if !can(a) && a != "artist" && !(matches!(a, "restart" | "shuffle" | "queue") && can("play")) {
             return None;
+        }
+        match (a, &all) {
+            // What was begun goes on from where it was left.
+            ("play", Some(all)) if it.resume_sec <= 0.0 => {
+                let (label, icon) = play_label(loc, it);
+                return Some(button(a, label, icon, all.clone()));
+            }
+            ("shuffle", Some(all)) => return Some(button(a, words::word(loc, "shuffle"), "shuffle", all.clone().with("shuffle", true))),
+            _ => {}
         }
         match a {
             "play" | "restart" | "shuffle" | "queue" if play.is_empty() => None,
@@ -2978,6 +3004,39 @@ mod tests {
 
     fn node(component: &str, id: &str) -> Node {
         Node { component: component.into(), id: id.into(), ..Node::default() }
+    }
+
+    /// Play all names what to play as the server reads it: with a list's bare number another title plays.
+    #[test]
+    fn playing_all_of_something_names_it_as_the_server_reads_it() {
+        let it = |kind: &str, id: &str| Item {
+            id: id.into(),
+            kind: kind.into(),
+            play_id: "6000".into(),
+            can: vec!["play".into()],
+            ..Item::default()
+        };
+        let want = ["play".to_owned(), "shuffle".to_owned()];
+        for (kind, id, sent) in [
+            ("collection", "collection-12", "collection-12"),
+            ("collection", "12", "collection-12"),
+            ("playlist", "13", "collection-13"),
+            ("album", "5002", "5002"),
+            ("artist", "5001", "5001"),
+        ] {
+            let b = header_buttons("en", &it(kind, id), &want, true);
+            assert_eq!(b.len(), 2, "{kind}");
+            for (b, shuffled) in b.iter().zip([Value::Null, true.into()]) {
+                assert_eq!((&b["action"]["op"], &b["action"]["item"]), (&json!("queue.play"), &json!(sent)), "{kind} {id}");
+                assert_eq!(b["action"]["params"]["shuffle"], shuffled, "{kind} {id}");
+            }
+            let before = serde_json::to_string(&header_buttons("en", &it(kind, id), &want, false)).unwrap();
+            assert!(!before.contains("queue.play"), "{kind}: not until the server serves it");
+        }
+        let film = serde_json::to_string(&header_buttons("en", &it("movie", "7"), &want, true)).unwrap();
+        assert!(!film.contains("queue.play"));
+        let hidden = Item { can: Vec::new(), ..it("collection", "12") };
+        assert!(header_buttons("en", &hidden, &want, true).is_empty(), "nothing in it for this person to play");
     }
 
     #[test]
