@@ -350,6 +350,30 @@ pub const CODES: &[Code] = &[
         fix: "Write the file with putLibraryFile first, and name it by the same path.",
     },
     Code {
+        code: "WM4063",
+        title: "The route's bytes can't be read in ranges",
+        explain: "The media of a transcode comes from a route of the module (media with route), which the host reads with Range. The route has to answer 206 with the exact Content-Range asked for, and every time with the same length and the same strong ETag. It answered something else, a redirect included, or changed while the session ran, which ended it with the reason source.",
+        fix: "Answer each Range request with 206, Content-Range and an ETag that changes only with the bytes.",
+    },
+    Code {
+        code: "WM4064",
+        title: "The module didn't declare that kind",
+        explain: "updateItem gave an item a kind that extends.scan.itemKinds of the manifest doesn't list.",
+        fix: "List the kinds the module gives items in extends.scan.itemKinds.",
+    },
+    Code {
+        code: "WM4065",
+        title: "An administrator chose the kind",
+        explain: "updateItem gave another kind to an item whose kind an administrator set by hand. That one stays.",
+        fix: "Leave the item as it is.",
+    },
+    Code {
+        code: "WM4062",
+        title: "It needs your password",
+        explain: "The route says x-witty-confirm, or the page command says reauth, so it runs only when the person has just given their password, and the request came without one. The module wasn't called. A host that has no passwords, such as an app on its own, always answers this.",
+        fix: "In an app: ask the person for their password, and send the request again with it. A view does nothing: the app asks.",
+    },
+    Code {
         code: "WM4061",
         title: "This host doesn't offer that",
         explain: "The host can't do this part of a transcode: mixing in a second sound (secondAudio), showing a second picture (secondVideo) or mapping high dynamic range (hdr). It says so, and never leaves the part out in silence.",
@@ -401,6 +425,8 @@ pub struct Options {
     pub described: Vec<String>,
     /// Pictures (item, kind) an administrator set by hand, made by [`admin_picture`](Self::admin_picture).
     pub admin_pictures: Vec<(String, String)>,
+    /// Items whose kind an administrator chose, made by [`admin_kind`](Self::admin_kind).
+    pub admin_kinds: Vec<String>,
     /// Play routes another module set, made by [`play_route_by`](Self::play_route_by).
     pub routes_by: Vec<(String, String, String)>,
     /// Disc detail given to items, made by [`disc`](Self::disc).
@@ -437,6 +463,8 @@ pub struct Options {
     pub container_engine: Option<api::ContainerEngine>,
     /// The host of an app, made by [`as_app`](Self::as_app): nothing in it is made up.
     pub app: bool,
+    /// What the host can do that not every host can, for `hello.can`, made by [`can`](Self::can).
+    pub can: Vec<String>,
     /// A folder of programs an app brings, such as `ffmpeg`: a `tool:` of the module is looked for
     /// there before the computer's own programs. Made by [`tools`](Self::tools).
     pub tools: Option<PathBuf>,
@@ -574,6 +602,8 @@ impl Options {
             item_files: vec![],
             identified: vec![],
             described: vec![],
+            admin_kinds: vec![],
+            can: vec![],
             admin_pictures: vec![],
             routes_by: vec![],
             discs: vec![],
@@ -675,6 +705,14 @@ impl Options {
         self
     }
 
+    /// Says what the host and its app can do that not every host can (`hello.can`): `cast` and `share`.
+    /// `people` is said by itself, when the host has more than one person.
+    #[must_use]
+    pub fn can<S: Into<String>>(mut self, what: impl IntoIterator<Item = S>) -> Self {
+        self.can.extend(what.into_iter().map(Into::into));
+        self
+    }
+
     /// Looks for the module's tools (`tool:ffmpeg`) in this folder first, which an app brings.
     #[must_use]
     pub fn tools(mut self, folder: impl Into<PathBuf>) -> Self {
@@ -712,6 +750,14 @@ impl Options {
     #[must_use]
     pub fn admin_picture(mut self, item: &str, kind: &str) -> Self {
         self.admin_pictures.push((item.to_owned(), kind.to_owned()));
+        self
+    }
+
+    /// Marks an item as one whose kind an administrator chose: updateItem with another is refused with 409
+    /// WM4065, as a server does.
+    #[must_use]
+    pub fn admin_kind(mut self, item: &str) -> Self {
+        self.admin_kinds.push(item.to_owned());
         self
     }
 
@@ -824,6 +870,13 @@ impl Options {
     }
 }
 
+fn unreadable(why: &str) -> Problem {
+    Problem::new(502, "WM4063", "The route's bytes can't be read in ranges", why.to_owned())
+        .fix("Answer each Range request with 206, Content-Range and an ETag that changes only with the bytes.")
+}
+
+pub use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
+
 /// The password everyone on a WittyHost has, for a route that says `x-witty-confirm`.
 pub const PASSWORD: &str = "witty";
 
@@ -854,6 +907,8 @@ struct Inner {
     processes: BTreeMap<String, Process>,
     routes: Option<Routes>,
     guards: witty_manifest::parental::Guards,
+    /// Counts the changes to people, for what is open to look at its switches again.
+    changed: tokio::sync::watch::Sender<u64>,
     signer: Arc<Signer>,
     record: Record,
     /// Every event the host sends, for whoever shows it: see [`WittyHost::heard`].
@@ -1041,6 +1096,7 @@ impl WittyHost {
             processes,
             routes,
             guards,
+            changed: tokio::sync::watch::Sender::new(0),
             signer: signer.clone(),
             record,
             heard: tokio::sync::broadcast::channel(256).0,
@@ -1149,6 +1205,15 @@ impl WittyHost {
         &self.0.data
     }
 
+    /// What the host can do that not every host can, as `hello` says to the module and to a view.
+    pub fn can(&self) -> Vec<String> {
+        let mut can = self.0.o.can.clone();
+        if self.people().len() > 1 && !can.iter().any(|c| c == "people") {
+            can.push("people".into());
+        }
+        can
+    }
+
     /// The origins a view may load pictures from: the manifest's `images`, and those of the addresses an
     /// administrator saved in its `imageSettings`. One that isn't fine to load from is left out. This is what
     /// the view's `img-src` gets, each time the page is served; the manifest alone isn't enough.
@@ -1157,8 +1222,12 @@ impl WittyHost {
         let mut all = v.images.clone();
         let s = self.state();
         for k in &v.image_settings {
-            let origin = s.settings.get(k).and_then(Value::as_str).and_then(|a| witty_manifest::picture_origin(a).ok());
-            all.extend(origin.filter(|o| !all.contains(o)));
+            let address = s.settings.get(k).and_then(Value::as_str);
+            for o in address.and_then(|a| witty_manifest::picture_origins(a, s.is_template(k)).ok()).unwrap_or_default() {
+                if !all.contains(&o) {
+                    all.push(o);
+                }
+            }
         }
         all
     }
@@ -1203,12 +1272,13 @@ impl WittyHost {
             kind: person.map(|p| if p.limited { RequestContextKind::Kids } else { RequestContextKind::Adult }),
             confirmed: None,
             away: person.map(|_| self.state().away),
+            reached: None,
             sign_in: person.map(|p| format!("signin-{}", p.id)),
         };
         let token = person.map(|p| {
             let mut capabilities = granted(&self.0.o, process);
             // What both the module and the person may do.
-            capabilities.retain(|c| p.admin || !["library.write", "library.files.write", "users.read"].contains(&c.as_str()));
+            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
             let claims = Claims { module: self.0.o.manifest.id.clone(), process: process.into(), person: Some(p.clone()), capabilities };
             self.0.signer.mint(claims, token::DELEGATED).0
         });
@@ -1220,8 +1290,11 @@ impl WittyHost {
     fn known(&self, p: &Person) -> Person {
         let mut p = p.clone();
         if let Some(k) = self.state().people.iter().find(|k| k.id == p.id) {
-            (p.limited, p.limits, p.max_age, p.kinds_off) = (k.limited, k.limits.clone(), k.max_age, k.kinds_off.clone());
+            (p.limited, p.limits, p.max_age) = (k.limited, k.limits.clone(), k.max_age);
+            (p.kinds_off, p.channels_off) = (k.kinds_off.clone(), k.channels_off.clone());
         }
+        let own = format!("{}.", self.0.o.manifest.id);
+        p.limits.retain(|l| l.starts_with(&own));
         p
     }
 
@@ -1266,7 +1339,7 @@ impl WittyHost {
         let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
         let mut capabilities = capabilities.to_vec();
         if let Some(p) = person {
-            capabilities.retain(|c| p.admin || !["library.write", "library.files.write", "users.read"].contains(&c.as_str()));
+            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
         }
         let claims = Claims { module: module.to_owned(), process: name, person: person.map(|p| self.known(p)), capabilities };
         let t = self.0.signer.mint(claims, token::PROCESS).0;
@@ -1292,11 +1365,8 @@ impl WittyHost {
         let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
         let op = routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
         // The password a route with x-witty-confirm takes. Only the answer reaches the module.
-        let given_password = r.headers().get(routes::CONFIRM_PASSWORD).map(|v| v.to_str().ok() == Some(PASSWORD));
-        if routes::confirms(op) && given_password == Some(false) {
-            return Err(Problem::new(403, "WM2011", "That password isn't right", "give the password of the account that is signed in"));
-        }
-        let confirmed = routes::confirms(op) && given_password == Some(true);
+        let given_password = r.headers().get(routes::CONFIRM_PASSWORD).map(|v| v.to_str().is_ok_and(|p| self.is_password(person, p)));
+        let confirmed = routes::confirmed(routes::confirms(op), given_password)?;
         let r = routes::limit(op, r)?;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
@@ -1312,7 +1382,31 @@ impl WittyHost {
         let lease = p.acquire().await?;
         let mut asked = self.asked(person.as_ref(), name, routes::timeout(op).unwrap_or(Duration::from_secs(30)));
         asked.context.confirmed = confirmed.then_some(true);
-        routes::forward(lease, &asked, r).await
+        asked.context.reached = self.state().reached.clone();
+        let answer = routes::forward(lease, &asked, r).await?;
+        Ok(match person.as_ref().and_then(|p| self.until_off(p, &[(Part::Route, &op.id)])) {
+            Some(over) => answer.map(|body| routes::cut(body, over)),
+            None => answer,
+        })
+    }
+
+    /// Says where devices reach this host from now on, or that it isn't known: what a request and the opening
+    /// of a socket say in `cx.reached()`. The app that serves the host gives an address it accepts itself,
+    /// never what a header said.
+    ///
+    /// # Errors
+    /// It isn't a name or an address, or the port is 0.
+    pub fn set_reached(&self, at: Option<(&str, u16)>) -> Result<(), Problem> {
+        let reached = at.map(|(host, port)| {
+            let ip = host.parse::<std::net::IpAddr>().is_ok();
+            let name = (1..=255).contains(&host.len()) && host.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b));
+            if port == 0 || !(ip || name) {
+                return Err(Problem::mismatch(format!("{host:?} with port {port} isn't where a host is reached")));
+            }
+            Ok(module::Reached { host: host.to_owned(), port: port.into() })
+        });
+        self.state().reached = reached.transpose()?;
+        Ok(())
     }
 
     /// Saves what one of the module's GET routes answers to a file, as an app does for the view
@@ -1484,6 +1578,72 @@ impl WittyHost {
             self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": reason}));
         }
         ended
+    }
+
+    /// Whether a session's first segment was made at once (`warm`). Nothing if there is no such session.
+    pub fn session_warm(&self, session: &str) -> Option<bool> {
+        self.state().streams.get(session).map(|s| s.warm)
+    }
+
+    /// Reads bytes of the media of a session that gets them from a route of the module, as the server does
+    /// while it plays. When the route doesn't answer as it did at first, the session ends, and the module
+    /// hears `transcode.ended` with the reason source.
+    ///
+    /// # Errors
+    /// There is no such session, or the route's bytes can't be read (WM4063).
+    pub async fn read_media(&self, session: &str, offset: u64, length: u64) -> Result<Vec<u8>, Problem> {
+        let first = self.state().streams.get(session).and_then(|s| s.source.clone()).ok_or_else(|| host::missing("session", session))?;
+        let read = match self.read_route(&first.route, offset, length).await {
+            Ok((bytes, now)) if now == first => return Ok(bytes),
+            Ok(_) => unreadable("its length or ETag changed"),
+            Err(p) => p,
+        };
+        if self.state().streams.remove(session).is_some() {
+            self.send(api::events::TRANSCODE_ENDED, json!({"session": session, "reason": "source"}));
+        }
+        Err(read)
+    }
+
+    /// Reads a range of one of the module's own GET routes over its socket, as the module itself, and what
+    /// the route has to stay like. It follows nothing, and takes only an exact answer.
+    pub(crate) async fn read_route(
+        &self,
+        r: &api::RouteSource,
+        offset: u64,
+        length: u64,
+    ) -> Result<(Vec<u8>, transcode::RouteBytes), Problem> {
+        use axum::http::header;
+        let op = self.routes().and_then(|all| all.named(&r.operation_id)).ok_or_else(|| host::missing("route", &r.operation_id))?;
+        let last =
+            length.checked_sub(1).and_then(|n| offset.checked_add(n)).ok_or_else(|| Problem::mismatch("a range has 1 byte or more"))?;
+        let ask = Request::get(transcode::route_address(op, r)?).header(header::RANGE, format!("bytes={offset}-{last}"));
+        let ask = routes::limit(op, ask.body(Body::empty()).map_err(|e| Problem::mismatch(e.to_string()))?)?;
+        let name = match routes::process(op) {
+            "" => self.0.o.manifest.main().unwrap_or("main"),
+            n => n,
+        };
+        let lease = self.process(name)?.acquire().await?;
+        let asked = self.asked(None, name, routes::timeout(op).unwrap_or(Duration::from_secs(30)));
+        let a = routes::forward(lease, &asked, ask).await?;
+        if a.status() != axum::http::StatusCode::PARTIAL_CONTENT {
+            return Err(unreadable(&format!("it answered {}, not 206", a.status().as_u16())));
+        }
+        let (parts, body) = a.into_parts();
+        let headers = parts.headers;
+        let text = |k: header::HeaderName| headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+        let etag = text(header::ETAG);
+        if etag.len() < 3 || !etag.starts_with('"') || !etag.ends_with('"') {
+            return Err(unreadable("it has no strong ETag"));
+        }
+        let range = text(header::CONTENT_RANGE);
+        let total = range.strip_prefix(&format!("bytes {offset}-{last}/")).and_then(|t| t.parse::<u64>().ok()).filter(|t| *t > last);
+        let total = total.ok_or_else(|| unreadable(&format!("Content-Range is {range:?} for bytes {offset}-{last}")))?;
+        let most = usize::try_from(length).map_err(|_| Problem::mismatch("the range is too long"))?;
+        let bytes = axum::body::to_bytes(body, most).await.map_err(|e| unreadable(&e.to_string()))?;
+        if bytes.len() != most {
+            return Err(unreadable(&format!("it sent {} bytes of {most}", bytes.len())));
+        }
+        Ok((bytes.to_vec(), transcode::RouteBytes { route: r.clone(), length: total, etag }))
     }
 
     /// The limits a running HLS session has: the request's maxHeight, then what changeTranscode
@@ -1677,12 +1837,17 @@ impl WittyHost {
         let lease = self.process("")?.acquire().await?;
         let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
         asked.context.deadline = None; // it lasts as long as the person keeps it open
+        asked.context.reached = self.state().reached.clone();
         let d = json!({"method": "GET", "path": sockets::Sockets::address(op, &w)?, "socket": true, "for": person.name});
         let opened = sockets::open(lease, slot, &asked, op, &w, self.0.sockets.limits()).await;
         let mut d = d;
         d["problem"] = json!(opened.as_ref().err().map(ToString::to_string));
         self.0.record.add(Kind::RouteCall, "", d);
-        opened
+        let over = self.until_off(&person, &[(Part::Route, operation), (Part::View, &w.view)]);
+        opened.map(|o| match over {
+            Some(over) => o.until(over),
+            None => o,
+        })
     }
 
     /// Opens a socket from one process of the module to another, for the Host API's `openSocket`:
@@ -1801,7 +1966,11 @@ impl WittyHost {
         let d = json!({"method": "GET", "path": target, "media": true, "for": person.name, "status": status,
             "ms": start.elapsed().as_millis() as u64, "problem": answer.as_ref().err().map(ToString::to_string)});
         self.0.record.add(Kind::RouteCall, "", d);
-        answer
+        let over = self.until_off(&person, &[(Part::Route, operation), (Part::View, &w.view)]);
+        answer.map(|a| match over {
+            Some(over) => a.map(|body| routes::cut(body, over)),
+            None => a,
+        })
     }
 
     /// What the module's sockets are held to.
@@ -2251,6 +2420,32 @@ impl WittyHost {
         Ok(())
     }
 
+    /// Lets a person add files to a library, or not any more, as a server's own rules do: a module's
+    /// call for them may write a file there (putLibraryFile, `Library.mayAdd`). An administrator always may.
+    pub fn let_add(&self, person: &Person, library: &str, may: bool) {
+        let who = (person.id.clone(), library.to_owned());
+        let mut s = self.state();
+        if may {
+            s.adders.insert(who)
+        } else {
+            s.adders.remove(&who)
+        };
+    }
+
+    /// The items a view's `witty.share` may hand to the app's share dialog for a person: all of them, or
+    /// none. An app shares only what this gives.
+    ///
+    /// # Errors
+    /// There are none or more than 500 (400), or the person may not see one of them (404).
+    pub fn shareable(&self, person: &Person, items: &[String]) -> Result<Vec<api::Item>, Problem> {
+        if !(1..=500).contains(&items.len()) {
+            return Err(Problem::mismatch("share takes 1 to 500 items"));
+        }
+        let person = self.known(person);
+        let s = self.state();
+        items.iter().map(|i| s.item_for(Some(&person), i).cloned()).collect()
+    }
+
     /// Makes a library read-only, or writable again: a module can write no file into one.
     pub fn set_library_read_only(&self, library: &str, read_only: bool) {
         let mut s = self.state();
@@ -2282,9 +2477,29 @@ impl WittyHost {
         items.len()
     }
 
+    /// Whether a password is this person's. Everyone of a test's host has [`PASSWORD`]; an app's own host
+    /// has no passwords, so nothing there is ever confirmed.
+    fn is_password(&self, person: Option<&Person>, password: &str) -> bool {
+        !self.0.o.app && person.is_some() && password == PASSWORD
+    }
+
+    /// Whether a page command runs only with the person's password: its `reauth` in the module's screens
+    /// files. When one of them can't be read, every command does.
+    fn needs_password(&self, name: &str) -> bool {
+        let (o, op) = (&self.0.o, format!("{}:{name}", self.0.o.manifest.id));
+        o.manifest.ui.documents.iter().flat_map(|p| witty_manifest::files(&o.dir, p)).any(|file| {
+            let text = std::fs::read(o.dir.join(file)).ok();
+            let Some(doc) = text.and_then(|t| serde_json::from_slice::<Value>(&t).ok()) else { return true };
+            let commands = doc["commands"].as_array();
+            commands.is_some_and(|all| all.iter().any(|c| c["op"] == *op && c.get("reauth").is_some_and(|r| *r != false)))
+        })
+    }
+
     /// Forwards an app's page command to the module that owns it, as a person. `name` is the
     /// command without the `<module>:` prefix. A command the module doesn't have is 404 WM4001.
-    /// What the module answers must be an SDUI Answer, or it is a 502 that says why not.
+    /// What the module answers must be an SDUI Answer, or it is a 502 that says why not. One whose
+    /// `reauth` is set takes the person's password in `params.confirm`, `{password}`: without it, it is
+    /// 403 WM4062. The module never gets `params.confirm`.
     ///
     /// A request whose `params.upload` is the id of an [`upload`](Self::upload) gives that upload to
     /// the module, as the server does for an action that takes a file: from then only this module
@@ -2300,8 +2515,14 @@ impl WittyHost {
             self.state().give_upload(id, &self.0.o.manifest.id);
         }
         let answer = async {
+            // The password goes no further than this: the module hears only that it was right.
+            let mut r = r.clone();
+            let given = r.params.remove("confirm").map(|c| c["password"].as_str().is_some_and(|p| self.is_password(person, p)));
+            let confirmed = routes::confirmed(self.needs_password(name), given)?;
+            let mut asked = self.asked(person, main, Duration::from_secs(30));
+            asked.context.confirmed = confirmed.then_some(true);
             let l = self.process("")?.acquire().await?;
-            l.client(&self.asked(person, main, Duration::from_secs(30)))?.ui_command(name, r).await
+            l.client(&asked)?.ui_command(name, &r).await
         }
         .await;
         if let Some(id) = upload {
@@ -2386,8 +2607,8 @@ impl WittyHost {
         }
     }
 
-    /// Changes what a person may see and play, as an administrator does: `max_age`, `kinds_off` and `limits`
-    /// (nothing else of the person changes). What the host answers for them follows at once, and a module
+    /// Changes what a person may see and play, as an administrator does: `max_age`, `kinds_off`, `channels_off`
+    /// and `limits`, which may name another module's parental features too (nothing else of the person changes). What the host answers for them follows at once, and a module
     /// that may read people hears `user.limits.changed`, with who and not what. Someone who isn't there is
     /// 404, and what changes nothing tells nobody.
     pub fn change_limits(&self, person: &str, change: impl FnOnce(&mut Person)) -> Result<(), Problem> {
@@ -2396,12 +2617,13 @@ impl WittyHost {
             let p = s.people.iter_mut().find(|p| p.id == person).ok_or_else(|| host::missing("person", person))?;
             let (old, mut new) = (p.clone(), p.clone());
             change(&mut new);
-            (p.max_age, p.kinds_off, p.limits) = (new.max_age, new.kinds_off, new.limits);
+            (p.max_age, p.kinds_off, p.channels_off, p.limits) = (new.max_age, new.kinds_off, new.channels_off, new.limits);
             p.limited = made::limited(p) || !p.limits.is_empty();
             if *p == old {
                 return Ok(());
             }
         }
+        self.0.changed.send_modify(|n| *n += 1);
         self.send(api::events::USER_LIMITS_CHANGED, json!({ "user": person }));
         Ok(())
     }
@@ -2491,7 +2713,7 @@ impl WittyHost {
     pub fn set_settings(&self, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let keys: Vec<&String> = changed.keys().collect();
         let data = json!({ "keys": keys });
-        host::State::check_picture_hosts(self.manifest(), &changed)?;
+        self.state().check_picture_hosts(self.manifest(), &changed)?;
         self.state().set_settings(changed)?;
         self.send(api::events::SETTINGS_CHANGED, data);
         Ok(())

@@ -56,6 +56,20 @@ export function applyTokens(tokens, style = globalThis.document?.documentElement
   for (const [k, v] of Object.entries(tokens)) style.setProperty(`--${KEBAB(k)}`, k === 'radius' ? `${v}px` : String(v))
 }
 
+/**
+ * The address of one tile of a map, from a setting of format `address-template` such as
+ * `https://{s:a,b,c}.tiles.example.org/{z}/{x}/{y}.png`: `{s:…}` is one of its names, spread over the tiles.
+ * @param {string} template
+ * @param {{ z: number, x: number, y: number }} tile
+ */
+export function tileAddress(template, { z, x, y }) {
+  const names = (_, list) => {
+    const all = list.split(',')
+    return all[Math.abs(x + y) % all.length]
+  }
+  return template.trim().replace(/\{s:([^}]*)\}/, names).replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
+}
+
 /** The params of a navigate or cast, or what is wrong with them. */
 function badParams(params) {
   if (params === undefined) return null
@@ -89,17 +103,22 @@ export async function connect({ timeout = 10000 } = {}) {
   let last = 0
   const waiting = new Map()
   const listeners = new Map()
-  /** Asks the listeners of a host request (back, control): true if any of them handled it. */
+  /** What the view was opened with last. */
+  let params = {}
+  /** Asks the listeners of a host request (back, control): 'refused' if one of them can't do it now, else true if one did it. */
   const handled = async (method, params) => {
     let yes = false
+    let refused = false
     for (const f of [...(listeners.get(method) ?? [])]) {
       try {
-        if ((await f(params)) === true) yes = true
+        const answer = await f(params)
+        if (answer === true) yes = true
+        else if (answer === 'refused' && method === 'control') refused = true
       } catch {
         /* a listener that throws didn't handle it */
       }
     }
-    return yes
+    return refused ? 'refused' : yes
   }
   port.onmessage = ({ data: m }) => {
     if (m?.jsonrpc !== '2.0') return
@@ -107,7 +126,9 @@ export async function connect({ timeout = 10000 } = {}) {
       if (Number.isInteger(m.id)) handled(m.method, m.params).then((result) => port.postMessage({ jsonrpc: '2.0', id: m.id, result }))
       else {
         if (m.method === 'theme.changed') applyTokens(m.params?.tokens)
-        for (const f of listeners.get(m.method) ?? []) f(m.params)
+        // A listener hears the params themselves, as witty.params has them.
+        if (m.method === 'params') params = m.params?.params ?? {}
+        for (const f of listeners.get(m.method) ?? []) f(m.method === 'params' ? params : m.params)
       }
       return
     }
@@ -125,6 +146,7 @@ export async function connect({ timeout = 10000 } = {}) {
 
   const hello = await ask('hello')
   applyTokens(hello.theme?.tokens)
+  params = hello.params ?? {}
   // A key the view didn't use goes back to the app: Escape and Back are the app's Back, and the
   // media keys its player's. The view keeps a key by calling preventDefault on its keydown; this
   // looks after every handler of the page has had it.
@@ -139,15 +161,27 @@ export async function connect({ timeout = 10000 } = {}) {
      * "web"; "tv" means the app runs as the 10-foot UI, which a remote's keys drive, so draw big
      * targets and move focus with the arrow keys. A view opened by an `extends.actions` entry that runs it is given
      * `params.item` (for `on: "item"`) or `params.library` (`on: "library"`).
-     * @type {{ api: string, module: string, view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
+     * `can` is what this host can do that not every host can; ask with `witty.can`.
+     * @type {{ api: string, module: string, can?: string[], view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
      */
     hello,
     /**
-     * What the page that placed the view gave it, such as `{ library: "12" }`: an object of at
-     * most 16 KB, empty when nothing was given.
-     * @type {Record<string, unknown>}
+     * Whether the host can do something that not every host can: `cast` (send something to another
+     * device), `share` (its own share dialog) or `people` (it has more than one person). Leave the
+     * control out when it can't. A host that doesn't say it can't.
+     * @param {'cast' | 'share' | 'people'} what
+     * @returns {boolean}
      */
-    params: hello.params ?? {},
+    can: (what) => Array.isArray(hello.can) && hello.can.includes(what),
+    /**
+     * What the page that placed the view gave it, such as `{ library: "12" }`: an object of at
+     * most 16 KB, empty when nothing was given. When the app opens this same view again with other
+     * params, the page stays: `witty.on('params', fn)` hears them, and this is them from then on.
+     * @returns {Record<string, unknown>}
+     */
+    get params() {
+      return params
+    },
     /**
      * Calls one of the module's own routes, by its operationId. `body` is JSON, or, for a route
      * whose request body is `application/octet-stream`, an `ArrayBuffer` (which is transferred,
@@ -157,12 +191,17 @@ export async function connect({ timeout = 10000 } = {}) {
      * `image/*`, `audio/*`, `video/*` or `application/octet-stream`: show it with
      * `URL.createObjectURL(new Blob([buffer], { type }))`, which the view's `img-src` and
      * `media-src` allow (`blob:`).
+     *
+     * For a route that says `x-witty-confirm`, the app asks the person for their password, checks it,
+     * and the view never has it. `confirm` is what the app says above the field, at most 200
+     * characters. When the person doesn't give it, or the app can't ask, it is refused with the code
+     * WM4062.
      * @returns {Promise<any>}
      */
-    call: (operation, { path, query, body } = {}) =>
+    call: (operation, { path, query, body, confirm } = {}) =>
       ask(
         'call',
-        { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }) },
+        { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }), ...(confirm && { confirm }) },
         body instanceof ArrayBuffer ? [body] : [],
       ),
     /**
@@ -181,7 +220,7 @@ export async function connect({ timeout = 10000 } = {}) {
      * Hands playback to the app's own player: `{ item }`, `{ key }` (the module's own name of what
      * to play, such as a station: the host asks the module with playOpen) or `{ stream }` (an http or
      * https address), exactly one. A stream may have a `title`, a `subtitle` and `live: true`; `at` is the seconds to begin at, and `mini: true` starts the player's corner mode.
-     * @param {{ item: string, at?: number, mini?: boolean } | { stream: string, at?: number, mini?: boolean }} what
+     * @param {{ item: string, at?: number, mini?: boolean } | { key: string, at?: number, mini?: boolean } | { stream: string, at?: number, mini?: boolean, title?: string, subtitle?: string, live?: boolean }} what
      */
     play: (what) => {
       if (!what || ['item', 'key', 'stream'].filter((k) => k in what).length !== 1) return refuse('play takes exactly one of item, key and stream')
@@ -189,16 +228,29 @@ export async function connect({ timeout = 10000 } = {}) {
       return ask('play', what)
     },
     /**
-     * Opens the host's device picker to cast an item, a view of this module (with `params`), or
+     * Opens the host's device picker to cast an item, a `key` of the module's own, a view of this module (with `params`), or
      * what is playing. Answers `{ device: { id, name } }`, or `{ cancelled: true }` when the
      * person picked none or the host has no device to offer.
-     * @param {{ item?: string, view?: string, params?: ViewParams }} [what]
+     * @param {{ item?: string, key?: string, view?: string, params?: ViewParams }} [what]
      * @returns {Promise<{ device: { id: string, name: string } } | { cancelled: true }>}
      */
     cast: (what = {}) => {
-      if (what.item !== undefined && what.view !== undefined) return refuse('cast takes an item or a view, not both')
+      if (['item', 'key', 'view'].filter((k) => what[k] !== undefined).length > 1) return refuse('cast takes one of item, key and view, not both')
       const bad = badParams(what.params)
       return bad ? refuse(bad) : ask('cast', what)
+    },
+    /**
+     * Opens the app's own share dialog for an item, or for several (`items`, at most 500, such as an
+     * album's), which `title` names together. Answers `{ result: 'done' }` or `{ result: 'cancelled' }`.
+     * An item the person may not see refuses the whole call.
+     * @param {{ item: string, title?: string } | { items: string[], title?: string }} what
+     * @returns {Promise<{ result: 'done' | 'cancelled' }>}
+     */
+    share: ({ item, items, title } = {}) => {
+      if ((item === undefined) === (items === undefined)) return refuse('share takes exactly one of item and items')
+      const all = items && [...new Set(items)]
+      if (all && (all.length < 1 || all.length > 500)) return refuse('share takes 1 to 500 items')
+      return ask('share', { ...(all ? { items: all } : { item }), ...(title !== undefined && { title }) })
     },
     /**
      * What the module keeps for this person: JSON by key, shared by all the module's views, and
@@ -412,10 +464,13 @@ export async function connect({ timeout = 10000 } = {}) {
     /**
      * Hears what the host says. `theme.changed`, `visibility`, `settings` (`{ values }`) and
      * `message` are told. `back` (the person went back) and `control` (`{ action, value? }`:
-     * play, pause, seek, stop, next, previous or volume, while the view is the active player) are
-     * asked: return `true` (or a promise of it) when the view handled it, and the host does
-     * nothing more; anything else and the host does it itself. Returns a function that stops it.
-     * @param {'theme.changed' | 'visibility' | 'settings' | 'message' | 'back' | 'control'} name
+     * play, pause, seek, skip, stop, next, previous or volume, while the view is the active player,
+     * and `stop` before the app closes any view) are asked, for a value or a promise of one: `true`
+     * when the view did it, and the host does nothing more; anything else and the host does it
+     * itself. For `control`, `'refused'` says that it is the view's and can't be done now: the app
+     * keeps the view open and says so. The host waits a second, and 15 seconds for `stop`, so a view
+     * may save first; no answer by then counts as `'refused'`. Returns a function that stops it.
+     * @param {'theme.changed' | 'visibility' | 'settings' | 'params' | 'message' | 'back' | 'control'} name
      * @param {(params: any) => unknown} f
      */
     on(name, f) {

@@ -89,6 +89,13 @@ from the server:
 4. A library's drawer (`drawer` on its menu entry: its views and how many titles it holds), for menu
    styles that open one.
 
+## The look of live TV
+
+`tv_look` says which look the guide has, and whatever else shows channels: what the person chose, what the page
+says, the chosen theme's `tvTheme`, that of the app's look (the experience), then modern. Set `RenderContext::tv_theme` to
+the theme's, and `experience`. A source sends `look` in its `options` only when the person chose one: sending
+"modern" for nobody's choice takes the guide away from the theme.
+
 ## Versions
 
 An app says which SDUI version it draws. When it isn't the server's `VERSION`, answer with an error that

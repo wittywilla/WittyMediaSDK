@@ -1079,7 +1079,7 @@ class Place {
     const next = this.layer ? null : await after(this)
     if (this.layer) closeLayer(this)
     else if (next?.go) return go({ ...next.go, as: 'replace' })
-    else back(true)
+    else back(true, true)
     if (next) await top().done(next)
     // The folders a view found are added as if they were chosen one by one.
     for (const path of result?.folders ?? []) await base.act({ type: 'command', op: 'wittyapp:add', params: { values: { path } } }, { node: '', part: '' })
@@ -1090,6 +1090,33 @@ class Place {
     for (const v of this.views.values()) if (v.link && (await v.link.asks('back'))) return true
     return false
   }
+
+  /**
+   * Whether the views here may be closed: each is asked to stop first, and one that still saves stays open
+   * unless the person closes it all the same.
+   */
+  async stopped() {
+    const anyway = () => sure('This isn’t finished, and what isn’t saved is lost. Close it anyway?', 'Close anyway')
+    for (const v of this.views.values()) {
+      if (!v.link) continue
+      const answer = v.link.asks('control', { action: 'stop' })
+      let said = await Promise.race([answer, new Promise((ok) => setTimeout(ok, 500, 'busy'))])
+      if (said === 'busy') {
+        said = await box('One moment', (end) => {
+          answer.then(end)
+          return el('div', {}, el('p', { role: 'status' }, 'It is finishing what it was doing.'), el('div', { className: 'ends' }, button('Keep open', () => end('stay')), button('Close anyway', () => end('ask'))))
+        })
+        if (said === undefined || said === 'stay') return false
+      }
+      if ((said === 'refused' || said === 'ask') && !(await anyway())) return false
+    }
+    return true
+  }
+}
+
+/** Closes a layer when what is in it may be closed. */
+async function endLayer(p) {
+  if (!p.ended && (await p.stopped())) closeLayer(p)
 }
 
 // ---- The look
@@ -1136,6 +1163,7 @@ async function go({ to, as = '' }) {
       const l = layers.at(-1)
       return await l.open(to)
     }
+    for (const p of [...layers, base]) if (!(await p.stopped())) return
     while (layers.length) closeLayer(layers.at(-1))
     keepPlace()
     if (as !== 'replace') history.pushState({ n: (history.state?.n ?? 0) + 1 }, '')
@@ -1184,24 +1212,28 @@ async function shows(s) {
 }
 
 /** Goes back: out of a view that uses it, out of a layer, out of an open menu, or to the place before. */
-async function back(asked = false) {
+/** Goes back. `asked`: the view in front didn't use Back. `done`: it closed itself, so it isn't asked to stop. */
+async function back(asked = false, done = false) {
   const p = top()
   if (!asked && p.views.size && (await p.took())) return
-  if (p.layer) return closeLayer(p)
+  if (p.layer) return done ? closeLayer(p) : endLayer(p)
   const f = p.at.frame
   if (f.more || f.group || (f.drawer !== undefined && f.drawer !== null)) {
     Object.assign(f, { more: false, group: '', drawer: null })
     return p.redraw()
   }
+  if (!only && !(history.state?.n > 0)) return
+  if (!done && !(await p.stopped())) return
   if (only) return leave()
-  if (history.state?.n > 0) history.back()
+  agreed = true
+  history.back()
 }
 
 async function openLayer(route) {
   const before = document.activeElement
   const title = el('h1', {}, '')
   const holds = el('div', { className: 'holds' })
-  const d = el('dialog', { className: 'layer' }, el('div', { className: 'bar' }, title, el('button', { type: 'button', className: 'plain', on: { click: () => closeLayer(p) } }, 'Close')), holds)
+  const d = el('dialog', { className: 'layer' }, el('div', { className: 'bar' }, title, el('button', { type: 'button', className: 'plain', on: { click: () => endLayer(p) } }, 'Close')), holds)
   const root = el('div', { className: 'place' })
   holds.append(root)
   const p = new Place(root, true)
@@ -1313,7 +1345,14 @@ addEventListener('keydown', (e) => {
     go({ to: '/search' }).then(() => base.search?.focus())
   }
 })
-addEventListener('popstate', (e) => { if (base) comeBack(e.state) })
+/** Whether what is open was already asked to stop, by the app's own Back. */
+let agreed = false
+addEventListener('popstate', async (e) => {
+  if (!base) return
+  if (!agreed && !(await base.stopped())) return history.pushState({ n: (e.state?.n ?? 0) + 1 }, '')
+  agreed = false
+  comeBack(e.state)
+})
 $('skip').addEventListener('click', (e) => { e.preventDefault(); base.scrolls.focus() })
 
 let sizing

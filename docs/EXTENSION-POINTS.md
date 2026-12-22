@@ -380,7 +380,8 @@ What it doesn't do:
 - **An older host can't guard anything.** It refuses a `witty.json` with a field it doesn't know, and ignores `x-witty-parental`: set `server` to a range that starts at a release that knows these, and keep the module's own check (the person's `limits` in `cx`) for anything that matters.
 - **A call with no person** (a job, an event) isn't guarded. A job that acts for someone asks for their limits itself.
 - **A view's own calls** aren't known to the host by the view: put `x-witty-parental` on the routes that only a guarded view calls.
-- The runtime (`witty`) refuses again as a second line for what names itself: commands, sources, routes, sockets and `playOpen`, read from the module's files.
+- The runtime (`witty`) refuses the same again as a second line: commands, sources, routes, sockets, a book reader's routes and `playOpen`, by the same reading of the module's files as the host's (`witty_doc::parental`).
+- A socket, a media stream or a route's answer that is still going when the switch is turned off is ended: the socket closes with 1008 and `WM2012`, the stream stops.
 
 `witty check`: `WM1095` a switch that isn't declared, `WM1096` (warning) a switch that guards nothing, `WM1097` (warning) a source, command or route that only guarded things use and isn't guarded itself. A module that uses none of this is as before.
 
@@ -690,11 +691,17 @@ A module needs no view to have something played: a station, an episode, a live a
 - The answer says the `kind` (`video` or `music`), the `stream`, the `title`, and what else there is: `subtitle`, `picture`, `contentType`, `duration`, `rating`. `stream` and `picture` are **GET routes of the module's own with `x-witty-auth: ticket`**, as paths; the host adds the ticket. An address elsewhere is refused (WM4058): the module fetches it under its own network permission and passes it on.
 - The ticket is for the stream's path and what is under it. A playlist's segments need a ticket in their own addresses: `createTicket`.
 - `live: true` has no time line. `keep: true` has the host keep where the person stopped, for an item in its history and for a key beside it, and give it as `at` the next time.
-- `next` and `previous` name an item or a key each: the player goes on with `next` when this ends, and the host asks `playOpen` again for it. That is the whole queue: the module decides what follows.
+- `item`, for a key, names the item **whose history it is**, such as the episode a stream is of. The person must be able to see it. With `keep`, the player's reports of how far it got (every 10 seconds, and at pause and stop) go to that item's history, and the next time it begins there. `at` is where to begin when the module knows better.
+- `next` and `previous` name an item or a key each: the player goes on with `next` when this ends, and the host asks `playOpen` again for it. A module that knows every stream of a list gives them all: `queue` (at most 500) with `start`, which of them this is. `next` and `previous` of the last and the first go on past its ends. What the person may not play is left out of it. A key may say which list it was in, such as `station/7?row=jazz`, so the module knows what comes next.
+- `nowPlaying` is a GET ticket route that answers `{ title?, subtitle?, picture? }`: it is asked every 15 seconds while the stream plays, and 204 says that nothing changed. A module that knows when the song changes uses `changeSession` in its place.
+- `ttl` is how many seconds the addresses are good for: 120 to 21600, and 6 hours without it. 60 seconds before that the app gets new ones for the same session, after the host checked again that the person may play it: from the module's `renew` route, which answers a `Playing`, or without it the same routes with a new ticket. A stream that is being read isn't cut.
+- `cast` says that it may be sent to another device, which plays the same addresses without signing in, and `muted` that it starts without sound.
 - `session` in the call is the play session. With the capability `sessions`, `changeSession` changes the `title`, `subtitle` and `picture` while the stream goes on: a station's next song. An empty `subtitle` takes it away, and an empty `picture` goes back to the first one. `session.stopped` says that it ended.
 - **Limits hold first.** The host checks that the person may see the item, their screen time and what kinds they may play, and the `rating` of a key: one that is over their age limit, or that the host doesn't know, isn't played for a person with a limited profile.
 
-An entry has a `view`, a `stream` or `open`, and not both of the last two (WM1090). `WittyHost::open_play`, `play`, `play_at` and `stop_play` do in a test what an app's player does.
+A page's `play` action names a key with `{ "module": "<id>", "key": "station/7" }` in its `params`. The app posts it to the host, which answers a `play` action of a stream with the same names ([actions.md](screens/reference/actions.md#play)).
+
+An entry has a `view`, a `stream` or `open`, and not both of the last two (WM1090). `WittyHost::open_play`, `play_on`, `renew_play`, `now_playing`, `play`, `play_at` and `stop_play` do in a test what an app's player does.
 
 ### Readers that take books apart
 
@@ -739,8 +746,26 @@ no cap with `"x-witty-body": "stream"`; the module reads either piece by piece w
 A route may also say what it is held to. `x-witty-timeout` (such as `45s`) is the longest it may take, and
 `x-witty-max-answer` (such as `4MB`) the most it may answer; the host ends one that goes past. A ticket route
 with `"x-witty-csp": "sandboxed-page"` is served as a sandboxed page. A user or admin route with
-`"x-witty-confirm": true` is for an action the person confirms with their password: the host checks it and the
-module sees only `cx.confirmed()`.
+`"x-witty-confirm": true` is for an action the person confirms with their password: see
+[Actions that need the password](#actions-that-need-the-password).
+
+### Actions that need the password
+
+A route says it with `"x-witty-confirm": true`, and a page command with `"reauth": true` in the module's
+screens.json; a command that calls a route needs both (WM1094). Then the app asks the person, and only the
+server checks what they typed:
+
+| Where it starts | How the password travels |
+| --- | --- |
+| A button of a page | The button's action has `reauth: "password"`, or `"passwordAndCode"` for someone who signs in with a second factor, whatever the page says. The app posts the command with `params.confirm`, `{ password, code? }`. The server takes it out before the module gets the params |
+| A view | `witty.call('deleteCore', { confirm: 'This deletes the core.' })`. The app asks, with those words, and sends the request with the headers `x-wms-confirm-password` and `x-wms-confirm-code`. A view can't set headers, and never has the password |
+| An app's own request | The same headers |
+
+The module hears only `cx.confirmed()`, which is true only when the server checked the password with this
+request. Without one the answer is 403 WM4062, and with a wrong one 403 WM2011: the module isn't called. An app
+that gets WM4062 for something it didn't expect asks for the password and sends the request once more. An app or a
+host that doesn't know any of this refuses, and so does an app on its own, which has no passwords. A server slows
+down guesses as it does at sign-in.
 
 ### The module's id, and where its routes are
 
@@ -766,11 +791,33 @@ A host that can't do one of these answers 501 and WM4061. It never plays the fir
 
 ### When a person's limits change: `user.limits.changed`
 
-A module with `users.read` may subscribe to `user.limits.changed`. It says **who** (`user`) and never what changed: ask `itemsAllowed` or `ratingsAllowed` again for what is running for them, and end what they may no longer see. A subscription without `users.read` is WM2002. `WittyHost::change_limits` changes a person's limits in a test.
+A module with `users.read` may subscribe to `user.limits.changed`. It says **who** (`user`) and never what changed: ask `itemsAllowed`, `ratingsAllowed` or `getUserLimits` again for what is running for them, and end what they may no longer see. A subscription without `users.read` is WM2002. `WittyHost::change_limits` changes a person's limits in a test.
+
+### Where a device reached the server: `cx.reached()`
+
+A request, and the opening of a socket, say in `reached` which `host` and `port` the device used, when the server knows: for an address the module gives the same device, such as one for a second screen. The server says only an address it accepts itself (its own checks of the Host header, and the proxies it trusts). Never decide with it what somebody may do. `cx.away()` is there for sockets as for requests. `WittyHost::set_reached` sets it in a test.
+
+### What a person's limits are: `getUserLimits`
+
+Who asks comes with their limits: `limited`, `maxAge`, `kindsOff`, `channelsOff` (`library`, `tuner`) and `limits`, the module's own parental ids that are off. For a job or a stream that runs on, `getUserLimits` (`GET /v1/users/{id}/limits`, `users.read`) answers the same fields as they are now, and nothing else about the person. Another module's parental ids are never in it, though they count in `limited`.
+
+**No answer means every limit.** On an error, a timeout or 404 a module leaves out everything a limit could leave out. In Rust, `cx.limits_of(person).await` does so: `limited()`, `max_age()`, `kind_off(kind)`, `channel_off(kind)` and `parental_off(id)` all say the strictest thing when the host didn't answer. `cx.person_limits()` is the same for who asked.
 
 ### Announcing what is next over the credits: `PlayoutEntry.squeeze`
 
 An item of a playout list may have `squeeze: { next: { title, image?, picture?, at? } }`. From the item's **credits marker** to the end of the entry the host shrinks the picture and shows beside it what comes next, with the sound going on. `next` is what a slate's `next` is, and is checked the same way. An item whose credits aren't known, or that ends before them, plays as it is: the host never guesses. A slate has no squeeze. `WittyHost::session_squeezes` says where they are.
+
+### Media out of a route of the module: `media` with `route`
+
+A disc inside another file, such as an image in an archive, has no file of its own for the extents to name. Give `item`, `media` and `route`: the host reads the extents, `[0, offset, length]`, from that GET route of the module. It asks with `Range`, over the module's own socket, and follows no redirect. Every answer is 206 with the exact `Content-Range`, and with the same length and the same strong `ETag`. Otherwise the request is refused with WM4063, and a session that runs ends with `transcode.ended` and the reason `source`. The item says who may see it, as with a file, and `transcode` is all it needs. `WittyHost::read_media` reads as the server does, for a test.
+
+### Starting without a wait: `TranscodeRequest.warm`
+
+`warm: true` makes the first segment at once, for what is likely to play next. Nobody asking for it for 60 seconds ends it like any session, and it counts among the sessions until then: warm one, not a list.
+
+### Saying what an item is: `ItemPatch.kind`
+
+`updateItem` with `kind` changes an item from one of the server's kinds to another, such as `movie` to `show`. It is for an item of a library the module holds, or one its scan hook identified, and for the kinds `extends.scan.itemKinds` lists. A kind an administrator chose stays (409 WM4065). A person's limits follow the new kind at once, and `library.items.changed` is sent once.
 
 ### Stopping a stream: `TranscodeRequest.length`
 
@@ -815,7 +862,8 @@ own scan makes the items. The capability `library.files.write` (high risk) lets 
 
 - a **held library** it made with `createLibrary` and `"folder": true`, which gets a folder of its own, and
 - a library an administrator picked in a setting `{ "type": "string", "format": "library", "x-witty-access": "write" }`
-  (WM1050 for a setting that says `format: library` any other way).
+  (WM1050 for a setting that says `format: library` any other way), and
+- in a call **for a person** (their delegated token, such as a photo they upload), any library that person may add files to. `Library.mayAdd` says which. The host asks it of the person as they are now, so one who may not is 403 with WM4048, whatever the module holds. `WittyHost::let_add` lets a person in a test.
 
 `PUT /v1/libraries/{id}/files/{path}` (`putLibraryFile`; Rust: `witty::files::write`, `write_from` for a file on disk,
 `write_body` for a stream). Write the `/` of `path` as `%2F` (the clients do). The body is streamed, never held
@@ -826,6 +874,7 @@ manifest: 4 GiB when left out, 64 GiB at most (413, WM4046, decided from the len
   Anything else is 400 with WM4010. Nothing is followed that is a link, and the file stays inside the library's folder. Folders on the way are made.
 - A file is never replaced: one already there is 409 with WM4043. A library that is read-only or has no folder is 409 with WM4044;
   a library the module neither holds nor was given is 403 with WM4048; a full disk is 507 with WM4045.
+- `?ratingSystem=us-tv&rating=TV-MA` (Rust: `write_from_rated`, `write_body_rated`) gives the file a **content rating**, which its item has from its first moment: nobody whose limit it is over ever sees it, and one the host doesn't know hides it from every limited profile. An entry of `putLibraryItems` that names the file keeps it, unless it has a rating of its own.
 - The answer is 201 with `{ item }`, or 202 with `{ pending: true }` when the scan takes over 30 seconds: `library.item.added` follows.
 - `DELETE` of the same route takes away a file **this module wrote**, and its item. Anything else is 404 with WM4001.
 

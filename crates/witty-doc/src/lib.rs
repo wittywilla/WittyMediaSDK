@@ -4,6 +4,8 @@
 //! Reading an OpenAPI 3.1 document into the model the host, the generator and the engine share. It
 //! is small on purpose: a server and a module read their routes with it, so it takes only serde_json.
 
+pub mod parental;
+
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,6 +92,8 @@ pub enum Kind {
     Any,
     /// One of `components.schemas`, by name.
     Ref(String),
+    /// A schema of the module API, which the Host API shares, by its name.
+    Shared(String),
     /// An object with these properties.
     Object(Vec<Prop>),
     /// An object of any names, with values of one type.
@@ -276,6 +280,9 @@ fn text(v: &Value, k: &str) -> String {
 fn keys(v: &Value) -> Vec<String> {
     v.as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect()
 }
+
+/// Where the Host API points at a schema of the module API, so that both have the same one.
+const SHARED: &str = "https://schemas.wittymediaserver.com/module/7/module-api.json#/components/schemas/";
 
 /// The name a `$ref` points at, or an empty string when it doesn't point into `components/schemas`.
 fn named(reference: &str) -> &str {
@@ -525,7 +532,9 @@ fn schema(v: &Value, at: &str, names: &BTreeSet<&str>, depth: usize) -> Result<S
         },
         None => v["type"].as_str(),
     };
-    let kind = if let Some(r) = v["$ref"].as_str() {
+    let kind = if let Some(name) = v["$ref"].as_str().and_then(|r| r.strip_prefix(SHARED)) {
+        Kind::Shared(name.to_owned())
+    } else if let Some(r) = v["$ref"].as_str() {
         Kind::Ref(names.get(named(r)).ok_or(format!("{at}: there is nothing at {r}"))?.to_string())
     } else if let Some(l) = v["enum"].as_array() {
         Kind::Enum(

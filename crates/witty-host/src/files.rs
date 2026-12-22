@@ -22,8 +22,10 @@ use std::{
 };
 use witty_api::{
     Problem,
-    host::{Item, LibraryFileWritten, events},
+    host::{Item, LibraryFileWritten, PutLibraryFileParams, RatingValue, events},
+    module::Person,
 };
+use witty_hostkit::token::Claims;
 
 /// The most names a file's path has.
 pub const MOST_NAMES: usize = 8;
@@ -123,13 +125,27 @@ impl State {
         keys.filter_map(|k| self.settings.get(k)?.as_str().map(str::to_owned)).collect()
     }
 
-    /// The folder of a library the module may write to, or why it may not.
-    fn writable(&self, id: &str) -> Result<PathBuf, Problem> {
+    /// Whether a person may add files to a library: an administrator, and who a test says
+    /// ([`WittyHost::let_add`]). It is asked of the person as the host knows them now, and nobody it
+    /// doesn't know, or who is signed out, may.
+    pub(crate) fn may_add(&self, person: &Person, library: &str) -> bool {
+        let Some(p) = self.people.iter().find(|p| p.id == person.id) else { return false };
+        !self.signed_out.contains(&p.id) && (p.admin || self.adders.contains(&(p.id.clone(), library.to_owned())))
+    }
+
+    /// The folder of a library the module may write to, or, in a call for a person, one they may add
+    /// to; or why it may not.
+    fn writable(&self, c: &Claims, id: &str) -> Result<PathBuf, Problem> {
         if !self.all_libraries().iter().any(|l| l.id == id) {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no library {id:?}")));
         }
         let held = self.held.iter().any(|h| h.library.id == id);
-        if !held && !self.picked().iter().any(|p| p == id) {
+        // A call for a person does what that person may, and no more: the module's own libraries too.
+        let may = match &c.person {
+            Some(p) => self.may_add(p, id),
+            None => held || self.picked().iter().any(|p| p == id),
+        };
+        if !may {
             return Err(not_yours(id));
         }
         if self.read_only.contains(id) {
@@ -146,7 +162,15 @@ impl State {
 }
 
 /// Writes a new file into a library's folder, and scans it.
-pub async fn put(h: &WittyHost, headers: &HeaderMap, id: &str, path: &str, mut body: Body) -> Result<(u16, LibraryFileWritten), Problem> {
+pub async fn put(
+    h: &WittyHost,
+    c: &Claims,
+    headers: &HeaderMap,
+    id: &str,
+    path: &str,
+    q: PutLibraryFileParams,
+    mut body: Body,
+) -> Result<(u16, LibraryFileWritten), Problem> {
     let length = headers
         .get(CONTENT_LENGTH)
         .ok_or_else(no_length)?
@@ -158,10 +182,17 @@ pub async fn put(h: &WittyHost, headers: &HeaderMap, id: &str, path: &str, mut b
     if length > most {
         return Err(too_long(length, most));
     }
+    let rating = match (q.rating_system, q.rating) {
+        (None, None) => None,
+        (Some(system), Some(value)) if [&system, &value].iter().all(|t| (1..=32).contains(&t.chars().count())) => {
+            Some(RatingValue { system, value })
+        }
+        _ => return Err(Problem::mismatch("rating and ratingSystem go together, each 1 to 32 characters")),
+    };
     let names = names(path)?;
     let (target, room) = {
         let s = h.state();
-        let folder = s.writable(id)?;
+        let folder = s.writable(c, id)?;
         let target = place(&folder, path, &names)?;
         if s.room.is_some_and(|room| length > room) {
             return Err(no_room());
@@ -202,6 +233,12 @@ pub async fn put(h: &WittyHost, headers: &HeaderMap, id: &str, path: &str, mut b
     let (answer, item) = {
         let mut s = h.state();
         s.written.insert((id.to_owned(), rel.clone()));
+        // Before the item is there, so nobody sees it without its rating.
+        s.file_ratings.retain(|(l, p, _)| !(l == id && *p == rel));
+        if c.person.is_some() {
+            s.for_person.insert((id.to_owned(), rel.clone()));
+        }
+        s.file_ratings.extend(rating.map(|r| (id.to_owned(), rel.clone(), r)));
         if room.is_some() {
             s.room = s.room.map(|r| r.saturating_sub(length));
         }
@@ -225,7 +262,7 @@ pub async fn put(h: &WittyHost, headers: &HeaderMap, id: &str, path: &str, mut b
 }
 
 /// Takes away a file the module wrote, and its item. Anything else is 404.
-pub fn delete(h: &WittyHost, id: &str, path: &str) -> Result<(), Problem> {
+pub fn delete(h: &WittyHost, c: &Claims, id: &str, path: &str) -> Result<(), Problem> {
     let gone =
         || Problem::new(404, "WM4001", "It isn't there", format!("there is no file {path:?} in the library {id:?} that this module wrote"));
     let names = names(path)?;
@@ -234,6 +271,15 @@ pub fn delete(h: &WittyHost, id: &str, path: &str) -> Result<(), Problem> {
     if !s.written.contains(&(id.to_owned(), rel.clone())) {
         return Err(gone());
     }
+    // One it wrote for a person into a library that isn't its own goes only in a call for someone who may
+    // add there, and so does any file in a call for a person.
+    let own = s.held.iter().any(|h| h.library.id == id) || s.picked().iter().any(|p| p == id);
+    let theirs = s.for_person.contains(&(id.to_owned(), rel.clone())) && !own;
+    if c.person.as_ref().map_or(theirs, |p| !s.may_add(p, id)) {
+        return Err(not_yours(id));
+    }
+    s.for_person.remove(&(id.to_owned(), rel.clone()));
+    s.file_ratings.retain(|(l, p, _)| !(l == id && *p == rel));
     if let Some(folder) = s.folders.get(id) {
         let at = names.iter().fold(folder.clone(), |p, n| p.join(n));
         match std::fs::symlink_metadata(&at) {

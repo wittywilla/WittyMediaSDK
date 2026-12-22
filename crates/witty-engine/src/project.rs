@@ -79,6 +79,21 @@ impl Project {
                 let why = "the screens have data sources of the module's own, and it has no process to answer them";
                 found.push(Diagnostic::new(idle, why).at(&file, "/sources").locate(&f.text));
             }
+            // The password is asked by the app and checked at the route: both have to say it.
+            if let Some(password) = crate::explain("WM1094") {
+                let own = format!("/api/v2/modules/{}", self.manifest.id);
+                for (i, c) in ui.commands.iter().enumerate().filter(|(_, c)| !c.ui_command()) {
+                    let ours = |o: &&witty_doc::Op| match c.path.strip_prefix(&own) {
+                        Some(path) => o.path == path && o.method.eq_ignore_ascii_case(if c.method.is_empty() { "POST" } else { &c.method }),
+                        None => o.id == c.call,
+                    };
+                    let Some(route) = self.routes.iter().flat_map(|d| &d.ops).find(ours) else { continue };
+                    if witty_hostkit::routes::confirms(route) != c.reauth {
+                        let why = format!("{} and its route {} have to agree on it", c.op, route.id);
+                        found.push(Diagnostic::new(password, why).at(&file, format!("/commands/{i}")).locate(&f.text));
+                    }
+                }
+            }
             let op = |id: &str| self.routes.iter().flat_map(|d| &d.ops).find(|o| o.id == id).map(|o| (o.method.clone(), o.path.clone()));
             for i in ui.resolve(op) {
                 let why = format!("no route has the operationId {:?}", ui.commands[i].call);

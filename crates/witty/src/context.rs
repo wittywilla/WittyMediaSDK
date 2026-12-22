@@ -71,6 +71,12 @@ impl Cx {
         self.request.away == Some(true)
     }
 
+    /// The host and port the device used to reach the server, on a request and in a socket's handler, when the
+    /// server knows it: for an address to give the same device. Never decide with it what somebody may do.
+    pub fn reached(&self) -> Option<&module::Reached> {
+        self.request.reached.as_ref()
+    }
+
     /// A name for the sign-in behind the request, the same until the person signs out, to keep
     /// things per sign-in. It isn't a token and opens nothing.
     pub fn sign_in(&self) -> Option<&str> {
