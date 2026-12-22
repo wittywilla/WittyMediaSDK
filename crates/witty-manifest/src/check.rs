@@ -1385,6 +1385,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn beside_goes_with_files_write_beside_and_holds_patterns() {
         let why = "Because it needs to.";
         let beside = |list: Value| json!({"permissions": [{"capability": "files.writeBeside", "why": why, "beside": list}]});
@@ -1486,12 +1487,14 @@ mod tests {
             (with("libraries", json!({"libraries": ["a", "a"]})), false),
             (with("notify", json!({"libraries": ["libbluray"]})), false),
         ] {
-            let more = if offer { json!({"offer": "licenses/offer.txt"}) } else { json!({}) };
-            let d = module(json!({"bundled": [part(license, source, more)]}));
-            put(d.path(), "licenses/libpart.txt", "t");
-            put(d.path(), "licenses/offer.txt", "Write to us for the source.");
-            assert_eq!(codes(d.path()), want, "{license} {source}");
+            let found = codes(module(more.clone()).path());
+            assert_eq!(found.is_empty(), ok, "{more}: {found:?}");
+            assert!(found.iter().all(|c| c.starts_with("WM1003")), "{found:?}");
         }
+        let mut m = with("libraries", json!({"libraries": ["libbluray"]}));
+        m["processes"] = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}},
+            "bdj": {"optIn": "libraries", "permissions": ["libraries"], "limits": {"memory": "32MB", "cpu": 0.5}}});
+        assert!(codes(module(m).path()).is_empty(), "a process can run on the libraries permission");
     }
 
     #[test]

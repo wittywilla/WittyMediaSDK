@@ -475,8 +475,8 @@ impl Process {
                 None => {}
             }
         }
-            .env(witty_api::wire::env::PROCESS, &c.name)
-            .env(witty_api::wire::env::MODULE, &c.module);
+        .env(witty_api::wire::env::PROCESS, &c.name)
+        .env(witty_api::wire::env::MODULE, &c.module);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]
         cmd.process_group(0);
