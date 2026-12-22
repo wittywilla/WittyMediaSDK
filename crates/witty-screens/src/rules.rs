@@ -40,6 +40,10 @@ pub mod limits {
     pub const DOCUMENT_BYTES: usize = 2 << 20;
     /// A module's screens file.
     pub const MODULE_BYTES: usize = 1 << 20;
+    /// The pages one module adds. A store lists them all ([`crate::SUMMARY_PAGES`]).
+    pub const MODULE_PAGES: usize = 96;
+    /// The commands one module adds.
+    pub const MODULE_COMMANDS: usize = 256;
 }
 
 /// How much an [`Issue`] matters.

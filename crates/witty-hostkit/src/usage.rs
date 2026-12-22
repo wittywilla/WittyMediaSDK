@@ -114,7 +114,8 @@ fn who(pids: &[u32]) -> Vec<Who> {
 fn who(pids: &[u32]) -> Vec<Who> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let ids: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
-    let Ok(mut s) = System::new() else { return Vec::new() };
+    // With no names, all of them count as the module's own, against its budget: none goes unmeasured.
+    let Ok(mut s) = System::new() else { return pids.iter().map(|p| (*p, None, String::new())).collect() };
     let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).without_tasks();
     s.refresh_processes_specifics(ProcessesToUpdate::Some(&ids), true, kind);
     pids.iter()

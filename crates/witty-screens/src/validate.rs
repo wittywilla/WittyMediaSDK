@@ -1423,10 +1423,10 @@ impl Validator<'_> {
         self.at_most("/$schema", "$schema", &ui.schema, 500);
         self.theme(ui);
         let counts = [
-            ("pages", ui.pages.len(), 32),
+            ("pages", ui.pages.len(), limits::MODULE_PAGES),
             ("sources", ui.sources.len(), 64),
             ("components", ui.components.len(), 64),
-            ("commands", ui.commands.len(), 64),
+            ("commands", ui.commands.len(), limits::MODULE_COMMANDS),
             ("navigation", ui.navigation.len(), 16),
             ("settings", ui.settings.len(), 16),
             ("inserts", ui.inserts.len(), 32),
