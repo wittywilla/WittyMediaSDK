@@ -1185,6 +1185,9 @@ mod tests {
         );
         needs(&["putLibraryFile", "deleteLibraryFile"], "library.files.write");
         needs(&["itemsAllowed"], "library.read");
+        needs(&["writeBeside", "readBeside", "deleteBeside"], "files.writeBeside");
+        needs(&["getItemLocation"], "media.read.direct");
+        needs(&["getEncoders"], "transcode");
         needs(&["endTranscode"], "transcode");
         needs(&["startSession", "changeSession", "endSession"], "sessions");
         needs(&["addAudit", "listAudit"], "audit");

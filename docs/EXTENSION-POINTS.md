@@ -701,6 +701,33 @@ a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
 | WM1040 | A helper with no program for a platform being packed, a bad `entry` path, bad `args` (more than 64, one empty or over 1024 characters, or on a process that isn't a helper), or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
 | WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
 | WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`, `ucrtbase`, `api-ms-win-crt-*`) |
+### Writing a file beside an item: `files.writeBeside`
+
+A module that makes a sheet, a description or a small picture for an item (a `.nfo`, a `cover.jpg`) keeps it next to the item's own files, where a person's other programs find it. It says which names it writes, and the administrator sees them at install:
+
+```json
+"permissions": [
+  { "capability": "files.writeBeside", "why": "Keeps a description file next to each film.", "beside": ["*.nfo", "cover.jpg"] }
+]
+```
+
+- **`beside`** has at most 16 entries: an exact file name with no separator (`cover.jpg`), or `*.` and 1 to 16 letters or digits (`*.nfo`). Names are matched without regard to ASCII case. `witty check` says WM1043 for `files.writeBeside` with no `beside`, or `beside` on another capability, and WM1044 for an entry that isn't one (`*`, `*.*`, a path, `..`, a name with `:`) or a list that is too long or names a pattern twice. The capability is medium risk.
+- **`PUT /v1/items/{id}/beside/{name}`** (`writeBeside`) writes the file in the item's folder: the body is at most 8 MiB (more is 413). In Rust, `cx.host().write_beside(id, name, "application/octet-stream", bytes)`. `GET` (`readBeside`, `read_beside(id, name, HeaderMap::new())`) reads it back, with `Range`, and `DELETE` (`deleteBeside`) removes it. All three need `files.writeBeside`.
+- **The name must match a pattern**, else 403 with WM2010. It must be a plain file name, else 400 with WM4034: not empty, not `.` or `..`, at most 255 bytes, no `/`, `\` or `:` and no control character.
+- **A module changes only what it wrote.** It makes a file, and overwrites or deletes only a file it wrote itself, which the host records. A file of that name that it didn't write (a person's own) is 409 with WM4035, and stays as it is. `GET` reads only a file the module wrote: any other name is 404 with WM4001, whether or not a file is there, so a module learns nothing about what else the folder holds. A file that was taken away since is 404, and the next write makes it again.
+- `witty-host` writes into the item's folder in its own test library, `h.item_folder(id)`, so a test sees the file and may put a file of its own there to try the 409.
+
+### The encoders the host can open: `getEncoders`
+
+`GET /v1/system/encoders` (capability `transcode`; `cx.host().get_encoders()`) answers `{ "encoders": [ { name, codec, api, hardware } ] }`: what the host's FFmpeg can really open, probed once, so an encoder that is built in but has no hardware is left out. `api` is `nvenc`, `qsv`, `vaapi`, `videotoolbox`, `amf`, `v4l2m2m` or `software`, and `hardware` is false only for `software`. A module that only wants a stream asks `transcode` for a profile and lets the host choose; this is for one that shows the choice, or builds its own command. `witty-host` answers `Options::encoders(vec![...])`, which is one software H.264 encoder (`libx264`) by default.
+
+### Checks of its own: `extends.doctor`
+
+A module that can say what is wrong with it or its surroundings (a missing disc reader, an old key database) sets `"extends": { "doctor": true }` and answers the Module API's `GET /v1/doctor` (`doctor`) with `{ "checks": [ { id, title, status, detail?, fix? } ] }`: at most 32 checks, `status` being `pass`, `warn` or `fail`, and `fix` what to do about a `warn` or `fail`. The administrator's diagnostics show them under the module. In Rust, `Module::new().doctor(|cx| async { Ok(DoctorAnswer { checks }) })`; the generated `ModuleClient::doctor()` asks. The host waits 5 seconds, and a module that can't answer in time, or answers with a problem or with more than 32 checks, shows as one failed check with the id `doctor`. `witty check` can't tell what the module will answer, so it checks only that `doctor` is a boolean and that a process is there to answer it. `witty-host`'s `h.doctor()` asks the module the same way (`Options::doctor_within` shortens the wait), and is 404 for a module that doesn't say `extends.doctor`.
+
+### Opening an item directly: `media.read.direct`
+
+A helper process that links a native library which opens a disc by its folder (a Blu-ray or DVD reader) can't take its bytes by `Range`. With the high-risk capability `media.read.direct`, only for a process that says `helper: true`, it asks `GET /v1/items/{id}/location` (`getItemLocation`, `cx.host().get_item_location(id)`) and gets `{ "path" }`: the absolute path of the item's file, or of its folder for a disc, to hand to the library. Any other process or module is refused with 403 and WM2003. The sandbox gives that process read-only access to the library folders when it starts ([the sandbox](SANDBOX.md#reading-an-item-directly-mediareaddirect)), so it reads what the path leads to and lists nothing outside the library folders. An administrator has to accept it, and it isn't on unless they do. Until the `helper` flag is in the manifest, `witty check` treats the capability like any other. `witty-host` answers with the item's folder in its test library.
 
 ## Shared features
 

@@ -52,8 +52,6 @@ codes! {
     WM1032 "A route where the server's own pages are" "Under /api/v2/modules/<id>/ the server itself answers files/ (the files witty.json declares), settings/ (the module's settings pages), views/ (the module's views) and storage/ (what its views keep), so a route of the module can't start with any of them." "Give the route another path."
     WM1034 "Batches that nothing sends" "The scan hook says batch, so the host would send each folder's files to scanIdentifyBatch, but it doesn't set identify, so no file is ever sent to the module." "Set identify to true, or take batch out. A module that says batch answers scanIdentifyBatch (Module::scan_identify_batch) and needs no scanIdentify."
     WM1035 "Hashes that nothing receives" "The scan hook lists hashes to send in Identify.hashes, but it doesn't set identify, so no file is ever sent to the module and nothing would be hashed." "Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once."
-    WM1050 "A library setting that isn't one" "A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server." "Make it {\"type\": \"string\", \"format\": \"library\", \"x-witty-access\": \"write\"}, without x-witty-scope person, and ask for library.files.write."
-    WM1051 "A job that waits too long, or not at all" "A job's after says how long after the module starts it first runs. It is a duration such as 90s, 10m or 2h, from 1ms to 24h: a job that waits longer than a day, or none, is a mistake, since a host that restarts often would never run it." "Write a duration of at most 24h, such as 15m. For a job that runs when the module starts, say atStart."
     WM1036 "A native file that nothing credits" "Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. An entry that ends in / lists every file of that folder tree, and the folder has to hold one. A helper's own program under bundled/<os>-<arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/<os>-<arch>/ of the platform it is listed for." "Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing."
     WM1037 "A bundled part without its credit" "An entry of bundled has to say the part's name, version, licence (an SPDX expression), source (where its source is) and text (its licence text, a file in the module), so the package's CREDITS.md and credits.json can credit it. A text or offer it names has to be in the module." "Fill in what is missing, and add the licence text as a file of the module, such as licenses/<name>.txt."
     WM1038 "A GPL part without its source" "A bundled part under a GPL, LGPL or AGPL licence is distributed with the module, so its source must be had: source has to be an https address of the source of this very version, or offer has to name a written offer of the source in the module." "Set source to an https address with the version in it, such as the release's tarball, or add a written source offer and name it in offer."
@@ -61,6 +59,10 @@ codes! {
     WM1040 "A helper or user library that can't work" "A helper process (helper: true) needs its program under bundled/<os>-<arch>/ for every platform the module is packed for. Its entry may be a path of folders inside that folder (jre/bin/java), never absolute, never with .. or an empty part. It takes at most 64 args of 1 to 1024 characters each, and only a helper takes args. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it." "Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/<os>-<arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {\"type\": \"string\", \"x-witty-user-library\": true} without x-witty-scope person."
     WM1041 "A file that can't be in a package" "A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected." "Take the file out of the module."
     WM1042 "A Windows program that needs the Visual C++ runtime" "A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too." "Build it with the C runtime linked statically: for Rust, RUSTFLAGS=\"-C target-feature=+crt-static\" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out."
+    WM1043 "files.writeBeside and beside go together" "The capability files.writeBeside lets a module write files beside an item, and only under the names its beside list gives, so a permission for it has to list at least one, and beside is for no other capability. Without a list nothing could be written, and a list on another permission would show people names that mean nothing." "List the names in the files.writeBeside permission's beside, or take the capability out. Take beside off any other permission."
+    WM1044 "A beside pattern that isn't one" "An entry of beside is an exact file name with no separator (cover.jpg), or *. and 1 to 16 letters or digits (*.nfo), and the list has at most 16 entries with none twice, without regard to ASCII case. Anything else, such as *, *.*, a path, .., or a pattern that is wider than a file name, is refused, because a module could then write over what isn't its own." "Write each entry as *.ext or as one plain file name, and list a name once."
+    WM1050 "A library setting that isn't one" "A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server." "Make it {\"type\": \"string\", \"format\": \"library\", \"x-witty-access\": \"write\"}, without x-witty-scope person, and ask for library.files.write."
+    WM1051 "A job that waits too long, or not at all" "A job's after says how long after the module starts it first runs. It is a duration such as 90s, 10m or 2h, from 1ms to 24h: a job that waits longer than a day, or none, is a mistake, since a host that restarts often would never run it." "Write a duration of at most 24h, such as 15m. For a job that runs when the module starts, say atStart."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -153,6 +155,7 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     let mut c = Checker { dir, text: &text, m: &m, found: vec![] };
     c.permissions();
     c.ports();
+    c.beside();
     c.native();
     c.bundled();
     c.helpers();
@@ -373,6 +376,36 @@ fn walk(dir: &Path, under: &str, f: &mut impl FnMut(&str)) {
     }
 }
 
+/// Whether an entry of a `beside` list is one: `*.` and 1 to 16 letters or digits, or an exact name
+/// that is a plain file name, which has no separator, `..`, `:`, `*`, `?` or control character and is
+/// at most 255 bytes. The same rule is [`beside_name`]'s, so a host holds a module to what check let in.
+pub fn beside_pattern(p: &str) -> bool {
+    match p.strip_prefix("*.") {
+        Some(ext) => (1..=16).contains(&ext.len()) && ext.bytes().all(|c| c.is_ascii_alphanumeric()),
+        None => plain_name(p) && !p.contains(['*', '?']),
+    }
+}
+
+/// Whether a text is a plain file name: not empty, not `.` or `..`, at most 255 bytes, with no `/`,
+/// `\\` or `:` and no control character (a `:` names a stream of a file on Windows).
+pub fn plain_name(n: &str) -> bool {
+    !n.is_empty() && n != "." && n != ".." && n.len() <= 255 && !n.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':'))
+}
+
+/// Whether a file name is one a `beside` list allows: it is a plain file name, and equals an exact
+/// entry or ends in a `*.ext` entry's extension with something before the dot, without regard to ASCII case.
+pub fn beside_name(list: &[String], name: &str) -> bool {
+    plain_name(name)
+        && list.iter().any(|p| match p.strip_prefix("*.") {
+            Some(ext) => {
+                name.len() > ext.len() + 1
+                    && name.as_bytes()[name.len() - ext.len() - 1] == b'.'
+                    && name.as_bytes()[name.len() - ext.len()..].eq_ignore_ascii_case(ext.as_bytes())
+            }
+            None => p.eq_ignore_ascii_case(name),
+        })
+}
+
 struct Checker<'a> {
     dir: &'a Path,
     text: &'a str,
@@ -455,6 +488,37 @@ impl Checker<'_> {
                     self.bad(&WM1018, &at, format!("more than {MOST_RANGES} ranges"));
                 } else if total > MOST_PORTS {
                     self.bad(&WM1018, &at, format!("more than {MOST_PORTS} ports in all"));
+                }
+            }
+        }
+    }
+
+    /// The names a module may write beside an item: the list and the capability go together, and each
+    /// entry is a pattern a host can hold the module to.
+    fn beside(&mut self) {
+        const MOST: usize = 16;
+        for (i, p) in self.m.permissions.iter().enumerate() {
+            let at = pointer!["permissions", i, "beside"];
+            if p.capability != "files.writeBeside" {
+                if !p.beside.is_empty() {
+                    self.bad(&WM1043, &at, format!("beside is for files.writeBeside, not {}", p.capability));
+                }
+                continue;
+            }
+            if p.beside.is_empty() {
+                self.bad(&WM1043, &pointer!["permissions", i], "files.writeBeside needs beside, the names it may write");
+                continue;
+            }
+            if p.beside.len() > MOST {
+                self.bad(&WM1044, &at, format!("{} entries, at most {MOST}", p.beside.len()));
+            }
+            let mut seen = HashSet::new();
+            for (j, pattern) in p.beside.iter().enumerate() {
+                let at = pointer!["permissions", i, "beside", j];
+                if !beside_pattern(pattern) {
+                    self.bad(&WM1044, &at, format!("{pattern:?} is neither a plain file name nor *. and 1 to 16 letters or digits"));
+                } else if !seen.insert(pattern.to_ascii_lowercase()) {
+                    self.bad(&WM1044, &at, format!("{pattern:?} is listed twice"));
                 }
             }
         }
@@ -605,6 +669,9 @@ impl Checker<'_> {
             }
         }
     }
+    // TODO(helper): media.read.direct is for a process that says `helper: true`. When the manifest has
+    // that flag, check here that only such a process lists the capability (and that no other does), and
+    // add its code. Until then the capability is checked as any other: it has to be a known one.
 
     fn needs(&mut self, capability: &str, at: &str, what: &str) {
         if self.m.permission(capability).is_none() {
@@ -807,6 +874,10 @@ impl Checker<'_> {
                     format!("the job {:?} waits {:?}, which isn't from 1ms to 24h", j.id, j.after),
                 );
             }
+        }
+        if e.doctor {
+            // What it finds is its own: no way to check from here what it will answer.
+            self.process("", "/extends/doctor");
         }
         if let Some(s) = &e.scan {
             self.process(&s.process, "/extends/scan/process");
@@ -1169,6 +1240,115 @@ mod tests {
             ("LGPL-2.1-or-later", "https://example.org/libpart-2.1.0.tar.gz", false, vec![]),
             ("GPL-3.0-or-later", "http://example.org/x", true, vec![]),
             ("MIT", "http://example.org/x", false, vec![]),
+        ] {
+            let more = if offer { json!({"offer": "licenses/offer.txt"}) } else { json!({}) };
+            let d = module(json!({"bundled": [part(license, source, more)]}));
+            put(d.path(), "licenses/libpart.txt", "t");
+            put(d.path(), "licenses/offer.txt", "Write to us for the source.");
+            assert_eq!(codes(d.path()), want, "{license} {source}");
+        }
+    }
+
+    fn beside_goes_with_files_write_beside_and_holds_patterns() {
+        let why = "Because it needs to.";
+        let beside = |list: Value| json!({"permissions": [{"capability": "files.writeBeside", "why": why, "beside": list}]});
+        let long = format!("{}.txt", "a".repeat(251));
+        let too_long = format!("{}.txt", "a".repeat(252));
+        let seventeen: Vec<String> = (0..17).map(|i| format!("f{i}.txt")).collect();
+        let sixteen: Vec<String> = (0..16).map(|i| format!("*.e{i}")).collect();
+        for (more, want) in [
+            (beside(json!(["*.nfo", "cover.jpg", "*.srt"])), vec![]),
+            (beside(json!(["*.a", "*.abcdefghijklmnop"])), vec![]),
+            (beside(json!(sixteen)), vec![]),
+            (beside(json!([long])), vec![]),
+            (beside(json!([])), vec!["WM1043 /permissions/0"]),
+            (json!({"permissions": [{"capability": "files.writeBeside", "why": why}]}), vec!["WM1043 /permissions/0"]),
+            (json!({"permissions": [{"capability": "notify", "why": why, "beside": ["*.nfo"]}]}), vec!["WM1043 /permissions/0/beside"]),
+            (beside(json!(seventeen)), vec!["WM1044 /permissions/0/beside"]),
+            (beside(json!(["*"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.*"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*."])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.abcdefghijklmnopq"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.n-o"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["*.nfo", "*.NFO"])), vec!["WM1044 /permissions/0/beside/1"]),
+            (beside(json!(["a/b.txt"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["a\\b.txt"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([".."])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["."])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([""])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["a:b"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!(["cover?.jpg"])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([too_long])), vec!["WM1044 /permissions/0/beside/0"]),
+            (beside(json!([5])), vec!["WM1003 /permissions/0/beside/0"]),
+        ] {
+            assert_eq!(codes(module(more.clone()).path()), want, "{more}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_matched_against_the_beside_list() {
+        let list: Vec<String> = ["*.nfo", "cover.jpg"].map(Into::into).into();
+        for (name, want) in [
+            ("movie.nfo", true),
+            ("MOVIE.NFO", true),
+            ("a.b.nfo", true),
+            (".nfo", false),
+            ("movie.nfo.exe", false),
+            ("movie.nfo ", false),
+            ("movie_nfo", false),
+            ("cover.jpg", true),
+            ("Cover.JPG", true),
+            ("cover.jpeg", false),
+            ("x/cover.jpg", false),
+            ("..", false),
+            ("é.nfo", true),
+            ("éé", false),
+            ("", false),
+        ] {
+            assert_eq!(beside_name(&list, name), want, "{name:?}");
+        }
+        assert!(!beside_name(&[], "cover.jpg"));
+    }
+
+    #[test]
+    fn extends_doctor_is_a_flag_that_needs_a_process() {
+        for (more, want) in [
+            (json!({"extends": {"doctor": true}}), vec![]),
+            (json!({"extends": {"doctor": false}}), vec![]),
+            (json!({"extends": {"doctor": "yes"}}), vec!["WM1003 /extends/doctor"]),
+            (json!({"extends": {"doctor": 1}}), vec!["WM1003 /extends/doctor"]),
+            (json!({"extends": {"doctor": true}, "processes": {}}), vec!["WM1009 /extends/doctor", "WM1009 /routes"]),
+        ] {
+            let found = codes(module(more.clone()).path());
+            assert!(want.iter().all(|w| found.contains(&(*w).to_owned())), "{more}: {found:?}");
+            assert_eq!(found.is_empty(), want.is_empty(), "{more}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn media_read_direct_is_a_known_capability() {
+        let more = json!({"permissions": [{"capability": "media.read.direct", "why": "Opens a disc folder.", "optional": true}]});
+        assert!(codes(module(more).path()).is_empty());
+    }
+
+    #[test]
+    fn the_libraries_permission_lists_names_and_nothing_else_does() {
+        let why = "Because it needs to.";
+        let with = |cap: &str, more: Value| {
+            let mut p = json!({"capability": cap, "why": why, "optional": true});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            json!({"permissions": [p]})
+        };
+        for (more, ok) in [
+            (with("libraries", json!({"libraries": ["libbluray"]})), true),
+            (with("libraries", json!({"libraries": ["libbluray", "libaacs", "libbdplus"]})), true),
+            (with("libraries", json!({})), false),
+            (with("libraries", json!({"libraries": []})), false),
+            (with("libraries", json!({"libraries": ["Lib/bluray"]})), false),
+            (with("libraries", json!({"libraries": ["libbluray.so"]})), true),
+            (with("libraries", json!({"libraries": ["../libbluray"]})), false),
+            (with("libraries", json!({"libraries": ["a", "a"]})), false),
+            (with("notify", json!({"libraries": ["libbluray"]})), false),
         ] {
             let more = if offer { json!({"offer": "licenses/offer.txt"}) } else { json!({}) };
             let d = module(json!({"bundled": [part(license, source, more)]}));

@@ -16,8 +16,7 @@ use std::{
 use witty::{
     Cx, Module, Problem,
     host::{
-        AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams,
-        PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TaskNew, TaskPatch, TaskPatchState,
+        AllowedRequest, AuditEntry, GetItemParams, HistoryPut, LibraryEntry, LibraryNew, LibraryRename, ListAuditParams, ListItemsParams, PlayChange, PlayStart, ReadItemFileParams, ReadScanFileParams, SettingsPut, StorePut, TaskNew, TaskPatch, TaskPatchState, Encoder, EncoderApi,
         TicketRequest, TranscodeRequest,
     },
     web::{HeaderMap, IntoResponse, Response, Router, StatusCode, get, header},
@@ -88,6 +87,32 @@ async fn child() {
                 _ => {}
             }
             Ok(witty::module::IdentifiedBatch { results })
+        })
+        .doctor(|cx: Cx| async move {
+            use witty::module::{DoctorAnswer, DoctorCheck, DoctorCheckStatus as S};
+            let mode = cx.host().get_store("doctor").await.ok().and_then(|v| v.value.as_str().map(str::to_owned)).unwrap_or_default();
+            let check = |i: usize, status| DoctorCheck { id: format!("c{i}"), title: format!("Check {i}"), status, ..Default::default() };
+            match mode.as_str() {
+                "slow" => {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                    Ok(DoctorAnswer::default())
+                }
+                "many" => Ok(DoctorAnswer { checks: (0..33).map(|i| check(i, S::Pass)).collect() }),
+                "most" => Ok(DoctorAnswer { checks: (0..32).map(|i| check(i, S::Pass)).collect() }),
+                "broken" => Err(Problem::new(500, "WM3004", "Something went wrong", "the disc reader isn't there")),
+                _ => Ok(DoctorAnswer {
+                    checks: vec![
+                        check(1, S::Pass),
+                        DoctorCheck {
+                            id: "keys".into(),
+                            title: "The key database".into(),
+                            status: S::Warn,
+                            detail: Some("It is a year old.".into()),
+                            fix: Some("Update it.".into()),
+                        },
+                    ],
+                }),
+            }
         })
         .event("session.stopped", |cx: Cx, e| async move {
             cx.host().put_store("stopped", &Default::default(), &StorePut { value: e.data }).await.map(drop)
@@ -2455,4 +2480,202 @@ async fn a_cancel_from_the_tasks_page_tells_the_module_which_still_ends_the_task
     let t = h.tasks().into_iter().find(|t| t.id == fixed).unwrap();
     assert_eq!((t.state, t.result.as_deref()), (TaskState::Failed, Some("the module stopped")));
     h.stop().await;
+}
+
+/// The test module offers a feature, which needs this capability.
+fn with_provide(mut p: Vec<Value>) -> Vec<Value> {
+    p.push(permission("features.provide"));
+    p
+}
+
+fn beside_permission(list: &[&str]) -> Value {
+    json!({"capability": "files.writeBeside", "why": "The test needs it.", "beside": list})
+}
+
+async fn beside_bytes(c: &witty::host::HostClient, id: &str, name: &str) -> Result<Vec<u8>, Problem> {
+    let r = c.read_beside(id, name, HeaderMap::new()).await?;
+    Ok(to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec())
+}
+
+async fn put_beside(c: &witty::host::HostClient, id: &str, name: &str, bytes: &[u8]) -> Result<(), Problem> {
+    c.write_beside(id, name, "application/octet-stream", bytes.to_vec()).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_writes_beside_an_item_only_under_names_it_lists() {
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo", "cover.jpg"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let folder = h.item_folder("2").unwrap();
+    // It is written in the item's folder, read back, and replaced by the module's next write.
+    put_beside(&c, "2", "movie.nfo", b"<one/>").await.unwrap();
+    assert_eq!(std::fs::read(folder.join("movie.nfo")).unwrap(), b"<one/>");
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<one/>");
+    put_beside(&c, "2", "movie.nfo", b"<two/>").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<two/>");
+    put_beside(&c, "2", "cover.jpg", b"jpeg").await.unwrap();
+    put_beside(&c, "2", "a.b.nfo", b"").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "a.b.nfo").await.unwrap(), b"");
+    // Another item has its own folder.
+    put_beside(&c, "1", "movie.nfo", b"<other/>").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<two/>");
+    assert_eq!(std::fs::read(h.item_folder("1").unwrap().join("movie.nfo")).unwrap(), b"<other/>");
+    // A name the list doesn't give is 403, for a write and for a delete.
+    for name in ["movie.txt", "cover.jpeg", "xcover.jpg", ".nfo", "movie.nfo.exe", "poster.png"] {
+        assert_eq!(refused(put_beside(&c, "2", name, b"x").await), (403, "WM2010".into()), "{name}");
+        assert_eq!(refused(c.delete_beside("2", name).await), (403, "WM2010".into()), "{name}");
+        assert!(!folder.join(name).exists(), "{name}");
+    }
+    // A name that isn't a plain file name is 400: a path, a dot, a stream, a control character, too long.
+    let long = format!("{}.nfo", "a".repeat(252));
+    for name in ["a/b.nfo", "../x.nfo", "a\\b.nfo", "..", ".", "movie.nfo:stream", "a\u{1}.nfo", long.as_str()] {
+        assert_eq!(refused(put_beside(&c, "2", name, b"x").await), (400, "WM4034".into()), "{name:?}");
+        assert_eq!(refused(c.delete_beside("2", name).await), (400, "WM4034".into()), "{name:?}");
+        assert_eq!(refused(beside_bytes(&c, "2", name).await), (400, "WM4034".into()), "{name:?}");
+    }
+    let most = format!("{}.nfo", "a".repeat(251));
+    put_beside(&c, "2", &most, b"255 bytes").await.unwrap();
+    // An item that isn't there.
+    assert_eq!(refused(put_beside(&c, "nope", "a.nfo", b"x").await), (404, "WM4001".into()));
+    assert_eq!(refused(beside_bytes(&c, "nope", "a.nfo").await), (404, "WM4001".into()));
+    // Without the capability nothing is possible.
+    let none = h.client_with(None, &caps(&["library.read"]));
+    assert_eq!(refused(put_beside(&none, "2", "movie.nfo", b"x").await), (403, "WM2003".into()));
+    assert_eq!(refused(beside_bytes(&none, "2", "movie.nfo").await), (403, "WM2003".into()));
+    assert_eq!(refused(none.delete_beside("2", "movie.nfo").await), (403, "WM2003".into()));
+    assert_eq!(beside_bytes(&c, "2", "movie.nfo").await.unwrap(), b"<two/>");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_changes_only_the_files_it_wrote() {
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo", "cover.jpg"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let folder = h.item_folder("2").unwrap();
+    // A file a person has there is neither overwritten, deleted nor read.
+    std::fs::write(folder.join("theirs.nfo"), b"mine").unwrap();
+    assert_eq!(refused(put_beside(&c, "2", "theirs.nfo", b"x").await), (409, "WM4035".into()));
+    assert_eq!(refused(c.delete_beside("2", "theirs.nfo").await), (409, "WM4035".into()));
+    assert_eq!(refused(beside_bytes(&c, "2", "theirs.nfo").await), (404, "WM4001".into()));
+    assert_eq!(std::fs::read(folder.join("theirs.nfo")).unwrap(), b"mine");
+    // Nor is a folder of that name, or a file the module wrote for another item.
+    std::fs::create_dir(folder.join("dir.nfo")).unwrap();
+    assert_eq!(refused(put_beside(&c, "2", "dir.nfo", b"x").await), (409, "WM4035".into()));
+    assert_eq!(refused(c.delete_beside("2", "dir.nfo").await), (409, "WM4035".into()));
+    put_beside(&c, "1", "cover.jpg", b"one").await.unwrap();
+    std::fs::write(folder.join("cover.jpg"), b"theirs").unwrap();
+    assert_eq!(refused(put_beside(&c, "2", "cover.jpg", b"x").await), (409, "WM4035".into()));
+    assert_eq!(std::fs::read(folder.join("cover.jpg")).unwrap(), b"theirs");
+    // Only a file it wrote is read; a name nothing is at is 404.
+    assert_eq!(refused(beside_bytes(&c, "2", "cover.jpg").await), (404, "WM4001".into()));
+    assert_eq!(refused(beside_bytes(&c, "2", "none.nfo").await), (404, "WM4001".into()));
+    assert_eq!(refused(c.delete_beside("2", "none.nfo").await), (404, "WM4001".into()));
+    // Its own it deletes, once; the file is gone and the record with it.
+    put_beside(&c, "2", "mine.nfo", b"x").await.unwrap();
+    c.delete_beside("2", "mine.nfo").await.unwrap();
+    assert!(!folder.join("mine.nfo").exists());
+    assert_eq!(refused(beside_bytes(&c, "2", "mine.nfo").await), (404, "WM4001".into()));
+    assert_eq!(refused(c.delete_beside("2", "mine.nfo").await), (404, "WM4001".into()));
+    // A file taken away behind its back is made again by the next write.
+    put_beside(&c, "2", "mine.nfo", b"x").await.unwrap();
+    std::fs::remove_file(folder.join("mine.nfo")).unwrap();
+    assert_eq!(refused(beside_bytes(&c, "2", "mine.nfo").await), (404, "WM4001".into()));
+    put_beside(&c, "2", "mine.nfo", b"again").await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "mine.nfo").await.unwrap(), b"again");
+    // Where a person's file was taken away, and the module hadn't written it, a write makes it.
+    std::fs::remove_file(folder.join("theirs.nfo")).unwrap();
+    put_beside(&c, "2", "theirs.nfo", b"now the module's").await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_beside_an_item_is_at_most_8_mib() {
+    let (_d, h) = start(&with_provide(vec![beside_permission(&["*.nfo"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let most = 8usize << 20;
+    put_beside(&c, "2", "big.nfo", &vec![7; most]).await.unwrap();
+    assert_eq!(beside_bytes(&c, "2", "big.nfo").await.unwrap().len(), most);
+    let over = refused(put_beside(&c, "2", "bigger.nfo", &vec![7; most + 1]).await);
+    assert_eq!(over.0, 413, "more than 8 MiB");
+    assert!(!h.item_folder("2").unwrap().join("bigger.nfo").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_lists_the_encoders_it_can_open() {
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), |_| {});
+    let one = Encoder { name: "libx264".into(), codec: "h264".into(), api: EncoderApi::Software, hardware: false };
+    assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, vec![one.clone()], "software h264 by default");
+    assert_eq!(refused(h.client_with(None, &caps(&["library.read"])).get_encoders().await), (403, "WM2003".into()));
+    let nvenc = Encoder { name: "h264_nvenc".into(), codec: "h264".into(), api: EncoderApi::Nvenc, hardware: true };
+    let hevc = Encoder { name: "hevc_videotoolbox".into(), codec: "hevc".into(), api: EncoderApi::Videotoolbox, hardware: true };
+    let made = vec![nvenc.clone(), hevc.clone(), one];
+    let given = made.clone();
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), move |o| *o = o.clone().encoders(given));
+    assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, made);
+    let (_d, h) = start(&with_provide(vec![permission("transcode")]), json!({}), |o| o.encoders = vec![]);
+    assert_eq!(h.client(None).get_encoders().await.unwrap().encoders, vec![], "none is an answer too");
+    let v = serde_json::to_value(&nvenc).unwrap();
+    assert_eq!(v, json!({"name": "h264_nvenc", "codec": "h264", "api": "nvenc", "hardware": true}));
+    for (api, name) in [
+        (EncoderApi::Qsv, "qsv"),
+        (EncoderApi::Vaapi, "vaapi"),
+        (EncoderApi::Amf, "amf"),
+        (EncoderApi::V4l2m2m, "v4l2m2m"),
+        (EncoderApi::Software, "software"),
+    ] {
+        assert_eq!(serde_json::to_value(api).unwrap(), json!(name));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_helper_with_direct_reads_asks_where_an_item_is() {
+    let (_d, h) = start(&with_provide(vec![permission("media.read.direct"), beside_permission(&["*.nfo"])]), json!({}), |_| {});
+    let c = h.client(None);
+    let at = c.get_item_location("2").await.unwrap().path;
+    let path = std::path::Path::new(&at);
+    assert!(path.is_absolute() && path.is_dir(), "{at}");
+    assert_eq!(path, h.item_folder("2").unwrap());
+    assert_ne!(at, c.get_item_location("1").await.unwrap().path, "each item has its own");
+    // What the module writes beside the item is at that path.
+    put_beside(&c, "2", "movie.nfo", b"here").await.unwrap();
+    assert_eq!(std::fs::read(path.join("movie.nfo")).unwrap(), b"here");
+    assert_eq!(refused(c.get_item_location("nope").await), (404, "WM4001".into()));
+    // Only with the capability: another doesn't do.
+    for have in [caps(&[]), caps(&["media.read", "library.read", "files.writeBeside"])] {
+        assert_eq!(refused(h.client_with(None, &have).get_item_location("2").await), (403, "WM2003".into()), "{have:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_doctor_asks_the_module_for_its_checks() {
+    use witty::module::DoctorCheckStatus as S;
+    let (_d, h) =
+        start(&with_provide(vec![permission("store")]), json!({"extends": {"doctor": true}}), |o| o.doctor_within = Duration::from_secs(4));
+    let a = h.doctor().await.unwrap();
+    assert_eq!(a.checks.len(), 2);
+    assert_eq!((a.checks[0].id.as_str(), a.checks[0].status), ("c1", S::Pass));
+    assert_eq!(
+        (a.checks[1].status, a.checks[1].detail.as_deref(), a.checks[1].fix.as_deref()),
+        (S::Warn, Some("It is a year old."), Some("Update it."))
+    );
+    let put = |v: &str| {
+        let c = h.client(None);
+        let v = json!(v);
+        async move { c.put_store("doctor", &Default::default(), &StorePut { value: v }).await.unwrap() }
+    };
+    // 32 checks are the most.
+    put("most").await;
+    assert_eq!(h.doctor().await.unwrap().checks.len(), 32);
+    // More than that, a problem, and a module that doesn't answer in time are each one failed check.
+    for (mode, says) in [("many", "33 checks"), ("broken", "the disc reader isn't there"), ("slow", "within 4 seconds")] {
+        put(mode).await;
+        let a = h.doctor().await.unwrap();
+        assert_eq!(a.checks.len(), 1, "{mode}");
+        assert_eq!((a.checks[0].id.as_str(), a.checks[0].status), ("doctor", S::Fail), "{mode}");
+        assert!(a.checks[0].detail.as_deref().is_some_and(|d| d.contains(says)), "{mode}: {:?}", a.checks[0].detail);
+        assert!(a.checks[0].fix.is_some(), "{mode}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_without_extends_doctor_has_no_doctor() {
+    let (_d, h) = start(&with_provide(vec![permission("store")]), json!({}), |_| {});
+    assert_eq!(refused(h.doctor().await), (404, "WM3007".into()));
 }

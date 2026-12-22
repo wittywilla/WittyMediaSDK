@@ -86,6 +86,14 @@ The sandbox lets the process load only those libraries from the system's library
 ## Reaching the internet: `network.internet`
 
 The module's egress proxy resolves the name itself and connects to the address it resolved, so a name that changes between lookups cannot reach a private address. With `network.internet` it refuses loopback, private (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), CGNAT (100.64/10), unique-local (fc00::/7), multicast, unspecified and IPv4-mapped forms of any of these, at every connection. A redirect is a new connection and is checked the same way.
+## Reading an item directly: `media.read.direct`
+
+The high-risk capability `media.read.direct` is for a process that says `helper: true` and nothing else. It lets a helper that links a native library, such as libbluray or libdvdnav, open an item where it is: `GET /v1/items/{id}/location` (`getItemLocation`) answers `{ "path" }`, the absolute path of the item's file, or of its folder for a disc, and the library opens it with its own calls. The server's side of it:
+
+- **Only with the capability.** A call from a process that doesn't hold it, or that isn't a helper, is 403 with WM2003. The capability is opt-in: an administrator accepts it at install, and the host never starts the helper without it (`optIn`).
+- **The grant is made at the process's start.** The sandbox gives that one process read-only access to the library folders, as folders and what is in them. It gives no write access, no access to anything else on the computer, and it doesn't let the process list a folder outside the library folders. The module's main process, and every other process, don't get it.
+- **The path comes from the server.** The server finds the item's file or folder itself, from its own records, and answers its path. The request holds only the item's id, and the server checks the person or process may see that item as it does for `readItemFile`. An item the process may not open is 404, the same as one that isn't there.
+- **Nothing is opened by the server.** It doesn't read the file for the helper, so the sandbox's grant is the only thing that decides what the helper can reach, and a path the module makes up leads nowhere that isn't already allowed.
 
 ## Native code the module downloads
 

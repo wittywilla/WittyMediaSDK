@@ -70,6 +70,7 @@ object! {
         devices: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,
+        beside: Vec<String>,
     }
     /// A range of ports on the home network.
     Port { protocol: String, from: u32, to: u32, why: String, }
@@ -148,6 +149,7 @@ object! {
         readers: Vec<Opens>,
         setup: Vec<Contribution>,
         visualizer: Option<Visualizer>,
+        doctor: bool,
     }
     /// Something with an id and a label.
     Named { id: String, label: String, icon: String, }
