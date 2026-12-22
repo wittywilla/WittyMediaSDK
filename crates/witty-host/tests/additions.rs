@@ -197,8 +197,7 @@ fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::Tem
         "declares":{"logTopics":[{"id":"scan","label":"Scanning"}]},
         "permissions": permissions});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    let settings =
-        json!({"type":"object","properties":{"tiles":{"type":"string","format":"address-template","default":""},"name":{"type":"string","default":""}}});
+    let settings = json!({"type":"object","properties":{"tiles":{"type":"string","format":"address-template","default":""},"name":{"type":"string","default":""}}});
     std::fs::create_dir(dir.path().join("web")).unwrap();
     for (name, text) in [
         ("witty.json", m.to_string()),
