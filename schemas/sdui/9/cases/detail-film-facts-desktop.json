@@ -419,16 +419,7 @@
           "shows": ["title"],
           "action": "navigate /item/103"
         },
-        {
-          "id": "facts",
-          "type": "Table",
-          "depth": 1,
-          "role": "table",
-          "label": "Details",
-          "text": {"columns": "Fact · What it is", "title": "Details"},
-          "cards": 5,
-          "columns": 2
-        },
+        {"id": "facts", "type": "Table", "depth": 1, "role": "table", "label": "Details", "text": {"title": "Details"}, "cards": 5, "columns": 2},
         {
           "id": "facts:released",
           "type": "TableRow",
