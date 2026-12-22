@@ -5,12 +5,14 @@
 
 use crate::rng::{Rng, XorShift64};
 use crate::settings::Settings;
+use serde::{Deserialize, Serialize};
 
 /// Choices for "change effect every": 0 stays on one effect, the rest are seconds.
 pub const CYCLE_CHOICES: [u32; 7] = [0, 10, 15, 30, 60, 120, 300];
 
 /// How lively an effect moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Motion {
     /// Fine in calm mode.
     Gentle,

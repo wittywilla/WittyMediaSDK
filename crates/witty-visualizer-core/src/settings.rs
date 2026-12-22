@@ -319,6 +319,25 @@ impl Settings {
     }
 }
 
+/// The three that aren't rows of the module's settings page: what the player itself keeps for a person.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlayerValues {
+    /// Has read the notice about flashing.
+    pub notice: bool,
+    /// Shows with the full player.
+    pub on: bool,
+    /// Favourite effects.
+    pub favourites: Vec<String>,
+}
+
+impl Settings {
+    /// What the player keeps beside the module's own settings.
+    pub fn player_values(&self) -> PlayerValues {
+        PlayerValues { notice: self.notice, on: self.on, favourites: self.favourites.clone() }
+    }
+}
+
 /// The module's settings rows: choices as strings, amounts as whole percentages.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
