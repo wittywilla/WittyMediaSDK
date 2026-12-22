@@ -181,7 +181,7 @@
           "properties": {
             "pages": {
               "type": "array",
-              "maxItems": 32,
+              "maxItems": 96,
               "items": {
                 "type": "object",
                 "required": [
