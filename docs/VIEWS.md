@@ -85,16 +85,26 @@ A module's `settings.json` properties marked `"x-witty-scope": "person"` are set
 
 ## The host asks the view: `back` and `control`
 
-`witty.on('back', fn)` and `witty.on('control', fn)` are asked, not told: the host sends a request and waits for the view's answer, up to a second.
+`witty.on('back', fn)` and `witty.on('control', fn)` are asked, not told: the host sends a request and waits for the view's answer, which may be a promise. It waits a second, and 15 seconds for `control` with `stop`.
 
 - **`back`**: the person went back (a back button, a remote's back key, a swipe). A listener that returns `true` (or a promise of `true`) says the view handled it (it closed a panel, say), and the host does nothing more. Anything else, or no listener, and the host goes back itself.
-- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `skip`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (to that time, 0 or more), seconds for `skip` (from where it is, negative to go back, as Rewind and Fast-forward send), and 0 to 1 for `volume`, and is left out for the rest. Return `true` when handled.
+- **`control`**: `fn({ action, value? })` with `action` one of `play`, `pause`, `seek`, `skip`, `stop`, `next`, `previous`, `volume`, while the view is the **active player**: from a remote, a headset, the lock screen. `value` is seconds for `seek` (to that time, 0 or more), seconds for `skip` (from where it is, negative to go back, as Rewind and Fast-forward send), and 0 to 1 for `volume`, and is left out for the rest. Before the app closes any view it asks `stop`, too.
+
+| The answer to `control` | What the app does |
+| --- | --- |
+| `true` | The view did it. Nothing more |
+| `false`, anything else, or no listener | It isn't the view's: the app may act itself. After `stop` it closes the view |
+| `'refused'` | It is the view's, and can't be done now. The app keeps the view open and says so |
+| No answer in time | As `false`, and after `stop` as `'refused'`: a view that still saves is never closed |
+
+While the app waits for `stop` it shows that it is busy. The person can always close the view by hand, after a warning.
 
 ```js
 witty.on('control', ({ action, value }) => {
   if (action === 'pause') { video.pause(); return true }
   if (action === 'seek') { video.currentTime = value; return true }
   if (action === 'skip') { video.currentTime += value; return true }
+  if (action === 'stop') return save().then(() => true, () => 'refused')
 })
 ```
 

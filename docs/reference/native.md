@@ -10,7 +10,7 @@ A JSON list of at most 4096 entries, each:
 | --- | --- | --- | --- |
 | `name` | string | yes | The file's name, with no folder. It is the name it has in the module's native folder. |
 | `sha256` | string | yes | The SHA-256 of the file's bytes, in lower case hex. |
-| `os` | `"linux"`, `"macos"`, `"windows"` | yes |  |
-| `arch` | `"x86_64"`, `"aarch64"` | yes |  |
+| `os` | `"linux"`, `"macos"`, `"windows"`, `"freebsd"` | yes |  |
+| `arch` | `"x86_64"`, `"aarch64"`, `"arm"`, `"x86"` | yes |  |
 | `kind` | `"library"`, `"program"` | yes | A library the module loads, or a program it starts (which also needs the programs capability). |
 | `size` | integer | yes | Its size in bytes. |

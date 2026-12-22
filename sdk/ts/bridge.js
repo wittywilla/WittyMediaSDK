@@ -105,17 +105,20 @@ export async function connect({ timeout = 10000 } = {}) {
   const listeners = new Map()
   /** What the view was opened with last. */
   let params = {}
-  /** Asks the listeners of a host request (back, control): true if any of them handled it. */
+  /** Asks the listeners of a host request (back, control): 'refused' if one of them can't do it now, else true if one did it. */
   const handled = async (method, params) => {
     let yes = false
+    let refused = false
     for (const f of [...(listeners.get(method) ?? [])]) {
       try {
-        if ((await f(params)) === true) yes = true
+        const answer = await f(params)
+        if (answer === true) yes = true
+        else if (answer === 'refused' && method === 'control') refused = true
       } catch {
         /* a listener that throws didn't handle it */
       }
     }
-    return yes
+    return refused ? 'refused' : yes
   }
   port.onmessage = ({ data: m }) => {
     if (m?.jsonrpc !== '2.0') return
@@ -461,9 +464,12 @@ export async function connect({ timeout = 10000 } = {}) {
     /**
      * Hears what the host says. `theme.changed`, `visibility`, `settings` (`{ values }`) and
      * `message` are told. `back` (the person went back) and `control` (`{ action, value? }`:
-     * play, pause, seek, stop, next, previous or volume, while the view is the active player) are
-     * asked: return `true` (or a promise of it) when the view handled it, and the host does
-     * nothing more; anything else and the host does it itself. Returns a function that stops it.
+     * play, pause, seek, skip, stop, next, previous or volume, while the view is the active player,
+     * and `stop` before the app closes any view) are asked, for a value or a promise of one: `true`
+     * when the view did it, and the host does nothing more; anything else and the host does it
+     * itself. For `control`, `'refused'` says that it is the view's and can't be done now: the app
+     * keeps the view open and says so. The host waits a second, and 15 seconds for `stop`, so a view
+     * may save first; no answer by then counts as `'refused'`. Returns a function that stops it.
      * @param {'theme.changed' | 'visibility' | 'settings' | 'params' | 'message' | 'back' | 'control'} name
      * @param {(params: any) => unknown} f
      */

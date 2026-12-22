@@ -114,7 +114,8 @@ fn who(pids: &[u32]) -> Vec<Who> {
 fn who(pids: &[u32]) -> Vec<Who> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let ids: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
-    let mut s = System::new();
+    // With no names, all of them count as the module's own, against its budget: none goes unmeasured.
+    let Ok(mut s) = System::new() else { return pids.iter().map(|p| (*p, None, String::new())).collect() };
     let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).without_tasks();
     s.refresh_processes_specifics(ProcessesToUpdate::Some(&ids), true, kind);
     pids.iter()
@@ -150,7 +151,7 @@ pub(crate) fn lower(pid: u32) {
 pub(crate) fn end(pid: u32) {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     let id = Pid::from_u32(pid);
-    let mut s = System::new();
+    let Ok(mut s) = System::new() else { return };
     s.refresh_processes_specifics(ProcessesToUpdate::Some(&[id]), true, ProcessRefreshKind::nothing());
     if let Some(p) = s.process(id) {
         p.kill();
@@ -197,7 +198,7 @@ pub(crate) fn tree(pid: u32) -> Vec<u32> {
 #[cfg(windows)]
 pub(crate) fn tree(pid: u32) -> Vec<u32> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut s = System::new();
+    let Ok(mut s) = System::new() else { return vec![pid] };
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks());
     let mut tree = vec![pid];
     let mut i = 0;
@@ -259,7 +260,7 @@ fn children(pid: u32) -> Vec<u32> {
 fn read(pids: &[u32]) -> Vec<(Duration, Option<(u64, u64)>)> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     let ids: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
-    let mut s = System::new();
+    let Ok(mut s) = System::new() else { return vec![(Duration::ZERO, None); ids.len()] };
     let kind = ProcessRefreshKind::nothing().with_cpu().without_tasks();
     // On Windows this is the memory committed to it. Elsewhere sysinfo has only the address space.
     let kind = if cfg!(windows) { kind.with_memory() } else { kind };
@@ -311,7 +312,7 @@ mod tests {
     /// wasn't counted as its child.
     fn named_as_parent(pid: u32) -> Vec<(u32, u64, String)> {
         use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-        let mut s = System::new();
+        let mut s = System::new().expect("this system lists its processes");
         s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks());
         let of = Pid::from_u32(pid);
         let near = s.processes().iter().filter(|(id, q)| **id == of || q.parent() == Some(of));

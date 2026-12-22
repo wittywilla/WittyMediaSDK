@@ -9,7 +9,7 @@ use crate::{
     Document, Each, Facet, Item, ModuleSet, ModuleUi, Normalised, Page, Personal, Props, PropsExt, RenderContext, RenderError, Resolver,
     SectionItems, SourceError, SourceRequest, SourceResult, Viewport, normalise, profile_for, render, render_section,
 };
-use jiff::{Timestamp, Zoned, fmt::temporal::DateTimeParser, tz::TimeZone};
+use jiff::{Timestamp, ZonedDateTime, fmt::temporal::DateTimeParser, tz::TimeZone};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -199,10 +199,10 @@ wire! {
 }
 
 /// A time with its own offset, which says what hour it is for the server.
-fn clock(s: &str) -> Zoned {
+fn clock(s: &str) -> ZonedDateTime {
     static PARSER: DateTimeParser = DateTimeParser::new();
     let pieces = PARSER.parse_pieces(s).ok().and_then(|p| p.to_numeric_offset());
-    s.parse::<Timestamp>().unwrap_or_default().to_zoned(pieces.map_or(TimeZone::UTC, TimeZone::fixed))
+    s.parse::<Timestamp>().unwrap_or_default().to_zoned_datetime(pieces.map_or(TimeZone::UTC, TimeZone::fixed))
 }
 
 impl CannedSource {

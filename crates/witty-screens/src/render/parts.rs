@@ -196,7 +196,7 @@ impl Renderer<'_> {
     /// A moment to the second, as a log says it: always 24 hours, so that lines stand in columns.
     fn clock_time(&self, at: i64) -> String {
         let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
-        let z = t.to_zoned(self.ctx.now.time_zone().clone());
+        let z = t.to_zoned_datetime(self.ctx.now.time_zone().clone());
         format!("{:02}:{:02}:{:02}", z.hour(), z.minute(), z.second())
     }
 

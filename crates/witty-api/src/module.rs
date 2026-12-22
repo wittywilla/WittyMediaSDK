@@ -271,12 +271,15 @@ pub struct RequestContext {
     /// The person gave their password with this request, and the host checked it: a route that says x-witty-confirm, or a page command that says reauth. Such a request without the password never reaches the module.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed: Option<bool>,
-    /// The request came from outside the server's own network.
+    /// The request came from outside the server's own network. It is there on requests and on the opening of sockets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away: Option<bool>,
     /// A name for the sign-in the request came with, the same until the person signs out. It isn't the session's token and opens nothing.
     #[serde(rename = "signIn", default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<String>,
+    /// The host and port the device used to reach the server, on requests and on the opening of sockets: for an address the module gives the same device, such as one for a second screen. Absent when it isn't known. The server says only an address it accepts itself, by its own checks of the Host header and of the proxies it trusts, and never what a header said unchecked. It comes from the device all the same: never decide with it what somebody may do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reached: Option<Reached>,
 }
 
 /// The calling app's device. Absent when no app session is behind the call (jobs, events, the host's own calls).
@@ -554,6 +557,15 @@ pub struct PersonLimits {
     /// The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none.
     #[serde(rename = "channelsOff", default, skip_serializing_if = "Vec::is_empty")]
     pub channels_off: Vec<PersonChannelsOff>,
+}
+
+/// Where a device reached the server.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reached {
+    /// A name or an address, an IPv6 one without brackets.
+    pub host: String,
+    /// port
+    pub port: i64,
 }
 
 /// One of these.

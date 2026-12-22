@@ -761,6 +761,10 @@ A host that can't do one of these answers 501 and WM4061. It never plays the fir
 
 A module with `users.read` may subscribe to `user.limits.changed`. It says **who** (`user`) and never what changed: ask `itemsAllowed`, `ratingsAllowed` or `getUserLimits` again for what is running for them, and end what they may no longer see. A subscription without `users.read` is WM2002. `WittyHost::change_limits` changes a person's limits in a test.
 
+### Where a device reached the server: `cx.reached()`
+
+A request, and the opening of a socket, say in `reached` which `host` and `port` the device used, when the server knows: for an address the module gives the same device, such as one for a second screen. The server says only an address it accepts itself (its own checks of the Host header, and the proxies it trusts). Never decide with it what somebody may do. `cx.away()` is there for sockets as for requests. `WittyHost::set_reached` sets it in a test.
+
 ### What a person's limits are: `getUserLimits`
 
 Who asks comes with their limits: `limited`, `maxAge`, `kindsOff`, `channelsOff` (`library`, `tuner`) and `limits`, the module's own parental ids that are off. For a job or a stream that runs on, `getUserLimits` (`GET /v1/users/{id}/limits`, `users.read`) answers the same fields as they are now, and nothing else about the person. Another module's parental ids are never in it, though they count in `limited`.
@@ -932,8 +936,9 @@ The module's other programs never load native code.
 
 `license` is an SPDX expression, `source` an https address of this very version's source,
 `text` the licence's full text in the module, `offer` (optional) a written offer of the source
-in the module. `files` lists, per platform (`linux-x64`, `linux-arm64`, `macos-x64`,
-`macos-arm64`, `windows-x64`, `windows-arm64`), the files under `bundled/<platform>/`. An entry
+in the module. `files` lists, per platform (`linux-x64`, `linux-arm64`, `linux-armv7`,
+`linux-x86`, `macos-x64`, `macos-arm64`, `windows-x64`, `windows-arm64`, `freebsd-x64`), the files under
+`bundled/<platform>/`. An entry
 without `files` credits a part linked statically into a program, or code the module downloads
 at run time (the `native.json` list of `native.run` names what may run; its parts are credited
 here).

@@ -153,7 +153,7 @@ pub fn bump(dir: &Path, by: &Bump, note: Option<&str>, changelog: Option<&Path>,
             let why = format!("{}: {e}. A note goes in a changelog: name one with --changelog", at.display());
             wrong(why)
         })?;
-        let today = jiff::Zoned::now().date().to_string();
+        let today = jiff::ZonedDateTime::now().date().to_string();
         put(at.clone(), add_changelog(&text, &to, note.trim(), &today), &mut vec![]);
         done_changelog = Some(at);
     }

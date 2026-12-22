@@ -15,6 +15,9 @@ use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize, Serializer};
 use std::fmt;
 
+/// What the module's `effect` setting says when the effect is one of someone's own. No effect
+/// has this id.
+pub const OWN_EFFECT: &str = "own";
 /// The longest effect id.
 pub const MAX_ID_LEN: usize = 40;
 /// The most favourites.
@@ -93,6 +96,9 @@ pub struct Settings {
     pub on: bool,
     /// The last effect, or a pinned one when cycling is off.
     pub effect: Option<String>,
+    /// That effect is one of someone's own. The module's settings page only knows its own, so
+    /// the id is then kept by the player ([`PlayerValues::own_effect`]).
+    pub own: bool,
     /// Random order.
     pub random: bool,
     /// Seconds between effects; 0 stays on one.
@@ -123,6 +129,7 @@ impl Default for Settings {
             notice: false,
             on: false,
             effect: None,
+            own: false,
             random: true,
             cycle_sec: 0,
             favourites: vec![],
@@ -260,8 +267,8 @@ fn short_text(v: &Loose) -> Option<&str> {
 ///   (-1, 0, 1; others clamped); anything else, such as `"system"`, follows the device.
 /// - `intensityPct`, `sensitivityPct` and `speedPct` (numbers) win over `intensity`,
 ///   `sensitivity` and `speed`.
-/// - `effect` longer than 40 characters is dropped; `favourites` keeps strings of up to 40,
-///   at most 64.
+/// - `effect` longer than 40 characters is dropped; [`OWN_EFFECT`] stands for the one in
+///   `ownEffect`. `favourites` keeps strings of up to 40, at most 64.
 pub fn normalize_settings(v: &Loose) -> Settings {
     let d = Settings::default();
     let get = |k: &str| v.get(k);
@@ -282,10 +289,20 @@ pub fn normalize_settings(v: &Loose) -> Settings {
         _ => Calm::Device,
     };
     let is_true = |k: &str| matches!(get(k), Some(Loose::Bool(true)));
+    let text = |k: &str| get(k).and_then(short_text);
+    // The module's page says "own" for one of someone's own; the player says which.
+    let (effect, own) = match text("effect") {
+        Some(OWN_EFFECT) => match text("ownEffect") {
+            Some(id) => (Some(id), true),
+            None => (None, false),
+        },
+        id => (id, id.is_some() && is_true("own")),
+    };
     Settings {
         notice: is_true("notice"),
         on: is_true("on"),
-        effect: get("effect").and_then(short_text).map(str::to_owned).or(d.effect),
+        effect: effect.map(str::to_owned).or(d.effect),
+        own,
         random: match get("random") {
             Some(Loose::Bool(b)) => *b,
             _ => d.random,
@@ -319,7 +336,7 @@ impl Settings {
     }
 }
 
-/// The three that aren't rows of the module's settings page: what the player itself keeps for a person.
+/// What isn't a row of the module's settings page: what the player itself keeps for a person.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlayerValues {
@@ -329,12 +346,15 @@ pub struct PlayerValues {
     pub on: bool,
     /// Favourite effects.
     pub favourites: Vec<String>,
+    /// The effect of their own that was shown last.
+    pub own_effect: Option<String>,
 }
 
 impl Settings {
     /// What the player keeps beside the module's own settings.
     pub fn player_values(&self) -> PlayerValues {
-        PlayerValues { notice: self.notice, on: self.on, favourites: self.favourites.clone() }
+        let own_effect = self.effect.clone().filter(|_| self.own);
+        PlayerValues { notice: self.notice, on: self.on, favourites: self.favourites.clone(), own_effect }
     }
 }
 
@@ -369,7 +389,7 @@ pub struct ModuleSettingValues {
 /// See [`Settings::module_setting_values`].
 pub fn module_setting_values(s: &Settings) -> ModuleSettingValues {
     ModuleSettingValues {
-        effect: s.effect.clone().unwrap_or_else(|| "skyline".into()),
+        effect: if s.own { OWN_EFFECT.into() } else { s.effect.clone().unwrap_or_else(|| "skyline".into()) },
         random: s.random,
         cycle_sec: s.cycle_sec.to_string(),
         favourites_only: s.favourites_only,

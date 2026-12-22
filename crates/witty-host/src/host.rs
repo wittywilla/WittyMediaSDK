@@ -194,6 +194,8 @@ pub struct State {
     /// ([`WittyHost::set_away`](crate::WittyHost::set_away)).
     #[serde(skip)]
     pub away: bool,
+    /// Where devices reach the host ([`WittyHost::set_reached`](crate::WittyHost::set_reached)).
+    pub reached: Option<witty_api::module::Reached>,
     /// Whether the owner agreed to download logos, from [`Options::logo_consent`](crate::Options::logo_consent).
     #[serde(skip)]
     pub logo_consent: bool,

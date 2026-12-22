@@ -164,7 +164,9 @@ export function connect(frame, o) {
   // The book is the one the page opened the view for: a view can't name another.
   for (const m of READER) does[`reader.${m}`] = (p) => ask('/api/reader', { person, view: name, item: o.view.reads ?? null, method: `reader.${m}`, params: p })
 
+  let spoke = false
   port.onmessage = async ({ data: q }) => {
+    spoke = true
     if (q?.jsonrpc === '2.0' && q.method === undefined && waiting.has(q.id)) {
       waiting.get(q.id)(q.result)
       waiting.delete(q.id)
@@ -181,11 +183,18 @@ export function connect(frame, o) {
   frame.contentWindow.postMessage({ witty: 7 }, '*', [port2])
 
   return {
-    /** Asks the view something (back, control). `true` when it did it; one that says nothing within a second didn't. */
+    /**
+     * Asks the view something (back, control). `true` when it did it, `false` when it isn't the view's, and for
+     * control 'refused' when it can't now. One that says nothing within a second didn't do it; a stop has 15
+     * seconds, and is refused then, as the view may still be saving. A page that never spoke to the app is
+     * asked nothing.
+     */
     asks: (method, params) => new Promise((ok) => {
+      if (!spoke) return ok(false)
       const id = ++last
-      const late = setTimeout(() => (waiting.delete(id), ok(false)), 1000)
-      waiting.set(id, (r) => (clearTimeout(late), ok(r === true)))
+      const stop = method === 'control' && params?.action === 'stop'
+      const late = setTimeout(() => (waiting.delete(id), ok(stop ? 'refused' : false)), stop ? 15000 : 1000)
+      waiting.set(id, (r) => (clearTimeout(late), ok(method === 'control' && r === 'refused' ? r : r === true)))
       port.postMessage({ jsonrpc: '2.0', id, method, ...(params && { params }) })
     }),
     /** Tells the view something happened. */

@@ -1258,6 +1258,7 @@ impl WittyHost {
             kind: person.map(|p| if p.limited { RequestContextKind::Kids } else { RequestContextKind::Adult }),
             confirmed: None,
             away: person.map(|_| self.state().away),
+            reached: None,
             sign_in: person.map(|p| format!("signin-{}", p.id)),
         };
         let token = person.map(|p| {
@@ -1364,7 +1365,27 @@ impl WittyHost {
         let lease = p.acquire().await?;
         let mut asked = self.asked(person.as_ref(), name, routes::timeout(op).unwrap_or(Duration::from_secs(30)));
         asked.context.confirmed = confirmed.then_some(true);
+        asked.context.reached = self.state().reached.clone();
         routes::forward(lease, &asked, r).await
+    }
+
+    /// Says where devices reach this host from now on, or that it isn't known: what a request and the opening
+    /// of a socket say in `cx.reached()`. The app that serves the host gives an address it accepts itself,
+    /// never what a header said.
+    ///
+    /// # Errors
+    /// It isn't a name or an address, or the port is 0.
+    pub fn set_reached(&self, at: Option<(&str, u16)>) -> Result<(), Problem> {
+        let reached = at.map(|(host, port)| {
+            let ip = host.parse::<std::net::IpAddr>().is_ok();
+            let name = (1..=255).contains(&host.len()) && host.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b));
+            if port == 0 || !(ip || name) {
+                return Err(Problem::mismatch(format!("{host:?} with port {port} isn't where a host is reached")));
+            }
+            Ok(module::Reached { host: host.to_owned(), port: port.into() })
+        });
+        self.state().reached = reached.transpose()?;
+        Ok(())
     }
 
     /// Saves what one of the module's GET routes answers to a file, as an app does for the view
@@ -1787,6 +1808,7 @@ impl WittyHost {
         let lease = self.process("")?.acquire().await?;
         let mut asked = self.asked(Some(&person), name, Duration::from_secs(30));
         asked.context.deadline = None; // it lasts as long as the person keeps it open
+        asked.context.reached = self.state().reached.clone();
         let d = json!({"method": "GET", "path": sockets::Sockets::address(op, &w)?, "socket": true, "for": person.name});
         let opened = sockets::open(lease, slot, &asked, op, &w, self.0.sockets.limits()).await;
         let mut d = d;

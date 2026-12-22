@@ -763,6 +763,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"volume","value":1}}),
             json!({"jsonrpc":"2.0","id":4,"method":"control","params":{"action":"next"}}),
             json!({"jsonrpc":"2.0","id":4,"result":true}),
+            json!({"jsonrpc":"2.0","id":4,"result":"refused"}),
         ] {
             assert_eq!(check_bridge(&m), [], "{m}");
         }

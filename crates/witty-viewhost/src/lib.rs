@@ -214,7 +214,12 @@ async fn own_page(State(d): Shares, r: Request, next: Next) -> Response {
 }
 
 fn running(d: &Shared) -> Result<WittyHost, Problem> {
-    d.source.host().ok_or_else(|| Problem::new(409, "WM5004", "The module is off", "start it first"))
+    let h = d.source.host().ok_or_else(|| Problem::new(409, "WM5004", "The module is off", "start it first"))?;
+    // The one address that is let in ([`here`]), so it is how the device got here.
+    if let Some((name, port)) = d.o.host.rsplit_once(':').and_then(|(n, p)| Some((n, p.parse().ok()?))) {
+        h.set_reached(Some((name.trim_start_matches('[').trim_end_matches(']'), port)))?;
+    }
+    Ok(h)
 }
 
 fn base(d: &Shared) -> String {

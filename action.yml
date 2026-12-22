@@ -13,6 +13,9 @@ inputs:
   pack:
     description: Make the package for the runner's platform, in dist/
     default: "true"
+  platform:
+    description: A platform to build for that is not the runner's own, such as linux-armv7. Its tests aren't run. Empty for the runner's.
+    default: ""
   channel:
     description: Package a testing or nightly build, with a date for a version. Empty for the version in witty.json.
     default: ""
@@ -40,6 +43,8 @@ runs:
       shell: bash
       env:
         SDK: ${{ github.action_path }}
+        DIR: ${{ inputs.dir }}
+        PLATFORM: ${{ inputs.platform }}
       run: |
         if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -53,6 +58,22 @@ runs:
         echo "$RUNNER_TEMP/witty/bin" >> "$GITHUB_PATH"
         musl="$(uname -m)-unknown-linux-musl"
         if [ "$RUNNER_OS" = Linux ] && ! rustup target list --installed | grep -qx "$musl"; then rustup target add "$musl"; fi
+        # The module's own toolchain, when it names one, is the one that needs the other targets.
+        case "$PLATFORM" in
+          linux-armv7) (cd "$DIR" && rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf) ;;
+          linux-x86) (cd "$DIR" && rustup target add i686-unknown-linux-musl i686-unknown-linux-gnu) ;;
+        esac
+    # The linker and C compiler for 32-bit Linux, which this runner's own aren't.
+    - name: zig, to build for another processor
+      if: inputs.install-only != 'true' && inputs.platform != ''
+      shell: bash
+      env:
+        SDK: ${{ github.action_path }}
+      run: |
+        rm -rf "$RUNNER_TEMP/zig"
+        python3 -m venv "$RUNNER_TEMP/zig"
+        "$RUNNER_TEMP/zig/bin/pip" install --require-hashes --only-binary=:all: -r "$SDK/.github/zig-requirements.txt"
+        echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
     - name: Check
       if: inputs.install-only != 'true'
       shell: bash
@@ -62,7 +83,7 @@ runs:
       run: |
         if [ "$STRICT" = true ]; then witty -C "$DIR" check --strict; else witty -C "$DIR" check; fi
     - name: Test
-      if: inputs.install-only != 'true'
+      if: inputs.install-only != 'true' && inputs.platform == ''
       shell: bash
       env:
         DIR: ${{ inputs.dir }}
@@ -77,8 +98,10 @@ runs:
         CHANNEL: ${{ inputs.channel }}
         DATE: ${{ inputs.date }}
         BUILD: ${{ inputs.build }}
+        PLATFORM: ${{ inputs.platform }}
       run: |
         args=()
+        if [ -n "$PLATFORM" ]; then args+=(--platform "$PLATFORM"); fi
         if [ -n "$CHANNEL" ]; then args+=(--channel "$CHANNEL" --build "$BUILD"); fi
         if [ -n "$CHANNEL" ] && [ -n "$DATE" ]; then args+=(--date "$DATE"); fi
         if [ -n "$KEY" ]; then

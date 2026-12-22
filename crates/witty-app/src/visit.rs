@@ -385,7 +385,7 @@ impl Core {
             modules: vec![self.setup.manifest.id.clone(), own::MODULE.into()],
             library_kinds: shelf.libraries.iter().map(|l| l.kind.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
             flags: flags.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
-            now: jiff::Timestamp::now().to_zoned(zone),
+            now: jiff::Timestamp::now().to_zoned_datetime(zone),
             vars,
             params: all,
             scopes: self.ui.scopes(),

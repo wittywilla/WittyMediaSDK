@@ -16,7 +16,7 @@ futures-util.workspace = true
 jiff.workspace = true
 percent-encoding.workspace = true
 # The squares of a page's QR codes.
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
