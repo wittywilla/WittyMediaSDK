@@ -107,6 +107,14 @@ impl RouteSpec {
         Some(out)
     }
 
+    /// The page a path of this route's opens: the one it names, or for `{id}` the one in that part of the path.
+    fn page_at(&self, path: &str) -> String {
+        let Some(name) = hole(&self.page) else { return self.page.clone() };
+        let path = path.split_once('?').map_or(path, |(path, _)| path);
+        let at = segments(&self.pattern).iter().position(|part| hole(part) == Some(name));
+        at.and_then(|at| segments(path).get(at).map(|part| decode(part, false))).unwrap_or_default()
+    }
+
     /// Whether some path would be taken by both routes.
     pub fn clashes(&self, other: &RouteSpec) -> bool {
         let (a, b) = (segments(&self.pattern), segments(&other.pattern));
@@ -121,5 +129,21 @@ impl RouteSpec {
 
 /// The first route that takes `path`, in order.
 pub fn find<'r>(routes: impl IntoIterator<Item = &'r RouteSpec>, path: &str) -> Option<Found> {
-    routes.into_iter().find_map(|r| r.matches(path).map(|params| Found { page: r.page.clone(), native: r.native.clone(), params }))
+    routes.into_iter().find_map(|r| r.matches(path).map(|params| Found { page: r.page_at(path), native: r.native.clone(), params }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_with_an_address_of_its_own_is_found_by_its_id() {
+        let routes = &crate::catalogue::catalogue().routes;
+        let page = |path: &str| find(routes, path).map(|found| found.page);
+        assert_eq!(page("/page/sample").as_deref(), Some("sample"));
+        assert_eq!(page("/page/my%20page?item=12&tab=a").as_deref(), Some("my page"));
+        assert_eq!(page("/activity").as_deref(), Some("activity"));
+        assert_eq!(page("/page"), None);
+        assert_eq!(find(routes, "/page/sample?item=12").unwrap().params["item"], "12");
+    }
 }

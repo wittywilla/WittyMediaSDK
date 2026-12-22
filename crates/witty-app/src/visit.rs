@@ -207,6 +207,10 @@ impl Core {
             return Err(gone("that folder isn't in the app"));
         }
         let item = given.get("item").map(|i| rt.block_on(self.item(i))).transpose()?;
+        // The page is named after what it shows, as a server names it.
+        if let Some(i) = &item {
+            given.insert("title".into(), i.title.clone());
+        }
         // A file that was opened on its own is of a kind too, though its folder isn't one of the app's.
         let loose = item.as_ref().filter(|i| libraries.iter().all(|l| l.id != i.library)).and_then(|i| rt.block_on(self.whose(i)));
         let of = item.as_ref().and_then(|i| libraries.iter().find(|l| l.id == i.library)).or(loose.as_ref()).or(library);
