@@ -102,7 +102,7 @@ fn issues_on(page: &Page, example: bool, check: impl Fn(&Page) -> Vec<witty_scre
     for kind in &catalogue().page_kinds {
         page.kind = kind.kind.clone();
         let issues = check(&page);
-        if issues.len() < best.len() {
+        if issues.len() <= best.len() {
             best = issues;
         }
     }

@@ -5490,6 +5490,12 @@
         "type": "string",
         "label": "Place",
         "help": "Its place in a numbered row, counted on across pages."
+      },
+      {
+        "name": "focusable",
+        "type": "bool",
+        "label": "Takes focus with nothing to open",
+        "help": "On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it."
       }
     ],
     "states": {

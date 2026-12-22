@@ -663,3 +663,29 @@ fn a_library_page_sorts_by_its_own_fields_and_searches_in_place() {
     assert_eq!(search.props["debounceMs"], 300);
     assert_eq!(search.props["query"], "made-up words");
 }
+
+/// LAY-102, LAY-149: someone who may arrange nothing still sees what an administrator arranged for everyone.
+#[test]
+fn an_arrangement_for_everyone_reaches_those_who_may_not_arrange() {
+    let page: Page = serde_json::from_value(serde_json::json!({"id": "made", "kind": "custom", "title": "Made", "sections": [
+        {"id": "one", "component": "Text", "props": {"text": "One"}},
+        {"id": "two", "component": "Text", "props": {"text": "Two"}},
+        {"id": "three", "component": "Text", "props": {"text": "Three"}}
+    ]}))
+    .unwrap();
+    let personal: Personal = serde_json::from_value(serde_json::json!({"order": ["three", "one"], "hidden": ["two"]})).unwrap();
+    let ctx = RenderContext { personal: Some(personal), can_personalise: false, ..RenderContext::default() };
+    let doc = witty_screens::render(&page, &ctx).unwrap();
+    assert_eq!(doc.root.children.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["three", "one"]);
+    let info = doc.personal.unwrap();
+    assert!(!info.editable && info.allow.is_empty(), "there is nothing for them to change: {info:?}");
+    let nav: Navigation = serde_json::from_value(serde_json::json!({"id": "main", "items": [
+        {"id": "a", "kind": "route", "label": "A", "route": "/a"}, {"id": "b", "kind": "route", "label": "B", "route": "/b"}
+    ]}))
+    .unwrap();
+    let hides: Personal = serde_json::from_value(serde_json::json!({"hidden": ["a"]})).unwrap();
+    let ctx = RenderContext { personal: Some(hides), ..ctx };
+    let menu = render_navigation(&nav, &|_| None, &[], &ctx);
+    assert_eq!(menu.items.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b", "settings"]);
+    assert!(menu.personal.is_none());
+}

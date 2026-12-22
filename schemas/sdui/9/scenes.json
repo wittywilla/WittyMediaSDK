@@ -135,7 +135,7 @@
   "timegrid-guide-phone": {"height": 340, "pieces": 71, "stops": 6, "digest": "f05dae1bb7a95a46"},
   "timegrid-guide-tv": {"height": 1382, "pieces": 73, "stops": 5, "digest": "67346e48242ec7b2"},
   "tv-level-desktoponly-tv": {"height": 604, "pieces": 12, "stops": 1, "digest": "727befcd00deba05"},
-  "tv-level-view-tv": {"height": 978, "pieces": 30, "stops": 0, "digest": "ffabe5d215b64177"},
+  "tv-level-view-tv": {"height": 978, "pieces": 31, "stops": 1, "digest": "ec49cbd44e44256a"},
   "wittydvd-disc-page-tv": {"height": 3523, "pieces": 81, "stops": 14, "digest": "1cff9fb5212c9305"},
   "wittydvd-disc-page-web": {"height": 1762, "pieces": 96, "stops": 16, "digest": "035b9bc5b0446d0b"},
   "wittyplay-online-empty-tv": {"height": 676, "pieces": 38, "stops": 8, "digest": "f9598ff02509aff7"},

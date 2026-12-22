@@ -1500,7 +1500,8 @@
                         "hasValue": true,
                         "reveal": true,
                         "disabled": true
-                      }
+                      },
+                      "focusable": true
                     }
                   },
                   {
@@ -1511,7 +1512,8 @@
                       "itemId": "newPassword",
                       "kind": "view",
                       "icon": "user",
-                      "control": {"type": "secret", "name": "newPassword", "input": "password", "autocomplete": "new-password", "disabled": true}
+                      "control": {"type": "secret", "name": "newPassword", "input": "password", "autocomplete": "new-password", "disabled": true},
+                      "focusable": true
                     }
                   },
                   {
@@ -1522,10 +1524,16 @@
                       "itemId": "pin",
                       "kind": "view",
                       "icon": "kids",
-                      "control": {"type": "secret", "name": "pin", "input": "pin", "hasValue": true, "disabled": true}
+                      "control": {"type": "secret", "name": "pin", "input": "pin", "hasValue": true, "disabled": true},
+                      "focusable": true
                     }
                   },
-                  {"type": "ListItem", "id": "rows:plain", "props": {"title": "Old style password", "itemId": "plain", "kind": "view", "icon": "user"}},
+                  {
+                    "type": "ListItem",
+                    "id": "rows:plain",
+                    "props": {"title": "Old style password", "itemId": "plain", "kind": "view", "icon": "user", "focusable": true},
+                    "focus": {"order": 1, "group": "rows", "default": true}
+                  },
                   {
                     "type": "ListItem",
                     "id": "rows:name",
@@ -1534,7 +1542,8 @@
                       "itemId": "name",
                       "kind": "view",
                       "icon": "user",
-                      "control": {"type": "field", "name": "name", "value": "Sam", "disabled": true}
+                      "control": {"type": "field", "name": "name", "value": "Sam", "disabled": true},
+                      "focusable": true
                     }
                   }
                 ]
@@ -1607,7 +1616,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-f771865ac057690f4c848c85b698fdb0\"",
+        "etag": "W/\"sha256-9042cf195ff0ce5b472096120fde9d2a\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -1678,7 +1687,7 @@
         {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}
       ],
-      "focus": {"order": [], "default": ""}
+      "focus": {"order": ["rows:plain"], "default": "rows:plain", "groups": {"rows": ["rows:plain"]}}
     }
   }
 }

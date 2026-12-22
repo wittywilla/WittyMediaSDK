@@ -222,7 +222,7 @@ pub fn render_navigation<'p>(
     };
     // Entries that fold a kind of library into themselves, while they are shown: those libraries
     // have no entries of their own.
-    let hidden = |it: &NavItem| ctx.can_personalise && ctx.personal.as_ref().is_some_and(|p| p.hidden.contains(&it.id));
+    let hidden = |it: &NavItem| ctx.personal.as_ref().is_some_and(|p| p.hidden.contains(&it.id));
     let shown = |it: &NavItem| place(it, "primary") != "hidden" && it.when.as_ref().is_none_or(|c| evaluate(c, ctx)) && !hidden(it);
     let folded: Vec<&str> = nav.items.iter().filter(|it| shown(it)).flat_map(|it| it.folds.iter().map(String::as_str)).collect();
     let libraries: Vec<MenuLibrary> = libraries.iter().filter(|l| !folded.contains(&l.kind.as_str())).cloned().collect();
@@ -277,7 +277,7 @@ pub fn render_navigation<'p>(
             ..MenuEntry::default()
         });
     }
-    let own = ctx.personal.as_ref().filter(|_| ctx.can_personalise);
+    let own = ctx.personal.as_ref();
     // A television's own libraries come after the menu's: those the profile can see, once each.
     if ff == "tv" {
         for l in own.into_iter().flat_map(|p| &p.top).filter_map(|id| libraries.iter().find(|l| l.id.to_string() == *id)) {
@@ -287,7 +287,8 @@ pub fn render_navigation<'p>(
             }
         }
     }
-    let personal = ctx.can_personalise.then(|| arrange(&mut items, own, ff, &ctx.base_path));
+    let arranged = arrange(&mut items, own, ff, &ctx.base_path);
+    let personal = ctx.can_personalise.then_some(arranged);
     let overflow = own.map_or("", |p| p.overflow.as_str());
     let overflow = if overflow == "scroll" { "scroll" } else { "more" };
     if overflow == "more" {

@@ -150,9 +150,9 @@ pub struct RenderContext<'a> {
     pub params: BTreeMap<String, String>,
     /// The colours of theme scopes.
     pub scopes: BTreeMap<String, BTreeMap<String, String>>,
-    /// The profile's own arrangement of the page.
+    /// The arrangement of the page: the profile's own, or the one an administrator made for everyone.
     pub personal: Option<Personal>,
-    /// Whether it may have one.
+    /// Whether the profile may make one. One that may not still sees the arrangement it is given.
     pub can_personalise: bool,
     /// The profile's spacing for every page: compact, comfortable or spacious. Empty: the page's own.
     pub density: String,
@@ -500,14 +500,19 @@ impl<'a> Renderer<'a> {
         self.page.frame == "fullscreen"
     }
 
-    /// The profile's arrangement, when it may change this about the page.
+    /// The arrangement, when this about the page can be arranged.
     fn personal(&self, what: &str) -> Option<&'a Personal> {
-        self.ctx.personal.as_ref().filter(|_| self.may(what))
+        self.ctx.personal.as_ref().filter(|_| self.open(what))
+    }
+
+    /// Whether the page lets this about it be arranged.
+    fn open(&self, what: &str) -> bool {
+        self.page.personal.as_ref().is_none_or(|p| p.allow.iter().any(|a| a == what))
     }
 
     /// Whether the profile may change this about the page.
     fn may(&self, what: &str) -> bool {
-        self.ctx.can_personalise && self.page.personal.as_ref().is_none_or(|p| p.allow.iter().any(|a| a == what))
+        self.ctx.can_personalise && self.open(what)
     }
 
     /// How the profile chose to see a section, if it is one of the ways the section has.
@@ -574,10 +579,11 @@ impl<'a> Renderer<'a> {
             info.allow = kinds.filter(|k| policy.is_none_or(|p| p.allow.contains(k))).cloned().collect();
         }
         let nothing = Personal::default();
-        let p = ctx.personal.as_ref().filter(|_| ctx.can_personalise).unwrap_or(&nothing);
+        let p = ctx.personal.as_ref().unwrap_or(&nothing);
         info.density.clone_from(&p.density);
-        let allowed = |what: &str, list: &'a [String]| if info.allow.iter().any(|a| a == what) { list } else { &[] };
-        let (hidden, pinned, order) = match ctx.personal.as_ref().filter(|_| ctx.can_personalise) {
+        let fixed = self.page.kind == "livetv";
+        let allowed = |what: &str, list: &'a [String]| if !fixed && self.open(what) { list } else { &[] };
+        let (hidden, pinned, order) = match ctx.personal.as_ref() {
             Some(p) => (allowed("hide", &p.hidden), allowed("pin", &p.pinned), allowed("reorder", &p.order)),
             None => (&[][..], &[][..], &[][..]),
         };
