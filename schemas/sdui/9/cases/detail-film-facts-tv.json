@@ -11,209 +11,58 @@
       "id": "detail",
       "kind": "detail",
       "title": "{title}",
-      "icon": "info",
-      "description": "A film, a video, a book, a game: its header, its cast and crew, and more like it.",
       "sections": [
-        {
-          "id": "header",
-          "component": "DetailHeader"
-        },
-        {
-          "id": "note",
-          "component": "Notice",
-          "source": {
-            "item": "$item",
-            "type": "notes"
-          }
-        },
-        {
-          "id": "task",
-          "component": "Progress",
-          "props": {
-            "card": true
-          },
-          "source": {
-            "item": "$item",
-            "type": "itemTask"
-          },
-          "when": {
-            "admin": true
-          }
-        },
-        {
-          "id": "credits",
-          "component": "Credits",
-          "source": {
-            "item": "$item",
-            "type": "credits"
-          }
-        },
-        {
-          "id": "scenes",
-          "component": "Shelf",
-          "props": {
-            "seeAll": "never",
-            "title": "Scenes"
-          },
-          "source": {
-            "item": "$item",
-            "limit": 24,
-            "type": "scenes"
-          }
-        },
+        {"id": "header", "component": "DetailHeader"},
+        {"id": "note", "component": "Notice", "source": {"item": "$item", "type": "notes"}},
+        {"id": "task", "component": "Progress", "props": {"card": true}, "source": {"item": "$item", "type": "itemTask"}, "when": {"admin": true}},
+        {"id": "credits", "component": "Credits", "source": {"item": "$item", "type": "credits"}},
+        {"id": "scenes", "component": "Shelf", "props": {"seeAll": "never", "title": "Scenes"}, "source": {"item": "$item", "limit": 24, "type": "scenes"}},
         {
           "id": "facts",
           "component": "Table",
-          "props": {
-            "columns": [
-              {
-                "key": "name",
-                "label": "Fact"
-              },
-              {
-                "key": "value",
-                "label": "What it is"
-              }
-            ],
-            "look": "facts",
-            "title": "Details"
-          },
-          "source": {
-            "item": "$item",
-            "type": "facts"
-          }
+          "props": {"columns": [{"key": "name", "label": "Fact"}, {"key": "value", "label": "What it is"}], "look": "facts", "title": "Details"},
+          "source": {"item": "$item", "type": "facts"}
         },
-        {
-          "id": "similar",
-          "component": "Shelf",
-          "props": {
-            "title": "More like this"
-          },
-          "source": {
-            "item": "$item",
-            "limit": 12,
-            "type": "similar"
-          }
-        }
-      ]
+        {"id": "similar", "component": "Shelf", "props": {"title": "More like this"}, "source": {"item": "$item", "limit": 12, "type": "similar"}}
+      ],
+      "icon": "info",
+      "description": "A film, a video, a book, a game: its header, its cast and crew, and more like it."
     },
     "request": {
+      "formFactor": "tv",
       "now": "2026-11-11T19:30:00Z",
       "profileKind": "adult",
       "userName": "Sam",
       "serverName": "Den",
       "canPersonalise": true,
-      "locale": "en-GB",
-      "libraryKinds": [
-        "movies",
-        "shows",
-        "music",
-        "games"
-      ],
-      "features": [
-        "live-tv",
-        "recommendations",
-        "music"
-      ],
-      "formFactor": "tv",
       "platform": "tvos",
+      "locale": "en-GB",
       "admin": true,
-      "vars": {
-        "item": "103",
-        "title": "Film 3"
-      }
+      "libraryKinds": ["movies", "shows", "music", "games"],
+      "features": ["live-tv", "recommendations", "music"],
+      "vars": {"item": "103", "title": "Film 3"}
     },
     "data": {
       "sources": [
         {
-          "match": {
-            "type": "notes"
-          },
+          "match": {"type": "notes"},
+          "items": [{"id": "n", "kind": "view", "title": "This disc is encrypted", "overview": "It can't be played as it is.", "tone": "warning"}]
+        },
+        {
+          "match": {"type": "scenes"},
           "items": [
-            {
-              "id": "n",
-              "kind": "view",
-              "title": "This disc is encrypted",
-              "overview": "It can't be played as it is.",
-              "tone": "warning"
-            }
+            {"id": "s5", "kind": "photo", "title": "0:05:00", "images": {"still": "/api/items/103/scenes/5"}, "route": "/item/103"},
+            {"id": "s20", "kind": "photo", "title": "0:20:00", "images": {"still": "/api/items/103/scenes/20"}, "route": "/item/103"},
+            {"id": "s35", "kind": "photo", "title": "0:35:00", "images": {"still": "/api/items/103/scenes/35"}, "route": "/item/103"},
+            {"id": "s50", "kind": "photo", "title": "0:50:00", "images": {"still": "/api/items/103/scenes/50"}, "route": "/item/103"}
           ]
         },
         {
-          "match": {
-            "type": "scenes"
-          },
+          "match": {"type": "facts"},
           "items": [
-            {
-              "id": "s5",
-              "kind": "photo",
-              "title": "0:05:00",
-              "images": {
-                "still": "/api/items/103/scenes/5"
-              },
-              "route": "/item/103"
-            },
-            {
-              "id": "s20",
-              "kind": "photo",
-              "title": "0:20:00",
-              "images": {
-                "still": "/api/items/103/scenes/20"
-              },
-              "route": "/item/103"
-            },
-            {
-              "id": "s35",
-              "kind": "photo",
-              "title": "0:35:00",
-              "images": {
-                "still": "/api/items/103/scenes/35"
-              },
-              "route": "/item/103"
-            },
-            {
-              "id": "s50",
-              "kind": "photo",
-              "title": "0:50:00",
-              "images": {
-                "still": "/api/items/103/scenes/50"
-              },
-              "route": "/item/103"
-            }
-          ]
-        },
-        {
-          "match": {
-            "type": "facts"
-          },
-          "items": [
-            {
-              "id": "released",
-              "kind": "view",
-              "title": "Released",
-              "cells": {
-                "name": "Released",
-                "value": "11 March 1993"
-              }
-            },
-            {
-              "id": "studio",
-              "kind": "view",
-              "title": "Studio",
-              "cells": {
-                "name": "Studio",
-                "value": "Example Pictures"
-              }
-            },
-            {
-              "id": "picture",
-              "kind": "view",
-              "title": "Picture",
-              "cells": {
-                "name": "Picture",
-                "value": "3840 × 2160, HDR, 23.976 frames a second"
-              }
-            },
+            {"id": "released", "kind": "view", "title": "Released", "cells": {"name": "Released", "value": "11 March 1993"}},
+            {"id": "studio", "kind": "view", "title": "Studio", "cells": {"name": "Studio", "value": "Example Pictures"}},
+            {"id": "picture", "kind": "view", "title": "Picture", "cells": {"name": "Picture", "value": "3840 × 2160, HDR, 23.976 frames a second"}},
             {
               "id": "sound",
               "kind": "view",
@@ -223,21 +72,11 @@
                 "value": "English and French in surround sound, and a commentary by the people who made it, which is long enough to go onto another line"
               }
             },
-            {
-              "id": "size",
-              "kind": "view",
-              "title": "Size",
-              "cells": {
-                "name": "Size",
-                "value": "42.1 GB"
-              }
-            }
+            {"id": "size", "kind": "view", "title": "Size", "cells": {"name": "Size", "value": "42.1 GB"}}
           ]
         },
         {
-          "match": {
-            "type": "itemTask"
-          },
+          "match": {"type": "itemTask"},
           "items": [
             {
               "id": "t",
@@ -245,17 +84,7 @@
               "title": "Looking for the intro",
               "subtitle": "Episode 2 of 9",
               "progress": 0.22,
-              "actions": [
-                {
-                  "id": "stop",
-                  "label": "Stop",
-                  "action": {
-                    "type": "command",
-                    "op": "task.cancel",
-                    "item": "t"
-                  }
-                }
-              ]
+              "actions": [{"id": "stop", "label": "Stop", "action": {"type": "command", "item": "t", "op": "task.cancel"}}]
             }
           ]
         }
@@ -271,30 +100,396 @@
         "rating": 7.5,
         "contentRating": "PG",
         "runtimeSec": 6300,
-        "genres": [
-          "Adventure",
-          "Family"
-        ],
+        "genres": ["Adventure", "Family"],
         "studio": "Example Pictures",
         "progress": 0.42,
         "resumeSec": 2646,
-        "images": {
-          "backdrop": "/api/items/103/backdrop",
-          "poster": "/api/items/103/poster"
-        },
+        "images": {"backdrop": "/api/items/103/backdrop", "poster": "/api/items/103/poster"},
         "route": "/item/103",
         "playId": "103",
-        "can": [
-          "play",
-          "watchLater",
-          "watched",
-          "download",
-          "share",
-          "playOn",
-          "watchParty"
-        ]
+        "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
       }
     }
   },
-  "expected": {}
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "detail", "kind": "detail", "title": "Film 3", "icon": "info", "route": "/item/103", "params": {"item": "103"}},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Film 3"},
+        "children": [
+          {
+            "type": "DetailHeader",
+            "id": "header",
+            "props": {
+              "layout": "backdrop",
+              "title": "Film 3",
+              "itemId": "103",
+              "kind": "movie",
+              "tagline": "Home was the adventure.",
+              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "facts": [
+                {"id": "year", "value": "1993"},
+                {"id": "runtime", "value": "1 hr 45 min"},
+                {"id": "contentRating", "value": "PG"},
+                {"id": "rating", "value": "7.5"},
+                {"id": "genres", "value": "Adventure, Family"}
+              ],
+              "progress": 0.42,
+              "images": {
+                "backdrop": {"url": "/api/items/103/backdrop?w=1920", "width": 1920, "height": 1080, "aspect": "16/9", "kind": "backdrop"},
+                "poster": {"url": "/api/items/103/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"}
+              },
+              "actions": [
+                {"id": "play", "label": "Resume", "icon": "play", "action": {"type": "play", "item": "103", "params": {"resume": true}}, "primary": true},
+                {"id": "restart", "label": "Play from the start", "icon": "play", "action": {"type": "play", "item": "103", "params": {"resume": false}}},
+                {
+                  "id": "watchLater",
+                  "label": "Watch later",
+                  "icon": "clock",
+                  "action": {"type": "command", "item": "103", "op": "watchLater.add"},
+                  "pressed": false
+                },
+                {"id": "watched", "label": "Mark watched", "icon": "check", "action": {"type": "command", "item": "103", "op": "watched.set"}},
+                {"id": "download", "label": "Download", "icon": "download", "action": {"type": "native", "to": "download", "params": {"item": "103"}}},
+                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "103"}}}
+              ]
+            },
+            "focus": {"order": 1, "default": true}
+          },
+          {"type": "Notice", "id": "note", "props": {"tone": "warning", "text": "It can't be played as it is.", "title": "This disc is encrypted"}},
+          {
+            "type": "Progress",
+            "id": "task",
+            "props": {
+              "actions": [{"id": "stop", "label": "Stop", "action": {"type": "command", "item": "t", "op": "task.cancel"}}],
+              "card": true,
+              "label": "Looking for the intro",
+              "phase": "Episode 2 of 9",
+              "value": 0.22,
+              "text": "22%"
+            },
+            "focus": {"order": 2}
+          },
+          {
+            "type": "Shelf",
+            "id": "scenes",
+            "props": {
+              "title": "Scenes",
+              "cardStyle": "landscape",
+              "cardSize": "m",
+              "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
+              "total": 4
+            },
+            "children": [
+              {
+                "type": "Card",
+                "id": "scenes:s5",
+                "props": {"style": "landscape", "shape": "landscape", "title": "0:05:00", "itemId": "s5", "kind": "photo"},
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 3, "group": "scenes"}
+              },
+              {
+                "type": "Card",
+                "id": "scenes:s20",
+                "props": {"style": "landscape", "shape": "landscape", "title": "0:20:00", "itemId": "s20", "kind": "photo"},
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 4, "group": "scenes"}
+              },
+              {
+                "type": "Card",
+                "id": "scenes:s35",
+                "props": {"style": "landscape", "shape": "landscape", "title": "0:35:00", "itemId": "s35", "kind": "photo"},
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 5, "group": "scenes"}
+              },
+              {
+                "type": "Card",
+                "id": "scenes:s50",
+                "props": {"style": "landscape", "shape": "landscape", "title": "0:50:00", "itemId": "s50", "kind": "photo"},
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 6, "group": "scenes"}
+              }
+            ]
+          },
+          {
+            "type": "Table",
+            "id": "facts",
+            "props": {
+              "title": "Details",
+              "columns": [{"key": "name", "label": "Fact"}, {"key": "value", "label": "What it is"}],
+              "look": "facts",
+              "total": 5
+            },
+            "children": [
+              {
+                "type": "TableRow",
+                "id": "facts:released",
+                "props": {"title": "Released", "itemId": "released", "cells": ["Released", "11 March 1993"]}
+              },
+              {"type": "TableRow", "id": "facts:studio", "props": {"title": "Studio", "itemId": "studio", "cells": ["Studio", "Example Pictures"]}},
+              {
+                "type": "TableRow",
+                "id": "facts:picture",
+                "props": {"title": "Picture", "itemId": "picture", "cells": ["Picture", "3840 × 2160, HDR, 23.976 frames a second"]}
+              },
+              {
+                "type": "TableRow",
+                "id": "facts:sound",
+                "props": {
+                  "title": "Sound",
+                  "itemId": "sound",
+                  "cells": ["Sound", "English and French in surround sound, and a commentary by the people who made…"]
+                }
+              },
+              {"type": "TableRow", "id": "facts:size", "props": {"title": "Size", "itemId": "size", "cells": ["Size", "42.1 GB"]}}
+            ]
+          },
+          {
+            "type": "Shelf",
+            "id": "similar",
+            "props": {
+              "title": "More like this",
+              "cardStyle": "poster",
+              "cardSize": "m",
+              "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
+              "more": {"url": "/api/v2/screens/detail/sections/similar/items?cursor=0&item=103"}
+            },
+            "state": "deferred"
+          },
+          {
+            "type": "Dock",
+            "id": "dock",
+            "props": {"title": "Options", "placement": "bottom"},
+            "children": [
+              {
+                "type": "KeyLegend",
+                "id": "dock:keys",
+                "props": {
+                  "entries": [{"action": "select", "label": "Select"}, {"action": "back", "label": "Back"}, {"action": "options", "label": "Options"}]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "tv",
+        "scale": 1,
+        "breakpoint": "large",
+        "safeArea": {"top": 60, "right": 90, "bottom": 60, "left": 90},
+        "focusEngine": true,
+        "density": "comfortable",
+        "spacing": {"l": 60, "m": 40, "none": 0, "s": 20, "xl": 100, "xs": 10},
+        "text": {"badge": 23, "body": 29, "caption": 25, "display": 76, "heading": 48, "pageTitle": 57, "title": 38},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
+          "block": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "book": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
+          "cart": {"shape": "landscape", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "11/10", "columns": 5},
+          "case": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "7/10", "columns": 6},
+          "channel": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1", "columns": 7},
+          "episode": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "game": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "3/4", "columns": 6},
+          "landscape": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "logo": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "person": {"shape": "circle", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1", "columns": 7},
+          "photo": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
+          "plate": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
+          "poster": {"shape": "poster", "width": {"l": 312, "m": 250, "s": 200}, "aspect": "2/3", "columns": 6},
+          "progress": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4},
+          "spine": {"shape": "poster", "width": {"l": 78, "m": 62, "s": 50}, "aspect": "9/50", "columns": 14},
+          "square": {"shape": "square", "width": {"l": 374, "m": 300, "s": 240}, "aspect": "1/1", "columns": 6},
+          "tile": {"shape": "landscape", "width": {"l": 524, "m": 420, "s": 336}, "aspect": "16/9", "columns": 4}
+        },
+        "hero": {"width": 1920, "height": 620},
+        "peek": 0.18,
+        "dock": {"placement": "bottom", "height": 112, "hintSize": 25},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {"maxSections": 40, "eagerSections": 4, "shelfItems": 12, "gridItems": 36, "listItems": 30, "pageSize": 24, "heroItems": 5, "repeats": 8},
+        "textLimits": {"title": 80, "subtitle": 80, "synopsis": 160, "overview": 480},
+        "externalLinks": false,
+        "class": "hd",
+        "canvas": {"width": 1920, "height": 1080}
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-d98b0009021c2b445eb623b35c2ceb0c\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Film 3", "formFactor": "tv", "breakpoint": "large", "density": "comfortable", "contentWidth": 1740, "sectionGap": 60},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Film 3"},
+        {
+          "id": "header",
+          "type": "DetailHeader",
+          "depth": 1,
+          "role": "region",
+          "label": "Film 3",
+          "text": {
+            "facts": "1993 · 1 hr 45 min · PG · 7.5 · Adventure, Family",
+            "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+            "tagline": "Home was the adventure.",
+            "title": "Film 3"
+          },
+          "lines": {"overview": 4, "title": 2},
+          "textSize": 57,
+          "image": "backdrop 1920, poster 320",
+          "progress": 42,
+          "buttons": ["*Resume", "Play from the start", "Watch later", "Mark watched", "Download", "Share"]
+        },
+        {
+          "id": "note",
+          "type": "Notice",
+          "depth": 1,
+          "role": "alert",
+          "label": "This disc is encrypted. It can't be played as it is.",
+          "text": {"text": "It can't be played as it is.", "title": "This disc is encrypted"}
+        },
+        {
+          "id": "task",
+          "type": "Progress",
+          "depth": 1,
+          "role": "progressbar",
+          "label": "Looking for the intro, Episode 2 of 9",
+          "text": {"label": "Looking for the intro", "phase": "Episode 2 of 9", "text": "22%"},
+          "progress": 22,
+          "buttons": ["Stop"]
+        },
+        {
+          "id": "scenes",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Scenes",
+          "text": {"title": "Scenes"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 4,
+          "cardStyle": "landscape",
+          "cardWidth": 420,
+          "cardHeight": 236,
+          "peek": 0.18
+        },
+        {
+          "id": "scenes:s5",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "0:05:00",
+          "text": {"title": "0:05:00"},
+          "lines": {"title": 1},
+          "shows": ["title"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "scenes:s20",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "0:20:00",
+          "text": {"title": "0:20:00"},
+          "lines": {"title": 1},
+          "shows": ["title"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "scenes:s35",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "0:35:00",
+          "text": {"title": "0:35:00"},
+          "lines": {"title": 1},
+          "shows": ["title"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "scenes:s50",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "0:50:00",
+          "text": {"title": "0:50:00"},
+          "lines": {"title": 1},
+          "shows": ["title"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "facts",
+          "type": "Table",
+          "depth": 1,
+          "role": "table",
+          "label": "Details",
+          "text": {"columns": "Fact · What it is", "title": "Details"},
+          "cards": 5,
+          "columns": 2
+        },
+        {
+          "id": "facts:released",
+          "type": "TableRow",
+          "depth": 2,
+          "role": "row",
+          "label": "Released, 11 March 1993",
+          "text": {"cells": "Released · 11 March 1993"}
+        },
+        {
+          "id": "facts:studio",
+          "type": "TableRow",
+          "depth": 2,
+          "role": "row",
+          "label": "Studio, Example Pictures",
+          "text": {"cells": "Studio · Example Pictures"}
+        },
+        {
+          "id": "facts:picture",
+          "type": "TableRow",
+          "depth": 2,
+          "role": "row",
+          "label": "Picture, 3840 × 2160, HDR, 23.976 frames a second",
+          "text": {"cells": "Picture · 3840 × 2160, HDR, 23.976 frames a second"}
+        },
+        {
+          "id": "facts:sound",
+          "type": "TableRow",
+          "depth": 2,
+          "role": "row",
+          "label": "Sound, English and French in surround sound, and a commentary by the people who made…",
+          "text": {"cells": "Sound · English and French in surround sound, and a commentary by the people who made…"}
+        },
+        {"id": "facts:size", "type": "TableRow", "depth": 2, "role": "row", "label": "Size, 42.1 GB", "text": {"cells": "Size · 42.1 GB"}},
+        {
+          "id": "similar",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "More like this",
+          "state": "deferred",
+          "text": {"title": "More like this"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 7,
+          "cardStyle": "poster",
+          "cardWidth": 250,
+          "cardHeight": 375,
+          "peek": 0.18
+        },
+        {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},
+        {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}
+      ],
+      "focus": {
+        "order": ["header", "task", "scenes:s5", "scenes:s20", "scenes:s35", "scenes:s50"],
+        "default": "header",
+        "groups": {"scenes": ["scenes:s5", "scenes:s20", "scenes:s35", "scenes:s50"]}
+      }
+    }
+  }
 }

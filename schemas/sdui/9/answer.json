@@ -319,7 +319,8 @@
           "enum": ["compact", "comfortable", "spacious"],
           "description": "How tightly the page is packed.",
           "default": "comfortable"
-        }
+        },
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/ActionButton"}, "description": "Buttons in the title's row"}
       },
       "additionalProperties": false
     },
@@ -748,7 +749,7 @@
       "additionalProperties": false
     },
     "CarouselProps": {
-      "description": "A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time.",
+      "description": "Covers in a row that turns like the pages of a cover flow: the one in front is large and in the middle, its neighbours smaller at its sides.",
       "type": "object",
       "properties": {
         "title": {
@@ -1398,12 +1399,12 @@
       "additionalProperties": false
     },
     "NoticeProps": {
-      "description": "A message that stands out: something to know, a warning, or a nudge with one button.",
+      "description": "A message that stands out: something to know, a warning, or a nudge with one button. Written by hand, or from a source: its first item's title, overview (the text), tone and icon, and its action with trailing as the button's words. With no item there is nothing to say, and the section is left out.",
       "type": "object",
       "properties": {
         "tone": {"type": "string", "enum": ["info", "success", "warning", "danger"], "description": "Tone", "default": "info"},
         "title": {"type": "string", "description": "Title", "maxLength": 120},
-        "text": {"type": "string", "description": "Text", "maxLength": 400},
+        "text": {"type": "string", "description": "Needed unless a source says it.", "maxLength": 400},
         "icon": {
           "type": "string",
           "enum": [
@@ -1483,6 +1484,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -1495,6 +1497,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -1545,6 +1548,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -1557,6 +1561,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -1721,6 +1726,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -1733,6 +1739,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -1938,6 +1945,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -1950,6 +1958,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -2021,6 +2030,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -2033,6 +2043,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -2104,6 +2115,12 @@
           "items": {"$ref": "#/$defs/TableColumn"},
           "description": "From the first to the last, at most 12: the first names the row."
         },
+        "look": {
+          "type": "string",
+          "enum": ["grid", "facts"],
+          "description": "facts: the first column names each fact and the others say what it is. No headings are drawn, and a long text goes onto more lines.",
+          "default": "grid"
+        },
         "sort": {"type": "string", "description": "The key of a sortable column, until the person chooses another.", "maxLength": 32},
         "desc": {"type": "boolean", "description": "From the last to the first", "default": false},
         "maxItems": {"type": "integer", "description": "0 uses the device's own limit.", "minimum": 0, "maximum": 200},
@@ -2168,7 +2185,9 @@
         "value": {"type": "number", "description": "How far, 0 to 1"},
         "max": {"type": "integer", "description": "What it goes to", "default": 100, "minimum": 1},
         "tone": {"type": "string", "enum": ["info", "success", "warning", "danger"], "description": "The colour of the bar; else the accent."},
-        "text": {"type": "string", "description": "How far, written: 42%"}
+        "card": {"type": "boolean", "description": "Stands on a card of its own, with the item's buttons under it.", "default": false},
+        "text": {"type": "string", "description": "How far, written: 42%"},
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/ActionButton"}, "description": "Buttons"}
       },
       "additionalProperties": false
     },

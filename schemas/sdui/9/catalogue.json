@@ -261,6 +261,7 @@
         "example": {"description": "The source written out."},
         "module": {"description": "The module that answers it.", "type": "string"},
         "topShelf": {"description": "Whether a module offers it for the tvOS Top Shelf.", "type": "boolean"},
+        "home": {"description": "Whether a module offers it for Home: the built-in Home has a row of it, under its title.", "type": "boolean"},
         "parental": {
           "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
           "type": "string"
@@ -921,6 +922,11 @@
         "kind": {"description": "What it is for, which decides when the app opens it and which $variables it has.", "type": "string"},
         "title": {"description": "Its heading. It may hold placeholders ({library}, {title}, {query}, {user}).", "type": "string"},
         "sections": {"description": "The page, top to bottom.", "type": "array", "items": {"$ref": "#/$defs/Section"}},
+        "actions": {
+          "description": "The buttons in its title's row: Button sections, with nothing but their properties and a condition. A page that opens with a Hero or a DetailHeader has its buttons in that.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/Section"}
+        },
         "icon": {"description": "The icon of a menu entry made from it.", "type": "string"},
         "description": {"description": "A note for whoever edits it. No app sees it.", "type": "string"},
         "match": {
@@ -1766,7 +1772,7 @@
       "additionalProperties": false
     },
     "CarouselSettings": {
-      "description": "A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time.",
+      "description": "Covers in a row that turns like the pages of a cover flow: the one in front is large and in the middle, its neighbours smaller at its sides.",
       "type": "object",
       "properties": {
         "title": {
@@ -1960,6 +1966,7 @@
               "service",
               "reading",
               "format",
+              "platform",
               "minRating"
             ]
           },
@@ -2353,12 +2360,12 @@
       "additionalProperties": false
     },
     "NoticeSettings": {
-      "description": "A message that stands out: something to know, a warning, or a nudge with one button.",
+      "description": "A message that stands out: something to know, a warning, or a nudge with one button. Written by hand, or from a source: its first item's title, overview (the text), tone and icon, and its action with trailing as the button's words. With no item there is nothing to say, and the section is left out.",
       "type": "object",
       "properties": {
         "tone": {"type": "string", "enum": ["info", "success", "warning", "danger"], "description": "Tone", "default": "info"},
         "title": {"type": "string", "description": "Title", "maxLength": 120},
-        "text": {"type": "string", "description": "Text", "maxLength": 400},
+        "text": {"type": "string", "description": "Needed unless a source says it.", "maxLength": 400},
         "icon": {
           "type": "string",
           "enum": [
@@ -2438,6 +2445,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -2450,6 +2458,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -2500,6 +2509,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -2512,6 +2522,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -2675,6 +2686,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -2687,6 +2699,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -2897,6 +2910,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -2909,6 +2923,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -2968,6 +2983,7 @@
               "enum": [
                 "queue.next",
                 "queue.add",
+                "queue.play",
                 "watchLater.add",
                 "watchLater.remove",
                 "watched.set",
@@ -2980,6 +2996,7 @@
                 "comment.delete",
                 "library.scan",
                 "library.rescan",
+                "task.cancel",
                 "library.forgetMetadata",
                 "libraries.forgetMetadata",
                 "library.create",
@@ -3050,6 +3067,12 @@
           "items": {"$ref": "#/$defs/TableColumn"},
           "description": "From the first to the last, at most 12: the first names the row."
         },
+        "look": {
+          "type": "string",
+          "enum": ["grid", "facts"],
+          "description": "facts: the first column names each fact and the others say what it is. No headings are drawn, and a long text goes onto more lines.",
+          "default": "grid"
+        },
         "sort": {"type": "string", "description": "The key of a sortable column, until the person chooses another.", "maxLength": 32},
         "desc": {"type": "boolean", "description": "From the last to the first", "default": false},
         "maxItems": {"type": "integer", "description": "0 uses the device's own limit.", "minimum": 0, "maximum": 200},
@@ -3087,7 +3110,8 @@
         "phase": {"type": "string", "description": "The step it is at", "maxLength": 200},
         "value": {"type": "integer", "description": "Left out while nobody knows.", "minimum": 0},
         "max": {"type": "integer", "description": "What it goes to", "default": 100, "minimum": 1},
-        "tone": {"type": "string", "enum": ["info", "success", "warning", "danger"], "description": "The colour of the bar; else the accent."}
+        "tone": {"type": "string", "enum": ["info", "success", "warning", "danger"], "description": "The colour of the bar; else the accent."},
+        "card": {"type": "boolean", "description": "Stands on a card of its own, with the item's buttons under it.", "default": false}
       },
       "additionalProperties": false
     },
@@ -3148,6 +3172,10 @@
       "type": "object",
       "properties": {
         "media": {"type": "string", "enum": ["all", "watch", "read", "listen", "play"], "description": "What", "default": "all"},
+        "library": {
+          "type": ["string", "integer"],
+          "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+        },
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
@@ -3870,6 +3898,10 @@
       "description": "The collections the profile can see, as tiles.",
       "type": "object",
       "properties": {
+        "library": {
+          "type": ["string", "integer"],
+          "description": "Only the collections with something from this library that the person can open, and its film series. Empty: every collection they can open."
+        },
         "limit": {
           "type": "integer",
           "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
@@ -4041,6 +4073,48 @@
       "additionalProperties": false,
       "required": ["library"]
     },
+    "BrandsSource": {
+      "description": "The studios, the networks or the streaming services of a library's titles, those with the most titles first: each with its logo when there is one, how many titles the person can open, and its page. One with no title they can open is left out.",
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": ["string", "integer"],
+          "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+        },
+        "kind": {"type": "string", "enum": ["studio", "network", "service"], "description": "Which", "default": "studio"},
+        "limit": {
+          "type": "integer",
+          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "type": {"const": "brands"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["library"]
+    },
     "BooksSource": {
       "description": "A books library's books, as its bookshelf has them: narrowed to a series, an author or a format, in an order. A series is in its own order unless another is chosen. With a row repeated over the library's series or authors, $each is each one; ~none is the books with none.",
       "type": "object",
@@ -4083,6 +4157,60 @@
           "maximum": 500
         },
         "type": {"const": "books"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["library"]
+    },
+    "GamesSource": {
+      "description": "A games library's games, narrowed to a platform, in an order.",
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": ["string", "integer"],
+          "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+        },
+        "platform": {"type": "string", "description": "Only this console's or system's games.", "maxLength": 100},
+        "sort": {
+          "type": "string",
+          "enum": ["title", "added", "year", "played", "platform"],
+          "description": "Last played holds every game: the ones never played come last.",
+          "default": "title"
+        },
+        "desc": {"type": "boolean", "description": "Reverse the order", "default": false},
+        "filterable": {
+          "type": "boolean",
+          "description": "The page's FilterBar and query parameters narrow and sort this source.",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "type": {"const": "games"},
         "map": {
           "description": "Which of an item's fields a card shows as its title and subtitle.",
           "type": "object",
@@ -4224,6 +4352,103 @@
           "maximum": 500
         },
         "type": {"const": "artists"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["library"]
+    },
+    "PlaylistsSource": {
+      "description": "The playlists the person can open that hold something from a music library, each with how many of its songs they can play.",
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": ["string", "integer"],
+          "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+        },
+        "sort": {"type": "string", "enum": ["title", "added"], "description": "Order", "default": "title"},
+        "desc": {"type": "boolean", "description": "Reverse the order", "default": false},
+        "filterable": {
+          "type": "boolean",
+          "description": "The page's FilterBar and query parameters narrow and sort this source.",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "type": {"const": "playlists"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["library"]
+    },
+    "MusicVideosSource": {
+      "description": "The videos of a music library.",
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": ["string", "integer"],
+          "description": "One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries."
+        },
+        "artist": {"type": "string", "description": "Only this artist's videos. $artist on an artist's page.", "maxLength": 200},
+        "sort": {"type": "string", "enum": ["title", "artist", "added", "year"], "description": "Order", "default": "title"},
+        "desc": {"type": "boolean", "description": "Reverse the order", "default": false},
+        "filterable": {
+          "type": "boolean",
+          "description": "The page's FilterBar and query parameters narrow and sort this source.",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "type": {"const": "musicVideos"},
         "map": {
           "description": "Which of an item's fields a card shows as its title and subtitle.",
           "type": "object",
@@ -4972,6 +5197,146 @@
       "additionalProperties": false,
       "required": ["item"]
     },
+    "FactsSource": {
+      "description": "What is known about a title that its header doesn't say, a row for each fact: its cells are name (Released, Studio, Picture, Sound, Size) and value, both written for people. A row may have an action, such as opening its studio's page. Where a file is on the server is for administrators only.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item on a page opened about a title."},
+        "limit": {
+          "type": "integer",
+          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "type": {"const": "facts"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item"]
+    },
+    "NotesSource": {
+      "description": "What a person should know before playing a title: that its disc is encrypted, that a file is missing, that it is played another way. Its title, its overview (the text), its tone, and an action whose words are trailing. None: nothing to know.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item on a page opened about a title."},
+        "type": {"const": "notes"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item"]
+    },
+    "ScenesSource": {
+      "description": "Stills from along a film, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item on a page opened about a title."},
+        "limit": {
+          "type": "integer",
+          "description": "How many items it gives in all. 0 has no limit of its own; the device still pages it.",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "type": {"const": "scenes"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item"]
+    },
+    "ItemTaskSource": {
+      "description": "Administrators: the task that is running for a title, such as looking for its intro or making its canvas: its title, the step it is at (subtitle), progress, tone, and a button that stops it. None while nothing runs, and none for anyone else. While it runs the source asks to be read again (refreshSec).",
+      "type": "object",
+      "properties": {
+        "item": {"type": ["string", "integer"], "description": "$item on a page opened about a title."},
+        "type": {"const": "itemTask"},
+        "map": {
+          "description": "Which of an item's fields a card shows as its title and subtitle.",
+          "type": "object",
+          "propertyNames": {"enum": ["title", "subtitle", "synopsis"]},
+          "additionalProperties": {
+            "enum": [
+              "title",
+              "subtitle",
+              "overview",
+              "tagline",
+              "year",
+              "studio",
+              "contentRating",
+              "artist",
+              "showTitle",
+              "count",
+              "number",
+              "runtime",
+              "genres"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["item"]
+    },
     "CanvasSource": {
       "description": "Whether a title (item) has a looping silent video behind its page, and for an administrator whether one is being cut from the film.",
       "type": "object",
@@ -5585,10 +5950,14 @@
         {"if": {"properties": {"type": {"const": "featured"}}}, "then": {"$ref": "#/$defs/FeaturedSource"}},
         {"if": {"properties": {"type": {"const": "libraries"}}}, "then": {"$ref": "#/$defs/LibrariesSource"}},
         {"if": {"properties": {"type": {"const": "genres"}}}, "then": {"$ref": "#/$defs/GenresSource"}},
+        {"if": {"properties": {"type": {"const": "brands"}}}, "then": {"$ref": "#/$defs/BrandsSource"}},
         {"if": {"properties": {"type": {"const": "books"}}}, "then": {"$ref": "#/$defs/BooksSource"}},
+        {"if": {"properties": {"type": {"const": "games"}}}, "then": {"$ref": "#/$defs/GamesSource"}},
         {"if": {"properties": {"type": {"const": "formats"}}}, "then": {"$ref": "#/$defs/FormatsSource"}},
         {"if": {"properties": {"type": {"const": "albums"}}}, "then": {"$ref": "#/$defs/AlbumsSource"}},
         {"if": {"properties": {"type": {"const": "artists"}}}, "then": {"$ref": "#/$defs/ArtistsSource"}},
+        {"if": {"properties": {"type": {"const": "playlists"}}}, "then": {"$ref": "#/$defs/PlaylistsSource"}},
+        {"if": {"properties": {"type": {"const": "musicVideos"}}}, "then": {"$ref": "#/$defs/MusicVideosSource"}},
         {"if": {"properties": {"type": {"const": "songs"}}}, "then": {"$ref": "#/$defs/SongsSource"}},
         {"if": {"properties": {"type": {"const": "continuePlaying"}}}, "then": {"$ref": "#/$defs/ContinuePlayingSource"}},
         {"if": {"properties": {"type": {"const": "credits"}}}, "then": {"$ref": "#/$defs/CreditsSource"}},
@@ -5607,6 +5976,10 @@
         {"if": {"properties": {"type": {"const": "creators"}}}, "then": {"$ref": "#/$defs/CreatorsSource"}},
         {"if": {"properties": {"type": {"const": "comments"}}}, "then": {"$ref": "#/$defs/CommentsSource"}},
         {"if": {"properties": {"type": {"const": "markers"}}}, "then": {"$ref": "#/$defs/MarkersSource"}},
+        {"if": {"properties": {"type": {"const": "facts"}}}, "then": {"$ref": "#/$defs/FactsSource"}},
+        {"if": {"properties": {"type": {"const": "notes"}}}, "then": {"$ref": "#/$defs/NotesSource"}},
+        {"if": {"properties": {"type": {"const": "scenes"}}}, "then": {"$ref": "#/$defs/ScenesSource"}},
+        {"if": {"properties": {"type": {"const": "itemTask"}}}, "then": {"$ref": "#/$defs/ItemTaskSource"}},
         {"if": {"properties": {"type": {"const": "canvas"}}}, "then": {"$ref": "#/$defs/CanvasSource"}},
         {"if": {"properties": {"type": {"const": "smartRule"}}}, "then": {"$ref": "#/$defs/SmartRuleSource"}},
         {"if": {"properties": {"type": {"const": "libraryAdmin"}}}, "then": {"$ref": "#/$defs/LibraryAdminSource"}},

@@ -58,6 +58,12 @@ The file breaks a rule of the published JSON Schema.
 
 **Fix:** Compare it with the schema at the place shown.
 
+## SD1020: Screens file too large
+
+A module's screens file is at most 1 MB. A server refuses a larger one at install, whatever is in it.
+
+**Fix:** Take out what is written twice: use a component of the module's own for a section many pages have, and keep pictures and long texts in files of their own.
+
 ## SD1100: Refused by the catalogue
 
 The file fits the schema but not the catalogue's rules: a name that doesn't exist, a source on the wrong kind of page, an ID used twice. A server refuses it at install.

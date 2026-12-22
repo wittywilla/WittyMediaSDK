@@ -11,116 +11,61 @@
       "id": "library-movies",
       "kind": "library",
       "title": "{library}",
-      "icon": "movie",
-      "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
-      "match": {
-        "libraryKind": "movies"
-      },
       "sections": [
         {
           "id": "views",
           "component": "Tabs",
-          "props": {
-            "style": "segments"
-          },
+          "props": {"style": "segments"},
           "children": [
             {
               "id": "shelves",
               "component": "Tab",
-              "props": {
-                "icon": "library",
-                "label": "Shelves"
-              },
-              "when": {
-                "flag": "hasShelves"
-              },
+              "props": {"icon": "library", "label": "Shelves"},
+              "when": {"flag": "hasShelves"},
               "children": [
                 {
                   "id": "continue",
                   "component": "Shelf",
-                  "props": {
-                    "title": "Continue watching"
-                  },
-                  "source": {
-                    "library": "$library",
-                    "media": "watch",
-                    "type": "continueWatching"
-                  }
+                  "props": {"title": "Continue watching"},
+                  "source": {"library": "$library", "media": "watch", "type": "continueWatching"}
                 },
                 {
                   "id": "category",
                   "component": "Shelf",
-                  "props": {
-                    "seeAll": "always",
-                    "title": "{each}"
-                  },
-                  "source": {
-                    "genre": "$each",
-                    "library": "$library",
-                    "limit": 20,
-                    "type": "genre"
-                  },
-                  "repeat": {
-                    "over": "categories"
-                  }
+                  "props": {"seeAll": "always", "title": "{each}"},
+                  "source": {"genre": "$each", "library": "$library", "limit": 20, "type": "genre"},
+                  "repeat": {"over": "categories"}
                 },
                 {
                   "id": "collections",
                   "component": "Shelf",
-                  "props": {
-                    "seeAll": "never",
-                    "title": "Collections"
-                  },
-                  "source": {
-                    "library": "$library",
-                    "type": "collections"
-                  }
+                  "props": {"seeAll": "never", "title": "Collections"},
+                  "source": {"library": "$library", "type": "collections"}
                 },
                 {
                   "id": "studios",
                   "component": "Shelf",
-                  "props": {
-                    "title": "Studios"
-                  },
-                  "source": {
-                    "kind": "studio",
-                    "library": "$library",
-                    "type": "brands"
-                  }
+                  "props": {"title": "Studios"},
+                  "source": {"kind": "studio", "library": "$library", "type": "brands"}
                 },
                 {
                   "id": "networks",
                   "component": "Shelf",
-                  "props": {
-                    "title": "Networks"
-                  },
-                  "source": {
-                    "kind": "network",
-                    "library": "$library",
-                    "type": "brands"
-                  }
+                  "props": {"title": "Networks"},
+                  "source": {"kind": "network", "library": "$library", "type": "brands"}
                 },
                 {
                   "id": "services",
                   "component": "Shelf",
-                  "props": {
-                    "title": "Streaming on"
-                  },
-                  "source": {
-                    "kind": "service",
-                    "library": "$library",
-                    "type": "brands"
-                  }
+                  "props": {"title": "Streaming on"},
+                  "source": {"kind": "service", "library": "$library", "type": "brands"}
                 }
               ]
             },
             {
               "id": "titles",
               "component": "Tab",
-              "props": {
-                "icon": "grid",
-                "label": "All titles"
-              },
+              "props": {"icon": "grid", "label": "All titles"},
               "children": [
                 {
                   "id": "filters",
@@ -143,14 +88,7 @@
                       "series",
                       "minRating"
                     ],
-                    "sorts": [
-                      "title",
-                      "added",
-                      "released",
-                      "rating",
-                      "quality",
-                      "shuffle"
-                    ],
+                    "sorts": ["title", "added", "released", "rating", "quality", "shuffle"],
                     "target": "all"
                   }
                 },
@@ -159,64 +97,39 @@
                   "component": "Grid",
                   "props": {
                     "empty": "message",
-                    "emptyAction": {
-                      "item": "$library",
-                      "label": "Scan for changes",
-                      "op": "library.scan",
-                      "when": {
-                        "admin": true
-                      }
-                    },
+                    "emptyAction": {"item": "$library", "label": "Scan for changes", "op": "library.scan", "when": {"admin": true}},
                     "emptyHint": "If filters are on, clear them. Otherwise this library's folders have nothing in them yet: add files, or add a folder in Settings, Libraries, then scan.",
                     "emptyText": "Nothing to show here."
                   },
-                  "source": {
-                    "filterable": true,
-                    "library": "$library",
-                    "type": "browse"
-                  }
+                  "source": {"filterable": true, "library": "$library", "type": "browse"}
                 }
               ]
             }
           ]
         }
-      ]
+      ],
+      "icon": "movie",
+      "description": "A library of films or shows: shelves of what is in it, and every title under filters.",
+      "match": {"libraryKind": "movies"}
     },
     "request": {
+      "formFactor": "desktop",
       "now": "2026-11-11T19:30:00Z",
       "profileKind": "adult",
       "userName": "Sam",
       "serverName": "Den",
       "canPersonalise": true,
-      "locale": "en-GB",
-      "libraryKinds": [
-        "movies",
-        "shows",
-        "music",
-        "games"
-      ],
-      "features": [
-        "live-tv",
-        "recommendations",
-        "music"
-      ],
-      "formFactor": "desktop",
       "platform": "desktop",
-      "flags": {
-        "hasShelves": true
-      },
-      "vars": {
-        "library": "1",
-        "libraryKind": "movies",
-        "libraryName": "Films"
-      }
+      "locale": "en-GB",
+      "libraryKinds": ["movies", "shows", "music", "games"],
+      "features": ["live-tv", "recommendations", "music"],
+      "flags": {"hasShelves": true},
+      "vars": {"library": "1", "libraryKind": "movies", "libraryName": "Films"}
     },
     "data": {
       "sources": [
         {
-          "match": {
-            "type": "continueWatching"
-          },
+          "match": {"type": "continueWatching"},
           "items": [
             {
               "id": "101",
@@ -228,34 +141,17 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 5700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/101/backdrop",
-                "poster": "/api/items/101/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "progress": 0.4,
+              "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
               "route": "/item/101",
               "playId": "101",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ],
-              "progress": 0.4
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             }
           ]
         },
         {
-          "match": {
-            "type": "genre",
-            "genre": "Adventure"
-          },
+          "match": {"type": "genre", "genre": "Adventure"},
           "items": [
             {
               "id": "101",
@@ -267,25 +163,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 5700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/101/backdrop",
-                "poster": "/api/items/101/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
               "route": "/item/101",
               "playId": "101",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "102",
@@ -297,25 +179,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 6000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/102/backdrop",
-                "poster": "/api/items/102/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/102/backdrop", "poster": "/api/items/102/poster"},
               "route": "/item/102",
               "playId": "102",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "103",
@@ -327,25 +195,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 6300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/103/backdrop",
-                "poster": "/api/items/103/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/103/backdrop", "poster": "/api/items/103/poster"},
               "route": "/item/103",
               "playId": "103",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "104",
@@ -357,33 +211,17 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 6600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/104/backdrop",
-                "poster": "/api/items/104/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/104/backdrop", "poster": "/api/items/104/poster"},
               "route": "/item/104",
               "playId": "104",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             }
           ],
           "total": 40
         },
         {
-          "match": {
-            "type": "genre"
-          },
+          "match": {"type": "genre"},
           "items": [
             {
               "id": "103",
@@ -395,25 +233,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 6300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/103/backdrop",
-                "poster": "/api/items/103/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/103/backdrop", "poster": "/api/items/103/poster"},
               "route": "/item/103",
               "playId": "103",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "104",
@@ -425,25 +249,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 6600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/104/backdrop",
-                "poster": "/api/items/104/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/104/backdrop", "poster": "/api/items/104/poster"},
               "route": "/item/104",
               "playId": "104",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "105",
@@ -455,57 +265,30 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 6900,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/105/backdrop",
-                "poster": "/api/items/105/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/105/backdrop", "poster": "/api/items/105/poster"},
               "route": "/item/105",
               "playId": "105",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             }
           ]
         },
         {
-          "match": {
-            "type": "brands",
-            "kind": "studio"
-          },
+          "match": {"type": "brands", "kind": "studio"},
           "items": [
             {
               "id": "ep",
               "kind": "view",
               "title": "Example Pictures",
               "subtitle": "12 titles",
-              "images": {
-                "logo": "/api/brands/ep/logo"
-              },
+              "images": {"logo": "/api/brands/ep/logo"},
               "route": "/library/1?studio=ep"
             },
-            {
-              "id": "mu",
-              "kind": "view",
-              "title": "Made Up Films",
-              "subtitle": "3 titles",
-              "route": "/library/1?studio=mu"
-            }
+            {"id": "mu", "kind": "view", "title": "Made Up Films", "subtitle": "3 titles", "route": "/library/1?studio=mu"}
           ]
         },
         {
-          "match": {
-            "type": "browse"
-          },
+          "match": {"type": "browse"},
           "items": [
             {
               "id": "101",
@@ -517,25 +300,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 5700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/101/backdrop",
-                "poster": "/api/items/101/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
               "route": "/item/101",
               "playId": "101",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "102",
@@ -547,25 +316,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 6000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/102/backdrop",
-                "poster": "/api/items/102/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/102/backdrop", "poster": "/api/items/102/poster"},
               "route": "/item/102",
               "playId": "102",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "103",
@@ -577,25 +332,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 6300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/103/backdrop",
-                "poster": "/api/items/103/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/103/backdrop", "poster": "/api/items/103/poster"},
               "route": "/item/103",
               "playId": "103",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "104",
@@ -607,25 +348,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 6600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/104/backdrop",
-                "poster": "/api/items/104/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/104/backdrop", "poster": "/api/items/104/poster"},
               "route": "/item/104",
               "playId": "104",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "105",
@@ -637,25 +364,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 6900,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/105/backdrop",
-                "poster": "/api/items/105/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/105/backdrop", "poster": "/api/items/105/poster"},
               "route": "/item/105",
               "playId": "105",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "106",
@@ -667,25 +380,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 7200,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/106/backdrop",
-                "poster": "/api/items/106/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/106/backdrop", "poster": "/api/items/106/poster"},
               "route": "/item/106",
               "playId": "106",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "107",
@@ -697,25 +396,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 7500,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/107/backdrop",
-                "poster": "/api/items/107/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/107/backdrop", "poster": "/api/items/107/poster"},
               "route": "/item/107",
               "playId": "107",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "108",
@@ -727,25 +412,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 7800,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/108/backdrop",
-                "poster": "/api/items/108/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/108/backdrop", "poster": "/api/items/108/poster"},
               "route": "/item/108",
               "playId": "108",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "109",
@@ -757,25 +428,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 8100,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/109/backdrop",
-                "poster": "/api/items/109/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/109/backdrop", "poster": "/api/items/109/poster"},
               "route": "/item/109",
               "playId": "109",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "110",
@@ -787,25 +444,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 8400,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/110/backdrop",
-                "poster": "/api/items/110/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/110/backdrop", "poster": "/api/items/110/poster"},
               "route": "/item/110",
               "playId": "110",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "111",
@@ -817,25 +460,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 8700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/111/backdrop",
-                "poster": "/api/items/111/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/111/backdrop", "poster": "/api/items/111/poster"},
               "route": "/item/111",
               "playId": "111",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "112",
@@ -847,25 +476,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 9000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/112/backdrop",
-                "poster": "/api/items/112/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/112/backdrop", "poster": "/api/items/112/poster"},
               "route": "/item/112",
               "playId": "112",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "113",
@@ -877,25 +492,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 9300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/113/backdrop",
-                "poster": "/api/items/113/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/113/backdrop", "poster": "/api/items/113/poster"},
               "route": "/item/113",
               "playId": "113",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "114",
@@ -907,25 +508,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 9600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/114/backdrop",
-                "poster": "/api/items/114/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/114/backdrop", "poster": "/api/items/114/poster"},
               "route": "/item/114",
               "playId": "114",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "115",
@@ -937,25 +524,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 9900,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/115/backdrop",
-                "poster": "/api/items/115/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/115/backdrop", "poster": "/api/items/115/poster"},
               "route": "/item/115",
               "playId": "115",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "116",
@@ -967,25 +540,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 10200,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/116/backdrop",
-                "poster": "/api/items/116/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/116/backdrop", "poster": "/api/items/116/poster"},
               "route": "/item/116",
               "playId": "116",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "117",
@@ -997,25 +556,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 10500,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/117/backdrop",
-                "poster": "/api/items/117/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/117/backdrop", "poster": "/api/items/117/poster"},
               "route": "/item/117",
               "playId": "117",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "118",
@@ -1027,25 +572,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 10800,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/118/backdrop",
-                "poster": "/api/items/118/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/118/backdrop", "poster": "/api/items/118/poster"},
               "route": "/item/118",
               "playId": "118",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "119",
@@ -1057,25 +588,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 11100,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/119/backdrop",
-                "poster": "/api/items/119/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/119/backdrop", "poster": "/api/items/119/poster"},
               "route": "/item/119",
               "playId": "119",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "120",
@@ -1087,25 +604,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 11400,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/120/backdrop",
-                "poster": "/api/items/120/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/120/backdrop", "poster": "/api/items/120/poster"},
               "route": "/item/120",
               "playId": "120",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "121",
@@ -1117,25 +620,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 11700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/121/backdrop",
-                "poster": "/api/items/121/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/121/backdrop", "poster": "/api/items/121/poster"},
               "route": "/item/121",
               "playId": "121",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "122",
@@ -1147,25 +636,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 12000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/122/backdrop",
-                "poster": "/api/items/122/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/122/backdrop", "poster": "/api/items/122/poster"},
               "route": "/item/122",
               "playId": "122",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "123",
@@ -1177,25 +652,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 12300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/123/backdrop",
-                "poster": "/api/items/123/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/123/backdrop", "poster": "/api/items/123/poster"},
               "route": "/item/123",
               "playId": "123",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "124",
@@ -1207,25 +668,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 12600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/124/backdrop",
-                "poster": "/api/items/124/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/124/backdrop", "poster": "/api/items/124/poster"},
               "route": "/item/124",
               "playId": "124",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "125",
@@ -1237,25 +684,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 12900,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/125/backdrop",
-                "poster": "/api/items/125/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/125/backdrop", "poster": "/api/items/125/poster"},
               "route": "/item/125",
               "playId": "125",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "126",
@@ -1267,25 +700,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 13200,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/126/backdrop",
-                "poster": "/api/items/126/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/126/backdrop", "poster": "/api/items/126/poster"},
               "route": "/item/126",
               "playId": "126",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "127",
@@ -1297,25 +716,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 13500,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/127/backdrop",
-                "poster": "/api/items/127/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/127/backdrop", "poster": "/api/items/127/poster"},
               "route": "/item/127",
               "playId": "127",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "128",
@@ -1327,25 +732,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 13800,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/128/backdrop",
-                "poster": "/api/items/128/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/128/backdrop", "poster": "/api/items/128/poster"},
               "route": "/item/128",
               "playId": "128",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "129",
@@ -1357,25 +748,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 14100,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/129/backdrop",
-                "poster": "/api/items/129/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/129/backdrop", "poster": "/api/items/129/poster"},
               "route": "/item/129",
               "playId": "129",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "130",
@@ -1387,25 +764,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 14400,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/130/backdrop",
-                "poster": "/api/items/130/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/130/backdrop", "poster": "/api/items/130/poster"},
               "route": "/item/130",
               "playId": "130",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "131",
@@ -1417,25 +780,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 14700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/131/backdrop",
-                "poster": "/api/items/131/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/131/backdrop", "poster": "/api/items/131/poster"},
               "route": "/item/131",
               "playId": "131",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "132",
@@ -1447,25 +796,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 15000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/132/backdrop",
-                "poster": "/api/items/132/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/132/backdrop", "poster": "/api/items/132/poster"},
               "route": "/item/132",
               "playId": "132",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "133",
@@ -1477,25 +812,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 15300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/133/backdrop",
-                "poster": "/api/items/133/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/133/backdrop", "poster": "/api/items/133/poster"},
               "route": "/item/133",
               "playId": "133",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "134",
@@ -1507,25 +828,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 15600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/134/backdrop",
-                "poster": "/api/items/134/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/134/backdrop", "poster": "/api/items/134/poster"},
               "route": "/item/134",
               "playId": "134",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "135",
@@ -1537,25 +844,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 15900,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/135/backdrop",
-                "poster": "/api/items/135/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/135/backdrop", "poster": "/api/items/135/poster"},
               "route": "/item/135",
               "playId": "135",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "136",
@@ -1567,25 +860,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 16200,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/136/backdrop",
-                "poster": "/api/items/136/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/136/backdrop", "poster": "/api/items/136/poster"},
               "route": "/item/136",
               "playId": "136",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "137",
@@ -1597,25 +876,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 16500,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/137/backdrop",
-                "poster": "/api/items/137/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/137/backdrop", "poster": "/api/items/137/poster"},
               "route": "/item/137",
               "playId": "137",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "138",
@@ -1627,25 +892,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 16800,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/138/backdrop",
-                "poster": "/api/items/138/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/138/backdrop", "poster": "/api/items/138/poster"},
               "route": "/item/138",
               "playId": "138",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "139",
@@ -1657,25 +908,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 17100,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/139/backdrop",
-                "poster": "/api/items/139/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/139/backdrop", "poster": "/api/items/139/poster"},
               "route": "/item/139",
               "playId": "139",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "140",
@@ -1687,25 +924,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 17400,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/140/backdrop",
-                "poster": "/api/items/140/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/140/backdrop", "poster": "/api/items/140/poster"},
               "route": "/item/140",
               "playId": "140",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "141",
@@ -1717,25 +940,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 17700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/141/backdrop",
-                "poster": "/api/items/141/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/141/backdrop", "poster": "/api/items/141/poster"},
               "route": "/item/141",
               "playId": "141",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "142",
@@ -1747,25 +956,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 18000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/142/backdrop",
-                "poster": "/api/items/142/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/142/backdrop", "poster": "/api/items/142/poster"},
               "route": "/item/142",
               "playId": "142",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "143",
@@ -1777,25 +972,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 18300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/143/backdrop",
-                "poster": "/api/items/143/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/143/backdrop", "poster": "/api/items/143/poster"},
               "route": "/item/143",
               "playId": "143",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "144",
@@ -1807,25 +988,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 18600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/144/backdrop",
-                "poster": "/api/items/144/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/144/backdrop", "poster": "/api/items/144/poster"},
               "route": "/item/144",
               "playId": "144",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "145",
@@ -1837,25 +1004,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 18900,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/145/backdrop",
-                "poster": "/api/items/145/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/145/backdrop", "poster": "/api/items/145/poster"},
               "route": "/item/145",
               "playId": "145",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "146",
@@ -1867,25 +1020,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 19200,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/146/backdrop",
-                "poster": "/api/items/146/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/146/backdrop", "poster": "/api/items/146/poster"},
               "route": "/item/146",
               "playId": "146",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "147",
@@ -1897,25 +1036,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 19500,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/147/backdrop",
-                "poster": "/api/items/147/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/147/backdrop", "poster": "/api/items/147/poster"},
               "route": "/item/147",
               "playId": "147",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "148",
@@ -1927,25 +1052,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 19800,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/148/backdrop",
-                "poster": "/api/items/148/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/148/backdrop", "poster": "/api/items/148/poster"},
               "route": "/item/148",
               "playId": "148",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "149",
@@ -1957,25 +1068,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 20100,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/149/backdrop",
-                "poster": "/api/items/149/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/149/backdrop", "poster": "/api/items/149/poster"},
               "route": "/item/149",
               "playId": "149",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "150",
@@ -1987,25 +1084,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 20400,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/150/backdrop",
-                "poster": "/api/items/150/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/150/backdrop", "poster": "/api/items/150/poster"},
               "route": "/item/150",
               "playId": "150",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "151",
@@ -2017,25 +1100,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 20700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/151/backdrop",
-                "poster": "/api/items/151/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/151/backdrop", "poster": "/api/items/151/poster"},
               "route": "/item/151",
               "playId": "151",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "152",
@@ -2047,25 +1116,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 21000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/152/backdrop",
-                "poster": "/api/items/152/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/152/backdrop", "poster": "/api/items/152/poster"},
               "route": "/item/152",
               "playId": "152",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "153",
@@ -2077,25 +1132,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 21300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/153/backdrop",
-                "poster": "/api/items/153/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/153/backdrop", "poster": "/api/items/153/poster"},
               "route": "/item/153",
               "playId": "153",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "154",
@@ -2107,25 +1148,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 21600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/154/backdrop",
-                "poster": "/api/items/154/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/154/backdrop", "poster": "/api/items/154/poster"},
               "route": "/item/154",
               "playId": "154",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "155",
@@ -2137,25 +1164,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 21900,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/155/backdrop",
-                "poster": "/api/items/155/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/155/backdrop", "poster": "/api/items/155/poster"},
               "route": "/item/155",
               "playId": "155",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "156",
@@ -2167,25 +1180,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 22200,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/156/backdrop",
-                "poster": "/api/items/156/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/156/backdrop", "poster": "/api/items/156/poster"},
               "route": "/item/156",
               "playId": "156",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "157",
@@ -2197,25 +1196,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 22500,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/157/backdrop",
-                "poster": "/api/items/157/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/157/backdrop", "poster": "/api/items/157/poster"},
               "route": "/item/157",
               "playId": "157",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "158",
@@ -2227,25 +1212,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 22800,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/158/backdrop",
-                "poster": "/api/items/158/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/158/backdrop", "poster": "/api/items/158/poster"},
               "route": "/item/158",
               "playId": "158",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "159",
@@ -2257,25 +1228,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 23100,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/159/backdrop",
-                "poster": "/api/items/159/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/159/backdrop", "poster": "/api/items/159/poster"},
               "route": "/item/159",
               "playId": "159",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "160",
@@ -2287,25 +1244,11 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 23400,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/160/backdrop",
-                "poster": "/api/items/160/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/160/backdrop", "poster": "/api/items/160/poster"},
               "route": "/item/160",
               "playId": "160",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "161",
@@ -2317,25 +1260,11 @@
               "rating": 6.5,
               "contentRating": "PG",
               "runtimeSec": 23700,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/161/backdrop",
-                "poster": "/api/items/161/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/161/backdrop", "poster": "/api/items/161/poster"},
               "route": "/item/161",
               "playId": "161",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "162",
@@ -2347,25 +1276,11 @@
               "rating": 7,
               "contentRating": "PG",
               "runtimeSec": 24000,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/162/backdrop",
-                "poster": "/api/items/162/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/162/backdrop", "poster": "/api/items/162/poster"},
               "route": "/item/162",
               "playId": "162",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "163",
@@ -2377,25 +1292,11 @@
               "rating": 7.5,
               "contentRating": "PG",
               "runtimeSec": 24300,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/163/backdrop",
-                "poster": "/api/items/163/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/163/backdrop", "poster": "/api/items/163/poster"},
               "route": "/item/163",
               "playId": "163",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             },
             {
               "id": "164",
@@ -2407,86 +1308,553 @@
               "rating": 6,
               "contentRating": "PG",
               "runtimeSec": 24600,
-              "genres": [
-                "Adventure",
-                "Family"
-              ],
-              "images": {
-                "backdrop": "/api/items/164/backdrop",
-                "poster": "/api/items/164/poster"
-              },
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/164/backdrop", "poster": "/api/items/164/poster"},
               "route": "/item/164",
               "playId": "164",
-              "can": [
-                "play",
-                "watchLater",
-                "watched",
-                "download",
-                "share",
-                "playOn",
-                "watchParty"
-              ]
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
             }
           ]
         }
       ],
-      "each": {
-        "categories": [
-          {
-            "key": "Adventure",
-            "label": "Adventure"
-          },
-          {
-            "key": "Family",
-            "label": "Family"
-          }
-        ]
-      },
+      "each": {"categories": [{"key": "Adventure", "label": "Adventure"}, {"key": "Family", "label": "Family"}]},
       "facets": [
-        {
-          "id": "genre",
-          "label": "Genre",
-          "options": [
-            {
-              "value": "Adventure",
-              "label": "Adventure"
-            },
-            {
-              "value": "Family",
-              "label": "Family"
-            }
-          ]
-        },
-        {
-          "id": "decade",
-          "label": "Decade",
-          "options": [
-            {
-              "value": "1990",
-              "label": "1990s"
-            },
-            {
-              "value": "2000",
-              "label": "2000s"
-            }
-          ]
-        },
-        {
-          "id": "watched",
-          "label": "Watched",
-          "options": [
-            {
-              "value": "no",
-              "label": "Unwatched"
-            },
-            {
-              "value": "yes",
-              "label": "Watched"
-            }
-          ]
-        }
+        {"id": "genre", "label": "Genre", "options": [{"value": "Adventure", "label": "Adventure"}, {"value": "Family", "label": "Family"}]},
+        {"id": "decade", "label": "Decade", "options": [{"value": "1990", "label": "1990s"}, {"value": "2000", "label": "2000s"}]},
+        {"id": "watched", "label": "Watched", "options": [{"value": "no", "label": "Unwatched"}, {"value": "yes", "label": "Watched"}]}
       ]
     }
   },
-  "expected": {}
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "library-movies", "kind": "library", "title": "Films", "icon": "movie", "route": "/library/1", "params": {"library": "1"}},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Films"},
+        "children": [
+          {
+            "type": "Tabs",
+            "id": "views",
+            "props": {"style": "segments", "selected": "shelves"},
+            "children": [
+              {
+                "type": "Tab",
+                "id": "shelves",
+                "props": {"label": "Shelves", "icon": "library", "selected": true},
+                "children": [
+                  {
+                    "type": "Shelf",
+                    "id": "continue",
+                    "props": {
+                      "title": "Continue watching",
+                      "cardStyle": "progress",
+                      "cardSize": "m",
+                      "card": {"width": 320, "shape": "landscape", "height": 180, "aspect": "16/9"},
+                      "total": 1
+                    },
+                    "children": [
+                      {
+                        "type": "Card",
+                        "id": "continue:101",
+                        "props": {
+                          "style": "progress",
+                          "shape": "landscape",
+                          "title": "Film 1",
+                          "itemId": "101",
+                          "kind": "movie",
+                          "subtitle": "1991",
+                          "progress": 0.4,
+                          "remaining": "57 min left",
+                          "image": {"url": "/api/items/101/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
+                          "playId": "101"
+                        },
+                        "action": {"type": "navigate", "to": "/item/101"},
+                        "focus": {"order": 3, "group": "continue", "default": true}
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Shelf",
+                    "id": "category-Adventure",
+                    "props": {
+                      "title": "Adventure",
+                      "cardStyle": "poster",
+                      "cardSize": "m",
+                      "card": {"width": 180, "shape": "poster", "height": 270, "aspect": "2/3"},
+                      "total": 40,
+                      "more": {"url": "/api/v2/screens/library-movies/sections/category-Adventure/items?cursor=4&library=1"},
+                      "seeAll": {"route": "/library/1?genre=Adventure", "label": "See all"}
+                    },
+                    "children": [
+                      {
+                        "type": "Card",
+                        "id": "category-Adventure:101",
+                        "props": {
+                          "style": "poster",
+                          "shape": "poster",
+                          "title": "Film 1",
+                          "itemId": "101",
+                          "kind": "movie",
+                          "subtitle": "1991",
+                          "image": {"url": "/api/items/101/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                          "playId": "101"
+                        },
+                        "action": {"type": "navigate", "to": "/item/101"},
+                        "focus": {"order": 4, "group": "category-Adventure"}
+                      },
+                      {
+                        "type": "Card",
+                        "id": "category-Adventure:102",
+                        "props": {
+                          "style": "poster",
+                          "shape": "poster",
+                          "title": "Film 2",
+                          "itemId": "102",
+                          "kind": "movie",
+                          "subtitle": "1992",
+                          "image": {"url": "/api/items/102/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                          "playId": "102"
+                        },
+                        "action": {"type": "navigate", "to": "/item/102"},
+                        "focus": {"order": 5, "group": "category-Adventure"}
+                      },
+                      {
+                        "type": "Card",
+                        "id": "category-Adventure:103",
+                        "props": {
+                          "style": "poster",
+                          "shape": "poster",
+                          "title": "Film 3",
+                          "itemId": "103",
+                          "kind": "movie",
+                          "subtitle": "1993",
+                          "image": {"url": "/api/items/103/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                          "playId": "103"
+                        },
+                        "action": {"type": "navigate", "to": "/item/103"},
+                        "focus": {"order": 6, "group": "category-Adventure"}
+                      },
+                      {
+                        "type": "Card",
+                        "id": "category-Adventure:104",
+                        "props": {
+                          "style": "poster",
+                          "shape": "poster",
+                          "title": "Film 4",
+                          "itemId": "104",
+                          "kind": "movie",
+                          "subtitle": "1994",
+                          "image": {"url": "/api/items/104/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                          "playId": "104"
+                        },
+                        "action": {"type": "navigate", "to": "/item/104"},
+                        "focus": {"order": 7, "group": "category-Adventure"}
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Shelf",
+                    "id": "category-Family",
+                    "props": {
+                      "title": "Family",
+                      "cardStyle": "poster",
+                      "cardSize": "m",
+                      "card": {"width": 180, "shape": "poster", "height": 270, "aspect": "2/3"},
+                      "total": 3,
+                      "seeAll": {"route": "/library/1?genre=Family", "label": "See all"}
+                    },
+                    "children": [
+                      {
+                        "type": "Card",
+                        "id": "category-Family:103",
+                        "props": {
+                          "style": "poster",
+                          "shape": "poster",
+                          "title": "Film 3",
+                          "itemId": "103",
+                          "kind": "movie",
+                          "subtitle": "1993",
+                          "image": {"url": "/api/items/103/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                          "playId": "103"
+                        },
+                        "action": {"type": "navigate", "to": "/item/103"},
+                        "focus": {"order": 8, "group": "category-Family"}
+                      },
+                      {
+                        "type": "Card",
+                        "id": "category-Family:104",
+                        "props": {
+                          "style": "poster",
+                          "shape": "poster",
+                          "title": "Film 4",
+                          "itemId": "104",
+                          "kind": "movie",
+                          "subtitle": "1994",
+                          "image": {"url": "/api/items/104/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                          "playId": "104"
+                        },
+                        "action": {"type": "navigate", "to": "/item/104"},
+                        "focus": {"order": 9, "group": "category-Family"}
+                      },
+                      {
+                        "type": "Card",
+                        "id": "category-Family:105",
+                        "props": {
+                          "style": "poster",
+                          "shape": "poster",
+                          "title": "Film 5",
+                          "itemId": "105",
+                          "kind": "movie",
+                          "subtitle": "1995",
+                          "image": {"url": "/api/items/105/poster?w=480", "width": 480, "height": 720, "aspect": "2/3", "kind": "poster"},
+                          "playId": "105"
+                        },
+                        "action": {"type": "navigate", "to": "/item/105"},
+                        "focus": {"order": 10, "group": "category-Family"}
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Shelf",
+                    "id": "studios",
+                    "props": {
+                      "title": "Studios",
+                      "cardStyle": "logo",
+                      "cardSize": "m",
+                      "card": {"width": 320, "shape": "landscape", "height": 180, "aspect": "16/9"},
+                      "total": 2
+                    },
+                    "children": [
+                      {
+                        "type": "Card",
+                        "id": "studios:ep",
+                        "props": {
+                          "style": "logo",
+                          "shape": "landscape",
+                          "title": "Example Pictures",
+                          "itemId": "ep",
+                          "kind": "view",
+                          "image": {"url": "/api/brands/ep/logo?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "logo"}
+                        },
+                        "action": {"type": "navigate", "to": "/library/1?studio=ep"},
+                        "focus": {"order": 11, "group": "studios"}
+                      },
+                      {
+                        "type": "Card",
+                        "id": "studios:mu",
+                        "props": {"style": "logo", "shape": "landscape", "title": "Made Up Films", "itemId": "mu", "kind": "view"},
+                        "action": {"type": "navigate", "to": "/library/1?studio=mu"},
+                        "focus": {"order": 12, "group": "studios"}
+                      }
+                    ]
+                  }
+                ],
+                "action": {"type": "command", "op": "selectTab", "params": {"tab": "shelves"}},
+                "focus": {"order": 1, "group": "views"}
+              },
+              {
+                "type": "Tab",
+                "id": "titles",
+                "props": {"label": "All titles", "icon": "grid"},
+                "action": {"type": "command", "op": "selectTab", "params": {"tab": "titles"}},
+                "focus": {"order": 2, "group": "views"}
+              }
+            ]
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "desktop",
+        "scale": 2,
+        "breakpoint": "large",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 48, "xs": 4},
+        "text": {"badge": 11, "body": 14, "caption": 12, "display": 28, "heading": 20, "pageTitle": 28, "title": 16},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 56, "m": 44, "s": 36}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"}
+        },
+        "hero": {"width": 1600, "height": 620},
+        "peek": 0,
+        "dock": {"placement": "bottom", "height": 64, "hintSize": 12},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 8,
+          "shelfItems": 20,
+          "gridItems": 60,
+          "listItems": 50,
+          "pageSize": 48,
+          "heroItems": 6,
+          "repeats": 16
+        },
+        "textLimits": {"title": 120, "subtitle": 120, "synopsis": 220, "overview": 900},
+        "externalLinks": true
+      },
+      "personal": {
+        "editable": true,
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
+        "sections": [{"id": "views", "title": "Tabs"}],
+        "url": "/api/v2/screens/library-movies/personal"
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-41fab5ad7d3ba3406b85329de0bfe965\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Films", "formFactor": "desktop", "breakpoint": "large", "density": "comfortable", "contentWidth": 1392, "sectionGap": 24},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Films"},
+        {"id": "views", "type": "Tabs", "depth": 1, "role": "tablist", "label": "Films", "cards": 2},
+        {
+          "id": "shelves",
+          "type": "Tab",
+          "depth": 2,
+          "role": "tab",
+          "label": "Shelves, selected",
+          "text": {"title": "Shelves"},
+          "lines": {"title": 1},
+          "action": "command selectTab shelves"
+        },
+        {
+          "id": "continue",
+          "type": "Shelf",
+          "depth": 3,
+          "role": "list",
+          "label": "Continue watching",
+          "text": {"title": "Continue watching"},
+          "lines": {"title": 1},
+          "textSize": 16,
+          "cards": 1,
+          "cardStyle": "progress",
+          "cardWidth": 320,
+          "cardHeight": 180
+        },
+        {
+          "id": "continue:101",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 1, 1991, 40 percent watched, 57 min left",
+          "text": {"remaining": "57 min left", "subtitle": "1991", "title": "Film 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 640",
+          "shows": ["title", "subtitle", "progress", "remaining"],
+          "progress": 40,
+          "action": "navigate /item/101"
+        },
+        {
+          "id": "category-Adventure",
+          "type": "Shelf",
+          "depth": 3,
+          "role": "list",
+          "label": "Adventure",
+          "text": {"title": "Adventure"},
+          "lines": {"title": 1},
+          "textSize": 16,
+          "cards": 4,
+          "cardStyle": "poster",
+          "cardWidth": 180,
+          "cardHeight": 270,
+          "hasMore": true,
+          "seeAll": "/library/1?genre=Adventure"
+        },
+        {
+          "id": "category-Adventure:101",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 1, 1991",
+          "text": {"subtitle": "1991", "title": "Film 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/101"
+        },
+        {
+          "id": "category-Adventure:102",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 2, 1992",
+          "text": {"subtitle": "1992", "title": "Film 2"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/102"
+        },
+        {
+          "id": "category-Adventure:103",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "category-Adventure:104",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 4, 1994",
+          "text": {"subtitle": "1994", "title": "Film 4"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/104"
+        },
+        {
+          "id": "category-Family",
+          "type": "Shelf",
+          "depth": 3,
+          "role": "list",
+          "label": "Family",
+          "text": {"title": "Family"},
+          "lines": {"title": 1},
+          "textSize": 16,
+          "cards": 3,
+          "cardStyle": "poster",
+          "cardWidth": 180,
+          "cardHeight": 270,
+          "seeAll": "/library/1?genre=Family"
+        },
+        {
+          "id": "category-Family:103",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "category-Family:104",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 4, 1994",
+          "text": {"subtitle": "1994", "title": "Film 4"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/104"
+        },
+        {
+          "id": "category-Family:105",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Film 5, 1995",
+          "text": {"subtitle": "1995", "title": "Film 5"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/105"
+        },
+        {
+          "id": "studios",
+          "type": "Shelf",
+          "depth": 3,
+          "role": "list",
+          "label": "Studios",
+          "text": {"title": "Studios"},
+          "lines": {"title": 1},
+          "textSize": 16,
+          "cards": 2,
+          "cardStyle": "logo",
+          "cardWidth": 320,
+          "cardHeight": 180
+        },
+        {
+          "id": "studios:ep",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Example Pictures",
+          "text": {"title": "Example Pictures"},
+          "lines": {"title": 1},
+          "image": "logo 640",
+          "shows": ["title"],
+          "action": "navigate /library/1?studio=ep"
+        },
+        {
+          "id": "studios:mu",
+          "type": "Card",
+          "depth": 4,
+          "role": "button",
+          "label": "Made Up Films",
+          "text": {"title": "Made Up Films"},
+          "lines": {"title": 1},
+          "shows": ["title"],
+          "action": "navigate /library/1?studio=mu"
+        },
+        {
+          "id": "titles",
+          "type": "Tab",
+          "depth": 2,
+          "role": "tab",
+          "label": "All titles",
+          "text": {"title": "All titles"},
+          "lines": {"title": 1},
+          "action": "command selectTab titles"
+        }
+      ],
+      "focus": {
+        "order": [
+          "shelves",
+          "titles",
+          "continue:101",
+          "category-Adventure:101",
+          "category-Adventure:102",
+          "category-Adventure:103",
+          "category-Adventure:104",
+          "category-Family:103",
+          "category-Family:104",
+          "category-Family:105",
+          "studios:ep",
+          "studios:mu"
+        ],
+        "default": "continue:101",
+        "groups": {
+          "category-Adventure": ["category-Adventure:101", "category-Adventure:102", "category-Adventure:103", "category-Adventure:104"],
+          "category-Family": ["category-Family:103", "category-Family:104", "category-Family:105"],
+          "continue": ["continue:101"],
+          "studios": ["studios:ep", "studios:mu"],
+          "views": ["shelves", "titles"]
+        }
+      }
+    }
+  }
 }

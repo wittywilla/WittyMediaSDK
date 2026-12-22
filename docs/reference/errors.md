@@ -58,6 +58,12 @@ What to do: Add the property.
 
 What to do: Compare it with the schema at the place shown.
 
+## SD1020
+
+**Screens file too large.** A module's screens file is at most 1 MB. A server refuses a larger one at install, whatever is in it.
+
+What to do: Take out what is written twice: use a component of the module's own for a section many pages have, and keep pictures and long texts in files of their own.
+
 ## SD1100
 
 **Refused by the catalogue.** The file fits the schema but not the catalogue's rules: a name that doesn't exist, a source on the wrong kind of page, an ID used twice. A server refuses it at install.
@@ -1149,6 +1155,12 @@ What to do: Do long work in a job and answer at once, or raise x-witty-timeout o
 **A route answered more than it may.** The route says x-witty-max-answer, and the answer is larger.
 
 What to do: Page the answer, or raise x-witty-max-answer on the route.
+
+## WM5015
+
+**The screens file is too large.** A module's screens file (ui.documents in witty.json) is at most 1 MB. WittyHost doesn't start a module with a larger one, as a server doesn't install it.
+
+What to do: Take out what is written twice: use a component of the module's own for a section many pages have, and keep pictures and long texts in files of their own.
 
 ## WM6001
 

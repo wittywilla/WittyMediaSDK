@@ -15,8 +15,15 @@ The root of every rendered page. It scrolls down; nothing inside it scrolls down
 | `title` | string | The page's heading. |
 | `density` | `compact`, `comfortable`, `spacious` | How tightly the page is packed. Default: `"comfortable"`. |
 
-**Accessibility.** Role: main. Label: the title.
+Added by the server:
 
+| Name | Type | What it does |
+|---|---|---|
+| `actions` | list of ActionButton | Buttons in the title's row |
+
+**Accessibility.** Role: main. Label: the title. Its buttons come first in the focus order.
+
+- **all:** The page's title and its buttons share one row: the title at the start, the buttons at the end; on a phone the buttons stand under it. A page whose top sections have a Text in the pageTitle size has that for its title, and one that opens with a Hero or a DetailHeader has the title in it.
 - **desktop:** A scrolling column beside the sidebar, the title as a heading, content at most 1600 points wide.
 - **phone:** A scrolling column under a large title that collapses into the navigation bar; sections 24 points apart, rows bleed to the screen's edges.
 - **tablet:** As a phone, with 16-point side margins (the m spacing, as on every form factor but the television).
@@ -302,7 +309,7 @@ Added by the server:
 
 ## Carousel
 
-A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time.
+Covers in a row that turns like the pages of a cover flow: the one in front is large and in the middle, its neighbours smaller at its sides.
 
 Needs a data source.
 
@@ -330,9 +337,9 @@ Added by the server:
 
 **Accessibility.** Role: list, labelled by the title. The focused card is announced with its position, "<title>, <n> of <total>".
 
-- **desktop:** The same, with arrow buttons at both edges on hover and the arrow keys moving the focused card.
-- **phone:** The same, swiped: the card in the middle is large, the next and previous peek in by layout.peek.
-- **tv:** A row of cards centred on the focused one, which is drawn at 1.25 times the others with the focus ring; left and right move the row so the focused card stays in the middle; its title, facts and a Play button are under it. The row is one focus section.
+- **all:** The card in front at the card's width, the others at four fifths of it, all centred on one line. The front card's title and subtitle stand centred under it. The row comes to rest with a card in the middle (the scroller's snap), and focus brings its card to the front. With less motion every card has the same size, and the row jumps.
+- **phone:** The same, swiped.
+- **tv:** The same: left and right move the row, so the card with focus stays in the middle.
 - **deferred:** Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.
 - **empty:** Left out of the page; with empty "message", the heading and emptyText in the caption style where the items would be.
 - **error:** The heading and one line, "Couldn't load this", with a Retry button that asks props.more.url again.
@@ -493,7 +500,7 @@ The controls that filter and sort a Grid on the same page. The server fills in e
 | Name | Type | What it does |
 |---|---|---|
 | `target` | section | The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. |
-| `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `audio`, `subtitle`, `audioFormat`, `edition`, `series`, `kind`, `service`, `reading`, `format`, `minRating` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
+| `fields` | `genre`, `decade`, `year`, `content`, `resolution`, `watched`, `studio`, `network`, `tag`, `audio`, `subtitle`, `audioFormat`, `edition`, `series`, `kind`, `service`, `reading`, `format`, `platform`, `minRating` | Which filters are offered, in order. One with no choices in this library is left out. Default: `["genre","decade","watched"]`. |
 | `sorts` | `title`, `added`, `released`, `creator`, `year`, `rating`, `quality`, `shuffle` | The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. Default: `["title","added","released","rating"]`. |
 | `ownSorts` | list of SortOption | Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. Default: `[]`. |
 | `showCount` | bool | The number of titles found. Default: `true`. |
@@ -973,13 +980,15 @@ A heading or a block of text, plain or in the small Markdown subset (bold, itali
 
 ## Notice
 
-A message that stands out: something to know, a warning, or a nudge with one button.
+A message that stands out: something to know, a warning, or a nudge with one button. Written by hand, or from a source: its first item's title, overview (the text), tone and icon, and its action with trailing as the button's words. With no item there is nothing to say, and the section is left out.
+
+Takes a data source.
 
 | Name | Type | What it does |
 |---|---|---|
 | `tone` | `info`, `success`, `warning`, `danger` | Tone Default: `"info"`. |
 | `title` | text | Title |
-| `text` (required) | text | Text |
+| `text` | text | Needed unless a source says it. |
 | `icon` | icon | One of the built-in icons. |
 | `buttonLabel` | text | Button |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
@@ -1383,6 +1392,7 @@ Needs a data source.
 |---|---|---|
 | `title` | text | The heading above it. Placeholders such as {library} and {each} are filled in. |
 | `columns` (required) | list of TableColumn | From the first to the last, at most 12: the first names the row. |
+| `look` | `grid`, `facts` | facts: the first column names each fact and the others say what it is. No headings are drawn, and a long text goes onto more lines. Default: `"grid"`. |
 | `sort` | string | The key of a sortable column, until the person chooses another. |
 | `desc` | bool | From the last to the first Default: `false`. |
 | `maxItems` | int | 0 uses the device's own limit. |
@@ -1398,8 +1408,8 @@ Added by the server:
 
 **Accessibility.** Role: table, labelled by its title; each row a row named by its cells with their headings. A heading that sorts is a button that says how the table is sorted now.
 
-- **all:** A row of headings in the caption style, a rule, then rows as high as a dense List's (90 on a television). Columns share the width by the longest words in them, never less than their heading. The heading sorted by has an arrow.
-- **phone:** Under 600 points each row is stacked: its first cell as its title and the others under it, each with its heading.
+- **all:** A row of headings in the caption style, a rule, then rows as high as a dense List's (90 on a television). Columns share the width by the longest words in them, never less than their heading. The heading sorted by has an arrow. With look facts there are no headings: each fact's name in the secondary colour, at most two fifths wide, and beside it what it is, on as many lines as it needs.
+- **phone:** Under 600 points each row is stacked: its first cell as its title and the others under it, each with its heading. A list of facts stays in two columns.
 - **empty:** Left out of the page; with empty "message", the heading and emptyText.
 - **error:** The heading and one line, "This couldn't be loaded.", or what the source says, with a button that tries again.
 - **loading:** Its heading, and grey rows.
@@ -1491,6 +1501,7 @@ Takes a data source.
 | `value` | int | Left out while nobody knows. |
 | `max` | int | What it goes to Default: `100`. |
 | `tone` | `info`, `success`, `warning`, `danger` | The colour of the bar; else the accent. |
+| `card` | bool | Stands on a card of its own, with the item's buttons under it. Default: `false`. |
 
 Added by the server:
 
@@ -1498,10 +1509,11 @@ Added by the server:
 |---|---|---|
 | `value` | number | How far, 0 to 1 |
 | `text` | string | How far, written: 42% |
+| `actions` | list of ActionButton | Buttons |
 
-**Accessibility.** Role: progressbar, labelled by the label and the step, with its value in percent; without one it is busy.
+**Accessibility.** Role: progressbar, labelled by the label and the step, with its value in percent; without one it is busy. Each button is a stop of its own after it.
 
-- **all:** The label with how far at its end, a bar 6 points high (10 on a television), and the step under it. Without a value the bar has no length and pulses along its whole track; with less motion it stands still.
+- **all:** The label with how far at its end, a bar 6 points high (10 on a television), and the step under it. Without a value the bar has no length and pulses along its whole track; with less motion it stands still. With card it stands on a rounded card in token surface, with its item's buttons (Stop) under it.
 - **empty:** Left out.
 - **error:** Left out.
 - **loading:** A grey bar.

@@ -13,6 +13,7 @@ Gives: movie, episode, video, disc, book, track, audiobook, podcast, game.
 | Name | Type | What it does |
 |---|---|---|
 | `media` | `all`, `watch`, `read`, `listen`, `play` | What Default: `"all"`. |
+| `library` | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## nextUp
@@ -230,6 +231,7 @@ Gives: collection.
 
 | Name | Type | What it does |
 |---|---|---|
+| `library` | library | Only the collections with something from this library that the person can open, and its film series. Empty: every collection they can open. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## featured
@@ -265,6 +267,18 @@ Gives: genre.
 | `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
+## brands
+
+The studios, the networks or the streaming services of a library's titles, those with the most titles first: each with its logo when there is one, how many titles the person can open, and its page. One with no title they can open is left out.
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
+| `kind` | `studio`, `network`, `service` | Which Default: `"studio"`. |
+| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
 ## books
 
 A books library's books, as its bookshelf has them: narrowed to a series, an author or a format, in an order. A series is in its own order unless another is chosen. With a row repeated over the library's series or authors, $each is each one; ~none is the books with none.
@@ -281,6 +295,21 @@ Gives: book.
 | `reading` | `reading`, `finished`, `unread` | What the profile has started and not finished, finished, or never opened. |
 | `filterable` | bool | The page's FilterBar (format, reading state, order) narrows and sorts this source. Default: `false`. |
 | `desc` | bool | Reverse the order Default: `false`. |
+| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
+## games
+
+A games library's games, narrowed to a platform, in an order.
+
+Gives: game.
+
+| Name | Type | What it does |
+|---|---|---|
+| `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
+| `platform` | string | Only this console's or system's games. |
+| `sort` | `title`, `added`, `year`, `played`, `platform` | Last played holds every game: the ones never played come last. Default: `"title"`. |
+| `desc` | bool | Reverse the order Default: `false`. |
+| `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
 
 ## formats
@@ -320,6 +349,35 @@ Gives: artist.
 |---|---|---|
 | `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
 | `sort` | `title`, `albums` | Order Default: `"title"`. |
+| `desc` | bool | Reverse the order Default: `false`. |
+| `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
+| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
+## playlists
+
+The playlists the person can open that hold something from a music library, each with how many of its songs they can play.
+
+Gives: collection.
+
+| Name | Type | What it does |
+|---|---|---|
+| `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
+| `sort` | `title`, `added` | Order Default: `"title"`. |
+| `desc` | bool | Reverse the order Default: `false`. |
+| `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
+| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
+## musicVideos
+
+The videos of a music library.
+
+Gives: video.
+
+| Name | Type | What it does |
+|---|---|---|
+| `library` (required) | library | One library; leave empty for every library the profile can open. $library on a library page, $each in a row repeated over libraries. |
+| `artist` | string | Only this artist's videos. $artist on an artist's page. |
+| `sort` | `title`, `artist`, `added`, `year` | Order Default: `"title"`. |
 | `desc` | bool | Reverse the order Default: `false`. |
 | `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
@@ -528,6 +586,48 @@ Gives: view.
 |---|---|---|
 | `item` (required) | ref | $item on a page opened about a title. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
+## facts
+
+What is known about a title that its header doesn't say, a row for each fact: its cells are name (Released, Studio, Picture, Sound, Size) and value, both written for people. A row may have an action, such as opening its studio's page. Where a file is on the server is for administrators only.
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item on a page opened about a title. |
+| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
+## notes
+
+What a person should know before playing a title: that its disc is encrypted, that a file is missing, that it is played another way. Its title, its overview (the text), its tone, and an action whose words are trailing. None: nothing to know.
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item on a page opened about a title. |
+
+## scenes
+
+Stills from along a film, an episode or a video, in order: each with its time as its title, and an action that plays from there for someone who may play it.
+
+Gives: photo.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item on a page opened about a title. |
+| `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |
+
+## itemTask
+
+Administrators: the task that is running for a title, such as looking for its intro or making its canvas: its title, the step it is at (subtitle), progress, tone, and a button that stops it. None while nothing runs, and none for anyone else. While it runs the source asks to be read again (refreshSec).
+
+Gives: view.
+
+| Name | Type | What it does |
+|---|---|---|
+| `item` (required) | ref | $item on a page opened about a title. |
 
 ## canvas
 

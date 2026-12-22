@@ -122,6 +122,7 @@ What a `command` action can run.
 |---|---|
 | `queue.next` | Puts the title (item) in this session's play queue right after the one playing. |
 | `queue.add` | Adds the title (item) to the end of this session's play queue. |
+| `queue.play` | Plays everything the person can open in a music library, an album, an artist or a list, in place of this session's play queue: in its own order, or mixed up with params.shuffle. item is, on the page library, the library's number; collection-<n> for a playlist or a collection; anything else is an album's or an artist's number. A list's number without collection- plays something else. |
 | `watchLater.add` | Adds the title to the profile's Watch later list. |
 | `watchLater.remove` | Takes the title off the profile's Watch later list. |
 | `watched.set` | Marks the title watched; for a show, every episode. |
@@ -134,6 +135,7 @@ What a `command` action can run.
 | `comment.delete` | Deletes a comment (item: its ID): its writer's, or any as an administrator. |
 | `library.scan` | Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts. |
 | `library.rescan` | Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm). |
+| `task.cancel` | Administrators: stops the running task named by item. What it has finished stays. |
 | `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. |
 | `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. |
 | `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. |
