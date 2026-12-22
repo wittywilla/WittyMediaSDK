@@ -1,41 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A page as the app's window paints it. The renderer every app shares lays the page out, measures its
-//! words and says what goes where; what is sent is ready to put there, so the page looks as it does
-//! everywhere else. Words come already broken into lines and icons as their shapes.
+//! A page laid out for a window: the renderer every app shares measures its words and says what goes
+//! where, and the app paints it, so the page looks as it does everywhere else.
 
 use crate::core::Core;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use witty_screens::{
-    Document, Frame, FrameState, Menu, Node, PropsExt, ServerName, Shell, Stage, catalogue,
-    scene::{Colour, Paint, Rect, Scene, Stop, TextStyle, Theme, Towards, View, Window},
+    Action, DockScene, Document, Frame, FrameState, Menu, Node, PropsExt, ServerName, Shell, Stage,
+    scene::{Rect, Scene, Stop, TextMeasure, Theme, Towards, View, Window},
 };
-use witty_screens_text::Text;
 
-/// The window as the app's page has it.
+/// The window an app draws in, and what the person's system says of how they see and hear it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Look {
+    /// How wide it is, in the units pages are laid out in (a CSS pixel).
     pub width: f32,
+    /// How high.
     pub height: f32,
     /// How much larger the person wants text.
     pub text_scale: f32,
+    /// The language is read from the right.
     pub right_to_left: bool,
+    /// Nothing is to move that needn't.
     pub reduce_motion: bool,
+    /// More contrast.
     pub high_contrast: bool,
+    /// Bolder text.
     pub bold_text: bool,
+    /// Light on dark.
     pub dark: bool,
+    /// It is touched, not pointed at.
     pub touch: bool,
-    /// The language, as the browser names it.
+    /// The language, as BCP 47 names it, such as en-GB.
     pub locale: String,
     /// The time zone, by name.
     pub zone: String,
 }
 
 impl Look {
+    /// The window as the renderer has it.
     pub fn window(&self) -> Window {
         let size = |v: f32, most: f32| if v.is_finite() { v.clamp(200.0, most) } else { 800.0 };
         Window {
@@ -48,6 +55,7 @@ impl Look {
         }
     }
 
+    /// The colours and shapes pages have in it.
     pub fn theme(&self) -> Theme {
         Theme::named(if self.dark { "default" } else { "light" }).unwrap_or_else(Theme::sample)
     }
@@ -72,6 +80,7 @@ pub struct Seen {
     pub remembered: BTreeMap<String, String>,
     /// The frame's menu's own scroll.
     pub menu: BTreeMap<String, f32>,
+    /// What is open in the frame around the page.
     pub frame: FrameState,
 }
 
@@ -83,17 +92,6 @@ impl Seen {
     fn menu(&self) -> View {
         View { rows: self.menu.clone(), remembered: self.remembered.clone(), ..View::default() }
     }
-}
-
-/// The nodes of a page, by ID.
-fn nodes(doc: &Document) -> HashMap<&str, (&Node, Option<&Node>)> {
-    fn walk<'d>(n: &'d Node, parent: Option<&'d Node>, out: &mut HashMap<&'d str, (&'d Node, Option<&'d Node>)>) {
-        out.entry(&n.id).or_insert((n, parent));
-        n.children.iter().for_each(|c| walk(c, Some(n), out));
-    }
-    let mut out = HashMap::new();
-    walk(&doc.root, None, &mut out);
-    out
 }
 
 /// What a stop with no action of its own is for: a control to change, a choice of a filter, the rest of
@@ -127,57 +125,49 @@ pub fn choice(n: &Node, part: &str) -> Option<Value> {
     Some(json!({"choice": {"name": part, "label": field.text("label"), "value": field.id("value"), "options": field.get("options")}}))
 }
 
-/// The squares of a QR code, as a path over a box as wide as it says.
-fn code(value: &str) -> Option<(usize, String)> {
-    let c = qrcode::QrCode::new(value).ok()?;
-    let side = c.width();
-    let mut d = String::new();
-    for (i, _) in c.to_colors().iter().enumerate().filter(|(_, c)| **c == qrcode::Color::Dark) {
-        d += &format!("M{} {}h1v1h-1z", i % side, i / side);
-    }
-    Some((side, d))
+/// A place laid out for a window: what is painted, and what someone can select.
+#[derive(Debug)]
+pub struct Drawn<'a> {
+    /// The page, which scrolls. None for a view, which the app shows in its place.
+    pub page: Option<Scene<'a>>,
+    /// The frame around it with the menu, which doesn't. None for a layer.
+    pub frame: Option<Scene<'a>>,
+    /// The page's dock, and where it goes in the window.
+    pub dock: Option<(Rect, DockScene<'a>)>,
+    /// The part of the window the page has.
+    pub window: Window,
+    /// The colours and shapes it is drawn with.
+    pub theme: Theme,
+    /// The page's document.
+    pub document: Option<&'a Document>,
 }
 
-/// A scene as the window paints it. `base` is where the app is, for what a phone scans.
-fn painted(scene: &Scene<'_>, doc: Option<&Document>, base: &str, text: &mut Text) -> Value {
-    let found = doc.map(nodes).unwrap_or_default();
-    let mut out = serde_json::to_value(scene).unwrap_or_default();
-    let Some(o) = out.as_object_mut() else { return Value::Null };
-    for (p, v) in scene.pieces.iter().zip(o.get_mut("pieces").and_then(Value::as_array_mut).into_iter().flatten()) {
-        let paint = &mut v["paint"];
-        match &p.paint {
-            Paint::Text { text: words, style, lines, .. } => {
-                let TextStyle { size, line, weight, family } = *style;
-                // One line is never broken for want of a hair's breadth: it was measured to fit.
-                let laid = text.layout(words, style, p.rect.w.max(1.0) + 0.5, (*lines).max(1));
-                paint["text"] = laid.lines().map(Value::from).collect();
-                paint["style"] =
-                    json!({"size": size, "line": if line > 0.0 { line } else { size * 1.3 }, "weight": weight, "font": family.font()});
-            }
-            Paint::Icon { name, .. } => paint["path"] = catalogue::icon(name).map(|i| i.path.clone()).unwrap_or_default().into(),
-            Paint::Code { value, route } => {
-                let whole = if *route { format!("{base}{value}") } else { (*value).to_owned() };
-                if let Some((side, d)) = code(&whole) {
-                    (paint["side"], paint["path"]) = (side.into(), d.into());
-                }
-            }
-            Paint::View { .. } => {
-                let own = found.get(p.node).map(|(n, _)| n.props.iter().filter(|(k, _)| !matches!(k.as_str(), "view" | "library")));
-                paint["params"] = own.into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>().into();
-            }
-            _ => {}
-        }
+/// Finds a node of a page, and the one it is in.
+fn find<'d>(n: &'d Node, parent: Option<&'d Node>, id: &str) -> Option<(&'d Node, Option<&'d Node>)> {
+    if n.id == id { Some((n, parent)) } else { n.children.iter().find_map(|c| find(c, Some(n), id)) }
+}
+
+impl Drawn<'_> {
+    /// A node of the page.
+    pub fn node(&self, id: &str) -> Option<&Node> {
+        self.document.and_then(|d| find(&d.root, None, id)).map(|(n, _)| n)
     }
-    for (s, v) in scene.stops.iter().zip(o.get_mut("stops").and_then(Value::as_array_mut).into_iter().flatten()) {
-        if let Some(does) = found.get(s.node).and_then(|(n, parent)| does(s, n, *parent)) {
-            v["does"] = does;
-        }
+
+    /// What selecting a stop that has no action of its own is for:
+    ///
+    /// - `{"control": {...}, "title"}`: a control to change, with [`Place::set`](crate::Place::set);
+    /// - `{"choice": {name, label, value, options}}`: a filter or the order, for
+    ///   [`Place::param`](crate::Place::param);
+    /// - `{"more": {"url"}}`: the rest of a list, for [`Place::more`](crate::Place::more);
+    /// - `{"search": {...}}`: a search to type, which is the param `q`.
+    pub fn does(&self, s: &Stop<'_>) -> Option<Value> {
+        let (n, parent) = find(&self.document?.root, None, s.node)?;
+        does(s, n, parent)
     }
-    out
 }
 
 /// What is drawn: a page in its frame, or in a layer over one with no frame.
-pub struct Drawing<'a> {
+pub(crate) struct Drawing<'a> {
     pub menu: &'a Menu,
     pub doc: Option<&'a Document>,
     pub layer: bool,
@@ -185,14 +175,12 @@ pub struct Drawing<'a> {
     pub seen: &'a Seen,
 }
 
-fn hex(c: Colour) -> Value {
-    c.to_string().into()
-}
-
-/// What of the frame someone selected: nothing left to do, or the action.
+/// What selecting something of the frame came to.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Picked {
-    pub action: Option<Value>,
+    /// What to do now, with [`Place::act`](crate::Place::act).
+    pub action: Option<Action>,
+    /// What is open in the frame from here on.
     pub frame: FrameState,
 }
 
@@ -201,7 +189,9 @@ pub struct Picked {
 pub struct Moved {
     /// page, frame or dock.
     pub area: &'static str,
+    /// The stop's node.
     pub node: String,
+    /// Its part of the node.
     pub part: String,
     /// Where the page is scrolled to for it to be seen.
     pub page: f32,
@@ -218,7 +208,7 @@ struct Laid<'a> {
 }
 
 impl<'a> Drawing<'a> {
-    fn lay(&self, server: &'a ServerName, text: &mut Text) -> Laid<'a> {
+    fn lay(&self, server: &'a ServerName, text: &mut dyn TextMeasure) -> Laid<'a> {
         let (window, theme) = (self.look.window(), self.look.theme());
         let whole = self.doc.is_some_and(|d| d.page.frame == "fullscreen");
         let shell = self.doc.and_then(|d| d.layout.as_ref()).and_then(|l| l.shell.clone()).or_else(|| self.menu.shell.clone());
@@ -229,11 +219,10 @@ impl<'a> Drawing<'a> {
         Laid { frame, window: inner, theme, stage }
     }
 
-    /// Everything the window paints.
-    pub fn draw(&self, core: &Core, text: &mut Text) -> Value {
+    /// Lays out everything the window paints, and gives it to `with`.
+    pub fn draw<T>(&self, core: &Core, text: &mut dyn TextMeasure, with: impl FnOnce(&Drawn<'_>) -> T) -> T {
         let server = ServerName::plain(core.name.clone());
         let l = self.lay(&server, text);
-        let base = core.base.get().map_or("", String::as_str);
         let (view, mut state) = (self.seen.view(), self.seen.frame.clone());
         let page = l.stage.as_ref().map(|s| s.scene(&view, text));
         let dock = l.stage.as_ref().and_then(|s| s.dock(&view, text));
@@ -243,54 +232,24 @@ impl<'a> Drawing<'a> {
         });
         state.dock = dock.as_ref().filter(|d| !d.side && !d.sheet).map_or(0.0, |d| d.scene.height);
         let frame = l.frame.as_ref().map(|f| f.scene(&state, self.doc, text));
-        let mut out = json!({
-            "corners": {},
-            "page": page.as_ref().map(|s| painted(s, self.doc, base, text)),
-            "frame": frame.as_ref().map(|s| painted(s, None, base, text)),
-            "dock": dock.as_ref().zip(at).map(|(d, at)| json!({"at": at, "sheet": d.sheet, "scene": painted(&d.scene, self.doc, base, text)})),
-            "insets": l.window.insets,
-            "colours": {},
-        });
-        for name in [
-            "bg",
-            "bg2",
-            "bg3",
-            "fg",
-            "fg2",
-            "accent",
-            "accentFg",
-            "border",
-            "controlLine",
-            "danger",
-            "focus",
-            "hover",
-            "scrim",
-            "ok",
-            "warn",
-        ] {
-            out["colours"][name] = hex(l.theme.colour(name));
-        }
-        for name in ["card", "button", "field"] {
-            out["corners"][name] = l.theme.shape.get(name).copied().unwrap_or_default().into();
-        }
-        out
+        with(&Drawn { page, frame, dock: at.zip(dock), window: l.window.clone(), theme: l.theme.clone(), document: self.doc })
     }
 
     /// What selecting something of the frame does.
-    pub fn pick(&self, core: &Core, node: &str, part: &str, text: &mut Text) -> Picked {
+    pub fn pick(&self, core: &Core, node: &str, part: &str, text: &mut dyn TextMeasure) -> Picked {
         let server = ServerName::plain(core.name.clone());
         let l = self.lay(&server, text);
         let mut state = self.seen.frame.clone();
         let Some(f) = &l.frame else { return Picked { action: None, frame: state } };
         let scene = f.scene(&state, self.doc, text);
         let stop = scene.stops.iter().position(|s| s.node == node && s.part == part);
-        let action = stop.and_then(|i| f.pick(&scene, i, &mut state)).and_then(|a| serde_json::to_value(&*a).ok());
+        let action = stop.and_then(|i| f.pick(&scene, i, &mut state)).map(|a| a.into_owned());
         Picked { action, frame: state }
     }
 
     /// Where focus goes from a stop: along the page as every app has it, and between the page, its
     /// dock and the frame.
-    pub fn step(&self, core: &Core, from: (&str, &str, &str), towards: Towards, text: &mut Text) -> Option<Moved> {
+    pub fn step(&self, core: &Core, from: (&str, &str, &str), towards: Towards, text: &mut dyn TextMeasure) -> Option<Moved> {
         let (area, node, part) = from;
         let server = ServerName::plain(core.name.clone());
         let l = self.lay(&server, text);
@@ -377,11 +336,5 @@ mod tests {
     fn a_window_of_no_size_still_has_one() {
         let w = Look { width: f32::NAN, height: -4.0, text_scale: 1e9, ..Look::default() }.window();
         assert_eq!((w.width, w.height, w.text_scale), (800.0, 200.0, 4.0));
-    }
-
-    #[test]
-    fn a_code_is_drawn_square_by_square() {
-        let (side, d) = code("http://127.0.0.1/").unwrap();
-        assert!(side >= 21 && d.starts_with("M0 0h1v1h-1z"));
     }
 }

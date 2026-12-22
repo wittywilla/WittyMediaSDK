@@ -148,7 +148,7 @@ fn failed(name: &str, why: impl fmt::Display) -> Diagnostic {
 }
 
 /// Runs a program, passing on what it prints to standard error, and gives its output's lines.
-pub(crate) fn run(mut c: Command, say: &mut dyn FnMut(&str), mut line: impl FnMut(&str)) -> Result<bool, String> {
+fn run(mut c: Command, say: &mut dyn FnMut(&str), mut line: impl FnMut(&str)) -> Result<bool, String> {
     let program = c.get_program().to_string_lossy().into_owned();
     let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("{program}: {e}"))?;
     let out = child.stdout.take().expect("it is piped");
@@ -217,7 +217,7 @@ fn cargo(p: &Project, name: &str, bin: &str, to: Platform, release: bool, say: &
 /// `CARGO_ENCODED_RUSTFLAGS` when it is set (cargo then ignores `RUSTFLAGS`), else `RUSTFLAGS`.
 pub const STATIC_CRT: &str = "-C target-feature=+crt-static";
 
-pub(crate) fn static_crt(c: &mut Command) {
+fn static_crt(c: &mut Command) {
     let (name, value) = static_crt_flags(std::env::var("CARGO_ENCODED_RUSTFLAGS").ok(), std::env::var("RUSTFLAGS").ok());
     c.env(name, value);
 }

@@ -66,9 +66,11 @@ impl Shelf<'_> {
         q.detail = Some(true);
         q.watched_by = Some(ME.into());
         let page = self.rt.block_on(self.core.client().list_items(&q)).map_err(said)?;
+        // A file that was opened on its own is in none of the person's folders.
+        let loose = self.core.host.loose_libraries();
         Ok(SourceResult {
             more: page.next.is_some(),
-            items: page.items.iter().map(|i| self.core.shown(i)).collect(),
+            items: page.items.iter().filter(|i| !loose.contains(&i.library)).map(|i| self.core.shown(i)).collect(),
             ..SourceResult::default()
         })
     }
@@ -273,7 +275,7 @@ impl Resolver for Shelf<'_> {
         let id = self.params.get("item").ok_or(SourceError::NotFound)?;
         let i = self.rt.block_on(self.core.item(id)).map_err(said)?;
         let mut shown = self.core.shown(&i);
-        let kind = self.libraries.iter().find(|l| l.id == i.library).map_or("", |l| l.kind.as_str());
+        let kind = self.params.get("libraryKind").map_or("", String::as_str);
         shown.actions = self.actions("item", &i.id, kind, &i.kind);
         Ok(shown)
     }

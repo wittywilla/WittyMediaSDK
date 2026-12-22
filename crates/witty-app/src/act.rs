@@ -8,7 +8,7 @@ use crate::{
     own,
 };
 use axum::body::{Body, to_bytes};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::{collections::BTreeMap, sync::Arc};
 use witty_api::{Problem, host as api, module};
 use witty_screens::{Action, Answer, Props, PropsExt, catalogue::CommandSpec, command_module};
@@ -61,10 +61,9 @@ fn filled(v: &Value, params: &Map<String, Value>, used: &mut Vec<String>) -> Val
     }
 }
 
-/// Calls one of the module's routes with these values. What isn't in its path goes in the body, or for
-/// a GET or a DELETE in the query. An SDUI Answer is done as it says; after anything else the page is
-/// asked for again.
-pub async fn ask(core: &Core, r: Request, params: &Map<String, Value>) -> Result<Answer, Problem> {
+/// Calls one of the module's routes with these values, and gives its JSON. What isn't in its path goes in
+/// the body, or for a GET or a DELETE in the query.
+pub async fn answer(core: &Core, r: Request, params: &Map<String, Value>) -> Result<Value, Problem> {
     let mut used = Vec::new();
     let own = format!("/api/v2/modules/{}", core.setup.manifest.id);
     let path = r.path.strip_prefix(&own).unwrap_or(&r.path);
@@ -90,6 +89,13 @@ pub async fn ask(core: &Core, r: Request, params: &Map<String, Value>) -> Result
         return Err(serde_json::from_value(said)
             .unwrap_or_else(|_| Problem::new(status, "WM3002", "It didn't work", format!("the module answered {status}"))));
     }
+    Ok(said)
+}
+
+/// Calls one of the module's routes. An SDUI Answer is done as it says; after anything else the page is
+/// asked for again.
+pub async fn ask(core: &Core, r: Request, params: &Map<String, Value>) -> Result<Answer, Problem> {
+    let said = answer(core, r, params).await?;
     // Only what is an Answer is taken for one: a route may answer anything.
     let fields = ["errors", "set", "replace", "refresh", "go", "close", "message", "tone"];
     let is_answer = said.as_object().is_some_and(|o| !o.is_empty() && o.keys().all(|k| fields.contains(&k.as_str())));
@@ -139,10 +145,18 @@ pub async fn command(core: &Arc<Core>, a: &Action, screen: &str, section: &str) 
 async fn modules(core: &Core, spec: &CommandSpec, a: &Action, screen: &str, section: &str) -> Result<Answer, Problem> {
     let mut params: BTreeMap<String, Value> = a.params.clone().into_iter().collect();
     core.real(&mut params).await;
+    // A library is on a page by its number, and the module knows it by the host's id.
+    let mut item = a.item.clone();
+    if item.parse::<i64>().is_ok()
+        && core.item(&item).await.is_err()
+        && let Some(l) = core.library(&item).await
+    {
+        item = l.id;
+    }
     if spec.ui_command() {
         let name = spec.op.split_once(':').map_or("", |(_, n)| n);
         let some = |s: &str| Some(s.to_owned()).filter(|s| !s.is_empty());
-        let r = module::CommandRequest { screen: screen.into(), section: some(section), item: some(&a.item), params };
+        let r = module::CommandRequest { screen: screen.into(), section: some(section), item: some(&item), params };
         return core.host.command(Some(&core.me), name, &r).await;
     }
     // A form's values are what the route is given, as if each were a param of its own.
@@ -150,8 +164,8 @@ async fn modules(core: &Core, spec: &CommandSpec, a: &Action, screen: &str, sect
     if let Some(Value::Object(values)) = all.remove("values") {
         all.extend(values);
     }
-    if !a.item.is_empty() {
-        all.insert("item".into(), a.item.clone().into());
+    if !item.is_empty() {
+        all.insert("item".into(), item.into());
     }
     // The commands' resolve gives a method and a path; one that names an operation is found by it.
     let (method, path) = if spec.path.is_empty() {
@@ -220,14 +234,10 @@ pub fn check(rows: &[&witty_screens::Node], values: &Props) -> BTreeMap<String, 
     out
 }
 
-/// What the page is told of a problem.
-pub fn trouble(p: &Problem) -> Value {
-    json!({"title": p.title, "text": p.detail, "code": p.code, "tone": if p.status == 501 { "info" } else { "danger" }})
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn map(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()

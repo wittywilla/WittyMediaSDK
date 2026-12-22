@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-// The app's window. The app lays every page out with the renderer all apps share, and this puts what it
+// The app in a browser or a web view. The app lays every page out with the renderer all apps share, and this puts what it
 // says where it says, turns what is selected into calls, and moves focus. It works out no layout itself.
 
 import { ask, connect, saveAs } from './bridge.js'
@@ -20,6 +20,10 @@ let state
 let base
 let layers = []
 const top = () => layers.at(-1) ?? base
+/** The one place that is shown alone, in a web view of an app that draws the rest itself. */
+const only = new URLSearchParams(location.search).get('only')
+/** Tells that app where the place leads, or that it is done. */
+const leave = (to = '', as = '') => ask('/app/leave', { route: only, to, as }).catch(failed)
 
 function el(tag, props = {}, ...children) {
   const n = document.createElement(tag)
@@ -178,7 +182,7 @@ class Place {
 
   /** Asks the app about this place, and gives what it says. */
   say(path, more = {}) {
-    return ask(`/app/${path}`, { visit: this.id, look: this.look(), seen: this.at, layer: this.layer, ...more })
+    return ask(`/app/${path}`, { visit: this.id, look: this.look(), seen: this.at, layer: this.layer || !!only, ...more })
   }
 
   /** Asks for something that is drawn. Only the last asked for is. */
@@ -837,7 +841,7 @@ class Place {
     const [t, r, b, l] = d.view.whole ? [0, 0, 0, 0] : d.insets
     if (!this.whole?.isConnected) {
       const frame = this.makeFrame(d.view)
-      const bar = d.view.whole && el('div', { className: 'bar' }, el('button', { type: 'button', className: 'plain', on: { click: () => back() } }, 'Back'), el('h1', {}, d.title))
+      const bar = d.view.whole && !only && el('div', { className: 'bar' }, el('button', { type: 'button', className: 'plain', on: { click: () => back() } }, 'Back'), el('h1', {}, d.title))
       this.whole = el('div', { className: 'whole' }, bar, el('div', { className: 'fills' }, frame))
       this.views.set('', this.link(frame, d.view, (h) => this.tall?.(h)))
       this.root.append(this.whole)
@@ -848,6 +852,7 @@ class Place {
   }
 
   async closed(result) {
+    if (only && !this.layer) return leave()
     if (this.layer) closeLayer(this)
     else back(true)
     // The folders a view found are added as if they were chosen one by one.
@@ -895,6 +900,7 @@ async function relook() {
 
 /** Opens a place: over the page as a layer, in place of this one, or as the next. */
 async function go({ to, as = '' }) {
+  if (only) return leave(to, as)
   const view = /^\/view\/([^/?]+)/.exec(to)?.[1]
   const layer = as === 'layer' || (view && state.views[decodeURIComponent(view)]?.display === 'dialog')
   try {
@@ -948,6 +954,7 @@ async function back(asked = false) {
     Object.assign(f, { more: false, group: '', drawer: null })
     return p.redraw()
   }
+  if (only) return leave()
   if (history.state?.n > 0) history.back()
 }
 
@@ -1101,7 +1108,7 @@ function listen() {
     if (n.type === 'scan') scan(n)
     else if (n.type === 'changed') changed(100)
     else if (n.type === 'note') note(n)
-    else if (n.type === 'go') go({ to: n.route })
+    else if (n.type === 'go') { if (!only) go({ to: n.route, as: n.as }) }
     else if (n.type === 'look') (state.look = n.look, relook())
     else if (n.type === 'quit' && !n.asked) gone(`${state.name} has stopped`)
     else if (n.type === 'settings') {
@@ -1124,7 +1131,7 @@ async function start() {
   if (history.state?.route) await comeBack(history.state)
   else {
     history.replaceState({ n: 0 }, '')
-    await base.open('/')
+    await base.open(only ?? '/')
     keepPlace()
   }
   state.notes.forEach((text) => note({ text, tone: 'danger' }))

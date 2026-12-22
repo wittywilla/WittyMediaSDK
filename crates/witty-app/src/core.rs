@@ -2,19 +2,27 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The module running on its own: WittyHost over the person's folders, the module's screens, and what
-//! the app tells its page as things happen.
+//! the app is told as things happen.
 
 use crate::{
     config::{Config, Folder},
-    extras::Extras,
+    data::Files,
+    event::{Event, Events, Note},
     own, paths,
     visit::Visits,
 };
-use serde_json::{Value, json};
+use axum::{
+    body::Body,
+    http::{HeaderMap, HeaderValue, Request, Response, header},
+};
+use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, OnceLock},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use tokio::sync::broadcast;
 use witty_api::{Problem, host as api, module};
@@ -25,7 +33,6 @@ use witty_screens::{
     EnumOption, Item as Shown, ModuleSet, ModuleUi, RouteSpec,
     catalogue::{CommandSpec, SourceSpec},
 };
-use witty_screens_text::Text;
 
 /// The one person the app has.
 pub const ME: &str = "1";
@@ -48,8 +55,8 @@ pub struct Setup {
     pub programs: BTreeMap<String, PathBuf>,
     /// The folder of programs the app brings for the module, such as `ffmpeg`.
     pub tools: Option<PathBuf>,
-    /// What the module adds for its app.
-    pub extras: Extras,
+    /// What the app is called: the module's name, unless the app has one of its own.
+    pub name: String,
     /// Where the app keeps its things.
     pub data: PathBuf,
 }
@@ -79,7 +86,8 @@ impl Setup {
         Self::with(dir, manifest, checked.routes, commands, BTreeMap::new(), data)
     }
 
-    /// A module whose programs were built apart from its folder, as `witty app` does.
+    /// A module whose programs aren't in its folder: `commands` starts each of its processes, and
+    /// `programs` are the others it starts, by name.
     pub fn with(
         dir: PathBuf,
         manifest: Manifest,
@@ -88,18 +96,10 @@ impl Setup {
         programs: BTreeMap<String, PathBuf>,
         data: Option<PathBuf>,
     ) -> Result<Self, String> {
-        let extras = Extras::read(&dir)?;
-        let name = if extras.name.is_empty() { &manifest.name } else { &extras.name };
         let data = data
-            .or_else(|| paths::data(&manifest.id, name))
+            .or_else(|| paths::data(&manifest.id, &manifest.name))
             .ok_or_else(|| format!("This computer doesn't say where your files are kept. Set {} to a folder.", paths::DATA))?;
-        let tools = paths::packed_tools(&dir);
-        Ok(Self { dir, manifest, routes, commands, programs, tools, extras, data })
-    }
-
-    /// What the app is called.
-    pub fn name(&self) -> &str {
-        if self.extras.name.is_empty() { &self.manifest.name } else { &self.extras.name }
+        Ok(Self { dir, name: manifest.name.clone(), manifest, routes, commands, programs, tools: None, data })
     }
 }
 
@@ -119,21 +119,24 @@ pub(crate) struct Core {
     pub name: String,
     pub me: module::Person,
     pub visits: Visits,
-    pub text: Mutex<Text>,
-    /// `http://127.0.0.1:1234`, once the door is open.
-    pub base: OnceLock<String>,
+    /// Where the person stopped in each book.
+    pub readers: Readers,
+    /// What the files of the items are, wherever they are.
+    pub files: Mutex<Files>,
+    /// There is a library to show: a folder, or one the module made.
+    shelves: AtomicBool,
     config: Mutex<Config>,
     scans: Mutex<BTreeMap<String, Progress>>,
     /// What went wrong as the app started, until it has been read.
     notes: Mutex<Vec<String>>,
     /// Where the page of a source of the module's goes on, by the source and how far in it is.
     cursors: Mutex<HashMap<String, String>>,
-    news: broadcast::Sender<Value>,
+    news: broadcast::Sender<Event>,
     /// What there was to open before a page was there to open it.
-    waiting: Mutex<Vec<Value>>,
+    waiting: Mutex<Vec<Event>>,
 }
 
-/// The app's core. Clones are the same one.
+/// A module that runs as an app, over the person's own folders and files. Clones are the same one.
 #[derive(Clone)]
 pub struct App(pub(crate) Arc<Core>);
 
@@ -143,7 +146,7 @@ impl std::fmt::Debug for App {
     }
 }
 
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
@@ -197,7 +200,8 @@ impl App {
             .device(module::DeviceKind::Desktop, platform);
         o.programs.clone_from(&setup.programs);
         o.keep = Some(setup.data.join("module"));
-        o.readers = Readers::kept(setup.data.join("places.json"));
+        let readers = Readers::kept(setup.data.join("places.json"));
+        o.readers = readers.clone();
         o.tools.clone_from(&setup.tools);
         for f in &config.folders {
             // A drive that isn't plugged in must not keep the app from starting.
@@ -215,16 +219,18 @@ impl App {
             config.welcomed = true;
         }
         let ui = screens(&setup, &mut notes);
-        let host = WittyHost::start(o).map_err(|p| format!("{} couldn't start. {}: {}", setup.name(), p.title, p.detail))?;
+        let host = WittyHost::start(o).map_err(|p| format!("{} couldn't start. {}: {}", setup.name, p.title, p.detail))?;
+        let files = Files::load(&setup.data.join("files.json"));
         let core = Arc::new(Core {
-            name: setup.name().to_owned(),
+            name: setup.name.clone(),
             host,
             ui,
             setup,
             me,
             visits: Visits::default(),
-            text: Mutex::default(),
-            base: OnceLock::new(),
+            readers,
+            files: Mutex::new(files),
+            shelves: AtomicBool::new(false),
             config: Mutex::new(config),
             scans: Mutex::default(),
             notes: Mutex::new(notes),
@@ -238,7 +244,7 @@ impl App {
 
     /// Stops the module: its processes are asked to end, and what they keep is written.
     pub async fn stop(&self) {
-        self.0.say(json!({"type": "quit"}));
+        self.0.say(Event::Quit { asked: false });
         self.0.host.stop().await;
     }
 
@@ -252,18 +258,86 @@ impl App {
         &self.0.host
     }
 
-    /// Opens places in the app, or files of this computer, in the page that shows.
-    pub fn open(&self, what: &[String]) {
+    /// Where the app keeps its things.
+    pub fn data(&self) -> &Path {
+        &self.0.setup.data
+    }
+
+    /// The module's manifest.
+    pub fn manifest(&self) -> &Manifest {
+        &self.0.setup.manifest
+    }
+
+    /// The one person the app has.
+    pub fn person(&self) -> &module::Person {
+        &self.0.me
+    }
+
+    /// How the person wants the app to look: `light`, `dark`, or empty to follow the system.
+    pub fn look(&self) -> String {
+        self.0.config().look
+    }
+
+    /// The folders the module scans.
+    pub fn folders(&self) -> Vec<Folder> {
+        self.0.config().folders
+    }
+
+    /// Adds a folder the module scans, and scans it while the app goes on. `kind` is a library kind the
+    /// module scans, its first one when it is empty. Why it can't be added is said in plain words.
+    pub fn add_folder(&self, name: &str, kind: &str, path: &Path) -> Result<(), String> {
+        let kinds = self.0.kinds();
+        let kind = if kind.is_empty() { kinds.first().map_or("", String::as_str) } else { kind };
+        if !kinds.iter().any(|k| k == kind) {
+            return Err(format!("{} reads no folder of that kind.", self.0.name));
+        }
+        self.0.add_folder(self.0.config().check(name, kind, &path.to_string_lossy())?)
+    }
+
+    /// What happens from now on, after what waited for someone to listen.
+    pub fn events(&self) -> Events {
+        self.0.news()
+    }
+
+    /// What went wrong as the app started, in plain words, once.
+    pub fn notes(&self) -> Vec<String> {
+        self.0.take_notes()
+    }
+
+    /// What the module does on a server and can't do here: a title, and why. None of it is on a page as
+    /// something to choose; an app may say it on a page of its own.
+    pub fn absent(&self) -> Vec<(String, String)> {
+        own::needs(&self.0)
+    }
+
+    /// Opens one file straight from the disk, as a double click, a drop or the command line asks, and
+    /// gives its place in the app for [`visit`](Self::visit). Its folder isn't scanned and becomes no
+    /// folder of the app's; the module may read the files beside it. Where the person stopped in it is
+    /// there again, also after it was moved. A file the module doesn't open is 415.
+    pub async fn open(&self, file: &Path) -> Result<String, Problem> {
+        self.0.open(file).await
+    }
+
+    /// Opens what the system or another start of the app hands over: files of this computer, or places in
+    /// the app. Each comes as [`Event::Go`], or as a [`Note`] saying why it can't be opened. Call it in the
+    /// app's tokio runtime.
+    pub fn hand(&self, what: Vec<String>) {
         let core = self.0.clone();
-        let what = what.to_vec();
         tokio::spawn(async move {
             for w in what {
                 match core.place(&w).await {
-                    Ok(route) => core.say(json!({"type": "go", "route": route})),
-                    Err(why) => core.say(json!({"type": "note", "text": why, "tone": "warning"})),
+                    Ok(route) => core.say(Event::Go { route, present: String::new() }),
+                    Err(p) => core.say(Event::Note(Note { tone: "warning".into(), ..Note::of(&p) })),
                 }
             }
         });
+    }
+
+    /// What an address in a page gives: a picture (`/api/app/picture/…`) or what the module serves itself
+    /// (`/api/v2/modules/…`), read as the person. `headers` may ask for a range. Addresses of the web
+    /// aren't the app's: get those yourself.
+    pub async fn get(&self, address: &str, headers: &HeaderMap) -> Result<Response<Body>, Problem> {
+        self.0.get(address, headers).await
     }
 }
 
@@ -333,7 +407,7 @@ fn tell(core: &Arc<Core>) {
             match e.kind {
                 Kind::Notification => {
                     let text = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
-                    c.say(json!({"type": "note", "title": text("title"), "text": text("body"), "link": text("link")}));
+                    c.say(Event::Note(Note { title: text("title"), link: text("link"), ..Note::new(text("body"), "") }));
                 }
                 Kind::State if matches!(e.data["state"].as_str(), Some("waiting" | "disabled")) => {
                     let gone = e.data["state"] == "disabled";
@@ -342,7 +416,8 @@ fn tell(core: &Arc<Core>) {
                     } else {
                         format!("A part of {} stopped, and starts again in a moment.", c.name)
                     };
-                    c.say(json!({"type": "note", "text": text, "detail": e.data["why"], "tone": if gone { "danger" } else { "warning" }}));
+                    let detail = e.data["why"].as_str().unwrap_or_default().to_owned();
+                    c.say(Event::Note(Note { detail, ..Note::new(text, if gone { "danger" } else { "warning" }) }));
                 }
                 _ => {}
             }
@@ -351,23 +426,23 @@ fn tell(core: &Arc<Core>) {
 }
 
 impl Core {
-    /// Tells every page that is open.
-    pub fn say(&self, news: Value) {
-        if let Err(e) = self.news.send(news) {
-            // Nobody listens yet. Where to go waits for the page; the rest it finds as it opens.
-            if matches!(e.0["type"].as_str(), Some("go" | "note")) {
-                locked(&self.waiting).push(e.0);
+    /// Tells everyone who listens.
+    pub fn say(&self, news: Event) {
+        if let Err(broadcast::error::SendError(e)) = self.news.send(news) {
+            // Nobody listens yet. Where to go waits for them; the rest they find as they start.
+            if matches!(e, Event::Go { .. } | Event::Note(_)) {
+                locked(&self.waiting).push(e);
             }
         }
     }
 
-    /// What happens from now on, after what waited for a page.
-    pub fn news(&self) -> (Vec<Value>, broadcast::Receiver<Value>) {
+    /// What happens from now on, after what waited for someone to listen.
+    pub fn news(&self) -> Events {
         let now = self.news.subscribe();
-        (std::mem::take(&mut *locked(&self.waiting)), now)
+        Events { waited: std::mem::take(&mut *locked(&self.waiting)).into(), now }
     }
 
-    fn heard(&self, e: &module::Event) {
+    fn heard(self: &Arc<Self>, e: &module::Event) {
         use api::events as ev;
         let library = e.data["library"].as_str().unwrap_or_default().to_owned();
         let running = match e.r#type.as_str() {
@@ -382,13 +457,14 @@ impl Core {
             }
             ev::LIBRARY_SCAN_FINISHED => {
                 locked(&self.scans).remove(&library);
+                self.settle_later();
                 false
             }
             _ => return,
         };
         let name = self.config().folders.iter().find(|f| witty_host::folder_library_id(&f.path) == library).map(|f| f.name.clone());
         let at = locked(&self.scans).get(&library).copied().unwrap_or_default();
-        self.say(json!({"type": "scan", "library": number(&library).to_string(), "name": name, "running": running, "done": at.done, "found": at.found}));
+        self.say(Event::Scan { library: number(&library).to_string(), name, running, done: at.done, found: at.found });
     }
 
     /// The scan of a library that runs now.
@@ -441,8 +517,34 @@ impl Core {
         self.setup.manifest.extends.scan.as_ref().map_or(&[], |s| &s.library_kinds)
     }
 
+    /// The person's folders, and the libraries the module made itself. Where single files were opened
+    /// is none of them.
     pub async fn libraries(&self) -> Vec<api::Library> {
-        self.client().list_libraries().await.map(|l| l.libraries).unwrap_or_default()
+        let loose = self.host.loose_libraries();
+        let mut all = self.client().list_libraries().await.map(|l| l.libraries).unwrap_or_default();
+        all.retain(|l| !loose.contains(&l.id));
+        self.shelves.store(!all.is_empty(), Ordering::Relaxed);
+        all
+    }
+
+    /// The library of an item, also of a file that was opened on its own.
+    pub async fn whose(&self, i: &api::Item) -> Option<api::Library> {
+        self.client().list_libraries().await.ok()?.libraries.into_iter().find(|l| l.id == i.library)
+    }
+
+    /// Whether the app has what a server's pages of libraries show: folders the module scans, or
+    /// libraries it made itself.
+    pub fn has_shelves(&self) -> bool {
+        !self.kinds().is_empty() || self.shelves.load(Ordering::Relaxed)
+    }
+
+    /// The programs a server could start that are here (`tool:ffmpeg`), by name.
+    pub fn tools(&self) -> Vec<String> {
+        let m = &self.setup.manifest;
+        let named = m.permission("programs").into_iter().flat_map(|p| &p.programs).filter_map(|p| p.strip_prefix("tool:"));
+        let mut all: Vec<String> = named.filter(|t| self.host.has_program(&format!("tool:{t}"))).map(str::to_owned).collect();
+        all.dedup();
+        all
     }
 
     /// A library by the number pages know it by, or by the host's own id.
@@ -476,9 +578,9 @@ impl Core {
         let core = self.clone();
         tokio::spawn(async move {
             if let Err(p) = core.host.add_folder_library(&f.name, &f.kind, &f.path).await {
-                core.say(json!({"type": "note", "text": format!("{} couldn't be read: {}", f.name, p.detail), "tone": "danger"}));
+                core.say(Event::Note(Note::new(format!("{} couldn't be read: {}", f.name, p.detail), "danger")));
             }
-            core.say(json!({"type": "changed"}));
+            core.say(Event::Changed);
         });
         Ok(())
     }
@@ -487,7 +589,7 @@ impl Core {
     pub fn remove_folder(&self, path: &Path) -> Result<(), String> {
         self.change(|c| c.folders.retain(|f| f.path != path))?;
         let _ = self.host.remove_library(&witty_host::folder_library_id(path)); // one that wasn't there as the app started has none
-        self.say(json!({"type": "changed"}));
+        self.say(Event::Changed);
         Ok(())
     }
 
@@ -499,37 +601,67 @@ impl Core {
                 let core = self.clone();
                 tokio::spawn(async move {
                     if let Err(p) = core.host.rescan(&id).await {
-                        core.say(json!({"type": "note", "text": format!("{} couldn't be read: {}", f.name, p.detail), "tone": "danger"}));
+                        core.say(Event::Note(Note::new(format!("{} couldn't be read: {}", f.name, p.detail), "danger")));
                     }
                 });
             }
         }
     }
 
-    /// The place in the app for what was asked: a place already, or the item of a file of this computer.
-    pub async fn place(&self, what: &str) -> Result<String, String> {
+    /// The place in the app for what was asked: a place already, or a file of this computer.
+    async fn place(&self, what: &str) -> Result<String, Problem> {
         let there = Path::new(what);
         // A place in the app starts with a slash too, so a file wins only when it is there.
         if what.starts_with('/') && !what.starts_with("//") && !there.is_file() {
             return Ok(what.to_owned());
         }
-        let file = crate::config::whole(there).map_err(|_| format!("There is no file {what}."))?;
-        let folder = self.config().folders.into_iter().find(|f| file.starts_with(&f.path));
-        let Some(f) = folder else {
-            return Err(format!("{} isn't in a folder the app has. Add its folder in Settings to open it.", file.display()));
-        };
-        let inside = file.strip_prefix(&f.path).unwrap_or(&file).to_string_lossy().replace('\\', "/");
-        let mut q = api::ListItemsParams { library: Some(witty_host::folder_library_id(&f.path)), limit: Some(100), ..Default::default() };
-        loop {
-            let page = self.client().list_items(&q).await.map_err(|p| p.detail)?;
-            if let Some(i) = page.items.iter().find(|i| i.files.iter().any(|f| f.path == inside)) {
-                return Ok(format!("/play/{}", witty_api::rt::escape(&i.id)));
-            }
-            match page.next {
-                Some(next) => q.cursor = Some(next),
-                None => return Err(format!("{} hasn't been read yet, or isn't a file {} opens.", file.display(), self.name)),
+        self.open(there).await
+    }
+
+    async fn open(&self, file: &Path) -> Result<String, Problem> {
+        let i = self.host.open_file(file).await?;
+        self.known(&i.id).await;
+        // It opens all the same, and what waits for it is tried again the next time.
+        if let Err(p) = self.settle().await {
+            self.say(Event::Note(Note { tone: "warning".into(), ..Note::of(&p) }));
+        }
+        let id = witty_api::rt::escape(&i.id);
+        // Without a view that opens it, the module's page for such an item shows it.
+        Ok(if self.opens(&i).is_some() { format!("/play/{id}") } else { format!("/item/{id}") })
+    }
+
+    async fn get(&self, address: &str, headers: &HeaderMap) -> Result<Response<Body>, Problem> {
+        let gone = || Problem::new(404, "WM4001", "It isn't there", format!("{address} isn't in the app"));
+        let (path, query) = crate::visit::split(address);
+        if let Some(of) = path.strip_prefix("/api/app/picture/") {
+            let (item, kind) = of.split_once('/').ok_or_else(gone)?;
+            let item = percent_encoding::percent_decode_str(item).decode_utf8_lossy();
+            let width = query.get("w").or_else(|| query.get("width")).and_then(|w| w.parse().ok());
+            // The host makes an address with a ticket for a picture, which it is then asked for with.
+            let made = self.host.image_url("", &self.me, &item, kind, width)?;
+            let ticket = crate::visit::split(&made).1.remove("ticket").ok_or_else(gone)?;
+            let (kind, bytes) = self.host.picture(&item, &ticket)?;
+            let r = Response::builder().header(header::CONTENT_TYPE, kind).body(Body::from(bytes));
+            return r.map_err(|e| Problem::mismatch(e.to_string()));
+        }
+        let base = format!("/api/v2/modules/{}/", self.setup.manifest.id);
+        // Its own slash stays, as the module's routes start with one.
+        let path = address.strip_prefix(&base).map(|p| format!("/{p}")).ok_or_else(gone)?;
+        let mut ask = Request::get(path);
+        // Never a cookie of the app's: the module has nothing to do with it.
+        for k in [header::RANGE, header::IF_NONE_MATCH, header::IF_MODIFIED_SINCE, header::ACCEPT] {
+            if let Some(v) = headers.get(&k) {
+                ask = ask.header(k, v);
             }
         }
+        let ask = ask.body(Body::empty()).map_err(|e| Problem::mismatch(e.to_string()))?;
+        let mut a = self.host.request(Some(&self.me), ask).await?;
+        let h = a.headers_mut();
+        h.remove(header::SET_COOKIE);
+        // Where it is shown at an address of the app's, a page in it must not run as the app's.
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+        h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+        Ok(a)
     }
 
     /// How an item opens: in one of the module's views, or at the module's own page for it.

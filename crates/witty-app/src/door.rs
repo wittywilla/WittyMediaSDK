@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The app's own page, and what it asks for. It listens on this computer only, and answers only a
-//! window or a browser that was given a one-time address: nothing else on the computer, and no site
-//! open in a browser on it, can ask it anything.
+//! The module at an address of this computer: its views, for an app that shows one, and the whole app as
+//! a page for a browser, which is what `witty app` opens for whoever makes the module.
+//!
+//! It listens on this computer only, and answers only a browser or a web view that was given a one-time
+//! address: nothing else on the computer, and no site open in a browser on it, can ask it anything.
 
 use crate::{
-    act,
-    core::{App, Core},
-    draw::{Look, Seen},
-    lock::{self, Ask, Door as Told},
-    own,
-    visit::{Visit, What},
+    Event, Note,
+    core::{App, Core, locked},
+    draw::{Drawn, Look, Seen},
+    place::{Done, Place, aside, web},
+    visit::What,
 };
 use axum::{
     Json, Router,
@@ -21,24 +22,26 @@ use axum::{
     middleware::{self, Next},
     response::{
         IntoResponse, Response,
-        sse::{Event, KeepAlive, Sse},
+        sse::{Event as Sent, KeepAlive, Sse},
     },
     routing::{get, post},
 };
-use futures_util::StreamExt;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     net::Ipv4Addr,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use subtle::ConstantTimeEq;
-use tokio::{runtime::Handle, sync::watch};
-use tokio_stream::wrappers::BroadcastStream;
+use tokio::sync::watch;
 use witty_api::Problem;
-use witty_screens::{Action, Answer, PropsExt, scene::Towards};
+use witty_screens::{
+    Action, Document, Node, catalogue,
+    scene::{Colour, Paint, Scene, TextStyle, Towards},
+};
+use witty_screens_text::Text;
 use witty_viewhost::ViewHost;
 
 /// How long a one-time address is good for.
@@ -64,10 +67,10 @@ struct Shared {
     keys: Mutex<Vec<(String, Instant)>>,
     /// In the cookie a browser gets for one.
     cookie: String,
-    /// What another start of the app says to hand over what it was asked to open.
-    secret: String,
-    /// Asked when another start of the app hands over: the window comes to the front.
-    show: Box<dyn Fn() + Send + Sync>,
+    /// Opens an address of the web in the person's browser.
+    web: Box<dyn Fn(&str) + Send + Sync>,
+    /// Measures the words of a page with the fonts it is shown in.
+    text: Mutex<Text>,
     views: ViewHost,
     /// How many pages listen.
     pages: watch::Sender<usize>,
@@ -75,7 +78,8 @@ struct Shared {
 
 type Doored = State<Arc<Shared>>;
 
-/// The open door of the app: its own page, at an address of this computer.
+/// The module at an address of this computer. It is there until the program ends, and costs nothing
+/// while nobody asks it anything. Clones are the same one.
 #[derive(Clone)]
 pub struct Door(Arc<Shared>);
 
@@ -90,55 +94,56 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl Door {
-    /// Opens it on a free port of this computer. `show` is called when the app is started again while
-    /// this one runs.
-    pub async fn open(app: &App, show: impl Fn() + Send + Sync + 'static) -> std::io::Result<Self> {
+    /// Opens it on a free port of this computer. `web` opens an address of the web in the person's own
+    /// browser: it is always one that starts with `https:`, `http:` or `mailto:`.
+    pub async fn open(app: &App, web: impl Fn(&str) + Send + Sync + 'static) -> std::io::Result<Self> {
         // Never another address than the computer's own, whatever is asked for.
         let l = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-        let door = Self::at(app, l.local_addr()?.to_string(), show);
+        let door = Self::at(app, l.local_addr()?.to_string(), web);
         let routes = door.router();
         tokio::spawn(async move { drop(axum::serve(l, routes).await) });
         Ok(door)
     }
 
-    fn at(app: &App, host: String, show: impl Fn() + Send + Sync + 'static) -> Self {
+    fn at(app: &App, host: String, web: impl Fn(&str) + Send + Sync + 'static) -> Self {
         let core = app.0.clone();
-        let _ = core.base.set(format!("http://{host}"));
         let o = witty_viewhost::Options { host: host.clone(), key: witty_hostkit::secret() };
         let views = ViewHost::kept(Arc::new(core.host.clone()), o, core.setup.data.join("views.json"));
-        let (cookie, secret) = (witty_hostkit::secret(), witty_hostkit::secret());
         Self(Arc::new(Shared {
             core,
             host,
             keys: Mutex::default(),
-            cookie,
-            secret,
-            show: Box::new(show),
+            cookie: witty_hostkit::secret(),
+            web: Box::new(web),
+            text: Mutex::default(),
             views,
             pages: watch::channel(0).0,
         }))
     }
 
-    /// An address that opens the app once, for its window or for a browser. It is good for ten minutes
-    /// and for one use, and isn't for anyone else.
+    /// An address for a web view that shows one place alone: a view of the module's at its
+    /// [`route`](Place::route), with no menu and no bar. Where the view leads comes to the app as
+    /// [`Event::Go`], and when it is done as [`Event::Closed`]. The address is good for ten minutes and for
+    /// one use.
+    pub fn view(&self, route: &str) -> String {
+        format!("{}&only={}", self.address(), witty_api::rt::escape(route))
+    }
+
+    /// An address that opens the whole app once, in a browser. It is good for ten minutes and for one use,
+    /// and isn't for anyone else.
     pub fn address(&self) -> String {
         let key = witty_hostkit::secret();
-        let mut keys = self.0.keys.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut keys = locked(&self.0.keys);
         keys.retain(|(_, made)| made.elapsed() < KEY_LASTS);
         keys.push((key.clone(), Instant::now()));
         format!("http://{}/?key={key}", self.0.host)
     }
 
-    /// Whether an address is one of the app's own, which its window may go to.
+    /// Whether an address is one of the app's own, which a web view of it may go to.
     pub fn is_own(&self, url: &str) -> bool {
         url.strip_prefix("http://")
             .and_then(|u| u.strip_prefix(self.0.host.as_str()))
             .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
-    }
-
-    /// Where another start of the app hands over what it was asked to open.
-    pub fn told(&self) -> Told {
-        Told { at: self.0.host.clone(), secret: self.0.secret.clone() }
     }
 
     /// How many pages of the app are open.
@@ -163,15 +168,15 @@ impl Door {
             .route("/app/more", post(more))
             .route("/app/jump", post(jump))
             .route("/app/external", post(external))
+            .route("/app/leave", post(leave))
             .route("/app/upload", post(upload).layer(DefaultBodyLimit::max(MAX_UPLOAD)))
-            .route("/api/app/picture/{item}/{kind}", get(picture))
-            .route("/api/v2/modules/{module}/{*path}", get(modules))
+            .route("/api/app/picture/{item}/{kind}", get(gives))
+            .route("/api/v2/modules/{module}/{*path}", get(gives))
             .with_state(d.clone())
             // The page relays what its views ask: the view host's bridge, behind the page's cookie.
             .merge(d.views.bridge())
             .layer(middleware::from_fn_with_state(d.clone(), admit));
         let open = Router::new()
-            .route("/app/ask", post(asked))
             .route("/app/app.js", get(|| async { file("text/javascript; charset=utf-8", SCRIPT.as_bytes()) }))
             .route("/app/bridge.js", get(|| async { file("text/javascript; charset=utf-8", BRIDGE.as_bytes()) }))
             .route("/app/style.css", get(|| async { file("text/css; charset=utf-8", STYLE.as_bytes()) }))
@@ -207,12 +212,16 @@ async fn admit(State(d): Doored, r: Request, next: Next) -> Response {
     if r.uri().path() == "/"
         && let Some(key) = r.uri().query().and_then(|q| q.strip_prefix("key="))
     {
-        let mut keys = d.keys.lock().unwrap_or_else(PoisonError::into_inner);
+        let (key, only) = key.split_once("&only=").unwrap_or((key, ""));
+        // It goes back into an address, and only as what it was made of.
+        let plain = only.bytes().all(|b| b.is_ascii_alphanumeric() || b"%-_.~".contains(&b));
+        let to = if only.is_empty() || !plain { "/".to_owned() } else { format!("/?only={only}") };
+        let mut keys = locked(&d.keys);
         keys.retain(|(_, made)| made.elapsed() < KEY_LASTS);
         if let Some(i) = keys.iter().position(|(k, _)| same(k, key)) {
             keys.remove(i);
             let cookie = format!("{name}={}; Path=/; HttpOnly; SameSite=Strict", d.cookie);
-            return (StatusCode::SEE_OTHER, [(header::LOCATION, "/".to_owned()), (header::SET_COOKIE, cookie)]).into_response();
+            return (StatusCode::SEE_OTHER, [(header::LOCATION, to), (header::SET_COOKIE, cookie)]).into_response();
         }
     }
     let cookies = r.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split("; "));
@@ -225,17 +234,6 @@ async fn admit(State(d): Doored, r: Request, next: Next) -> Response {
         return (StatusCode::UNAUTHORIZED, said).into_response();
     }
     next.run(r).await
-}
-
-/// Another start of the app hands over what it was asked to open. It has no cookie: it read the secret
-/// from a file only the person can read.
-async fn asked(State(d): Doored, h: HeaderMap, Json(a): Json<Ask>) -> StatusCode {
-    if h.contains_key(header::ORIGIN) || !h.get(lock::HEADER).and_then(|v| v.to_str().ok()).is_some_and(|s| same(s, &d.secret)) {
-        return StatusCode::UNAUTHORIZED;
-    }
-    (d.show)();
-    App(d.core.clone()).open(&a.open);
-    StatusCode::NO_CONTENT
 }
 
 async fn page() -> Response {
@@ -277,22 +275,15 @@ impl Drop for Listening {
 
 /// What happens, as it does. It is the only thing an open page has going while nothing happens.
 async fn news(State(d): Doored) -> Response {
-    let (waited, now) = d.core.news();
-    let news = futures_util::stream::iter(waited.into_iter().map(Ok)).chain(BroadcastStream::new(now));
+    let events = d.core.news();
     d.pages.send_modify(|n| *n += 1);
     let here = Listening(d);
-    let s = news.filter_map(move |e| {
-        let _ = &here;
-        let e = e.ok().and_then(|v| Event::default().json_data(v).ok()).map(Ok::<_, std::convert::Infallible>);
-        std::future::ready(e)
+    let s = futures_util::stream::unfold((events, here), |(mut events, here)| async move {
+        let e = events.next().await?;
+        let sent = Sent::default().json_data(e).unwrap_or_default();
+        Some((Ok::<_, std::convert::Infallible>(sent), (events, here)))
     });
     Sse::new(s).keep_alive(KeepAlive::new().interval(Duration::from_secs(120))).into_response()
-}
-
-/// Does what waits for the host away from the runtime's own threads.
-async fn aside<T: Send + 'static>(f: impl FnOnce(&Handle) -> Result<T, Problem> + Send + 'static) -> Result<T, Problem> {
-    let rt = Handle::current();
-    tokio::task::spawn_blocking(move || f(&rt)).await.map_err(|e| Problem::new(500, "WM3004", "The app made a mistake", e.to_string()))?
 }
 
 /// What every call about an open place says.
@@ -310,25 +301,98 @@ fn closed() -> Problem {
     Problem::new(410, "WM4001", "It was closed", "this place in the app isn't open any more".to_owned())
 }
 
-/// Does something with an open place, away from the runtime's own threads.
-async fn with<T: Send + 'static>(
-    d: &Arc<Shared>,
-    id: u64,
-    f: impl FnOnce(&mut Visit, &Arc<Core>, &Handle) -> Result<T, Problem> + Send + 'static,
-) -> Result<T, Problem> {
-    let held = d.core.visits.get(id).ok_or_else(closed)?;
-    let core = d.core.clone();
-    aside(move |rt| f(&mut held.lock().unwrap_or_else(PoisonError::into_inner), &core, rt)).await
+/// The open place a call is about. `under` is the one a layer lies over.
+fn placed(d: &Shared, at: &At, under: Option<u64>) -> Result<Place, Problem> {
+    let held = d.core.visits.get(at.visit).ok_or_else(closed)?;
+    Ok(Place { core: d.core.clone(), held, under: under.and_then(|u| d.core.visits.get(u)), layer: at.layer })
 }
 
-/// An open place as the window paints it.
-fn shown(core: &Core, v: &Visit, at: &At) -> Value {
-    let mut seen = at.seen.clone();
-    seen.frame.current.clone_from(&v.current);
-    seen.frame.route.clone_from(&v.route);
-    let mut text = core.text.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut out = v.drawing(&at.look, &seen, at.layer).draw(core, &mut text);
-    drop(text);
+/// The squares of a QR code, as a path over a box as wide as it says.
+fn code(value: &str) -> Option<(usize, String)> {
+    let c = qrcode::QrCode::new(value).ok()?;
+    let side = c.width();
+    let mut d = String::new();
+    for (i, _) in c.to_colors().iter().enumerate().filter(|(_, c)| **c == qrcode::Color::Dark) {
+        d += &format!("M{} {}h1v1h-1z", i % side, i / side);
+    }
+    Some((side, d))
+}
+
+/// The nodes of a page, by ID.
+fn nodes(doc: &Document) -> HashMap<&str, &Node> {
+    fn walk<'d>(n: &'d Node, out: &mut HashMap<&'d str, &'d Node>) {
+        out.entry(&n.id).or_insert(n);
+        n.children.iter().for_each(|c| walk(c, out));
+    }
+    let mut out = HashMap::new();
+    walk(&doc.root, &mut out);
+    out
+}
+
+/// A scene as the page paints it: words come already broken into lines, and icons as their shapes. `base`
+/// is where the app is, for what a phone scans.
+fn painted(scene: &Scene<'_>, of: Option<&Drawn<'_>>, base: &str, text: &mut Text) -> Value {
+    let found = of.and_then(|d| d.document).map(nodes).unwrap_or_default();
+    let mut out = serde_json::to_value(scene).unwrap_or_default();
+    let Some(o) = out.as_object_mut() else { return Value::Null };
+    for (p, v) in scene.pieces.iter().zip(o.get_mut("pieces").and_then(Value::as_array_mut).into_iter().flatten()) {
+        let paint = &mut v["paint"];
+        match &p.paint {
+            Paint::Text { text: words, style, lines, .. } => {
+                let TextStyle { size, line, weight, family } = *style;
+                // One line is never broken for want of a hair's breadth: it was measured to fit.
+                let laid = text.layout(words, style, p.rect.w.max(1.0) + 0.5, (*lines).max(1));
+                paint["text"] = laid.lines().map(Value::from).collect();
+                paint["style"] =
+                    json!({"size": size, "line": if line > 0.0 { line } else { size * 1.3 }, "weight": weight, "font": family.font()});
+            }
+            Paint::Icon { name, .. } => paint["path"] = catalogue::icon(name).map(|i| i.path.clone()).unwrap_or_default().into(),
+            Paint::Code { value, route } => {
+                let whole = if *route { format!("{base}{value}") } else { (*value).to_owned() };
+                if let Some((side, d)) = code(&whole) {
+                    (paint["side"], paint["path"]) = (side.into(), d.into());
+                }
+            }
+            Paint::View { .. } => {
+                let own = found.get(p.node).map(|n| n.props.iter().filter(|(k, _)| !matches!(k.as_str(), "view" | "library")));
+                paint["params"] = own.into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>().into();
+            }
+            _ => {}
+        }
+    }
+    for (s, v) in scene.stops.iter().zip(o.get_mut("stops").and_then(Value::as_array_mut).into_iter().flatten()) {
+        if let Some(does) = of.and_then(|d| d.does(s)) {
+            v["does"] = does;
+        }
+    }
+    out
+}
+
+const COLOURS: [&str; 15] =
+    ["bg", "bg2", "bg3", "fg", "fg2", "accent", "accentFg", "border", "controlLine", "danger", "focus", "hover", "scrim", "ok", "warn"];
+
+/// An open place as the page paints it.
+fn shown(d: &Shared, p: &Place, at: &At) -> Value {
+    let base = format!("http://{}", d.host);
+    let mut measure = locked(&d.text);
+    // What is painted is broken into lines by the same letters, after everything was measured.
+    let mut lines = Text::default();
+    let mut out = p.draw(&at.look, &at.seen, &mut *measure, |l| {
+        let hex = |c: Colour| Value::from(c.to_string());
+        let colours: Map<String, Value> = COLOURS.iter().map(|n| ((*n).to_owned(), hex(l.theme.colour(n)))).collect();
+        let corner = |n: &str| l.theme.shape.get(n).copied().unwrap_or_default();
+        let corners: Map<String, Value> = ["card", "button", "field"].iter().map(|n| ((*n).to_owned(), corner(n).into())).collect();
+        json!({
+            "page": l.page.as_ref().map(|s| painted(s, Some(l), &base, &mut lines)),
+            "frame": l.frame.as_ref().map(|s| painted(s, None, &base, &mut lines)),
+            "dock": l.dock.as_ref().map(|(at, s)| json!({"at": at, "sheet": s.sheet, "scene": painted(&s.scene, Some(l), &base, &mut lines)})),
+            "insets": l.window.insets,
+            "colours": colours,
+            "corners": corners,
+        })
+    });
+    drop(measure);
+    let v = locked(&p.held);
     out["visit"] = at.visit.into();
     out["route"] = v.route.clone().into();
     out["title"] = v.title.clone().into();
@@ -337,9 +401,14 @@ fn shown(core: &Core, v: &Visit, at: &At) -> Value {
             out["refresh"] = doc.meta.refresh_sec.into();
             out["language"] = doc.meta.language.clone().into();
         }
-        What::View(s) => out["view"] = json!({"name": s.name, "params": s.params, "reads": s.reads, "whole": s.whole}),
+        What::View(s) => out["view"] = json!(s),
     }
     out
+}
+
+/// The same, away from the runtime's own threads, as it takes a moment.
+async fn painting(d: Arc<Shared>, p: Place, at: At) -> Result<Json<Value>, Problem> {
+    aside(move |_| Ok(Json(shown(&d, &p, &at)))).await
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -352,34 +421,24 @@ struct Open {
 
 async fn open(State(d): Doored, Json(o): Json<Open>) -> Result<Json<Value>, Problem> {
     let Open { route, mut at } = o;
-    let core = d.core.clone();
-    let opened = aside(move |rt| {
-        let v = core.visit(rt, &route, &at.look, BTreeMap::new())?;
-        at.visit = core.visits.add(v.clone());
-        Ok(shown(&core, &v, &at))
-    });
-    opened.await.map(Json)
+    let mut p = App(d.core.clone()).visit(&route, &at.look).await?;
+    p.layer = at.layer;
+    at.visit = d.core.visits.add(p.held.clone());
+    painting(d, p, at).await
 }
 
 async fn draw(State(d): Doored, Json(at): Json<At>) -> Result<Json<Value>, Problem> {
-    let drawn = with(&d, at.visit, move |v, core, rt| {
-        // A page is laid out for a kind of window, and is another page in one of another kind.
-        let kind = |l: &Look| (l.form(), witty_screens::breakpoint(l.width as i64), l.locale.clone(), l.touch);
-        if kind(&v.look) != kind(&at.look) {
-            v.again(core, rt, &at.look, true)?;
-        }
-        Ok(shown(core, v, &at))
-    });
-    drawn.await.map(Json)
+    let p = placed(&d, &at, None)?;
+    // A page is laid out for a kind of window, and is another page in one of another kind.
+    p.fit(&at.look).await?;
+    painting(d, p, at).await
 }
 
 /// The page again, as something in the app changed. What someone is typing stays.
 async fn again(State(d): Doored, Json(at): Json<At>) -> Result<Json<Value>, Problem> {
-    let drawn = with(&d, at.visit, move |v, core, rt| {
-        v.again(core, rt, &at.look, true)?;
-        Ok(shown(core, v, &at))
-    });
-    drawn.await.map(Json)
+    let p = placed(&d, &at, None)?;
+    p.again(&at.look).await?;
+    painting(d, p, at).await
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -400,25 +459,15 @@ async fn step(State(d): Doored, Json(s): Json<Step>) -> Result<Json<Value>, Prob
         "up" => Towards::Up,
         _ => Towards::Down,
     };
-    let moved = with(&d, s.at.visit, move |v, core, _| {
-        let mut seen = s.at.seen.clone();
-        seen.frame.current.clone_from(&v.current);
-        let mut text = core.text.lock().unwrap_or_else(PoisonError::into_inner);
-        let to = v.drawing(&s.at.look, &seen, s.at.layer).step(core, (&s.area, &s.node, &s.part), towards, &mut text);
-        Ok(serde_json::to_value(to).unwrap_or_default())
-    });
-    moved.await.map(Json)
+    let p = placed(&d, &s.at, None)?;
+    let to = aside(move |_| Ok(p.step(&s.at.look, &s.at.seen, (&s.area, &s.node, &s.part), towards, &mut *locked(&d.text))));
+    Ok(Json(json!(to.await?)))
 }
 
 async fn pick(State(d): Doored, Json(s): Json<Step>) -> Result<Json<Value>, Problem> {
-    let picked = with(&d, s.at.visit, move |v, core, _| {
-        let mut seen = s.at.seen.clone();
-        seen.frame.current.clone_from(&v.current);
-        let mut text = core.text.lock().unwrap_or_else(PoisonError::into_inner);
-        let p = v.drawing(&s.at.look, &seen, s.at.layer).pick(core, &s.node, &s.part, &mut text);
-        Ok(serde_json::to_value(p).unwrap_or_default())
-    });
-    picked.await.map(Json)
+    let p = placed(&d, &s.at, None)?;
+    let picked = aside(move |_| Ok(p.pick(&s.at.look, &s.at.seen, &s.node, &s.part, &mut *locked(&d.text))));
+    Ok(Json(json!(picked.await?)))
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -433,123 +482,18 @@ struct Act {
     action: Action,
 }
 
-/// What a problem is to the page: a note, never a failed call, as the page goes on.
-fn told(p: &Problem) -> Value {
-    json!({ "note": act::trouble(p) })
-}
-
-/// Does what an answer says of the places that are open, and tells the page the rest.
-async fn answered(d: &Arc<Shared>, at: &At, under: Option<u64>, a: Answer) -> Value {
-    let (look, answer, closes) = (at.look.clone(), a.clone(), a.close || a.go.is_some());
-    let ask = with(d, at.visit, move |v, core, rt| {
-        let ask = v.answered(&answer);
-        if ask && !answer.close {
-            v.again(core, rt, &look, false)?;
-        }
-        if under.is_none() {
-            v.fill(&answer.set);
-        }
-        Ok(ask)
-    });
-    let mut problem = None;
-    let ask = ask.await.unwrap_or_else(|p| {
-        // A page whose thing was just removed isn't there to be asked for again.
-        problem = Some(p).filter(|p| p.status != 404 || !closes);
-        false
-    });
-    if let Some(u) = under {
-        let (look, set) = (at.look.clone(), a.set.clone());
-        let done = with(d, u, move |v, core, rt| {
-            if ask {
-                let look = Look { width: v.look.width, height: v.look.height, ..look };
-                v.again(core, rt, &look, true)?;
-            }
-            v.fill(&set);
-            Ok(())
-        });
-        problem = done.await.err().filter(|p| p.status != 410).or(problem);
+/// What is left for the page to do. An address of the web isn't: this program opens it.
+fn left(d: &Shared, mut a: Done) -> Json<Value> {
+    if let Some(url) = a.web.take() {
+        (d.web)(&url);
     }
-    let mut out = json!({"close": a.close, "go": a.go});
-    if !a.message.is_empty() {
-        out["note"] = json!({"text": a.message, "tone": a.tone});
-    } else if let Some(p) = problem {
-        out["note"] = act::trouble(&p);
-    }
-    out
+    Json(json!(a))
 }
 
 async fn act(State(d): Doored, Json(a): Json<Act>) -> Result<Json<Value>, Problem> {
-    let Act { at, under, node, part, mut action } = a;
-    let look = at.look.clone();
-    if part == "submit" {
-        let form = node.clone();
-        match with(&d, at.visit, move |v, _, _| Ok(v.send(&form))).await? {
-            Ok(a) => action = a,
-            Err(wrong) => return Ok(Json(json!({ "wrong": wrong }))),
-        }
-    }
-    let kind = action.kind.clone();
-    let done = match kind.as_str() {
-        "navigate" => match action.to.strip_prefix("/run/") {
-            Some(entry) => {
-                let a = Action::command("wittyapp:run", "").with("entry", entry);
-                run(&d, &at, under, &a, &node).await
-            }
-            None => json!({ "go": action }),
-        },
-        "play" if !action.url.is_empty() => {
-            json!({"stream": {"url": action.url, "title": action.params.text("title"), "muted": action.params.flag("muted", false)}})
-        }
-        "play" => {
-            let resume = if action.params.flag("resume", true) { "" } else { "false" };
-            let to = own::address(&format!("/play/{}", witty_api::rt::escape(&action.item)), &[("resume", resume)]);
-            json!({"go": Action::navigate(to)})
-        }
-        "native" if action.to == "settings" => json!({"go": Action::navigate("/settings")}),
-        "native" => json!({"note": {"title": "This needs a server", "text": "It is about a server's people and devices.", "tone": "info"}}),
-        "external" => web(&action.url).map_or_else(|p| told(&p), |()| json!({})),
-        "back" => json!({"back": true}),
-        "copy" => json!({"copy": action.params.text("text")}),
-        "download" => json!({"download": {"url": action.url, "name": action.params.text("filename")}}),
-        "overview" => {
-            let to = action.to.clone();
-            with(&d, at.visit, move |v, _, _| Ok(v.overview(&to))).await?;
-            json!({})
-        }
-        "command" | "upload" => match action.op.as_str() {
-            "selectTab" => {
-                let tab = BTreeMap::from([("tab".to_owned(), action.params.id("tab"))]);
-                with(&d, at.visit, move |v, core, rt| v.param(core, rt, &look, &tab)).await.map_or_else(|p| told(&p), |()| json!({}))
-            }
-            "section.retry" => {
-                let (id, url) = (action.params.id("node"), action.params.id("url"));
-                with(&d, at.visit, move |v, core, rt| v.more(core, rt, &id, &url)).await.map_or_else(|p| told(&p), |()| json!({}))
-            }
-            "control.open" => {
-                let (what, target) = (action.params.id("control"), action.params.id("target"));
-                match what.as_str() {
-                    "jump" => json!({ "letters": target }),
-                    "sort" | "filter" => {
-                        let all = with(&d, at.visit, move |v, _, _| Ok(v.choices(what == "sort", &target))).await?;
-                        json!({ "choices": all })
-                    }
-                    _ => json!({"note": {"text": "This page has one way to be shown here.", "tone": "info"}}),
-                }
-            }
-            _ => run(&d, &at, under, &action, &node).await,
-        },
-        _ => json!({}),
-    };
-    Ok(Json(done))
-}
-
-/// Runs a command, and does what it answers.
-async fn run(d: &Arc<Shared>, at: &At, under: Option<u64>, a: &Action, node: &str) -> Value {
-    let screen = with(d, at.visit, |v, _, _| Ok(v.screen())).await.unwrap_or_default();
-    match act::command(&d.core, a, &screen, node).await {
-        Ok(answer) => answered(d, at, under, answer).await,
-        Err(p) => told(&p),
-    }
+    let p = placed(&d, &a.at, a.under)?;
+    let done = if a.part == "submit" { p.submit(&a.at.look, &a.node).await } else { p.act(&a.at.look, &a.action, &a.node).await };
+    Ok(left(&d, done))
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -562,26 +506,9 @@ struct Set {
     value: Value,
 }
 
-/// Changes a control. One that is kept at once runs its command, and goes back to what it was when
-/// that fails.
 async fn set(State(d): Doored, Json(s): Json<Set>) -> Result<Json<Value>, Problem> {
-    let (node, value) = (s.node.clone(), s.value.clone());
-    let Some((save, was)) = with(&d, s.at.visit, move |v, _, _| Ok(v.set(&node, &value))).await? else { return Ok(Json(json!({}))) };
-    let screen = with(&d, s.at.visit, |v, _, _| Ok(v.screen())).await?;
-    let node = s.node.clone();
-    let back = |was: Value| with(&d, s.at.visit, move |v, _, _| Ok(v.put_back(&node, was)));
-    match act::command(&d.core, &save, &screen, &s.node).await {
-        Ok(a) => {
-            if !a.errors.is_empty() {
-                back(was).await?;
-            }
-            Ok(Json(answered(&d, &s.at, s.under, a).await))
-        }
-        Err(p) => {
-            back(was).await?;
-            Ok(Json(told(&p)))
-        }
-    }
+    let done = placed(&d, &s.at, s.under)?.set(&s.at.look, &s.node, &s.value).await;
+    Ok(left(&d, done))
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -593,11 +520,9 @@ struct Params {
 }
 
 async fn param(State(d): Doored, Json(p): Json<Params>) -> Result<Json<Value>, Problem> {
-    let drawn = with(&d, p.at.visit, move |v, core, rt| {
-        v.param(core, rt, &p.at.look, &p.set)?;
-        Ok(shown(core, v, &p.at))
-    });
-    drawn.await.map(Json)
+    let place = placed(&d, &p.at, None)?;
+    place.param(&p.at.look, p.set).await?;
+    painting(d, place, p.at).await
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -616,15 +541,16 @@ struct Want {
 }
 
 async fn more(State(d): Doored, Json(m): Json<More>) -> Result<Json<Value>, Problem> {
-    let drawn = with(&d, m.at.visit, move |v, core, rt| {
-        let failed = m.wanted.iter().find_map(|w| v.more(core, rt, &w.node, &w.url).err());
-        let mut out = shown(core, v, &m.at);
-        if let Some(p) = failed {
-            out["note"] = act::trouble(&p);
-        }
-        Ok(out)
-    });
-    drawn.await.map(Json)
+    let p = placed(&d, &m.at, None)?;
+    let mut failed = None;
+    for w in &m.wanted {
+        failed = p.more(&w.node, &w.url).await.err().or(failed);
+    }
+    let mut out = painting(d, p, m.at).await?;
+    if let Some(p) = failed {
+        out["note"] = json!(Note::of(&p));
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -637,22 +563,8 @@ struct Jump {
 }
 
 async fn jump(State(d): Doored, Json(j): Json<Jump>) -> Result<Json<Value>, Problem> {
-    let to = with(&d, j.at.visit, move |v, core, rt| {
-        let mut to = BTreeMap::from([("sort".to_owned(), "title".to_owned()), ("desc".to_owned(), "0".to_owned())]);
-        // Letters are in order only when the list is by title.
-        v.param(core, rt, &j.at.look, &std::mem::take(&mut to))?;
-        v.jump(core, rt, &j.list, &j.letter)
-    });
-    to.await.map(|n| Json(json!({ "node": n })))
-}
-
-/// Opens an address of the web in the person's own browser.
-pub(crate) fn web(url: &str) -> Result<(), Problem> {
-    let known = ["https://", "http://", "mailto:"].iter().any(|p| url.starts_with(p));
-    if !known || url.len() > 2048 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(Problem::mismatch("only an address of the web, or one to write to, can be opened"));
-    }
-    open::that_detached(url).map_err(|e| Problem::new(500, "WM3004", "The browser couldn't be opened", e.to_string()))
+    let to = placed(&d, &j.at, None)?.jump(&j.at.look, &j.list, &j.letter).await?;
+    Ok(Json(json!({ "node": to })))
 }
 
 #[derive(Deserialize)]
@@ -660,8 +572,26 @@ struct Web {
     url: String,
 }
 
-async fn external(Json(w): Json<Web>) -> Result<Json<Value>, Problem> {
-    web(&w.url).map(|()| Json(json!({"opened": true})))
+async fn external(State(d): Doored, Json(w): Json<Web>) -> Result<Json<Value>, Problem> {
+    (d.web)(&web(&w.url)?);
+    Ok(Json(json!({"opened": true})))
+}
+
+/// Where a view that is shown alone leads, which is the app's to open.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Leave {
+    /// The view's own place.
+    route: String,
+    /// Where it leads. Empty: it is done.
+    to: String,
+    #[serde(rename = "as")]
+    present: String,
+}
+
+async fn leave(State(d): Doored, Json(l): Json<Leave>) -> StatusCode {
+    d.core.say(if l.to.is_empty() { Event::Closed { route: l.route } } else { Event::Go { route: l.to, present: l.present } });
+    StatusCode::NO_CONTENT
 }
 
 #[derive(Deserialize)]
@@ -674,38 +604,16 @@ async fn upload(State(d): Doored, Query(u): Query<Uploaded>, h: HeaderMap, b: By
     Json(json!({"upload": d.core.host.upload(b.to_vec(), &u.name, kind)}))
 }
 
-/// Sends on to an item's picture, at an address made for it that lasts longer than this answer is kept.
-async fn picture(
-    State(d): Doored,
-    Path((item, kind)): Path<(String, String)>,
-    Query(q): Query<BTreeMap<String, String>>,
-) -> Result<Response, Problem> {
-    let width = q.get("w").or_else(|| q.get("width")).and_then(|w| w.parse().ok());
-    let url = d.core.host.image_url(&format!("http://{}", d.host), &d.core.me, &item, &kind, width)?;
-    Ok((StatusCode::FOUND, [(header::LOCATION, url), (header::CACHE_CONTROL, "private, max-age=300".to_owned())]).into_response())
-}
-
-/// What the module serves itself: its pictures, streams and files, read as the person.
-async fn modules(State(d): Doored, Path((module, _)): Path<(String, String)>, r: Request) -> Result<Response, Problem> {
-    if module != d.core.setup.manifest.id {
-        return Err(Problem::new(404, "WM4001", "It isn't there", "only this module is in the app".to_owned()));
+/// An item's picture, or what the module serves itself, read as the person.
+async fn gives(State(d): Doored, r: Request) -> Result<Response, Problem> {
+    let address = r.uri().path_and_query().map_or("/", |p| p.as_str()).to_owned();
+    let mut a = App(d.core.clone()).get(&address, r.headers()).await?;
+    if address.starts_with("/api/app/picture/") {
+        let h = a.headers_mut();
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
+        h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"));
     }
-    let whole = r.uri().path_and_query().map_or("/", |p| p.as_str());
-    let path = whole.strip_prefix(&format!("/api/v2/modules/{module}")).unwrap_or("/").to_owned();
-    let mut ask = axum::http::Request::get(path);
-    // Never the app's own cookie: the module has nothing to do with it.
-    for k in [header::RANGE, header::IF_NONE_MATCH, header::IF_MODIFIED_SINCE, header::ACCEPT] {
-        if let Some(v) = r.headers().get(&k) {
-            ask = ask.header(k, v);
-        }
-    }
-    let ask = ask.body(axum::body::Body::empty()).map_err(|e| Problem::mismatch(e.to_string()))?;
-    let mut a = d.core.host.request(Some(&d.core.me), ask).await?;
-    let h = a.headers_mut();
-    h.remove(header::SET_COOKIE);
-    // It is at the app's own address, so a page in it must not run as the app's.
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
-    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     Ok(a.into_response())
 }
 
@@ -717,17 +625,15 @@ mod tests {
     use tower::ServiceExt;
 
     /// An app of a module that has one page and no program, with its door at a made-up port.
-    fn door() -> (tempfile::TempDir, Door, Arc<Mutex<u32>>) {
+    fn door() -> (tempfile::TempDir, Door) {
         let t = tempfile::tempdir().unwrap();
         let (dir, data) = (t.path().join("module"), t.path().join("data"));
         std::fs::create_dir_all(&dir).unwrap();
         let m = json!({"$schema": "https://witty.example/manifest.json", "id": "sample", "name": "Sample", "version": "1.0.0", "publisher": "Someone", "license": "MIT"});
         let manifest = serde_json::from_value(m).unwrap();
         let setup = Setup::with(dir, manifest, None, BTreeMap::new(), BTreeMap::new(), Some(data)).unwrap();
-        let shown = Arc::new(Mutex::new(0));
-        let n = shown.clone();
         let app = App::start(setup).unwrap();
-        (t, Door::at(&app, "127.0.0.1:1".into(), move || *n.lock().unwrap() += 1), shown)
+        (t, Door::at(&app, "127.0.0.1:1".into(), |_| ()))
     }
 
     async fn ask(d: &Door, method: &str, uri: &str, headers: &[(&str, &str)], body: &str) -> Response {
@@ -753,7 +659,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_one_time_address_is_good_once() {
-        let (_t, d, _) = door();
+        let (_t, d) = door();
         let url = d.address();
         let at = url.strip_prefix("http://127.0.0.1:1").unwrap();
         assert_eq!(ask(&d, "GET", at, &[], "").await.status(), 303);
@@ -764,7 +670,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn only_the_app_s_own_page_is_answered() {
-        let (_t, d, _) = door();
+        let (_t, d) = door();
         let c = cookie(&d).await;
         let (ours, theirs) = (("origin", "http://127.0.0.1:1"), ("origin", "https://evil.example.com"));
         let c = ("cookie", c.as_str());
@@ -785,6 +691,8 @@ mod tests {
             ("POST", "/api/view/storage", vec![c], 401),
             ("POST", "/api/view/storage", vec![c, theirs], 401),
             ("GET", "/api/save?operation=x", vec![], 401),
+            ("POST", "/app/leave", vec![c], 401),
+            ("GET", "/api/app/picture/1/poster", vec![], 401),
             ("GET", "/api/v2/modules/sample/x", vec![], 401),
             ("GET", "/api/v2/modules/other/x", vec![c], 404),
         ] {
@@ -793,28 +701,21 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn another_start_hands_over_only_with_the_secret() {
-        let (_t, d, shown) = door();
-        let secret = d.told().secret;
-        let c = cookie(&d).await;
-        for h in [
-            vec![],
-            vec![(lock::HEADER, "guess")],
-            vec![("cookie", c.as_str())],
-            vec![(lock::HEADER, secret.as_str()), ("origin", "https://evil.example.com")],
-        ] {
-            assert_eq!(ask(&d, "POST", "/app/ask", &h, r#"{"open":[]}"#).await.status(), 401, "{h:?}");
-        }
-        assert_eq!(*shown.lock().unwrap(), 0);
-        assert_eq!(ask(&d, "POST", "/app/ask", &[(lock::HEADER, &secret)], r#"{"open":[]}"#).await.status(), 204);
-        assert_eq!(*shown.lock().unwrap(), 1);
+    async fn the_address_of_a_view_leads_nowhere_else() {
+        let (_t, d) = door();
+        let at = |u: &str| u.strip_prefix("http://127.0.0.1:1").unwrap().to_owned();
+        let r = ask(&d, "GET", &at(&d.view("/view/read?item=a b")), &[], "").await;
+        assert_eq!(r.headers()[header::LOCATION], "/?only=%2Fview%2Fread%3Fitem%3Da%20b");
+        let r = ask(&d, "GET", &format!("{}&only=//evil.example.com", at(&d.address())), &[], "").await;
+        assert_eq!(r.headers()[header::LOCATION], "/");
+        assert_eq!(ask(&d, "GET", "/?key=guess&only=%2F", &[], "").await.status(), 401);
     }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn it_listens_on_this_computer_only() {
-        let (_t, d, _) = door();
-        let real = Door::open(&App(d.0.core.clone()), || ()).await.unwrap();
-        let at: std::net::SocketAddr = real.told().at.parse().unwrap();
+        let (_t, d) = door();
+        let real = Door::open(&App(d.0.core.clone()), |_| ()).await.unwrap();
+        let at: std::net::SocketAddr = real.0.host.parse().unwrap();
         assert!(at.ip().is_loopback() && at.port() != 0);
         assert!(real.is_own(&format!("http://{at}/x")) && !real.is_own(&format!("http://{at}.example.com/")));
     }
@@ -828,7 +729,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn the_page_runs_no_script_but_its_own() {
-        let (_t, d, _) = door();
+        let (_t, d) = door();
         let c = cookie(&d).await;
         let r = ask(&d, "GET", "/", &[("cookie", &c)], "").await;
         let policy = r.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/sdui/9/module-ui.json",
+  "sdui": 9,
+  "module": "letters",
+  "pages": [
+    {
+      "id": "letters-letter",
+      "kind": "detail",
+      "title": "{title}",
+      "match": { "mediaKind": "letter" },
+      "sections": [
+        { "id": "header", "component": "DetailHeader", "props": { "actions": [], "facts": ["year"] } },
+        {
+          "id": "text",
+          "component": "List",
+          "props": { "title": "The letter", "empty": "message", "emptyText": "There is nothing in it." },
+          "source": { "type": "letters.lines", "item": "$item" }
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "letters.lines",
+      "label": "A letter's lines",
+      "description": "What a letter says, a row for each line.",
+      "icon": "book",
+      "category": "context",
+      "params": [{ "name": "item", "type": "ref", "label": "Letter", "help": "$item: the letter.", "required": true }],
+      "yields": ["view"],
+      "cardStyle": "tile",
+      "paged": true,
+      "title": "The letter"
+    }
+  ]
+}

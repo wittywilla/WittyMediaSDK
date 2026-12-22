@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Where the app finds its module, and where it keeps its own things.
+//! Where the app keeps its own things.
 
 use std::path::{Path, PathBuf};
 
@@ -30,20 +30,6 @@ pub fn file_name(name: &str) -> String {
     let kept: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();
     let kept = kept.trim_matches(['.', ' ']);
     if kept.is_empty() { "witty-app".to_owned() } else { kept.to_owned() }
-}
-
-/// The module's folder in a packed app: `module` beside the program, beside its folder (the program with
-/// the window on Linux), or in `Resources` of a macOS app.
-pub fn packed_module(program: &Path) -> Option<PathBuf> {
-    let beside = program.parent()?;
-    [beside.join("module"), beside.join("../module"), beside.join("../Resources/module")]
-        .into_iter()
-        .find(|d| d.join(witty_manifest::FILE).is_file())
-}
-
-/// The folder of programs a packed app brings for its module (`tool:ffmpeg`), if it brings any.
-pub fn packed_tools(module: &Path) -> Option<PathBuf> {
-    Some(module.with_file_name("tools")).filter(|d| d.is_dir())
 }
 
 /// Writes a file whole: beside the old one first, so a crash leaves one or the other.

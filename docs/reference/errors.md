@@ -1156,12 +1156,6 @@ What to do: Give the module a numbered version such as 0.5.0-alpha, and pack wit
 
 What to do: Take opt-level out of [profile.release], or set it to 3. Keep lto = true and codegen-units = 1.
 
-## WM6031
-
-**The app can't be made.** Something the module's app needs is missing or wrong: a line of app.json, its icon, or a program the module asks the server for, which an app has to bring itself.
-
-What to do: Set app.json right, as docs/APP.md describes it. An icon is a square PNG of at least 256 pixels. Put the programs of tool: permissions in tools/&lt;platform>/, with their licences, or name their folder with --tools.
-
 ## WM7001
 
 **View reaches outside its package.** The view's page loads a script, style or frame from another address, or by a path that starts with /. Views run with a policy that blocks other addresses, and the app opens a view at a signed address of its own files, where a path from / leads nowhere, so that part would be missing.

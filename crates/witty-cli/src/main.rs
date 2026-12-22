@@ -8,10 +8,9 @@
 
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, io::IsTerminal, path::PathBuf, process::ExitCode};
+use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
 use witty_diag::{Diagnostic, Report};
 use witty_engine::{
-    app,
     build::{self, PLATFORMS, Platform},
     bump, catalog,
     conformance::{self, Outcome},
@@ -120,20 +119,6 @@ enum Command {
         #[arg(short, long, default_value_t = 0)]
         port: u16,
     },
-    /// Run the module as an app of its own, over your own folders
-    App {
-        /// Files to open, or places in the app such as /settings
-        open: Vec<String>,
-        /// Open it in your browser, not in a window
-        #[arg(long)]
-        browser: bool,
-        /// Where the app keeps its things, in place of the folder an installed one has
-        #[arg(long)]
-        data: Option<PathBuf>,
-        /// Build the module's programs as for a release
-        #[arg(long)]
-        release: bool,
-    },
     /// Try everything a host counts on, and measure what the module uses
     Test {
         /// Write the results as JUnit XML too
@@ -149,15 +134,6 @@ enum Command {
     Pack {
         #[command(flatten)]
         platforms: Platforms,
-        /// Make the module's app for each platform in place of the package, with everything in it. It isn't signed.
-        #[arg(long)]
-        app: bool,
-        /// The folder of programs the app brings for tool: permissions. tools/ in the module's folder, without it.
-        #[arg(long, requires = "app")]
-        tools: Option<PathBuf>,
-        /// Make the app with a copy of the SDK on this computer
-        #[arg(long, env = "WITTY_SDK")]
-        sdk: Option<PathBuf>,
         /// Sign each package with this key
         #[arg(long, env = "WITTY_KEY")]
         key: Option<PathBuf>,
@@ -378,39 +354,9 @@ impl From<Diagnostic> for Done {
     }
 }
 
-fn main() -> ExitCode {
+#[tokio::main]
+async fn main() -> ExitCode {
     let c = Cli::parse();
-    // A window belongs on the program's first thread, and the app has a runtime of its own.
-    if let Command::App { open, browser, data, release } = c.command {
-        return shown(app(&c.dir, open, browser || c.ci, data, release).unwrap_or_else(|d| d), c.json);
-    }
-    match tokio::runtime::Runtime::new() {
-        Ok(rt) => rt.block_on(start(c)),
-        Err(e) => {
-            eprintln!("witty couldn't start: {e}");
-            ExitCode::from(3)
-        }
-    }
-}
-
-/// `witty app`: builds the module and runs it as its app until that is closed.
-fn app(dir: &std::path::Path, open: Vec<String>, browser: bool, data: Option<PathBuf>, release: bool) -> Result<Done, Done> {
-    let failed = |text: String| Done { json: json!({"error": text}), text, code: 3 };
-    let project = project::open(dir)?;
-    let programs = project.programs(release, &mut say)?;
-    let (processes, own): (BTreeMap<_, _>, BTreeMap<_, _>) =
-        programs.into_iter().partition(|(n, _)| project.manifest.processes.contains_key(n));
-    let commands = processes.into_iter().map(|(n, p)| (n, vec![p.to_string_lossy().into_owned()])).collect();
-    let dir = std::path::absolute(&project.dir).map_err(|e| failed(format!("{}: {e}", project.dir.display())))?;
-    let data = data.map(|d| std::path::absolute(&d).unwrap_or(d));
-    let setup = witty_app::Setup::with(dir, project.manifest, project.routes, commands, own, data).map_err(failed)?;
-    let at = setup.data.clone();
-    say(&format!("{} keeps its things in {}", setup.name(), at.display()));
-    witty_app::run(witty_app::Start { setup, open, browser }).map_err(failed)?;
-    Ok(Done::ok(json!({ "data": at }), "The app is closed."))
-}
-
-async fn start(c: Cli) -> ExitCode {
     let json = c.json;
     if let Command::Screens(command) = c.command {
         return witty_screens_kit::cli::run(command, &c.dir, json).await;
@@ -419,10 +365,6 @@ async fn start(c: Cli) -> ExitCode {
         d = run(c) => d.unwrap_or_else(|d| d),
         _ = tokio::signal::ctrl_c() => return ExitCode::from(130),
     };
-    shown(d, json)
-}
-
-fn shown(d: Done, json: bool) -> ExitCode {
     if json {
         println!("{}", serde_json::to_string_pretty(&d.json).expect("it is JSON"));
     } else if d.code == 0 {
@@ -516,7 +458,7 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text: Vec<&str> = all.iter().filter_map(|a| a["program"].as_str()).collect();
             Done::ok(json!({ "programs": all }), text.join("\n"))
         }
-        Command::Pack { platforms, app, tools, sdk, key, out, channel, date, build } => {
+        Command::Pack { platforms, key, out, channel, date, build } => {
             let project = project::open(&dir)?;
             let dated = match (channel, build) {
                 (Some(c), Some(build)) => {
@@ -524,9 +466,6 @@ async fn run(c: Cli) -> Result<Done, Done> {
                 }
                 _ => None,
             };
-            if app {
-                return packed_apps(&project, &platforms, app::AppOptions { dated, tools, sdk }, out.as_deref());
-            }
             let (version, line) = match &dated {
                 Some(d) => pack::dated(&project.manifest.version, d).map(|(r, l)| (r, Some(l.to_string())))?,
                 None => (project.manifest.version.parse::<Release>().map_err(usage)?, project.manifest.said_line().map(str::to_owned)),
@@ -567,7 +506,7 @@ async fn run(c: Cli) -> Result<Done, Done> {
                 text.join("\n"),
             )
         }
-        Command::Screens(_) | Command::App { .. } => unreachable!("main runs it"),
+        Command::Screens(_) => unreachable!("main runs it"),
         Command::Key { command: KeyCommand::Convert { pem, out } } => {
             let fail = |text: String| Done { json: json!({"error": text}), text, code: 3 };
             let text = std::fs::read_to_string(&pem).map_err(|e| fail(format!("{}: {e}", pem.display())))?;
@@ -712,24 +651,6 @@ fn moved(file: &std::path::Path, out: &std::path::Path) -> std::io::Result<PathB
     std::fs::copy(file, &to)?;
     std::fs::remove_file(file)?;
     Ok(to)
-}
-
-/// `witty pack --app`: the module's app for each platform.
-fn packed_apps(p: &project::Project, platforms: &Platforms, o: app::AppOptions, out: Option<&std::path::Path>) -> Result<Done, Done> {
-    let mut all = vec![];
-    for to in platforms.list() {
-        let file = app::pack(p, to, &o, &mut say)?;
-        all.push(match out {
-            Some(out) => moved(&file, out).map_err(|e| Done {
-                json: json!({"error": e.to_string()}),
-                text: format!("{}: {e}", out.display()),
-                code: 3,
-            })?,
-            None => file,
-        });
-    }
-    let text: Vec<String> = all.iter().map(|f| f.display().to_string()).collect();
-    Ok(Done::ok(json!({"apps": all, "signed": false}), text.join("\n")))
 }
 
 fn usage(text: String) -> Done {

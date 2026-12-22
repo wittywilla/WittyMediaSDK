@@ -7,6 +7,7 @@
 use crate::{
     config::Folder,
     core::{Core, ME, kind_name, number},
+    event::Event,
 };
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
@@ -32,7 +33,7 @@ pub const SOURCES: [&str; 9] = [
 ];
 
 /// Its commands.
-pub const COMMANDS: [&str; 9] = ["start", "add", "remove", "look", "choose", "save", "run", "menu", "quit"];
+pub const COMMANDS: [&str; 8] = ["start", "add", "remove", "look", "choose", "save", "run", "quit"];
 
 /// Its places in the app beside `/page/{id}`.
 pub const ROUTES: [(&str, &str); 1] = [("/view/{name}", "wittyapp-view")];
@@ -412,19 +413,6 @@ fn about(core: &Core, part: &str) -> Vec<Item> {
                     ..row("about", &format!("About {}", core.name), "Its version, and what needs a server")
                 },
             ];
-            if let Some(o) = crate::Offer::of(&core.setup) {
-                let there = o.there();
-                let (title, why) = if there {
-                    ("Take it out of your menu", "The app stays where it is")
-                } else {
-                    ("Add it to your menu", "And to the programs offered for its files")
-                };
-                out.push(Item {
-                    icon: if there { "close" } else { "plus" }.into(),
-                    action: Some(Action::command("wittyapp:menu", if there { "remove" } else { "add" })),
-                    ..row("menu", title, why)
-                });
-            }
             out.push(Item {
                 icon: "close".into(),
                 action: Some(Action::command("wittyapp:quit", "")),
@@ -462,7 +450,7 @@ pub fn needs(core: &Core) -> Vec<(String, String)> {
     let mut add = |title: &str, why: &str| out.push((title.into(), why.into()));
     let has = |c: &str| m.permission(c).is_some();
     if has("transcode") {
-        add("Converting media", "A file plays as it is, when this computer's web view can play it. A server converts the others.");
+        add("Converting media", "A file plays as it is, when the app can play it. A server converts the others.");
     }
     if has("stats.read") {
         add("A server's statistics", "They are about what everyone on a server watches.");
@@ -672,7 +660,7 @@ fn save(core: &Core, part: &str, values: &Props) -> Result<Answer, Problem> {
     if !secrets.is_empty() {
         core.change(|c| c.secrets.extend(secrets.into_iter().map(|(n, _)| n))).map_err(kept)?;
     }
-    core.say(json!({"type": "settings"}));
+    core.say(Event::Settings);
     Ok(Answer::refresh().with_message("Saved", "success"))
 }
 
@@ -714,17 +702,11 @@ pub async fn command(core: &Arc<Core>, name: &str, item: &str, params: &Props) -
         "look" => {
             let look = Some(params.text("value")).filter(|l| matches!(*l, "light" | "dark")).unwrap_or_default().to_owned();
             core.change(|c| c.look.clone_from(&look)).map_err(kept)?;
-            core.say(json!({"type": "look", "look": look}));
+            core.say(Event::Look { look });
             Ok(Answer::default())
         }
-        "menu" => {
-            let Some(o) = crate::Offer::of(&core.setup) else { return Ok(Answer::refresh()) };
-            let (done, said) = if item == "add" { (o.add(), "It is in your menu") } else { (o.remove(), "It is out of your menu") };
-            done.map_err(|e| kept(format!("your menu couldn't be changed: {e}")))?;
-            Ok(Answer::refresh().with_message(said, "success"))
-        }
         "quit" => {
-            core.say(json!({"type": "quit", "asked": true}));
+            core.say(Event::Quit { asked: true });
             Ok(Answer::default())
         }
         "choose" => Ok(Answer::close().with_set(params.text("name"), params.text("path"))),

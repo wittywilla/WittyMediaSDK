@@ -1,6 +1,6 @@
 [package]
 name = "witty-app"
-description = "Runs one WittyMediaServer module as an app of its own: its views, its screens and its settings over a person's own folders, in a window of the system's web view."
+description = "Runs one WittyMediaServer module inside an app, with no server and no window of its own: its pages, its views, its files and what it keeps."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,31 +10,19 @@ repository.workspace = true
 [lints]
 workspace = true
 
-[[bin]]
-name = "witty-app"
-path = "src/main.rs"
-
-[features]
-# The window on Linux: tao opens it and wry fills it with WebKitGTK, which it links. Windows and macOS
-# always have theirs. Without it, or on a computer that has no web view, the app opens in the browser.
-window = ["dep:tao", "dep:wry", "dep:png"]
-
 [dependencies]
 axum = { workspace = true, features = ["http1", "tokio", "json", "query", "ws"] }
-clap = { workspace = true, features = ["string"] }
 futures-util.workspace = true
 jiff.workspace = true
-# The system's own way to open an address, for links and for a computer with no web view.
-open = "5"
 percent-encoding.workspace = true
 # The squares of a page's QR codes.
 qrcode = { version = "0.14", default-features = false }
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 subtle.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "net", "sync", "io-util", "signal"] }
-tokio-stream.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
 witty-api.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true
@@ -47,25 +35,7 @@ witty-screens-kit.workspace = true
 witty-screens-text.workspace = true
 witty-viewhost.workspace = true
 
-[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-png = "0.18"
-tao = "0.38"
-wry = "0.58"
-
-[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
-png = { version = "0.18", optional = true }
-tao = { version = "0.38", optional = true }
-wry = { version = "0.58", optional = true }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-# The menu every Mac app has, without which Copy, Paste and Quit have no keys.
-muda = { version = "0.22", default-features = false }
-
-[target.'cfg(windows)'.dependencies]
-# The app's place in the Start menu, and among the programs offered for its files.
-mslnk = "0.1"
-winreg = "0.56"
-
 [dev-dependencies]
 tempfile.workspace = true
 tower.workspace = true
+witty.workspace = true

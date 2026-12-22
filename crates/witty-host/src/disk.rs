@@ -359,8 +359,10 @@ impl WittyHost {
         let scan = self.scan_settings();
         let lower = name.to_lowercase();
         let reads = |f: &String| lower.rsplit_once('.').is_some_and(|(_, e)| f.eq_ignore_ascii_case(e));
-        let known = scan.extensions.iter().any(|e| lower.ends_with(&e.to_lowercase()))
-            || self.0.o.manifest.extends.readers.iter().any(|r| r.formats.iter().any(reads));
+        // One its readers open that its scan doesn't look for is an item as it is, as the server's own scan
+        // makes it one.
+        let scanned = scan.extensions.iter().any(|e| lower.ends_with(&e.to_lowercase()));
+        let known = scanned || self.0.o.manifest.extends.readers.iter().any(|r| r.formats.iter().any(reads));
         if !known {
             return Err(refused());
         }
@@ -368,7 +370,7 @@ impl WittyHost {
         let at = folder.to_owned();
         let all = tokio::task::spawn_blocking(move || beside(&at)).await.map_err(|e| Problem::unreachable(e.to_string()))?;
         let found = all.iter().find(|f| f.path == name).cloned().ok_or_else(refused)?;
-        let hashes = if scan.hashes.is_empty() { None } else { Some(self.hashes_of(&library, folder, &found).await?) };
+        let hashes = if scan.hashes.is_empty() || !scanned { None } else { Some(self.hashes_of(&library, folder, &found).await?) };
         let kinds = if scan.library_kinds.is_empty() { vec![String::new()] } else { scan.library_kinds.clone() };
         // A module may tell its library kinds apart by what is in the file, so each is asked in turn.
         for kind in kinds {
@@ -396,21 +398,21 @@ impl WittyHost {
                 hashes: hashes.clone(),
                 bytes: ScanBytes::Disk(file.clone()),
             }];
-            let answers = if scan.identify {
+            let answers = if scan.identify && scanned {
                 self.identify_files(&library, &kind, &sent, &mut |_, _| ()).await?
             } else {
                 vec![module::Identified { claim: true, ..Default::default() }]
             };
             let Some(mut item) = self.items_of(&library, &all, &sent, &answers).into_iter().next() else { continue };
             item.added = Some(Timestamp::now());
-            if scan.describe {
+            if scan.describe && scanned {
                 self.describe(&mut item).await;
             }
             let mut s = self.state();
-            if scan.identify {
+            if scan.identify && scanned {
                 s.identified.insert(item.id.clone());
             }
-            if scan.describe {
+            if scan.describe && scanned {
                 s.described.insert(item.id.clone());
             }
             s.put_loose_item(item.clone());

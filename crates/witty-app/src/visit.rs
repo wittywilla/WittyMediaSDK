@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The places that are open in the app's window: which page or view an address is, and the page as it is
+//! The places that are open in the app: which page or view an address is, and the page as it is
 //! now, with what was typed into it and the rest of its lists.
 
 use crate::{
     act,
-    core::{Core, Opens, number},
-    draw::{Drawing, Look},
+    core::{Core, Opens, locked, number},
+    draw::Look,
     library::Shelf,
     own,
 };
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::AtomicU64, atomic::Ordering},
+    sync::{Arc, Mutex, atomic::AtomicU64, atomic::Ordering},
 };
 use tokio::runtime::Handle;
 use witty_api::{Problem, host as api};
@@ -33,8 +34,9 @@ const MOST_PAGES: usize = 20;
 const LOOK: &str = "lumen";
 
 /// One of the module's views, as it fills a place in the app.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shows {
+    /// Its name in the manifest.
     pub name: String,
     /// What it is given.
     pub params: Map<String, Value>,
@@ -67,7 +69,7 @@ pub struct Visit {
     pub changed: bool,
 }
 
-type Held = Arc<Mutex<Visit>>;
+pub(crate) type Held = Arc<Mutex<Visit>>;
 
 /// The places that are open, the last used last.
 #[derive(Default)]
@@ -76,18 +78,14 @@ pub struct Visits {
     next: AtomicU64,
 }
 
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 impl Visits {
-    pub fn add(&self, v: Visit) -> u64 {
+    pub fn add(&self, v: Held) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let mut open = locked(&self.open);
         if open.len() >= KEPT {
             open.pop_front();
         }
-        open.push_back((id, Arc::new(Mutex::new(v))));
+        open.push_back((id, v));
         id
     }
 
@@ -112,7 +110,7 @@ fn failed(e: RenderError) -> Problem {
 }
 
 /// An address in the app: its path and what its query gives.
-fn split(route: &str) -> (&str, BTreeMap<String, String>) {
+pub(crate) fn split(route: &str) -> (&str, BTreeMap<String, String>) {
     let (path, query) = route.split_once('?').unwrap_or((route, ""));
     let plain = |s: &str| percent_encoding::percent_decode_str(&s.replace('+', " ")).decode_utf8_lossy().into_owned();
     let pairs = query.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, "")));
@@ -181,10 +179,7 @@ impl Core {
         if let Some(p) = self.ui.page(id) {
             return Ok(Leads::Page(Box::new(p.clone())));
         }
-        if !STOCK.contains(&id)
-            || self.kinds().is_empty()
-            || ["person", "collection", "album", "artist", "show"].iter().any(|k| given.contains_key(*k))
-        {
+        if !self.has_stock(id, |k| given.contains_key(k)) {
             return self.missing(given, "This page shows what a server keeps, and the app has none.");
         }
         let library = given.get("library").and_then(|l| libraries.iter().find(|x| x.id == *l || number(&x.id).to_string() == *l));
@@ -192,7 +187,9 @@ impl Core {
             return Err(gone("that folder isn't in the app"));
         }
         let item = given.get("item").map(|i| rt.block_on(self.item(i))).transpose()?;
-        let of = item.as_ref().and_then(|i| libraries.iter().find(|l| l.id == i.library)).or(library);
+        // A file that was opened on its own is of a kind too, though its folder isn't one of the app's.
+        let loose = item.as_ref().filter(|i| libraries.iter().all(|l| l.id != i.library)).and_then(|i| rt.block_on(self.whose(i)));
+        let of = item.as_ref().and_then(|i| libraries.iter().find(|l| l.id == i.library)).or(loose.as_ref()).or(library);
         if let Some(l) = of {
             given.insert("libraryKind".into(), l.kind.clone());
             given.insert("libraryName".into(), l.name.clone());
@@ -218,6 +215,11 @@ impl Core {
             page.sections.insert(0, self.no_folders());
         }
         Ok(Leads::Page(Box::new(page)))
+    }
+
+    /// Whether the app has one of the pages every server has, with what it is given.
+    pub fn has_stock(&self, id: &str, given: impl Fn(&str) -> bool) -> bool {
+        STOCK.contains(&id) && self.has_shelves() && !["person", "collection", "album", "artist", "show"].iter().any(|k| given(k))
     }
 
     /// The place the app starts at: the first page for one that has no folder yet, a server's home over
@@ -273,7 +275,7 @@ impl Core {
     fn navigation(&self) -> Navigation {
         let to = |places: &[(&str, &str)]| places.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         let mut items = Vec::new();
-        if !self.kinds().is_empty() {
+        if self.has_shelves() {
             items.push(NavItem { id: "home".into(), kind: "page".into(), page: "home".into(), ..NavItem::default() });
             items.push(NavItem {
                 id: "libraries".into(),
@@ -352,6 +354,7 @@ impl Core {
             viewport,
             locale: look.locale.clone(),
             capabilities,
+            tools: self.tools(),
             admin: true,
             user_name: self.me.name.clone(),
             server_name: self.name.clone(),
@@ -384,6 +387,7 @@ impl Core {
                 .collect();
             let page = |id: &str| self.ui.page(id).or_else(|| catalogue::stock_page(id));
             let mut menu = render_navigation(&self.navigation(), &page, &shown, &ctx);
+            self.prune_menu(&mut menu);
             menu.shell = catalogue::experience(LOOK).map(|l| shell_for(l, look.form()));
             menu
         };
@@ -395,7 +399,8 @@ impl Core {
         let current = current.map(|e| e.id.clone()).unwrap_or_default();
         let (title, what) = match leads {
             Leads::Page(page) => {
-                let doc = render(&page, &ctx).map_err(failed)?;
+                let mut doc = render(&page, &ctx).map_err(failed)?;
+                self.prune(&mut doc.root);
                 let title = if doc.page.title.is_empty() { self.name.clone() } else { doc.page.title.clone() };
                 (title, What::Page { page, doc: Box::new(doc) })
             }
@@ -457,10 +462,6 @@ impl Visit {
     /// The page's ID, as a command says where it came from.
     pub fn screen(&self) -> String {
         self.doc().map(|d| d.page.id.clone()).unwrap_or_default()
-    }
-
-    pub fn drawing<'a>(&'a self, look: &'a Look, seen: &'a crate::draw::Seen, layer: bool) -> Drawing<'a> {
-        Drawing { menu: &self.menu, doc: self.doc(), layer, look, seen }
     }
 
     /// Asks for the page again: at this window, with these filters. What was opened or fetched of it
@@ -536,7 +537,8 @@ impl Visit {
         core.leads(rt, &self.route, &libraries, &mut given)?;
         let shelf = Shelf { core, rt: rt.clone(), libraries: &libraries, params: &given };
         let ctx = core.context(&look, &shelf, &given, &self.params);
-        let got = render_section(page, node, offset, &season, &ctx).map_err(failed)?;
+        let mut got = render_section(page, node, offset, &season, &ctx).map_err(failed)?;
+        got.items = core.pruned(got.items);
         if got.state == "empty" {
             fn drop_from(n: &mut Node, id: &str) {
                 n.children.retain(|c| c.id != id);

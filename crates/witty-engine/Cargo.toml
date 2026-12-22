@@ -15,11 +15,7 @@ axum = { workspace = true, features = ["http1","tokio"] }
 base64.workspace = true
 ed25519-dalek.workspace = true
 getrandom.workspace = true
-image.workspace = true
 imagesize.workspace = true
-icns.workspace = true
-plist.workspace = true
-tar.workspace = true
 jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 roxmltree.workspace = true
 semver.workspace = true
@@ -28,8 +24,7 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net"] }
-toml = { workspace = true, features = ["display"] }
-witty-app.workspace = true
+toml.workspace = true
 witty-api.workspace = true
 witty-credits.workspace = true
 witty-host.workspace = true
