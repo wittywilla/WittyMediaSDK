@@ -70,7 +70,7 @@ libproc = "0.15"
 http-body = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
 clap = { version = "4", features = ["derive", "env"] }
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 semver = "1"
