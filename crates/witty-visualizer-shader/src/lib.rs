@@ -8,8 +8,12 @@
 //! app: nothing is read from the module's package, so no file there can change what an added effect
 //! is made of. The module's build keeps the original and its tests say when the two differ.
 
-use naga::{AddressSpace, Binding, Block, Module, ShaderStage, Statement, TypeInner};
-use witty_visualizer_core::effect_file::EffectFile;
+use naga::{
+    AddressSpace, BinaryOperator, Binding, Block, Expression, Function, Handle, Literal, LocalVariable, Module, ShaderStage, Statement,
+    TypeInner, UnaryOperator,
+};
+use std::collections::HashMap;
+use witty_visualizer_core::effect_file::{Budget, EffectFile};
 
 /// The shared library in front of every effect, without a header.
 pub const LIB: &str = include_str!("lib.glsl");
@@ -29,7 +33,7 @@ pub fn own_effect_wgsl(effect: &EffectFile) -> Result<String, String> {
     use build::{EFFECT, entry_wgsl, join, library_items, parse, program_items_of, vulkan_program};
     let lib = LIB.replace("\r\n", "\n");
     let (module, info) = parse(&vulkan_program(&EFFECT, &[&lib, effect.source()], "effect"))?;
-    within_limits(&module)?;
+    within_limits(&module, effect.budget())?;
     let items = program_items_of(&module, &info)?;
     let added: usize = build::extra_items(&items, &library_items(&EFFECT, &lib)?).iter().map(String::len).sum();
     if added > effect.source().len() * GROWTH + FRAME {
@@ -38,8 +42,9 @@ pub fn own_effect_wgsl(effect: &EffectFile) -> Result<String, String> {
     Ok(format!("{}\n{}", join(&items), entry_wgsl("effect")))
 }
 
-/// The translated shader has the effect's inputs and its one output, and every loop can end.
-fn within_limits(m: &Module) -> Result<(), String> {
+/// The translated shader has the effect's inputs and its one output, every loop can end, and the
+/// work for one pixel is within the budget.
+fn within_limits(m: &Module, budget: Budget) -> Result<(), String> {
     for (_, v) in m.global_variables.iter() {
         let fits = match (&v.binding, v.space) {
             (None, AddressSpace::Private) => true,
@@ -72,7 +77,176 @@ fn within_limits(m: &Module) -> Result<(), String> {
     if !bodies.into_iter().all(loops_end) {
         return Err("This shader has a loop without an end.".into());
     }
+    work(m, budget)
+}
+
+/// Counts the work of one pixel again, from what was translated: statements and expressions, every
+/// loop as often as it goes round, what is called every time. A loop whose turns can't be told is
+/// refused. The count is in smaller units than the text's, so a shader that passed there passes
+/// here unless the translation made more of it.
+fn work(m: &Module, budget: Budget) -> Result<(), String> {
+    // A function is in the list after all it calls.
+    let mut done: Vec<u64> = Vec::new();
+    for (_, f) in m.functions.iter() {
+        let w = Count { m, f, done: &done, budget, known: HashMap::new() }.block(&f.body)?;
+        done.push(w);
+    }
+    for e in &m.entry_points {
+        Count { m, f: &e.function, done: &done, budget, known: HashMap::new() }.block(&e.function.body)?;
+    }
     Ok(())
+}
+
+struct Count<'a> {
+    m: &'a Module,
+    f: &'a Function,
+    done: &'a [u64],
+    budget: Budget,
+    /// The number last put in each variable, where it was a plain number.
+    known: HashMap<Handle<LocalVariable>, f64>,
+}
+
+impl Count<'_> {
+    fn block(&mut self, block: &Block) -> Result<u64, String> {
+        let mut sum = 0u64;
+        for s in block.iter() {
+            let w = match s {
+                Statement::Emit(range) => range.clone().count() as u64,
+                Statement::Block(b) => self.block(b)?,
+                Statement::If { accept, reject, .. } => 1 + self.block(accept)? + self.block(reject)?,
+                Statement::Switch { cases, .. } => {
+                    let mut all = 1;
+                    for c in cases {
+                        all += self.block(&c.body)?;
+                    }
+                    all
+                }
+                Statement::Call { function, .. } => 1 + self.done.get(function.index()).copied().ok_or(UNCOUNTED)?,
+                Statement::Loop { body, continuing, .. } => {
+                    let turns = self.turns(body, continuing).ok_or(UNCOUNTED)?;
+                    if turns > self.budget.iterations {
+                        return Err(format!("A loop can run at most {} times.", self.budget.iterations));
+                    }
+                    let round = 1 + self.block(body)? + self.block(continuing)?;
+                    turns.saturating_mul(round)
+                }
+                Statement::Store { pointer, value } => {
+                    if let Some(v) = self.variable(*pointer) {
+                        match self.number(*value) {
+                            Some(n) => self.known.insert(v, n),
+                            None => self.known.remove(&v),
+                        };
+                    }
+                    1
+                }
+                _ => 1,
+            };
+            sum = sum.saturating_add(w);
+            if sum > self.budget.cost {
+                return Err("This shader could take too long to draw. Use fewer or shorter loops.".into());
+            }
+        }
+        Ok(sum)
+    }
+
+    fn variable(&self, pointer: Handle<Expression>) -> Option<Handle<LocalVariable>> {
+        match self.f.expressions[pointer] {
+            Expression::LocalVariable(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    fn number(&self, e: Handle<Expression>) -> Option<f64> {
+        match self.f.expressions[e] {
+            Expression::Literal(l) => literal(l),
+            Expression::Unary { op: UnaryOperator::Negate, expr } => self.number(expr).map(|n| -n),
+            Expression::As { expr, .. } => self.number(expr),
+            Expression::Constant(c) => match self.m.global_expressions[self.m.constants[c].init] {
+                Expression::Literal(l) => literal(l),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn loads(&self, e: Handle<Expression>, v: Handle<LocalVariable>) -> bool {
+        matches!(self.f.expressions[e], Expression::Load { pointer } if self.variable(pointer) == Some(v))
+    }
+
+    /// How often a `for` loop goes round: from its condition at the head of the body, the one
+    /// step of its counter, and where the counter started.
+    fn turns(&self, body: &Block, continuing: &Block) -> Option<u64> {
+        let condition = body.iter().find_map(|s| match s {
+            Statement::If { condition, accept, .. } if accept.iter().any(|s| matches!(s, Statement::Break)) => Some(*condition),
+            _ => None,
+        })?;
+        let Expression::Unary { op: UnaryOperator::LogicalNot, expr } = self.f.expressions[condition] else { return None };
+        let Expression::Binary { op, left, right } = self.f.expressions[expr] else { return None };
+        let Expression::Load { pointer } = self.f.expressions[left] else { return None };
+        let v = self.variable(pointer)?;
+        let to = self.number(right)?;
+        let from = self.known.get(&v).copied().or_else(|| self.f.local_variables[v].init.and_then(|e| self.number(e)))?;
+        let mut steps = Vec::new();
+        self.stores(continuing, v, &mut steps);
+        let [step] = steps.as_slice() else { return None };
+        let mut in_body = Vec::new();
+        self.stores(body, v, &mut in_body);
+        if !in_body.is_empty() {
+            return None;
+        }
+        let Expression::Binary { op: by, left, right } = self.f.expressions[*step] else { return None };
+        if !self.loads(left, v) {
+            return None;
+        }
+        let step = match by {
+            BinaryOperator::Add => self.number(right)?,
+            BinaryOperator::Subtract => -self.number(right)?,
+            _ => return None,
+        };
+        let (span, ends_on) = match op {
+            BinaryOperator::Less if step > 0.0 => (to - from, false),
+            BinaryOperator::LessEqual if step > 0.0 => (to - from, true),
+            BinaryOperator::Greater if step < 0.0 => (from - to, false),
+            BinaryOperator::GreaterEqual if step < 0.0 => (from - to, true),
+            _ => return None,
+        };
+        if span < 0.0 {
+            return Some(0);
+        }
+        Some((span / step.abs()).ceil() as u64 + u64::from(ends_on))
+    }
+
+    /// The values stored to the variable anywhere in the block.
+    fn stores(&self, block: &Block, v: Handle<LocalVariable>, into: &mut Vec<Handle<Expression>>) {
+        for s in block.iter() {
+            match s {
+                Statement::Store { pointer, value } if self.variable(*pointer) == Some(v) => into.push(*value),
+                Statement::Block(b) => self.stores(b, v, into),
+                Statement::If { accept, reject, .. } => {
+                    self.stores(accept, v, into);
+                    self.stores(reject, v, into);
+                }
+                Statement::Loop { body, continuing, .. } => {
+                    self.stores(body, v, into);
+                    self.stores(continuing, v, into);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+const UNCOUNTED: &str = "This shader has a loop whose turns can't be counted.";
+
+fn literal(l: Literal) -> Option<f64> {
+    Some(match l {
+        Literal::F32(v) => f64::from(v),
+        Literal::F64(v) | Literal::AbstractFloat(v) => v,
+        Literal::I32(v) => f64::from(v),
+        Literal::U32(v) => f64::from(v),
+        Literal::I64(v) | Literal::AbstractInt(v) => v as f64,
+        _ => return None,
+    })
 }
 
 /// Whether every loop in the block, however deep, has a way out.
@@ -298,6 +472,7 @@ pub mod build {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use witty_visualizer_core::effect_file::OWN_BUDGET;
 
     fn read(body: &str) -> Module {
         let source = format!("#version 450\nlayout(location = 0) out vec4 c;\n{body}");
@@ -306,15 +481,52 @@ mod tests {
 
     #[test]
     fn a_loop_needs_a_way_out() {
-        assert!(within_limits(&read("void main() { for (;;) {} }")).unwrap_err().contains("loop"));
-        assert!(within_limits(&read("void main() { for (int i = 0; i < 4; i++) {} c = vec4(1.0); }")).is_ok());
+        assert!(within_limits(&read("void main() { for (;;) {} }"), OWN_BUDGET).unwrap_err().contains("loop"));
+        assert!(within_limits(&read("void main() { for (int i = 0; i < 4; i++) {} c = vec4(1.0); }"), OWN_BUDGET).is_ok());
     }
 
     #[test]
     fn inputs_and_outputs_beyond_an_effects_are_refused() {
         let extra = "layout(set = 0, binding = 9) uniform B { vec4 v; };\nvoid main() { c = v; }";
-        assert!(within_limits(&read(extra)).unwrap_err().contains("input"));
+        assert!(within_limits(&read(extra), OWN_BUDGET).unwrap_err().contains("input"));
         let two = "layout(location = 1) out vec4 d;\nvoid main() { c = vec4(1.0); d = c; }";
-        assert!(within_limits(&read(two)).unwrap_err().contains("colour"));
+        assert!(within_limits(&read(two), OWN_BUDGET).unwrap_err().contains("colour"));
+    }
+
+    #[test]
+    fn the_work_is_counted_again_from_what_was_translated() {
+        let nest = |n: u32| {
+            format!(
+                "void main() {{ float s = 0.0; for (int i = 0; i < {n}; i++) {{ for (int j = 0; j < {n}; j++) {{ for (int k = 0; k < {n}; k++) {{ s += 1.0; }} }} }} c = vec4(s); }}"
+            )
+        };
+        assert!(within_limits(&read(&nest(8)), OWN_BUDGET).is_ok());
+        assert!(within_limits(&read(&nest(64)), OWN_BUDGET).unwrap_err().contains("too long"));
+        let down = "void main() { float s = 0.0; for (float i = 8.0; i >= 0.0; i -= 1.0) { s += i; } c = vec4(s); }";
+        assert!(within_limits(&read(down), OWN_BUDGET).is_ok());
+    }
+
+    #[test]
+    fn loops_in_functions_called_from_loops_are_counted_together() {
+        let f = "float f(float x) { float s = x; for (int i = 0; i < 64; i++) { s += sin(s); } return s; }";
+        let main = "void main() { float s = 0.0; for (int i = 0; i < 64; i++) { for (int j = 0; j < 8; j++) { s += f(s); } } c = vec4(s); }";
+        assert!(within_limits(&read(&format!("{f}\n{main}")), OWN_BUDGET).unwrap_err().contains("too long"));
+    }
+
+    #[test]
+    fn many_small_loops_one_after_another_are_added() {
+        let many = "for (int i = 0; i < 64; i++) { s += sin(s); } ".repeat(400);
+        let source = format!("void main() {{ float s = 0.0; {many} c = vec4(s); }}");
+        assert!(within_limits(&read(&source), OWN_BUDGET).unwrap_err().contains("too long"));
+    }
+
+    #[test]
+    fn turns_that_only_show_after_translation_are_counted_or_refused() {
+        // The bound is a name, which the text check turns away and the translation knows.
+        let named = "const int N = 1000; void main() { float s = 0.0; for (int i = 0; i < N; i++) { s += 1.0; } c = vec4(s); }";
+        assert!(within_limits(&read(named), OWN_BUDGET).unwrap_err().contains("at most 64"));
+        // One that no translation can tell.
+        let unknown = "layout(set = 0, binding = 0) uniform B { vec4 v; }; void main() { float s = 0.0; for (int i = 0; i < int(v.x); i++) { s += 1.0; } c = vec4(s); }";
+        assert!(within_limits(&read(unknown), OWN_BUDGET).unwrap_err().contains("can't be counted"));
     }
 }

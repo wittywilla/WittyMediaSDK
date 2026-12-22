@@ -21,10 +21,47 @@ pub const MAX_USER_BYTES: usize = 16 * 1024;
 /// `float` counter can stop moving, and the loop never end.
 const LOOP_REACH: f64 = 10000.0;
 const LOOP_STEP: f64 = 0.01;
-/// Most times one loop may run.
+/// Most times one loop may run, in an effect someone adds.
 pub const MAX_ITERATIONS: u64 = 64;
-/// The most operations one pixel may cost in the worst case.
-pub const MAX_COST: u64 = 40000;
+/// The most operations one pixel may cost in the worst case, in an effect someone adds: every loop
+/// counted as often as it goes round, those inside others multiplied, and what is called from a
+/// loop counted every time.
+pub const MAX_COST: u64 = 60_000;
+
+/// What a shader may spend for one pixel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Budget {
+    /// Operations in the worst case.
+    pub cost: u64,
+    /// Turns of any one loop.
+    pub iterations: u64,
+}
+
+/// The budget of an effect someone adds.
+pub const OWN_BUDGET: Budget = Budget { cost: MAX_COST, iterations: MAX_ITERATIONS };
+/// The budget of an effect from the module's own package, which is signed. Its heaviest (a
+/// landscape of wires) comes to some 175,000 and its longest loop to 160 turns.
+pub const MODULE_BUDGET: Budget = Budget { cost: 250_000, iterations: 256 };
+
+/// What a call to a helper of the shared library costs, its own loops counted: the module's build
+/// compiles that library in front of every effect.
+fn helper_cost(name: &str) -> u64 {
+    match name {
+        "fbm" => 824,
+        "noise" => 176,
+        "wave" => 81,
+        "segment" => 47,
+        "history" => 40,
+        "hash2" | "hash" => 36,
+        "waveL" | "waveR" => 33,
+        "spectrum" | "peak" => 29,
+        "rot" => 28,
+        "palette" => 26,
+        "centred" => 16,
+        "prev" => 11,
+        _ => 0,
+    }
+}
 
 const OPEN: &str = "/*wittyvisualizer";
 
@@ -76,9 +113,15 @@ pub struct EffectInfo {
 pub struct EffectFile {
     info: EffectInfo,
     source: String,
+    budget: Budget,
 }
 
 impl EffectFile {
+    /// What its source was held to, and what a translation of it is held to again.
+    pub fn budget(&self) -> Budget {
+        self.budget
+    }
+
     /// The description.
     pub fn info(&self) -> &EffectInfo {
         &self.info
@@ -112,7 +155,8 @@ fn fail<T>(s: impl Into<String>) -> Result<T, String> {
     Err(s.into())
 }
 
-/// Reads an effect file. A built-in one may be larger; its source is checked all the same. The error says what is wrong in words a person can act on.
+/// Reads an effect file. `builtin` is for one read from the module's own package, and only for
+/// that, never for what a file says of itself: it may be larger and spend [`MODULE_BUDGET`]. The error says what is wrong in words a person can act on.
 pub fn parse_effect(text: &str, builtin: bool) -> Result<EffectFile, String> {
     if !builtin && text.encode_utf16().count() > MAX_USER_BYTES {
         return fail(format!("This file is too large. An effect can be up to {} KB.", MAX_USER_BYTES / 1024));
@@ -185,10 +229,9 @@ pub fn parse_effect(text: &str, builtin: bool) -> Result<EffectFile, String> {
     }
     let params = parse_params(meta.get("params"))?;
     let source = trimmed.get(end + 2..).unwrap_or("").to_string();
-    if let Some(why) = validate_user_shader(&source) {
-        return fail(why);
-    }
-    Ok(EffectFile { info: EffectInfo { id, name, description, author, license, tags, cost, motion, feedback, params }, source })
+    let budget = if builtin { MODULE_BUDGET } else { OWN_BUDGET };
+    check_shader(&source, budget)?;
+    Ok(EffectFile { info: EffectInfo { id, name, description, author, license, tags, cost, motion, feedback, params }, source, budget })
 }
 
 fn parse_params(v: Option<&Value>) -> Result<Vec<Param>, String> {
@@ -426,7 +469,7 @@ fn written(tok: &[Tok], k: usize) -> bool {
 
 // Reads for (int i = 0; i < 8; i++) and its close relatives: how many times it runs, where the body
 // starts, and the counter's name.
-fn loop_runs(tok: &[Tok], at: usize) -> Result<(u64, usize, String), String> {
+fn loop_runs(tok: &[Tok], at: usize, most: u64) -> Result<(u64, usize, String), String> {
     let where_ = format!("Line {}:", tok[at].line);
     let needs = format!("{where_} a loop must look like for (int i = 0; i < 8; i++), with plain numbers.");
     let mut i = at + 1;
@@ -490,8 +533,8 @@ fn loop_runs(tok: &[Tok], at: usize) -> Result<(u64, usize, String), String> {
         return Err(needs);
     }
     let runs = (span / step.abs()).ceil() as u64 + u64::from(cmp == "<=" || cmp == ">=");
-    if runs > MAX_ITERATIONS {
-        return Err(format!("{where_} a loop can run at most {MAX_ITERATIONS} times, and this one runs {runs}."));
+    if runs > most {
+        return Err(format!("{where_} a loop can run at most {most} times, and this one runs {runs}."));
     }
     if from.abs() > LOOP_REACH || to.abs() > LOOP_REACH || step.abs() < LOOP_STEP {
         return Err(needs);
@@ -501,10 +544,15 @@ fn loop_runs(tok: &[Tok], at: usize) -> Result<(u64, usize, String), String> {
 
 /// Returns why a shader someone adds can't be used, or `None` if it's fine.
 pub fn validate_user_shader(source: &str) -> Option<String> {
-    check_shader(source).err()
+    check_shader(source, OWN_BUDGET).err()
 }
 
-fn check_shader(source: &str) -> Result<(), String> {
+/// The same for an effect of the module's own package, with its higher budget.
+pub fn validate_module_shader(source: &str) -> Option<String> {
+    check_shader(source, MODULE_BUDGET).err()
+}
+
+fn check_shader(source: &str, budget: Budget) -> Result<(), String> {
     let tok = tokenize(source)?;
     if tok.len() > 6000 {
         return Err("This shader is too long.".into());
@@ -575,6 +623,12 @@ fn check_shader(source: &str) -> Result<(), String> {
             if forbidden(w) {
                 return Err(isnt(tok[k].line, w));
             }
+            // The four beats are a vector, and may be indexed. There are no arrays.
+            if w == "[" && k > 0 && tok[k - 1].t == "iBeats" && tk(&tok, k + 2) == Some("]") {
+                cost = cost.saturating_add(mult);
+                k += 3;
+                continue;
+            }
             if w == "[" || w == "]" {
                 return Err(format!("Line {}: arrays aren't allowed in an effect you add.", tok[k].line));
             }
@@ -593,7 +647,7 @@ fn check_shader(source: &str) -> Result<(), String> {
                     break;
                 }
             } else if w == "for" {
-                let (runs, body, counter) = loop_runs(&tok, k)?;
+                let (runs, body, counter) = loop_runs(&tok, k, budget.iterations)?;
                 if tk(&tok, body) != Some("{") {
                     return Err(format!("Line {}: a loop's body must be in {{ }}.", tok[k].line));
                 }
@@ -607,17 +661,17 @@ fn check_shader(source: &str) -> Result<(), String> {
                 }
                 cost = cost.saturating_add(mult);
                 if is_word(w) && tk(&tok, k + 1) == Some("(") {
-                    if let Some(c) = costs.get(w) {
-                        cost = cost.saturating_add(mult.saturating_mul(*c));
-                    }
+                    let called = costs.get(w).copied().unwrap_or(0).max(helper_cost(w));
+                    cost = cost.saturating_add(mult.saturating_mul(called));
                     if w == name {
                         return Err(format!("Line {}: \"{name}\" calls itself, which GLSL doesn't allow.", tok[k].line));
                     }
                 }
             }
-            if cost > MAX_COST {
+            if cost > budget.cost {
                 return Err(format!(
-                    "This shader could take too long to draw (over {MAX_COST} steps for one pixel). Use fewer or shorter loops."
+                    "This shader could take too long to draw (over {} steps for one pixel). Use fewer or shorter loops.",
+                    budget.cost
                 ));
             }
             k += 1;
