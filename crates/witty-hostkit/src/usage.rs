@@ -121,7 +121,10 @@ fn who(pids: &[u32]) -> Vec<Who> {
         .zip(&ids)
         .filter_map(|(p, id)| {
             let q = s.process(*id)?;
-            let name = q.exe().map_or_else(|| stem(q.name().as_ref()), stem);
+            // Windows lists each process with its file's whole name, also one that is ending, whose
+            // path can't be read any more. macOS cuts the name short.
+            let exe = q.exe().filter(|_| !cfg!(windows));
+            let name = exe.map_or_else(|| stem(q.name().as_ref()), stem);
             Some((*p, q.parent().map(Pid::as_u32), name))
         })
         .collect()
