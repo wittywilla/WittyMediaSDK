@@ -7,6 +7,7 @@
 
 mod beside;
 mod browse;
+mod disk;
 mod files;
 mod folders;
 mod hashes;
@@ -20,6 +21,7 @@ mod record;
 mod stats;
 mod transcode;
 
+pub use disk::{FolderScan, RESCAN_AFTER};
 pub use transcode::Limits as SessionLimits;
 
 pub use host::{Activity, ScanArtwork, Task, TaskState, Wake};
@@ -348,6 +350,24 @@ pub struct Options {
     /// The people the host has, made by [`people`](Self::people). None means the made-up
     /// [`people()`]: Alex, Sam and Robin.
     pub people: Vec<Person>,
+    /// Libraries of folders of this computer, made by [`folder_library`](Self::folder_library). A
+    /// host with any has none of the made-up libraries and items.
+    pub folders: Vec<FolderLibrary>,
+    /// How long a folder library's folder must be quiet after a change before it is scanned again:
+    /// [`RESCAN_AFTER`] unless [`rescan_after`](Self::rescan_after) says otherwise.
+    pub rescan_after: Duration,
+}
+
+/// A library of a folder of this computer, which the module's scan hooks fill.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderLibrary {
+    /// What it is called.
+    pub name: String,
+    /// Its library kind: one of the module's `extends.scan.libraryKinds`. Its items have the kinds
+    /// the module's identify hook says, which may differ (a `games` library holds `game` items).
+    pub kind: String,
+    /// The folder.
+    pub path: PathBuf,
 }
 
 /// How long the host keeps what it hands over for a while, and waits for a module.
@@ -466,6 +486,8 @@ impl Options {
             doctor_within: DOCTOR_WITHIN,
             durations: Durations::default(),
             people: vec![],
+            folders: vec![],
+            rescan_after: RESCAN_AFTER,
         }
     }
 
@@ -485,6 +507,35 @@ impl Options {
     #[must_use]
     pub fn user_library(mut self, path: impl Into<PathBuf>) -> Self {
         self.user_library = Some(path.into());
+        self
+    }
+
+    /// Adds a library of a folder of this computer, as an administrator does on a server: `kind` is
+    /// one of the library kinds the module scans (`extends.scan.libraryKinds`), and the module's
+    /// identify and describe hooks make its items, whose kinds they say. The host scans it as it
+    /// starts and again when its files change, and serves its items' files from the disk. A host
+    /// with a folder library has none of the made-up libraries and items. See
+    /// [`WittyHost::add_folder_library`] to add one while the host runs.
+    #[must_use]
+    pub fn folder_library(mut self, name: &str, kind: &str, path: &Path) -> Self {
+        self.folders.push(FolderLibrary { name: name.into(), kind: kind.into(), path: path.into() });
+        self
+    }
+
+    /// One person, an administrator with no limits, called `name`: the owner of a computer that runs
+    /// the module as an app.
+    #[must_use]
+    pub fn owner_only(self, name: &str) -> Self {
+        let [first, ..] = people();
+        let owner = Person { name: name.into(), admin: true, limited: false, limits: vec![], ..first };
+        self.people(vec![owner])
+    }
+
+    /// How long a folder library's folder must be quiet after a change before it is scanned again,
+    /// which tests shorten.
+    #[must_use]
+    pub fn rescan_after(mut self, quiet: Duration) -> Self {
+        self.rescan_after = quiet;
         self
     }
 
@@ -665,6 +716,8 @@ struct Inner {
     bell: Arc<tokio::sync::Notify>,
     /// Rung when the clock is moved on, so the jobs' timer looks again.
     tick: Arc<tokio::sync::Notify>,
+    /// The watcher of each folder library, by the library's id.
+    folders: Mutex<BTreeMap<String, disk::Watching>>,
     _run: tempfile::TempDir,
 }
 
@@ -823,6 +876,7 @@ impl WittyHost {
             tasks: Mutex::default(),
             bell: Arc::default(),
             tick: Arc::default(),
+            folders: Mutex::default(),
             _run: run,
         }));
         drop(this.set(h.weak()));
@@ -854,6 +908,11 @@ impl WittyHost {
             }));
         }
         *h.0.tasks.lock().expect("never held over a panic") = tasks;
+        if let Err(p) = h.start_folders() {
+            h.0.folders.lock().expect("never held over a panic").clear();
+            h.0.tasks.lock().expect("never held over a panic").drain(..).for_each(|t| t.abort());
+            return Err(p);
+        }
         h.0.processes.values().for_each(Process::start);
         Ok(h)
     }
@@ -864,12 +923,18 @@ impl WittyHost {
 
     /// Stops the module and the host.
     pub async fn stop(&self) {
+        self.0.folders.lock().expect("never held over a panic").clear();
         for p in self.0.processes.values() {
             p.stop().await;
         }
         for t in self.0.tasks.lock().expect("never held over a panic").drain(..) {
             t.abort();
         }
+    }
+
+    /// The module's folder, with its `witty.json`.
+    pub fn dir(&self) -> &Path {
+        &self.0.o.dir
     }
 
     /// The module's manifest.
@@ -1564,24 +1629,49 @@ impl WittyHost {
     ///
     /// The first call that fails ends it with its problem.
     pub async fn scan_identify(&self, library: &str, kind: &str, files: &[(&str, &[u8])]) -> Result<Vec<module::Identified>, Problem> {
-        let name = self.0.o.manifest.main().unwrap_or("main");
-        let l = self.process("")?.acquire().await?;
-        let c = l.client(&self.asked(None, name, Duration::from_secs(30)))?;
+        let wanted = self.0.o.manifest.extends.scan.clone().unwrap_or_default().hashes;
+        let files: Vec<disk::ScanFile> = files
+            .iter()
+            .map(|(path, bytes)| disk::ScanFile {
+                path: (*path).to_owned(),
+                size: bytes.len() as u64,
+                modified: None,
+                hashes: (!wanted.is_empty()).then(|| hashes::of(bytes, &wanted)),
+                bytes: disk::ScanBytes::Held(Arc::from(*bytes)),
+            })
+            .collect();
+        self.identify_files(library, kind, &files, &mut |_, _| {}).await
+    }
+
+    /// Asks the module's identify hook about files, as [`scan_identify`](Self::scan_identify) says,
+    /// and tells `progress` how many it has asked about and how many of those it claimed.
+    async fn identify_files(
+        &self,
+        library: &str,
+        kind: &str,
+        files: &[disk::ScanFile],
+        progress: &mut (dyn FnMut(usize, usize) + Send),
+    ) -> Result<Vec<module::Identified>, Problem> {
         let scan = self.0.o.manifest.extends.scan.clone().unwrap_or_default();
-        let file = |path: &str, bytes: &[u8]| module::Identify {
+        let name = if scan.process.is_empty() { self.0.o.manifest.main().unwrap_or("main").to_owned() } else { scan.process.clone() };
+        let l = self.process(&name)?.acquire().await?;
+        let c = l.client(&self.asked(None, &name, Duration::from_secs(30)))?;
+        let file = |f: &disk::ScanFile| module::Identify {
             library: library.into(),
             kind: kind.into(),
-            path: path.into(),
-            size: Some(bytes.len() as i64),
-            hashes: (!scan.hashes.is_empty()).then(|| hashes::of(bytes, &scan.hashes)),
-            ..Default::default()
+            path: f.path.clone(),
+            size: Some(i64::try_from(f.size).unwrap_or(i64::MAX)),
+            modified: f.modified,
+            hashes: f.hashes.clone(),
         };
+        let claimed = |found: &[Option<module::Identified>]| found.iter().flatten().filter(|r| r.claim).count();
         let mut found: Vec<Option<module::Identified>> = vec![None; files.len()];
+        let mut done = 0;
         if scan.batch {
             // A folder at a time, in the order its first file came.
             let mut folders: Vec<(String, Vec<usize>)> = vec![];
-            for (i, (path, _)) in files.iter().enumerate() {
-                let folder = path.rsplit_once('/').map_or("", |(f, _)| f);
+            for (i, f) in files.iter().enumerate() {
+                let folder = f.path.rsplit_once('/').map_or("", |(f, _)| f);
                 match folders.iter_mut().find(|(f, _)| f == folder) {
                     Some((_, at)) => at.push(i),
                     None => folders.push((folder.to_owned(), vec![i])),
@@ -1590,13 +1680,13 @@ impl WittyHost {
             for (folder, at) in folders {
                 for part in at.chunks(MOST_BATCH) {
                     for &i in part {
-                        self.state().send_scan_file(library, files[i].0, files[i].1.to_vec());
+                        self.state().send_scan_file(library, &files[i].path, files[i].bytes.clone());
                     }
                     let batch = module::IdentifyBatch {
                         library: library.into(),
                         kind: kind.into(),
                         folder: folder.clone(),
-                        files: part.iter().map(|&i| file(files[i].0, files[i].1)).collect(),
+                        files: part.iter().map(|&i| file(&files[i])).collect(),
                     };
                     let answer = c.scan_identify_batch(&batch).await?;
                     if answer.results.len() != part.len() {
@@ -1609,20 +1699,24 @@ impl WittyHost {
                     for (&i, r) in part.iter().zip(answer.results) {
                         found[i] = Some(r);
                     }
+                    done += part.len();
+                    progress(done, claimed(&found));
                 }
             }
         } else {
-            for (i, (path, bytes)) in files.iter().enumerate() {
+            for (i, f) in files.iter().enumerate() {
                 // Recorded before the call: the module reads the file while it identifies it.
-                self.state().send_scan_file(library, path, bytes.to_vec());
-                found[i] = Some(c.scan_identify(&file(path, bytes)).await?);
+                self.state().send_scan_file(library, &f.path, f.bytes.clone());
+                found[i] = Some(c.scan_identify(&file(f)).await?);
+                done += 1;
+                progress(done, claimed(&found));
             }
         }
         let found: Vec<module::Identified> = found.into_iter().flatten().collect();
         let mut s = self.state();
-        for ((path, _), r) in files.iter().zip(&found) {
+        for (f, r) in files.iter().zip(&found) {
             if let Some(art) = &r.artwork {
-                s.take_artwork(library, path, art);
+                s.take_artwork(library, &f.path, art);
             }
         }
         Ok(found)
@@ -1779,7 +1873,7 @@ impl WittyHost {
     /// folder, sent by [`scan_identify`](Self::scan_identify), is within its ten minutes, and by its
     /// path only: `path` is relative to the library, with `/` between folders.
     pub fn scan_folder_file(&self, library: &str, path: &str, bytes: &[u8]) {
-        self.state().add_scan_folder_file(library, path, bytes.to_vec());
+        self.state().add_scan_folder_file(library, path, disk::ScanBytes::Held(Arc::from(bytes)));
     }
 
     /// Moves the clock the host goes by on, so a test needn't wait: for how long ago a file was sent
@@ -2038,9 +2132,11 @@ impl WittyHost {
         self.state().stats.viewers = who;
     }
 
-    /// Removes a library as an administrator would, and tells the module.
+    /// Removes a library as an administrator would, and tells the module. A folder library's folder
+    /// is no longer watched, and a scan of it that is going on keeps nothing.
     pub fn remove_library(&self, id: &str) -> Result<(), Problem> {
         let kind = self.state().remove_library(id)?;
+        self.unwatch(id);
         self.send(api::events::LIBRARY_REMOVED, json!({ "library": id, "kind": kind }));
         Ok(())
     }
