@@ -152,6 +152,35 @@ pub(crate) fn key_of(key: &Pressed) -> Option<Key> {
     })
 }
 
+/// What a button of a game controller is, where the system tells of it as a key it has no name for.
+#[cfg(target_os = "android")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PadPress {
+    Key(Named),
+    Button(crate::Button),
+}
+
+/// The buttons as Android numbers them (`KeyEvent.KEYCODE_BUTTON_*`). The D-pad and the sticks come as arrows.
+#[cfg(target_os = "android")]
+pub(crate) fn pad_button(key: &Pressed) -> Option<PadPress> {
+    use crate::Button;
+    use winit::keyboard::NativeKey;
+    let Pressed::Unidentified(NativeKey::Android(code)) = key else { return None };
+    Some(match code {
+        96 => PadPress::Key(Named::Enter),
+        97 => PadPress::Key(Named::GoBack),
+        99 => PadPress::Button(Button::Options),
+        100 => PadPress::Button(Button::Search),
+        102 => PadPress::Button(Button::LeftBumper),
+        103 => PadPress::Button(Button::RightBumper),
+        104 => PadPress::Button(Button::LeftTrigger),
+        105 => PadPress::Button(Button::RightTrigger),
+        107 => PadPress::Button(Button::RightStick),
+        108 => PadPress::Button(Button::Menu),
+        _ => return None,
+    })
+}
+
 /// The window's name for a key that a remote on another device presses here. `None` for one no remote has.
 pub(crate) fn pressed(key: NamedKey) -> Option<Named> {
     Some(match key {

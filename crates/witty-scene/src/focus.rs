@@ -1,7 +1,7 @@
-//! Moving focus with a remote, a game controller or arrow keys, by the SDUI rules: left and right stay in a row, up and
-//! down go to the previous or next row in reading order and land where focus last was in it.
+//! Moving focus with a remote, a game controller or arrow keys on a screen the app drew itself: by where things are
+//! ([`crate::spatial`]), and in reading order where nothing is that way, so that every stop can be reached.
 
-use crate::{Node, NodeId, Scene};
+use crate::{Node, NodeId, Scene, spatial};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -21,6 +21,26 @@ fn row_of(node: &Node) -> Option<&str> {
 /// Where focus goes from `from` on a screen the app drew itself, or `None` when it stays put. Pages of the server
 /// have their own rules, in WittyScreens.
 pub fn step(scene: &Scene, from: Option<NodeId>, direction: Direction) -> Option<NodeId> {
+    step_with(scene, from, direction, &|_| None)
+}
+
+/// [`step`], with where focus last was in each group: `left` is asked with the group's name.
+pub fn step_with(
+    scene: &Scene,
+    from: Option<NodeId>,
+    direction: Direction,
+    left: &dyn Fn(&str) -> Option<NodeId>,
+) -> Option<NodeId> {
+    if let Some(from) = from
+        && let Some(best) = spatial::nearest(scene, from, direction, false, |_| true)
+    {
+        return Some(spatial::enter(scene, from, best, direction, left));
+    }
+    in_order(scene, from, direction)
+}
+
+/// Where focus goes by reading order alone.
+fn in_order(scene: &Scene, from: Option<NodeId>, direction: Direction) -> Option<NodeId> {
     let mut stops: Vec<(u32, &Node)> =
         scene.nodes.iter().filter_map(|node| Some((node.focus.as_ref()?.order, node))).collect();
     stops.sort_by_key(|(order, _)| *order);

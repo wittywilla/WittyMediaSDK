@@ -93,6 +93,9 @@ pub enum Event {
     /// can be seen.
     Hidden,
     Shown,
+    /// OK was pressed on this field, which has nothing typed into it yet, on a television or with a controller in hand:
+    /// the app may put a keyboard on the screen for it. When it doesn't take it, the system's comes, where it has one.
+    Typing(NodeId),
     /// A button of a game controller. The triggers page the screen, and the right stick goes to its top, when the app
     /// doesn't take them.
     Button(Button),
@@ -122,6 +125,29 @@ pub enum Button {
     Menu,
     /// The right stick, pressed in.
     RightStick,
+}
+
+/// What a person has in hand, by what they used last: the keys an app names on the screen are that one's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Hand {
+    /// A mouse or a finger.
+    #[default]
+    Pointer,
+    Keyboard,
+    Remote,
+    Pad(Pad),
+}
+
+/// What is printed on a controller's four buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Pad {
+    /// A at the bottom confirms, B at the right goes back; X at the left, Y at the top.
+    #[default]
+    Letters,
+    /// A at the right confirms, B at the bottom goes back; Y at the left, X at the top.
+    Crossed,
+    /// A cross, a circle, a square and a triangle.
+    Shapes,
 }
 
 /// Who hears of the links and files the system opens the app with, and those that came before anyone did.
@@ -164,6 +190,7 @@ pub struct Ask {
     pub(crate) link: Option<String>,
     pub(crate) copy: Option<String>,
     pub(crate) press: Vec<NamedKey>,
+    pub(crate) keyboard: bool,
     pub(crate) front: bool,
     pub(crate) shown: Option<bool>,
     pub(crate) small: Option<bool>,
@@ -216,6 +243,12 @@ impl Ask {
     /// focus once the app is done.
     pub fn press(&mut self, key: NamedKey) {
         self.press.push(key);
+    }
+
+    /// Brings up the system's own keyboard, which may listen too, for the field [`App::types_into`] names. Does nothing
+    /// where the system has none ([`system::has_keyboard`]).
+    pub fn keyboard(&mut self) {
+        self.keyboard = true;
     }
 
     pub fn quit(&mut self) {
@@ -299,6 +332,22 @@ pub trait App {
 
     /// The pointer is on a node, or on none. `true` when the screen changes with it.
     fn hovered(&mut self, _scene: &Scene, _id: Option<NodeId>) -> bool {
+        false
+    }
+
+    /// Puts what the app has over every screen on the one [`App::scene`] just made.
+    fn dress(&mut self, scene: Scene, _viewport: &Viewport, _before: Option<&Scene>, _text: &mut Text) -> Scene {
+        scene
+    }
+
+    /// Whether something can be done with a node besides pressing it, so that OK held down on it asks what
+    /// ([`Event::Context`]) and OK pressed waits to be let go.
+    fn offers(&self, _id: NodeId) -> bool {
+        false
+    }
+
+    /// Another kind of thing is in someone's hand than before. `true` when the screen changes with it.
+    fn in_hand(&mut self, _hand: Hand) -> bool {
         false
     }
 

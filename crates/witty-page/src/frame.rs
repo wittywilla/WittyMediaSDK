@@ -363,6 +363,58 @@ impl Chrome {
         Some((*self.ids.get(*stop)?, Action::Navigate(to.clone())))
     }
 
+    /// The routes of the menu's entries that are places to go to, in the server's order: signing out isn't one.
+    pub fn tabs(&self) -> impl Iterator<Item = &str> {
+        let routes = self.parts.menu.items.iter().map(|entry| entry.route.as_str());
+        routes.filter(|route| route.starts_with('/') && *route != "/sign-out")
+    }
+
+    /// The tab whose own first screen a route is. `None` for a page that was opened from one.
+    pub fn tab_of(&self, route: &str) -> Option<&str> {
+        let tidy = |route: &str| {
+            let path = plain(route);
+            if path.len() > 1 { path.trim_end_matches('/').to_owned() } else { path.to_owned() }
+        };
+        self.tabs().find(|tab| *tab == route).or_else(|| self.tabs().find(|tab| tidy(tab) == tidy(route)))
+    }
+
+    /// The stop of the entry that goes to a route, when the menu shows it now.
+    pub fn stop_for(&self, route: &str) -> Option<NodeId> {
+        let entry = self.parts.menu.items.iter().find(|entry| entry.route == route)?;
+        let stop = self.asking(|_, scene| {
+            scene.stops.iter().position(|stop| stop.part.is_empty() && stop.node == entry.id)
+        })??;
+        self.ids.get(stop).copied()
+    }
+
+    /// The entries of the menu, for a screen that lists them all.
+    pub fn menu(&self) -> &Menu {
+        &self.parts.menu
+    }
+
+    /// Whether a list of the menu's is open: More, a group, or a library's drawer.
+    pub fn list_open(&self) -> bool {
+        self.state.more || !self.state.group.is_empty() || self.state.drawer.is_some()
+    }
+
+    /// Closes the list of the menu's that is open. `false` when none was.
+    pub fn close_list(&mut self) -> bool {
+        let open = self.list_open();
+        (self.state.more, self.state.drawer) = (false, None);
+        self.state.group.clear();
+        open
+    }
+
+    /// Opens a menu that folds, or closes it. `false` when it doesn't fold.
+    pub fn toggle_rail(&mut self) -> bool {
+        let shell = self.parts.menu.shell.as_ref();
+        let folds = shell.is_some_and(|shell| matches!(shell.nav.as_str(), "rail" | "railDrawer" | "tvSideMenu"));
+        if folds {
+            self.state.open = !self.state.open;
+        }
+        folds
+    }
+
     /// Where focus goes from one of the frame's stops, inside the frame.
     pub fn next(&self, stop: usize, direction: Direction) -> Option<NodeId> {
         let towards = match direction {

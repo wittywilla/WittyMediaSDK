@@ -17,6 +17,11 @@ pub const fn can_copy() -> bool {
     !cfg!(target_os = "tvos")
 }
 
+/// Whether the system has a keyboard of its own to put on the screen, which may take spoken words too.
+pub const fn has_keyboard() -> bool {
+    cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"))
+}
+
 /// Whether the system has a share sheet to hand words to.
 pub const fn can_share() -> bool {
     cfg!(any(target_os = "android", target_os = "ios"))

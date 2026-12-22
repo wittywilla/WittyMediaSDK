@@ -28,13 +28,18 @@ const BUTTONS: [(UIPressType, NamedKey); 7] = [
 
 /// How long the Menu button is held for before that means Customise, not Back.
 const HOLD: Duration = Duration::from_millis(700);
+/// How long OK is held for before that asks what can be done with something.
+const HOLD_OK: Duration = Duration::from_millis(500);
 /// A Menu button that was held is let go of as a tap too, which mustn't also go back.
 const LET_GO: Duration = Duration::from_millis(1500);
 
 thread_local! {
     /// When the Menu button was last held.
     static HELD: Cell<Option<Instant>> = const { Cell::new(None) };
-    static PRESSED: RefCell<Vec<NamedKey>> = const { RefCell::new(Vec::new()) };
+    /// When OK was last held.
+    static HELD_OK: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// What was pressed, and whether it was held down.
+    static PRESSED: RefCell<Vec<(NamedKey, bool)>> = const { RefCell::new(Vec::new()) };
     /// Recognisers don't keep their target alive.
     static TARGETS: RefCell<Vec<Retained<Target>>> = const { RefCell::new(Vec::new()) };
     static BACK: RefCell<Option<Retained<UITapGestureRecognizer>>> = const { RefCell::new(None) };
@@ -58,23 +63,27 @@ define_class!(
             if self.ivars().key == NamedKey::GoBack && HELD.get().is_some_and(|at| at.elapsed() < LET_GO) {
                 return;
             }
-            PRESSED.with_borrow_mut(|pressed| pressed.push(self.ivars().key));
+            if self.ivars().key == NamedKey::Select && HELD_OK.get().is_some_and(|at| at.elapsed() < LET_GO) {
+                return HELD_OK.set(None);
+            }
+            PRESSED.with_borrow_mut(|pressed| pressed.push((self.ivars().key, false)));
             self.ivars().waker.wake();
         }
 
         #[unsafe(method(held:))]
         fn held(&self, sender: &UILongPressGestureRecognizer) {
             // It's told of every change, and the last is when the button is let go.
-            HELD.set(Some(Instant::now()));
+            let key = self.ivars().key;
+            if key == NamedKey::Select { &HELD_OK } else { &HELD }.set(Some(Instant::now()));
             if sender.state() == UIGestureRecognizerState::Began {
-                PRESSED.with_borrow_mut(|pressed| pressed.push(NamedKey::ContextMenu));
+                PRESSED.with_borrow_mut(|pressed| pressed.push((key, true)));
                 self.ivars().waker.wake();
             }
         }
     }
 );
 
-pub fn take() -> Vec<NamedKey> {
+pub fn take() -> Vec<(NamedKey, bool)> {
     PRESSED.take()
 }
 
@@ -112,21 +121,27 @@ pub fn listen(window: RawWindowHandle, waker: Waker) {
         }
         TARGETS.with_borrow_mut(|targets| targets.push(target));
     }
-    // Menu held down arranges the page, and a tap of it still goes back.
-    let target = Target::alloc(main).set_ivars(Button { key: NamedKey::ContextMenu, waker });
-    // SAFETY: plain initialisers, and the selector is the method above.
-    let target: Retained<Target> = unsafe { msg_send![super(target), init] };
-    let object: &AnyObject = &target;
-    let recogniser = unsafe {
-        UILongPressGestureRecognizer::initWithTarget_action(
-            UILongPressGestureRecognizer::alloc(main),
-            Some(object),
-            Some(sel!(held:)),
-        )
-    };
-    recogniser.setMinimumPressDuration(HOLD.as_secs_f64());
-    recogniser.setAllowedPressTypes(&NSArray::from_retained_slice(&[NSNumber::new_isize(UIPressType::Menu.0)]));
-    recogniser.setAllowedTouchTypes(&NSArray::new());
-    view.addGestureRecognizer(&recogniser);
-    TARGETS.with_borrow_mut(|targets| targets.push(target));
+    // Menu held down arranges the page, and a tap of it still goes back. OK held down asks what can be done.
+    let holds = [
+        (UIPressType::Menu, NamedKey::ContextMenu, HOLD, waker.clone()),
+        (UIPressType::Select, NamedKey::Select, HOLD_OK, waker),
+    ];
+    for (button, key, hold, waker) in holds {
+        let target = Target::alloc(main).set_ivars(Button { key, waker });
+        // SAFETY: plain initialisers, and the selector is the method above.
+        let target: Retained<Target> = unsafe { msg_send![super(target), init] };
+        let object: &AnyObject = &target;
+        let recogniser = unsafe {
+            UILongPressGestureRecognizer::initWithTarget_action(
+                UILongPressGestureRecognizer::alloc(main),
+                Some(object),
+                Some(sel!(held:)),
+            )
+        };
+        recogniser.setMinimumPressDuration(hold.as_secs_f64());
+        recogniser.setAllowedPressTypes(&NSArray::from_retained_slice(&[NSNumber::new_isize(button.0)]));
+        recogniser.setAllowedTouchTypes(&NSArray::new());
+        view.addGestureRecognizer(&recogniser);
+        TARGETS.with_borrow_mut(|targets| targets.push(target));
+    }
 }

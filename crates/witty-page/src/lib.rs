@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use self_cell::self_cell;
 use witty_scene::{
     Access, Action, Align, Axis, Checked, Direction, Family, Fill, Focus, Insets, NodeId, Paint, Range, Rect, Rgba,
-    Role, Scene, Scroller, TextStyle, Theme, When,
+    Role, Scene, Scroller, TextStyle, Theme, When, spatial,
 };
 use witty_screens::{Document, Node, Props, PropsExt, SectionItems, Stage, scene as screens};
 
@@ -83,6 +83,8 @@ pub struct Page {
     space: Space,
     theme: screens::Theme,
     view: screens::View,
+    /// The page goes back to its top when it is next drawn.
+    rise: bool,
 }
 
 /// Measures with the app's letters, in WittyScreens' words.
@@ -164,7 +166,8 @@ impl Page {
         text: &mut dyn witty_scene::TextMeasure,
     ) -> Self {
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
-        Self { sheet, toggled: Vec::new(), options: false, space, theme: theme.clone(), view: screens::View::default() }
+        let view = screens::View::default();
+        Self { sheet, toggled: Vec::new(), options: false, space, theme: theme.clone(), view, rise: false }
     }
 
     /// Draws in other colours from now on, if they're not the ones it has. For a theme that changed, such as when
@@ -262,6 +265,9 @@ impl Page {
         if let Some(before) = before.filter(|before| before.id == id) {
             self.view = self.view_of(before);
         }
+        if std::mem::take(&mut self.rise) {
+            self.view.page = 0.0;
+        }
         let view = &mut self.view;
         self.sheet.with_dependent_mut(|_, laid| {
             view.page = view.page.clamp(0.0, (laid.stage.height - space.size.1).max(0.0));
@@ -269,6 +275,46 @@ impl Page {
             laid.dock = laid.stage.dock(view, &mut Measure(text));
         });
         self.convert(id)
+    }
+
+    /// Scrolls the page to its top, from when it is next drawn.
+    pub fn to_top(&mut self) {
+        self.rise = true;
+    }
+
+    /// The node of the page that a stop of its scene is of, or is a part of.
+    pub fn node_at(&self, id: NodeId) -> Option<&Node> {
+        fn find<'n>(node: &'n Node, id: &str) -> Option<&'n Node> {
+            if node.id == id { Some(node) } else { node.children.iter().find_map(|child| find(child, id)) }
+        }
+        let laid = &self.sheet.borrow_dependent().scene;
+        let stop = laid.stops.iter().find(|stop| part_id("", stop.node, stop.part) == id)?;
+        find(&self.document().root, stop.node)
+    }
+
+    /// The section of the page a node is in, by its ID, for a command that says where it was pressed.
+    pub fn section_of(&self, node: &str) -> String {
+        sections_of(self.document()).remove(node).unwrap_or_default()
+    }
+
+    /// Where focus goes along a line that has nothing more that way: to what is on another line, from a stop that is in
+    /// no row.
+    pub fn stray(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        let alone = scene.node(from)?.focus.as_ref()?.group.is_none();
+        let sideways = matches!(direction, Direction::Left | Direction::Right);
+        (alone && sideways).then(|| self.by_place(scene, from, direction, true)).flatten()
+    }
+
+    /// Where focus goes on the page by where things are, back into a row where it was left.
+    fn by_place(&self, scene: &Scene, from: NodeId, direction: Direction, strays: bool) -> Option<NodeId> {
+        let stops: std::collections::HashSet<NodeId> =
+            self.sheet.borrow_dependent().scene.stops.iter().map(|stop| part_id("", stop.node, stop.part)).collect();
+        if !stops.contains(&from) {
+            return None;
+        }
+        let best = spatial::nearest(scene, from, direction, strays, |node| stops.contains(&node.id))?;
+        let left = |row: &str| self.view.remembered.get(row).map(|node| part_id("", node, ""));
+        Some(spatial::enter(scene, from, best, direction, &left))
     }
 
     /// Remembers how far a scene of this page is scrolled, as the page is about to go out of sight. Another page's
@@ -326,12 +372,13 @@ impl Page {
             }
         }
         let laid = &self.sheet.borrow_dependent().scene;
-        let page = laid
-            .stops
+        let page = self.by_place(scene, from, direction, false).or_else(|| {
+            laid.stops
             .iter()
             .position(|stop| part_id("", stop.node, stop.part) == from)
             .and_then(|from| laid.next(from, towards, &self.view_of(scene)))
-            .map(|next| part_id("", laid.stops[next].node, laid.stops[next].part));
+            .map(|next| part_id("", laid.stops[next].node, laid.stops[next].part))
+        });
         // Past the page's last stop that way: into the dock, at the foot or at the side.
         page.or_else(|| {
             let dock = dock?;

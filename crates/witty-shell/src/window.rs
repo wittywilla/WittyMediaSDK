@@ -19,7 +19,7 @@ use crate::draw::{Drawing, Drawn};
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
 use crate::geometry::{Screen, place};
 use crate::keys::{Modifiers, key_of};
-use crate::{App, Ask, Event, Geometry, Viewport};
+use crate::{App, Ask, Event, Geometry, Hand, Viewport};
 
 /// How far a finger moves before it's a scroll and not a tap, in points.
 const SLOP: f64 = 10.0;
@@ -28,9 +28,11 @@ const NOTCH: f32 = 60.0;
 /// How far a finger has to go sideways, over what scrolls nowhere, to be a swipe, in points.
 const SWIPE: f32 = 48.0;
 /// The height of a TV, in points.
-const TV: f64 = 1080.0;
+const TV: (f64, f64) = (1920.0, 1080.0);
 /// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
-const OVERSCAN: (f32, f32) = (80.0, 60.0);
+const OVERSCAN: (f32, f32) = (90.0, 60.0);
+/// How much of what the screen shows an arrow moves it by, where there is nothing that way to go to but more to see.
+const NUDGE: f32 = 0.3;
 /// How long to wait for a window that wasn't ready to be drawn in.
 const RETRY: Duration = Duration::from_millis(100);
 
@@ -117,6 +119,10 @@ pub fn run(
         places: HashMap::new(),
         hovered: None,
         focused: None,
+        rows: HashMap::new(),
+        ok: None,
+        hand: Hand::Pointer,
+        typed_here: false,
         tv,
         is_tv: tv,
         #[cfg(target_os = "android")]
@@ -195,6 +201,14 @@ struct Shell {
     /// What the mouse is on.
     hovered: Option<NodeId>,
     focused: Option<NodeId>,
+    /// Where focus last was in each group of each screen, for coming into the group again.
+    rows: HashMap<(NodeId, String), NodeId>,
+    /// OK is held down on this, and when that asks what can be done with it.
+    ok: Option<(NodeId, Instant)>,
+    /// What the person used last.
+    hand: Hand,
+    /// Something was typed on a keyboard since the field got focus.
+    typed_here: bool,
     /// Laid out as a television now, and whether the device is one.
     tv: bool,
     is_tv: bool,
@@ -281,7 +295,10 @@ impl Shell {
     /// Pixels per point.
     fn scale(&self) -> f64 {
         match &self.window {
-            Some(window) if self.tv => (f64::from(window.surface_size().height) / TV).max(0.1),
+            Some(window) if self.tv => {
+                let size = window.surface_size();
+                (f64::from(size.width) / TV.0).min(f64::from(size.height) / TV.1).max(0.5)
+            }
             Some(window) => window.scale_factor(),
             None => 1.0,
         }
@@ -337,6 +354,10 @@ impl Shell {
             }
         }
         if ask.quit {
+            // The system ends its apps itself: this one goes out of sight.
+            #[cfg(target_os = "android")]
+            crate::activity::leave(event_loop);
+            #[cfg(not(target_os = "android"))]
             self.close(event_loop);
         }
         if let Some(on) = ask.shown
@@ -367,9 +388,17 @@ impl Shell {
         if self.layout || ask.redraw {
             self.redraw();
         }
+        if ask.keyboard
+            && let Some(window) = &self.window
+        {
+            self.wants_keyboard = true;
+            #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
+            window.set_ime_allowed(true);
+        }
         for key in ask.press {
             let Some(key) = crate::keys::pressed(key) else { continue };
             self.key(&Key::Named(key), None, false, event_loop);
+            self.let_go(event_loop);
         }
     }
 
@@ -495,6 +524,7 @@ impl Shell {
         self.tv = self.is_tv || self.app.television();
         let Some(viewport) = self.viewport() else { return };
         let scene = self.app.scene(&viewport, self.scene.as_ref(), &mut self.text);
+        let mut scene = self.app.dress(scene, &viewport, self.scene.as_ref(), &mut self.text);
         let there = |id: &NodeId| scene.node(*id).is_some_and(|node| node.focus.is_some());
         let same = self.scene.as_ref().is_some_and(|before| before.id == scene.id);
         if let (false, Some(before), Some(focused)) = (same, &self.scene, self.focused) {
@@ -502,7 +532,24 @@ impl Shell {
         }
         // Something focused that has scrolled far out of sight isn't in the scene, and keeps focus for when it's back.
         let kept = self.focused.filter(|id| there(id) || (same && scene.outgrown_by(*id, self.scene.as_ref())));
-        self.focused = kept.or_else(|| self.places.get(&scene.id).copied().filter(there)).or(scene.default_focus);
+        // What had focus on this screen has gone: to the nearest there is now, unless it starts somewhere else too.
+        let near = || {
+            let before = self.scene.as_ref().filter(|before| same && before.default_focus == scene.default_focus)?;
+            let gone = before.node(self.focused?).map(|node| before.on_screen(node).0)?;
+            witty_scene::spatial::closest(&scene, gone)
+        };
+        let had = self.focused;
+        self.focused = scene
+            .claim
+            .filter(there)
+            .or(kept)
+            .or_else(|| self.places.get(&scene.id).copied().filter(|id| !same && there(id)))
+            .or_else(near)
+            .or(scene.default_focus);
+        let moved = self.focused.filter(|id| Some(*id) != had && there(id));
+        if let Some(id) = moved.filter(|_| same || scene.claim.is_some()) {
+            self.app.reveal(&mut scene, id);
+        }
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         crate::presses::take_back(self.app.goes_back());
         // Another screen is a change that people who can't see it have to be told of.
@@ -510,6 +557,14 @@ impl Shell {
             self.to_say = Some(scene.title.clone()).filter(|title| !title.trim().is_empty()).or(self.to_say.take());
         }
         self.layout = false;
+        // The app hears where focus is however it got there; what that changes is in the next scene.
+        if let Some(id) = moved {
+            self.typed_here = false;
+            self.layout |= self.app.focused(&scene, id);
+            if self.layout {
+                self.redraw();
+            }
+        }
         self.scene = Some(scene);
         self.type_here();
     }
@@ -525,7 +580,15 @@ impl Shell {
 
     fn focus(&mut self, id: NodeId) {
         let Some(scene) = &mut self.scene else { return };
+        self.typed_here &= self.focused == Some(id);
         self.focused = Some(id);
+        if let Some(row) = scene.node(id).and_then(|node| node.focus.as_ref()?.group.clone()) {
+            // Screens come and go; only the last ones are worth remembering.
+            if self.rows.len() > 512 {
+                self.rows.clear();
+            }
+            self.rows.insert((scene.id, row), id);
+        }
         self.layout |= self.app.focused(scene, id);
         self.app.reveal(scene, id);
         self.layout |= scene.outgrown() | self.app.scrolled(scene);
@@ -550,7 +613,10 @@ impl Shell {
     fn next(&self, direction: Direction) -> Option<NodeId> {
         let scene = self.scene.as_ref()?;
         let Some(from) = self.focused.filter(|id| scene.node(*id).is_some()) else { return scene.default_focus };
-        self.app.next(scene, from, direction).or_else(|| witty_scene::step(scene, Some(from), direction))
+        self.app.next(scene, from, direction).or_else(|| {
+            let left = |row: &str| self.rows.get(&(scene.id, row.to_owned())).copied();
+            witty_scene::step_with(scene, Some(from), direction, &left)
+        })
     }
 
     fn go(&mut self, direction: Direction, event: Option<Event>, event_loop: &dyn ActiveEventLoop) {
@@ -559,13 +625,62 @@ impl Shell {
             .focused
             .zip(self.scene.as_ref())
             .is_some_and(|(from, scene)| scene.node(from).is_some() && self.app.keeps(scene, from, direction));
+        // Focus was paged out of sight: back towards it first.
+        if !kept && self.away(direction) {
+            return self.page(if direction == Direction::Up { -NUDGE } else { NUDGE });
+        }
         let next = if kept { None } else { self.next(direction) };
-        match next {
+        let stays = next.is_some() && next == self.focused;
+        match next.filter(|_| !stays) {
             Some(id) => self.focus(id),
             None => {
-                if let Some(event) = event {
-                    self.tell(event, event_loop);
+                let taken = !stays && event.is_some_and(|event| self.tell(event, event_loop));
+                // Nothing that way to go to, but there may be more to see.
+                match direction {
+                    Direction::Up if !taken && !kept => self.page(-NUDGE),
+                    Direction::Down if !taken && !kept => self.page(NUDGE),
+                    _ => {}
                 }
+                self.redraw();
+            }
+        }
+    }
+
+    /// Whether what has focus is out of sight in this direction, after the screen was paged.
+    fn away(&self, direction: Direction) -> bool {
+        let at = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| Some(scene.on_screen(scene.node(id)?)));
+        at.is_some_and(|(rect, clip)| match direction {
+            Direction::Up => rect.bottom() <= clip.y,
+            Direction::Down => rect.y >= clip.bottom(),
+            _ => false,
+        })
+    }
+
+    /// OK went down: at once, or when it is let go where holding it asks what can be done. A key that repeats while it
+    /// is held presses once.
+    fn ok(&mut self, held: bool, event_loop: &dyn ActiveEventLoop) {
+        if held || self.ok.is_some() {
+            return;
+        }
+        match self.focused.filter(|id| self.app.offers(*id)) {
+            Some(id) => self.ok = Some((id, Instant::now() + HOLD)),
+            None => self.confirm(event_loop),
+        }
+    }
+
+    /// OK was let go: it was a press, unless it was held long enough to be something else.
+    fn let_go(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if self.ok.take().is_some_and(|(id, _)| self.focused == Some(id)) {
+            self.confirm(event_loop);
+        }
+    }
+
+    /// Notes what was used, for the names of the keys on the screen.
+    fn used(&mut self, hand: Hand) {
+        if self.hand != hand {
+            self.hand = hand;
+            if self.app.in_hand(hand) {
+                self.layout = true;
                 self.redraw();
             }
         }
@@ -574,7 +689,13 @@ impl Shell {
     fn confirm(&mut self, event_loop: &dyn ActiveEventLoop) {
         let action = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id)?.action.clone());
         self.ring = true;
-        // On a TV, the first press on a field opens the keyboard.
+        // With nothing typed yet, on a TV or with a controller, a press on a field is to type in it.
+        if let Some(field) = self.field().filter(|_| !self.typed_here && (self.tv || matches!(self.hand, Hand::Pad(_))))
+            && self.tell(Event::Typing(field), event_loop)
+        {
+            return;
+        }
+        // Where the app has no keyboard for it, the first press on a TV opens the system's.
         if self.field().is_some() && !self.wants_keyboard && cfg!(any(target_os = "android", target_os = "tvos")) {
             self.wants_keyboard = true;
             return self.type_here();
@@ -601,6 +722,7 @@ impl Shell {
             let line = part.trim_end_matches(['\n', '\r']);
             if let (Some(field), false) = (self.takes(line), line.is_empty() || line.chars().any(char::is_control)) {
                 self.wants_keyboard = true;
+                self.typed_here = true;
                 self.tell(Event::Type(field, line.to_owned()), event_loop);
             }
             // On-screen keyboards type their Return key.
@@ -645,7 +767,8 @@ impl Shell {
             NamedKey::ArrowRight => self.go(Direction::Right, Some(Event::Right), event_loop),
             NamedKey::Tab if self.modifiers.shift_key() => self.go(Direction::Previous, None, event_loop),
             NamedKey::Tab => self.go(Direction::Next, None, event_loop),
-            NamedKey::Enter | NamedKey::Select => self.confirm(event_loop),
+            NamedKey::Enter | NamedKey::Select => self.ok(held, event_loop),
+            NamedKey::BrowserSearch => drop(self.tell(Event::Button(crate::Button::Search), event_loop)),
             NamedKey::Escape | NamedKey::BrowserBack | NamedKey::GoBack => {
                 #[cfg(target_os = "android")]
                 if !self.app.goes_back() {
@@ -726,21 +849,30 @@ impl Shell {
 
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     fn controllers(&mut self, event_loop: &dyn ActiveEventLoop) {
-        use crate::Button;
         for press in self.pads.take() {
+            self.used(Hand::Pad(self.pads.kind()));
             match press {
                 crate::pads::Press::Key(key) => self.key(&Key::Named(key), None, false, event_loop),
-                crate::pads::Press::Button(button) => {
-                    if !self.tell(Event::Button(button), event_loop) {
-                        match button {
-                            Button::LeftTrigger => self.page(-PAGE),
-                            Button::RightTrigger => self.page(PAGE),
-                            Button::RightStick => self.page(f32::NEG_INFINITY),
-                            Button::Options => drop(self.context(event_loop)),
-                            _ => {}
-                        }
-                    }
-                }
+                crate::pads::Press::LetGo => self.let_go(event_loop),
+                crate::pads::Press::Button(button) => self.button(button, event_loop),
+            }
+        }
+    }
+
+    /// A button of a controller: the app's, or else what the window does with it.
+    fn button(&mut self, button: crate::Button, event_loop: &dyn ActiveEventLoop) {
+        use crate::Button;
+        // What can be done with what has focus comes before arranging the page it is on.
+        if button == Button::Options && self.focused.is_some_and(|id| self.app.offers(id)) && self.context(event_loop) {
+            return;
+        }
+        if !self.tell(Event::Button(button), event_loop) {
+            match button {
+                Button::LeftTrigger => self.page(-PAGE),
+                Button::RightTrigger => self.page(PAGE),
+                Button::RightStick => self.page(f32::NEG_INFINITY),
+                Button::Options => drop(self.context(event_loop)),
+                _ => {}
             }
         }
     }
@@ -1009,7 +1141,7 @@ impl ApplicationHandler for Shell {
             }
             window.set_visible(true);
             self.window = Some(window);
-            if self.options.fullscreen {
+            if self.options.fullscreen || self.app.television() {
                 self.set_fullscreen(true);
             }
         }
@@ -1042,8 +1174,15 @@ impl ApplicationHandler for Shell {
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.screen_reader(event_loop);
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
-        for key in crate::presses::take() {
-            self.key(&Key::Named(key), None, key == NamedKey::ContextMenu, event_loop);
+        for (key, held) in crate::presses::take() {
+            self.used(if self.is_tv { Hand::Remote } else { Hand::Keyboard });
+            if key == NamedKey::Select && held {
+                self.context(event_loop);
+                continue;
+            }
+            self.key(&Key::Named(key), None, held, event_loop);
+            // The system tells of a button once it is let go.
+            self.let_go(event_loop);
         }
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.controllers(event_loop);
@@ -1089,6 +1228,7 @@ impl ApplicationHandler for Shell {
             WindowEvent::Focused(focused) => {
                 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 self.pads.focus(focused, &self.requests.waker);
+                self.ok = None;
                 // Coming back from Settings is when what was asked for has changed.
                 if focused {
                     self.comfort(event_loop);
@@ -1100,7 +1240,31 @@ impl ApplicationHandler for Shell {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 self.asked = Some(Instant::now());
+                #[cfg(target_os = "android")]
+                if let Some(press) = crate::keys::pad_button(&event.logical_key) {
+                    self.used(Hand::Pad(crate::Pad::Letters));
+                    return match press {
+                        crate::keys::PadPress::Key(key) => self.key(&Key::Named(key), None, event.repeat, event_loop),
+                        crate::keys::PadPress::Button(_) if event.repeat => {}
+                        crate::keys::PadPress::Button(button) => self.button(button, event_loop),
+                    };
+                }
+                if !matches!(event.logical_key, Key::Named(NamedKey::Shift | NamedKey::Control | NamedKey::Alt)) {
+                    self.used(if self.is_tv { Hand::Remote } else { Hand::Keyboard });
+                }
                 self.key(&event.logical_key, event.text.as_deref(), event.repeat, event_loop);
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+                #[cfg(target_os = "android")]
+                let ok = matches!(
+                    crate::keys::pad_button(&event.logical_key),
+                    Some(crate::keys::PadPress::Key(NamedKey::Enter))
+                );
+                #[cfg(not(target_os = "android"))]
+                let ok = false;
+                if ok || matches!(event.logical_key, Key::Named(NamedKey::Enter | NamedKey::Select)) {
+                    self.let_go(event_loop);
+                }
             }
             WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
@@ -1125,6 +1289,7 @@ impl ApplicationHandler for Shell {
                     return;
                 }
                 self.pointer = position;
+                self.used(Hand::Pointer);
                 match state {
                     ElementState::Pressed => {
                         let (x, y) = self.points(position);
@@ -1188,11 +1353,18 @@ impl ApplicationHandler for Shell {
             self.press = None;
             self.redraw();
         }
+        // OK held on something. What nobody takes is a press after all, once it is let go.
+        if let Some((id, _)) = self.ok.filter(|(_, at)| *at <= Instant::now()) {
+            self.ok = None;
+            if self.focused == Some(id) && !self.context(event_loop) {
+                self.ok = Some((id, Instant::now() + Duration::from_secs(3600)));
+            }
+        }
         if self.retry.is_some_and(|retry| retry <= Instant::now()) {
             self.retry = None;
             self.redraw();
         }
-        let held = self.press.as_ref().and_then(Press::holds_until);
+        let held = self.press.as_ref().and_then(Press::holds_until).into_iter().chain(self.ok.map(|(_, at)| at));
         event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).chain(held).min() {
             Some(alarm) => ControlFlow::WaitUntil(alarm),
             None => ControlFlow::Wait,

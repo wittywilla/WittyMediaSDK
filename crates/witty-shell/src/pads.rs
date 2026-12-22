@@ -3,7 +3,7 @@
 //!
 //! A thread of its own sleeps until a controller does something. Controllers are only read while the window has focus.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
@@ -23,12 +23,16 @@ const AGAIN: Duration = Duration::from_millis(110);
 const LOOK: Option<Duration> = if cfg!(windows) { Some(Duration::from_secs(1)) } else { None };
 /// The maker whose controllers confirm with the button on the right.
 const RIGHT_CONFIRMS: u16 = 0x057e;
+/// The maker whose controllers have shapes on them.
+const SHAPES: u16 = 0x054c;
 
 /// Something a controller did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Press {
     Key(NamedKey),
     Button(Button),
+    /// The button that chooses was let go.
+    LetGo,
 }
 
 /// What a controller's buttons are, but for the ones that depend on who made it.
@@ -77,6 +81,7 @@ fn repeats(press: Press) -> bool {
     match press {
         Press::Key(key) => !matches!(key, NamedKey::Enter | NamedKey::Escape),
         Press::Button(button) => matches!(button, Button::LeftTrigger | Button::RightTrigger),
+        Press::LetGo => false,
     }
 }
 
@@ -105,6 +110,10 @@ impl Holding {
         done
     }
 
+    fn choosing(&self) -> bool {
+        self.0.iter().any(|(press, _)| *press == Press::Key(NamedKey::Enter))
+    }
+
     fn due(&self) -> Option<Instant> {
         self.0.iter().filter_map(|(_, due)| *due).min()
     }
@@ -114,6 +123,8 @@ impl Holding {
 struct Shared {
     focused: AtomicBool,
     pressed: Mutex<Vec<Press>>,
+    /// Who made the controller that was used last.
+    maker: AtomicU16,
 }
 
 /// The controllers, for one window.
@@ -137,6 +148,15 @@ impl Pads {
         match std::thread::Builder::new().name("controllers".into()).spawn(move || listen(&shared, &waker)) {
             Ok(handle) => self.thread = Some(handle.thread().clone()),
             Err(error) => log::warn!("No game controllers: {error}"),
+        }
+    }
+
+    /// What is printed on the controller that was used last.
+    pub fn kind(&self) -> crate::Pad {
+        match self.shared.maker.load(Ordering::Relaxed) {
+            RIGHT_CONFIRMS => crate::Pad::Crossed,
+            SHAPES => crate::Pad::Shapes,
+            _ => crate::Pad::Letters,
         }
     }
 
@@ -173,9 +193,17 @@ fn read(pads: &mut Gilrs, shared: &Shared, waker: &Waker) {
         let mut down = Vec::new();
         for (_, pad) in pads.gamepads() {
             let stick = (pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
+            let before = down.len();
             held(|button| pad.is_pressed(button), stick, pad.vendor_id() == Some(RIGHT_CONFIRMS), &mut down);
+            if down.len() > before {
+                shared.maker.store(pad.vendor_id().unwrap_or_default(), Ordering::Relaxed);
+            }
         }
-        let pressed = holding.now(&down, Instant::now());
+        let chose = holding.choosing();
+        let mut pressed = holding.now(&down, Instant::now());
+        if chose && !holding.choosing() {
+            pressed.push(Press::LetGo);
+        }
         if !pressed.is_empty() {
             shared.pressed.lock().unwrap_or_else(PoisonError::into_inner).extend(pressed);
             waker.wake();

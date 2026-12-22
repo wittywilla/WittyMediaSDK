@@ -60,6 +60,10 @@ impl Views {
 /// Straight lines per curve: a tenth of a pixel is past what anyone sees.
 const TOLERANCE: f64 = 0.1;
 const RING: f32 = 3.0;
+/// How far it is from what it is around.
+const RING_GAP: f32 = 2.0;
+/// The same two on a screen across the room.
+const RING_FAR: (f32, f32) = (4.0, 4.0);
 
 /// What has focus and what the pointer is on, as far as it shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -190,6 +194,25 @@ fn paint(
         canvas.fill(&rounded(window, 0.0));
     }
 
+    // What has focus grows about its middle, and what is on it with it. Something as wide as the screen would leave it.
+    let lifted = scene.nodes.iter().find(|node| marks.focused == Some(node.id)).filter(|node| {
+        scene.lift > 1.0 && node.rect.w < scene.size.0 * 0.6 && node.rect.h < scene.size.1 * 0.8
+    });
+    let lifts = |node: &witty_scene::Node| {
+        lifted.is_some_and(|lifted| {
+            let (on, under) = (&node.rect, &lifted.rect);
+            node.scroller == lifted.scroller
+                && on.x >= under.x - 1.0
+                && on.y >= under.y - 1.0
+                && on.right() <= under.right() + 1.0
+                && on.bottom() <= under.bottom() + 1.0
+        })
+    };
+    let raised = lifted.map(|node| {
+        let rect = scene.on_screen(node).0;
+        let middle = (f64::from(rect.x + rect.w / 2.0), f64::from(rect.y + rect.h / 2.0));
+        base * Affine::translate(middle) * Affine::scale(f64::from(scene.lift)) * Affine::translate((-middle.0, -middle.1))
+    });
     let mut ring = None;
     for node in &scene.nodes {
         if !marks.shows(node.when) {
@@ -212,6 +235,10 @@ fn paint(
         let clipped = clip != window;
         if clipped {
             canvas.push_clip(&rounded(clip, 0.0));
+        }
+        let up = raised.filter(|_| lifts(node));
+        if let Some(raised) = up {
+            canvas.transform(raised);
         }
         let mut radius = 0.0;
         match &node.paint {
@@ -368,6 +395,9 @@ fn paint(
                 }
             }
         }
+        if up.is_some() {
+            canvas.transform(base);
+        }
         if clipped {
             canvas.pop_clip();
         }
@@ -378,11 +408,16 @@ fn paint(
 
     // Last, so nothing covers it.
     if let (Some((rect, clip, radius)), Some(line)) = (ring, scene.ring) {
-        let out = RING / 2.0 + 2.0;
+        let (wide, gap) = if scene.far { RING_FAR } else { (RING, RING_GAP) };
+        // Around it as large as it is drawn.
+        let grown = if lifted.is_some() { (scene.lift - 1.0) / 2.0 } else { 0.0 };
+        let (dx, dy) = (rect.w * grown, rect.h * grown);
+        let rect = Rect::new(rect.x - dx, rect.y - dy, rect.w + dx * 2.0, rect.h + dy * 2.0);
+        let out = wide / 2.0 + gap;
         let around = Rect::new(rect.x - out, rect.y - out, rect.w + out * 2.0, rect.h + out * 2.0);
         canvas.push_clip(&rounded(clip, 0.0));
         canvas.solid(color(line));
-        canvas.stroke(&rounded(around, radius + out), Stroke::new(f64::from(RING)));
+        canvas.stroke(&rounded(around, radius + out), Stroke::new(f64::from(wide)));
         canvas.pop_clip();
     }
 }
