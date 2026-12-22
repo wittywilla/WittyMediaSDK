@@ -435,6 +435,8 @@ export interface PageProps {
   title?: string;
   /** How tightly the page is packed. */
   density?: 'compact' | 'comfortable' | 'spacious';
+  /** Buttons in the title's row */
+  actions?: ActionButton[];
 }
 
 /** A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons. */
@@ -629,7 +631,7 @@ export interface TabProps {
   selected?: boolean;
 }
 
-/** A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time. */
+/** Covers in a row that turns like the pages of a cover flow: the one in front is large and in the middle, its neighbours smaller at its sides. */
 export interface CarouselProps {
   /** The heading above the items. Placeholders such as {library} and {each} are filled in. */
   title?: string;
@@ -1055,13 +1057,13 @@ export interface TextProps {
   maxLines?: number;
 }
 
-/** A message that stands out: something to know, a warning, or a nudge with one button. */
+/** A message that stands out: something to know, a warning, or a nudge with one button. Written by hand, or from a source: its first item's title, overview (the text), tone and icon, and its action with trailing as the button's words. With no item there is nothing to say, and the section is left out. */
 export interface NoticeProps {
   /** Tone */
   tone?: 'info' | 'success' | 'warning' | 'danger';
   /** Title */
   title?: string;
-  /** Text */
+  /** Needed unless a source says it. */
   text?: string;
   /** One of the built-in icons. */
   icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'copy' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'move' | 'movie' | 'music' | 'pause' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
@@ -1074,7 +1076,7 @@ export interface NoticeProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1086,7 +1088,7 @@ export interface NoticeProps {
   /** A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}. */
   dismissLabel?: string;
   /** The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  dismissOp?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  dismissOp?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The dismiss command's values by name, each a text or a $variable. */
   dismissParams?: Record<string, unknown>;
   /** Dismiss button */
@@ -1142,7 +1144,7 @@ export interface ButtonProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1242,7 +1244,7 @@ export interface ListItemProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1280,7 +1282,7 @@ export interface FormProps {
   /** Left out: no Cancel; Back still goes back. */
   cancelLabel?: string;
   /** The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The command's item, such as $item. */
   item?: number | string;
   /** Values sent with every control's, each a text or a $variable. */
@@ -1311,6 +1313,8 @@ export interface TableProps {
   title?: string;
   /** From the first to the last, at most 12: the first names the row. */
   columns?: TableColumn[];
+  /** facts: the first column names each fact and the others say what it is. No headings are drawn, and a long text goes onto more lines. */
+  look?: 'grid' | 'facts';
   /** The key of a sortable column, until the person chooses another. */
   sort?: string;
   /** From the last to the first */
@@ -1381,8 +1385,12 @@ export interface ProgressProps {
   max?: number;
   /** The colour of the bar; else the accent. */
   tone?: 'info' | 'success' | 'warning' | 'danger';
+  /** Stands on a card of its own, with the item's buttons under it. */
+  card?: boolean;
   /** How far, written: 42% */
   text?: string;
+  /** Buttons */
+  actions?: ActionButton[];
 }
 
 /** A code to read off the screen or copy: a pairing code, a key, a command. A short one is large, a longer one a block of typewriter text. With a link it has a QR code beside it. From a source: the first item's title is the code, its subtitle what it is for and its link what the QR code holds. */
