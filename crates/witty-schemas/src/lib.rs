@@ -1080,6 +1080,26 @@ mod tests {
         }
     }
 
+    /// Every contract kept in schemas/7/features is in the form of feature.json, and its
+    /// examples fit its own request and response schemas.
+    #[test]
+    fn every_shipped_feature_contract_is_well_formed() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/7/features");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let doc = parse(&std::fs::read_to_string(&path).unwrap());
+            assert_eq!(check_feature(&doc), [], "{}", path.display());
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            assert_eq!(doc["name"], json!(stem), "the file is named after its feature: {}", path.display());
+            seen += 1;
+        }
+        assert!(seen >= 3, "found {seen} contracts in {}", dir.display());
+    }
+
     #[test]
     fn a_feature_contract_is_checked() {
         let good = parse(EXAMPLE_FEATURE);
