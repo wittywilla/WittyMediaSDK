@@ -1407,7 +1407,7 @@
       "additionalProperties": false
     },
     "storageSetParams": {
-      "description": "Keeps a value, any JSON, under a key, for this device, person, module and view. Everything one view keeps is at most 64 KB written out; going over is refused with WM4021 and changes nothing.",
+      "description": "Keeps a value, any JSON, under a key, for this person and module: every view of the module shares it, and the server keeps it, so it follows the person to each device. A value is at most 64 KB written out, and everything a module keeps for a person at most 1 MB; going over is refused with WM4021 and changes nothing.",
       "type": "object",
       "required": [
         "key",

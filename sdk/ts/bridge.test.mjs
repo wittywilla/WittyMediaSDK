@@ -91,6 +91,18 @@ test('save takes text, an ArrayBuffer or a Blob, and at most 64 MB', async () =>
   b.close()
 })
 
+test('save names a route of the module’s own, which the host streams', async () => {
+  const b = await bridge((m) => (m === 'save' ? { saved: true } : {}))
+  const file = { name: 'game.state', type: 'application/octet-stream', operationId: 'exportState', path: { id: '3', slot: 2 }, query: { raw: true } }
+  assert.deepEqual(await b.witty.save(file), { saved: true })
+  await b.witty.save({ name: 'all.json', type: 'application/json', operationId: 'exportAll' })
+  assert.deepEqual(b.asked.filter((a) => a.method === 'save').map((a) => a.params), [file, { name: 'all.json', type: 'application/json', operationId: 'exportAll' }])
+  const refused = (more) => b.witty.save({ name: 'x', type: 'a/b', ...more }).then(() => 'taken', (e) => e.message)
+  assert.match(await refused({ operationId: 'exportAll', data: 'x' }), /not both/)
+  assert.match(await refused({ data: 'x', query: { a: 1 } }), /go with operationId/)
+  b.close()
+})
+
 test('storage asks by key, and keeps its limits before it asks', async () => {
   const kept = new Map()
   const b = await bridge((m, p) => {
