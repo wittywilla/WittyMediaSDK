@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
 
-use gilrs::{Axis, Button as Pad, Gilrs};
+use gilrs::ff::{BaseEffect, BaseEffectType, Effect, EffectBuilder, Replay, Ticks};
+use gilrs::{Axis, Button as Pad, Gilrs, PowerInfo};
 use winit::keyboard::NamedKey;
 
-use crate::{Button, Waker};
+use crate::{Button, Held, Rumble, Waker};
 
 /// How far a stick is moved before it is a direction.
 const FAR: f32 = 0.6;
@@ -119,12 +120,94 @@ impl Holding {
     }
 }
 
+/// While a game is played the thread looks this often whether a controller is to shake.
+const SHAKE: Duration = Duration::from_millis(15);
+
+/// The buttons in the web's order ([`Held`]). The triggers and the D-pad are among them.
+const WHOLE: [Pad; 17] = [
+    Pad::South,
+    Pad::East,
+    Pad::West,
+    Pad::North,
+    Pad::LeftTrigger,
+    Pad::RightTrigger,
+    Pad::LeftTrigger2,
+    Pad::RightTrigger2,
+    Pad::Select,
+    Pad::Start,
+    Pad::LeftThumb,
+    Pad::RightThumb,
+    Pad::DPadUp,
+    Pad::DPadDown,
+    Pad::DPadLeft,
+    Pad::DPadRight,
+    Pad::Mode,
+];
+
 #[derive(Default)]
 struct Shared {
     focused: AtomicBool,
     pressed: Mutex<Vec<Press>>,
+    /// A game is played: whole controllers are wanted, not presses.
+    whole: AtomicBool,
+    held: Mutex<Vec<Held>>,
+    rumble: Mutex<Vec<Rumble>>,
     /// Who made the controller that was used last.
     maker: AtomicU16,
+}
+
+fn whole(pads: &Gilrs) -> Vec<Held> {
+    let mut all = Vec::new();
+    for (id, pad) in pads.gamepads() {
+        let value = |button| pad.button_data(button).map_or(0.0, |data| data.value());
+        all.push(Held {
+            id: id.into(),
+            name: pad.name().to_owned(),
+            model: pad.vendor_id().zip(pad.product_id()),
+            buttons: WHOLE.map(value),
+            axes: [
+                pad.value(Axis::LeftStickX),
+                -pad.value(Axis::LeftStickY),
+                pad.value(Axis::RightStickX),
+                -pad.value(Axis::RightStickY),
+            ],
+            battery: match pad.power_info() {
+                PowerInfo::Discharging(full) => Some((full, false)),
+                PowerInfo::Charging(full) => Some((full, true)),
+                PowerInfo::Charged => Some((100, true)),
+                PowerInfo::Unknown | PowerInfo::Wired => None,
+            },
+            rumbles: pad.is_ff_supported(),
+            motion: None,
+        });
+    }
+    all
+}
+
+/// Starts what is to shake. An effect stops when it is dropped, so the last one of each controller is kept.
+fn shake(pads: &mut Gilrs, asked: Vec<Rumble>, playing: &mut Vec<(usize, Effect)>) {
+    for rumble in asked {
+        playing.retain(|(pad, _)| *pad != rumble.pad);
+        let Some(id) = pads.gamepads().find(|(id, _)| usize::from(*id) == rumble.pad).map(|(id, _)| id) else {
+            continue;
+        };
+        if rumble.strong <= 0.0 && rumble.weak <= 0.0 {
+            continue;
+        }
+        let power = |share: f32| (share.clamp(0.0, 1.0) * f32::from(u16::MAX)) as u16;
+        let scheduling = Replay { play_for: Ticks::from_ms(rumble.ms.clamp(20, 5_000)), ..Replay::default() };
+        let of = |kind| BaseEffect { kind, scheduling, ..BaseEffect::default() };
+        let made = EffectBuilder::new()
+            .add_effect(of(BaseEffectType::Strong { magnitude: power(rumble.strong) }))
+            .add_effect(of(BaseEffectType::Weak { magnitude: power(rumble.weak) }))
+            .repeat(gilrs::ff::Repeat::For(Ticks::from_ms(rumble.ms.clamp(20, 5_000))))
+            .gamepads(&[id])
+            .finish(pads);
+        match made.and_then(|effect| effect.play().map(|()| effect)) {
+            Ok(effect) => playing.push((rumble.pad, effect)),
+            Err(error) => log::debug!("A controller doesn't shake: {error}"),
+        }
+    }
 }
 
 /// The controllers, for one window.
@@ -149,6 +232,22 @@ impl Pads {
             Ok(handle) => self.thread = Some(handle.thread().clone()),
             Err(error) => log::warn!("No game controllers: {error}"),
         }
+    }
+
+    /// Whether whole controllers are wanted ([`Pads::held`]), for a game.
+    pub fn whole(&self, on: bool) {
+        if self.shared.whole.swap(on, Ordering::AcqRel) != on {
+            self.shared.pressed.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        }
+    }
+
+    /// The controllers as they were held when one last did something.
+    pub fn held(&self) -> Vec<Held> {
+        self.shared.held.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn rumble(&self, rumble: Rumble) {
+        self.shared.rumble.lock().unwrap_or_else(PoisonError::into_inner).push(rumble);
     }
 
     /// What is printed on the controller that was used last.
@@ -181,14 +280,29 @@ fn listen(shared: &Shared, waker: &Waker) {
 /// Reads the controllers until the window loses focus.
 fn read(pads: &mut Gilrs, shared: &Shared, waker: &Waker) {
     let mut holding = Holding::default();
+    let mut shaking = Vec::new();
     loop {
+        let playing = shared.whole.load(Ordering::Acquire);
         let wait = holding.due().map(|due| due.saturating_duration_since(Instant::now()));
         // A wait of nothing would be one for ever.
         let wait = wait.map(|wait| wait.max(Duration::from_millis(1))).or(LOOK);
+        let wait = if playing { Some(wait.map_or(SHAKE, |wait| wait.min(SHAKE))) } else { wait };
         pads.next_event_blocking(wait);
         while pads.next_event().is_some() {}
         if !shared.focused.load(Ordering::Acquire) {
             return;
+        }
+        let asked = std::mem::take(&mut *shared.rumble.lock().unwrap_or_else(PoisonError::into_inner));
+        shake(pads, asked, &mut shaking);
+        let now = whole(pads);
+        let changed = {
+            let mut held = shared.held.lock().unwrap_or_else(PoisonError::into_inner);
+            let changed = *held != now;
+            *held = now;
+            changed
+        };
+        if playing && changed {
+            waker.wake();
         }
         let mut down = Vec::new();
         for (_, pad) in pads.gamepads() {

@@ -115,6 +115,8 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
         };
     }
     let rest = path.trim_start_matches(BASE);
+    let off = state.games_off.load(std::sync::atomic::Ordering::Relaxed);
+    let Some(mut request) = super::games::answer(request, rest, off) else { return };
     let method = request.method().clone();
     if let Some(key) = rest.strip_prefix("storage/") {
         return storage(request, &method, key, state);

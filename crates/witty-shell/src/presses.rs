@@ -87,6 +87,19 @@ pub fn take() -> Vec<(NamedKey, bool)> {
     PRESSED.take()
 }
 
+/// Where a button would be on a keyboard, for a game. `None` for those that are never a game's.
+pub fn code(key: NamedKey) -> Option<&'static str> {
+    Some(match key {
+        NamedKey::ArrowUp => "ArrowUp",
+        NamedKey::ArrowDown => "ArrowDown",
+        NamedKey::ArrowLeft => "ArrowLeft",
+        NamedKey::ArrowRight => "ArrowRight",
+        NamedKey::Select => "Enter",
+        NamedKey::MediaPlayPause => "MediaPlayPause",
+        _ => return None,
+    })
+}
+
 /// Whether the app takes the Menu button. When it doesn't, the system leaves the app, which Apple requires.
 pub fn take_back(takes: bool) {
     BACK.with_borrow(|back| {

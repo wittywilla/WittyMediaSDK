@@ -31,6 +31,8 @@ open = "5"
 # Game controllers. Linux reads them through libudev, which every desktop has.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
 gilrs = "0.11.2"
+# How full a laptop's battery is, while a game covers the system's own sign of it.
+starship-battery = "0.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit_macos = "0.27.3"
@@ -51,11 +53,14 @@ accesskit_unix = "0.24.2"
 ndk = { version = "0.9", default-features = false }
 accesskit_android = { version = "0.10", features = ["embedded-dex"] }
 winit = { workspace = true, features = ["android-native-activity"] }
+winit-android = "=0.31.0-beta.5"
 
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UIOpenURLContext", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
+objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtendedGamepad", "GCControllerElement", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerAxisInput", "GCPhysicalInputProfile", "GCDevice", "GCDeviceBattery", "GCMotion", "GCDeviceLight", "GCColor", "GCDeviceHaptics", "objc2-core-haptics"] }
+objc2-core-haptics = { version = "0.3", default-features = false, features = ["std", "CHHapticEngine", "CHHapticEvent", "CHHapticParameter", "CHHapticPattern", "CHHapticPatternPlayer"] }
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UIOpenURLContext", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIDevice", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
 
 [dev-dependencies]
 witty-mock-server.workspace = true

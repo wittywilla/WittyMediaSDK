@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+mod games;
 mod account;
 mod connect;
 mod disc;
@@ -96,6 +97,8 @@ struct State {
     marked: AtomicBool,
     /// Once set, the profile may not keep downloads.
     downloads_off: AtomicBool,
+    /// Once set, the profile may not play games.
+    games_off: AtomicBool,
     /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
     throttle_ms: AtomicU64,
     /// What `Range` said at each request of the film.
@@ -559,6 +562,11 @@ impl Mock {
     /// it made up, in a film of twenty seconds.
     pub fn marked(&self, on: bool) {
         self.state.marked.store(on, Ordering::Relaxed);
+    }
+
+    /// Turns games off for every profile, or on again.
+    pub fn games_off(&self, off: bool) {
+        self.state.games_off.store(off, Ordering::Relaxed);
     }
 
     /// Turns downloads off for every profile, or on again.
@@ -1067,7 +1075,13 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if path.starts_with("/api/v2/accounts/") && path.ends_with("/limits") => {
             let kept =
                 me == KIDS && state.kids_pin.load(Ordering::Relaxed) && !state.limits_stale.load(Ordering::Relaxed);
-            let off: &[&str] = if state.downloads_off.load(Ordering::Relaxed) { &["downloads"] } else { &[] };
+            let mut off: Vec<&str> = Vec::new();
+            if state.downloads_off.load(Ordering::Relaxed) {
+                off.push("downloads");
+            }
+            if state.games_off.load(Ordering::Relaxed) {
+                off.push("games");
+            }
             say(request, 200, &json!({"keptOnDevice": kept, "off": off}));
         }
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {

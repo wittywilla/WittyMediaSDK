@@ -9,7 +9,7 @@ use winit::data_transfer::{DataTransferId, TypedData};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial, ControlFlow, EventLoop};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text, Views};
 use witty_scene::{Action, Axis, Direction, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
@@ -21,7 +21,7 @@ use crate::drops::Drag;
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
 use crate::geometry::{Screen, place};
 use crate::keys::{Modifiers, key_of};
-use crate::{App, Ask, Event, Geometry, Hand, Viewport};
+use crate::{App, Ask, Event, Geometry, Hand, Input, MOUSE, Phase, Viewport};
 
 /// How far a finger moves before it's a scroll and not a tap, in points.
 const SLOP: f64 = 10.0;
@@ -107,6 +107,16 @@ pub fn run(
     let shell = Shell {
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         pads: crate::pads::Pads::default(),
+        #[cfg(target_os = "android")]
+        key_pads: crate::key_pads::KeyPads::default(),
+        #[cfg(target_os = "android")]
+        pads_told: None,
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        pads_seen: Vec::new(),
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        apple_pads: crate::apple_pads::ApplePads::default(),
+        fingers: Vec::new(),
+        power_read: None,
         title: title.to_owned(),
         options,
         started: Instant::now(),
@@ -187,6 +197,19 @@ impl Press {
 struct Shell {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pads: crate::pads::Pads,
+    #[cfg(target_os = "android")]
+    key_pads: crate::key_pads::KeyPads<Option<winit::event::DeviceId>>,
+    /// How many controllers there were when the system was last asked about them, and when that was.
+    #[cfg(target_os = "android")]
+    pads_told: Option<(usize, Instant)>,
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    pads_seen: Vec<crate::Held>,
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    apple_pads: crate::apple_pads::ApplePads,
+    /// The fingers a game took when they went down: the rest of what they do is its own.
+    fingers: Vec<u64>,
+    /// When the device's battery was last asked after, while a game is played.
+    power_read: Option<Instant>,
     title: String,
     options: Options,
     started: Instant,
@@ -392,6 +415,29 @@ impl Shell {
         }
         if self.layout || ask.redraw {
             self.redraw();
+        }
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        for rumble in ask.rumble {
+            self.pads.rumble(rumble);
+        }
+        #[cfg(target_os = "android")]
+        for rumble in ask.rumble {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            self.key_pads.each(|device, held| {
+                if let Some(device) = device.filter(|_| held.id == rumble.pad) {
+                    let strength = rumble.strong.max(rumble.weak);
+                    crate::android_pads::shake(event_loop.android_app(), device.into_raw(), strength, rumble.ms);
+                }
+            });
+        }
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        {
+            for rumble in ask.rumble {
+                self.apple_pads.rumble(rumble);
+            }
+            if let Some(sense) = ask.sense {
+                self.apple_pads.sense(sense);
+            }
         }
         if ask.keyboard
             && let Some(window) = &self.window
@@ -857,6 +903,15 @@ impl Shell {
 
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     fn controllers(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let plays = self.app.plays();
+        self.pads.whole(plays);
+        if plays {
+            let held = self.pads.held();
+            if self.play(Input::Pads(held), event_loop) {
+                self.pads.take();
+                return;
+            }
+        }
         for press in self.pads.take() {
             self.used(Hand::Pad(self.pads.kind()));
             match press {
@@ -883,6 +938,88 @@ impl Shell {
                 _ => {}
             }
         }
+    }
+
+    /// Tells a game what the hands did.
+    fn play(&mut self, input: Input, event_loop: &dyn ActiveEventLoop) -> bool {
+        let mut ask = Ask::default();
+        let taken = self.app.played(input, &mut ask);
+        self.after(ask, event_loop);
+        taken
+    }
+
+    /// Asks Android about its controllers, when there is a new one, and now and then for their batteries.
+    #[cfg(target_os = "android")]
+    fn tell_pads(&mut self, event_loop: &dyn ActiveEventLoop) {
+        use winit::platform::android::ActiveEventLoopExtAndroid;
+        let count = self.key_pads.all().len();
+        let known = |(before, at): (usize, Instant)| before == count && at.elapsed() < Duration::from_secs(60);
+        if self.pads_told.is_some_and(known) {
+            return;
+        }
+        self.pads_told = Some((count, Instant::now()));
+        self.key_pads.each(|device, held| {
+            if let Some(device) = device {
+                crate::android_pads::describe(event_loop.android_app(), device.into_raw(), held);
+            }
+        });
+    }
+
+    /// A key, for a game. `true` when it took it. One that goes up is always said, so that nothing stays held.
+    fn game_key(
+        &mut self,
+        _device: Option<winit::event::DeviceId>,
+        event: &winit::event::KeyEvent,
+        event_loop: &dyn ActiveEventLoop,
+    ) -> bool {
+        if !self.app.plays() {
+            return false;
+        }
+        let down = event.state == ElementState::Pressed;
+        let code = match event.physical_key {
+            PhysicalKey::Code(code) => format!("{code:?}"),
+            PhysicalKey::Unidentified(_) => String::new(),
+        };
+        #[cfg(target_os = "android")]
+        {
+            let native = match event.physical_key {
+                PhysicalKey::Unidentified(winit::keyboard::NativeKeyCode::Android(native)) => Some(native),
+                _ => None,
+            };
+            if self.key_pads.key(_device, native, &code, down) {
+                self.tell_pads(event_loop);
+                let held = self.key_pads.all();
+                return self.play(Input::Pads(held), event_loop);
+            }
+        }
+        if code.is_empty() {
+            return false;
+        }
+        // Held down it repeats, which says nothing new, and isn't a press of anything else either.
+        event.repeat || self.play(Input::Key { code, down }, event_loop)
+    }
+
+    /// A finger or the mouse, for a game. `true` when it took it.
+    fn game_finger(
+        &mut self,
+        id: u64,
+        position: PhysicalPosition<f64>,
+        phase: Phase,
+        event_loop: &dyn ActiveEventLoop,
+    ) -> bool {
+        let took = self.fingers.contains(&id);
+        // One the game didn't take when it went down is the app's until it lifts.
+        if !took && (phase != Phase::Down || !self.app.plays()) {
+            return false;
+        }
+        let (x, y) = self.points(position);
+        let taken = self.play(Input::Finger { id, x, y, phase }, event_loop);
+        match phase {
+            Phase::Down if taken && !took => self.fingers.push(id),
+            Phase::Up => self.fingers.retain(|each| *each != id),
+            _ => {}
+        }
+        took || taken
     }
 
     fn points(&self, position: PhysicalPosition<f64>) -> (f32, f32) {
@@ -1213,6 +1350,12 @@ impl ApplicationHandler for Shell {
         self.screen_reader(event_loop);
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         for (key, held) in crate::presses::take() {
+            if self.app.plays()
+                && let Some(code) = crate::presses::code(key)
+                && self.play(Input::Tap { code }, event_loop)
+            {
+                continue;
+            }
             self.used(if self.is_tv { Hand::Remote } else { Hand::Keyboard });
             if key == NamedKey::Select && held {
                 self.context(event_loop);
@@ -1276,6 +1419,8 @@ impl ApplicationHandler for Shell {
                 }
             }
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::KeyboardInput { device_id, ref event, .. }
+                if self.game_key(device_id, event, event_loop) => {}
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 self.asked = Some(Instant::now());
                 #[cfg(target_os = "android")]
@@ -1305,6 +1450,16 @@ impl ApplicationHandler for Shell {
                 }
             }
             WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
+            WindowEvent::PointerMoved { position, ref source, .. }
+                if self.game_finger(moved_by(source), position, Phase::Moved, event_loop) => {}
+            WindowEvent::PointerButton { state, position, ref button, .. }
+                if pressed_by(button).is_some_and(|id| {
+                    let phase = if state == ElementState::Pressed { Phase::Down } else { Phase::Up };
+                    self.game_finger(id, position, phase, event_loop)
+                }) =>
+            {
+                self.pointer = position;
+            }
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;
@@ -1357,7 +1512,12 @@ impl ApplicationHandler for Shell {
                     }
                 }
             }
-            WindowEvent::PointerLeft { .. } => {
+            WindowEvent::PointerLeft { position, kind, .. } => {
+                // The system took a finger away: a game mustn't go on holding what was under it.
+                if let winit::event::PointerKind::Touch(id) = kind {
+                    let at = position.unwrap_or(self.pointer);
+                    self.game_finger(finger(id), at, Phase::Up, event_loop);
+                }
                 if self.press.take().is_some() {
                     self.redraw();
                 }
@@ -1413,11 +1573,69 @@ impl ApplicationHandler for Shell {
             self.retry = None;
             self.redraw();
         }
-        let held = self.press.as_ref().and_then(Press::holds_until).into_iter().chain(self.ok.map(|(_, at)| at));
+        let held = self.press.as_ref().and_then(Press::holds_until).into_iter().chain(self.ok.map(|(_, at)| at)).min();
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
+        if self.app.plays() && self.power_read.is_none_or(|read| read.elapsed() > Duration::from_secs(60)) {
+            self.power_read = Some(Instant::now());
+            if let Some((full, charging)) = crate::power::read(event_loop) {
+                self.play(Input::Power(full, charging), event_loop);
+            }
+        }
+        // The system's controllers are looked at as often as a screen is drawn, and only while a game is played.
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        let held = if self.app.plays() {
+            let pads = self.apple_pads.read();
+            if pads != self.pads_seen {
+                self.pads_seen.clone_from(&pads);
+                self.play(Input::Pads(pads), event_loop);
+            }
+            let next = Instant::now() + Duration::from_millis(8);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            self.apple_pads.rest();
+            held
+        };
+        #[cfg(target_os = "android")]
+        {
+            crate::android_pads::listen(self.app.plays());
+            let moved = crate::android_pads::moved();
+            if !moved.is_empty() {
+                for (device, axes) in moved {
+                    self.key_pads.moved(Some(winit::event::DeviceId::from_raw(device)), axes);
+                }
+                self.tell_pads(event_loop);
+                let held = self.key_pads.all();
+                self.play(Input::Pads(held), event_loop);
+            }
+        }
+        // A game that starts or stops says how controllers are to be read.
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        self.pads.whole(self.app.plays());
         event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).chain(held).min() {
             Some(alarm) => ControlFlow::WaitUntil(alarm),
             None => ControlFlow::Wait,
         });
+    }
+}
+
+fn finger(id: winit::event::FingerId) -> u64 {
+    id.into_raw() as u64
+}
+
+/// Which finger moved. The mouse is one of them.
+fn moved_by(source: &PointerSource) -> u64 {
+    match source {
+        PointerSource::Touch { finger_id, .. } => finger(*finger_id),
+        _ => MOUSE,
+    }
+}
+
+/// Which finger went down or up. `None` for the mouse's other buttons.
+fn pressed_by(button: &ButtonSource) -> Option<u64> {
+    match button {
+        ButtonSource::Touch { finger_id, .. } => Some(finger(*finger_id)),
+        ButtonSource::Mouse(MouseButton::Left) => Some(MOUSE),
+        _ => None,
     }
 }
 
