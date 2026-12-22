@@ -4,6 +4,8 @@
 //! Reading an OpenAPI 3.1 document into the model the host, the generator and the engine share. It
 //! is small on purpose: a server and a module read their routes with it, so it takes only serde_json.
 
+pub mod parental;
+
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 

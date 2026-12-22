@@ -2956,6 +2956,7 @@ dependencies = [
  "tower",
  "tower-http",
  "witty-api",
+ "witty-doc",
  "witty-screens",
 ]
 
@@ -2982,7 +2983,7 @@ name = "witty-app"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
- "base64",
+ "base64 0.23.1",
  "futures-util",
  "html5ever",
  "icu_segmenter",
@@ -2993,7 +2994,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "subtle",
  "tempfile",
  "tokio",

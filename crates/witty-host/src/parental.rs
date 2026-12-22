@@ -8,6 +8,7 @@
 use crate::WittyHost;
 use serde_json::Value;
 use witty_api::{Problem, module::Person};
+use witty_hostkit::socket::Over;
 use witty_manifest::{
     Manifest,
     parental::{Guards, Part},
@@ -51,6 +52,31 @@ impl WittyHost {
     /// A screens file of the module's as a person gets it.
     pub fn screens_for(&self, person: &Person, screens: &Value) -> Value {
         self.0.guards.screens_for(screens, self.limits_now(&person.id).as_deref())
+    }
+
+    /// Resolves when one of these parts goes off for the person, to end what is open of it. `None`
+    /// when no switch guards any of them, so nothing can.
+    pub(crate) fn until_off(&self, person: &Person, parts: &[(Part, &str)]) -> Option<Over> {
+        let parts: Vec<(Part, String)> =
+            parts.iter().filter(|(part, name)| !self.0.guards.of(*part, name).is_empty()).map(|(p, n)| (*p, (*n).to_owned())).collect();
+        if parts.is_empty() {
+            return None;
+        }
+        // Subscribed before the first look, so a change between the two isn't missed.
+        let mut changed = self.0.changed.subscribe();
+        let (host, person) = (std::sync::Arc::downgrade(&self.0), person.clone());
+        Some(Box::pin(async move {
+            loop {
+                let Some(host) = host.upgrade().map(WittyHost) else { return };
+                if parts.iter().any(|(part, name)| host.hidden(Some(&person), *part, name)) {
+                    return;
+                }
+                drop(host);
+                if changed.changed().await.is_err() {
+                    return;
+                }
+            }
+        }))
     }
 
     /// Refuses a view that is off as one that isn't there.

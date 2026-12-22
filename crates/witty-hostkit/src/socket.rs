@@ -263,7 +263,11 @@ pub struct Opened {
     _lease: Lease,
     _slot: Slot,
     limits: Limits,
+    until: Option<Over>,
 }
+
+/// Resolves when a connection or a stream may not go on: the person's limits changed, say.
+pub type Over = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
 impl std::fmt::Debug for Opened {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -310,7 +314,7 @@ pub async fn open(mut lease: Lease, slot: Slot, asked: &Asked, op: &Op, w: &Want
         };
         Problem::new(502, "WM3005", "The module wouldn't open the socket", why)
     })?;
-    Ok(Opened { module, _lease: lease, _slot: slot, limits: limits.clone() })
+    Ok(Opened { module, _lease: lease, _slot: slot, limits: limits.clone(), until: None })
 }
 
 /// Makes the view's side of an upgrade hold the same limits.
@@ -342,6 +346,13 @@ fn to_view(f: ws::Message) -> Option<Frame> {
 }
 
 impl Opened {
+    /// Ends the socket when `over` resolves, telling the view it was turned off (1008, WM2012).
+    #[must_use]
+    pub fn until(mut self, over: Over) -> Self {
+        self.until = Some(over);
+        self
+    }
+
     /// Passes frames between the view and the module until either ends. Anything wrong ends
     /// both, and the view is told why in the closing frame: 1009 for a message over the limit
     /// (WM5008), 1001 for a connection that went quiet (WM5009), and 1011 when the module stopped
@@ -353,8 +364,10 @@ impl Opened {
         let every = (limits.idle / 3).max(Duration::from_millis(5));
         let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
         let mut heard = Instant::now();
+        let mut over: Over = self.until.unwrap_or_else(|| Box::pin(std::future::pending()));
         let last = loop {
             tokio::select! {
+                () = &mut over => break Some(close(1008, "WM2012 turned off for this profile")),
                 f = from_view.next() => {
                     heard = Instant::now();
                     match f {

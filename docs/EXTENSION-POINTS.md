@@ -380,7 +380,8 @@ What it doesn't do:
 - **An older host can't guard anything.** It refuses a `witty.json` with a field it doesn't know, and ignores `x-witty-parental`: set `server` to a range that starts at a release that knows these, and keep the module's own check (the person's `limits` in `cx`) for anything that matters.
 - **A call with no person** (a job, an event) isn't guarded. A job that acts for someone asks for their limits itself.
 - **A view's own calls** aren't known to the host by the view: put `x-witty-parental` on the routes that only a guarded view calls.
-- The runtime (`witty`) refuses again as a second line for what names itself: commands, sources, routes, sockets and `playOpen`, read from the module's files.
+- The runtime (`witty`) refuses the same again as a second line: commands, sources, routes, sockets, a book reader's routes and `playOpen`, by the same reading of the module's files as the host's (`witty_doc::parental`).
+- A socket, a media stream or a route's answer that is still going when the switch is turned off is ended: the socket closes with 1008 and `WM2012`, the stream stops.
 
 `witty check`: `WM1095` a switch that isn't declared, `WM1096` (warning) a switch that guards nothing, `WM1097` (warning) a source, command or route that only guarded things use and isn't guarded itself. A module that uses none of this is as before.
 
