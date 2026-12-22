@@ -3555,8 +3555,7 @@
         "name": "look",
         "type": "enum",
         "label": "Look",
-        "help": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own.",
-        "default": "modern",
+        "help": "How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Left out, it is the one the chosen theme goes with, else the app's look.",
         "options": [
           {
             "value": "modern",

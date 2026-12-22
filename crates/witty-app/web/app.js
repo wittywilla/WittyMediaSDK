@@ -590,8 +590,8 @@ class Place {
         n.style.borderRadius = `${paint.corner}px`
         return n
       case 'text': {
-        const { size, line, weight, font } = paint.style
-        Object.assign(n.style, { color: paint.colour, font: `${weight} ${size}px/${line}px "${font}", sans-serif` })
+        const { size, line, weight, font, italic } = paint.style
+        Object.assign(n.style, { color: paint.colour, font: `${italic ? 'italic ' : ''}${weight} ${size}px/${line}px "${font}", sans-serif` })
         const side = { start: isRtl() ? 'right' : 'left', centre: 'center', end: isRtl() ? 'left' : 'right' }[paint.align]
         paint.text.forEach((t, i) => {
           const l = el('div', { className: 'line', dir: 'auto' }, t)

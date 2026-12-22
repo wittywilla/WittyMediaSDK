@@ -35,6 +35,10 @@
     "frame": {
       "description": "app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the status bar and the dock.",
       "type": "string"
+    },
+    "parental": {
+      "description": "In a module's file: the switch of its `declares.parental` that guards this. A host leaves it out while the switch is off for the person.",
+      "type": "string"
     }
   },
   "additionalProperties": false,

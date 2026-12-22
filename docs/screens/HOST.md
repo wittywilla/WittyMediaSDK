@@ -19,7 +19,7 @@ something, such as a rating it doesn't know for a person with limits, it is left
 
 | Source or list | What it must leave out |
 |---|---|
-| A module's source with `home` | The host filters what the module answers, item by item, as it does for every module source. A module that is off, or not for this person, isn't asked. |
+| A module's source with `home` | The host filters what the module answers, item by item, as it does for every module source. A module that is off, or not for this person, isn't asked. One with `parental` has a row only when `RenderContext::switches_on` holds `<module>.<switch>`: fill it with the switches that are on for this person. |
 | `games` | Games over the person's limits, and all of them when games aren't allowed. The `platform` filter's choices count only what is left. |
 | `playlists` | Other people's private lists, and lists with nothing this person can play. The number of songs, the picture and the length are those of the songs they can play. |
 | `musicVideos` | Videos over the person's limits. The flag `hasMusicVideos` is about the ones that are left. |
@@ -113,6 +113,13 @@ from the server:
    page has them.
 4. A library's drawer (`drawer` on its menu entry: its views and how many titles it holds), for menu
    styles that open one.
+
+## The look of live TV
+
+`tv_look` says which look the guide has, and whatever else shows channels: what the person chose, what the page
+says, the chosen theme's `tvTheme`, that of the app's look (the experience), then modern. Set `RenderContext::tv_theme` to
+the theme's, and `experience`. A source sends `look` in its `options` only when the person chose one: sending
+"modern" for nobody's choice takes the guide away from the theme.
 
 ## Versions
 

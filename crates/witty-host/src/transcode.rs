@@ -14,8 +14,8 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        DiscMedia, PlayoutEntry, Slate, SlateNext, TranscodeLimits, TranscodeRequest, TranscodeRequestHdr,
-        TranscodeRequestProfile as Profile,
+        DiscMedia, PlayoutEntry, RouteSource, Slate, SlateNext, TranscodeLimits, TranscodeOutputFormat, TranscodeRequest,
+        TranscodeRequestHdr, TranscodeRequestProfile as Profile,
     },
 };
 use witty_doc::Op;
@@ -68,6 +68,61 @@ pub struct Stream {
     pub hdr: Option<TranscodeRequestHdr>,
     /// Whether it has a second sound, and a second picture.
     pub seconds: (bool, bool),
+    /// Its first segment was made at once (`warm`).
+    pub warm: bool,
+    /// The route of the module that has the media's bytes, when `media` came with `route`.
+    pub source: Option<RouteBytes>,
+}
+
+/// A route of the module whose bytes a session reads in ranges, as it was at the first read. It has to
+/// stay so.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RouteBytes {
+    /// The route.
+    pub route: RouteSource,
+    /// How many bytes it has.
+    pub length: u64,
+    /// Its ETag, a strong one.
+    pub etag: String,
+}
+
+/// The media a request reads: the first's, and those of a second sound and a second picture.
+pub fn medias(b: &TranscodeRequest) -> impl Iterator<Item = (&'static str, &DiscMedia)> {
+    let first = b.media.iter().map(|m| ("media", m));
+    let sound = b.second_audio.iter().filter_map(|a| a.media.as_ref()).map(|m| ("secondAudio.media", m));
+    let picture = b.second_video.iter().filter_map(|v| v.media.as_ref()).map(|m| ("secondVideo.media", m));
+    first.chain(sound).chain(picture)
+}
+
+/// Checks that the extents of a request lie within the bytes of the route it reads them from.
+pub fn within(b: &TranscodeRequest, length: u64) -> Result<(), Problem> {
+    for (what, m) in medias(b) {
+        for (n, e) in m.extents.iter().enumerate() {
+            let past = |&[_, offset, size]: &[i64; 3]| {
+                offset >= 0 && offset.checked_add(size).and_then(|end| u64::try_from(end).ok()).is_none_or(|end| end > length)
+            };
+            if <&[i64; 3]>::try_from(e.as_slice()).is_ok_and(|e| past(e)) {
+                return Err(mismatch(format!("{what}.extents[{n}] reaches past the end of the route ({length} bytes)")));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The path and query of a route a request reads, with its values filled in. A value is one part of the
+/// path, so none leads to another route.
+pub fn route_address(op: &Op, r: &RouteSource) -> Result<String, Problem> {
+    let mut path = op.path.clone();
+    for (k, v) in &r.path {
+        if v.is_empty() || v == "." || v == ".." {
+            return Err(mismatch(format!("route.path.{k} is one part of a path")));
+        }
+        path = path.replace(&format!("{{{k}}}"), &witty_api::rt::escape(v));
+    }
+    for (n, (k, v)) in r.query.iter().enumerate() {
+        path += &format!("{}{}={}", if n == 0 { '?' } else { '&' }, witty_api::rt::escape(k), witty_api::rt::escape(v));
+    }
+    Ok(path)
 }
 
 /// An entry of a playout list whose picture shrinks over the credits (`PlayoutEntry.squeeze`).
@@ -317,14 +372,9 @@ fn disc_title(s: &State, item: &str, title: i64, what: &str) -> Result<(), Probl
 /// are held to the same item's files in the same way.
 fn disc(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
     let (Some(m), Some(item)) = (&b.media, &b.item) else { return Err(mismatch("media needs item")) };
-    ranges(s, item, m, "media")?;
-    if let Some(m) = b.second_audio.as_ref().and_then(|a| a.media.as_ref()) {
-        ranges(s, item, m, "secondAudio.media")?;
-    }
-    if let Some(m) = b.second_video.as_ref().and_then(|v| v.media.as_ref()) {
-        ranges(s, item, m, "secondVideo.media")?;
-    }
-    Ok(())
+    // The first is there, so the rest are looked at too.
+    let _ = m;
+    medias(b).try_for_each(|(what, m)| ranges(s, item, m, what, b.route.is_some()))
 }
 
 /// Checks a second sound and a second picture, but for the ranges they read, and whether this host
@@ -363,7 +413,7 @@ fn seconds(s: &State, b: &TranscodeRequest) -> Result<(), Problem> {
     }
 }
 
-fn ranges(s: &State, item: &str, m: &DiscMedia, what: &str) -> Result<(), Problem> {
+fn ranges(s: &State, item: &str, m: &DiscMedia, what: &str, routed: bool) -> Result<(), Problem> {
     let i = s.item(item).ok_or_else(|| gone("item", item))?;
     if m.extents.len() > MOST_RANGES {
         return Err(mismatch(format!("{what}.extents has more than {MOST_RANGES} ranges")));
@@ -376,6 +426,9 @@ fn ranges(s: &State, item: &str, m: &DiscMedia, what: &str) -> Result<(), Proble
     if !m.aspect.as_deref().is_none_or(|a| ["", "4:3", "16:9"].contains(&a)) {
         return Err(mismatch(format!("{what}.aspect is 4:3 or 16:9")));
     }
+    if routed && !m.files.is_empty() {
+        return Err(mismatch(format!("{what}.files is empty when the bytes come from a route")));
+    }
     for f in &m.files {
         relative(f, &format!("{what}.files"))?;
         if !i.files.iter().any(|x| x.path == *f) {
@@ -384,13 +437,20 @@ fn ranges(s: &State, item: &str, m: &DiscMedia, what: &str) -> Result<(), Proble
     }
     for (n, e) in m.extents.iter().enumerate() {
         let &[file, offset, length] = e.as_slice() else { return Err(mismatch(format!("{what}.extents[{n}] is [file, offset, length]"))) };
+        if length < 0 || offset < -1 {
+            return Err(mismatch(format!("{what}.extents[{n}] has a negative length or offset (-1 is a range the disc doesn't record)")));
+        }
+        if routed {
+            // How long the route's bytes are is known once it is asked.
+            if file != 0 {
+                return Err(mismatch(format!("{what}.extents[{n}] is [0, offset, length] when the bytes come from a route")));
+            }
+            continue;
+        }
         let name = usize::try_from(file)
             .ok()
             .and_then(|f| m.files.get(f))
             .ok_or_else(|| mismatch(format!("{what}.extents[{n}] names a file that {what}.files doesn't have")))?;
-        if length < 0 || offset < -1 {
-            return Err(mismatch(format!("{what}.extents[{n}] has a negative length or offset (-1 is a range the disc doesn't record)")));
-        }
         let size = i.files.iter().find(|x| x.path == *name).map_or(0, |x| x.size);
         // An offset of -1 is zeros the disc doesn't record: it isn't read from the file.
         if offset >= 0 && offset.checked_add(length).is_none_or(|end| end > size) {
@@ -487,7 +547,9 @@ fn playout(s: &State, data: &Path, list: &[PlayoutEntry]) -> Result<(), Problem>
 
 /// Checks a request for a stream, as far as the host can without reading any media.
 pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Claims, b: &TranscodeRequest) -> Result<Made, Problem> {
-    let sources = [b.item.is_some(), b.input.is_some(), b.route.is_some(), !b.playout.is_empty(), b.stream.is_some(), b.feature.is_some()];
+    // With media, the route has the item's bytes and isn't a source of its own.
+    let route_alone = b.route.is_some() && b.media.is_none();
+    let sources = [b.item.is_some(), b.input.is_some(), route_alone, !b.playout.is_empty(), b.stream.is_some(), b.feature.is_some()];
     if sources.iter().filter(|x| **x).count() != 1 {
         return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
     }
@@ -511,7 +573,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         if !(length > 0.0 && length.is_finite()) {
             return Err(mismatch("length is a number of seconds more than 0"));
         }
-        let others = b.live.is_some() || !b.playout.is_empty() || b.stream.is_some() || b.feature.is_some() || b.route.is_some();
+        let others = b.live.is_some() || !b.playout.is_empty() || b.stream.is_some() || b.feature.is_some() || route_alone;
         if b.item.is_none() && b.input.is_none() || others || b.still == Some(true) {
             return Err(mismatch("length stops a stream of item, input or media: not with live, playout, stream, feature, route or still"));
         }
@@ -547,6 +609,7 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
         if let Some(n) = r.path.keys().find(|k| !want.contains(&k.as_str())) {
             return Err(mismatch(format!("route {} has no path parameter {n}", op.id)));
         }
+        route_address(op, r)?;
     }
     if let Some(u) = &b.stream {
         reach(&u.url, m, c)?;
@@ -568,6 +631,9 @@ pub fn check(s: &State, m: &Manifest, routes: Option<&[Op]>, data: &Path, c: &Cl
     }
     if b.live.as_ref().is_some_and(|l| !(1.0..=MOST_WINDOW).contains(&l.window)) {
         return Err(mismatch("live.window is 1 to 21600 seconds (6 hours)"));
+    }
+    if b.warm == Some(true) && (b.still == Some(true) || b.output.as_ref().is_some_and(|o| o.format != TranscodeOutputFormat::Hls)) {
+        return Err(mismatch("warm makes the first segment of an HLS session: not with still or another output"));
     }
     let still = b.still == Some(true);
     use witty_api::host::TranscodeOutputFormat as F;

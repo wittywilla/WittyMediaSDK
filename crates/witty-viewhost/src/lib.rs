@@ -29,6 +29,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use witty_api::{Problem, module::Person};
+use witty_manifest::parental::Part;
 use witty_host::WittyHost;
 use witty_manifest::Manifest;
 
@@ -135,6 +136,16 @@ impl ViewHost {
     /// Where each view's files are: `/view/<key>/`, then the view's name and its file.
     pub fn views(&self) -> String {
         format!("/view/{}/", self.0.o.key)
+    }
+
+    /// Where a person's views are served from: the address a view guarded by a parental switch
+    /// needs. `None` when the view is off for them, or there is no such person or view.
+    pub fn view_address(&self, person: &str, view: &str) -> Option<String> {
+        let host = self.0.source.host()?;
+        let person = person_of(&host, person).ok()?;
+        host.manifest().views.contains_key(view).then_some(())?;
+        host.may_open(&person, view).ok()?;
+        Some(format!("/view/{}~{}/{view}/", self.0.o.key, person.id))
     }
 
     /// The bridge: what the page around a view posts the view's calls to, for a person it names.
@@ -255,17 +266,34 @@ fn plain(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), str::to_owned)
 }
 
-async fn call(State(d): Shares, Json(c): Json<Call>) -> Result<Response, Problem> {
+/// The password the app asked the person for, in the headers a route takes it in. It comes only from the
+/// app's own page: a view's call has no headers.
+fn password(from: &header::HeaderMap, r: &mut axum::http::Request<Body>) {
+    for k in [witty_host::CONFIRM_PASSWORD, witty_host::CONFIRM_CODE] {
+        if let Some(v) = from.get(k) {
+            r.headers_mut().insert(k, v.clone());
+        }
+    }
+}
+
+async fn call(State(d): Shares, headers: header::HeaderMap, Json(c): Json<Call>) -> Result<Response, Problem> {
     let h = running(&d)?;
     let (method, uri) = address(&h, &c)?;
     let body = if c.body.is_null() { Body::empty() } else { Body::from(c.body.to_string()) };
     let r = axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/json").body(body);
-    answer(&h, &c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+    let mut r = r.map_err(|e| Problem::mismatch(e.to_string()))?;
+    password(&headers, &mut r);
+    answer(&h, &c.person, r).await
 }
 
 /// What the bridge's `call` sends when its body is bytes: the body is the request's, streamed as
 /// it comes, and the rest is in the address, as JSON.
-async fn call_raw(State(d): Shares, Query(q): Query<BTreeMap<String, String>>, body: Body) -> Result<Response, Problem> {
+async fn call_raw(
+    State(d): Shares,
+    Query(q): Query<BTreeMap<String, String>>,
+    headers: header::HeaderMap,
+    body: Body,
+) -> Result<Response, Problem> {
     let h = running(&d)?;
     let json = |k: &str| q.get(k).map(|v| serde_json::from_str::<Value>(v)).transpose().map_err(|e| Problem::mismatch(format!("{k}: {e}")));
     let c = Call {
@@ -278,7 +306,9 @@ async fn call_raw(State(d): Shares, Query(q): Query<BTreeMap<String, String>>, b
     let (method, uri) = address(&h, &c)?;
     let r =
         axum::http::Request::builder().method(method.as_str()).uri(uri).header(header::CONTENT_TYPE, "application/octet-stream").body(body);
-    answer(&h, &c.person, r.map_err(|e| Problem::mismatch(e.to_string()))?).await
+    let mut r = r.map_err(|e| Problem::mismatch(e.to_string()))?;
+    password(&headers, &mut r);
+    answer(&h, &c.person, r).await
 }
 
 /// The method and address of a call: of an operation, with its path and query filled in.
@@ -561,7 +591,9 @@ struct OpenReader {
 /// What a reader view is given when the page opens it for an item: the params of its `hello`.
 async fn reader_open(State(d): Shares, Json(o): Json<OpenReader>) -> Answer {
     let host = running(&d)?;
-    Ok(Json(host.reader_open(&person_of(&host, &o.person)?, &o.view, &o.item)?))
+    let person = person_of(&host, &o.person)?;
+    host.may_open(&person, &o.view)?;
+    Ok(Json(host.reader_open(&person, &o.view, &o.item)?))
 }
 
 #[derive(Deserialize)]
@@ -579,7 +611,9 @@ struct ReaderCall {
 async fn reader(State(d): Shares, Json(c): Json<ReaderCall>) -> Answer {
     let host = running(&d)?;
     let params = if c.params.is_null() { json!({}) } else { c.params };
-    Ok(Json(host.reader_ask(&base(&d), &person_of(&host, &c.person)?, &c.view, c.item.as_deref(), &c.method, params).await?))
+    let person = person_of(&host, &c.person)?;
+    host.may_open(&person, &c.view)?;
+    Ok(Json(host.reader_ask(&base(&d), &person, &c.view, c.item.as_deref(), &c.method, params).await?))
 }
 
 /// What a reader's asset is served with. A view has no origin, so it reads these as a stranger,
@@ -735,7 +769,18 @@ fn policy(host: &str, key: &str, name: &str, m: &Manifest) -> String {
 /// key in the address is what lets it in, and it can reach nothing but its own files.
 async fn view(State(d): Shares, Path((key, name, file)): Path<(String, String, String)>) -> Response {
     let none = || StatusCode::NOT_FOUND.into_response();
-    let Some((dir, m)) = d.source.module().filter(|_| key == d.o.key) else { return none() };
+    // The key, and after a `~` who the address was made for.
+    let (secret, person) = key.split_once('~').map_or((key.as_str(), None), |(k, p)| (k, Some(p)));
+    let Some((dir, m)) = d.source.module().filter(|_| secret == d.o.key) else { return none() };
+    // A guarded view is served only at a person's own address, and only while it is on for them.
+    if m.views.get(&name).is_some_and(|v| !v.parental.is_empty())
+        || d.source.host().is_some_and(|h| !h.guards().of(Part::View, &name).is_empty())
+    {
+        let may = || d.source.host().zip(person).is_some_and(|(h, p)| person_of(&h, p).is_ok_and(|p| h.may_open(&p, &name).is_ok()));
+        if !may() {
+            return none();
+        }
+    }
     let Some(root) = m.views.get(&name).and_then(|v| dir.join(&v.root).canonicalize().ok()) else { return none() };
     let Some(path) = root.join(&file).canonicalize().ok().filter(|f| f.starts_with(&root) && f.is_file()) else { return none() };
     let Ok(bytes) = std::fs::read(&path) else { return none() };

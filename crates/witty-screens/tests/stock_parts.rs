@@ -72,6 +72,25 @@ fn a_module_that_is_off_has_no_row_on_home() {
     assert!(!text.contains("On TV now") && !text.contains("Films tonight"));
 }
 
+/// A row behind a parental switch is there only when the host says that the switch is on.
+#[test]
+fn a_row_behind_a_parental_switch_is_left_out_unless_it_is_on() {
+    let mut c = case("home-module-rows-desktop");
+    c.input.module_ui[0].sources[0].parental = "live".into();
+    let modules = c.input.modules();
+    let shows = |on: &[&str]| {
+        let asked = Asked(&c.input.data, RefCell::default());
+        let switches_on = on.iter().map(|s| (*s).to_owned()).collect();
+        let ctx = witty_screens::RenderContext { resolver: Some(&asked), switches_on, ..c.input.context(&modules) };
+        let there = serde_json::to_string(&render(&c.input.page, &ctx).unwrap()).unwrap().contains("On TV now");
+        assert_eq!(asked.1.into_inner().iter().any(|s| s == "madeuptv.onNow"), there, "what isn't shown isn't asked for");
+        there
+    };
+    assert!(!shows(&[]), "not said is off");
+    assert!(!shows(&["othertv.live", "madeuptv.films"]), "another module's switch, or another switch");
+    assert!(shows(&["madeuptv.live"]));
+}
+
 /// Only an administrator sees what the server is doing to a title, even when the source says it.
 #[test]
 fn a_task_is_for_administrators() {

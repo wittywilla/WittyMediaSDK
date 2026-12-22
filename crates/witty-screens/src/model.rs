@@ -67,6 +67,9 @@ wire! {
         /// app (the usual) or fullscreen: drawn without the app's bars, which are the menu, the
         /// status bar and the dock.
         frame: String,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 
@@ -310,6 +313,9 @@ wire! {
         /// Kinds of library (such as games) that get no entries of their own while this entry is
         /// shown: they are reached through it.
         folds: Vec<String>,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 

@@ -166,6 +166,9 @@ wire! {
         top_shelf: bool,
         /// Whether a module offers it for Home: the built-in Home has a row of it, under its title.
         home: bool,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 
@@ -263,11 +266,19 @@ wire! {
         body: String,
         /// Its parameters.
         params: Vec<CommandParam>,
+        /// It runs only when the person has just given their password. The app asks for it, whatever
+        /// the button says, and sends it as `params.confirm`; the server checks it, never passes it
+        /// on, and refuses the command without it (WM4062). The route a `call` names says
+        /// `x-witty-confirm`.
+        reauth: bool,
         /// The module it belongs to.
         module: String,
         /// The server doesn't carry it out yet: the shape is agreed, and posting it answers 501
         /// until it does.
         pending: bool,
+        /// In a module's file: the switch of its `declares.parental` that guards this. A host leaves
+        /// it out while the switch is off for the person.
+        parental: String,
     }
 }
 

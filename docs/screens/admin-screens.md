@@ -126,7 +126,9 @@ Values only one kind uses go in its `params`, so every action stays small.
   - `reauth: password | passwordAndCode`: before running, the app asks for the person's password,
     and their sign-in code for `passwordAndCode`, and sends them as
     `params.confirm = {password, code}`. The server says which kind, because only it knows whether
-    the account has a second factor.
+    the account has a second factor (`RenderContext::second_factor`). A command that says
+    `reauth: true` in its module's file asks on every button, and the server refuses it without the
+    password (403 WM4062). The module never gets `params.confirm`.
   - `phrase`: the text someone must type before the button works ("type the server's name").
 
 A server's own commands beyond the catalogue's (its admin screens', such as `admin.backup.check`)

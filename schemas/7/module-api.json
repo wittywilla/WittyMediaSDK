@@ -1310,7 +1310,7 @@
           },
           "confirmed": {
             "type": "boolean",
-            "description": "The person gave their password with this request, and it was right: a route that says x-witty-confirm."
+            "description": "The person gave their password with this request, and the host checked it: a route that says x-witty-confirm, or a page command that says reauth. Such a request without the password never reaches the module."
           },
           "away": {
             "type": "boolean",
@@ -1388,7 +1388,7 @@
           },
           "limited": {
             "type": "boolean",
-            "description": "The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
+            "description": "The profile has an age ceiling, or any kind of media, kind of channel or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
           },
           "maxAge": {
             "type": "integer",
@@ -1399,14 +1399,16 @@
           "kindsOff": {
             "type": "array",
             "items": {
-              "enum": [
-                "game",
-                "video",
-                "music",
-                "read"
-              ]
+              "$ref": "#/components/schemas/PersonKindsOff"
             },
             "description": "The kinds of media (game, video, music, read) this profile may not use. Empty when none is off."
+          },
+          "channelsOff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonChannelsOff"
+            },
+            "description": "The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none."
           }
         },
         "additionalProperties": false,
@@ -1666,7 +1668,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "What comes next or came before: exactly one of item and key."
+        "description": "Something to play: exactly one of item and key."
       },
       "Playing": {
         "type": "object",
@@ -1682,7 +1684,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 1024,
-            "description": "A GET route of the module's own with x-witty-auth ticket, as a path with its query, such as /stations/7/live.m3u8. The host gives the app its address with a ticket for that path and what is under it. The route answers a Range as a file does, unless it is live or a playlist. It is never an address elsewhere: the module fetches those itself, under its network permission."
+            "description": "A GET route of the module's own with x-witty-auth ticket, as a path with its query, such as /stations/7/live.m3u8. The host gives the app its address with a ticket for that path and what is under it. The address is good for ttl seconds, and a stream that is being read isn't cut when it runs out. The route answers a Range as a file does, unless it is live or a playlist. It is never an address elsewhere: the module fetches those itself, under its network permission."
           },
           "contentType": {
             "type": "string",
@@ -1707,6 +1709,56 @@
             "type": "boolean",
             "description": "It has no beginning or end: the player shows no time line, and at and keep mean nothing."
           },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds in to begin at, when the module knows better than the ask's at."
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "For a key: the item whose history it is, such as the episode a stream is of. The person must be able to see it. The player's reports of how far it got go to that item's history (with keep), and it begins where that says."
+          },
+          "nowPlaying": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "A GET route of the module's own with x-witty-auth ticket that answers what plays now (NowPlaying), for a stream whose title changes. It is asked every 15 seconds while it plays, for the person who plays, and 204 says that nothing changed. changeSession says the same without being asked."
+          },
+          "ttl": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 120,
+            "maximum": 21600,
+            "description": "How many seconds its addresses are good for. Left out, 6 hours, which is the most. A new one is asked for 60 seconds before they run out, if the person may still play it: with renew from the module, and without it the host gives the same routes a new ticket."
+          },
+          "renew": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "A GET route of the module's own with x-witty-auth ticket that answers a new Playing for the same thing before ttl is over: for a stream whose own address elsewhere runs out. Only its stream, contentType, picture and ttl are taken over."
+          },
+          "cast": {
+            "type": "boolean",
+            "description": "It may be sent to another device, which plays the same addresses without signing in."
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "It starts without sound."
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playing"
+            },
+            "maxItems": 500,
+            "description": "The streams that play one after another, when the module knows them all: the one at start is this one. None has a queue of its own, and next and previous are for what comes after the last and before the first. The person must be able to play each: one they may not is left out."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Which of queue plays first, from 0."
+          },
           "duration": {
             "type": "number",
             "minimum": 0,
@@ -1714,7 +1766,7 @@
           },
           "keep": {
             "type": "boolean",
-            "description": "The host keeps where the person stopped, and gives it as at the next time: in the item's history, or for a key beside it."
+            "description": "The host keeps where the person stopped, from the player's reports, and gives it as at the next time: in the history of item, or, for a key with no item, beside the key."
           },
           "rating": {
             "$ref": "#/components/schemas/RatingValue",
@@ -1766,6 +1818,88 @@
           "on"
         ],
         "description": "Which log topics are on."
+      },
+      "NowPlaying": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Empty takes it away."
+          },
+          "picture": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "A GET route of the module's own with x-witty-auth ticket. Empty goes back to the first picture."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What plays now. What is left out stays as it is."
+      },
+      "PersonKindsOff": {
+        "enum": [
+          "game",
+          "video",
+          "music",
+          "read"
+        ],
+        "type": "string",
+        "description": "A kind of media."
+      },
+      "PersonChannelsOff": {
+        "enum": [
+          "library",
+          "tuner"
+        ],
+        "type": "string",
+        "description": "A kind of channel: one made of a library, or one a tuner receives."
+      },
+      "PersonLimits": {
+        "type": "object",
+        "description": "What a person's limits are: the fields of Person of the same names, with the same meaning, and nothing else about the person.",
+        "properties": {
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The module's own parental features turned off for this profile, as qualified ids <module id>.<id>: the id is one of the module's declares.parental ids, and the module id is the module's own (a module sees only its own). Empty when none is off."
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "The profile has an age ceiling, or any kind of media, kind of channel or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
+          },
+          "maxAge": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none."
+          },
+          "kindsOff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonKindsOff"
+            },
+            "description": "The kinds of media (game, video, music, read) this profile may not use. Empty when none is off."
+          },
+          "channelsOff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonChannelsOff"
+            },
+            "description": "The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "limited",
+          "kindsOff"
+        ]
       }
     },
     "responses": {

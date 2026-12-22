@@ -270,6 +270,9 @@ pub struct TextStyle {
     pub weight: u16,
     /// The family.
     pub family: Family,
+    /// Leaning, as a book sets emphasis. The apps' fonts have no letters of their own for it, so a painter slants them.
+    #[serde(skip_serializing_if = "crate::wire::is_default")]
+    pub italic: bool,
 }
 
 /// What a text takes up.
@@ -369,11 +372,13 @@ impl Rect {
         Self::new(self.x + by, self.y + by, (self.w - 2.0 * by).max(0.0), (self.h - 2.0 * by).max(0.0))
     }
 
-    pub(crate) fn right(self) -> f32 {
+    /// Its right side.
+    pub fn right(self) -> f32 {
         self.x + self.w
     }
 
-    pub(crate) fn bottom(self) -> f32 {
+    /// Its lower side.
+    pub fn bottom(self) -> f32 {
         self.y + self.h
     }
 }

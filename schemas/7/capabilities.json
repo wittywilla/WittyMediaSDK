@@ -62,7 +62,7 @@
     {
       "name": "library.files.write",
       "risk": "high",
-      "summary": "Write new files into the folder of a library it holds, or of one an administrator picks for it, and have the host scan them. It never replaces or reads a file, and takes away only files it wrote.",
+      "summary": "Write new files into the folder of a library it holds, or of one an administrator picks for it, or, for a person, of one that person may add files to, and have the host scan them. It never replaces or reads a file, and takes away only files it wrote.",
       "since": "7.0"
     },
     {

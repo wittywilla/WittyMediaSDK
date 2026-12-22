@@ -291,7 +291,7 @@
       "put": {
         "operationId": "putLibraryFile",
         "summary": "Write a new file into a library's folder, and have the host scan it.",
-        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done. To make it the file of an item the module put there with putLibraryItems, such as an episode it has now downloaded, name it in that entry's file.",
+        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. A call made for a person (with their delegated token, such as a photo they upload) may also write into any other library that person may add files to (Library.mayAdd): the host asks that of the person as they are now, not of the module. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given, nor one the person of the call may add to, is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done. To make it the file of an item the module put there with putLibraryItems, such as an episode it has now downloaded, name it in that entry's file.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -317,6 +317,24 @@
             },
             "description": "The file's path in the library's folder, as one segment: 1 to 8 names with %2F between them.",
             "required": true
+          },
+          {
+            "name": "ratingSystem",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "description": "The rating system of the file's content rating: us-tv, mpaa or age. With rating, or not at all (400)."
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "description": "The file's content rating in that system, such as TV-MA. The item the file makes has it from its first moment, so nobody whose limit it is over ever sees it; one the host doesn't know hides it from everyone whose profile is limited. An entry of putLibraryItems that names the file keeps it, unless it has a rating of its own."
           }
         ],
         "requestBody": {
@@ -1445,6 +1463,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Users"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/users/{id}/limits": {
+      "get": {
+        "operationId": "getUserLimits",
+        "summary": "What a person's limits are.",
+        "description": "The limits as they are now, with the module's own parental ids only, and nothing else about the person. 404 for someone who isn't there. For a job, or a stream that runs on: a request made for a person has the same in its person. A module that gets no answer (an error, a timeout, 404) treats the person as fully limited: everything a limit could leave out is left out. The witty crate's Cx::limits_of does that.",
+        "x-witty-since": "7.0",
+        "tags": [
+          "people"
+        ],
+        "x-witty-capability": "users.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLimits"
                 }
               }
             }
@@ -3528,7 +3585,7 @@
     "user.limits.changed": {
       "post": {
         "operationId": "on_user_limits_changed",
-        "summary": "What a person may see or play changed: their age limit, the kinds turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe.",
+        "summary": "What a person may see or play changed: their age limit, the kinds of media and of channel turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe.",
         "x-witty-since": "7.0",
         "x-witty-event": "user.limits.changed",
         "x-witty-capability": "users.read",
@@ -3699,7 +3756,7 @@
     "transcode.ended": {
       "post": {
         "operationId": "on_transcode_ended",
-        "summary": "A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path.",
+        "summary": "A session ended that takes a stream in, a live one or a recording, or that reads the media from a route of the module: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk, refused or source. Words only, never an address or a path.",
         "x-witty-since": "7.0",
         "x-witty-event": "transcode.ended",
         "requestBody": {
@@ -3905,6 +3962,13 @@
               "type": "string"
             },
             "description": "The capabilities granted to this process."
+          },
+          "can": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What this host can do that not every host can: cast (send something to another device), share (hand something to the app's own share dialog) and people (it has more than one person, so there is someone else to choose). Leave out the control for a word that isn't here: a host that doesn't say it can't. A word you don't know means nothing to you."
           }
         },
         "additionalProperties": false,
@@ -4048,6 +4112,10 @@
           "scanning": {
             "type": "boolean",
             "description": "Whether a scan of the library is going on now, as getLibraryScan tells in more detail."
+          },
+          "mayAdd": {
+            "type": "boolean",
+            "description": "Whether the person this call is for may add files to it, by the host's rules: putLibraryFile takes one for them. Left out in a call for nobody."
           }
         },
         "additionalProperties": false,
@@ -4324,10 +4392,24 @@
             "additionalProperties": {
               "description": "Any JSON value."
             }
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "show",
+              "season",
+              "episode",
+              "video",
+              "extra",
+              "artist",
+              "album",
+              "track"
+            ],
+            "description": "What it is: one of the server's own kinds that extends.scan.itemKinds of the manifest lists (WM4064 for any other), for an item of a library the module holds, or one its scan hook identified (403 WM4009). One an administrator chose stays (409 WM4065). What a person's limits leave out follows at once, by the new kind."
           }
         },
         "additionalProperties": false,
-        "description": "Only the fields given change. Fields named for another module are refused.",
+        "description": "Only the fields given change, or nothing when one of them is refused. Fields named for another module are refused.",
         "x-witty-patch": true
       },
       "PlayRoute": {
@@ -4501,7 +4583,8 @@
             "description": "Which of the item's files to use: its index (an integer) or its relative path (a string, see ItemFile.path). With item."
           },
           "route": {
-            "$ref": "#/components/schemas/RouteSource"
+            "$ref": "#/components/schemas/RouteSource",
+            "description": "One of the module's own GET routes to read. Alone, it is the whole input. With item and media, the media's bytes come from it in place of the item's files: files is empty, and every extent is [0, offset, length] in the route's bytes. The host asks for it with Range, over the module's own socket, and follows no redirect. It answers 206 with the exact Content-Range, and every time with the same length and the same strong ETag; when it doesn't, the request is refused with WM4063, or the session that runs ends with the reason source. Whether the person may see the item is asked as with a file."
           },
           "output": {
             "$ref": "#/components/schemas/TranscodeOutput"
@@ -4519,13 +4602,17 @@
           "secondVideo": {
             "$ref": "#/components/schemas/SecondVideo",
             "description": "A second picture shown over the first, such as a disc's picture in picture. Needs media and a profile with a picture, and not with still. The video can't be copied then."
+          },
+          "warm": {
+            "type": "boolean",
+            "description": "Make the first segment at once, before anyone asks for it, so that it plays without a wait: for what is likely next. For an HLS session only. One that nobody asks for ends by the same rule as any other (60 seconds), and counts among the module's and the server's sessions until then."
           }
         },
         "additionalProperties": false,
         "required": [
           "profile"
         ],
-        "description": "What to make a stream from: exactly one of item (optionally with file or media), input, route, playout, stream or feature. Item, input, route and playout are played by the host; stream is taken in from the network; feature is read from a route of the module that provides a shared feature. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense."
+        "description": "What to make a stream from: exactly one of item (optionally with file, with media, or with media and route), input, route, playout, stream or feature. Item, input, route and playout are played by the host; stream is taken in from the network; feature is read from a route of the module that provides a shared feature. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense."
       },
       "TranscodeStream": {
         "type": "object",
@@ -7521,9 +7608,10 @@
               "encrypted",
               "unreachable",
               "disk",
-              "refused"
+              "refused",
+              "source"
             ],
-            "description": "done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came."
+            "description": "done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came. source: the module's route that has the media's bytes stopped answering in ranges, or its length or ETag changed (WM4063)."
           }
         },
         "additionalProperties": false,
@@ -7531,7 +7619,7 @@
           "session",
           "reason"
         ],
-        "description": "A recording ended."
+        "description": "A live stream, a recording, or a session that reads a route of the module ended."
       },
       "HistoryPut": {
         "type": "object",
@@ -8341,6 +8429,10 @@
           "width"
         ],
         "description": "A picture over another. It lies within the first: x and width together are at most 1. A host that can't refuses the request (501, WM4061): it never plays the first alone without saying so."
+      },
+      "PersonLimits": {
+        "$ref": "https://schemas.wittymediaserver.com/module/7/module-api.json#/components/schemas/PersonLimits",
+        "description": "What a person's limits are: the module API's PersonLimits."
       }
     },
     "responses": {

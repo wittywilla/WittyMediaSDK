@@ -344,12 +344,11 @@ fn painted(scene: &Scene<'_>, of: Option<&Drawn<'_>>, base: &str, text: &mut Tex
         let paint = &mut v["paint"];
         match &p.paint {
             Paint::Text { text: words, style, lines, .. } => {
-                let TextStyle { size, line, weight, family } = *style;
+                let TextStyle { size, line, weight, family, italic } = *style;
                 // One line is never broken for want of a hair's breadth: it was measured to fit.
                 let laid = text.layout(words, style, p.rect.w.max(1.0) + 0.5, (*lines).max(1));
                 paint["text"] = laid.lines().map(Value::from).collect();
-                paint["style"] =
-                    json!({"size": size, "line": if line > 0.0 { line } else { size * 1.3 }, "weight": weight, "font": family.font()});
+                paint["style"] = json!({"size": size, "line": if line > 0.0 { line } else { size * 1.3 }, "weight": weight, "font": family.font(), "italic": italic});
             }
             Paint::Icon { name, .. } => paint["path"] = catalogue::icon(name).map(|i| i.path.clone()).unwrap_or_default().into(),
             Paint::Code { value, route } => {

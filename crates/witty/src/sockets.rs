@@ -112,6 +112,7 @@ pub(crate) type Handler = Arc<dyn Fn(Cx, Socket) -> Answer + Send + Sync>;
 pub(crate) struct Sockets {
     pub handlers: HashMap<String, Handler>,
     pub ended: watch::Receiver<bool>,
+    pub shut: std::sync::Arc<crate::parental::Shut>,
 }
 
 /// Where the host opens a socket: the operation is in the path.
@@ -132,6 +133,9 @@ pub(crate) async fn open(
         .and_then(|v| v.to_str().ok())
         .and_then(Opened::parse)
         .unwrap_or(Opened { operation: op, ..Opened::default() });
+    if s.shut.operation(cx.person(), &opened.operation) {
+        return crate::parental::turned_off().into_response();
+    }
     let ended = s.ended.clone();
     ws.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE).on_upgrade(move |socket| async move {
         let (into, from) = mpsc::channel(16);

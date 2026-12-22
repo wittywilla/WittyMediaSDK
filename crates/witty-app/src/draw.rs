@@ -39,6 +39,9 @@ pub struct Look {
     pub locale: String,
     /// The time zone, by name.
     pub zone: String,
+    /// The theme the person chose, when it isn't the plain light or dark one.
+    #[serde(skip)]
+    pub wears: Option<std::sync::Arc<Theme>>,
 }
 
 impl Look {
@@ -57,6 +60,9 @@ impl Look {
 
     /// The colours and shapes pages have in it.
     pub fn theme(&self) -> Theme {
+        if let Some(own) = &self.wears {
+            return (**own).clone();
+        }
         Theme::named(if self.dark { "default" } else { "light" }).unwrap_or_else(Theme::sample)
     }
 

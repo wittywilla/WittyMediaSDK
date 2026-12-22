@@ -349,6 +349,7 @@ impl<'d> Pen<'_, 'd> {
                 .saturating_add(if self.window.bold_text { 200 } else { 0 })
                 .min(900),
             family: if heading { Family::Display } else { Family::Body },
+            italic: false,
         }
     }
 

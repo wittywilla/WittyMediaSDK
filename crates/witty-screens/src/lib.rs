@@ -54,6 +54,7 @@ mod summary;
 pub mod themes;
 mod topshelf;
 mod tvlevels;
+mod tvlook;
 #[cfg(feature = "tools")]
 mod validate;
 pub mod words;
@@ -93,6 +94,7 @@ pub use stage::{DockScene, Stage, side_dock_width};
 pub use summary::*;
 pub use topshelf::*;
 pub use tvlevels::*;
+pub use tvlook::{TV_LOOKS, tv_look};
 #[cfg(feature = "tools")]
 pub use validate::*;
 pub use wire::to_readable;
