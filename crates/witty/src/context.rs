@@ -133,6 +133,10 @@ impl Cx {
         if let Some(t) = text(headers::TOKEN)? {
             cx.delegated = Some(HostClient(Caller::new(self.http.clone(), rt::bearer(t)?)));
         }
+        // Without it `host()` would be the module, which may see more than the person who asks.
+        if cx.request.person.is_some() && cx.delegated.is_none() {
+            return Err(Problem::mismatch(format!("a call for a person has no {}", headers::TOKEN)));
+        }
         Ok(cx)
     }
 }

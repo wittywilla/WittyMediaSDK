@@ -122,6 +122,17 @@ async fn a_route_acts_for_the_person_who_asked() {
     assert_eq!(text(a).await, r#"["7","","first","first"]"#, "without a person it is the module");
 }
 
+/// The module may see more than the person, so it never answers a person as itself by mistake.
+#[tokio::test]
+async fn a_person_without_a_token_is_not_answered() {
+    let r = start(Module::new().routes(Router::new().route("/who/{n}", get(who))), Duration::from_secs(900)).await;
+    let mut q = asked("/http/who/7", Some("sams"));
+    q.headers_mut().remove(headers::TOKEN);
+    let a = r.http.send(q).await.unwrap();
+    assert!(a.status().is_client_error() || a.status().is_server_error(), "{}", a.status());
+    assert!(!text(a).await.contains("Sam"));
+}
+
 #[tokio::test]
 async fn a_setting_is_the_persons_when_the_call_has_one_else_the_servers() {
     let r = start(Module::new().routes(Router::new().route("/volume", get(volume))), Duration::from_secs(900)).await;

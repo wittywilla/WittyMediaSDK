@@ -368,7 +368,7 @@ pub fn check_with(dir: &Path, o: CheckOptions) -> Checked {
 }
 
 /// The files of a folder that match a pattern: `*` is any part of a name, and `**` any folders.
-/// Build output, dependencies and hidden folders are left out.
+/// Build output (any `target`, and the folder's own `dist`), dependencies and hidden folders are left out.
 pub fn files(dir: &Path, pattern: &str) -> Vec<String> {
     let mut re = String::from("^");
     let mut rest = pattern;
@@ -569,7 +569,9 @@ fn walk(dir: &Path, under: &str, f: &mut impl FnMut(&str)) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let Ok(kind) = e.file_type() else { continue };
-        if name.starts_with('.') || (kind.is_dir() && ["target", "node_modules", "dist"].contains(&name.as_str())) {
+        // Packages are put in the project's own dist; one further in, such as a page's web/dist, is the module's.
+        let made = ["target", "node_modules"].contains(&name.as_str()) || (name == "dist" && under.is_empty());
+        if name.starts_with('.') || (kind.is_dir() && made) {
             continue;
         }
         let path = if under.is_empty() { name } else { format!("{under}/{name}") };
@@ -2037,6 +2039,16 @@ mod tests {
             found.retain(|c| c.starts_with("WM1040"));
             assert_eq!(found, want, "{p}");
         }
+    }
+
+    #[test]
+    fn only_the_projects_own_dist_is_left_out() {
+        let d = tempfile::tempdir().unwrap();
+        for f in ["dist/old.wmod", "web/dist/player/index.html", "web/node_modules/a/index.html", "crates/a/target/x"] {
+            std::fs::create_dir_all(d.path().join(f).parent().unwrap()).unwrap();
+            std::fs::write(d.path().join(f), "x").unwrap();
+        }
+        assert_eq!(files(d.path(), "**"), ["web/dist/player/index.html"]);
     }
 
     #[test]

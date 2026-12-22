@@ -388,6 +388,9 @@ impl Lease {
         h.insert(witty_api::wire::headers::CONTEXT, value(&BASE64_URL_SAFE_NO_PAD.encode(context))?);
         if let Some(t) = &asked.token {
             h.insert(witty_api::wire::headers::TOKEN, value(t)?);
+        } else if asked.context.person.is_some() {
+            // The module would act with its own rights, which may be more than the person's.
+            return Err(Problem::mismatch("a call for a person needs the person's token"));
         }
         Ok(h)
     }
