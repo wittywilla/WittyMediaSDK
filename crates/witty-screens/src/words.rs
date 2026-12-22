@@ -163,12 +163,13 @@ mod tests {
         assert_eq!(word("nb-NO", "seeAll"), word("no", "seeAll"));
         assert_eq!(word("de-AT", "seeAll"), word("de", "seeAll"));
         assert_eq!(word("de_CH", "seeAll"), word("de", "seeAll"));
-        assert_eq!(word("ja", "seeAll"), "See all");
+        assert_ne!(word("ja-JP", "seeAll"), "See all");
+        assert_eq!(word("xx", "seeAll"), "See all");
         assert_eq!(word("", "seeAll"), "See all");
         assert_eq!(word("fr", "nothing like it"), "");
         assert_eq!((language("pt"), language("pt-pt"), language("de-CH")), ("pt-BR", "pt-PT", "de"));
         assert_eq!(language("en-GB"), "");
-        assert_eq!(language("ja"), "");
+        assert_eq!((language("ja-JP"), language("xx")), ("ja", ""));
         assert!(fill("nl", "season", &[("num", "3")]).contains('3'));
     }
 }

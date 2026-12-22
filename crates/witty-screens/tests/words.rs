@@ -9,9 +9,30 @@ use witty_screens::scene::{Paint, RoughMeasure, Scene, Theme, View, Window};
 use witty_screens::words::word;
 use witty_screens::{Document, Stage, render};
 
+fn case_text(id: &str) -> String {
+    std::fs::read_to_string(format!("{}/../../schemas/sdui/9/cases/{id}.json", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+/// Takes the names off the seasons a source answers with.
+fn unname_seasons(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            if m.get("kind").is_some_and(|k| k == "season") {
+                m.remove("title");
+            }
+            m.values_mut().for_each(unname_seasons);
+        }
+        serde_json::Value::Array(l) => l.iter_mut().for_each(unname_seasons),
+        _ => {}
+    }
+}
+
 fn rendered(id: &str, locale: &str) -> Document {
-    let path = format!("{}/../../schemas/sdui/9/cases/{id}.json", env!("CARGO_MANIFEST_DIR"));
-    let mut case: Case = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    rendered_text(&case_text(id), locale)
+}
+
+fn rendered_text(text: &str, locale: &str) -> Document {
+    let mut case: Case = serde_json::from_str(text).unwrap();
     case.input.request.locale = locale.into();
     let modules = case.input.modules();
     render(&case.input.page, &case.input.context(&modules)).unwrap()
@@ -77,6 +98,14 @@ fn what_render_writes_is_in_the_locale() {
         assert!(!json.contains("\"See all\""), "{locale} left See all in English");
         assert!(!json.contains("Good morning") && !json.contains("Good evening") && !json.contains("Good afternoon"), "{locale}");
     }
-    let json = serde_json::to_string(&rendered("detail-show-season", "de")).unwrap();
-    assert!(json.contains("Staffel") || !serde_json::to_string(&rendered("detail-show-season", "en")).unwrap().contains("Season "));
+    // A season the server gives no name is named by its number, in the language.
+    let seasons = |locale: &str| {
+        let mut case: serde_json::Value = serde_json::from_str(&case_text("detail-show-season")).unwrap();
+        unname_seasons(&mut case["input"]);
+        let text = case.to_string();
+        serde_json::to_string(&rendered_text(&text, locale)).unwrap()
+    };
+    assert!(seasons("en").contains("Season 2"));
+    let german = seasons("de");
+    assert!(german.contains(&word("de", "season").replace("{num}", "2")) && !german.contains("Season 2"), "de left the seasons in English");
 }
