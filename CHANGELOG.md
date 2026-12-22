@@ -5,13 +5,13 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
-- **Every module also works as an app of its own** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs one
-  over the person's own folders, in a window of the system's web view or in the browser where there is none. It draws
-  the module's screens with the renderer every app shares, and has a first run, settings, a menu and the scan's
-  progress. What only a server can do is said, not shown empty.
-- `witty app` runs the module that way, and `witty pack --app` makes its app for Windows, macOS and Linux, unsigned, with
-  the module and the programs its `tool:` permissions name inside. `app.json` gives the app a name, an icon, file
-  types and arguments of its own (WM6031 when something in it is wrong or missing).
+- **Every module also works inside an app, without a server** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs
+  one with no window of its own, and gives the app its menu, its pages as scenes with links, commands, forms, uploads and
+  paging answered, the addresses of its views, and what happens. What only a server can do is left out of the pages.
+- **Files open straight from the disk** in such an app (`App::open`, `WittyHost::open_file`), with no library and no scan.
+- **What a person keeps can move:** progress, places in books, bookmarks, notes and saves have one documented format, by
+  what is in a file. A module takes part with the operations `exportKept` and `importKept`.
+- `witty app` tries a module that way in the browser.
 - `witty-host` runs a module as an app does: `Options::as_app` has nothing made up (no libraries before a
   folder is added, no drawn pictures, 501 with WM3001 for `transcode` and `stats.read`), `Options::tools` names
   the folder of programs an app brings, `Readers::kept` keeps where people stopped in a file, `WittyHost::heard`

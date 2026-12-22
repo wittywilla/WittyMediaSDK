@@ -19,7 +19,10 @@ text = ["witty-screens-kit/text"]
 [dependencies]
 clap.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread","macros","signal","sync"] }
+tokio = { workspace = true, features = ["rt-multi-thread","macros","signal","sync","time"] }
+# Opens a browser, as the system does.
+open = "5"
+witty-app.workspace = true
 witty-diag.workspace = true
 witty-engine.workspace = true
 witty-host.workspace = true

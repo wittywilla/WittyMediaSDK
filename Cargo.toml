@@ -76,11 +76,6 @@ clap = { version = "4", features = ["derive", "env"] }
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 semver = "1"
 roxmltree = "0.21"
-# The icons of a packed app, and the archive it comes in.
-image = { version = "0.25", default-features = false, features = ["png", "ico"] }
-icns = "0.3"
-plist = "1"
-tar = { version = "0.4", default-features = false }
 imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "webp"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
