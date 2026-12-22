@@ -115,12 +115,19 @@
               "facts": [{"id": "count", "value": "4 titles"}],
               "actions": [
                 {
-                  "id": "share",
-                  "label": "Share",
-                  "icon": "share",
-                  "action": {"type": "native", "to": "share", "params": {"item": "collection-13"}},
+                  "id": "play",
+                  "label": "Play",
+                  "icon": "play",
+                  "action": {"type": "command", "item": "collection-13", "op": "queue.play"},
                   "primary": true
-                }
+                },
+                {
+                  "id": "shuffle",
+                  "label": "Shuffle",
+                  "icon": "shuffle",
+                  "action": {"type": "command", "item": "collection-13", "op": "queue.play", "params": {"shuffle": true}}
+                },
+                {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "collection-13"}}}
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -253,7 +260,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-beeddc40eb82eb5a21c175906878d258\"",
+        "etag": "W/\"sha256-01edd27bbf064dbdfbffe8a2a29fb0f5\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -271,7 +278,7 @@
           "text": {"facts": "4 titles", "title": "Road trip"},
           "lines": {"title": 2},
           "textSize": 57,
-          "buttons": ["*Share"]
+          "buttons": ["*Play", "Shuffle", "Share"]
         },
         {
           "id": "all",

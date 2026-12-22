@@ -633,6 +633,7 @@ What to do: List the package in launches, with why the module opens it.
 **Unknown kind.** The kinds of an entry of players, readers, menus or actions name neither a library or media kind of the server's nor one the module declares, so who it is for can't be told.
 
 What to do: Use one of the server's kinds, such as games or movie, or declare it in declares.libraryKinds or declares.mediaKinds.
+
 ## WM1100
 
 **A room that can't be started.** rooms.&lt;name> in witty.json is a program the host starts in a closed room. The native.json of the module lists no program by the name it gives, or the module asks for rooms.run and lists no rooms, so nothing could ever be started.
@@ -1071,7 +1072,7 @@ What to do: List the kinds the module gives items in extends.scan.itemKinds.
 
 What to do: Leave the item as it is.
 
-## WM4069
+## WM4066
 
 **This system can't close a room.** startRoom starts a program only in a closed room, and this system lacks something a room needs, or can't give it what the start asks for, such as shared memory of its own. The detail says what. Nothing was started, and no setting starts it without.
 

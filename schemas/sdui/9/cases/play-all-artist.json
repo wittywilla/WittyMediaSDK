@@ -579,12 +579,12 @@
               "facts": [{"id": "count", "value": "4 albums"}],
               "images": {"poster": {"url": "/api/items/5001/poster?w=640", "width": 640, "height": 640, "aspect": "1/1", "kind": "square"}},
               "actions": [
-                {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "5001", "params": {"resume": true}}, "primary": true},
+                {"id": "play", "label": "Play", "icon": "play", "action": {"type": "command", "item": "5001", "op": "queue.play"}, "primary": true},
                 {
                   "id": "shuffle",
                   "label": "Shuffle",
                   "icon": "shuffle",
-                  "action": {"type": "play", "item": "5001", "params": {"resume": false, "shuffle": true}}
+                  "action": {"type": "command", "item": "5001", "op": "queue.play", "params": {"shuffle": true}}
                 }
               ]
             },
@@ -1003,7 +1003,7 @@
       "theme": {"scope": "wittymusic"},
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-f81d4d6b92e2cec9825fab0013553ee6\"",
+        "etag": "W/\"sha256-7e8994bf06f99fe0b04f59e964f29b37\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

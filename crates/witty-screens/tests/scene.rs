@@ -224,7 +224,9 @@ fn the_page_scrolls_to_show_what_has_focus() {
     for (id, doc, window) in documents() {
         let stage = Stage::new(&doc, &window, &Theme::sample(), &mut RoughMeasure);
         let s = stage.scene(&View::default(), &mut RoughMeasure);
-        let Some(first) = s.stops.iter().map(|s| s.rect.y).reduce(f32::min) else { continue };
+        // The buttons beside the page's own title are above the first line, and scroll to the top like it.
+        let own = |stop: &&witty_screens::scene::Stop<'_>| stop.node != doc.root.id;
+        let Some(first) = s.stops.iter().filter(own).map(|s| s.rect.y).reduce(f32::min) else { continue };
         assert_eq!(s.first_line, first, "{id}");
         for (i, stop) in s.stops.iter().enumerate() {
             let page = s.reveal(i, &View::default(), &window);

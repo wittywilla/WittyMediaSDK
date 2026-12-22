@@ -262,12 +262,12 @@
               "images": {"poster": {"url": "/api/items/5002/poster?w=640", "width": 640, "height": 640, "aspect": "1/1", "kind": "square"}},
               "menuAfter": 2,
               "actions": [
-                {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "6000", "params": {"resume": true}}, "primary": true},
+                {"id": "play", "label": "Play", "icon": "play", "action": {"type": "command", "item": "album-3-2", "op": "queue.play"}, "primary": true},
                 {
                   "id": "shuffle",
                   "label": "Shuffle",
                   "icon": "shuffle",
-                  "action": {"type": "play", "item": "6000", "params": {"resume": false, "shuffle": true}}
+                  "action": {"type": "command", "item": "album-3-2", "op": "queue.play", "params": {"shuffle": true}}
                 },
                 {"id": "queue", "label": "Add to queue", "icon": "plus", "action": {"type": "command", "item": "6000", "op": "queue.add"}},
                 {"id": "share", "label": "Share", "icon": "share", "action": {"type": "native", "to": "share", "params": {"item": "album-3-2"}}}
@@ -484,7 +484,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-22e4dc5e1874a360b49218078e942f75\"",
+        "etag": "W/\"sha256-d1101db9f3d5a848756e83094c517484\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

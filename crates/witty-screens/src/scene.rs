@@ -659,7 +659,8 @@ pub struct Scene<'d> {
     pub height: f32,
     /// The page offsets this scene holds everything for.
     pub covers: [f32; 2],
-    /// The top of the page's first line of stops, which may be above what this scene covers.
+    /// The top of the first line of stops under the page's title, which may be above what this scene covers. Buttons
+    /// beside the title are above it.
     pub first_line: f32,
     /// Scrolling to what [`Scene::reveal`] answers is a jump, not a glide: the person asked for less
     /// motion.

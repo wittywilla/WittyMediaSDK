@@ -579,7 +579,7 @@
               "facts": [{"id": "count", "value": "4 albums"}],
               "images": {"poster": {"url": "/api/items/5001/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}},
               "actions": [
-                {"id": "play", "label": "Play", "icon": "play", "action": {"type": "play", "item": "5001", "params": {"resume": true}}, "primary": true}
+                {"id": "play", "label": "Play", "icon": "play", "action": {"type": "command", "item": "artist-0", "op": "queue.play"}, "primary": true}
               ]
             },
             "focus": {"order": 1, "default": true}
@@ -1004,7 +1004,7 @@
       "theme": {"scope": "wittymusic"},
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-c861b41fe4bbe2daa55fccc5da1e4ff8\"",
+        "etag": "W/\"sha256-e06f0f8f130c13d0b56ea0e3780b9aa5\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

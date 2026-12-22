@@ -435,7 +435,18 @@
       "root": {
         "type": "Page",
         "id": "page",
-        "props": {"title": "Music"},
+        "props": {
+          "title": "Music",
+          "actions": [
+            {"id": "play-all", "label": "Play all", "action": {"type": "command", "item": "3", "op": "queue.play"}, "icon": "play", "primary": true},
+            {
+              "id": "shuffle-all",
+              "label": "Shuffle",
+              "action": {"type": "command", "item": "3", "op": "queue.play", "params": {"shuffle": true}},
+              "icon": "shuffle"
+            }
+          ]
+        },
         "children": [
           {
             "type": "Shelf",
@@ -461,7 +472,7 @@
                   "image": {"url": "/api/items/5001/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+1"},
-                "focus": {"order": 1, "group": "played", "default": true}
+                "focus": {"order": 2, "group": "played", "default": true}
               },
               {
                 "type": "Card",
@@ -476,7 +487,7 @@
                   "image": {"url": "/api/items/5002/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+2"},
-                "focus": {"order": 2, "group": "played"}
+                "focus": {"order": 3, "group": "played"}
               },
               {
                 "type": "Card",
@@ -491,7 +502,7 @@
                   "image": {"url": "/api/items/5003/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+3"},
-                "focus": {"order": 3, "group": "played"}
+                "focus": {"order": 4, "group": "played"}
               },
               {
                 "type": "Card",
@@ -506,7 +517,7 @@
                   "image": {"url": "/api/items/5004/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+4"},
-                "focus": {"order": 4, "group": "played"}
+                "focus": {"order": 5, "group": "played"}
               },
               {
                 "type": "Card",
@@ -521,7 +532,7 @@
                   "image": {"url": "/api/items/5005/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+5"},
-                "focus": {"order": 5, "group": "played"}
+                "focus": {"order": 6, "group": "played"}
               },
               {
                 "type": "Card",
@@ -536,7 +547,7 @@
                   "image": {"url": "/api/items/5006/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+6"},
-                "focus": {"order": 6, "group": "played"}
+                "focus": {"order": 7, "group": "played"}
               },
               {
                 "type": "Card",
@@ -551,7 +562,7 @@
                   "image": {"url": "/api/items/5007/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+7"},
-                "focus": {"order": 7, "group": "played"}
+                "focus": {"order": 8, "group": "played"}
               },
               {
                 "type": "Card",
@@ -566,7 +577,7 @@
                   "image": {"url": "/api/items/5008/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+8"},
-                "focus": {"order": 8, "group": "played"}
+                "focus": {"order": 9, "group": "played"}
               },
               {
                 "type": "Card",
@@ -581,7 +592,7 @@
                   "image": {"url": "/api/items/5009/poster?w=480", "width": 480, "height": 480, "aspect": "1/1", "kind": "square"}
                 },
                 "action": {"type": "navigate", "to": "/album/3?artist=The+Examples&album=Album+9"},
-                "focus": {"order": 9, "group": "played"}
+                "focus": {"order": 10, "group": "played"}
               }
             ]
           },
@@ -595,21 +606,21 @@
                 "id": "albums",
                 "props": {"label": "Albums", "icon": "album"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "albums"}},
-                "focus": {"order": 10, "group": "views"}
+                "focus": {"order": 11, "group": "views"}
               },
               {
                 "type": "Tab",
                 "id": "artists",
                 "props": {"label": "Artists", "icon": "artist"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "artists"}},
-                "focus": {"order": 11, "group": "views"}
+                "focus": {"order": 12, "group": "views"}
               },
               {
                 "type": "Tab",
                 "id": "songs",
                 "props": {"label": "Songs", "icon": "music"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "songs"}},
-                "focus": {"order": 12, "group": "views"}
+                "focus": {"order": 13, "group": "views"}
               },
               {
                 "type": "Tab",
@@ -627,7 +638,7 @@
                       "debounceMs": 300,
                       "minLength": 2
                     },
-                    "focus": {"order": 16}
+                    "focus": {"order": 17}
                   },
                   {
                     "type": "FilterBar",
@@ -641,7 +652,7 @@
                       "count": 2,
                       "countText": "2 titles"
                     },
-                    "focus": {"order": 17}
+                    "focus": {"order": 18}
                   },
                   {
                     "type": "Grid",
@@ -659,38 +670,39 @@
                         "id": "playlists-grid:p1",
                         "props": {"style": "tile", "shape": "landscape", "title": "Sunday morning", "itemId": "p1", "kind": "collection"},
                         "action": {"type": "navigate", "to": "/collections/p1"},
-                        "focus": {"order": 18, "group": "playlists-grid"}
+                        "focus": {"order": 19, "group": "playlists-grid"}
                       },
                       {
                         "type": "Card",
                         "id": "playlists-grid:p2",
                         "props": {"style": "tile", "shape": "landscape", "title": "Long drives", "itemId": "p2", "kind": "collection"},
                         "action": {"type": "navigate", "to": "/collections/p2"},
-                        "focus": {"order": 19, "group": "playlists-grid"}
+                        "focus": {"order": 20, "group": "playlists-grid"}
                       }
                     ]
                   }
                 ],
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "playlists"}},
-                "focus": {"order": 13, "group": "views"}
+                "focus": {"order": 14, "group": "views"}
               },
               {
                 "type": "Tab",
                 "id": "music-videos",
                 "props": {"label": "Music videos", "icon": "video"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "music-videos"}},
-                "focus": {"order": 14, "group": "views"}
+                "focus": {"order": 15, "group": "views"}
               },
               {
                 "type": "Tab",
                 "id": "covers",
                 "props": {"label": "Cover flow", "icon": "album"},
                 "action": {"type": "command", "op": "selectTab", "params": {"tab": "covers"}},
-                "focus": {"order": 15, "group": "views"}
+                "focus": {"order": 16, "group": "views"}
               }
             ]
           }
-        ]
+        ],
+        "focus": {"order": 1}
       },
       "layout": {
         "formFactor": "desktop",
@@ -749,7 +761,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-ab0e2a89bfd86ab51ec8b1ba5d2d9b5d\"",
+        "etag": "W/\"sha256-b4e7c2b67cb052749982fafba82ee05c\"",
         "source": "builtin",
         "ttlSeconds": 300
       }
@@ -765,7 +777,7 @@
         "scope": "wittymusic"
       },
       "visible": [
-        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Music"},
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Music", "buttons": ["*Play all", "Shuffle"]},
         {
           "id": "played",
           "type": "Shelf",
@@ -1004,6 +1016,7 @@
       ],
       "focus": {
         "order": [
+          "page",
           "played:album-3-1",
           "played:album-3-2",
           "played:album-3-3",
