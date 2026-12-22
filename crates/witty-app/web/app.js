@@ -123,13 +123,198 @@ const pickOne = (title, options, value) => box(title, (end) => {
 
 const letters = () => box('Go to a letter', (end) => el('div', { className: 'letters' }, ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((l) => button(l, () => end(l)))))
 
-/** A stream in a player of its own. */
-function stream(url, title, at = 0, muted = false) {
-  const video = el('video', { controls: true, autoplay: true, src: url, muted })
-  video.addEventListener('loadedmetadata', () => { if (at) video.currentTime = at }, { once: true })
-  video.addEventListener('error', () => note({ title: 'It can’t be played here', text: 'This computer’s web view doesn’t know this kind of media. A server can convert it.', tone: 'danger' }))
-  return box(title || 'Playing', (end) => [video, el('div', { className: 'ends' }, button('Close', () => end()))]).then(() => { video.pause(); video.removeAttribute('src'); video.load() })
+// ---- The player
+
+/** How often what is on now is asked for, how often the app is told how far it is, and how long before an
+ *  address runs out a fresh one is asked for, in seconds. */
+const NOW_PLAYING = 15
+const TELL = 10
+const RENEW_BEFORE = 60
+/** What plays: there is one player, and what is played next takes the place of what plays in it. */
+let player
+
+const read = async (address) => {
+  const r = await fetch(address)
+  if (!r.ok) throw new Error(`It answered ${r.status}`)
+  return r.json()
 }
+
+class Player {
+  constructor() {
+    this.video = el('video', { controls: true, autoplay: true, autofocus: true })
+    this.title = el('b')
+    this.subtitle = el('span')
+    this.before = button('Previous', () => this.go(-1))
+    this.after = button('Next', () => this.go(1))
+    const v = this.video
+    v.addEventListener('ended', () => this.ended())
+    v.addEventListener('pause', () => { if (!v.ended && !this.changing) this.tell() })
+    v.addEventListener('error', () => { if (v.getAttribute('src')) this.refused() })
+    // One that is played again after its end isn't at its end any more.
+    v.addEventListener('playing', () => (this.renewed = this.done = false))
+    this.beat = setInterval(() => { if (!v.paused) this.tell() }, TELL * 1000)
+    this.news = setInterval(() => { if (!v.paused) this.onNow() }, NOW_PLAYING * 1000)
+    this.closed = box('Playing', (end) => {
+      this.end = end
+      return [v, el('p', { className: 'on', 'aria-live': 'polite' }, this.title, this.subtitle), el('div', { className: 'ends' }, this.before, this.after, button('Close', () => end()))]
+    }).then(() => this.close())
+    v.closest('.box').classList.add('plays')
+    for (const [name, by] of [['previoustrack', -1], ['nexttrack', 1]]) navigator.mediaSession?.setActionHandler(name, () => this.go(by))
+  }
+
+  /** Takes what the app says to play: a stream, and the queue it is in when there is one. */
+  take({ stream, queue = [], start = 0, shuffle = false }) {
+    this.queue = queue
+    this.place = start
+    if (shuffle) {
+      const rest = queue.filter((_, i) => i !== start)
+      for (let i = rest.length - 1; i > 0; i--) {
+        const k = Math.floor(Math.random() * (i + 1));
+        [rest[i], rest[k]] = [rest[k], rest[i]]
+      }
+      this.queue = queue.length ? [queue[start], ...rest] : []
+      this.place = 0
+    }
+    this.load(stream)
+  }
+
+  load(stream, at = stream.at ?? 0, paused = false) {
+    const v = this.video
+    if (this.stream && !(stream.session && this.stream.session === stream.session)) this.tell({ closed: true })
+    this.stream = stream
+    this.done = false
+    this.show()
+    clearTimeout(this.renewal)
+    if (stream.renew && stream.ttl > 0) this.renewal = setTimeout(() => this.renew(), Math.max(5, stream.ttl - RENEW_BEFORE) * 1000)
+    if (stream.contentType && !v.canPlayType(stream.contentType)) return this.cannot()
+    this.changing = true
+    v.classList.toggle('live', !!stream.live)
+    v.muted = !!stream.muted
+    v.autoplay = !paused
+    v.src = stream.url
+    v.addEventListener('loadedmetadata', () => {
+      this.changing = false
+      if (at > 0 && !stream.live) v.currentTime = at
+    }, { once: true })
+  }
+
+  show() {
+    const s = this.stream
+    const picture = s.picture || (s.item ? `/api/app/picture/${encodeURIComponent(s.item)}/poster` : '')
+    this.title.textContent = s.title || 'Playing'
+    this.subtitle.textContent = s.subtitle ?? ''
+    if (this.video.poster !== new URL(picture || 'about:blank', location.href).href) picture ? (this.video.poster = picture) : this.video.removeAttribute('poster')
+    this.before.hidden = !this.beside(-1)
+    this.after.hidden = !this.beside(1)
+    this.after.title = this.beside(1)?.title ?? ''
+    this.before.title = this.beside(-1)?.title ?? ''
+    if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title || 'Playing', artist: s.subtitle ?? '', artwork: picture ? [{ src: picture }] : [] })
+  }
+
+  /** What comes after this one or came before it: the queue's, else what the module named. */
+  beside(by) {
+    if (this.queue.length) return this.queue[this.place + by]
+    return by > 0 ? this.stream.next : this.stream.previous
+  }
+
+  /** Goes on with what is beside this one. Says whether there was anything. */
+  async go(by) {
+    const to = this.beside(by)
+    if (!to || this.going) return false
+    this.going = true
+    try {
+      if (to.url) this.load(to)
+      else {
+        const done = await ask('/app/play', typeof to === 'string' ? { item: to } : to)
+        if (this.over) return true
+        if (!done.play) {
+          this.end()
+          await top().done(done)
+          return true
+        }
+        this.load(done.play.stream)
+      }
+      if (this.queue.length) this.place += by
+      this.show()
+    } catch (e) {
+      failed(e)
+    } finally {
+      this.going = false
+    }
+    return true
+  }
+
+  async ended() {
+    this.done = true
+    await this.tell()
+    if (!this.over) await this.go(1)
+  }
+
+  /** Tells the app how far it is, so it goes on from there the next time. */
+  tell(more = {}) {
+    const s = this.stream
+    if (!s || !(s.session || s.keep)) return
+    // What was asked for and hasn't begun is still where it was asked to begin.
+    const at = this.changing ? (s.at ?? 0) : this.video.currentTime
+    return ask('/app/played', { stream: s, at: s.live || !Number.isFinite(at) ? 0 : at, ended: !!this.done, ...more }).catch(() => {})
+  }
+
+  async onNow() {
+    const s = this.stream
+    if (!s?.nowPlaying) return
+    const now = await read(s.nowPlaying).catch(() => null)
+    if (!now || this.stream !== s) return
+    for (const k of ['title', 'subtitle', 'picture']) if (now[k] !== undefined) s[k] = now[k]
+    this.show()
+  }
+
+  /** Goes on where it is, at a fresh address. */
+  async renew() {
+    const s = this.stream
+    try {
+      const fresh = await read(s.renew)
+      if (this.over || this.stream !== s) return
+      const v = this.video
+      this.load(fresh, this.changing ? s.at : v.currentTime, v.paused && !v.error)
+    } catch {
+      if (this.stream === s && this.video.error) this.cannot()
+    }
+  }
+
+  /** An address that was refused may have run out: a fresh one is asked for once. */
+  refused() {
+    if (this.stream.renew && !this.renewed) {
+      this.renewed = true
+      return this.renew()
+    }
+    this.cannot()
+  }
+
+  cannot() {
+    this.changing = false
+    note({ title: 'It can’t be played here', text: 'This computer’s web view doesn’t know this kind of media. A server can convert it.', tone: 'danger' })
+  }
+
+  close() {
+    this.over = true
+    if (player === this) player = null
+    clearInterval(this.beat)
+    clearInterval(this.news)
+    clearTimeout(this.renewal)
+    this.tell({ closed: true })
+    this.changing = true
+    this.video.pause()
+    this.video.removeAttribute('src')
+    this.video.load()
+    if (navigator.mediaSession) {
+      navigator.mediaSession.metadata = null
+      for (const name of ['previoustrack', 'nexttrack']) navigator.mediaSession.setActionHandler(name, null)
+    }
+  }
+}
+
+/** Plays what the app says to, in the one player. */
+const plays = (what) => (player ??= new Player()).take(what)
 
 const copy = async (text) => {
   try {
@@ -210,6 +395,8 @@ class Place {
     this.asked.clear()
     const d = await this.drawn('open', { route })
     this.scrolls.scrollTop = 0
+    // A file the app's own player plays starts as its page opens.
+    if (d.plays) this.act(d.plays, { node: '', part: '' })
     return d
   }
 
@@ -218,6 +405,23 @@ class Place {
     if (!this.d || this.d.view) return this.redraw()
     this.asked.clear()
     return this.drawn('again').catch(failed)
+  }
+
+  /** What is due now: the live parts that show, and what counts down. */
+  async tick() {
+    clearTimeout(this.timer)
+    if (this.ended || !this.id) return
+    if (document.hidden) return void (this.late = true)
+    // A field that is being typed in lies over the page, which waits until it is done.
+    if (this.content.querySelector('.typed')) return void (this.timer = setTimeout(() => this.tick(), 1000))
+    try {
+      const { asks } = await this.drawn('tick')
+      for (const { node, action } of asks) if (!this.ended) await this.act(action, { node, part: '' })
+    } catch (e) {
+      // It was closed, or the app is busy: what is there stays, and is brought up to date the next time.
+      if (e.problem?.status === 410) return this.redraw()
+      this.timer = setTimeout(() => this.tick(), 15000)
+    }
   }
 
   end() {
@@ -268,8 +472,10 @@ class Place {
     }
     this.sized?.(d)
     if (d.note) note(d.note)
+    if (d.reread) this.asked.clear()
     clearTimeout(this.timer)
-    if (d.refresh > 0) this.timer = setTimeout(() => (document.hidden ? (this.stale = true) : this.again()), d.refresh * 1000)
+    // The page has nothing going while nothing on it counts down and no part of it is due.
+    if (d.next !== undefined && d.next !== null) this.timer = setTimeout(() => this.tick(), Math.min(Math.max(d.next, 0.2), 86400) * 1000)
     this.fetch()
   }
 
@@ -659,7 +865,7 @@ class Place {
       if (bad) this.focusOn({ area: 'page', node: bad.node, part: bad.part ?? '' })
       return
     }
-    if (a.stream) return stream(a.stream.url, a.stream.title, 0, a.stream.muted)
+    if (a.play) return plays(a.play)
     if (a.copy !== undefined) return copy(a.copy)
     if (a.download) return saveAs(a.download.url, a.download.name || 'download')
     if (a.back) return back()
@@ -793,7 +999,8 @@ class Place {
     frame.addEventListener('load', () => {
       held.link?.end()
       held.link = connect(frame, {
-        state, view, theme: viewLook, note, go: (route) => go({ to: route }), play: (url, title, at) => stream(url, title, at),
+        state, view, theme: viewLook, note, go: (route) => go({ to: route }), play: (s) => plays({ stream: s }),
+        plays: async (what) => { const done = await ask('/app/play', what); if (done.note) throw new Error(done.note.text || done.note.title); await top().done(done) },
         key: (k) => { if (['Escape', 'GoBack', 'BrowserBack'].includes(k)) back(true) }, size,
         close: (result) => this.closed(result),
       })
@@ -1009,6 +1216,12 @@ function closeLayer(p) {
 
 // ---- Keys, sizes and what the app tells
 
+/** The keys a page may give something to do, as a remote and a keyboard name them. */
+const PAGE_KEYS = {
+  ColorF0Red: 'red', ColorF1Green: 'green', ColorF2Yellow: 'yellow', ColorF3Blue: 'blue',
+  MediaPlay: 'play', MediaPlayPause: 'play', Info: 'info', ContextMenu: 'menu',
+}
+
 addEventListener('keydown', (e) => {
   if (e.defaultPrevented || !base) return
   const boxed = document.querySelector('dialog[open]:not(.layer)')
@@ -1023,6 +1236,14 @@ addEventListener('keydown', (e) => {
       e.preventDefault()
       next.focus({ focusVisible: true })
     }
+    return
+  }
+  const own = PAGE_KEYS[e.key]
+  if (own && !typing) {
+    e.preventDefault()
+    const p = top()
+    const at = p.focus ?? { area: 'page', node: '', part: '' }
+    p.say('key', { node: at.area === 'page' ? at.node : '', key: own }).then((action) => action && p.act(action, at)).catch(failed)
     return
   }
   const arrow = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]
@@ -1057,7 +1278,11 @@ for (const m of [still, contrast, touch]) m.addEventListener('change', () => bas
 dark.addEventListener('change', () => base && relook())
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !base) return
-  for (const p of [base, ...layers]) if (p.stale) (p.stale = false, p.again())
+  for (const p of [base, ...layers]) {
+    if (p.stale) p.again()
+    else if (p.late) p.tick()
+    p.stale = p.late = false
+  }
 })
 addEventListener('pagehide', keepPlace)
 
@@ -1107,6 +1332,7 @@ function listen() {
     const n = JSON.parse(data)
     if (n.type === 'scan') scan(n)
     else if (n.type === 'changed') changed(100)
+    else if (n.type === 'live') everything('tick')
     else if (n.type === 'note') note(n)
     else if (n.type === 'go') { if (!only) go({ to: n.route, as: n.as }) }
     else if (n.type === 'look') (state.look = n.look, relook())

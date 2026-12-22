@@ -39,6 +39,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Every module also works inside an app, without a server** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs
   one with no window of its own, and gives the app its menu, its pages as scenes with links, commands, forms, uploads and
   paging answered, the addresses of its views, and what happens. What only a server can do is left out of the pages.
+  Live sections are reread on their own (`Place::tick`), countdowns run, a page's own keys work (`Place::key`), and streams,
+  queues and what `playOpen` answers play in the app's own player (`App::play`).
 - **Files open straight from the disk** in such an app (`App::open`, `WittyHost::open_file`), with no library and no scan.
 - **What a person keeps can move:** progress, places in books, bookmarks, notes and saves have one documented format, by
   what is in a file. A module takes part with the operations `exportKept` and `importKept`.

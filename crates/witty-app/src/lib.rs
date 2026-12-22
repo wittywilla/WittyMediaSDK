@@ -40,6 +40,7 @@ pub mod lock;
 mod own;
 pub mod paths;
 mod place;
+mod play;
 mod visit;
 
 pub use crate::{
@@ -50,6 +51,7 @@ pub use crate::{
     draw::{Drawn, Look, Moved, Picked, Seen},
     event::{Event, Events, Note},
     lock::{Lock, Refused, hand_over},
-    place::{Done, Download, Place, Stream},
+    place::{Done, Download, Place, Ticked},
+    play::Play,
     visit::Shows,
 };

@@ -53,7 +53,7 @@ const badName = (name) => typeof name !== 'string' || !FILE_NAME.test(name) || n
  * Connects a frame that has loaded to the app.
  *
  * `o`: `state` (what the app is), `view` {name, params, reads}, `theme()` the look for views, and what the
- * page does for it: `go(route)`, `play(url, title)`, `note(text, tone)`, `key(key)`, `close(result)`, `size(height)`.
+ * page does for it: `go(route)`, `play(stream)`, `plays({item | key, at})`, `note(text, tone)`, `key(key)`, `close(result)`, `size(height)`.
  */
 export function connect(frame, o) {
   const { port1: port, port2 } = new MessageChannel()
@@ -98,10 +98,11 @@ export function connect(frame, o) {
       o.go(`${p.view ? `/view/${encodeURIComponent(p.view)}` : `/page/${encodeURIComponent(p.page)}`}${q.size ? `?${q}` : ''}`)
     },
     play: (p) => {
-      if (('item' in p) === ('stream' in p)) throw new Refused('exactly one of item and stream')
-      if (p.item !== undefined) return o.go(`/play/${encodeURIComponent(p.item)}${p.at === undefined ? '' : `?at=${Number(p.at) || 0}`}`)
-      if (typeof p.stream !== 'string' || p.stream.length > 4096 || !/^https?:\/\/\S+$/.test(p.stream)) throw new Refused('stream is an http or https address')
-      o.play(p.stream, '', Number(p.at) || 0)
+      if (['item', 'key', 'stream'].filter((k) => p[k] !== undefined).length !== 1) throw new Refused('exactly one of item, key and stream')
+      const at = p.at === undefined ? undefined : Math.max(0, Number(p.at) || 0)
+      if (p.stream === undefined) return o.plays({ ...(p.item !== undefined ? { item: String(p.item) } : { key: String(p.key) }), at })
+      if (typeof p.stream !== 'string' || p.stream.length > 2048 || !/^https?:\/\/\S+$/.test(p.stream)) throw new Refused('stream is an http or https address')
+      o.play({ url: p.stream, title: String(p.title ?? ''), subtitle: String(p.subtitle ?? ''), live: p.live === true, at })
     },
     // There is no other device to play on without a server. The view is told so as when no device is picked.
     cast: () => (o.note('Playing on another device needs WittyMediaServer.'), { cancelled: true }),
