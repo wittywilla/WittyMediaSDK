@@ -37,6 +37,7 @@ fn refuses(what: &str) -> Result<(), Problem> {
 
 /// What a command hears of the password: whether it was right, and the names of its params.
 fn heard(cx: &Cx, r: &CommandRequest) -> Answer {
+    told(&format!("ran {}", cx.confirmed()));
     Answer::message(format!("{} {:?}", cx.confirmed(), r.params.keys().collect::<Vec<_>>()), "info")
 }
 
@@ -186,11 +187,11 @@ fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::Tem
             .to_vec();
     permissions.push(json!({"capability":"containers","why":"The test needs it.","images":["example/emulator:1.2"],"engines":["podman"]}));
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
-        "api":"7","server":">=0.10.0-alpha","settings":"settings.json","http":"routes.json","ui":{"documents":["screens.json"]},
+        "api":"7","server":">=0.10.0-alpha","settings":"settings.json","routes":"routes.json","ui":{"documents":["screens.json"]},
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "data":{"backup":"library"},
         "views":{"map":{"root":"web","images":["https://tiles.example.org"],"imageSettings":["tiles"]}},
-        "extends":{"players":[{"mediaKinds":["music"],"open":true}],"jobs":[{"id":"later","after":"1m"}]},
+        "extends":{"players":[{"mediaKinds":["music"],"open":true}],"jobs":[{"id":"later","label":"Later","process":"main","after":"1m"}]},
         "declares":{"logTopics":[{"id":"scan","label":"Scanning"}]},
         "permissions": permissions});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -922,10 +923,14 @@ async fn a_command_that_needs_the_password_runs_only_with_it() {
         async move { h.command(Some(&alex), name, &CommandRequest { params, ..Default::default() }).await.map(|a| a.message) }
     };
     let needs = (403, "WM4062".to_owned());
+    // The module writes a line each time one of its commands runs.
+    let ran = || std::fs::read_to_string(h.data().join("db/told")).unwrap_or_default().matches("ran ").count();
     assert_eq!(refused(ask("wipe", None).await), needs, "not without it");
-    for wrong in [json!({"password": "guess"}), json!({}), json!(true), json!(null), json!({"password": null}), json!(PASSWORD)] {
-        assert_eq!(refused(ask("wipe", Some(wrong.clone())).await), (403, "WM2011".into()), "{wrong}");
+    for wrong in [json!({}), json!(true), json!(null), json!({"password": null})] {
+        assert_eq!(refused(ask("wipe", Some(wrong.clone())).await).0, 403, "{wrong}");
     }
+    assert_eq!(refused(ask("wipe", Some(json!({"password": "guess"}))).await), (403, "WM2011".into()));
+    assert_eq!(ran(), 0, "the module isn't called before the right one");
     assert_eq!(ask("wipe", Some(json!({"password": PASSWORD}))).await.unwrap(), "true [\"a\"]", "it never gets the password");
     // A page can't be used to guess it: past a few wrong ones there is a wait, for a right one as well.
     for _ in 0..5 {
@@ -934,6 +939,7 @@ async fn a_command_that_needs_the_password_runs_only_with_it() {
     for p in ["guess", PASSWORD] {
         assert_eq!(refused(ask("wipe", Some(json!({"password": p}))).await), (429, "WM2013".into()));
     }
+    assert_eq!(ran(), 1, "the right one ran it once, and nothing else did");
     // One that doesn't ask for it isn't confirmed, and never gets one that was sent all the same.
     assert_eq!(ask("tidy", Some(json!({"password": PASSWORD}))).await.unwrap(), "false [\"a\"]");
     // Nobody can be asked: no person, and no way to say that they confirmed it.

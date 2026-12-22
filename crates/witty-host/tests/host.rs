@@ -140,6 +140,9 @@ async fn child() {
     }
     /// Says whether the password came with the request, and whether a header of it did.
     async fn sure(cx: Cx, h: axum::http::HeaderMap) -> Json<Value> {
+        let ran = witty::data().unwrap().join("sure-ran");
+        let before = std::fs::read_to_string(&ran).unwrap_or_default();
+        std::fs::write(ran, before + "x").unwrap();
         Json(json!([cx.confirmed(), h.contains_key("x-wms-confirm-password")]))
     }
     /// Takes `?ms=` to answer, and answers `?bytes=` of them.
@@ -2150,6 +2153,10 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
         }
         r.body(Body::empty()).unwrap()
     };
+    let ran = || std::fs::read_to_string(h.data().join("sure-ran")).unwrap_or_default().len();
+    assert_eq!(h.request(everyone.first(), post(None)).await.unwrap_err().code, "WM4062");
+    assert_eq!(h.request(everyone.first(), post(Some("guess"))).await.unwrap_err().code, "WM2011");
+    assert_eq!(ran(), 0, "the module isn't called before the right one");
     let a = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap();
     let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
     assert_eq!(said, json!([true, false]), "the module never sees the password");
@@ -2163,6 +2170,7 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
     }
     let soon = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap_err();
     assert_eq!((soon.status, soon.code.as_str(), soon.retry_after.is_some()), (429, "WM2013", true));
+    assert_eq!(ran(), 1, "the right one ran it once, and nothing else did");
     let r = Request::get("/ask/who").header("x-wms-confirm-password", "guess").body(Body::empty()).unwrap();
     assert_eq!(h.request(everyone.first(), r).await.unwrap().status(), 200);
     h.stop().await;
