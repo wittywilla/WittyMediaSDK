@@ -15,6 +15,7 @@ use witty_api::{
     module::{ModuleClient, NowPlaying, Person, PlayOpen, PlayRef, Playing, PlayingKind, RatingValue},
 };
 use witty_hostkit::routes::{self, Auth};
+use witty_screens::{Action, PlayRef as PageRef, Stream};
 
 /// How long the module has to say what plays.
 const WITHIN: Duration = Duration::from_secs(30);
@@ -156,6 +157,9 @@ impl WittyHost {
             let (kept, takes) = match which {
                 Ok(id) => {
                     let kind = s.item_for(Some(&person), id)?.kind.clone();
+                    if let Some(group) = witty_manifest::media_group(&kind) {
+                        s.may_play(&person, group)?;
+                    }
                     let kept = s.history.get(&person.id).and_then(|h| h.get(id)).filter(|r| r.done != Some(true)).and_then(|r| r.position);
                     (kept, players.any(|p| p.media_kinds.contains(&kind)))
                 }
@@ -220,7 +224,7 @@ impl WittyHost {
         play.starts(&p);
         (play.queue, play.place) = (queue, place);
         drop(s);
-        Ok(self.opened(session, person, p.at.or(at).or(left), p))
+        Ok(self.handed(session, person, p.at.or(at).or(left), p))
     }
 
     /// Checks one stream a module says to play.
@@ -252,7 +256,7 @@ impl WittyHost {
     }
 
     /// What an app is given to play.
-    fn opened(&self, session: &str, person: &Person, at: Option<f64>, p: Playing) -> Opened {
+    fn handed(&self, session: &str, person: &Person, at: Option<f64>, p: Playing) -> Opened {
         Opened {
             session: session.to_owned(),
             stream: self.ticketed(&p.stream, person, &p),
@@ -284,13 +288,78 @@ impl WittyHost {
             (play.item, play.key, play.position) = (None, None, None);
             play.starts(&p);
             drop(s);
-            return Ok(Some(self.opened(session, &person, p.at.or(left), p)));
+            return Ok(Some(self.handed(session, &person, p.at.or(left), p)));
         }
         // Past an end of the queue it is what the one there says.
         let Some(what) = (if forward { play.playing.next } else { play.playing.previous }) else { return Ok(None) };
         let opened = self.open_play(&person, &what, None).await?;
         self.stop_play(session);
         Ok(Some(opened))
+    }
+
+    /// Answers a page's play action of a module's key (`{module, key}` in its params, and `at` when it says
+    /// where to begin) with a play action of streams, as a server does. Its addresses are under
+    /// `/api/v2/modules/<id>/`, and those of the session under `/api/v2/playbacks/`: `renew`
+    /// ([`renew_play`](Self::renew_play)) and `now` ([`now_playing`](Self::now_playing)).
+    ///
+    /// # Errors
+    /// It isn't a play action of a key of this module, or what [`open_play`](Self::open_play) says.
+    pub async fn play_action(&self, person: &Person, a: &Action) -> Result<Action, Problem> {
+        let text = |k: &str| a.params.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+        let (module, key) = (text("module"), text("key"));
+        if a.kind != "play" || !a.item.is_empty() || !a.url.is_empty() || key.is_empty() {
+            return Err(Problem::mismatch("a play action of a module's key has module and key in its params, and no item or url"));
+        }
+        if module != self.manifest().id {
+            return Err(missing("module", &module));
+        }
+        let at = a.params.get("at").and_then(serde_json::Value::as_f64);
+        let o = self.open_play(person, &PlayRef { key: Some(key), ..Default::default() }, at).await?;
+        let play = self.under_way(&o.session)?.0;
+        let first = self.as_stream(&o);
+        if play.queue.is_empty() {
+            return Ok(Action::stream(first));
+        }
+        let list: Vec<Stream> = play
+            .queue
+            .iter()
+            .enumerate()
+            .map(|(n, p)| if n == play.place { first.clone() } else { self.as_stream(&self.handed(&o.session, person, p.at, p.clone())) })
+            .collect();
+        Action::streams(&list, play.place).ok_or_else(|| unplayable("nothing in its queue may be played"))
+    }
+
+    /// Something that was opened, as an app's player is given it.
+    pub fn as_stream(&self, o: &Opened) -> Stream {
+        let p = &o.playing;
+        let ours = |route: &str| format!("/api/v2/modules/{}{route}", self.manifest().id);
+        let of = |what: &str| format!("/api/v2/playbacks/{}/{what}", o.session);
+        let to = |r: &PlayRef| PageRef {
+            item: r.item.clone().unwrap_or_default(),
+            key: r.key.clone().unwrap_or_default(),
+            title: r.title.clone().unwrap_or_default(),
+        };
+        Stream {
+            url: ours(&o.stream),
+            kind: kind_of(p).into(),
+            content_type: p.content_type.clone().unwrap_or_default(),
+            title: p.title.trim().to_owned(),
+            subtitle: p.subtitle.clone().unwrap_or_default(),
+            picture: o.picture.as_deref().map(ours).unwrap_or_default(),
+            live: p.live == Some(true),
+            duration: p.duration.unwrap_or_default(),
+            at: o.at,
+            keep: p.keep == Some(true),
+            item: p.item.clone().unwrap_or_default(),
+            session: o.session.clone(),
+            now_playing: p.now_playing.as_ref().map(|_| of("now")).unwrap_or_default(),
+            ttl: p.ttl.and_then(|t| u32::try_from(t).ok()).unwrap_or(LASTS.as_secs() as u32),
+            renew: of("renew"),
+            cast: p.cast == Some(true),
+            muted: p.muted == Some(true),
+            next: p.next.as_ref().map(to),
+            previous: p.previous.as_ref().map(to),
+        }
     }
 
     /// A play session that is running, and who plays.
@@ -328,7 +397,7 @@ impl WittyHost {
         let (at, picture) = (play.position, play.picture.clone());
         drop(s);
         // What plays now may have a picture of its own.
-        Ok(self.opened(session, &person, at, Playing { picture: picture.or(p.picture.clone()), ..p }))
+        Ok(self.handed(session, &person, at, Playing { picture: picture.or(p.picture.clone()), ..p }))
     }
 
     /// What a route of the module's answers a player for a person: `None` for 204.

@@ -28,6 +28,9 @@ pub struct HostInfo {
     pub process: String,
     /// The capabilities granted to this process.
     pub capabilities: Vec<String>,
+    /// What this host can do that not every host can: cast (send something to another device), share (hand something to the app's own share dialog) and people (it has more than one person, so there is someone else to choose). Leave out the control for a word that isn't here: a host that doesn't say it can't. A word you don't know means nothing to you.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub can: Vec<String>,
 }
 
 /// Token
@@ -239,7 +242,7 @@ pub struct ItemFacetValue {
     pub count: i64,
 }
 
-/// Only the fields given change. Fields named for another module are refused.
+/// Only the fields given change, or nothing when one of them is refused. Fields named for another module are refused.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemPatch {
     /// title
@@ -251,6 +254,9 @@ pub struct ItemPatch {
     /// fields
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+    /// What it is: one of the server's own kinds that extends.scan.itemKinds of the manifest lists (WM4064 for any other), for an item of a library the module holds, or one its scan hook identified (403 WM4009). One an administrator chose stays (409 WM4065). What a person's limits leave out follows at once, by the new kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ItemPatchKind>,
 }
 
 /// The route an item plays with.
@@ -287,7 +293,7 @@ pub struct LibraryScan {
     pub started_at: Option<Timestamp>,
 }
 
-/// What to make a stream from: exactly one of item (optionally with file or media), input, route, playout, stream or feature. Item, input, route and playout are played by the host; stream is taken in from the network; feature is read from a route of the module that provides a shared feature. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense.
+/// What to make a stream from: exactly one of item (optionally with file, with media, or with media and route), input, route, playout, stream or feature. Item, input, route and playout are played by the host; stream is taken in from the network; feature is read from a route of the module that provides a shared feature. output says what to make: HLS for a player by default, or an audio file in the module's data folder. witty-host checks that the combinations make sense.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeRequest {
     /// An item id; or
@@ -352,7 +358,7 @@ pub struct TranscodeRequest {
     /// Which of the item's files to use: its index (an integer) or its relative path (a string, see ItemFile.path). With item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<Value>,
-    /// route
+    /// One of the module's own GET routes to read. Alone, it is the whole input. With item and media, the media's bytes come from it in place of the item's files: files is empty, and every extent is \[0, offset, length] in the route's bytes. The host asks for it with Range, over the module's own socket, and follows no redirect. It answers 206 with the exact Content-Range, and every time with the same length and the same strong ETag; when it doesn't, the request is refused with WM4063, or the session that runs ends with the reason source. Whether the person may see the item is asked as with a file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<RouteSource>,
     /// output
@@ -367,6 +373,9 @@ pub struct TranscodeRequest {
     /// A second picture shown over the first, such as a disc's picture in picture. Needs media and a profile with a picture, and not with still. The video can't be copied then.
     #[serde(rename = "secondVideo", default, skip_serializing_if = "Option::is_none")]
     pub second_video: Option<SecondVideo>,
+    /// Make the first segment at once, before anyone asks for it, so that it plays without a wait: for what is likely next. For an HLS session only. One that nobody asks for ends by the same rule as any other (60 seconds), and counts among the module's and the server's sessions until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warm: Option<bool>,
 }
 
 /// A session the host runs, or a still. A session ends when it is deleted, or when nobody has asked for a segment of it for 60 seconds.
@@ -1961,12 +1970,12 @@ pub struct NativePath {
     pub path: String,
 }
 
-/// A recording ended.
+/// A live stream, a recording, or a session that reads a route of the module ended.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TranscodeEnded {
     /// session
     pub session: String,
-    /// done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came.
+    /// done: the stream ended. stopped: the module ended it. encrypted: the source is encrypted, so the guard refused it. unreachable: the address stopped answering. disk: the folder is full or can't be written. refused: the HLS gate or the MPEG-TS guard refused what came. source: the module's route that has the media's bytes stopped answering in ranges, or its length or ETag changed (WM4063).
     pub reason: TranscodeEndedReason,
 }
 
@@ -2344,6 +2353,42 @@ pub struct SecondVideo {
     pub width: f64,
 }
 
+/// What a person's limits are: the module API's PersonLimits.
+pub type PersonLimits = crate::module::PersonLimits;
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ItemPatchKind {
+    /// `movie`
+    #[default]
+    #[serde(rename = "movie")]
+    Movie,
+    /// `show`
+    #[serde(rename = "show")]
+    Show,
+    /// `season`
+    #[serde(rename = "season")]
+    Season,
+    /// `episode`
+    #[serde(rename = "episode")]
+    Episode,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// `extra`
+    #[serde(rename = "extra")]
+    Extra,
+    /// `artist`
+    #[serde(rename = "artist")]
+    Artist,
+    /// `album`
+    #[serde(rename = "album")]
+    Album,
+    /// `track`
+    #[serde(rename = "track")]
+    Track,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -2498,6 +2543,9 @@ pub enum TranscodeEndedReason {
     /// `refused`
     #[serde(rename = "refused")]
     Refused,
+    /// `source`
+    #[serde(rename = "source")]
+    Source,
 }
 
 /// One of these.
@@ -2771,6 +2819,7 @@ pub const OPERATIONS: &[&Operation] = &[
     &NOTIFY,
     &JOB_PROGRESS,
     &LIST_USERS,
+    &GET_USER_LIMITS,
     &GET_FEATURE,
     &CALL_FEATURE,
     &EMIT_EVENT,
@@ -3145,6 +3194,16 @@ pub const LIST_USERS: Operation = Operation {
     id: "listUsers",
     method: "GET",
     path: "/v1/users",
+    capability: "users.read",
+    since: "7.0",
+    status: 200,
+};
+
+/// GET /v1/users/{id}/limits
+pub const GET_USER_LIMITS: Operation = Operation {
+    id: "getUserLimits",
+    method: "GET",
+    path: "/v1/users/{id}/limits",
     capability: "users.read",
     since: "7.0",
     status: 200,
@@ -3642,7 +3701,7 @@ pub mod events {
     pub const LIBRARY_REMOVED: &str = "library.removed";
     /// An account was deleted: remove everything kept about it. Its data is a [`UserDeleted`](super::UserDeleted).
     pub const USER_DELETED: &str = "user.deleted";
-    /// What a person may see or play changed: their age limit, the kinds turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe. Its data is a [`UserLimitsChanged`](super::UserLimitsChanged).
+    /// What a person may see or play changed: their age limit, the kinds of media and of channel turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe. Its data is a [`UserLimitsChanged`](super::UserLimitsChanged).
     pub const USER_LIMITS_CHANGED: &str = "user.limits.changed";
     /// Someone started playing an item. Its data is a [`PlaybackChange`](super::PlaybackChange).
     pub const PLAYBACK_STARTED: &str = "playback.started";
@@ -3652,7 +3711,7 @@ pub mod events {
     pub const SETTINGS_CHANGED: &str = "settings.changed";
     /// The server ended a play session: screen time ran out, the kind was turned off, the person signed out. Its data is a [`SessionStopped`](super::SessionStopped).
     pub const SESSION_STOPPED: &str = "session.stopped";
-    /// A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. Its data is a [`TranscodeEnded`](super::TranscodeEnded).
+    /// A session ended that takes a stream in, a live one or a recording, or that reads the media from a route of the module: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk, refused or source. Words only, never an address or a path. Its data is a [`TranscodeEnded`](super::TranscodeEnded).
     pub const TRANSCODE_ENDED: &str = "transcode.ended";
     /// A wake the module set with putWake is due. The host started the process that gets this. Its data is a [`WakeDue`](super::WakeDue).
     pub const WAKE_DUE: &str = "wake.due";
@@ -4043,6 +4102,14 @@ impl HostClient {
     /// Needs the capability `users.read`.
     pub async fn list_users(&self) -> Result<Users, Problem> {
         let rt_call = self.0.call(&LIST_USERS, &[]);
+        rt_call.json(None::<&()>).await
+    }
+
+    /// What a person's limits are.
+    ///
+    /// Needs the capability `users.read`.
+    pub async fn get_user_limits(&self, id: &str) -> Result<PersonLimits, Problem> {
+        let rt_call = self.0.call(&GET_USER_LIMITS, &[id]);
         rt_call.json(None::<&()>).await
     }
 
@@ -4686,6 +4753,14 @@ pub trait HostApi: Send + Sync + 'static {
     fn list_users(&self, ctx: Self::Ctx) -> impl Future<Output = Result<Users, Problem>> + Send {
         let _ = (ctx,);
         async { Err(Problem::not_answered("listUsers")) }
+    }
+
+    /// What a person's limits are.
+    ///
+    /// Needs the capability `users.read`.
+    fn get_user_limits(&self, ctx: Self::Ctx, id: String) -> impl Future<Output = Result<PersonLimits, Problem>> + Send {
+        let _ = (ctx, id,);
+        async { Err(Problem::not_answered("getUserLimits")) }
     }
 
     /// Who provides a shared feature, at which version.
@@ -5339,6 +5414,12 @@ where
         rt::on(&LIST_USERS, &api, &guard, |api, ctx, _: Call| {
             Ok(Box::pin(async move {
                 rt::json(&LIST_USERS, &api.list_users(ctx).await?)
+            }))
+        }),
+        rt::on(&GET_USER_LIMITS, &api, &guard, |api, ctx, rt_call: Call| {
+            let id = rt_call.path(0, "id")?;
+            Ok(Box::pin(async move {
+                rt::json(&GET_USER_LIMITS, &api.get_user_limits(ctx, id).await?)
             }))
         }),
         rt::on(&GET_FEATURE, &api, &guard, |api, ctx, rt_call: Call| {

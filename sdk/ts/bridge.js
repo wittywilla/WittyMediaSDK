@@ -158,9 +158,18 @@ export async function connect({ timeout = 10000 } = {}) {
      * "web"; "tv" means the app runs as the 10-foot UI, which a remote's keys drive, so draw big
      * targets and move focus with the arrow keys. A view opened by an `extends.actions` entry that runs it is given
      * `params.item` (for `on: "item"`) or `params.library` (`on: "library"`).
-     * @type {{ api: string, module: string, view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
+     * `can` is what this host can do that not every host can; ask with `witty.can`.
+     * @type {{ api: string, module: string, can?: string[], view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
      */
     hello,
+    /**
+     * Whether the host can do something that not every host can: `cast` (send something to another
+     * device), `share` (its own share dialog) or `people` (it has more than one person). Leave the
+     * control out when it can't. A host that doesn't say it can't.
+     * @param {'cast' | 'share' | 'people'} what
+     * @returns {boolean}
+     */
+    can: (what) => Array.isArray(hello.can) && hello.can.includes(what),
     /**
      * What the page that placed the view gave it, such as `{ library: "12" }`: an object of at
      * most 16 KB, empty when nothing was given. When the app opens this same view again with other
@@ -179,12 +188,17 @@ export async function connect({ timeout = 10000 } = {}) {
      * `image/*`, `audio/*`, `video/*` or `application/octet-stream`: show it with
      * `URL.createObjectURL(new Blob([buffer], { type }))`, which the view's `img-src` and
      * `media-src` allow (`blob:`).
+     *
+     * For a route that says `x-witty-confirm`, the app asks the person for their password, checks it,
+     * and the view never has it. `confirm` is what the app says above the field, at most 200
+     * characters. When the person doesn't give it, or the app can't ask, it is refused with the code
+     * WM4062.
      * @returns {Promise<any>}
      */
-    call: (operation, { path, query, body } = {}) =>
+    call: (operation, { path, query, body, confirm } = {}) =>
       ask(
         'call',
-        { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }) },
+        { operation, ...(path && { path }), ...(query && { query }), ...(body !== undefined && { body }), ...(confirm && { confirm }) },
         body instanceof ArrayBuffer ? [body] : [],
       ),
     /**

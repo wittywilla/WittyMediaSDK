@@ -26,7 +26,7 @@ async function bridge(answer = () => ({})) {
     if (m.method === undefined) return toHost.push(m)
     asked.push({ method: m.method, params: m.params })
     const done = (x) => port2.postMessage({ jsonrpc: '2.0', id: m.id, ...x })
-    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: '2', name: 'Sam', profile: 'Sam', admin: false }, device: 'phone', theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
+    if (m.method === 'hello') return done({ result: { api: '7.0', module: 'm', view: 'v', person: { id: '2', name: 'Sam', profile: 'Sam', admin: false }, device: 'phone', can: ['share'], theme: { mode: 'dark', tokens: TOKENS }, locale: 'en' } })
     Promise.resolve()
       .then(() => answer(m.method, m.params ?? {}))
       .then((result) => done({ result }), (e) => done({ error: { code: -32000, message: e.message, data: e.problem } }))
@@ -209,6 +209,7 @@ test('hello says what the view runs on, and pickImage asks the host for a logo',
   const b = await bridge((m) => (m === 'pickImage' ? answers.shift() : {}))
   const w = b.witty
   assert.equal(w.hello.device, 'phone')
+  assert.deepEqual([w.can('share'), w.can('cast')], [true, false])
   assert.deepEqual(await w.pickImage({ kind: 'logo', query: 'sample' }), { ref: 'logo-1' })
   assert.deepEqual(await w.pickImage({ kind: 'logo' }), { none: true })
   assert.equal(await w.pickImage({ kind: 'logo' }), null, 'cancelled')

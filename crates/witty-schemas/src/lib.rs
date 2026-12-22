@@ -1191,6 +1191,7 @@ mod tests {
         needs(&["endTranscode", "getTranscode"], "transcode");
         let hook = &parse(HOST_API)["webhooks"]["user.limits.changed"]["post"];
         assert_eq!(hook["x-witty-capability"], "users.read", "hearing whose limits changed needs users.read");
+        needs(&["listUsers", "getUserLimits"], "users.read");
         needs(&["startSession", "changeSession", "endSession"], "sessions");
         needs(&["addAudit", "listAudit"], "audit");
         let ticket = ops.iter().find(|o| o["operationId"] == "createTicket").expect("createTicket is a call");
@@ -1218,7 +1219,19 @@ mod tests {
             (Some("string"), Some(128))
         );
         assert_eq!(person["properties"]["maxAge"]["type"], "integer");
-        assert_eq!(person["properties"]["kindsOff"]["items"]["enum"], json!(["game", "video", "music", "read"]));
+        let all = &api["components"]["schemas"];
+        assert_eq!(all["PersonKindsOff"]["enum"], json!(["game", "video", "music", "read"]));
+        assert_eq!(all["PersonChannelsOff"]["enum"], json!(["library", "tuner"]));
+        // A person's limits alone are the same fields, and nothing else about the person.
+        let limits = &all["PersonLimits"];
+        let mut names: Vec<_> = limits["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["channelsOff", "kindsOff", "limited", "limits", "maxAge"]);
+        for name in names {
+            assert_eq!(limits["properties"][name], person["properties"][name], "{name}");
+            let needs = |s: &Value| s["required"].as_array().unwrap().contains(&json!(name));
+            assert_eq!(needs(limits), needs(person), "{name}");
+        }
         let required: Vec<&str> = person["required"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
         assert!(required.contains(&"kindsOff") && !required.contains(&"maxAge"), "{required:?}");
         // No person id of the Host API is a number any more.

@@ -268,7 +268,7 @@ pub struct RequestContext {
     /// What kind of profile asks. Left out without a person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<RequestContextKind>,
-    /// The person gave their password with this request, and it was right: a route that says x-witty-confirm.
+    /// The person gave their password with this request, and the host checked it: a route that says x-witty-confirm, or a page command that says reauth. Such a request without the password never reaches the module.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed: Option<bool>,
     /// The request came from outside the server's own network.
@@ -303,7 +303,7 @@ pub struct Person {
     /// The module's own parental features turned off for this profile, as qualified ids \<module id>.\<id>: the id is one of the module's declares.parental ids, and the module id is the module's own (a module sees only its own). Empty when none is off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<String>,
-    /// The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this.
+    /// The profile has an age ceiling, or any kind of media, kind of channel or parental switch turned off. A module that only needs to know whether to hide adult content can look at this.
     pub limited: bool,
     /// The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none.
     #[serde(rename = "maxAge", default, skip_serializing_if = "Option::is_none")]
@@ -311,6 +311,9 @@ pub struct Person {
     /// The kinds of media (game, video, music, read) this profile may not use. Empty when none is off.
     #[serde(rename = "kindsOff")]
     pub kinds_off: Vec<PersonKindsOff>,
+    /// The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none.
+    #[serde(rename = "channelsOff", default, skip_serializing_if = "Vec::is_empty")]
+    pub channels_off: Vec<PersonChannelsOff>,
 }
 
 /// Hashes of the whole file, in lower case hex: only the ones the manifest's extends.scan.hashes asks for, and only for a file sent to this module. The host caches them by the file's path, size and modified time, so a file that hasn't changed is read once for all scans.
@@ -534,6 +537,25 @@ pub struct NowPlaying {
     pub picture: Option<String>,
 }
 
+/// What a person's limits are: the fields of Person of the same names, with the same meaning, and nothing else about the person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PersonLimits {
+    /// The module's own parental features turned off for this profile, as qualified ids \<module id>.\<id>: the id is one of the module's declares.parental ids, and the module id is the module's own (a module sees only its own). Empty when none is off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<String>,
+    /// The profile has an age ceiling, or any kind of media, kind of channel or parental switch turned off. A module that only needs to know whether to hide adult content can look at this.
+    pub limited: bool,
+    /// The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none.
+    #[serde(rename = "maxAge", default, skip_serializing_if = "Option::is_none")]
+    pub max_age: Option<i64>,
+    /// The kinds of media (game, video, music, read) this profile may not use. Empty when none is off.
+    #[serde(rename = "kindsOff")]
+    pub kinds_off: Vec<PersonKindsOff>,
+    /// The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none.
+    #[serde(rename = "channelsOff", default, skip_serializing_if = "Vec::is_empty")]
+    pub channels_off: Vec<PersonChannelsOff>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
@@ -632,24 +654,6 @@ pub enum DevicePlatform {
 
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PersonKindsOff {
-    /// `game`
-    #[default]
-    #[serde(rename = "game")]
-    Game,
-    /// `video`
-    #[serde(rename = "video")]
-    Video,
-    /// `music`
-    #[serde(rename = "music")]
-    Music,
-    /// `read`
-    #[serde(rename = "read")]
-    Read,
-}
-
-/// One of these.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DoctorCheckStatus {
     /// `pass`
     #[default]
@@ -673,6 +677,36 @@ pub enum PlayingKind {
     /// `music`
     #[serde(rename = "music")]
     Music,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PersonKindsOff {
+    /// `game`
+    #[default]
+    #[serde(rename = "game")]
+    Game,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `read`
+    #[serde(rename = "read")]
+    Read,
+}
+
+/// One of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PersonChannelsOff {
+    /// `library`
+    #[default]
+    #[serde(rename = "library")]
+    Library,
+    /// `tuner`
+    #[serde(rename = "tuner")]
+    Tuner,
 }
 
 /// Every operation of this API.

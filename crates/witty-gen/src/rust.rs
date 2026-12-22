@@ -35,6 +35,7 @@ fn ty(s: &Schema, owner: &str, enums: &mut Vec<(String, Vec<String>)>) -> String
     match &s.kind {
         Kind::Any => "Value".into(),
         Kind::Ref(n) => n.clone(),
+        Kind::Shared(n) => format!("crate::module::{n}"),
         Kind::Map(e) => format!("BTreeMap<String, {}>", ty(e, owner, enums)),
         Kind::Array(e) => format!("Vec<{}>", ty(e, owner, enums)),
         Kind::String => "String".into(),
@@ -82,6 +83,10 @@ pub fn rust(d: &Doc, api: &str, client: &str, source: &str) -> Result<String, St
         }
         let Kind::Object(props) = &n.schema.kind else {
             no_inline_objects(&n.schema, &n.name)?;
+            if let Kind::Enum(values) = &n.schema.kind {
+                enums.push((n.name.clone(), values.clone()));
+                continue;
+            }
             docs(&mut out, "", if n.schema.description.is_empty() { &n.name } else { &n.schema.description });
             put!(out, "pub type {} = {};\n", n.name, ty(&n.schema, &n.name, &mut enums));
             continue;

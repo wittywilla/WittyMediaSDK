@@ -134,6 +134,9 @@ pub struct RenderContext<'a> {
     pub profile_kind: String,
     /// Whether the profile administers the server.
     pub admin: bool,
+    /// Whether the person signs in with a second factor, so a command that asks for the password
+    /// asks for the code too.
+    pub second_factor: bool,
     /// Stands for {user}.
     pub user_name: String,
     /// Stands for {server}.
@@ -193,6 +196,7 @@ impl Default for RenderContext<'_> {
             native_views: Vec::new(),
             profile_kind: "adult".into(),
             admin: false,
+            second_factor: false,
             user_name: String::new(),
             server_name: String::new(),
             features: Vec::new(),
@@ -1200,6 +1204,14 @@ impl<'a> Renderer<'a> {
         a.phrase = p.text("phrase").into();
         if matches!(p.text("reauth"), "password" | "passwordAndCode") {
             a.reauth = p.text("reauth").into();
+        }
+        // A command that needs the password says so itself: a page can't leave the question out.
+        let needs = self.ctx.ui.and_then(|ui| ui.command(&a.op)).is_some_and(|c| c.reauth);
+        if a.reauth.is_empty() && needs {
+            a.reauth = "password".into();
+        }
+        if a.reauth == "password" && self.ctx.second_factor {
+            a.reauth = "passwordAndCode".into();
         }
         a.params = p.object("params").into_iter().flatten().map(|(k, v)| (k.clone(), self.resolve_value(v))).collect();
         if let Some(u) = p.object("upload") {

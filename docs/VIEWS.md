@@ -369,3 +369,9 @@ const host = await readerHost(await connect())
 A person's notes, the reader settings and definitions are the module's routes (above). WittyInk's `adaptHost(witty, host)` adds them to this object as `annotations`, `settings` and `define`.
 
 `witty dev` and WittyStudio run a made-up library of one book of each format (a comic of five pictures drawn by code, a PDF of a few hundred bytes, an EPUB of two chapters), and the Views page has a list, "Open as a reader for", for a view that `extends.readers` names. Progress and reports are kept for the people of the test host; annotations and settings are the module's own. The test host's chapter sanitiser is a few lines for its own made-up chapters; a real host's is stricter.
+
+## What not every host can do
+
+`witty.can('cast')`, `witty.can('share')` and `witty.can('people')` say whether the host can send something to
+another device, has a share dialog, and has more than one person. Leave the control out when it is false: a host
+that doesn't say it can't. A module hears the same in `can` of the Host API's `hello`.

@@ -714,8 +714,26 @@ no cap with `"x-witty-body": "stream"`; the module reads either piece by piece w
 A route may also say what it is held to. `x-witty-timeout` (such as `45s`) is the longest it may take, and
 `x-witty-max-answer` (such as `4MB`) the most it may answer; the host ends one that goes past. A ticket route
 with `"x-witty-csp": "sandboxed-page"` is served as a sandboxed page. A user or admin route with
-`"x-witty-confirm": true` is for an action the person confirms with their password: the host checks it and the
-module sees only `cx.confirmed()`.
+`"x-witty-confirm": true` is for an action the person confirms with their password: see
+[Actions that need the password](#actions-that-need-the-password).
+
+### Actions that need the password
+
+A route says it with `"x-witty-confirm": true`, and a page command with `"reauth": true` in the module's
+screens.json; a command that calls a route needs both (WM1094). Then the app asks the person, and only the
+server checks what they typed:
+
+| Where it starts | How the password travels |
+| --- | --- |
+| A button of a page | The button's action has `reauth: "password"`, or `"passwordAndCode"` for someone who signs in with a second factor, whatever the page says. The app posts the command with `params.confirm`, `{ password, code? }`. The server takes it out before the module gets the params |
+| A view | `witty.call('deleteCore', { confirm: 'This deletes the core.' })`. The app asks, with those words, and sends the request with the headers `x-wms-confirm-password` and `x-wms-confirm-code`. A view can't set headers, and never has the password |
+| An app's own request | The same headers |
+
+The module hears only `cx.confirmed()`, which is true only when the server checked the password with this
+request. Without one the answer is 403 WM4062, and with a wrong one 403 WM2011: the module isn't called. An app
+that gets WM4062 for something it didn't expect asks for the password and sends the request once more. An app or a
+host that doesn't know any of this refuses, and so does an app on its own, which has no passwords. A server slows
+down guesses as it does at sign-in.
 
 ### The module's id, and where its routes are
 
@@ -741,11 +759,29 @@ A host that can't do one of these answers 501 and WM4061. It never plays the fir
 
 ### When a person's limits change: `user.limits.changed`
 
-A module with `users.read` may subscribe to `user.limits.changed`. It says **who** (`user`) and never what changed: ask `itemsAllowed` or `ratingsAllowed` again for what is running for them, and end what they may no longer see. A subscription without `users.read` is WM2002. `WittyHost::change_limits` changes a person's limits in a test.
+A module with `users.read` may subscribe to `user.limits.changed`. It says **who** (`user`) and never what changed: ask `itemsAllowed`, `ratingsAllowed` or `getUserLimits` again for what is running for them, and end what they may no longer see. A subscription without `users.read` is WM2002. `WittyHost::change_limits` changes a person's limits in a test.
+
+### What a person's limits are: `getUserLimits`
+
+Who asks comes with their limits: `limited`, `maxAge`, `kindsOff`, `channelsOff` (`library`, `tuner`) and `limits`, the module's own parental ids that are off. For a job or a stream that runs on, `getUserLimits` (`GET /v1/users/{id}/limits`, `users.read`) answers the same fields as they are now, and nothing else about the person. Another module's parental ids are never in it, though they count in `limited`.
+
+**No answer means every limit.** On an error, a timeout or 404 a module leaves out everything a limit could leave out. In Rust, `cx.limits_of(person).await` does so: `limited()`, `max_age()`, `kind_off(kind)`, `channel_off(kind)` and `parental_off(id)` all say the strictest thing when the host didn't answer. `cx.person_limits()` is the same for who asked.
 
 ### Announcing what is next over the credits: `PlayoutEntry.squeeze`
 
 An item of a playout list may have `squeeze: { next: { title, image?, picture?, at? } }`. From the item's **credits marker** to the end of the entry the host shrinks the picture and shows beside it what comes next, with the sound going on. `next` is what a slate's `next` is, and is checked the same way. An item whose credits aren't known, or that ends before them, plays as it is: the host never guesses. A slate has no squeeze. `WittyHost::session_squeezes` says where they are.
+
+### Media out of a route of the module: `media` with `route`
+
+A disc inside another file, such as an image in an archive, has no file of its own for the extents to name. Give `item`, `media` and `route`: the host reads the extents, `[0, offset, length]`, from that GET route of the module. It asks with `Range`, over the module's own socket, and follows no redirect. Every answer is 206 with the exact `Content-Range`, and with the same length and the same strong `ETag`. Otherwise the request is refused with WM4063, and a session that runs ends with `transcode.ended` and the reason `source`. The item says who may see it, as with a file, and `transcode` is all it needs. `WittyHost::read_media` reads as the server does, for a test.
+
+### Starting without a wait: `TranscodeRequest.warm`
+
+`warm: true` makes the first segment at once, for what is likely to play next. Nobody asking for it for 60 seconds ends it like any session, and it counts among the sessions until then: warm one, not a list.
+
+### Saying what an item is: `ItemPatch.kind`
+
+`updateItem` with `kind` changes an item from one of the server's kinds to another, such as `movie` to `show`. It is for an item of a library the module holds, or one its scan hook identified, and for the kinds `extends.scan.itemKinds` lists. A kind an administrator chose stays (409 WM4065). A person's limits follow the new kind at once, and `library.items.changed` is sent once.
 
 ### Stopping a stream: `TranscodeRequest.length`
 

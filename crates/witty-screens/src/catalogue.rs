@@ -261,6 +261,11 @@ wire! {
         body: String,
         /// Its parameters.
         params: Vec<CommandParam>,
+        /// It runs only when the person has just given their password. The app asks for it, whatever
+        /// the button says, and sends it as `params.confirm`; the server checks it, never passes it
+        /// on, and refuses the command without it (WM4062). The route a `call` names says
+        /// `x-witty-confirm`.
+        reauth: bool,
         /// The module it belongs to.
         module: String,
         /// The server doesn't carry it out yet: the shape is agreed, and posting it answers 501

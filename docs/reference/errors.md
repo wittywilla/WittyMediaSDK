@@ -592,6 +592,12 @@ What to do: Name a tag that says the version, such as :1.4.2, or the image's dig
 
 What to do: Make it {"type": "string", "format": "address-template"} without x-witty-scope person, with an empty default or one such as https://{s:a,b,c}.tiles.example.org/{z}/{x}/{y}.png.
 
+## WM1094
+
+**A command and its route don't agree on the password.** A page command says reauth and the route it calls doesn't say x-witty-confirm, so the route would run without the password for anyone who asks it by itself; or the route says so and the command doesn't, so the app wouldn't ask and the route would refuse.
+
+What to do: Give the command "reauth": true and its route "x-witty-confirm": true, or neither.
+
 ## WM2001
 
 **Not signed in to the host.** A call came without a token this host made, or with one that has run out or was taken back. Nothing is answered without one.
@@ -987,6 +993,30 @@ What to do: Report progress with patchTask (Cx::task_progress) at least every mi
 **This host doesn't offer that.** The host can't do this part of a transcode: mixing in a second sound (secondAudio), showing a second picture (secondVideo) or mapping high dynamic range (hdr). It says so, and never leaves the part out in silence.
 
 What to do: Ask again without that part, and tell the person what is missing.
+
+## WM4062
+
+**It needs your password.** The route says x-witty-confirm, or the page command says reauth, so it runs only when the person has just given their password, and the request came without one. The module wasn't called. A host that has no passwords, such as an app on its own, always answers this.
+
+What to do: In an app: ask the person for their password, and send the request again with it. A view does nothing: the app asks.
+
+## WM4063
+
+**The route's bytes can't be read in ranges.** The media of a transcode comes from a route of the module (media with route), which the host reads with Range. The route has to answer 206 with the exact Content-Range asked for, and every time with the same length and the same strong ETag. It answered something else, a redirect included, or changed while the session ran, which ended it with the reason source.
+
+What to do: Answer each Range request with 206, Content-Range and an ETag that changes only with the bytes.
+
+## WM4064
+
+**The module didn't declare that kind.** updateItem gave an item a kind that extends.scan.itemKinds of the manifest doesn't list.
+
+What to do: List the kinds the module gives items in extends.scan.itemKinds.
+
+## WM4065
+
+**An administrator chose the kind.** updateItem gave another kind to an item whose kind an administrator set by hand. That one stays.
+
+What to do: Leave the item as it is.
 
 ## WM5001
 

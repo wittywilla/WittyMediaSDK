@@ -1178,6 +1178,25 @@
                   }
                 }
               }
+            },
+            "itemKinds": {
+              "description": "The server's own kinds that the module may give an item with updateItem, such as show for what looked like a film.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "movie",
+                  "show",
+                  "season",
+                  "episode",
+                  "video",
+                  "extra",
+                  "artist",
+                  "album",
+                  "track"
+                ]
+              }
             }
           }
         },

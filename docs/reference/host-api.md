@@ -437,6 +437,20 @@ Needs the capability `users.read`.
 
 Answers 200: `Users`.
 
+## getUserLimits
+
+`GET /v1/users/{id}/limits`
+
+What a person's limits are.
+
+Needs the capability `users.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `id` | path | yes |  |
+
+Answers 200: `PersonLimits`.
+
 ## getFeature
 
 `GET /v1/features/{name}`
@@ -1043,12 +1057,12 @@ Answers 200: a stream of bytes.
 | `item.reaction.changed` | `ItemReactionChanged` | A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. |
 | `library.removed` | `LibraryRemoved` | An administrator removed a library. |
 | `user.deleted` | `UserDeleted` | An account was deleted: remove everything kept about it. |
-| `user.limits.changed` | `UserLimitsChanged` | What a person may see or play changed: their age limit, the kinds turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe. |
+| `user.limits.changed` | `UserLimitsChanged` | What a person may see or play changed: their age limit, the kinds of media and of channel turned off for them, or a module's parental features. A module with streams running for them checks those again at once. Needs the capability users.read to subscribe. |
 | `playback.started` | `PlaybackChange` | Someone started playing an item. |
 | `playback.stopped` | `PlaybackChange` | Someone stopped playing an item. |
 | `settings.changed` | `SettingsChanged` | Settings changed: an admin changed the module's, or a person their own. The keys are the ones changed. |
 | `session.stopped` | `SessionStopped` | The server ended a play session: screen time ran out, the kind was turned off, the person signed out. |
-| `transcode.ended` | `TranscodeEnded` | A recording ended: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk or refused. Words only, never an address or a path. |
+| `transcode.ended` | `TranscodeEnded` | A session ended that takes a stream in, a live one or a recording, or that reads the media from a route of the module: done when the stream ended, stopped when the module ended it, or encrypted, unreachable, disk, refused or source. Words only, never an address or a path. |
 | `wake.due` | `WakeDue` | A wake the module set with putWake is due. The host started the process that gets this. |
 | `activity.changed` | `PlayingNow` | The server went from nobody playing to someone playing, or back. Sent only on those two crossings, so a module that rests a long job while people watch costs nothing when idle. Needs no capability: it says how many, never who or what. |
 | `task.cancelled` | `TaskCancelled` | An administrator cancelled a task of this module from the Tasks page, or a diagnose the host made. The module stops the work, and must still end the task with patchTask: state cancelled (or done or failed), within 10 seconds for a diagnose. Needs the capability tasks or diagnose to subscribe. |

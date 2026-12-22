@@ -27,6 +27,34 @@ let person = '1'
 
 class Failed extends Error {}
 
+/** Asks for the person's password, as an app does: what was typed, or nothing. The view never has it. */
+function askPassword(why) {
+  return new Promise((done) => {
+    const field = el('input', { type: 'password', autocomplete: 'off', required: true, 'aria-label': 'Password' })
+    const box = el('dialog', { 'aria-label': 'Password' },
+      el('form', { method: 'dialog', onsubmit: () => box.close('yes') },
+        el('p', {}, why || 'This needs your password.'),
+        field,
+        el('button', {}, 'Continue'),
+        el('button', { type: 'button', onclick: () => box.close('') }, 'Cancel')))
+    box.addEventListener('close', () => { box.remove(); done(box.returnValue === 'yes' ? field.value : '') })
+    document.body.append(box)
+    box.showModal()
+  })
+}
+
+/** Runs a call, and once more with the person's password when the host says it needs one. */
+async function confirmed(why, run) {
+  try {
+    return await run({})
+  } catch (e) {
+    if (e.problem?.code !== 'WM4062') throw e
+    const password = await askPassword(why)
+    if (!password) throw e
+    return run({ 'x-wms-confirm-password': password })
+  }
+}
+
 async function ask(method, path, body) {
   const r = await fetch(path, {
     method,
@@ -455,7 +483,7 @@ function bridge(f, name) {
   const does = {
     hello: async () => {
       const p = state.people.find((p) => p.id === person)
-      const hello = { api: '7.0', module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const hello = { api: '7.0', can: ['people'], module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
       if (reading[name]) {
         try {
           hello.params = await ask('POST', '/api/reader/open', { person, view: name, item: reading[name] })
@@ -478,18 +506,18 @@ function bridge(f, name) {
       else hello.params = params
       return hello
     },
-    call: async (p) => {
+    call: (p) => confirmed(p.confirm, async (password) => {
       // Bytes go as the request's own body, which the server streams to the module.
       if (p.body instanceof ArrayBuffer || p.body instanceof Blob) {
         const q = new URLSearchParams({ person, operation: p.operation, path: JSON.stringify(p.path ?? {}), query: JSON.stringify(p.query ?? {}) })
-        const r = await fetch(`/api/call/raw?${q}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: p.body })
+        const r = await fetch(`/api/call/raw?${q}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...password }, body: p.body })
         const a = await answered(r)
         if (a instanceof ArrayBuffer) return a
         if (!r.ok) throw Object.assign(new Failed(a.title ?? `${r.status}`), { problem: a })
         if (a.status < 400) return a.body
         throw Object.assign(new Failed(a.body?.title ?? `The call answered ${a.status}`), { problem: a.body })
       }
-      const r = await fetch('/api/call', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person, operation: p.operation, path: p.path ?? null, query: p.query ?? {}, body: p.body ?? null }) })
+      const r = await fetch('/api/call', { method: 'POST', headers: { 'content-type': 'application/json', ...password }, body: JSON.stringify({ person, operation: p.operation, path: p.path ?? null, query: p.query ?? {}, body: p.body ?? null }) })
       const a = await answered(r)
       if (a instanceof ArrayBuffer) return a
       if (!r.ok) throw Object.assign(new Failed(a.title ?? `${r.status}`), { problem: a })
@@ -497,7 +525,7 @@ function bridge(f, name) {
       const e = new Failed(a.body?.title ?? `The call answered ${a.status}`)
       e.problem = a.body
       throw e
-    },
+    }),
     theme: () => look,
     notify: (p) => toast(String(p.text)),
     key: (p) => (toast(`The view handed back ${p.key}`), {}),

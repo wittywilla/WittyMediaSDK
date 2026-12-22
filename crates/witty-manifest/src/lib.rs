@@ -18,3 +18,13 @@ pub use types::*;
 
 /// The manifest's name, at the root of a module and of its package.
 pub const FILE: &str = "witty.json";
+
+/// What a person's limits call the kind of an item, one of a server's own: `video` or `music`. `None` for a
+/// kind the server doesn't have, such as one a module declares.
+pub fn media_group(kind: &str) -> Option<&'static str> {
+    match kind {
+        "movie" | "show" | "season" | "episode" | "video" | "extra" => Some("video"),
+        "artist" | "album" | "track" => Some("music"),
+        _ => None,
+    }
+}

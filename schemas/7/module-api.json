@@ -1310,7 +1310,7 @@
           },
           "confirmed": {
             "type": "boolean",
-            "description": "The person gave their password with this request, and it was right: a route that says x-witty-confirm."
+            "description": "The person gave their password with this request, and the host checked it: a route that says x-witty-confirm, or a page command that says reauth. Such a request without the password never reaches the module."
           },
           "away": {
             "type": "boolean",
@@ -1388,7 +1388,7 @@
           },
           "limited": {
             "type": "boolean",
-            "description": "The profile has an age ceiling, or any kind (game, video, music, read) or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
+            "description": "The profile has an age ceiling, or any kind of media, kind of channel or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
           },
           "maxAge": {
             "type": "integer",
@@ -1399,14 +1399,16 @@
           "kindsOff": {
             "type": "array",
             "items": {
-              "enum": [
-                "game",
-                "video",
-                "music",
-                "read"
-              ]
+              "$ref": "#/components/schemas/PersonKindsOff"
             },
             "description": "The kinds of media (game, video, music, read) this profile may not use. Empty when none is off."
+          },
+          "channelsOff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonChannelsOff"
+            },
+            "description": "The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none."
           }
         },
         "additionalProperties": false,
@@ -1838,6 +1840,66 @@
         },
         "additionalProperties": false,
         "description": "What plays now. What is left out stays as it is."
+      },
+      "PersonKindsOff": {
+        "enum": [
+          "game",
+          "video",
+          "music",
+          "read"
+        ],
+        "type": "string",
+        "description": "A kind of media."
+      },
+      "PersonChannelsOff": {
+        "enum": [
+          "library",
+          "tuner"
+        ],
+        "type": "string",
+        "description": "A kind of channel: one made of a library, or one a tuner receives."
+      },
+      "PersonLimits": {
+        "type": "object",
+        "description": "What a person's limits are: the fields of Person of the same names, with the same meaning, and nothing else about the person.",
+        "properties": {
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The module's own parental features turned off for this profile, as qualified ids <module id>.<id>: the id is one of the module's declares.parental ids, and the module id is the module's own (a module sees only its own). Empty when none is off."
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "The profile has an age ceiling, or any kind of media, kind of channel or parental switch turned off. A module that only needs to know whether to hide adult content can look at this."
+          },
+          "maxAge": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The profile's age ceiling in years: the oldest rating it may see. Left out when the profile has none."
+          },
+          "kindsOff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonKindsOff"
+            },
+            "description": "The kinds of media (game, video, music, read) this profile may not use. Empty when none is off."
+          },
+          "channelsOff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonChannelsOff"
+            },
+            "description": "The kinds of channel this person's limits leave out: library (channels made of a library) and tuner (channels a tuner receives). Absent or empty when none."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "limited",
+          "kindsOff"
+        ]
       }
     },
     "responses": {

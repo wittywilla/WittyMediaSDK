@@ -1072,12 +1072,20 @@
         },
         "locale": {
           "type": "string"
+        },
+        "can": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "description": "What this host can do that not every host can: cast (send something to another device), share (hand something to the app's own share dialog) and people (it has more than one person, so there is someone else to choose). Leave out the control for a word that isn't here: a host that doesn't say it can't. A word you don't know means nothing to you."
         }
       },
       "additionalProperties": false
     },
     "callParams": {
-      "description": "Calls one operation of the module's own routes document, as this person.",
+      "description": "Calls one operation of the module's own routes document, as this person. When its route says x-witty-confirm, the app asks the person for their password itself, and sends it with the request. The view never has the password. A person who doesn't give it, and an app that doesn't ask, are 403 WM4062.",
       "type": "object",
       "required": [
         "operation"
@@ -1106,7 +1114,13 @@
             ]
           }
         },
-        "body": true
+        "body": true,
+        "confirm": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What the app says above the password field, in the view's words, for an operation whose route says x-witty-confirm. The app asks for the password with or without it."
+        }
       },
       "additionalProperties": false
     },

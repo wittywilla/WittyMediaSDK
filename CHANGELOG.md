@@ -5,6 +5,11 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **Transcoding for discs:** `media` with `route` reads the media's bytes from a route of the module (WM4063), and `warm` makes the first segment at once.
+- **An item's kind:** `updateItem` takes `kind`, one of those `extends.scan.itemKinds` lists (WM4064, WM4065).
+- **A person's limits:** `Person.channelsOff` (`library`, `tuner`), and `getUserLimits` with the limits alone, for jobs and streams that run on. `cx.limits_of()` treats no answer as every limit. `transcode.ended` is sent for live streams too, as its text now says.
+- **Actions that need the password:** a page command says `reauth: true` and a route `x-witty-confirm`. The app asks, the server checks, and the module and the view never have the password. Without it the answer is 403 WM4062 and the module isn't called; before, it was called with `cx.confirmed()` false.
+- **What a host can do:** `hello` has `can` (`cast`, `share`, `people`) for modules and views, and `witty.can()` asks it.
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.
 - **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).

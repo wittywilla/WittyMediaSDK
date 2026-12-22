@@ -288,6 +288,7 @@ In `scan`:
 | `extensions` | list of string | no | File name endings, lower case, that the module recognises beyond the host's own. The host sends only files with these endings, or of the library kinds listed, to scanIdentify. |
 | `hashes` | list of `"crc32"`, `"md5"`, `"sha1"` | no | Hashes of each file the host sends to scanIdentify, in Identify.hashes, in lower case hex: crc32, md5 and sha1, one to three of them, once each. The host reads the file once and caches them by path, size and modified time. Needs identify. |
 | `facets` | list of object | no | Ways to group and filter the library. Each id is a key the module fills in Described.fields, for example a games library by console. |
+| `itemKinds` | list of `"movie"`, `"show"`, `"season"`, `"episode"`, `"video"`, `"extra"`, `"artist"`, `"album"`, `"track"` | no | The server's own kinds that the module may give an item with updateItem, such as show for what looked like a film. |
 
 In `facets`:
 
