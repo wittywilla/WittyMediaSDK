@@ -677,8 +677,11 @@ impl Session {
         if !self.allowed(&self.effects[self.effect]) {
             self.next();
         }
-        // Nor does a lively one, or a moving transition, go on fading out.
-        if self.calm() {
+        // Nor does a lively one, or a moving transition, go on fading out. A plain fade calm mode
+        // started itself goes on: this is asked at every change of the settings.
+        let plain = self.calm_transition.min(self.transitions.saturating_sub(1));
+        let moving = |f: &Fading| f.transition != plain || self.effects[f.effect].motion == Motion::Lively;
+        if self.calm() && self.fading.as_ref().is_some_and(moving) {
             self.fading = None;
         }
     }

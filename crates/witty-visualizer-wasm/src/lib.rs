@@ -11,7 +11,7 @@ use js_sys::{Float32Array, Function, Uint8Array};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 use witty_visualizer_core::budget::Place;
-use witty_visualizer_core::effect_file::{parse_effect, validate_user_shader};
+use witty_visualizer_core::effect_file::{parse_effect, validate_module_shader};
 use witty_visualizer_core::guard::{self, GuardFault, Language, Programs, Proof};
 use witty_visualizer_core::look::estimate;
 use witty_visualizer_core::session::{Catalogue, EffectMeta, Playback, Session, Source, Start};
@@ -40,11 +40,12 @@ pub fn check_effect(text: &str) -> Result<String, JsError> {
     Ok(json(&serde_json::json!({"info": file.info(), "source": file.source(), "meta": file.meta()})))
 }
 
-/// Why an effect's shader isn't one an app will give its graphics card, or nothing: the small
-/// safe subset that added effects are held to, for the module's own effects too.
+/// Why an effect of the module's own package isn't one an app will give its graphics card, or
+/// nothing: the same small subset as an added effect's, with the module's higher budget. An added
+/// one goes through `checkEffect`, never this.
 #[wasm_bindgen(js_name = checkShader)]
 pub fn check_shader(source: &str) -> Option<String> {
-    validate_user_shader(source)
+    validate_module_shader(source)
 }
 
 /// Settings from anywhere, made safe, as the whole settings object.
