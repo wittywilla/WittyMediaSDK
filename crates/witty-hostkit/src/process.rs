@@ -255,6 +255,8 @@ struct Inner {
     c: Config,
     now: Mutex<Now>,
     state: watch::Sender<State>,
+    /// Tells a start under way that the module is being stopped.
+    stopping: tokio::sync::Notify,
 }
 
 struct Now {
@@ -362,7 +364,7 @@ impl Process {
     pub fn new(c: Config) -> Self {
         let i = Instant::now();
         let now = Now { run: None, crashes: vec![], fails: 0, retry: i, why: String::new(), closed: false, calls: 0, used: i };
-        Self(Arc::new(Inner { c, now: Mutex::new(now), state: watch::Sender::new(State::Stopped) }))
+        Self(Arc::new(Inner { c, now: Mutex::new(now), state: watch::Sender::new(State::Stopped), stopping: tokio::sync::Notify::new() }))
     }
 
     /// What it is doing.
@@ -457,27 +459,27 @@ impl Process {
         let life = self.launch().await;
         let failed = match &life {
             Err(e) => Some(e.clone()),
-            Ok(l) => self.ready(l).await.err(),
+            Ok(l) => tokio::select! {
+                r = self.ready(l) => r.err(),
+                () = self.0.stopping.notified() => Some("it was stopped while starting".into()),
+            },
         };
-        let over = {
-            let mut now = self.now();
-            match (life, failed) {
-                (Ok(l), None) if !now.closed => {
+        if let Ok(l) = life {
+            if failed.is_none() {
+                let mut now = self.now();
+                if !now.closed {
                     now.run = Some(l.clone());
                     now.used = Instant::now();
                     self.set(&mut now, State::Running, "");
                     tokio::spawn(self.clone().watch(l));
-                    None
-                }
-                (life, failed) => {
-                    self.crashed(&mut now, &failed.unwrap_or_default());
-                    life.ok()
+                    return;
                 }
             }
-        };
-        if let Some(l) = over {
+            // The state changes once the program is gone: the next one uses the same address, and
+            // whoever stops it may remove its files.
             self.end(&l).await;
         }
+        self.crashed(&mut self.now(), &failed.unwrap_or_default());
     }
 
     async fn launch(&self) -> Result<Arc<Life>, String> {
@@ -596,7 +598,8 @@ impl Process {
                             now.fails = 0;
                         }
                         let killed = l.killed.lock().expect("never held over a panic").take();
-                        self.crashed(&mut now, &killed.unwrap_or_else(|| format!("it ended by itself ({how})")));
+                        let why = if now.closed { String::new() } else { killed.unwrap_or_else(|| format!("it ended by itself ({how})")) };
+                        self.crashed(&mut now, &why);
                     }
                     return;
                 }
@@ -690,16 +693,19 @@ impl Process {
         let run = {
             let mut now = self.now();
             now.closed = true;
-            now.run.take()
+            // It stays the running one until it has ended, so another call to stop waits as well.
+            now.run.clone()
         };
         match run {
             Some(l) => self.end(&l).await,
             None => {
+                self.0.stopping.notify_one();
                 let mut s = self.0.state.subscribe();
                 let _ = s.wait_for(|s| *s != State::Starting).await;
             }
         }
         let mut now = self.now();
+        now.run = None;
         if self.state() != State::Stopped {
             self.set(&mut now, State::Stopped, "");
         }

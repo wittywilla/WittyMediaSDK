@@ -25,6 +25,15 @@ async fn child() {
             }
         }
         "silent" => std::future::pending::<()>().await,
+        // Never ready, and takes a moment to end once it is asked to.
+        "late" => {
+            #[cfg(unix)]
+            let _term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
+            std::fs::write("begun", "").unwrap();
+            tokio::task::spawn_blocking(|| std::io::copy(&mut std::io::stdin(), &mut std::io::sink())).await.unwrap().unwrap();
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            std::fs::write("ended", "").unwrap();
+        }
         #[cfg(unix)]
         "stubborn" => {
             // Ignores everything asked of it, and starts a program of its own.
@@ -225,6 +234,24 @@ async fn one_that_never_answers_is_ended() {
     assert_eq!(e.code, "WM5001");
     assert!(e.detail.contains("wasn't ready"), "{e}");
     r.p.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_one_that_is_starting_waits_for_its_end_and_not_for_its_start() {
+    let r = run("late", false, |p| (p.start, p.stop) = (Duration::from_secs(60), Duration::from_secs(30)));
+    let p = r.p.clone();
+    let call = tokio::spawn(async move { p.acquire().await.map(drop) });
+    until("it runs", || r._dir.path().join("begun").exists()).await;
+    let start = Instant::now();
+    let other = r.p.clone();
+    tokio::join!(r.p.stop(), async {
+        other.stop().await;
+        assert!(r._dir.path().join("ended").exists(), "everyone who stops it waits");
+    });
+    assert!(r._dir.path().join("ended").exists(), "it has ended when stop returns");
+    assert!(start.elapsed() < Duration::from_secs(20), "it didn't wait for the start to give up");
+    assert_eq!(r.p.state(), State::Stopped);
+    assert_eq!(call.await.unwrap().unwrap_err().code, "WM5004");
 }
 
 #[tokio::test(flavor = "multi_thread")]
