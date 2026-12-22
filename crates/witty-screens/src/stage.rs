@@ -40,6 +40,43 @@ type Scopes = RefCell<HashMap<(usize, usize), (Rc<Theme>, Rc<Theme>)>>;
 /// The widest a page's content gets on a desktop.
 const WIDEST: f32 = 1600.0;
 
+/// How many lines of an overview show before its button is pressed.
+const OVERVIEW_LINES: u32 = 4;
+/// The property that has all of an overview shown. No page is sent it: [`Document::toggle_overview`] sets it in the app.
+const OVERVIEW_OPEN: &str = "overviewOpen";
+
+impl Document {
+    /// Shows all of the overview of the node with this ID, or its first lines again: what an action of the kind `overview`
+    /// asks for, of the node in its `to`. Says whether there is such a node; the page is then laid out again.
+    pub fn toggle_overview(&mut self, id: &str) -> bool {
+        let Some(n) = found(&mut self.root, id) else { return false };
+        let open = !n.props.flag(OVERVIEW_OPEN, false);
+        n.props.insert(OVERVIEW_OPEN.into(), open.into());
+        true
+    }
+
+    /// Takes over which overviews are open from the document this one takes the place of.
+    pub fn keep_overviews(&mut self, before: &Document) {
+        fn open(n: &Node, out: &mut Vec<String>) {
+            if n.props.flag(OVERVIEW_OPEN, false) {
+                out.push(n.id.clone());
+            }
+            n.children.iter().for_each(|c| open(c, out));
+        }
+        let mut ids = Vec::new();
+        open(&before.root, &mut ids);
+        for id in ids {
+            if let Some(n) = found(&mut self.root, &id) {
+                n.props.insert(OVERVIEW_OPEN.into(), true.into());
+            }
+        }
+    }
+}
+
+fn found<'n>(n: &'n mut Node, id: &str) -> Option<&'n mut Node> {
+    if n.id == id { Some(n) } else { n.children.iter_mut().find_map(|c| found(c, id)) }
+}
+
 /// A page measured for a window, ready to draw at any scroll offset.
 pub struct Stage<'d> {
     doc: &'d Document,
@@ -1565,8 +1602,37 @@ impl<'d> Pen<'_, 'd> {
         }
         let h = self.buttons(self.actions(p, false), Rect { y: y + self.space("m"), ..words });
         y += if h > 0.0 { h + self.space("m") } else { 0.0 };
-        y += gap + self.text(text_of(p, "overview"), "body", "text", Rect { y: y + gap, ..prose }, 4, Align::Start);
+        y += self.overview(p, Rect { y: y + gap, ..prose }, gap);
         y.max(foot).max(top) - r.y
+    }
+
+    /// A title's overview: its first lines, and a button that shows the rest of a longer one.
+    fn overview(&mut self, p: &'d Props, r: Rect, gap: f32) -> f32 {
+        let (text, open) = (p.text("overview"), p.flag(OVERVIEW_OPEN, false));
+        if text.is_empty() {
+            return gap;
+        }
+        let long = self.measure.measure(text, &self.style("body"), r.w, OVERVIEW_LINES + 1).lines > OVERVIEW_LINES;
+        let h = self.text(text, "body", "text", r, if open { u32::MAX } else { OVERVIEW_LINES }, Align::Start);
+        // All of it is read out, also while only its first lines are seen.
+        self.say("overviewText", "text", text, Rect { h, ..r }, None, None);
+        if !long {
+            return gap + h;
+        }
+        let part = "overview";
+        let button = Press {
+            part,
+            label: self.word(if open { "showLess" } else { "readMore" }).into(),
+            icon: "",
+            style: Style::Secondary,
+            action: Some(Cow::Owned(Action { kind: part.into(), to: self.node.id.clone(), ..Action::default() })),
+        };
+        let (wide, high) = (self.button_width(&button).min(r.w), self.button_height());
+        self.button(button, Rect::new(r.x, r.y + h + gap, wide, high));
+        if let Some(said) = self.out.as_mut().and_then(|o| o.access.iter_mut().rev().find(|a| a.part == part)) {
+            said.expanded = Some(open);
+        }
+        gap + h + gap + high
     }
 
     fn tabs(&mut self, n: &'d Node, r: Rect) -> f32 {

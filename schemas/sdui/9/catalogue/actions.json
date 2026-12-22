@@ -194,5 +194,18 @@
         "required": true
       }
     ]
+  },
+  {
+    "type": "overview",
+    "label": "Open or close an overview",
+    "description": "Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again. No request.",
+    "fields": [
+      {
+        "name": "to",
+        "type": "string",
+        "label": "The node's ID",
+        "required": true
+      }
+    ]
   }
 ]

@@ -227,6 +227,9 @@ impl RenderContext<'_> {
 
 /// How often a page may ask to be drawn again, at the least.
 const MAX_REFRESH_SEC: i64 = 300;
+/// The most of a synopsis a title's page is sent, in characters: all of one, so More has the rest to
+/// show. An app shows a few lines of it until then.
+const WHOLE_OVERVIEW: usize = 4000;
 
 /// The page parameters a source that follows filters takes.
 const FILTERS: [&str; 24] = [
@@ -1871,7 +1874,7 @@ impl<'a> Renderer<'a> {
             n.props.insert("tagline".into(), truncate(&it.tagline, l.text_limits.subtitle).into());
         }
         if !it.overview.is_empty() && p.flag("showOverview", true) {
-            n.props.insert("overview".into(), truncate(&it.overview, l.text_limits.overview).into());
+            n.props.insert("overview".into(), truncate(&it.overview, WHOLE_OVERVIEW).into());
         }
         let want = list_or_default("DetailHeader", p, "facts");
         let facts = facts(&self.ctx.locale, &it, &want.iter().map(String::as_str).collect::<Vec<_>>());

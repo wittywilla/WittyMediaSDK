@@ -183,7 +183,7 @@ async fn a_source_answers_the_request_the_host_asks() {
         let all: Vec<_> = (0..5).map(one).collect();
         let items: Vec<_> = all.iter().skip(from).take(limit).cloned().collect();
         let next = (from + limit < all.len()).then(|| (from + limit).to_string());
-        Ok(SourceAnswer { items, next, total: Some(all.len() as i64), ..Default::default() })
+        Ok(SourceAnswer { items, next, total: Some(all.len() as i64), refresh_sec: Some(2), ..Default::default() })
     });
     let r = start(m, Duration::from_secs(900)).await;
     let ask = SourceRequest { params: [("kind".to_owned(), "admin".into())].into(), cursor: None, limit: Some(2) };
@@ -191,6 +191,7 @@ async fn a_source_answers_the_request_the_host_asks() {
     let ids: Vec<_> = first.items.iter().map(|i| (i["id"].clone(), i["kind"].clone())).collect();
     assert_eq!(ids, [(0.into(), "admin".into()), (1.into(), "admin".into())]);
     assert_eq!((first.next.as_deref(), first.total), (Some("2"), Some(5)));
+    assert_eq!(first.refresh_sec, Some(2), "what is changing now is asked for again");
     let last = r.client.ui_source("people", &SourceRequest { cursor: Some("4".into()), ..ask.clone() }).await.unwrap();
     assert_eq!((last.items.len(), last.next), (1, None), "the end has no next page");
     let none = r.client.ui_source("nobody", &ask).await.unwrap_err();
