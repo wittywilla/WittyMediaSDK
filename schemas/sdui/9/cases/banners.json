@@ -1,0 +1,172 @@
+{
+  "sdui": 9,
+  "id": "banners",
+  "title": "Banners written by hand and from a source",
+  "checks": [
+    "a banner written by hand opens a native screen",
+    "a banner from a source takes its title, text, picture and destination from the first item",
+    "a banner whose source is empty is left out"
+  ],
+  "input": {
+    "page": {
+      "id": "banners",
+      "kind": "custom",
+      "title": "Banners",
+      "sections": [
+        {
+          "id": "pick",
+          "component": "Banner",
+          "props": {"buttonLabel": "Details", "text": "{overview}", "title": "Tonight: {title}"},
+          "source": {"limit": 1, "type": "random"}
+        },
+        {"id": "none", "component": "Banner", "props": {"title": "Never shown"}, "source": {"limit": 1, "type": "watchLater"}}
+      ]
+    },
+    "request": {
+      "formFactor": "tablet",
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "ios",
+      "locale": "en-GB",
+      "libraryKinds": ["movies", "shows", "music", "photos"],
+      "features": ["live-tv", "recommendations", "music"]
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {"type": "random"},
+          "items": [
+            {
+              "id": "101",
+              "kind": "movie",
+              "title": "Film 1",
+              "subtitle": "1991",
+              "overview": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "year": 1991,
+              "rating": 6.5,
+              "contentRating": "PG",
+              "runtimeSec": 5700,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
+              "route": "/item/101",
+              "playId": "101",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "banners", "kind": "custom", "title": "Banners", "route": "/page/banners"},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Banners"},
+        "children": [
+          {
+            "type": "Banner",
+            "id": "pick",
+            "props": {
+              "style": "promo",
+              "itemId": "101",
+              "title": "Tonight: Film 1",
+              "text": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "image": {"url": "/api/items/101/backdrop?w=2560", "width": 2560, "height": 1440, "aspect": "16/9", "kind": "backdrop"},
+              "buttonLabel": "Details"
+            },
+            "action": {"type": "navigate", "to": "/item/101"},
+            "focus": {"order": 1, "default": true}
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "tablet",
+        "scale": 2,
+        "breakpoint": "expanded",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 48, "xs": 4},
+        "text": {"badge": 12, "body": 17, "caption": 13, "display": 34, "heading": 24, "pageTitle": 34, "title": 20},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 360, "m": 288, "s": 230}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 200, "m": 160, "s": 128}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 200, "m": 160, "s": 128}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 360, "m": 288, "s": 230}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 360, "m": 288, "s": 230}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 200, "m": 160, "s": 128}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 360, "m": 288, "s": 230}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 360, "m": 288, "s": 230}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 150, "m": 120, "s": 96}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 200, "m": 160, "s": 128}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 200, "m": 160, "s": 128}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 360, "m": 288, "s": 230}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 50, "m": 40, "s": 32}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 360, "m": 288, "s": 230}, "aspect": "16/9"}
+        },
+        "hero": {"width": 1024, "height": 440},
+        "peek": 0.12,
+        "dock": {"placement": "bottom", "height": 64, "hintSize": 13},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 6,
+          "shelfItems": 16,
+          "gridItems": 48,
+          "listItems": 40,
+          "pageSize": 36,
+          "heroItems": 5,
+          "repeats": 12
+        },
+        "textLimits": {"title": 100, "subtitle": 100, "synopsis": 200, "overview": 700},
+        "externalLinks": true
+      },
+      "personal": {
+        "editable": true,
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
+        "sections": [{"id": "pick", "title": "Tonight:"}, {"id": "none", "title": "Never shown", "empty": true}],
+        "url": "/api/v2/screens/banners/personal"
+      },
+      "meta": {
+        "generatedAt": "2026-11-11T19:30:00Z",
+        "etag": "W/\"sha256-4164c0c4669591ed3195a53ffce134dd\"",
+        "source": "builtin",
+        "ttlSeconds": 300
+      }
+    },
+    "layout": {
+      "page": {"title": "Banners", "formFactor": "tablet", "breakpoint": "expanded", "density": "comfortable", "contentWidth": 992, "sectionGap": 24},
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Banners"},
+        {
+          "id": "pick",
+          "type": "Banner",
+          "depth": 1,
+          "role": "button",
+          "label": "Tonight: Film 1, A small crew sets out to find film number 1 and learns what was at home all along., Details",
+          "text": {
+            "button": "Details",
+            "text": "A small crew sets out to find film number 1 and learns what was at home all along.",
+            "title": "Tonight: Film 1"
+          },
+          "lines": {"text": 2, "title": 2},
+          "image": "backdrop 2560",
+          "action": "navigate /item/101"
+        }
+      ],
+      "focus": {"order": ["pick"], "default": "pick"}
+    }
+  }
+}

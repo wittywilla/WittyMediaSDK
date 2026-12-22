@@ -1,0 +1,40 @@
+[package]
+name = "witty-screens-kit"
+description = "Checks, previews, tests and edits WittyMediaServer screens: what `witty screens` and WittyStudio run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["text"]
+# Measures text with the apps' own letters (parley). Off, the editor and `witty screens draw` estimate.
+text = ["dep:witty-screens-text"]
+
+[dependencies]
+axum = { workspace = true, features = ["http1","tokio","json","query"] }
+clap.workspace = true
+notify.workspace = true
+regex-lite.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal","io-util"] }
+tokio-stream.workspace = true
+jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
+witty-diag.workspace = true
+witty-hostkit.workspace = true
+witty-manifest.workspace = true
+witty-schemas.workspace = true
+witty-screens = { workspace = true, default-features = true, features = ["schema"] }
+witty-screens-text = { workspace = true, optional = true }
+
+[dev-dependencies]
+jsonschema.workspace = true
+tempfile.workspace = true
+tower.workspace = true
+http-body-util.workspace = true

@@ -1,0 +1,81 @@
+{
+  "items": [
+    {
+      "id": "home",
+      "type": "page",
+      "page": "home"
+    },
+    {
+      "id": "search",
+      "type": "page",
+      "page": "search",
+      "placement": {
+        "desktop": "end",
+        "tv": "primary"
+      }
+    },
+    {
+      "id": "all-libraries",
+      "type": "page",
+      "page": "libraries",
+      "when": {
+        "formFactor": [
+          "tv"
+        ]
+      }
+    },
+    {
+      "id": "libraries",
+      "type": "libraries",
+      "placement": {
+        "desktop": "primary",
+        "phone": "more",
+        "tablet": "primary",
+        "tv": "hidden"
+      }
+    },
+    {
+      "id": "collections",
+      "type": "page",
+      "page": "collections",
+      "placement": {
+        "phone": "more",
+        "tv": "more"
+      }
+    },
+    {
+      "id": "you",
+      "label": "You",
+      "type": "native",
+      "screen": "profiles",
+      "placement": {
+        "desktop": "end",
+        "phone": "primary",
+        "tablet": "end",
+        "tv": "end"
+      }
+    },
+    {
+      "id": "settings",
+      "type": "native",
+      "screen": "settings",
+      "placement": {
+        "desktop": "end",
+        "phone": "more",
+        "tablet": "end",
+        "tv": "end"
+      }
+    },
+    {
+      "id": "sign-out",
+      "type": "native",
+      "screen": "signOut",
+      "placement": {
+        "desktop": "end",
+        "phone": "more",
+        "tablet": "end",
+        "tv": "end"
+      }
+    }
+  ]
+}

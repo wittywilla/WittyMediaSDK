@@ -1,0 +1,1176 @@
+[
+  {
+    "id": "home-default",
+    "label": "The built-in Home",
+    "description": "Home as it ships: spotlight, libraries, jump back in, recommendations, next up, pinned views, a row per library and a shuffle.",
+    "icon": "home",
+    "kind": "page",
+    "pageKinds": [
+      "home"
+    ],
+    "page": {
+      "id": "home",
+      "kind": "home",
+      "title": "Home",
+      "icon": "home",
+      "description": "The first page: a spotlight, what you were in the middle of, what's on, what's new in each library.",
+      "sections": [
+        {
+          "id": "setup",
+          "component": "Notice",
+          "props": {
+            "buttonLabel": "Open settings",
+            "native": "settings",
+            "text": "A few things are left to choose before this server is ready for everyone.",
+            "title": "Finish setting up",
+            "tone": "info"
+          },
+          "when": {
+            "admin": true,
+            "flag": "setupIncomplete"
+          }
+        },
+        {
+          "id": "welcome",
+          "component": "Notice",
+          "props": {
+            "buttonLabel": "Open settings",
+            "native": "settings",
+            "text": "There are no libraries yet. Add one in Settings, Libraries, and what's in its folders appears here.",
+            "title": "Welcome, {user}",
+            "tone": "info"
+          },
+          "when": {
+            "flag": "librariesEmpty"
+          }
+        },
+        {
+          "id": "hero",
+          "component": "Hero",
+          "props": {
+            "title": "Featured"
+          },
+          "source": {
+            "type": "featured"
+          }
+        },
+        {
+          "id": "libraries",
+          "component": "Shelf",
+          "props": {
+            "cardStyle": "tile",
+            "seeAll": "never",
+            "title": "Your libraries"
+          },
+          "source": {
+            "type": "libraries"
+          },
+          "when": {
+            "not": {
+              "formFactor": [
+                "tv"
+              ]
+            }
+          }
+        },
+        {
+          "id": "jump",
+          "component": "Shelf",
+          "props": {
+            "title": "Jump back in"
+          },
+          "source": {
+            "media": "all",
+            "type": "continueWatching"
+          }
+        },
+        {
+          "id": "foryou",
+          "component": "Shelf",
+          "props": {
+            "subtitle": "{reason}",
+            "title": "Recommended for you"
+          },
+          "source": {
+            "limit": 20,
+            "type": "recommended"
+          }
+        },
+        {
+          "id": "nextup",
+          "component": "Shelf",
+          "props": {
+            "cardStyle": "progress",
+            "title": "Next up"
+          },
+          "source": {
+            "type": "nextUp"
+          }
+        },
+        {
+          "id": "view",
+          "component": "Shelf",
+          "props": {
+            "title": "{each}"
+          },
+          "source": {
+            "limit": 20,
+            "type": "savedView",
+            "view": "$each"
+          },
+          "repeat": {
+            "over": "pinnedViews"
+          }
+        },
+        {
+          "id": "recent",
+          "component": "Shelf",
+          "props": {
+            "seeAll": "always",
+            "title": "Recently added in {each}"
+          },
+          "source": {
+            "library": "$each",
+            "limit": 20,
+            "type": "recentlyAdded"
+          },
+          "repeat": {
+            "over": "libraries"
+          }
+        },
+        {
+          "id": "shuffle",
+          "component": "Banner",
+          "props": {
+            "action": "play",
+            "buttonLabel": "Play something",
+            "icon": "shuffle",
+            "style": "compact",
+            "text": "{title}",
+            "title": "Can't decide?"
+          },
+          "source": {
+            "limit": 1,
+            "reshuffle": "hourly",
+            "type": "random"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "home-streaming",
+    "label": "Streaming-style Home",
+    "description": "A big spotlight, continue watching, recommendations, a numbered top ten, new releases and a row per library.",
+    "icon": "sparkles",
+    "kind": "page",
+    "pageKinds": [
+      "home"
+    ],
+    "page": {
+      "id": "home",
+      "kind": "home",
+      "title": "Home",
+      "icon": "home",
+      "sections": [
+        {
+          "id": "hero",
+          "component": "Hero",
+          "props": {
+            "title": "Featured"
+          },
+          "source": {
+            "type": "featured"
+          }
+        },
+        {
+          "id": "jump",
+          "component": "Shelf",
+          "props": {
+            "title": "Continue watching"
+          },
+          "source": {
+            "media": "all",
+            "type": "continueWatching"
+          }
+        },
+        {
+          "id": "nextup",
+          "component": "Shelf",
+          "props": {
+            "cardStyle": "progress",
+            "title": "Next up"
+          },
+          "source": {
+            "type": "nextUp"
+          }
+        },
+        {
+          "id": "foryou",
+          "component": "Shelf",
+          "props": {
+            "title": "Recommended for you"
+          },
+          "source": {
+            "limit": 20,
+            "type": "recommended"
+          }
+        },
+        {
+          "id": "top",
+          "component": "Shelf",
+          "props": {
+            "cardSize": "l",
+            "numbered": true,
+            "seeAll": "never",
+            "title": "Top 10 on this server"
+          },
+          "source": {
+            "limit": 10,
+            "type": "topRated"
+          }
+        },
+        {
+          "id": "new",
+          "component": "Shelf",
+          "props": {
+            "title": "New releases"
+          },
+          "source": {
+            "limit": 20,
+            "type": "recentlyReleased"
+          }
+        },
+        {
+          "id": "later",
+          "component": "Shelf",
+          "props": {
+            "title": "Watch later"
+          },
+          "source": {
+            "type": "watchLater"
+          }
+        },
+        {
+          "id": "recent",
+          "component": "Shelf",
+          "props": {
+            "seeAll": "always",
+            "title": "Recently added in {each}"
+          },
+          "source": {
+            "library": "$each",
+            "limit": 20,
+            "type": "recentlyAdded"
+          },
+          "repeat": {
+            "over": "libraries"
+          }
+        },
+        {
+          "id": "random",
+          "component": "Shelf",
+          "props": {
+            "seeAll": "never",
+            "title": "Something different"
+          },
+          "source": {
+            "limit": 12,
+            "type": "random",
+            "watched": "no"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "home-minimal",
+    "label": "Minimal Home",
+    "description": "A greeting, what you were watching, and large tiles for the libraries. Nothing else.",
+    "icon": "grid",
+    "kind": "page",
+    "pageKinds": [
+      "home"
+    ],
+    "page": {
+      "id": "home",
+      "kind": "home",
+      "title": "Home",
+      "icon": "home",
+      "sections": [
+        {
+          "id": "hello",
+          "component": "Text",
+          "props": {
+            "role": "pageTitle",
+            "text": "{greeting}, {user}"
+          }
+        },
+        {
+          "id": "jump",
+          "component": "Shelf",
+          "props": {
+            "title": "Continue watching"
+          },
+          "source": {
+            "media": "all",
+            "type": "continueWatching"
+          }
+        },
+        {
+          "id": "libraries",
+          "component": "Grid",
+          "props": {
+            "cardSize": "l",
+            "cardStyle": "tile"
+          },
+          "source": {
+            "type": "libraries"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "home-kids",
+    "label": "Home with a kids' variant",
+    "description": "The built-in Home for everyone, and a simpler one with large cards for Kids profiles.",
+    "icon": "kids",
+    "kind": "page",
+    "pageKinds": [
+      "home"
+    ],
+    "page": {
+      "id": "home",
+      "kind": "home",
+      "title": "Home",
+      "icon": "home",
+      "sections": [
+        {
+          "id": "setup",
+          "component": "Notice",
+          "props": {
+            "buttonLabel": "Open settings",
+            "native": "settings",
+            "text": "A few things are left to choose before this server is ready for everyone.",
+            "title": "Finish setting up",
+            "tone": "info"
+          },
+          "when": {
+            "admin": true,
+            "flag": "setupIncomplete"
+          }
+        },
+        {
+          "id": "welcome",
+          "component": "Notice",
+          "props": {
+            "buttonLabel": "Open settings",
+            "native": "settings",
+            "text": "There are no libraries yet. Add one in Settings, Libraries, and what's in its folders appears here.",
+            "title": "Welcome, {user}",
+            "tone": "info"
+          },
+          "when": {
+            "flag": "librariesEmpty"
+          }
+        },
+        {
+          "id": "hero",
+          "component": "Hero",
+          "props": {
+            "title": "Featured"
+          },
+          "source": {
+            "type": "featured"
+          }
+        },
+        {
+          "id": "libraries",
+          "component": "Shelf",
+          "props": {
+            "cardStyle": "tile",
+            "seeAll": "never",
+            "title": "Your libraries"
+          },
+          "source": {
+            "type": "libraries"
+          },
+          "when": {
+            "not": {
+              "formFactor": [
+                "tv"
+              ]
+            }
+          }
+        },
+        {
+          "id": "jump",
+          "component": "Shelf",
+          "props": {
+            "title": "Jump back in"
+          },
+          "source": {
+            "media": "all",
+            "type": "continueWatching"
+          }
+        },
+        {
+          "id": "foryou",
+          "component": "Shelf",
+          "props": {
+            "subtitle": "{reason}",
+            "title": "Recommended for you"
+          },
+          "source": {
+            "limit": 20,
+            "type": "recommended"
+          }
+        },
+        {
+          "id": "nextup",
+          "component": "Shelf",
+          "props": {
+            "cardStyle": "progress",
+            "title": "Next up"
+          },
+          "source": {
+            "type": "nextUp"
+          }
+        },
+        {
+          "id": "view",
+          "component": "Shelf",
+          "props": {
+            "title": "{each}"
+          },
+          "source": {
+            "limit": 20,
+            "type": "savedView",
+            "view": "$each"
+          },
+          "repeat": {
+            "over": "pinnedViews"
+          }
+        },
+        {
+          "id": "recent",
+          "component": "Shelf",
+          "props": {
+            "seeAll": "always",
+            "title": "Recently added in {each}"
+          },
+          "source": {
+            "library": "$each",
+            "limit": 20,
+            "type": "recentlyAdded"
+          },
+          "repeat": {
+            "over": "libraries"
+          }
+        },
+        {
+          "id": "shuffle",
+          "component": "Banner",
+          "props": {
+            "action": "play",
+            "buttonLabel": "Play something",
+            "icon": "shuffle",
+            "style": "compact",
+            "text": "{title}",
+            "title": "Can't decide?"
+          },
+          "source": {
+            "limit": 1,
+            "reshuffle": "hourly",
+            "type": "random"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "id": "kids",
+          "label": "Kids profiles",
+          "when": {
+            "profileKind": [
+              "kids"
+            ]
+          },
+          "sections": [
+            {
+              "id": "hello",
+              "component": "Text",
+              "props": {
+                "role": "pageTitle",
+                "text": "Hi {user}!"
+              }
+            },
+            {
+              "id": "jump",
+              "component": "Shelf",
+              "props": {
+                "cardSize": "l",
+                "title": "Keep watching"
+              },
+              "source": {
+                "media": "watch",
+                "type": "continueWatching"
+              }
+            },
+            {
+              "id": "nextup",
+              "component": "Shelf",
+              "props": {
+                "cardSize": "l",
+                "cardStyle": "progress",
+                "title": "Next episode"
+              },
+              "source": {
+                "type": "nextUp"
+              }
+            },
+            {
+              "id": "recent",
+              "component": "Shelf",
+              "props": {
+                "cardSize": "l",
+                "seeAll": "always",
+                "title": "New in {each}"
+              },
+              "source": {
+                "library": "$each",
+                "limit": 16,
+                "type": "recentlyAdded"
+              },
+              "repeat": {
+                "over": "libraries"
+              }
+            },
+            {
+              "id": "animation",
+              "component": "Shelf",
+              "props": {
+                "cardSize": "l",
+                "title": "Cartoons"
+              },
+              "source": {
+                "genre": "Animation",
+                "sort": "shuffle",
+                "type": "genre"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "home-music",
+    "label": "Music-first Home",
+    "description": "Music on top: continue listening, recently played and new albums, artists; films and shows below.",
+    "icon": "music",
+    "kind": "page",
+    "pageKinds": [
+      "home"
+    ],
+    "page": {
+      "id": "home",
+      "kind": "home",
+      "title": "Home",
+      "icon": "home",
+      "sections": [
+        {
+          "id": "listening",
+          "component": "Shelf",
+          "props": {
+            "title": "Continue listening"
+          },
+          "source": {
+            "media": "listen",
+            "type": "continueWatching"
+          },
+          "scope": "wittymusic"
+        },
+        {
+          "id": "played",
+          "component": "Shelf",
+          "props": {
+            "cardSize": "l",
+            "title": "Recently played"
+          },
+          "source": {
+            "library": "$each",
+            "limit": 15,
+            "sort": "played",
+            "type": "albums"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "music"
+            ]
+          },
+          "scope": "wittymusic"
+        },
+        {
+          "id": "added",
+          "component": "Shelf",
+          "props": {
+            "seeAll": "always",
+            "title": "New in {each}"
+          },
+          "source": {
+            "library": "$each",
+            "limit": 30,
+            "sort": "added",
+            "type": "albums"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "music"
+            ]
+          },
+          "scope": "wittymusic"
+        },
+        {
+          "id": "artists",
+          "component": "Shelf",
+          "props": {
+            "title": "Artists"
+          },
+          "source": {
+            "library": "$each",
+            "type": "artists"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "music"
+            ]
+          },
+          "scope": "wittymusic"
+        },
+        {
+          "id": "jump",
+          "component": "Shelf",
+          "props": {
+            "title": "Continue watching"
+          },
+          "source": {
+            "media": "watch",
+            "type": "continueWatching"
+          }
+        },
+        {
+          "id": "recent",
+          "component": "Shelf",
+          "props": {
+            "seeAll": "always",
+            "title": "Recently added in {each}"
+          },
+          "source": {
+            "library": "$each",
+            "limit": 20,
+            "type": "recentlyAdded"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "movies",
+              "shows",
+              "anime",
+              "videos"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "page-photo-frame",
+    "label": "Photo frame",
+    "description": "A page of its own that cycles slowly through the newest photos, for a screen left on. Add it to the navigation, or open /page/photo-frame.",
+    "icon": "photo",
+    "kind": "page",
+    "pageKinds": [
+      "custom"
+    ],
+    "page": {
+      "id": "photo-frame",
+      "kind": "custom",
+      "title": "Photos",
+      "icon": "photo",
+      "description": "A page of pictures for a screen on the wall: a slow spotlight, then the newest photos.",
+      "sections": [
+        {
+          "id": "show",
+          "component": "Hero",
+          "props": {
+            "actions": [],
+            "autoAdvanceSec": 30,
+            "maxItems": 8,
+            "showLogo": false,
+            "showSynopsis": false,
+            "style": "billboard",
+            "title": "Photos"
+          },
+          "source": {
+            "library": "$each",
+            "type": "recentlyAdded"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "photos"
+            ]
+          }
+        },
+        {
+          "id": "recent",
+          "component": "Shelf",
+          "props": {
+            "cardSize": "l",
+            "cardStyle": "photo",
+            "seeAll": "always",
+            "showTitles": false,
+            "title": "{each}"
+          },
+          "source": {
+            "library": "$each",
+            "type": "recentlyAdded"
+          },
+          "repeat": {
+            "over": "libraries",
+            "kinds": [
+              "photos"
+            ]
+          }
+        }
+      ],
+      "personal": {
+        "allow": []
+      }
+    }
+  },
+  {
+    "id": "continue-watching",
+    "label": "Continue watching",
+    "description": "Everything the profile is part-way through.",
+    "icon": "history",
+    "kind": "section",
+    "section": {
+      "id": "jump",
+      "component": "Shelf",
+      "props": {
+        "title": "Continue watching"
+      },
+      "source": {
+        "media": "all",
+        "type": "continueWatching"
+      }
+    }
+  },
+  {
+    "id": "next-up",
+    "label": "Next up",
+    "description": "The next episode of each show in progress.",
+    "icon": "play",
+    "kind": "section",
+    "section": {
+      "id": "nextup",
+      "component": "Shelf",
+      "props": {
+        "cardStyle": "progress",
+        "title": "Next up"
+      },
+      "source": {
+        "type": "nextUp"
+      }
+    }
+  },
+  {
+    "id": "spotlight",
+    "label": "Spotlight",
+    "description": "A rotating spotlight of recent films.",
+    "icon": "sparkles",
+    "kind": "section",
+    "section": {
+      "id": "hero",
+      "component": "Hero",
+      "props": {
+        "title": "Featured"
+      },
+      "source": {
+        "type": "featured"
+      }
+    }
+  },
+  {
+    "id": "recent-per-library",
+    "label": "Recently added, a row per library",
+    "description": "One row for each library the profile can open.",
+    "icon": "plus",
+    "kind": "section",
+    "section": {
+      "id": "recent",
+      "component": "Shelf",
+      "props": {
+        "seeAll": "always",
+        "title": "Recently added in {each}"
+      },
+      "source": {
+        "library": "$each",
+        "limit": 20,
+        "type": "recentlyAdded"
+      },
+      "repeat": {
+        "over": "libraries"
+      }
+    }
+  },
+  {
+    "id": "recommended",
+    "label": "Recommended for you",
+    "description": "Picked from what the profile has watched here.",
+    "icon": "sparkles",
+    "kind": "section",
+    "section": {
+      "id": "foryou",
+      "component": "Shelf",
+      "props": {
+        "title": "Recommended for you"
+      },
+      "source": {
+        "limit": 20,
+        "type": "recommended"
+      }
+    }
+  },
+  {
+    "id": "top-ten",
+    "label": "Top 10",
+    "description": "The ten best-scored titles, numbered.",
+    "icon": "star",
+    "kind": "section",
+    "section": {
+      "id": "top",
+      "component": "Shelf",
+      "props": {
+        "cardSize": "l",
+        "numbered": true,
+        "seeAll": "never",
+        "title": "Top 10"
+      },
+      "source": {
+        "limit": 10,
+        "type": "topRated"
+      }
+    }
+  },
+  {
+    "id": "genre-row",
+    "label": "A genre",
+    "description": "One genre as a row. Change the genre to taste.",
+    "icon": "filter",
+    "kind": "section",
+    "section": {
+      "id": "genre",
+      "component": "Shelf",
+      "props": {
+        "title": "{genre}"
+      },
+      "source": {
+        "genre": "Comedy",
+        "type": "genre"
+      }
+    }
+  },
+  {
+    "id": "collection-row",
+    "label": "A collection",
+    "description": "What one collection holds. Set the collection's ID.",
+    "icon": "collection",
+    "kind": "section",
+    "section": {
+      "id": "collection",
+      "component": "Shelf",
+      "props": {
+        "title": "Collection"
+      },
+      "source": {
+        "collection": 1,
+        "type": "collection"
+      }
+    }
+  },
+  {
+    "id": "pinned-views",
+    "label": "Pinned saved views",
+    "description": "A row for each saved view the profile pinned to Home.",
+    "icon": "filter",
+    "kind": "section",
+    "section": {
+      "id": "view",
+      "component": "Shelf",
+      "props": {
+        "title": "{each}"
+      },
+      "source": {
+        "limit": 20,
+        "type": "savedView",
+        "view": "$each"
+      },
+      "repeat": {
+        "over": "pinnedViews"
+      }
+    }
+  },
+  {
+    "id": "watch-later",
+    "label": "Watch later",
+    "description": "The profile's Watch later list.",
+    "icon": "clock",
+    "kind": "section",
+    "section": {
+      "id": "later",
+      "component": "Shelf",
+      "props": {
+        "title": "Watch later"
+      },
+      "source": {
+        "type": "watchLater"
+      }
+    }
+  },
+  {
+    "id": "random-pick",
+    "label": "Can't decide?",
+    "description": "A banner offering one random title to play.",
+    "icon": "shuffle",
+    "kind": "section",
+    "section": {
+      "id": "shuffle",
+      "component": "Banner",
+      "props": {
+        "action": "play",
+        "buttonLabel": "Play something",
+        "icon": "shuffle",
+        "style": "compact",
+        "text": "{title}",
+        "title": "Can't decide?"
+      },
+      "source": {
+        "limit": 1,
+        "reshuffle": "hourly",
+        "type": "random"
+      }
+    }
+  },
+  {
+    "id": "library-tiles",
+    "label": "Library tiles",
+    "description": "The libraries as a row of tiles.",
+    "icon": "library",
+    "kind": "section",
+    "section": {
+      "id": "libraries",
+      "component": "Shelf",
+      "props": {
+        "cardStyle": "tile",
+        "seeAll": "never",
+        "title": "Your libraries"
+      },
+      "source": {
+        "type": "libraries"
+      }
+    }
+  },
+  {
+    "id": "genre-chips",
+    "label": "Genre chips",
+    "description": "A library's genres as chips, each opening the library filtered to it.",
+    "icon": "filter",
+    "kind": "section",
+    "pageKinds": [
+      "library"
+    ],
+    "section": {
+      "id": "genres",
+      "component": "Shelf",
+      "props": {
+        "seeAll": "never",
+        "title": "Genres"
+      },
+      "source": {
+        "library": "$library",
+        "type": "genres"
+      }
+    }
+  },
+  {
+    "id": "greeting",
+    "label": "A greeting",
+    "description": "\"Good evening, Sam\" as the page's heading.",
+    "icon": "user",
+    "kind": "section",
+    "section": {
+      "id": "hello",
+      "component": "Text",
+      "props": {
+        "role": "pageTitle",
+        "text": "{greeting}, {user}"
+      }
+    }
+  },
+  {
+    "id": "search-box",
+    "label": "Search box",
+    "description": "A search field that opens Search.",
+    "icon": "search",
+    "kind": "section",
+    "section": {
+      "id": "q",
+      "component": "SearchBox",
+      "props": {
+        "placeholder": "Search"
+      }
+    }
+  },
+  {
+    "id": "filter-grid",
+    "label": "Filters over a grid",
+    "description": "The body of a film or show library: a filter bar and the grid it filters. Add both sections.",
+    "icon": "filter",
+    "kind": "section",
+    "pageKinds": [
+      "library"
+    ],
+    "section": {
+      "id": "all",
+      "component": "Grid",
+      "source": {
+        "filterable": true,
+        "library": "$library",
+        "type": "browse"
+      }
+    }
+  },
+  {
+    "id": "title-header",
+    "label": "Title header",
+    "description": "The top of a title's page.",
+    "icon": "info",
+    "kind": "section",
+    "pageKinds": [
+      "detail"
+    ],
+    "section": {
+      "id": "header",
+      "component": "DetailHeader"
+    }
+  },
+  {
+    "id": "seasons",
+    "label": "Seasons and episodes",
+    "description": "A show's seasons and episodes.",
+    "icon": "show",
+    "kind": "section",
+    "pageKinds": [
+      "detail"
+    ],
+    "section": {
+      "id": "episodes",
+      "component": "SeasonList",
+      "source": {
+        "show": "$show",
+        "type": "episodes"
+      }
+    }
+  },
+  {
+    "id": "track-list",
+    "label": "Track list",
+    "description": "An album's tracks.",
+    "icon": "music",
+    "kind": "section",
+    "pageKinds": [
+      "detail"
+    ],
+    "section": {
+      "id": "tracks",
+      "component": "TrackList",
+      "source": {
+        "album": "$album",
+        "artist": "$artist",
+        "library": "$library",
+        "type": "tracks"
+      }
+    }
+  },
+  {
+    "id": "more-like-this",
+    "label": "More like this",
+    "description": "Titles like the one the page is about.",
+    "icon": "sparkles",
+    "kind": "section",
+    "pageKinds": [
+      "detail"
+    ],
+    "section": {
+      "id": "similar",
+      "component": "Shelf",
+      "props": {
+        "title": "More like this"
+      },
+      "source": {
+        "item": "$item",
+        "limit": 12,
+        "type": "similar"
+      }
+    }
+  },
+  {
+    "id": "kids-notice",
+    "label": "A note for a kind of profile",
+    "description": "A notice only Kids profiles see. Change the words and the condition.",
+    "icon": "info",
+    "kind": "section",
+    "section": {
+      "id": "note",
+      "component": "Notice",
+      "props": {
+        "text": "Ask a grown-up if you can't find something.",
+        "tone": "info"
+      },
+      "when": {
+        "profileKind": [
+          "kids"
+        ]
+      }
+    }
+  },
+  {
+    "id": "evening-row",
+    "label": "A row for the evening",
+    "description": "A row shown only between 18:00 and 23:00. Change the times and the source.",
+    "icon": "clock",
+    "kind": "section",
+    "section": {
+      "id": "evening",
+      "component": "Shelf",
+      "props": {
+        "title": "Tonight"
+      },
+      "source": {
+        "limit": 12,
+        "reshuffle": "daily",
+        "type": "random"
+      },
+      "when": {
+        "timeFrom": "18:00",
+        "timeTo": "23:00"
+      }
+    }
+  }
+]

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Reading an SDUI file and checking it: against its schema, then the catalogue's rules.
+
+use crate::{codes, generate::schema_of};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use std::{path::Path, sync::LazyLock};
+use witty_diag::{Code, Diagnostic, position};
+use witty_schemas::Validator;
+use witty_schemas::{compile, mismatches};
+use witty_screens::{Document, ModuleSet, ModuleUi, Page, Severity, VERSION, catalogue::stock_page, validate_module, validate_page};
+
+/// What an SDUI file holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Content {
+    /// A module's screens file.
+    Module(Box<ModuleUi>),
+    /// One page, as people write it.
+    Page(Box<Page>),
+    /// A page as a server sends it.
+    Document(Box<Document>),
+}
+
+/// An SDUI file that could be read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct File {
+    /// Its path, as problems name it.
+    pub path: String,
+    /// Its text.
+    pub text: String,
+    /// What it holds.
+    pub content: Content,
+    /// The web views its module's manifest declares, as (name, title).
+    pub views: Vec<(String, String)>,
+}
+
+/// The web views the witty.json in a module's folder declares, as (name, title). None when there is no
+/// manifest, or it can't be read: the manifest's own check says what is wrong with it.
+pub fn views(dir: &Path) -> Vec<(String, String)> {
+    let manifest =
+        std::fs::read_to_string(dir.join("witty.json")).ok().and_then(|t| serde_json::from_str::<witty_manifest::Manifest>(&t).ok());
+    manifest.into_iter().flat_map(|m| m.views).map(|(name, v)| (name, v.title)).collect()
+}
+
+/// Reads and checks a file in a folder. There is no file when it can't be read or isn't SDUI.
+pub fn open(dir: &Path, path: &str) -> (Option<File>, Vec<Diagnostic>) {
+    match std::fs::read_to_string(dir.join(path)) {
+        Ok(text) => read(path, &text, views(dir)),
+        Err(e) => {
+            let why = if e.kind() == std::io::ErrorKind::NotFound { "there is no such file".to_owned() } else { e.to_string() };
+            (None, vec![Diagnostic::new(&codes::READ, format!("{path}: {why}.")).at(path, "")])
+        }
+    }
+}
+
+/// [`open`] for a file whose text is known, and the views of its module (see [`views`]).
+pub fn read(path: &str, text: &str, views: Vec<(String, String)>) -> (Option<File>, Vec<Diagnostic>) {
+    let one = |d: Diagnostic| (None, vec![d]);
+    let v: Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(e) => {
+            let mut d = Diagnostic::new(&codes::JSON, format!("This isn't JSON: {}", sentence(&e.to_string()))).at(path, "");
+            (d.line, d.col) = (e.line() as u32, e.column().max(1) as u32);
+            return one(d);
+        }
+    };
+    let (schema, kind) = match &v {
+        Value::Object(m) if m.contains_key("root") => (&DOCUMENT, "document"),
+        Value::Object(m) if m.contains_key("module") => (&MODULE, "module"),
+        Value::Object(m) if m.contains_key("sections") => (&PAGE, "page"),
+        _ => return one(Diagnostic::new(&codes::KIND, "This isn't a module's SDUI file, a page or a rendered document.").at(path, "")),
+    };
+    let key = if kind == "document" { "version" } else { "sdui" };
+    let sdui = v.get(key).and_then(Value::as_u64);
+    if kind != "page" && sdui.is_some_and(|n| n != u64::from(VERSION)) {
+        let d = Diagnostic::new(&codes::VERSION, format!("This is for version {} of SDUI; this is version {VERSION}.", sdui.unwrap_or(0)));
+        return one(d.at(path, format!("/{key}")).locate(text));
+    }
+    let content = match kind {
+        "document" => typed(&v).map(Content::Document),
+        "module" => typed(&v).map(Content::Module),
+        _ => typed(&v).map(Content::Page),
+    };
+    let issues = match &content {
+        Some(Content::Module(m)) => validate_module(m, &m.module, &views),
+        Some(Content::Page(p)) => validate_page(p, &ModuleSet::default()),
+        _ => Vec::new(),
+    };
+    let mut found: Vec<Diagnostic> = issues
+        .iter()
+        .map(|i| {
+            let code = if i.severity == Severity::Error { &codes::CATALOGUE } else { &codes::ADVICE };
+            let d = Diagnostic::new(code, sentence(&i.message)).at(path, i.path.as_str());
+            let d = if i.severity == Severity::Error { d } else { d.warning() };
+            if i.fix.is_empty() { d } else { d.fix(i.fix.as_str()) }
+        })
+        .collect();
+    for m in mismatches(schema, &v) {
+        // The catalogue's words for the same place are better than the schema's.
+        if issues.iter().any(|i| i.path == m.pointer || m.keyword == "required" && parent(&i.path) == m.pointer) {
+            continue;
+        }
+        found.push(Diagnostic::new(code_of(&m.keyword), sentence(&m.message)).at(path, m.pointer));
+    }
+    if content.is_none() && found.is_empty() {
+        // Each type and its schema are one thing, so this is for what a schema can't say.
+        let why = match kind {
+            "document" => serde_json::from_value::<Document>(v).err(),
+            "module" => serde_json::from_value::<ModuleUi>(v).err(),
+            _ => serde_json::from_value::<Page>(v).err(),
+        };
+        found.push(Diagnostic::new(&codes::SHAPE, sentence(&why.map(|e| e.to_string()).unwrap_or_default())).at(path, ""));
+    }
+    let found = found.into_iter().map(|d| locate(d, text)).collect();
+    (content.map(|content| File { path: path.into(), text: text.into(), content, views }), found)
+}
+
+static DOCUMENT: LazyLock<Validator> = LazyLock::new(|| validator("document"));
+static MODULE: LazyLock<Validator> = LazyLock::new(|| validator("module-ui"));
+static PAGE: LazyLock<Validator> = LazyLock::new(|| validator("page"));
+
+fn validator(name: &str) -> Validator {
+    compile(schema_of(name).expect("it is one of the schemas")).expect("the generated schemas compile")
+}
+
+fn typed<T: DeserializeOwned>(v: &Value) -> Option<Box<T>> {
+    T::deserialize(v).ok().map(Box::new)
+}
+
+fn parent(p: &str) -> &str {
+    p.rfind('/').map_or("", |i| &p[..i])
+}
+
+fn code_of(keyword: &str) -> &'static Code {
+    match keyword {
+        "additionalProperties" | "unevaluatedProperties" => &codes::UNKNOWN,
+        "type" => &codes::TYPE,
+        "enum" | "const" | "minimum" | "maximum" | "maxLength" | "minLength" | "pattern" | "uniqueItems" | "anyOf" => &codes::VALUE,
+        "required" => &codes::MISSING,
+        _ => &codes::SHAPE,
+    }
+}
+
+/// Finds a problem's line. What is missing has no place of its own, so its parent's is used.
+pub(crate) fn locate(mut d: Diagnostic, text: &str) -> Diagnostic {
+    let mut at = d.pointer.as_str();
+    while d.line == 0 {
+        if let Some((line, col)) = position(text, at) {
+            (d.line, d.col) = (line, col);
+        } else if at.is_empty() {
+            break;
+        }
+        at = parent(at);
+    }
+    d
+}
+
+/// A capital at the start and a full stop at the end.
+pub(crate) fn sentence(s: &str) -> String {
+    let s = s.trim();
+    let mut c = s.chars();
+    let first = c.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+    let end = if s.is_empty() || s.ends_with(['.', '?', '!']) { "" } else { "." };
+    format!("{first}{}{end}", c.as_str())
+}
+
+impl File {
+    /// The modules the file's pages are drawn with: its own.
+    pub fn modules(&self) -> ModuleSet {
+        match &self.content {
+            Content::Module(m) => ModuleSet::new(vec![(**m).clone()]).with_views(&m.module, self.views.iter().map(|(n, t)| (n, t))),
+            _ => ModuleSet::default(),
+        }
+    }
+
+    /// The pages the file adds or changes: its own first, then each built-in page it puts
+    /// something on.
+    pub fn pages(&self) -> Vec<Page> {
+        match &self.content {
+            Content::Page(p) => vec![(**p).clone()],
+            Content::Module(m) => {
+                let (set, mut out) = (self.modules(), m.pages.clone());
+                for i in &m.inserts {
+                    if !out.iter().any(|p| p.id == i.page)
+                        && let Some(p) = stock_page(&i.page)
+                    {
+                        out.push(set.with_inserts(p.clone()));
+                    }
+                }
+                out
+            }
+            Content::Document(_) => Vec::new(),
+        }
+    }
+
+    /// One of [`File::pages`]; the first for "".
+    pub fn page(&self, id: &str) -> Option<Page> {
+        self.pages().into_iter().find(|p| id.is_empty() || p.id == id)
+    }
+}

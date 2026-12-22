@@ -1,0 +1,543 @@
+{
+  "nativeViews": [
+    {
+      "value": "coverFlow",
+      "label": "Album cover flow"
+    }
+  ],
+  "music": {
+    "miniPlayer": [
+      "previous",
+      "play",
+      "next",
+      "lyrics",
+      "karaoke",
+      "visualizer",
+      "queue"
+    ],
+    "visualizer": {
+      "defaultOn": false
+    },
+    "karaoke": {
+      "controls": [
+        {
+          "id": "vocals",
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "note": "approximate: the parts are separated on the server"
+        },
+        {
+          "id": "instruments",
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "note": "approximate"
+        },
+        {
+          "id": "backingVocals",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "id": "keyShift",
+          "type": "int",
+          "min": -6,
+          "max": 6,
+          "default": 0,
+          "unit": "semitones"
+        },
+        {
+          "id": "microphone",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "id": "micLevel",
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "default": 70
+        }
+      ],
+      "choices": "me/ui: karaoke {levels, keyShift, backingVocals, microphone, micLevel}, visualizerPlayer {on, notice}"
+    }
+  },
+  "placeholders": [
+    {
+      "value": "{user}",
+      "label": "The profile's name"
+    },
+    {
+      "value": "{server}",
+      "label": "The server's name"
+    },
+    {
+      "value": "{greeting}",
+      "label": "Good morning, afternoon or evening"
+    },
+    {
+      "value": "{library}",
+      "label": "The page's library"
+    },
+    {
+      "value": "{title}",
+      "label": "The page's title, or a source's first item"
+    },
+    {
+      "value": "{query}",
+      "label": "What was searched for"
+    },
+    {
+      "value": "{each}",
+      "label": "What a repeated section is repeated over"
+    },
+    {
+      "value": "{count}",
+      "label": "How many items a source gave"
+    },
+    {
+      "value": "{reason}",
+      "label": "Why a source chose its items (a row's subtitle)"
+    },
+    {
+      "value": "{genre}",
+      "label": "The source's genre"
+    },
+    {
+      "value": "{studio}",
+      "label": "The source's studio"
+    },
+    {
+      "value": "{tag}",
+      "label": "The source's tag"
+    }
+  ],
+  "repeats": [
+    {
+      "value": "libraries",
+      "label": "Each library"
+    },
+    {
+      "value": "pinnedViews",
+      "label": "Each saved view pinned to Home"
+    },
+    {
+      "value": "collections",
+      "label": "Each collection"
+    },
+    {
+      "value": "bookSeries",
+      "label": "Each series of the page's books library"
+    },
+    {
+      "value": "bookAuthors",
+      "label": "Each author of the page's books library"
+    },
+    {
+      "value": "personParts",
+      "label": "Each part of a person's work (acting, each department) on their page"
+    },
+    {
+      "value": "searchGroups",
+      "label": "Each group of search results, best first"
+    }
+  ],
+  "formFactors": [
+    "tv",
+    "phone",
+    "tablet",
+    "desktop",
+    "web",
+    "headset"
+  ],
+  "platforms": [
+    "web",
+    "tvos",
+    "ios",
+    "android",
+    "androidtv",
+    "desktop",
+    "visionos",
+    "quest"
+  ],
+  "profileKinds": [
+    "adult",
+    "kids",
+    "guest"
+  ],
+  "libraryKinds": [
+    "movies",
+    "discs",
+    "shows",
+    "anime",
+    "videos",
+    "shorts",
+    "channels",
+    "musicvideos",
+    "commercials",
+    "music",
+    "audiobooks",
+    "podcasts",
+    "radio",
+    "books",
+    "photos",
+    "games"
+  ],
+  "mediaKinds": [
+    "movie",
+    "show",
+    "episode",
+    "video",
+    "disc",
+    "album",
+    "artist",
+    "track",
+    "book",
+    "audiobook",
+    "podcast",
+    "game",
+    "photo",
+    "collection",
+    "person"
+  ],
+  "personalKinds": [
+    {
+      "value": "reorder",
+      "label": "Move sections"
+    },
+    {
+      "value": "hide",
+      "label": "Hide sections"
+    },
+    {
+      "value": "pin",
+      "label": "Pin sections to the top"
+    },
+    {
+      "value": "density",
+      "label": "Choose a density"
+    },
+    {
+      "value": "cardSize",
+      "label": "Choose card sizes"
+    },
+    {
+      "value": "defaultTab",
+      "label": "Choose the opening tab"
+    },
+    {
+      "value": "view",
+      "label": "Choose how a grid is shown"
+    }
+  ],
+  "placements": [
+    {
+      "value": "primary",
+      "label": "In the bar"
+    },
+    {
+      "value": "more",
+      "label": "Under More"
+    },
+    {
+      "value": "end",
+      "label": "At the far end"
+    },
+    {
+      "value": "hidden",
+      "label": "Not shown"
+    }
+  ],
+  "spacing": [
+    "none",
+    "xs",
+    "s",
+    "m",
+    "l",
+    "xl"
+  ],
+  "limits": {
+    "maxChildren": 60,
+    "maxDepth": 6,
+    "maxIdLength": 64,
+    "maxNavItems": 40,
+    "maxPageBytes": 262144,
+    "maxPages": 200,
+    "maxPersonalBytes": 8192,
+    "maxSections": 200,
+    "maxSourceLimit": 500,
+    "maxVariants": 8
+  },
+  "navStyles": [
+    "sidebar",
+    "rail",
+    "railDrawer",
+    "bottomTabs",
+    "topTabs",
+    "floatingGlassBar",
+    "cableBar",
+    "bevelBar",
+    "teleKeys",
+    "crossbar",
+    "ornamentTabs",
+    "tvTopMenu",
+    "tvSideMenu"
+  ],
+  "canFeatures": [
+    "games",
+    "recordings",
+    "downloads",
+    "sharing",
+    "comments",
+    "syncplay",
+    "remoteControl",
+    "remote",
+    "editProfile",
+    "editLayout",
+    "liveTv"
+  ],
+  "cardSizes": [
+    "s",
+    "m",
+    "l"
+  ],
+  "creditGroups": [
+    {
+      "value": "cast",
+      "label": "Cast"
+    },
+    {
+      "value": "guests",
+      "label": "Guest stars"
+    },
+    {
+      "value": "directing",
+      "label": "Directing"
+    },
+    {
+      "value": "writing",
+      "label": "Writing"
+    },
+    {
+      "value": "production",
+      "label": "Production"
+    },
+    {
+      "value": "camera",
+      "label": "Camera"
+    },
+    {
+      "value": "lighting",
+      "label": "Lighting"
+    },
+    {
+      "value": "editing",
+      "label": "Editing"
+    },
+    {
+      "value": "sound",
+      "label": "Sound"
+    },
+    {
+      "value": "art",
+      "label": "Art"
+    },
+    {
+      "value": "costume",
+      "label": "Costume & Make-Up"
+    },
+    {
+      "value": "effects",
+      "label": "Visual Effects"
+    },
+    {
+      "value": "crew",
+      "label": "Crew"
+    }
+  ],
+  "densities": [
+    "compact",
+    "comfortable",
+    "spacious"
+  ],
+  "flags": [
+    "setupIncomplete",
+    "scanning",
+    "librariesEmpty",
+    "hasQuery",
+    "screenTimeUp",
+    "hasRecentSearches"
+  ],
+  "itemKinds": [
+    "movie",
+    "episode",
+    "show",
+    "season",
+    "video",
+    "disc",
+    "album",
+    "artist",
+    "track",
+    "book",
+    "audiobook",
+    "podcast",
+    "game",
+    "photo",
+    "channel",
+    "recording",
+    "collection",
+    "library",
+    "genre",
+    "view",
+    "person"
+  ],
+  "mapFields": [
+    "title",
+    "subtitle",
+    "overview",
+    "tagline",
+    "year",
+    "studio",
+    "contentRating",
+    "artist",
+    "showTitle",
+    "count",
+    "number",
+    "runtime",
+    "genres"
+  ],
+  "mapProps": [
+    "title",
+    "subtitle",
+    "synopsis"
+  ],
+  "modulePageKinds": [
+    "custom",
+    "library",
+    "detail",
+    "livetv",
+    "music",
+    "photos",
+    "books",
+    "games"
+  ],
+  "regions": [
+    {
+      "id": "brand",
+      "label": "Server name",
+      "positions": [
+        "start",
+        "center",
+        "top"
+      ]
+    },
+    {
+      "id": "nav",
+      "label": "Menu",
+      "positions": [
+        "start",
+        "end",
+        "top",
+        "bottom"
+      ],
+      "locked": true
+    },
+    {
+      "id": "search",
+      "label": "Search",
+      "positions": [
+        "nav",
+        "top",
+        "floating"
+      ]
+    },
+    {
+      "id": "profile",
+      "label": "You",
+      "positions": [
+        "nav",
+        "top"
+      ],
+      "locked": true
+    },
+    {
+      "id": "clock",
+      "label": "Clock",
+      "positions": [
+        "top",
+        "dock"
+      ]
+    },
+    {
+      "id": "dock",
+      "label": "Dock",
+      "positions": [
+        "top",
+        "bottom",
+        "side"
+      ]
+    },
+    {
+      "id": "legend",
+      "label": "Key legend"
+    },
+    {
+      "id": "hero",
+      "label": "Spotlight",
+      "styles": [
+        "billboard",
+        "banner",
+        "carousel",
+        "row"
+      ]
+    },
+    {
+      "id": "statusBar",
+      "label": "Status bar",
+      "positions": [
+        "top"
+      ],
+      "off": true
+    },
+    {
+      "id": "systemDock",
+      "label": "System dock",
+      "positions": [
+        "bottom",
+        "side"
+      ],
+      "off": true
+    }
+  ],
+  "searchGroups": [
+    "films",
+    "shows",
+    "episodes",
+    "artists",
+    "albums",
+    "songs",
+    "audiobooks",
+    "podcasts",
+    "books",
+    "comics",
+    "games",
+    "karaoke",
+    "videos",
+    "photos",
+    "radio",
+    "channels",
+    "people"
+  ],
+  "weekdays": [
+    "sun",
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat"
+  ]
+}

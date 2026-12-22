@@ -1,0 +1,30 @@
+[package]
+name = "witty"
+description = "The SDK for WittyMediaServer modules: say what your module answers, and run it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["http1","tokio","ws"] }
+base64.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+subtle.workspace = true
+tokio-tungstenite.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread","macros","time","net","sync","signal","fs","io-util"] }
+tower-http.workspace = true
+witty-api.workspace = true
+witty-screens = { workspace = true, default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+tower.workspace = true

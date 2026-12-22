@@ -1,0 +1,2367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What a command answers an app",
+  "description": "What a command answers. An app does what it says, in this order: shows `errors` by their controls and stops there; sets controls (`set`); swaps nodes (`replace`); asks for the page or sections again (`refresh`); runs `go`; closes the layer (`close`); shows `message`.",
+  "type": "object",
+  "properties": {
+    "errors": {
+      "description": "What is wrong, by the name of the control it is about.",
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+    "set": {
+      "description": "Values for the controls of the page under it, by name: a picker's choice.",
+      "type": "object",
+      "additionalProperties": true
+    },
+    "replace": {
+      "description": "Nodes that take the place of the page's nodes with the same IDs.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/Node"}
+    },
+    "refresh": {"description": "true: the whole page again; a list of section IDs: those again."},
+    "go": {"description": "What to do next: a follow-up form, as a layer.", "anyOf": [{"$ref": "#/$defs/Action"}, {"type": "null"}]},
+    "close": {"description": "Closes the layer it was asked from.", "type": "boolean"},
+    "message": {"description": "A short note shown for a moment: \"Saved\".", "type": "string"},
+    "tone": {"description": "The note's tone: info, success, warning or error.", "type": "string"}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Action": {
+      "description": "What an app does when a node is activated.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "navigate, play, native, external, back or command.",
+          "type": "string",
+          "enum": ["navigate", "play", "native", "external", "back", "command", "upload", "download", "copy", "overview"]
+        },
+        "to": {"description": "The route (navigate) or the app's own screen (native).", "type": "string"},
+        "item": {"description": "The title to play, or to act on.", "type": "string"},
+        "url": {"description": "The web address (external).", "type": "string"},
+        "op": {"description": "The command.", "type": "string"},
+        "params": {
+          "description": "More values, by kind: {\"resume\": true} for play; {\"text\"} for copy; {\"filename\"} for download; {\"name\", \"accept\", \"maxMb\"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`).",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "as": {"description": "\"layer\" shows the place over the screen.", "type": "string"},
+        "confirm": {"description": "A question asked before it is carried out.", "type": "string"},
+        "reauth": {
+          "description": "password or passwordAndCode: the person's password, and their sign-in code, are asked for first and sent as `params.confirm` {password, code}.",
+          "type": "string"
+        },
+        "phrase": {"description": "What someone must type before it can be carried out, such as the server's name.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["type"]
+    },
+    "Node": {
+      "description": "One component of a rendered page.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "The component.",
+          "type": "string",
+          "enum": [
+            "Page",
+            "Hero",
+            "Shelf",
+            "Grid",
+            "Card",
+            "Tabs",
+            "Tab",
+            "Carousel",
+            "CrossBar",
+            "WidgetGrid",
+            "Widget",
+            "NumberedRow",
+            "FilterBar",
+            "Dock",
+            "KeyLegend",
+            "DetailHeader",
+            "SeasonList",
+            "TrackList",
+            "Credits",
+            "Track",
+            "TimeGrid",
+            "TimeRow",
+            "TimeSlot",
+            "Banner",
+            "Text",
+            "Notice",
+            "Divider",
+            "Spacer",
+            "Stack",
+            "Split",
+            "Button",
+            "Image",
+            "SearchBox",
+            "List",
+            "ListItem",
+            "Form",
+            "QR",
+            "NativeView",
+            "Frame"
+          ]
+        },
+        "id": {"description": "Unique in the document, and the same each time the page is rendered.", "type": "string"},
+        "props": {"description": "Its properties, worked out.", "type": "object", "additionalProperties": true},
+        "children": {"description": "What is in it, in display order.", "type": "array", "items": {"$ref": "#/$defs/Node"}},
+        "action": {
+          "description": "What activating it does. Boxed: a node keeps its size small whether it has one or not.",
+          "anyOf": [{"$ref": "#/$defs/Action"}, {"type": "null"}]
+        },
+        "focus": {"description": "Its place in the focus order.", "anyOf": [{"$ref": "#/$defs/Focus"}, {"type": "null"}]},
+        "state": {
+          "description": "\"\" when ready; \"deferred\" (ask props.more.url for its items as it nears the screen), \"empty\" or \"error\". One that failed has why in props.emptyTex t when there is something to tell the person.",
+          "type": "string"
+        },
+        "scope": {"description": "The theme scope of it and everything in it.", "type": "string"},
+        "tokens": {"description": "The colours that scope changes.", "type": "object", "additionalProperties": {"type": "string"}}
+      },
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "allOf": [
+        {"if": {"properties": {"type": {"const": "Page"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/PageProps"}}}},
+        {"if": {"properties": {"type": {"const": "Hero"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/HeroProps"}}}},
+        {"if": {"properties": {"type": {"const": "Shelf"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/ShelfProps"}}}},
+        {"if": {"properties": {"type": {"const": "Grid"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/GridProps"}}}},
+        {"if": {"properties": {"type": {"const": "Card"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/CardProps"}}}},
+        {"if": {"properties": {"type": {"const": "Tabs"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/TabsProps"}}}},
+        {"if": {"properties": {"type": {"const": "Tab"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/TabProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "Carousel"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/CarouselProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "CrossBar"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/CrossBarProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "WidgetGrid"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/WidgetGridProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "Widget"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/WidgetProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "NumberedRow"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/NumberedRowProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "FilterBar"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/FilterBarProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "Dock"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/DockProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "KeyLegend"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/KeyLegendProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "DetailHeader"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/DetailHeaderProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "SeasonList"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/SeasonListProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "TrackList"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/TrackListProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "Credits"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/CreditsProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "Track"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/TrackProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "TimeGrid"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/TimeGridProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "TimeRow"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/TimeRowProps"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "TimeSlot"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/TimeSlotProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "Banner"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/BannerProps"}}}},
+        {"if": {"properties": {"type": {"const": "Text"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/TextProps"}}}},
+        {"if": {"properties": {"type": {"const": "Notice"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/NoticeProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "Divider"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/DividerProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "Spacer"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/SpacerProps"}}}},
+        {"if": {"properties": {"type": {"const": "Stack"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/StackProps"}}}},
+        {"if": {"properties": {"type": {"const": "Split"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/SplitProps"}}}},
+        {"if": {"properties": {"type": {"const": "Button"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/ButtonProps"}}}},
+        {"if": {"properties": {"type": {"const": "Image"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/ImageProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "SearchBox"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/SearchBoxProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "List"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/ListProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "ListItem"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/ListItemProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "Form"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/FormProps"}}}},
+        {"if": {"properties": {"type": {"const": "QR"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/QRProps"}}}},
+        {
+          "if": {"properties": {"type": {"const": "NativeView"}}, "required": ["type"]},
+          "then": {"properties": {"props": {"$ref": "#/$defs/NativeViewProps"}}}
+        },
+        {"if": {"properties": {"type": {"const": "Frame"}}, "required": ["type"]}, "then": {"properties": {"props": {"$ref": "#/$defs/FrameProps"}}}}
+      ]
+    },
+    "Focus": {
+      "description": "A node's place in the focus order.",
+      "type": "object",
+      "properties": {
+        "order": {"description": "From 1, in reading order, without gaps.", "type": "integer", "minimum": 0},
+        "group": {"description": "The row, grid or bar it is in, which remembers where focus was.", "type": "string"},
+        "default": {"description": "The one node focus starts on.", "type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["order"]
+    },
+    "PageProps": {
+      "description": "The root of every rendered page. It scrolls down; nothing inside it scrolls down by itself.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "The page's heading.", "maxLength": 120},
+        "density": {
+          "type": "string",
+          "enum": ["compact", "comfortable", "spacious"],
+          "description": "How tightly the page is packed.",
+          "default": "comfortable"
+        }
+      },
+      "additionalProperties": false
+    },
+    "HeroProps": {
+      "description": "A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Named to assistive technology; not drawn.", "maxLength": 120},
+        "style": {
+          "type": "string",
+          "enum": ["billboard", "banner"],
+          "description": "A full billboard, or a shorter banner.",
+          "default": "billboard"
+        },
+        "autoAdvanceSec": {
+          "type": "integer",
+          "description": "How long each title stays before the next one. 0 never moves by itself.",
+          "default": 8,
+          "minimum": 0,
+          "maximum": 60
+        },
+        "showSynopsis": {"type": "boolean", "description": "Two or three lines about the title.", "default": true},
+        "showLogo": {"type": "boolean", "description": "The title's logo art in place of its name, when it has one.", "default": true},
+        "actions": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["play", "details", "watchLater"]},
+          "description": "The buttons on each title, in order.",
+          "default": ["play", "details"]
+        },
+        "maxItems": {"type": "integer", "description": "How many titles it rotates through.", "default": 5, "minimum": 1, "maximum": 8},
+        "peek": {
+          "type": "boolean",
+          "description": "A sliver of the next title (layout.peek of the slide's width) shows at the trailing edge of the spotlight on a phone or tablet, so it is clear there is more to swipe to. A television's buttons row and a desktop's arrows say it already.",
+          "default": false
+        },
+        "size": {"$ref": "#/$defs/Size", "description": "Size"}
+      },
+      "additionalProperties": false
+    },
+    "ShelfProps": {
+      "description": "A titled row of cards that scrolls sideways. The workhorse of a home page.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "subtitle": {"type": "string", "description": "A smaller line under the title.", "maxLength": 160},
+        "headingStyle": {
+          "type": "string",
+          "enum": ["plain", "band", "underline"],
+          "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "default": "plain"
+        },
+        "cardStyle": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "poster",
+            "landscape",
+            "progress",
+            "episode",
+            "square",
+            "circle",
+            "album",
+            "person",
+            "book",
+            "game",
+            "case",
+            "cart",
+            "spine",
+            "photo",
+            "channel",
+            "tile",
+            "chip",
+            "plate",
+            "block",
+            "logo"
+          ],
+          "description": "How each item is drawn. Auto uses the style that suits the source.",
+          "default": "auto"
+        },
+        "cardSize": {
+          "type": "string",
+          "enum": ["s", "m", "l"],
+          "description": "Small, medium or large cards. A profile may choose its own.",
+          "default": "m"
+        },
+        "showTitles": {"type": "boolean", "description": "Off draws the pictures alone; the titles are still read out.", "default": true},
+        "seeAll": {"$ref": "#/$defs/SeeAll", "description": "See all"},
+        "numbered": {"type": "boolean", "description": "Large rank numbers beside the cards, for a top ten.", "default": false},
+        "maxItems": {
+          "type": "integer",
+          "description": "How many cards are sent before the row asks for more. 0 uses the device's own limit.",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "peek": {
+          "type": "boolean",
+          "description": "layout.peek of the next card's width stays visible at the row's trailing edge, so it is clear the row scrolls on. Off cuts the row at a whole card.",
+          "default": true
+        },
+        "seeAllCard": {"type": "boolean", "description": "See all is also the last card"},
+        "focusGrow": {
+          "type": "boolean",
+          "description": "The card with focus scales up (1.45 times on a television, 1.25 on a tablet or desktop, not at all on a phone, where the first card is simply larger) and the cards after it step aside; the others stay small. With reduced motion the card does not animate: it gets a ring.",
+          "default": false
+        },
+        "detail": {
+          "type": "boolean",
+          "description": "A panel under the row shows the focused card's item (the first until focus moves): its title large, its subtitle as one line, and its actions as buttons carrying their key glyphs. An item with no actions has its route as the one A action.",
+          "default": false
+        },
+        "focusable": {
+          "type": "boolean",
+          "description": "A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+          "default": false
+        },
+        "empty": {
+          "type": "string",
+          "enum": ["hide", "message"],
+          "description": "Leave the section out, or keep it with a message.",
+          "default": "hide"
+        },
+        "emptyText": {"type": "string", "description": "Shown in place of the items when there are none.", "maxLength": 200},
+        "emptyHint": {
+          "type": "string",
+          "description": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300
+        },
+        "emptyAction": {"$ref": "#/$defs/LabelledAction", "description": "Button when empty"},
+        "card": {"$ref": "#/$defs/CardBox", "description": "Card box"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"},
+        "total": {"type": "integer", "description": "Items in all"}
+      },
+      "additionalProperties": false
+    },
+    "GridProps": {
+      "description": "Cards in rows and columns, as many columns as fit. It pages as the person scrolls: the body of a library.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "headingStyle": {
+          "type": "string",
+          "enum": ["plain", "band", "underline"],
+          "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "default": "plain"
+        },
+        "cardStyle": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "poster",
+            "landscape",
+            "progress",
+            "episode",
+            "square",
+            "circle",
+            "album",
+            "person",
+            "book",
+            "game",
+            "case",
+            "cart",
+            "spine",
+            "photo",
+            "channel",
+            "tile",
+            "chip",
+            "plate",
+            "block",
+            "logo"
+          ],
+          "description": "How each item is drawn. Auto uses the style that suits the source.",
+          "default": "auto"
+        },
+        "cardSize": {
+          "type": "string",
+          "enum": ["s", "m", "l"],
+          "description": "Small, medium or large cards. A profile may choose its own.",
+          "default": "m"
+        },
+        "showTitles": {"type": "boolean", "description": "Off draws the pictures alone.", "default": true},
+        "maxItems": {
+          "type": "integer",
+          "description": "How many cards the first page holds. 0 uses the device's own limit.",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "focusable": {
+          "type": "boolean",
+          "description": "A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+          "default": false
+        },
+        "empty": {
+          "type": "string",
+          "enum": ["hide", "message"],
+          "description": "Leave the section out, or keep it with a message.",
+          "default": "hide"
+        },
+        "emptyText": {"type": "string", "description": "Shown in place of the items when there are none.", "maxLength": 200},
+        "emptyHint": {
+          "type": "string",
+          "description": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300
+        },
+        "emptyAction": {"$ref": "#/$defs/LabelledAction", "description": "Button when empty"},
+        "card": {"$ref": "#/$defs/CardBox", "description": "Card box"},
+        "columns": {"type": "integer", "description": "Columns"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"},
+        "total": {"type": "integer", "description": "Items in all"},
+        "view": {
+          "type": "string",
+          "anyOf": [{"enum": ["list"]}, {"pattern": "^[a-z][a-z0-9-]*\\."}],
+          "description": "list: the profile chose to see this grid as a list. Drawn as rows of a List, a picture at the start of each, the same cards in the same order."
+        }
+      },
+      "additionalProperties": false
+    },
+    "CardProps": {
+      "description": "One item in a Shelf, Grid, Hero or SeasonList. Made by the server from the source's items; see the card styles for what each style shows.",
+      "type": "object",
+      "properties": {
+        "style": {"type": "string", "description": "The card style."},
+        "shape": {
+          "type": "string",
+          "description": "poster, landscape, square, circle or chip: what a renderer that doesn't know the style draws."
+        },
+        "title": {"type": "string", "description": "Always sent, and always in the label, even where the style doesn't draw it."},
+        "subtitle": {"type": "string", "description": "Subtitle"},
+        "synopsis": {"type": "string", "description": "Episode cards and hero slides."},
+        "remaining": {"type": "string", "description": "Progress cards: \"42 min left\"."},
+        "itemId": {"type": "string", "description": "The item's ID."},
+        "kind": {"type": "string", "description": "The item's kind."},
+        "titles": {"$ref": "#/$defs/GameTitles", "description": "Game titles"},
+        "playId": {"type": "string", "description": "What a play affordance on the card starts, when the item can be played."},
+        "image": {"$ref": "#/$defs/Picture", "description": "Picture"},
+        "progress": {"type": "number", "description": "0 to 1."},
+        "watched": {"type": "boolean", "description": "Watched"},
+        "unwatched": {"type": "integer", "description": "Unwatched count"},
+        "badges": {"type": "array", "items": {"type": "string"}, "description": "Badges"},
+        "rank": {"type": "integer", "description": "In a numbered row."},
+        "number": {"type": "string", "description": "Channel number"},
+        "season": {"type": "integer", "description": "Episode cards: the episode's season (0 for specials), sent with episode."},
+        "episode": {
+          "type": "integer",
+          "description": "Episode cards: the episode's number in its season, when known, so a renderer can label it (\"S2 · E5\") apart from the title."
+        },
+        "episodeEnd": {
+          "type": "integer",
+          "description": "Episode cards: the last episode a file holds when it holds more than one (\"S2 · E13–14\")."
+        },
+        "now": {"$ref": "#/$defs/Programme", "description": "On now"},
+        "next": {"$ref": "#/$defs/Programme", "description": "On next"},
+        "icon": {
+          "type": "string",
+          "enum": [
+            "album",
+            "artist",
+            "audiobook",
+            "book",
+            "calendar",
+            "chart",
+            "check",
+            "clock",
+            "close",
+            "collection",
+            "comic",
+            "devices",
+            "disc",
+            "download",
+            "expand",
+            "filter",
+            "fire",
+            "folder",
+            "game",
+            "globe",
+            "grid",
+            "guide",
+            "heart",
+            "history",
+            "home",
+            "info",
+            "kids",
+            "library",
+            "list",
+            "live",
+            "mic",
+            "more",
+            "movie",
+            "music",
+            "photo",
+            "play",
+            "plug",
+            "plus",
+            "podcast",
+            "radio",
+            "record",
+            "search",
+            "settings",
+            "share",
+            "show",
+            "shuffle",
+            "signout",
+            "sort",
+            "sparkles",
+            "star",
+            "tv",
+            "user",
+            "users",
+            "video",
+            "warning"
+          ],
+          "description": "For tiles and chips without a picture."
+        },
+        "count": {"type": "integer", "description": "Count"},
+        "facts": {"type": "array", "items": {"$ref": "#/$defs/Fact"}, "description": "Facts"},
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/ActionButton"}, "description": "Buttons"},
+        "logo": {"$ref": "#/$defs/Picture", "description": "Logo"},
+        "focusable": {"type": "boolean", "description": "Takes focus without an action"},
+        "group": {"type": "string", "description": "Its group inside the section"},
+        "console": {"type": "string", "description": "A game's console"},
+        "control": {"$ref": "#/$defs/Control", "description": "Control"}
+      },
+      "additionalProperties": false
+    },
+    "TabsProps": {
+      "description": "A strip of tabs, each with its own sections. Only the selected tab's content is sent; choosing another asks for the page again with tab=<id>.",
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "enum": ["tabs", "segments"],
+          "description": "Tabs for sections of a page, segments for views of the same thing.",
+          "default": "tabs"
+        },
+        "default": {"type": "string", "description": "The tab shown first. A profile may choose its own."},
+        "selected": {"type": "string", "description": "The selected tab's node ID"}
+      },
+      "additionalProperties": false
+    },
+    "TabProps": {
+      "description": "One tab of a Tabs section: a label and the sections shown when it is chosen.",
+      "type": "object",
+      "properties": {
+        "label": {"type": "string", "description": "The tab's name.", "maxLength": 40},
+        "icon": {
+          "type": "string",
+          "enum": [
+            "album",
+            "artist",
+            "audiobook",
+            "book",
+            "calendar",
+            "chart",
+            "check",
+            "clock",
+            "close",
+            "collection",
+            "comic",
+            "devices",
+            "disc",
+            "download",
+            "expand",
+            "filter",
+            "fire",
+            "folder",
+            "game",
+            "globe",
+            "grid",
+            "guide",
+            "heart",
+            "history",
+            "home",
+            "info",
+            "kids",
+            "library",
+            "list",
+            "live",
+            "mic",
+            "more",
+            "movie",
+            "music",
+            "photo",
+            "play",
+            "plug",
+            "plus",
+            "podcast",
+            "radio",
+            "record",
+            "search",
+            "settings",
+            "share",
+            "show",
+            "shuffle",
+            "signout",
+            "sort",
+            "sparkles",
+            "star",
+            "tv",
+            "user",
+            "users",
+            "video",
+            "warning"
+          ],
+          "description": "One of the built-in icons."
+        },
+        "selected": {"type": "boolean", "description": "Shown now"}
+      },
+      "additionalProperties": false
+    },
+    "CarouselProps": {
+      "description": "A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "headingStyle": {
+          "type": "string",
+          "enum": ["plain", "band", "underline"],
+          "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "default": "plain"
+        },
+        "cardStyle": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "poster",
+            "landscape",
+            "progress",
+            "episode",
+            "square",
+            "circle",
+            "album",
+            "person",
+            "book",
+            "game",
+            "case",
+            "cart",
+            "spine",
+            "photo",
+            "channel",
+            "tile",
+            "chip",
+            "plate",
+            "block",
+            "logo"
+          ],
+          "description": "How each item is drawn. Auto uses the style that suits the source.",
+          "default": "auto"
+        },
+        "cardSize": {
+          "type": "string",
+          "enum": ["s", "m", "l"],
+          "description": "Small, medium or large cards. A profile may choose its own.",
+          "default": "m"
+        },
+        "showTitles": {"type": "boolean", "description": "The focused card's title and facts under it.", "default": true},
+        "maxItems": {
+          "type": "integer",
+          "description": "How many cards are sent before the row asks for more. 0 uses the device's own limit.",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "empty": {
+          "type": "string",
+          "enum": ["hide", "message"],
+          "description": "Leave the section out, or keep it with a message.",
+          "default": "hide"
+        },
+        "emptyText": {"type": "string", "description": "Shown in place of the items when there are none.", "maxLength": 200},
+        "emptyHint": {
+          "type": "string",
+          "description": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300
+        },
+        "emptyAction": {"$ref": "#/$defs/LabelledAction", "description": "Button when empty"},
+        "card": {"$ref": "#/$defs/CardBox", "description": "Card box"},
+        "total": {"type": "integer", "description": "Items in all"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"}
+      },
+      "additionalProperties": false
+    },
+    "CrossBarProps": {
+      "description": "A horizontal bar of categories with a vertical list under the chosen one, as a game console has. Only the selected category's content is sent; choosing another asks for the page again with tab=<id>.",
+      "type": "object",
+      "properties": {
+        "default": {"type": "string", "description": "The category shown first. A profile may choose its own."},
+        "selected": {"type": "string", "description": "The selected tab's node ID"},
+        "style": {"type": "string", "description": "How it is drawn"}
+      },
+      "additionalProperties": false
+    },
+    "WidgetGridProps": {
+      "description": "A grid of widgets, each in its own cell: continue watching, statistics, the server's status, a clock. Every cell can be moved and resized by the administrator and by the profile.",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "integer",
+          "description": "How many columns the grid has on a wide screen; narrower windows use fewer.",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 12
+        }
+      },
+      "additionalProperties": false
+    },
+    "WidgetProps": {
+      "description": "One cell of a widget grid. Its kind says what it shows; kinds that list titles take their items from their kind's source, or from the section's own.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["continue", "stats", "serverStatus", "clock"],
+          "description": "What the widget shows.",
+          "default": "continue"
+        },
+        "title": {"type": "string", "description": "The widget's heading; left empty it is the kind's own.", "maxLength": 60},
+        "x": {"type": "integer", "description": "The cell's column, from 0.", "minimum": 0, "maximum": 11},
+        "y": {"type": "integer", "description": "The cell's row, from 0.", "minimum": 0, "maximum": 40},
+        "w": {"type": "integer", "description": "Columns the cell spans.", "default": 1, "minimum": 1, "maximum": 12},
+        "h": {"type": "integer", "description": "Rows the cell spans.", "default": 1, "minimum": 1, "maximum": 8},
+        "cardStyle": {"type": "string", "description": "Card style"}
+      },
+      "additionalProperties": false
+    },
+    "NumberedRowProps": {
+      "description": "Listing rows with a number column: a channel's number, or the place in the list. A guide's channel list, a top ten.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "headingStyle": {
+          "type": "string",
+          "enum": ["plain", "band", "underline"],
+          "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "default": "plain"
+        },
+        "numbers": {
+          "type": "string",
+          "enum": ["auto", "index"],
+          "description": "Channel numbers where the items are channels, else their place in the list.",
+          "default": "auto"
+        },
+        "maxItems": {
+          "type": "integer",
+          "description": "How many rows are sent before the list asks for more. 0 uses the device's own limit.",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "empty": {
+          "type": "string",
+          "enum": ["hide", "message"],
+          "description": "Leave the section out, or keep it with a message.",
+          "default": "hide"
+        },
+        "emptyText": {"type": "string", "description": "Shown in place of the items when there are none.", "maxLength": 200},
+        "emptyHint": {
+          "type": "string",
+          "description": "A line under the message that says what to do about it: \"Add a games library in Settings.\"",
+          "maxLength": 300
+        },
+        "emptyAction": {"$ref": "#/$defs/LabelledAction", "description": "Button when empty"},
+        "total": {"type": "integer", "description": "Items in all"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"}
+      },
+      "additionalProperties": false
+    },
+    "FilterBarProps": {
+      "description": "The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show (\"1 title\", \"12 titles\"). Each order can be turned around; the bar sends desc=1 for descending and desc=0 for ascending, and an order that starts descending (the latest release first) says so with descFirst.",
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "The Grid or List this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them."
+        },
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/FilterField"}, "description": "Filters"},
+        "sorts": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["title", "added", "released", "creator", "year", "rating", "quality", "shuffle"]},
+          "description": "The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending.",
+          "default": ["title", "added", "released", "rating"]
+        },
+        "ownSorts": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/SortOption"},
+          "description": "Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default.",
+          "default": []
+        },
+        "showCount": {"type": "boolean", "description": "The number of titles found.", "default": true},
+        "count": {"type": "integer", "description": "Titles matching"},
+        "countText": {"type": "string", "description": "Titles matching, in words"},
+        "sort": {"$ref": "#/$defs/SortChoice", "description": "Sort menu"}
+      },
+      "additionalProperties": false
+    },
+    "DockProps": {
+      "description": "The persistent controls of one screen, in one row that never moves: for a grid, its sort, filters, view and jump to a letter. It is where the screen's options key leads, and it carries the key legend. Put it last on the page.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Named to assistive technology: \"Options\" when left empty.", "maxLength": 40},
+        "target": {
+          "type": "string",
+          "description": "The Grid its generated controls act on, which a FilterBar on the page filters. Without one only its own Buttons are drawn."
+        },
+        "controls": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["sort", "filter", "view", "jump"]},
+          "description": "Generated buttons, in order: sort and filters (when a filter bar drives the target), the view (grid or list) and jump to a letter. One that has nothing to offer is left out.",
+          "default": []
+        },
+        "legend": {"type": "boolean", "description": "A KeyLegend at the end, for the keys of the device in use.", "default": true},
+        "placement": {"type": "string", "enum": ["bottom", "sheet"], "description": "Where it is drawn"}
+      },
+      "additionalProperties": false
+    },
+    "KeyLegendProps": {
+      "description": "A line of key hints (\"OK Select\", \"Menu Options\") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock.",
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["select", "back", "options", "search", "tabs", "page", "top", "dock", "help"]},
+          "description": "Which actions are shown, in order. The glyphs come from the input table in themes/tokens.json for the device in use.",
+          "default": ["select", "back", "options"]
+        },
+        "entries": {"type": "array", "items": {"$ref": "#/$defs/LegendKey"}, "description": "Keys"}
+      },
+      "additionalProperties": false
+    },
+    "DetailHeaderProps": {
+      "description": "The top of a title's page: its art, name, facts, score, synopsis and the buttons that play it and act on it. It shows the title the page was opened for. A button that is a toggle (Watch later) has pressed true or false: draw it as on or off and say so to a screen reader; its label and command already match the state.",
+      "type": "object",
+      "properties": {
+        "layout": {
+          "type": "string",
+          "enum": ["backdrop", "poster", "compact"],
+          "description": "Backdrop behind the text, poster beside it, or a compact strip.",
+          "default": "backdrop"
+        },
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/ActionButton"}, "description": "Buttons"},
+        "menuAfter": {
+          "type": "integer",
+          "description": "The first this many buttons stand on their own and the rest go in a More menu (on a TV and a phone; a wide window may show them all). 0: every button stands on its own."
+        },
+        "facts": {"type": "array", "items": {"$ref": "#/$defs/Fact"}, "description": "Facts"},
+        "showOverview": {"type": "boolean", "description": "Show the synopsis", "default": true},
+        "showTagline": {"type": "boolean", "description": "Show the tagline", "default": true},
+        "images": {"$ref": "#/$defs/HeaderImages", "description": "Pictures"},
+        "itemId": {"type": "string", "description": "The title"},
+        "kind": {"type": "string", "description": "Its kind"},
+        "overview": {"type": "string", "description": "Overview"},
+        "progress": {"type": "number", "description": "How far through, 0 to 1"},
+        "tagline": {"type": "string", "description": "Tagline"},
+        "title": {"type": "string", "description": "Title"}
+      },
+      "additionalProperties": false
+    },
+    "SeasonListProps": {
+      "description": "A show's seasons with the chosen season's episodes. Choosing a season asks for its episodes through the season's own URL.",
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "enum": ["cards", "list"],
+          "description": "Cards with a still and synopsis, or a compact list.",
+          "default": "cards"
+        },
+        "showSynopsis": {"type": "boolean", "description": "Show each synopsis", "default": true},
+        "playlistPictures": {"type": "boolean", "description": "Episodes show their own pictures"},
+        "card": {"$ref": "#/$defs/CardBox", "description": "Card box"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"},
+        "seasons": {"type": "array", "items": {"$ref": "#/$defs/SeasonTab"}, "description": "Seasons"},
+        "title": {"type": "string", "description": "Heading"}
+      },
+      "additionalProperties": false
+    },
+    "TrackListProps": {
+      "description": "An album's songs, an audiobook's chapters or a podcast's episodes, numbered, with their lengths.",
+      "type": "object",
+      "properties": {
+        "showNumbers": {"type": "boolean", "description": "Show track numbers", "default": true},
+        "showArtist": {"type": "boolean", "description": "For compilations.", "default": false},
+        "showDuration": {"type": "boolean", "description": "Show lengths", "default": true},
+        "discs": {
+          "type": "integer",
+          "description": "Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with \"Disc <n>\" (its tracks' disc prop); numbers start at 1 on each."
+        },
+        "tickAll": {
+          "$ref": "#/$defs/Action",
+          "description": "A tick box above the tracks, for all of them: ticked when every track with a tick box is, mixed when some are. Pressing it runs this; the app decides what it does (tick every track, or none when all are)."
+        },
+        "tickAllLabel": {
+          "type": "string",
+          "description": "What the list's tick box says and is read as, such as \"Copy every track\". Else \"Select every track\"."
+        },
+        "count": {"type": "integer", "description": "Tracks"},
+        "durationSec": {"type": "integer", "description": "Length in seconds"}
+      },
+      "additionalProperties": false
+    },
+    "CreditsProps": {
+      "description": "Who is in a title and who made it: every part of it (the cast, the guest stars, then each crew department: Directing, Writing, Production, Camera, Editing, Sound, Art, Costume & Make-Up, Visual Effects ...) as a heading and one row of the same person cards, each a picture or initials over the name and the part played or the job, with Show all when there are more. Each card opens that person's page, with what they did below them.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "The heading above the cast.", "maxLength": 120},
+        "parts": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["cast", "guests", "crew"]},
+          "description": "Which parts are shown, in this order.",
+          "default": ["cast", "guests", "crew"]
+        },
+        "castLimit": {
+          "type": "integer",
+          "description": "How many of the cast (and of the guest stars) are sent before Show all. 0 sends the device's row of cards.",
+          "default": 20,
+          "minimum": 0,
+          "maximum": 100
+        },
+        "crewLimit": {
+          "type": "integer",
+          "description": "How many people of each department are sent before Show all.",
+          "default": 6,
+          "minimum": 0,
+          "maximum": 50
+        },
+        "departments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["directing", "writing", "production", "camera", "lighting", "editing", "sound", "art", "costume", "effects", "crew"]
+          },
+          "description": "Which crew departments are listed, in order.",
+          "default": ["directing", "writing", "production", "camera", "lighting", "editing", "sound", "art", "costume", "effects", "crew"]
+        },
+        "cardSize": {
+          "type": "string",
+          "enum": ["s", "m", "l"],
+          "description": "Small, medium or large cards. A profile may choose its own.",
+          "default": "m"
+        },
+        "card": {"$ref": "#/$defs/CardBox", "description": "Card box"},
+        "cardStyle": {"type": "string", "description": "Card style"},
+        "groups": {"type": "array", "items": {"$ref": "#/$defs/CreditGroup"}, "description": "Groups"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"},
+        "total": {"type": "integer", "description": "People in all"}
+      },
+      "additionalProperties": false
+    },
+    "TrackProps": {
+      "description": "One row of a TrackList. Made by the server.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Title"},
+        "artist": {"type": "string", "description": "Artist"},
+        "number": {"type": "integer", "description": "Its place on its disc."},
+        "durationSec": {"type": "integer", "description": "Length in seconds"},
+        "itemId": {"type": "string", "description": "Item"},
+        "progress": {"type": "number", "description": "0 to 1."},
+        "disc": {"type": "integer", "description": "Which disc it is on, sent only when the list holds more than one."},
+        "credit": {
+          "type": "string",
+          "description": "The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says."
+        },
+        "playing": {"type": "boolean", "description": "It is the one playing: a playing mark where its number is."},
+        "note": {"type": "string", "description": "A short result after its length: \"Done\", \"40%\", \"3 bad sectors\"."},
+        "checked": {
+          "type": "boolean",
+          "description": "Sent, true or false, for a track with a tick box at its start, which is a stop of its own."
+        },
+        "toggle": {"$ref": "#/$defs/Action", "description": "What pressing the tick box does, or Space while it has the focus."},
+        "tickLabel": {
+          "type": "string",
+          "description": "What the tick box is read as, such as \"Copy track 3, Title\". Else \"Select track 3, Title\"."
+        },
+        "rename": {"$ref": "#/$defs/Action", "description": "What F2 does while the row has the focus."}
+      },
+      "additionalProperties": false
+    },
+    "TimeGridProps": {
+      "description": "A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide. With a preview, the highlighted channel plays live above it in the app's own shared player, muted, once the highlight settles; one stream at a time, and a device that can't play it keeps the picture.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Heading"},
+        "span": {
+          "type": "integer",
+          "description": "How much of the timeline is in view at once. Else 120 (90 on a phone).",
+          "minimum": 30,
+          "maximum": 360
+        },
+        "start": {"type": "number", "description": "In seconds since 1970."},
+        "shift": {
+          "$ref": "#/$defs/Action",
+          "description": "What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or \"now\". Usually a navigate to the same page with ?at=."
+        },
+        "rowsPerPage": {
+          "type": "integer",
+          "description": "How many rows a page asks its source for: 25, 50, 75 or 100. Else all.",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "look": {"$ref": "#/$defs/GuideLook", "description": "The look it is drawn in"},
+        "shape": {
+          "type": "string",
+          "enum": ["auto", "box", "modern", "receiver", "teletext", "listings", "cinema", "outline", "compact"],
+          "description": "Proportions, corners and rules, when they aren't the look's own.",
+          "default": "auto"
+        },
+        "typeface": {"type": "string", "enum": ["auto", "plain", "narrow", "mono", "serif"], "description": "Type", "default": "auto"},
+        "density": {"type": "string", "enum": ["compact", "normal", "large"], "description": "Row size", "default": "normal"},
+        "colors": {
+          "$ref": "#/$defs/GuideColors",
+          "description": "Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read."
+        },
+        "nowLine": {"type": "boolean", "description": "Line at now", "default": true},
+        "showProgress": {"type": "boolean", "description": "Progress on what is on", "default": true},
+        "episodeNames": {"type": "boolean", "description": "Episode names", "default": true},
+        "logos": {"type": "boolean", "description": "Channel logos", "default": true},
+        "art": {"type": "boolean", "description": "In the layouts that have one: Modern and Outline.", "default": true},
+        "preview": {"$ref": "#/$defs/GuidePreview", "description": "The preview's settings"},
+        "previewSize": {
+          "type": "string",
+          "enum": ["auto", "s", "m", "l", "xl", "xxl"],
+          "description": "How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room.",
+          "default": "auto"
+        },
+        "previewWidth": {
+          "type": "integer",
+          "description": "In points, in place of a size: what the person dragged it to.",
+          "minimum": 180,
+          "maximum": 1600
+        },
+        "previewSide": {"type": "string", "enum": ["auto", "right", "left"], "description": "Preview side", "default": "auto"},
+        "previewBar": {"type": "string", "enum": ["under", "over"], "description": "Preview's buttons", "default": "under"},
+        "previewSound": {"type": "boolean", "description": "Preview with sound", "default": false},
+        "settleMs": {
+          "type": "integer",
+          "description": "How long the highlight stays on a channel before its stream starts, in milliseconds.",
+          "default": 600,
+          "minimum": 300,
+          "maximum": 3000
+        },
+        "fullPage": {
+          "type": "boolean",
+          "description": "The guide takes the whole page, and the preview plays in the corner of the app's frame.",
+          "default": false
+        },
+        "end": {"type": "number", "description": "In seconds since 1970."},
+        "now": {
+          "type": "number",
+          "description": "The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes."
+        },
+        "ticks": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/TimeTick"},
+          "description": "Each half hour in view: where it is and how it is written in the person's language and time zone."
+        },
+        "count": {"type": "integer", "description": "Rows"}
+      },
+      "additionalProperties": false
+    },
+    "TimeRowProps": {
+      "description": "One row of a TimeGrid: a channel and what is on it. Made by the server.",
+      "type": "object",
+      "properties": {
+        "number": {"type": "string", "description": "Written as the source writes it: \"7\", \"7.1\"."},
+        "title": {"type": "string", "description": "Name"},
+        "logo": {"$ref": "#/$defs/Picture", "description": "A picture of the server's or a module's route."},
+        "dim": {"type": "boolean", "description": "Shown, but not what the person can watch now: its words in the hint colour."},
+        "itemId": {"type": "string", "description": "Item"},
+        "preview": {"$ref": "#/$defs/ChannelPreview", "description": "What the preview shows for it"}
+      },
+      "additionalProperties": false
+    },
+    "TimeSlotProps": {
+      "description": "One thing on a TimeGrid's row, placed by its start and end. Made by the server.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Title"},
+        "subtitle": {"type": "string", "description": "An episode's name, or the next line the source gives."},
+        "details": {
+          "type": "string",
+          "description": "A few words such as \"2019, Drama\": some looks say when it is on and this, in place of the subtitle."
+        },
+        "start": {"type": "number", "description": "In seconds since 1970."},
+        "end": {"type": "number", "description": "In seconds since 1970."},
+        "kind": {
+          "type": "string",
+          "enum": ["programme", "gap"],
+          "description": "A gap is time with nothing known: drawn in the gap colour, and no stop unless it has an action.",
+          "default": "programme"
+        },
+        "flags": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["new", "live", "recording", "reminder", "encrypted", "favourite"]},
+          "description": "Small marks after its title."
+        },
+        "progress": {"type": "number", "description": "How much of it has gone by, 0 to 1, while it is on now."},
+        "time": {"type": "string", "description": "Its start and end written for the person: \"8:00 PM to 9:00 PM\"."},
+        "actions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/ActionButton"},
+          "description": "What holding Select, a long press or a right click offers."
+        },
+        "itemId": {"type": "string", "description": "Item"}
+      },
+      "additionalProperties": false
+    },
+    "BannerProps": {
+      "description": "One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick).",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "With a source, {title} is the item's title.", "maxLength": 120},
+        "text": {"type": "string", "description": "With a source, {title}, {subtitle} and {overview} are the item's.", "maxLength": 300},
+        "image": {"$ref": "#/$defs/Picture", "description": "Picture"},
+        "icon": {
+          "type": "string",
+          "enum": [
+            "album",
+            "artist",
+            "audiobook",
+            "book",
+            "calendar",
+            "chart",
+            "check",
+            "clock",
+            "close",
+            "collection",
+            "comic",
+            "devices",
+            "disc",
+            "download",
+            "expand",
+            "filter",
+            "fire",
+            "folder",
+            "game",
+            "globe",
+            "grid",
+            "guide",
+            "heart",
+            "history",
+            "home",
+            "info",
+            "kids",
+            "library",
+            "list",
+            "live",
+            "mic",
+            "more",
+            "movie",
+            "music",
+            "photo",
+            "play",
+            "plug",
+            "plus",
+            "podcast",
+            "radio",
+            "record",
+            "search",
+            "settings",
+            "share",
+            "show",
+            "shuffle",
+            "signout",
+            "sort",
+            "sparkles",
+            "star",
+            "tv",
+            "user",
+            "users",
+            "video",
+            "warning"
+          ],
+          "description": "One of the built-in icons."
+        },
+        "style": {"type": "string", "enum": ["promo", "compact"], "description": "Style", "default": "promo"},
+        "buttonLabel": {"type": "string", "description": "The button's label.", "maxLength": 40},
+        "action": {"type": "string", "enum": ["open", "play"], "description": "With a source: open the item's page, or play it.", "default": "open"},
+        "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
+        "native": {
+          "type": "string",
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "description": "A screen the app draws itself."
+        },
+        "itemId": {"type": "string", "description": "The title it shows"}
+      },
+      "additionalProperties": false
+    },
+    "TextProps": {
+      "description": "A heading or a block of text, plain or in the small Markdown subset (bold, italic, links to places in the app, lists, headings).",
+      "type": "object",
+      "properties": {
+        "text": {"type": "string", "description": "Placeholders such as {user}, {greeting}, {server} and {library} are filled in."},
+        "format": {"type": "string", "enum": ["plain", "markdown"], "description": "Format", "default": "plain"},
+        "role": {
+          "type": "string",
+          "enum": ["display", "pageTitle", "heading", "title", "body", "caption"],
+          "description": "Sizes come from the device, not from numbers.",
+          "default": "body"
+        },
+        "align": {"type": "string", "enum": ["start", "center", "end"], "description": "Align", "default": "start"},
+        "maxLines": {"type": "integer", "description": "Cut with an ellipsis after this many lines. 0 doesn't cut.", "minimum": 0, "maximum": 20}
+      },
+      "additionalProperties": false
+    },
+    "NoticeProps": {
+      "description": "A message that stands out: something to know, a warning, or a nudge with one button.",
+      "type": "object",
+      "properties": {
+        "tone": {"type": "string", "enum": ["info", "success", "warning", "danger"], "description": "Tone", "default": "info"},
+        "title": {"type": "string", "description": "Title", "maxLength": 120},
+        "text": {"type": "string", "description": "Text", "maxLength": 400},
+        "icon": {
+          "type": "string",
+          "enum": [
+            "album",
+            "artist",
+            "audiobook",
+            "book",
+            "calendar",
+            "chart",
+            "check",
+            "clock",
+            "close",
+            "collection",
+            "comic",
+            "devices",
+            "disc",
+            "download",
+            "expand",
+            "filter",
+            "fire",
+            "folder",
+            "game",
+            "globe",
+            "grid",
+            "guide",
+            "heart",
+            "history",
+            "home",
+            "info",
+            "kids",
+            "library",
+            "list",
+            "live",
+            "mic",
+            "more",
+            "movie",
+            "music",
+            "photo",
+            "play",
+            "plug",
+            "plus",
+            "podcast",
+            "radio",
+            "record",
+            "search",
+            "settings",
+            "share",
+            "show",
+            "shuffle",
+            "signout",
+            "sort",
+            "sparkles",
+            "star",
+            "tv",
+            "user",
+            "users",
+            "video",
+            "warning"
+          ],
+          "description": "One of the built-in icons."
+        },
+        "buttonLabel": {"type": "string", "description": "Button", "maxLength": 40},
+        "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
+        "native": {
+          "type": "string",
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "description": "A screen the app draws itself."
+        },
+        "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
+        "op": {
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "queue.next",
+                "queue.add",
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "interface.save",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "section.retry",
+                "setup.skip",
+                "setup.done",
+                "settings.save"
+              ]
+            },
+            {"pattern": "^[a-z][a-z0-9-]*:"}
+          ],
+          "description": "One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
+        },
+        "item": {"type": ["string", "integer"], "description": "The item the command acts on, such as $item."},
+        "params": {"type": "object", "description": "The command's other values by name, each a text or a $variable."},
+        "confirm": {
+          "type": "string",
+          "description": "A question the app asks before the command runs, such as Delete this memory?",
+          "maxLength": 120
+        },
+        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false},
+        "dismissLabel": {
+          "type": "string",
+          "description": "A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}.",
+          "maxLength": 40
+        },
+        "dismissOp": {
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "queue.next",
+                "queue.add",
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "interface.save",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "section.retry",
+                "setup.skip",
+                "setup.done",
+                "settings.save"
+              ]
+            },
+            {"pattern": "^[a-z][a-z0-9-]*:"}
+          ],
+          "description": "The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
+        },
+        "dismissParams": {"type": "object", "description": "The dismiss command's values by name, each a text or a $variable."},
+        "dismiss": {"$ref": "#/$defs/Dismiss", "description": "Dismiss button"}
+      },
+      "additionalProperties": false
+    },
+    "DividerProps": {
+      "description": "A hairline between sections.",
+      "type": "object",
+      "properties": {
+        "inset": {"type": "boolean", "description": "Start the line at the content's edge rather than the screen's.", "default": false}
+      },
+      "additionalProperties": false
+    },
+    "SpacerProps": {
+      "description": "Empty space between sections.",
+      "type": "object",
+      "properties": {"size": {"type": "string", "enum": ["xs", "s", "m", "l", "xl"], "description": "Size", "default": "m"}},
+      "additionalProperties": false
+    },
+    "StackProps": {
+      "description": "Sections one after another, down or across. The plain container for a custom page.",
+      "type": "object",
+      "properties": {
+        "direction": {"type": "string", "enum": ["column", "row"], "description": "Direction", "default": "column"},
+        "gap": {"type": "string", "enum": ["none", "xs", "s", "m", "l", "xl"], "description": "The distance between the things inside.", "default": "m"},
+        "align": {
+          "type": "string",
+          "enum": ["start", "center", "end", "stretch"],
+          "description": "Across the stack's direction.",
+          "default": "stretch"
+        },
+        "wrap": {"type": "boolean", "description": "A row that doesn't fit continues on the next line.", "default": true}
+      },
+      "additionalProperties": false
+    },
+    "SplitProps": {
+      "description": "Two sections side by side on a wide screen, one above the other on a narrow one.",
+      "type": "object",
+      "properties": {
+        "ratio": {"type": "string", "enum": ["1:1", "1:2", "2:1"], "description": "Widths", "default": "1:1"},
+        "gap": {"type": "string", "enum": ["none", "xs", "s", "m", "l", "xl"], "description": "The distance between the things inside.", "default": "m"},
+        "stackBelow": {
+          "type": "string",
+          "enum": ["compact", "medium", "expanded"],
+          "description": "The window width under which the two stack.",
+          "default": "medium"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ButtonProps": {
+      "description": "A button that opens a place in the app, one of the app's own screens, or a web page.",
+      "type": "object",
+      "properties": {
+        "label": {"type": "string", "description": "Label", "maxLength": 60},
+        "icon": {
+          "type": "string",
+          "enum": [
+            "album",
+            "artist",
+            "audiobook",
+            "book",
+            "calendar",
+            "chart",
+            "check",
+            "clock",
+            "close",
+            "collection",
+            "comic",
+            "devices",
+            "disc",
+            "download",
+            "expand",
+            "filter",
+            "fire",
+            "folder",
+            "game",
+            "globe",
+            "grid",
+            "guide",
+            "heart",
+            "history",
+            "home",
+            "info",
+            "kids",
+            "library",
+            "list",
+            "live",
+            "mic",
+            "more",
+            "movie",
+            "music",
+            "photo",
+            "play",
+            "plug",
+            "plus",
+            "podcast",
+            "radio",
+            "record",
+            "search",
+            "settings",
+            "share",
+            "show",
+            "shuffle",
+            "signout",
+            "sort",
+            "sparkles",
+            "star",
+            "tv",
+            "user",
+            "users",
+            "video",
+            "warning"
+          ],
+          "description": "One of the built-in icons."
+        },
+        "variant": {"type": "string", "enum": ["primary", "secondary", "ghost"], "description": "Look", "default": "secondary"},
+        "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
+        "native": {
+          "type": "string",
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "description": "A screen the app draws itself."
+        },
+        "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
+        "op": {
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "queue.next",
+                "queue.add",
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "interface.save",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "section.retry",
+                "setup.skip",
+                "setup.done",
+                "settings.save"
+              ]
+            },
+            {"pattern": "^[a-z][a-z0-9-]*:"}
+          ],
+          "description": "One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
+        },
+        "item": {"type": ["string", "integer"], "description": "The item the command acts on, such as $item."},
+        "params": {"type": "object", "description": "The command's other values by name, each a text or a $variable."},
+        "confirm": {
+          "type": "string",
+          "description": "A question the app asks before the command runs, such as Delete this memory?",
+          "maxLength": 120
+        },
+        "reauth": {
+          "type": "string",
+          "enum": ["password", "passwordAndCode"],
+          "description": "Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm."
+        },
+        "phrase": {"type": "string", "description": "What someone must type before the button works, such as the server's name."},
+        "upload": {
+          "$ref": "#/$defs/Upload",
+          "description": "A file the app asks for and sends before running op: name (the server finds the size limit by it), accept (such as .zip) and maxMb. op then gets params.upload."
+        },
+        "download": {"type": "string", "description": "A file on this server to save: a path beginning /api/.", "maxLength": 600},
+        "filename": {"type": "string", "description": "The download's file name."},
+        "copy": {"type": "string", "description": "A text put on the clipboard; the app says Copied."},
+        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false},
+        "disabled": {
+          "type": "boolean",
+          "description": "The button's command is not carried out by the server yet: it is drawn but cannot be pressed."
+        }
+      },
+      "additionalProperties": false
+    },
+    "ImageProps": {
+      "description": "A picture from this server, optionally a link.",
+      "type": "object",
+      "properties": {
+        "src": {"type": "string", "description": "A path on this server beginning /api/."},
+        "alt": {"type": "string", "description": "For people who can't see the picture. Leave empty when it is decoration.", "maxLength": 200},
+        "aspect": {"type": "string", "enum": ["16/9", "21/9", "4/3", "1/1", "2/3"], "description": "Shape", "default": "16/9"},
+        "fit": {"type": "string", "enum": ["cover", "contain"], "description": "Fit", "default": "cover"},
+        "rounded": {"type": "boolean", "description": "Rounded corners", "default": true},
+        "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
+        "image": {"$ref": "#/$defs/Picture", "description": "The picture"}
+      },
+      "additionalProperties": false
+    },
+    "SearchBoxProps": {
+      "description": "The field people type a search into. With a target, it searches the Grid it names on its own page, in place, as the person types: after a pause it asks for the page again with search set, and only the target and its filter bar change. The source matches on the server, so a library of any size is searched whole. Without a target it opens the search page, and on the search page it holds the current search.",
+      "type": "object",
+      "properties": {
+        "placeholder": {"type": "string", "description": "Prompt", "maxLength": 80},
+        "autofocus": {"type": "boolean", "description": "Focus starts in the field.", "default": false},
+        "target": {"type": "string", "description": "The section searched in place"},
+        "debounceMs": {"type": "integer", "description": "Pause before searching, in milliseconds"},
+        "minLength": {"type": "integer", "description": "Fewest letters searched for"},
+        "query": {"type": "string", "description": "What is searched for"},
+        "param": {"type": "string", "description": "The query parameter it sets"},
+        "clearLabel": {"type": "string", "description": "The clear button's label"}
+      },
+      "additionalProperties": false
+    },
+    "ListProps": {
+      "description": "Rows of text with an icon or small picture, written by hand or drawn from a source.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "headingStyle": {
+          "type": "string",
+          "enum": ["plain", "band", "underline"],
+          "description": "How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses.",
+          "default": "plain"
+        },
+        "dense": {"type": "boolean", "description": "Compact rows", "default": false},
+        "focusable": {
+          "type": "boolean",
+          "description": "A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus.",
+          "default": false
+        },
+        "empty": {
+          "type": "string",
+          "enum": ["hide", "message"],
+          "description": "Leave the section out, or keep it with a message.",
+          "default": "hide"
+        },
+        "emptyText": {"type": "string", "description": "Shown in place of the items when there are none.", "maxLength": 200},
+        "total": {"type": "integer", "description": "Rows in all"},
+        "more": {"$ref": "#/$defs/More", "description": "Next page"}
+      },
+      "additionalProperties": false
+    },
+    "ListItemProps": {
+      "description": "One row of a List.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Title", "maxLength": 120},
+        "subtitle": {"type": "string", "description": "Subtitle", "maxLength": 160},
+        "icon": {
+          "type": "string",
+          "enum": [
+            "album",
+            "artist",
+            "audiobook",
+            "book",
+            "calendar",
+            "chart",
+            "check",
+            "clock",
+            "close",
+            "collection",
+            "comic",
+            "devices",
+            "disc",
+            "download",
+            "expand",
+            "filter",
+            "fire",
+            "folder",
+            "game",
+            "globe",
+            "grid",
+            "guide",
+            "heart",
+            "history",
+            "home",
+            "info",
+            "kids",
+            "library",
+            "list",
+            "live",
+            "mic",
+            "more",
+            "movie",
+            "music",
+            "photo",
+            "play",
+            "plug",
+            "plus",
+            "podcast",
+            "radio",
+            "record",
+            "search",
+            "settings",
+            "share",
+            "show",
+            "shuffle",
+            "signout",
+            "sort",
+            "sparkles",
+            "star",
+            "tv",
+            "user",
+            "users",
+            "video",
+            "warning"
+          ],
+          "description": "One of the built-in icons."
+        },
+        "trailing": {"type": "string", "description": "Text at the end", "maxLength": 40},
+        "to": {"type": "string", "description": "A place in the app, such as /library/3 or /page/family-night."},
+        "native": {
+          "type": "string",
+          "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player"],
+          "description": "A screen the app draws itself."
+        },
+        "url": {"type": "string", "description": "An http or https address, opened in the browser. Left out on a television."},
+        "op": {
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "queue.next",
+                "queue.add",
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "interface.save",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "section.retry",
+                "setup.skip",
+                "setup.done",
+                "settings.save"
+              ]
+            },
+            {"pattern": "^[a-z][a-z0-9-]*:"}
+          ],
+          "description": "One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json)."
+        },
+        "item": {"type": ["string", "integer"], "description": "The item the command acts on, such as $item."},
+        "params": {"type": "object", "description": "The command's other values by name, each a text or a $variable."},
+        "confirm": {
+          "type": "string",
+          "description": "A question the app asks before the command runs, such as Delete this memory?",
+          "maxLength": 120
+        },
+        "back": {"type": "boolean", "description": "Closes the page: Back.", "default": false},
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/ActionButton"}, "description": "Buttons"},
+        "badges": {"type": "array", "items": {"type": "string"}, "description": "Badges"},
+        "control": {"$ref": "#/$defs/Control", "description": "Control"},
+        "image": {"$ref": "#/$defs/Picture", "description": "Picture"},
+        "itemId": {"type": "string", "description": "The title"},
+        "kind": {"type": "string", "description": "Its kind"},
+        "progress": {"type": "number", "description": "How far through, 0 to 1"},
+        "number": {"type": "string", "description": "Its place in a numbered row, counted on across pages."},
+        "focusable": {
+          "type": "boolean",
+          "description": "On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "FormProps": {
+      "description": "A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. One without an action is only shown: its controls are off and neither button is drawn. Settings itself stays hand-built; a Form is for a page the server or a module serves.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The heading above the items. Placeholders such as {library} and {each} are filled in.",
+          "maxLength": 120
+        },
+        "submitLabel": {"type": "string", "description": "Save button", "maxLength": 24},
+        "cancelLabel": {"type": "string", "description": "Left out: no Cancel; Back still goes back.", "maxLength": 24},
+        "op": {
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "queue.next",
+                "queue.add",
+                "watchLater.add",
+                "watchLater.remove",
+                "watched.set",
+                "watched.clear",
+                "selectTab",
+                "control.open",
+                "collection.createSmart",
+                "creator.subscribe",
+                "comment.add",
+                "comment.delete",
+                "library.scan",
+                "library.rescan",
+                "library.forgetMetadata",
+                "libraries.forgetMetadata",
+                "library.create",
+                "category.save",
+                "categories.reset",
+                "modules.channel",
+                "module.channel",
+                "meta.match",
+                "meta.unmatch",
+                "collection.add",
+                "collection.remove",
+                "collection.create",
+                "session.end",
+                "sessions.endOthers",
+                "search.forgetRecent",
+                "history.clear",
+                "interface.save",
+                "rewind.open",
+                "controller.remap",
+                "refresh",
+                "section.retry",
+                "setup.skip",
+                "setup.done",
+                "settings.save"
+              ]
+            },
+            {"pattern": "^[a-z][a-z0-9-]*:"}
+          ],
+          "description": "The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json)."
+        },
+        "item": {"type": ["string", "integer"], "description": "The command's item, such as $item."},
+        "params": {"type": "object", "description": "Values sent with every control's, each a text or a $variable."},
+        "confirm": {"type": "string", "description": "A yes or no question before it is sent."},
+        "reauth": {
+          "type": "string",
+          "enum": ["password", "passwordAndCode"],
+          "description": "Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm."
+        },
+        "phrase": {"type": "string", "description": "What someone must type before the button works, such as the server's name."}
+      },
+      "additionalProperties": false
+    },
+    "QRProps": {
+      "description": "A QR code for a link, for a phone to scan: a room's join link, a pairing address. The value is a route of the app (/games?join=CODE) or an https address; with a source, the first item's link is the value and its title the label (a source with no link gives nothing, and the section is left out).",
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "description": "A route of the app or an https address. Left out when the section has a source.",
+          "maxLength": 500
+        },
+        "label": {"type": "string", "description": "Under the code.", "maxLength": 80},
+        "size": {"type": "string", "enum": ["s", "m", "l"], "description": "Size", "default": "m"},
+        "isRoute": {"type": "boolean", "description": "The code is a place in the app, not a web address"}
+      },
+      "additionalProperties": false
+    },
+    "NativeViewProps": {
+      "description": "A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
+      "type": "object",
+      "properties": {
+        "view": {"type": "string", "description": "The view: one of the catalogue's nativeViews, or a module's"},
+        "library": {"type": ["string", "integer"], "description": "The library the view shows, where it shows one."},
+        "ownHeading": {
+          "type": "boolean",
+          "description": "The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice.",
+          "default": false
+        }
+      },
+      "additionalProperties": true
+    },
+    "FrameProps": {
+      "description": "The app's frame around every page: the menu in its look's style, the server's name, search, You, the clock, the key legend, the status bar and the system dock. Only the app draws it, from the menu and the look (witty_screens::Frame); no page holds one.",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "CardBox": {
+      "description": "The box every card of a row, grid or carousel is drawn in, in points for the device the page was fitted to.",
+      "type": "object",
+      "properties": {
+        "shape": {"type": "string", "enum": ["poster", "landscape", "square", "circle", "chip"], "description": "Card shape"},
+        "aspect": {"type": "string", "description": "Aspect ratio, w/h"},
+        "width": {"type": "integer", "description": "Width"},
+        "height": {"type": "integer", "description": "Height"}
+      },
+      "additionalProperties": false,
+      "required": ["shape", "width"]
+    },
+    "Picture": {
+      "description": "A picture on this server, sized for the device.",
+      "type": "object",
+      "properties": {
+        "url": {"type": "string", "description": "Address"},
+        "kind": {"type": "string", "description": "Which picture: poster, backdrop, square, image"},
+        "aspect": {"type": "string", "description": "Aspect ratio, w/h"},
+        "width": {"type": "integer", "description": "Width"},
+        "height": {"type": "integer", "description": "Height"}
+      },
+      "additionalProperties": false,
+      "required": ["url"]
+    },
+    "More": {
+      "description": "Where the next page of a section's items is asked for.",
+      "type": "object",
+      "properties": {
+        "url": {"type": "string", "description": "Address of the next page"},
+        "label": {"type": "string", "description": "Words of a button that asks for it"}
+      },
+      "additionalProperties": false,
+      "required": ["url"]
+    },
+    "Size": {
+      "description": "A size in points.",
+      "type": "object",
+      "properties": {"width": {"type": "integer", "description": "Width"}, "height": {"type": "integer", "description": "Height"}},
+      "additionalProperties": false,
+      "required": ["width", "height"]
+    },
+    "Option": {
+      "description": "One choice of a list.",
+      "type": "object",
+      "properties": {"value": {"type": "string", "description": "Value"}, "label": {"type": "string", "description": "Label"}},
+      "additionalProperties": false,
+      "required": ["value", "label"]
+    },
+    "SortChoice": {
+      "description": "A filter bar's sort menu.",
+      "type": "object",
+      "properties": {
+        "options": {"type": "array", "items": {"$ref": "#/$defs/SortOption"}, "description": "Choices"},
+        "value": {"type": "string", "description": "The choice in use"},
+        "desc": {"type": "boolean", "description": "Descending now"}
+      },
+      "additionalProperties": false,
+      "required": ["options"]
+    },
+    "CreditGroup": {
+      "description": "One group of a Credits section: cast, directing, writing.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "description": "ID"},
+        "label": {"type": "string", "description": "Heading"},
+        "role": {"type": "string", "description": "Role"},
+        "shown": {"type": "integer", "description": "People shown"},
+        "total": {"type": "integer", "description": "People in all"}
+      },
+      "additionalProperties": false,
+      "required": ["id", "label"]
+    },
+    "SeasonTab": {
+      "description": "One season of a SeasonList's tabs.",
+      "type": "object",
+      "properties": {
+        "number": {"type": "integer", "description": "Season number"},
+        "title": {"type": "string", "description": "Title"},
+        "count": {"type": "integer", "description": "Episodes"},
+        "unwatched": {"type": "integer", "description": "Episodes not watched"},
+        "url": {"type": "string", "description": "Address of its episodes"},
+        "selected": {"type": "boolean", "description": "Shown now"}
+      },
+      "additionalProperties": false,
+      "required": ["number", "title", "url"]
+    },
+    "LegendKey": {
+      "description": "One key of the key legend.",
+      "type": "object",
+      "properties": {
+        "action": {"type": "string", "enum": ["select", "back", "options", "play", "search", "menu", "left", "right", "up", "down"], "description": "Key"},
+        "label": {"type": "string", "description": "What it does here"}
+      },
+      "additionalProperties": false,
+      "required": ["action", "label"]
+    },
+    "Control": {
+      "description": "The control a list row carries: a switch, a select, a field, a secret (a password or a pin, always masked), a slider, a check, a radio, a path or a colour.",
+      "type": "object",
+      "properties": {
+        "type": {"type": "string", "enum": ["switch", "select", "field", "secret", "slider", "check", "radio", "path", "colour"], "description": "Kind"},
+        "name": {"type": "string", "description": "Name inside its Form"},
+        "value": {"description": "Value: bool, string or number by kind"},
+        "options": {"type": "array", "items": {"$ref": "#/$defs/Option"}, "description": "A select's choices"},
+        "min": {"type": "number", "description": "Slider minimum"},
+        "max": {"type": "number", "description": "Slider maximum"},
+        "step": {"type": "number", "description": "Slider step"},
+        "unit": {"type": "string", "description": "Slider unit"},
+        "placeholder": {"type": "string", "description": "Field placeholder"},
+        "maxLength": {"type": "integer", "description": "Field length"},
+        "multiline": {"type": "boolean", "description": "Field takes lines"},
+        "input": {
+          "type": "string",
+          "enum": ["text", "number", "url", "search", "email", "time", "date", "password", "pin"],
+          "description": "A field's kind of text; a secret's kind: password (the default) or pin."
+        },
+        "autocomplete": {
+          "type": "string",
+          "enum": ["current-password", "new-password", "one-time-code"],
+          "description": "Fill-in hint: current-password, new-password or one-time-code"
+        },
+        "hasValue": {"type": "boolean", "description": "A secret is stored"},
+        "reveal": {"type": "boolean", "description": "A secret may be shown while typed"},
+        "option": {"type": "string", "description": "A check's or radio's value inside its group"},
+        "required": {"type": "boolean", "description": "It must have a value"},
+        "pattern": {"type": "string", "description": "A regular expression the whole of a field's text must match"},
+        "patternHint": {"type": "string", "description": "The pattern in words, shown when it isn't matched"},
+        "minLength": {"type": "integer", "description": "The fewest characters of a field"},
+        "matches": {"type": "string", "description": "Another control whose value this one must have: type it again"},
+        "error": {"type": "string", "description": "What is wrong with it now"},
+        "pick": {"type": "string", "enum": ["folder", "file"], "description": "A path's: folder or file"},
+        "root": {"type": "string", "description": "Where a path's picker starts"},
+        "browse": {"$ref": "#/$defs/Action", "description": "A path's: the server's picker screen"},
+        "multiple": {"type": "boolean", "description": "A path's: more than one may be chosen"},
+        "allowEmpty": {"type": "boolean", "description": "A colour's: it may be left empty, for none"},
+        "showIf": {"$ref": "#/$defs/ControlCondition", "description": "Its row shows only while this holds"},
+        "enabledIf": {"$ref": "#/$defs/ControlCondition", "description": "It can be changed only while this holds"},
+        "save": {"$ref": "#/$defs/Action", "description": "A command run as soon as it changes"},
+        "disabled": {"type": "boolean", "description": "Dimmed and out of focus"},
+        "why": {"type": "string", "description": "Why it is disabled"}
+      },
+      "additionalProperties": false,
+      "required": ["type"]
+    },
+    "HeaderImages": {
+      "description": "A title header's pictures.",
+      "type": "object",
+      "properties": {
+        "poster": {"$ref": "#/$defs/Picture", "description": "Poster"},
+        "backdrop": {"$ref": "#/$defs/Picture", "description": "Backdrop"},
+        "logo": {"$ref": "#/$defs/Picture", "description": "Logo"}
+      },
+      "additionalProperties": false
+    },
+    "ActionButton": {
+      "description": "A button inside a card, a row or a title header.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "description": "ID"},
+        "label": {"type": "string", "description": "Words"},
+        "icon": {
+          "type": "string",
+          "enum": [
+            "album",
+            "artist",
+            "audiobook",
+            "book",
+            "calendar",
+            "chart",
+            "check",
+            "clock",
+            "close",
+            "collection",
+            "comic",
+            "devices",
+            "disc",
+            "download",
+            "expand",
+            "filter",
+            "fire",
+            "folder",
+            "game",
+            "globe",
+            "grid",
+            "guide",
+            "heart",
+            "history",
+            "home",
+            "info",
+            "kids",
+            "library",
+            "list",
+            "live",
+            "mic",
+            "more",
+            "movie",
+            "music",
+            "photo",
+            "play",
+            "plug",
+            "plus",
+            "podcast",
+            "radio",
+            "record",
+            "search",
+            "settings",
+            "share",
+            "show",
+            "shuffle",
+            "signout",
+            "sort",
+            "sparkles",
+            "star",
+            "tv",
+            "user",
+            "users",
+            "video",
+            "warning"
+          ],
+          "description": "Icon"
+        },
+        "glyph": {"type": "string", "enum": ["a", "b", "x", "y"], "description": "The controller key it is drawn with"},
+        "primary": {"type": "boolean", "description": "The main button"},
+        "pressed": {"type": "boolean", "description": "Its state, for a button that is on or off"},
+        "action": {"$ref": "#/$defs/Action", "description": "What it does"}
+      },
+      "additionalProperties": false,
+      "required": ["id", "label", "action"]
+    },
+    "Fact": {
+      "description": "One fact in a title's line of facts: year, runtime, certificate.",
+      "type": "object",
+      "properties": {"id": {"type": "string", "description": "Which fact"}, "value": {"type": "string", "description": "In words"}},
+      "additionalProperties": false,
+      "required": ["id", "value"]
+    },
+    "FilterField": {
+      "description": "One filter of a filter bar.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "description": "The query parameter it sets"},
+        "label": {"type": "string", "description": "Label"},
+        "options": {"type": "array", "items": {"$ref": "#/$defs/Option"}, "description": "Choices"},
+        "value": {"type": "string", "description": "The choice in use"}
+      },
+      "additionalProperties": false,
+      "required": ["id", "label", "options"]
+    },
+    "SeeAll": {
+      "description": "Where See all goes.",
+      "type": "object",
+      "properties": {"route": {"type": "string", "description": "Route"}, "label": {"type": "string", "description": "Words"}},
+      "additionalProperties": false,
+      "required": ["route", "label"]
+    },
+    "LabelledAction": {
+      "description": "A button an empty section offers.",
+      "type": "object",
+      "properties": {"label": {"type": "string", "description": "Words"}, "action": {"$ref": "#/$defs/Action", "description": "What it does"}},
+      "additionalProperties": false,
+      "required": ["label", "action"]
+    },
+    "Programme": {
+      "description": "Something on a channel.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "Title"},
+        "start": {"type": "number", "description": "Start, Unix seconds"},
+        "end": {"type": "number", "description": "End, Unix seconds"}
+      },
+      "additionalProperties": false,
+      "required": ["title"]
+    },
+    "GameTitles": {
+      "description": "A game's titles.",
+      "type": "object",
+      "properties": {
+        "native": {"type": "string", "description": "In its own language"},
+        "english": {"type": "string", "description": "In English"},
+        "romanized": {"type": "string", "description": "Romanized"}
+      },
+      "additionalProperties": false
+    },
+    "Dismiss": {
+      "description": "A notice's dismiss button and the command it runs.",
+      "type": "object",
+      "properties": {
+        "label": {"type": "string", "description": "Button words"},
+        "op": {"type": "string", "description": "Command"},
+        "params": {"type": "object", "description": "Command parameters"}
+      },
+      "additionalProperties": false,
+      "required": ["label", "op"]
+    },
+    "TimeTick": {
+      "description": "A time along the top of a TimeGrid.",
+      "type": "object",
+      "properties": {
+        "at": {"type": "number", "description": "When, in seconds since 1970"},
+        "label": {"type": "string", "description": "How it is written: \"8:30 PM\", \"20:30\""}
+      },
+      "additionalProperties": false,
+      "required": ["at", "label"]
+    },
+    "ControlCondition": {
+      "description": "When a control shows or can be changed: while another control of its Form has a value.",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "The other control's name"},
+        "equals": {"description": "The value it must have; left out: any value that isn't empty, false or 0"},
+        "not": {"type": "boolean", "description": "It must not"}
+      },
+      "additionalProperties": false,
+      "required": ["name"]
+    },
+    "Upload": {
+      "description": "A file a button asks for and sends before it runs its command.",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "The upload's name on its screen"},
+        "accept": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "What files it takes: types (video/*, image/png) or endings (.zip)"
+        },
+        "maxMb": {"type": "integer", "description": "The largest file, in megabytes"}
+      },
+      "additionalProperties": false,
+      "required": ["name"]
+    },
+    "SortOption": {
+      "description": "One order of a filter bar's sort menu.",
+      "type": "object",
+      "properties": {
+        "value": {"type": "string", "description": "Sent as sort"},
+        "label": {"type": "string", "description": "Label"},
+        "descFirst": {"type": "boolean", "description": "Starts descending"}
+      },
+      "additionalProperties": false,
+      "required": ["value", "label"]
+    },
+    "GuideColors": {
+      "description": "The colours chosen for a guide, each as #rrggbb.",
+      "type": "object",
+      "properties": {
+        "background": {"type": "string", "description": "Behind everything"},
+        "programmes": {"type": "string", "description": "The cells"},
+        "onNow": {"type": "string", "description": "Cells of what is on now"},
+        "highlight": {"type": "string", "description": "What is highlighted"},
+        "accent": {"type": "string", "description": "Numbers, the line at now, progress"},
+        "text": {"type": "string", "description": "Words on the background"}
+      },
+      "additionalProperties": false
+    },
+    "GuideLook": {
+      "description": "The look a guide is drawn in: what was chosen, for the renderer to work the rest out from.",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "The look"},
+        "shape": {"type": "string", "description": "Its layout, when it isn't the look's own"},
+        "typeface": {"type": "string", "description": "Its type, when it isn't the layout's own"},
+        "density": {"type": "string", "description": "compact, normal or large"},
+        "colors": {"type": "object", "description": "The colours chosen"},
+        "nowLine": {"type": "boolean", "description": "The line at now"},
+        "progress": {"type": "boolean", "description": "Progress on what is on"},
+        "episodes": {"type": "boolean", "description": "Episode names"},
+        "logos": {"type": "boolean", "description": "Channel logos"},
+        "art": {"type": "boolean", "description": "The picture behind the top"},
+        "side": {"type": "string", "description": "The preview's side, when it isn't the look's own"}
+      },
+      "additionalProperties": false,
+      "required": ["name"]
+    },
+    "GuidePreview": {
+      "description": "How a time grid's preview behaves.",
+      "type": "object",
+      "properties": {
+        "mode": {"type": "string", "description": "highlight or last"},
+        "width": {"type": "integer", "description": "How wide the picture was asked to be, in points; else the look's own share"},
+        "settleMs": {"type": "integer", "description": "Wait before playing, in milliseconds"},
+        "sound": {"type": "boolean", "description": "Plays with sound"},
+        "bar": {"type": "string", "description": "Where the app's buttons for it are: under or over"},
+        "corner": {"type": "boolean", "description": "It plays in the corner of the app's frame, and the guide has the whole page"}
+      },
+      "additionalProperties": false,
+      "required": ["mode", "settleMs", "bar"]
+    },
+    "ChannelPreview": {
+      "description": "What a time grid's preview shows for one channel.",
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "What is on"},
+        "text": {"type": "string", "description": "More about it"},
+        "picture": {"$ref": "#/$defs/Picture", "description": "Its picture"},
+        "live": {"type": "string", "description": "The live stream's route"},
+        "slate": {"type": "boolean", "description": "Nothing on now: the back-soon slate"},
+        "slateText": {"type": "string", "description": "The slate's words"},
+        "time": {"type": "string", "description": "When what is on now starts and ends"},
+        "next": {"type": "string", "description": "What is on next, and when"}
+      },
+      "additionalProperties": false,
+      "required": ["title"]
+    }
+  },
+  "$id": "https://schemas.wittymediaserver.com/sdui/9/answer.json"
+}

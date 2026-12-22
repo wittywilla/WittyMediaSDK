@@ -1,0 +1,2262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/view-bridge.json",
+  "title": "The custom-view bridge (module API 7)",
+  "description": "JSON-RPC 2.0 between a custom view's frame and the host, over a MessagePort. The view is in a sandboxed frame with an opaque origin and holds no token: the host makes its calls for it, as the person looking at it, limited to the module's own routes. Every message is checked against this schema on both sides, and anything that doesn't match is dropped. Handshake: the host posts {\"witty\": 7} with a MessagePort to the frame; the view answers with the hello request on that port.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/success"
+    },
+    {
+      "$ref": "#/$defs/failure"
+    },
+    {
+      "$ref": "#/$defs/notification"
+    },
+    {
+      "$ref": "#/$defs/hostRequest"
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "request": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "method": {
+          "enum": [
+            "hello",
+            "call",
+            "navigate",
+            "play",
+            "cast",
+            "notify",
+            "key",
+            "theme",
+            "resize",
+            "image",
+            "images",
+            "pickImage",
+            "close",
+            "save",
+            "copy",
+            "open",
+            "socket",
+            "media",
+            "storage.get",
+            "storage.set",
+            "storage.remove",
+            "storage.keys",
+            "settings.get",
+            "settings.save",
+            "reader.info",
+            "reader.page",
+            "reader.file",
+            "reader.chapter",
+            "reader.search",
+            "reader.progress",
+            "reader.report"
+          ]
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "call"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/callParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "key"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/keyParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "navigate"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/navigateParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "play"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/playParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "cast"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/castParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "enum": [
+                  "storage.get",
+                  "storage.remove"
+                ]
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/storageKeyParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "storage.set"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/storageSetParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "settings.save"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/settingsSaveParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "notify"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/notifyParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "resize"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/resizeParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "image"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/imageParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "images"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/imagesParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "pickImage"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/pickImageParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "close"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/closeParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "save"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/saveParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "copy"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/copyParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "open"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/openParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "socket"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/socketParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "media"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/mediaParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "reader.page"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/readerPageParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "reader.chapter"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/readerChapterParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "reader.search"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/readerSearchParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "reader.progress"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/readerProgressParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "reader.report"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/readerReportParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "enum": [
+                  "reader.info",
+                  "reader.file",
+                  "storage.keys",
+                  "settings.get"
+                ]
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "maxProperties": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "success": {
+      "description": "The answer to a request, either way round. A view's answer to a host request (back, control) is true or false. The answer to call is JSON, or an ArrayBuffer (callResult).",
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "result": true
+      },
+      "additionalProperties": false
+    },
+    "failure": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "message": {
+              "type": "string"
+            },
+            "data": {
+              "$ref": "#/$defs/problem"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "notification": {
+      "description": "Host to view.",
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "enum": [
+            "theme.changed",
+            "visibility",
+            "settings",
+            "message"
+          ]
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "theme.changed"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/theme"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "settings"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/settingsResult"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "hostRequest": {
+      "description": "Host to view, a request the view answers with {id, result: true | false}: back (the person went back: true says the view handled it, and the host does not go back itself) and control (a play, pause, seek and the rest, while the view is the active player: true says it handled it). A view with no listener, or one that doesn't answer within a second, is taken as false.",
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "method": {
+          "enum": [
+            "back",
+            "control"
+          ]
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "control"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/controlParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "back"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "maxProperties": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "controlParams": {
+      "description": "What the person asked of the player (a remote's key, the lock screen, a headset): while the view is the active player. value is seconds for seek (to that time), seconds for skip (from where it is: negative goes back, as a remote's Rewind does), 0 to 1 for volume, and not there for the rest.",
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "play",
+            "pause",
+            "seek",
+            "skip",
+            "stop",
+            "next",
+            "previous",
+            "volume"
+          ]
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "seek"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "minimum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "volume"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "skip"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "minimum": -86400,
+                "maximum": 86400
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "play",
+                  "pause",
+                  "stop",
+                  "next",
+                  "previous"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    "helloResult": {
+      "type": "object",
+      "required": [
+        "api",
+        "module",
+        "view",
+        "person",
+        "device",
+        "theme",
+        "locale"
+      ],
+      "properties": {
+        "api": {
+          "type": "string"
+        },
+        "module": {
+          "type": "string"
+        },
+        "view": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "description": "What opened the view: an item, a library, a run's arguments. At most 16 KB of JSON. A view opened by an extends.actions entry with run: {view} is given {item} (the entry is on: item) or {library} (on: library): the id of what the person acted on.",
+          "x-witty-max-bytes": 16384
+        },
+        "person": {
+          "type": "object",
+          "description": "Who is looking: the person's id (a string, as the server's ids are), name and profile (the profile's name, when it has one), and whether they administer the server.",
+          "required": [
+            "id",
+            "name",
+            "admin"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "name": {
+              "type": "string"
+            },
+            "profile": {
+              "type": "string"
+            },
+            "admin": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "device": {
+          "enum": [
+            "tv",
+            "phone",
+            "tablet",
+            "desktop",
+            "web"
+          ],
+          "description": "What the view runs on. tv means the app runs as the 10-foot UI, which a remote's keys drive: big targets, focus that moves with the arrow keys, no pointer."
+        },
+        "platform": {
+          "enum": [
+            "web",
+            "ios",
+            "tvos",
+            "macos",
+            "android",
+            "androidtv",
+            "windows",
+            "linux"
+          ]
+        },
+        "theme": {
+          "$ref": "#/$defs/theme"
+        },
+        "locale": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "callParams": {
+      "description": "Calls one operation of the module's own routes document, as this person.",
+      "type": "object",
+      "required": [
+        "operation"
+      ],
+      "properties": {
+        "operation": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$"
+        },
+        "path": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "body": true
+      },
+      "additionalProperties": false
+    },
+    "closeParams": {
+      "description": "Closes the view. A view that gives something (views.<name>.gives in the manifest) says what it gave in result, and the host hands it to whoever opened the view. Without a result the view was closed without giving anything.",
+      "type": "object",
+      "properties": {
+        "result": {
+          "description": "Any JSON, at most 64 KB when written out. For gives \"folders\" it is {\"folders\": [\"/a whole path\", ...]}.",
+          "x-witty-max-bytes": 65536
+        }
+      },
+      "additionalProperties": false
+    },
+    "binary": {
+      "description": "Bytes as the view hands them over: an ArrayBuffer or a Blob, which a MessagePort carries by itself and JSON can't. A host that checks messages with this schema describes them as {byteLength}.",
+      "type": "object",
+      "required": [
+        "byteLength"
+      ],
+      "properties": {
+        "byteLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        }
+      },
+      "additionalProperties": false
+    },
+    "saveParams": {
+      "description": "Saves a file for the person looking: a view's frame can't download anything itself. The host asks the person where to put it, or downloads it under this name. The host answers {saved: true}, or {saved: false} when the person said no. The file is either data the view hands over, text or bytes (an ArrayBuffer or a Blob) of at most 64 MB (for text, 64 MB of what it is written out as), or a GET route of the module's own (operationId, with path and query), which the host streams to disk with no size cap and in constant memory, resuming with Range where the route answers it. Give data or operationId, not both.",
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]{1,120}$",
+          "description": "The file's name, with no folder, at most 120 characters."
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z]+/[a-z0-9.+-]+(; charset=utf-8)?$",
+          "maxLength": 100,
+          "description": "Its media type, such as text/csv; charset=utf-8."
+        },
+        "data": {
+          "description": "What is in it: text, or bytes. At most 64 MB.",
+          "oneOf": [
+            {
+              "type": "string",
+              "x-witty-max-bytes": 67108864
+            },
+            {
+              "$ref": "#/$defs/binary"
+            }
+          ]
+        },
+        "operationId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$",
+          "description": "A GET route of the module's own that answers the file's bytes, for the person looking, with no size cap. The host streams it to disk as it comes."
+        },
+        "path": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "description": "The route's path parameters. With operationId."
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Its query. With operationId."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "data"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "operationId"
+                ]
+              },
+              {
+                "required": [
+                  "path"
+                ]
+              },
+              {
+                "required": [
+                  "query"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "operationId"
+          ],
+          "not": {
+            "required": [
+              "data"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "viewParams": {
+      "description": "What a view or page is opened with: an object of text, number and true or false values, at most 4 KB written out. A view has it as hello's params.",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "x-witty-max-bytes": 4096
+    },
+    "copyParams": {
+      "description": "Puts text on the person's clipboard. The app does it where it can, and otherwise shows its own \"Press Ctrl+C to copy\" with the text selected. A view never uses navigator.clipboard, so every app behaves the same. At most 1 MiB. The answer is copyResult.",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "x-witty-max-bytes": 1048578
+        }
+      },
+      "additionalProperties": false
+    },
+    "copyResult": {
+      "description": "copied is false when the app could only show the text for the person to copy.",
+      "type": "object",
+      "required": [
+        "copied"
+      ],
+      "properties": {
+        "copied": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "openParams": {
+      "description": "Opens a link outside the app, in the system browser or mail app, under the host's link rules. Only http:, https: and mailto: addresses, at most 2 KiB. The answer is openResult.",
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(https?://|mailto:)[^\\s]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "openResult": {
+      "description": "opened is false when the host's link rules refuse the link.",
+      "type": "object",
+      "required": [
+        "opened"
+      ],
+      "properties": {
+        "opened": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "navigateParams": {
+      "description": "Opens another view of this module (view) or a page of the app (page, an SDUI page id), with params. Exactly one of view and page.",
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+        },
+        "page": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "params": {
+          "$ref": "#/$defs/viewParams"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "view"
+          ]
+        },
+        {
+          "required": [
+            "page"
+          ]
+        }
+      ]
+    },
+    "playParams": {
+      "description": "Hands playback to the app's own player: an item, or a stream (the address of a network stream), from at seconds in. mini starts it in the player's corner mode. Exactly one of item and stream.",
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "stream": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "maxLength": 2048
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds into it to begin."
+        },
+        "mini": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "item"
+          ]
+        },
+        {
+          "required": [
+            "stream"
+          ]
+        }
+      ]
+    },
+    "castParams": {
+      "description": "Opens the host's device picker, to cast something to a device: an item, or a view of this module (with params), or what is playing when neither is given. Not both an item and a view.",
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "view": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+        },
+        "params": {
+          "$ref": "#/$defs/viewParams"
+        }
+      },
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "item",
+          "view"
+        ]
+      }
+    },
+    "castResult": {
+      "description": "The device the person picked, or that they picked none (or the host has no device to offer).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "device"
+          ],
+          "properties": {
+            "device": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "cancelled"
+          ],
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "storageKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "storageKeyParams": {
+      "type": "object",
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/storageKey"
+        }
+      },
+      "additionalProperties": false
+    },
+    "storageSetParams": {
+      "description": "Keeps a value, any JSON, under a key, for this person and module: every view of the module shares it, and the server keeps it, so it follows the person to each device. A value is at most 64 KB written out, and everything a module keeps for a person at most 1 MB; going over is refused with WM4021 and changes nothing.",
+      "type": "object",
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/storageKey"
+        },
+        "value": {
+          "x-witty-max-bytes": 65536
+        }
+      },
+      "additionalProperties": false
+    },
+    "storageGetResult": {
+      "description": "The value, or nothing there when the key isn't kept.",
+      "type": "object",
+      "properties": {
+        "value": true
+      },
+      "additionalProperties": false
+    },
+    "storageKeysResult": {
+      "type": "object",
+      "required": [
+        "keys"
+      ],
+      "properties": {
+        "keys": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/storageKey"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "settingsResult": {
+      "description": "The person's values of the module's settings that are for each person (x-witty-scope: person in settings.json), with the defaults where they set nothing. Also the params of the settings notification.",
+      "type": "object",
+      "required": [
+        "values"
+      ],
+      "properties": {
+        "values": {
+          "type": "object",
+          "x-witty-max-bytes": 65536
+        }
+      },
+      "additionalProperties": false
+    },
+    "settingsSaveParams": {
+      "description": "The person's values to keep, only keys that are for each person and values that fit settings.json; any other key is refused with WM3002 and nothing is kept. The host answers settingsResult.",
+      "type": "object",
+      "required": [
+        "values"
+      ],
+      "properties": {
+        "values": {
+          "type": "object",
+          "x-witty-max-bytes": 65536
+        }
+      },
+      "additionalProperties": false
+    },
+    "callResult": {
+      "description": "What call answers: the route's JSON, or for a route whose response content type is one of x-witty-binary-types, its bytes as an ArrayBuffer (transferred to the view). The view may show them with a blob: address, which its img-src and media-src allow.",
+      "x-witty-binary-types": [
+        "image/*",
+        "audio/*",
+        "video/*",
+        "application/octet-stream"
+      ]
+    },
+    "keyParams": {
+      "description": "A key the view didn't use, handed back to the app: a keydown in this list whose default the view didn't prevent. Escape, GoBack and BrowserBack are the app's own Back, without asking the view back again; the media keys go to the app's player. The host answers {}.",
+      "type": "object",
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "enum": [
+            "Escape",
+            "GoBack",
+            "BrowserBack",
+            "MediaPlayPause",
+            "MediaPlay",
+            "MediaPause",
+            "MediaStop",
+            "MediaTrackNext",
+            "MediaTrackPrevious",
+            "MediaRewind",
+            "MediaFastForward"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "notifyParams": {
+      "description": "A toast in the app.",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "tone": {
+          "enum": [
+            "info",
+            "success",
+            "warning",
+            "error"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "resizeParams": {
+      "type": "object",
+      "required": [
+        "height"
+      ],
+      "properties": {
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000
+        }
+      },
+      "additionalProperties": false
+    },
+    "imageParams": {
+      "description": "Asks for the address of an item's picture or motion clip. The host answers with imageResult, only if the person looking may see the item.",
+      "type": "object",
+      "required": [
+        "item"
+      ],
+      "properties": {
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "kind": {
+          "enum": [
+            "poster",
+            "backdrop",
+            "logo",
+            "thumbnail",
+            "motion"
+          ],
+          "description": "Which picture, by the names of the Host API's item pictures: the poster or cover (the default), the wide backdrop, the logo, or a small thumbnail; or motion, the item's motion clip (a live photo's video), an address to use as a <video> source. An item with no clip is answered with an error (WM4008), not an address."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "description": "The width wanted in pixels; the host may give a smaller picture, never a larger one than it has. Ignored for motion."
+        }
+      },
+      "additionalProperties": false
+    },
+    "imagesParams": {
+      "description": "Asks for the addresses of many items' pictures at once, a screenful of a grid: the same kind and width for each. The host answers with imagesResult, one entry for each item in the same order.",
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "kind": {
+          "enum": [
+            "poster",
+            "backdrop",
+            "logo",
+            "thumbnail"
+          ],
+          "description": "As image's kind, without motion. The default is poster."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        }
+      },
+      "additionalProperties": false
+    },
+    "imagesResult": {
+      "description": "One entry for each item asked for, in the same order: {item, url} with a signed address as image gives, or {item, error} for an item the person may not see, that doesn't exist or has no such picture. One item's error doesn't fail the call.",
+      "type": "object",
+      "required": [
+        "images"
+      ],
+      "properties": {
+        "images": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "item",
+                  "url"
+                ],
+                "properties": {
+                  "item": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "pattern": "^https?://"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "item",
+                  "error"
+                ],
+                "properties": {
+                  "item": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "imageResult": {
+      "description": "A signed address, good for up to an hour, that serves the picture to this view for the person looking, as an <img> source (a <video> source for a motion clip). Ask again when it has run out.",
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://"
+        }
+      },
+      "additionalProperties": false
+    },
+    "pickImageParams": {
+      "description": "Opens the host's own chooser for a picture, where the person searches, uploads or chooses none. The host answers with pickImageResult. kind is only \"logo\" for now.",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "logo"
+          ]
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "What the chooser starts its search with."
+        }
+      },
+      "additionalProperties": false
+    },
+    "pickImageResult": {
+      "description": "What the person chose: {ref} for a logo of the host; {none: true} when they chose none; or null when they cancelled.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "none"
+          ],
+          "properties": {
+            "none": {
+              "const": true
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "socketParams": {
+      "description": "Asks for a WebSocket to one of the module's own routes, a GET route that says x-witty-socket in the routes document. The host answers with socketResult, for the person looking.",
+      "type": "object",
+      "required": [
+        "operationId"
+      ],
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$"
+        },
+        "path": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "socketResult": {
+      "description": "A short-lived signed address, good for 60 seconds and one connection (the open connection then lasts), for this person, view and route. The view opens it with new WebSocket(url): the host passes the messages both ways to the module's process. The view's connect-src allows exactly this address's prefix.",
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^wss?://"
+        }
+      },
+      "additionalProperties": false
+    },
+    "mediaParams": {
+      "description": "Asks for an address to play audio or video from, a GET route of the module's own that streams it and answers a Range as a file does. The host answers with mediaResult, for the person looking.",
+      "type": "object",
+      "required": [
+        "operationId"
+      ],
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.]{0,63}$"
+        },
+        "path": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mediaResult": {
+      "description": "A signed address, good for up to an hour, for this person, view and route: the host passes the request, with its Range, to the module's route and the answer back as it comes. It is a source for <audio> and <video>, and the view's media-src (and img-src) allow exactly this address's prefix. Ask again when it has run out.",
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://"
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerFormat": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.+-]{0,31}$",
+      "description": "A book's format, in lower case: epub, pdf or cbz, or any other format a reader claims in extends.readers[].formats."
+    },
+    "bookMeta": {
+      "description": "What a reader shows about its book. WittyInk's BookMeta. A host may add facts; a reader ignores what it doesn't know.",
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "readerParams": {
+      "description": "The params of the hello answer when a reader view is opened for an item (a view that extends.readers names). Nothing here is a secret or an address: pictures, the file and chapters are asked for with the reader.* calls.",
+      "type": "object",
+      "required": [
+        "item",
+        "format",
+        "start",
+        "key",
+        "book"
+      ],
+      "properties": {
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The item the view was opened for: the only one its reader.* calls are about."
+        },
+        "format": {
+          "$ref": "#/$defs/readerFormat"
+        },
+        "reading": {
+          "enum": [
+            "ltr",
+            "rtl",
+            "webtoon"
+          ],
+          "description": "Comics: how it is read."
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The saved position for this person: the chapter or page, plus how far into it as a fraction. 0 for a book not begun."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A stable id of the book, for settings that belong to one book."
+        },
+        "book": {
+          "$ref": "#/$defs/bookMeta"
+        }
+      },
+      "additionalProperties": true
+    },
+    "readerPageParams": {
+      "description": "The picture of a comic's page. n counts from 0 and is below the pages that reader.info says.",
+      "type": "object",
+      "required": [
+        "n"
+      ],
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerChapterParams": {
+      "description": "An EPUB chapter, by its path in the spine that reader.info gives.",
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerSearchParams": {
+      "type": "object",
+      "required": [
+        "q"
+      ],
+      "properties": {
+        "q": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerProgressParams": {
+      "description": "Saves where the person is. The view debounces: a host keeps every call.",
+      "type": "object",
+      "required": [
+        "position",
+        "total"
+      ],
+      "properties": {
+        "position": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The chapter or page, plus how far into it as a fraction."
+        },
+        "total": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How many chapters or pages there are."
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerReportParams": {
+      "description": "A line for the host's log about the reader. Never book text, and never an address with a ticket in it.",
+      "type": "object",
+      "required": [
+        "level",
+        "message"
+      ],
+      "properties": {
+        "level": {
+          "enum": [
+            "error",
+            "warn",
+            "info"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "detail": {
+          "type": "object",
+          "properties": {
+            "stack": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "page": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerInfoResult": {
+      "description": "What reader.info answers. A comic has pages; an EPUB has its spine (the paths reader.chapter takes), its table of contents and the words of each chapter; a PDF's pages are pdf.js's to count (pages is there for convenience).",
+      "type": "object",
+      "properties": {
+        "pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "spine": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toc": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "href"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "language": {
+          "description": "The book's language as a BCP 47 tag, when it says one: for hyphenation, reading aloud and a dictionary.",
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "readerFileResult": {
+      "type": "object",
+      "required": [
+        "url",
+        "size"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "searchHit": {
+      "type": "object",
+      "required": [
+        "chapter",
+        "snippet",
+        "quote",
+        "prefix"
+      ],
+      "properties": {
+        "chapter": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "readerSearchResult": {
+      "type": "object",
+      "required": [
+        "hits"
+      ],
+      "properties": {
+        "hits": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/searchHit"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "themeTokens": {
+      "description": "The tokens every host gives: colours as CSS colour strings, radius in pixels and font as a font-family. A view sets each as a CSS variable on :root, in kebab-case (--surface-raised, --on-accent, --radius in px).",
+      "type": "object",
+      "required": [
+        "surface",
+        "surfaceRaised",
+        "text",
+        "textMuted",
+        "accent",
+        "onAccent",
+        "border",
+        "field",
+        "danger",
+        "focus",
+        "radius",
+        "font"
+      ],
+      "properties": {
+        "surface": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The page's background."
+        },
+        "surfaceRaised": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Cards and sheets above it."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "textMuted": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "accent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "onAccent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Text on the accent."
+        },
+        "border": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The background of inputs."
+        },
+        "danger": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "focus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The focus ring."
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Corner radius in pixels."
+        },
+        "font": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A font-family value."
+        }
+      },
+      "additionalProperties": false
+    },
+    "theme": {
+      "description": "The current look, as the UI kit's design tokens.",
+      "type": "object",
+      "required": [
+        "mode",
+        "tokens"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "light",
+            "dark"
+          ]
+        },
+        "tokens": {
+          "$ref": "#/$defs/themeTokens"
+        }
+      },
+      "additionalProperties": false
+    },
+    "problem": {
+      "type": "object",
+      "required": [
+        "title",
+        "status",
+        "code"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wittymediaserver.com/module/7/catalog.json",
+  "title": "catalog.json: the modules a store offers (module API 7)",
+  "description": "The list a server reads from a store, at most 8 MB. Modules are sorted by id, and each module's versions by kind, newest first. What a module's entry says about it (its name, summary, categories, icon and screenshots) is from the newest version of its steadiest channel. It is signed by the store's own key: the file `catalog.json.sig` holds one line, `ed25519:<public key> <signature of the exact bytes of this file>`, both in base64. A reader ignores fields it doesn't know, and refuses a format newer than it reads. Each module's publisher is the key that signed its first package, and a package signed with another key is never listed for it.",
+  "type": "object",
+  "required": ["format", "modules"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri"
+    },
+    "format": {
+      "description": "The format of this file: the module API it is for.",
+      "const": 7
+    },
+    "modules": {
+      "description": "The modules, sorted by id.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/module"
+      }
+    }
+  },
+  "$defs": {
+    "module": {
+      "description": "One module, and every version of it that is listed.",
+      "type": "object",
+      "required": ["id", "name", "summary", "publisher", "repo", "categories", "versions"],
+      "properties": {
+        "id": {
+          "description": "The module's id.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,63}$"
+        },
+        "name": {
+          "description": "The name people see.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "summary": {
+          "description": "What it does, in a line.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "publisher": {
+          "description": "The public key that signs the module's packages, as `ed25519:` and base64.",
+          "$ref": "#/$defs/key"
+        },
+        "repo": {
+          "description": "owner/name on GitHub, where releases are published.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "categories": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "icon": {
+          "description": "Its icon.",
+          "$ref": "#/$defs/picture"
+        },
+        "screenshots": {
+          "description": "Pictures of it, in the order to show them. None is an SVG. Left out when there are none.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/picture"
+          }
+        },
+        "versions": {
+          "description": "Its versions: stable, beta and alpha ones together, by number; then testing builds; then nightly ones. Each of the three newest first.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/version"
+          }
+        },
+        "withdrawn": {
+          "description": "The address of the module's signed list of withdrawn versions, withdrawals.json.",
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "version": {
+      "description": "One version of a module.",
+      "type": "object",
+      "required": ["version", "channel", "api", "server", "status", "capabilities", "published", "packages"],
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/release"
+        },
+        "channel": {
+          "description": "The channel it is on: the one its version says.",
+          "enum": ["nightly", "testing", "alpha", "beta", "stable"]
+        },
+        "line": {
+          "description": "The release a testing or nightly build leads to, as in its witty.json. Left out for a numbered version.",
+          "$ref": "#/$defs/line"
+        },
+        "data": {
+          "description": "The data it keeps, so a server knows before a download whether the build can open what is there. Left out when it keeps none.",
+          "type": "object",
+          "required": ["format", "migratesFrom"],
+          "properties": {
+            "format": {
+              "description": "The format it keeps its data in.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "migratesFrom": {
+              "description": "The oldest format it can bring up to its own.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "api": {
+          "description": "The module API minor it needs: \"7\" or \"7.N\".",
+          "type": "string",
+          "pattern": "^7(\\.(0|[1-9][0-9]*))?$"
+        },
+        "server": {
+          "description": "The server versions it runs on, as in witty.json.",
+          "type": "string",
+          "pattern": "^(\\^|~)?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?$|^>=?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?( <=?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?)?$"
+        },
+        "status": {
+          "enum": ["stable", "beta", "experimental", "incomplete"]
+        },
+        "statusNote": {
+          "description": "One line on what is missing or may break.",
+          "type": "string",
+          "maxLength": 500
+        },
+        "capabilities": {
+          "description": "The capabilities it asks for, so a store can show what it will want before anything is downloaded.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "viewImages": {
+          "description": "The outside hosts the module's views may load pictures from (views.<name>.images in witty.json), without repeats and sorted, so a store can show them with the capabilities before anything is downloaded. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https://"
+          }
+        },
+        "ports": {
+          "description": "The ports the module may bind on the home network (permissions[].ports in witty.json), sorted and without repeats, so a store can show them with the capabilities before anything is downloaded. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["protocol", "from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "protocol": { "enum": ["udp", "tcp"] },
+              "from": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+              "to": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+            }
+          }
+        },
+        "published": {
+          "description": "When it was listed, as RFC 3339.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "screens": {
+          "description": "What its screens add to the apps, as witty_screens::Summary says it: taken from the screens files in the package. Left out without any.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pages": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "kind",
+                  "title"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                }
+              }
+            },
+            "navigation": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "presets": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "libraryKinds": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "mediaKinds": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "settings": {
+              "type": "boolean"
+            },
+            "sources": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
+            },
+            "inserts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            }
+          }
+        },
+        "adds": {
+          "description": "What else it adds to a server. Left out when it adds nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "views": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "settings": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 60
+              }
+            },
+            "data": {
+              "type": "boolean"
+            },
+            "features": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 128
+              }
+            },
+            "scans": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            }
+          }
+        },
+        "changelog": {
+          "description": "What changed, as Markdown, at most 20000 characters.",
+          "type": "string",
+          "maxLength": 20000
+        },
+        "packages": {
+          "description": "The package for each platform, sorted by platform.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/package"
+          }
+        }
+      }
+    },
+    "package": {
+      "description": "A package to download, and what it must be.",
+      "type": "object",
+      "required": ["platform", "url", "size", "sha256"],
+      "properties": {
+        "platform": {
+          "description": "<os>-<arch>, such as linux-x64, or any-any for a module without programs.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+-[a-z0-9_]+$"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^[a-z][a-z0-9+.-]*://"
+        },
+        "size": {
+          "description": "In bytes, at most 4 GB.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296
+        },
+        "sha256": {
+          "description": "The digest of the whole file, in lowercase hexadecimal.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^ed25519:[A-Za-z0-9+/]{43}=$"
+    },
+    "release": {
+      "description": "A version, which says its channel: `1.2.3` is stable, `1.2.3-alpha` or `1.2.3-alpha.2` alpha, and `1.2.3-beta` or `1.2.3-beta.2` beta. A build that is work in progress has its date in UTC and which build of that day it is: `2026.12.22-testing.1` or `2026.12.22-nightly.1`. A date is never compared with a number.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta)(\\.(0|[1-9][0-9]*))?)?$|^[1-9][0-9]{3}\\.([1-9]|1[0-2])\\.([1-9]|[12][0-9]|3[01])-(testing|nightly)\\.[1-9][0-9]*$"
+    },
+    "line": {
+      "description": "A release line, `X.Y`: every version `X.Y.*`, with its pre-releases.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "picture": {
+      "description": "A picture a store shows, and what it must be.",
+      "type": "object",
+      "required": ["url", "sha256", "size", "type", "width", "height"],
+      "properties": {
+        "url": {
+          "description": "Where to get it: an https address, or a path from the folder this file is in.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "sha256": {
+          "description": "The digest of the whole file, in lowercase hexadecimal.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "description": "In bytes, at most 4 MB.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4194304
+        },
+        "type": {
+          "description": "What it is. Only an icon may be an SVG.",
+          "enum": ["image/png", "image/jpeg", "image/webp", "image/svg+xml"]
+        },
+        "width": {
+          "description": "In pixels.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "height": {
+          "description": "In pixels.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        }
+      }
+    }
+  }
+}

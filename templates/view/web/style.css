@@ -1,0 +1,6 @@
+:root { color-scheme: light; font: 1rem/1.5 system-ui, sans-serif; }
+:root[data-mode='dark'] { color-scheme: dark; }
+body { margin: 0; background: Canvas; color: CanvasText; }
+main { max-width: 40rem; margin: auto; padding: 2rem; text-align: center; }
+button { font: inherit; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 0.5rem; }
+button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }

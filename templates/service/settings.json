@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "greeting": { "type": "string", "title": "Greeting", "default": "Hello", "maxLength": 40 },
+    "shout": { "type": "boolean", "title": "Greet me loudly", "default": false, "x-witty-scope": "person" }
+  },
+  "additionalProperties": false
+}

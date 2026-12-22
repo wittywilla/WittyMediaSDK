@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/sdui/9/module-ui.json",
+  "sdui": 9,
+  "module": "{{id}}",
+  "pages": [
+    {
+      "id": "{{id}}",
+      "kind": "custom",
+      "title": "{{name}}",
+      "icon": "star",
+      "sections": [
+        {
+          "id": "lead",
+          "component": "Text",
+          "props": { "role": "body", "text": "Not sure what to watch? Start here." }
+        },
+        {
+          "id": "resume",
+          "component": "Shelf",
+          "props": { "title": "Pick up where you left off" },
+          "source": { "type": "continueWatching" }
+        },
+        {
+          "id": "ideas",
+          "component": "Shelf",
+          "props": {
+            "title": "Something for you",
+            "empty": "message",
+            "emptyText": "Watch a few titles, and ideas will appear here."
+          },
+          "source": { "type": "recommended", "limit": 12 }
+        }
+      ]
+    }
+  ],
+  "navigation": [
+    { "id": "{{id}}", "type": "page", "page": "{{id}}", "placement": { "phone": "more", "tv": "more" } }
+  ]
+}

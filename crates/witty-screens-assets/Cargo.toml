@@ -1,0 +1,11 @@
+[package]
+name = "witty-screens-assets"
+description = "The letters every WittyScreens app draws with, and the golden cases, as constants: no dependencies, no build script"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
