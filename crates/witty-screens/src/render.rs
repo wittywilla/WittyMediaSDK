@@ -20,6 +20,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+mod parts;
+
 /// Why a data source has no answer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SourceError {
@@ -279,7 +281,11 @@ pub(crate) struct Renderer<'a> {
     asked: usize,
     /// A condition looked at the time.
     clock: bool,
-    refresh: i64,
+    /// The soonest of what the section being drawn is waiting for.
+    waiting: i64,
+    /// The column a Table was asked to be sorted by, and whether from the last to the first: told to
+    /// the next source asked.
+    sort: Option<(String, bool)>,
     ids: HashSet<String>,
     totals: HashMap<String, usize>,
 }
@@ -321,7 +327,9 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     r.finish_docks(&mut root);
     join_docks(&mut root);
     r.ensure_legend(&mut root);
+    parts::legend_keys(&mut root);
     apply_tv_level(&mut root, &page, &r.route(), &r.l.form_factor);
+    crate::controls::judge(&mut root);
     focus::stamp(&mut root);
     for s in info.iter_mut().flat_map(|i| &mut i.sections) {
         s.empty = !s.hidden && !shown.contains(s.id.as_str());
@@ -333,7 +341,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
             kind: page.kind.clone(),
             title,
             icon: page.icon.clone(),
-            route: r.route(),
+            route: r.address(),
             variant,
             params: r.page_params(),
             tv: page.tv.clone(),
@@ -350,7 +358,6 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
             source: ctx.source.clone(),
             config_revision: ctx.config_revision,
             ttl_seconds: r.ttl(),
-            refresh_sec: r.refresh,
             language: words::language(&ctx.locale).into(),
             ..Meta::default()
         },
@@ -383,11 +390,16 @@ wire! {
         replace: bool,
         /// Where the page after this one is.
         next: String,
+        /// How the section is kept as it is now, from here on.
+        live: Option<Box<crate::LiveUpdate>>,
+        /// What activating the section itself does now: a Banner's, a Form's.
+        action: Option<Box<Action>>,
     }
 }
 
-/// Answers one page of a section's items. `node` is the ID the section had in the document,
-/// `offset` the cursor, and `season` chooses a season of a SeasonList.
+/// Answers one page of a section's items, or with `offset` 0 the section as it is now. `node` is the
+/// ID the section had in the document, `offset` the cursor, and `season` chooses a season of a
+/// SeasonList. [`Document::apply`] puts the answer into the page.
 pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx: &RenderContext<'_>) -> Result<SectionItems, RenderError> {
     if page.when.as_ref().is_some_and(|c| !evaluate(c, ctx)) {
         return Err(RenderError::NotFound);
@@ -396,6 +408,7 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
     let mut r = Renderer::new(&page, ctx);
     let (sections, _) = r.sections();
     let found = r.find(sections, node).ok_or(RenderError::NotFound)?;
+    r.waiting = 0;
     let mut sec = found.sec.clone();
     if sec.component == "SeasonList" && !season.is_empty() {
         sec.source.insert("season".into(), season.into());
@@ -404,20 +417,16 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
     let mut out = SectionItems { version: VERSION, section: node.into(), ..SectionItems::default() };
     let mut n = Node { component: sec.component.clone(), id: node.into(), ..Node::default() };
     r.ids.insert(node.into());
+    out.replace = offset == 0;
+    let sourced = !sec.source_type().is_empty();
     let shown = match sec.component.as_str() {
-        "Shelf" | "Grid" | "List" | "Carousel" | "NumberedRow" => {
+        "Shelf" | "Grid" | "List" | "Carousel" | "NumberedRow" if sourced => {
             let limit = if offset == 0 { r.first_page(&sec) } else { r.l.budget.page_size };
             r.collection_page(&mut n, &this, offset, limit, false)?
         }
         // Show all: everyone, in place of the first few of each part.
-        "Credits" => {
-            out.replace = offset == 0;
-            offset == 0 && r.credits(&mut n, &this, true)?
-        }
-        "SeasonList" if offset == 0 => {
-            out.replace = true;
-            r.seasons(&mut n, &this)?
-        }
+        "Credits" => offset == 0 && r.credits(&mut n, &this, true)?,
+        "SeasonList" if offset == 0 => r.seasons(&mut n, &this)?,
         "SeasonList" => {
             let (res, _) = r.ask(&sec.source, this.each.as_ref(), offset, r.l.budget.page_size)?;
             for it in &res.items {
@@ -429,6 +438,9 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
             }
             true
         }
+        "Table" => r.table(&mut n, &this, offset)?,
+        // Any other section, as it is now: a guide, a progress, a list of controls.
+        _ if offset == 0 && component(&sec.component).is_some() => r.draw(&mut n, &this, 1)?,
         _ => return Err(RenderError::NotFound),
     };
     if n.state == "error" {
@@ -441,13 +453,19 @@ pub fn render_section(page: &Page, node: &str, offset: usize, season: &str, ctx:
         out.next = more["url"].as_str().unwrap_or("").into();
     }
     if offset == 0 {
-        out.props = n.props;
+        out.live = r.live(&sec, node);
+        out.action = n.action.take();
+        out.props = std::mem::take(&mut n.props);
     }
-    // Cards that arrive later are in their section's focus group. Their order is 0: they come
-    // after what the group has already, in the order given.
-    for c in &mut n.children {
-        c.focus = crate::focus::focusable(c, false).then(|| crate::Focus { order: 0, group: node.into(), default: false });
+    // What arrives later is in its section's focus group. Its order is 0: it comes after what the
+    // group has already, in the order given, until the app has put it into the page.
+    fn ungrouped(n: &mut Node, group: &str) {
+        if crate::focus::focusable(n, false) {
+            n.focus = Some(crate::Focus { order: 0, group: group.into(), default: false });
+        }
+        n.children.iter_mut().for_each(|c| ungrouped(c, group));
     }
+    n.children.iter_mut().for_each(|c| ungrouped(c, node));
     out.items = n.children;
     Ok(out)
 }
@@ -485,6 +503,8 @@ fn guide_look(p: &Props, own: &Props) -> Props {
         ("logos", "logos"),
         ("art", "art"),
         ("previewSide", "side"),
+        ("logoLook", "logoLook"),
+        ("showNames", "names"),
     ] {
         let page = if other && matches!(key, "shape" | "typeface") { &none } else { p };
         if let Some(v) = guide_choice(page, own, key).filter(|v| v.as_str() != Some("auto")) {
@@ -502,6 +522,25 @@ fn guide_look(p: &Props, own: &Props) -> Props {
         look.insert("colors".into(), colours.into());
     }
     look
+}
+
+/// The sets of channels a guide offers, from its source's options `sets` ({value, label} each) and
+/// `set` (the one these rows are of): each with what choosing it does, the page's `chooseSet` with
+/// `set` put in.
+fn guide_sets(p: &Props, own: &Props) -> Vec<Value> {
+    let Some(choose) = p.get("chooseSet").and_then(|a| <Action as serde::Deserialize>::deserialize(a).ok()).filter(sound) else {
+        return Vec::new();
+    };
+    let sets = own.array("sets").iter().filter_map(Value::as_object).filter(|s| !s.text("label").is_empty());
+    let one = |s: &Props| {
+        let (value, label) = (s.id("value"), truncate(s.text("label"), 40));
+        let mut m = json!({"value": value, "label": label, "action": crate::keys::given(choose.clone(), "set", value.clone())});
+        if value == own.id("set") {
+            m["selected"] = true.into();
+        }
+        m
+    };
+    sets.take(60).map(one).collect()
 }
 
 /// The colours of a guide a person may choose.
@@ -561,8 +600,18 @@ impl<'a> Renderer<'a> {
         }
         // The profile's spacing for every page, then this page's own choice over it.
         l = l.with_density(&ctx.density);
-        let mut r =
-            Self { ctx, page, l: Rc::default(), eager: 0, asked: 0, clock: false, refresh: 0, ids: HashSet::new(), totals: HashMap::new() };
+        let mut r = Self {
+            ctx,
+            page,
+            l: Rc::default(),
+            eager: 0,
+            asked: 0,
+            clock: false,
+            waiting: 0,
+            sort: None,
+            ids: HashSet::new(),
+            totals: HashMap::new(),
+        };
         if let Some(p) = r.personal("density") {
             l = l.with_density(&p.density);
         }
@@ -633,7 +682,11 @@ impl<'a> Renderer<'a> {
             if rep.limit > 0 {
                 limit = limit.min(rep.limit as usize);
             }
-            let each = or_missing(resolver.each(&rep.over, &rep.kinds, limit))?.unwrap_or_default();
+            let each = if rep.over == "items" {
+                or_missing(self.each_item(rep, limit))?.unwrap_or_default()
+            } else {
+                or_missing(resolver.each(&rep.over, &rep.kinds, limit))?.unwrap_or_default()
+            };
             out.extend(each.into_iter().take(limit).map(|e| Instance { sec: s, id: copy_id(&s.id, &e), each: Some(e) }));
         }
         Ok(out)
@@ -740,9 +793,28 @@ impl<'a> Renderer<'a> {
         }
     }
 
+    /// The page's address with what it was opened at: a custom page's title, name and what it is of,
+    /// and the tab, so that a link to it opens the same.
+    fn address(&self) -> String {
+        let route = self.route();
+        let custom = route.starts_with("/page/");
+        let about = ["item", "name", "of"].into_iter().filter(|_| custom).map(|k| (k, self.ctx.var(k)));
+        let mut q: Vec<String> = about
+            .chain([("tab", self.ctx.param("tab"))])
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(k, v)| format!("{k}={}", query_escape(v)))
+            .collect();
+        if q.is_empty() {
+            return route;
+        }
+        let join = if route.contains('?') { "&" } else { "?" };
+        q[0].insert_str(0, join);
+        route + &q.join("&")
+    }
+
     /// What the page was opened with, as an app sends it back.
     fn page_params(&self) -> BTreeMap<String, String> {
-        let names = ["library", "item", "show", "season", "collection", "artist", "album", "person"];
+        let names = ["library", "item", "show", "season", "collection", "artist", "album", "person", "name", "of"];
         let mut out: BTreeMap<_, _> = names.iter().map(|k| ((*k).to_owned(), self.ctx.var(k).to_owned())).collect();
         out.insert("q".into(), self.ctx.var("query").into());
         out.extend(self.ctx.params.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k.clone(), v.clone())));
@@ -871,11 +943,37 @@ impl<'a> Renderer<'a> {
         }
         let mut n = Node { component: s.component.clone(), id: self.unique_id(&at.id), ..Node::default() };
         self.scope(&mut n, &s.scope);
-        if self.draw(&mut n, at, depth)? {
+        let outer = std::mem::take(&mut self.waiting);
+        let drawn = self.draw(&mut n, at, depth)?;
+        n.live = self.live(s, &n.id);
+        self.waiting = outer;
+        if drawn {
+            n.show_if = s.show_if.clone().map(Box::new);
             return Ok(Some(n));
         }
         self.ids.remove(&n.id);
         Ok(None)
+    }
+
+    /// How a section is kept as it is now: as the page says, and as often as its source asks while
+    /// something in it is in progress.
+    fn live(&self, s: &Section, id: &str) -> Option<Box<crate::LiveUpdate>> {
+        let mut live = s.live.clone().unwrap_or_default();
+        if self.waiting > 0 && (live.every_sec == 0 || self.waiting < live.every_sec) {
+            live.every_sec = self.waiting;
+        }
+        if live.every_sec == 0 && live.topic.is_empty() {
+            return None;
+        }
+        live.every_sec = live.every_sec.clamp(0, MAX_REFRESH_SEC);
+        live.url = self.more_url(id, 0, &[]);
+        Some(Box::new(live))
+    }
+
+    /// The items a section is repeated over.
+    fn each_item(&mut self, rep: &crate::Repeat, limit: usize) -> Result<Vec<Each>, SourceError> {
+        let (res, _) = self.ask(&rep.source, None, 0, limit)?;
+        Ok(res.items.into_iter().map(|it| Each { key: it.id, label: it.title, kind: it.kind, id: String::new() }).collect())
     }
 
     fn draw(&mut self, n: &mut Node, at: &Instance<'_>, depth: usize) -> Result<bool, RenderError> {
@@ -920,6 +1018,11 @@ impl<'a> Renderer<'a> {
             "SeasonList" => self.seasons(n, at)?,
             "TrackList" => self.tracks(n, at)?,
             "TimeGrid" => self.time_grid(n, at)?,
+            "Table" => self.table(n, at, 0)?,
+            "LogView" => self.log(n, at)?,
+            "Progress" => self.progress(n, at)?,
+            "Code" => self.code(n, at)?,
+            "Countdown" => self.countdown(n, at)?,
             "Credits" => self.credits(n, at, false)?,
             "Banner" => self.banner(n, at)?,
             "DetailHeader" => self.header(n, at)?,
@@ -928,7 +1031,13 @@ impl<'a> Renderer<'a> {
                 self.dock(n, at, depth)?;
                 true
             }
-            "KeyLegend" => key_legend(&self.ctx.locale, n, p),
+            "KeyLegend" => {
+                let keys = self.keys(p, each);
+                if !keys.is_empty() {
+                    n.props.insert("keys".into(), keys.into());
+                }
+                key_legend(&self.ctx.locale, n, p) || n.props.contains_key("keys")
+            }
             "Text" => {
                 copy(&mut n.props, p, &["format", "role", "align", "maxLines"]);
                 fill!("text")
@@ -1030,6 +1139,9 @@ impl<'a> Renderer<'a> {
                 for (k, v) in p.iter().filter(|(k, _)| !matches!(k.as_str(), "view" | "library")) {
                     n.props.insert(k.clone(), self.resolve_value(v));
                 }
+                if !module_of(p.text("view")).is_empty() {
+                    self.opened_with(&mut n.props);
+                }
                 true
             }
             "NativeView" => {
@@ -1039,6 +1151,25 @@ impl<'a> Renderer<'a> {
             }
             _ => false,
         })
+    }
+
+    /// Adds what the page was opened with, by the names its kind and its module's routes declare. What
+    /// the section says itself stays, and all of it stays within what a view may be opened with.
+    fn opened_with(&self, props: &mut Props) {
+        const MOST: usize = 4096;
+        let kind = crate::catalogue::page_kind(&self.page.kind).map_or(&[][..], |k| &k.params);
+        let routes = self.ctx.ui.map_or(&[][..], |ui| ui.routes()).iter().filter(|r| r.page == self.page.id);
+        let mut size = serde_json::to_string(props).map_or(MOST, |s| s.len());
+        for name in kind.iter().chain(routes.flat_map(|r| r.params.keys())) {
+            let value = first_of(&[self.ctx.param(name), self.ctx.var(name)]);
+            // The name, the value as it is written, two more quotes, a colon and a comma.
+            let more = name.len() + Value::from(value).to_string().len() + 4;
+            if value.is_empty() || props.contains_key(name) || name == "view" || size + more > MOST {
+                continue;
+            }
+            size += more;
+            props.insert(name.clone(), value.into());
+        }
     }
 
     /// Whether the app draws this view: one it has built in, or a module's web view when the app
@@ -1106,6 +1237,12 @@ impl<'a> Renderer<'a> {
         }
         if !p.text("native").is_empty() {
             let a = Action::native(p.text("native"));
+            // A module's settings are the page's own module's unless it names another.
+            if a.to == "moduleSettings" {
+                let own = self.ctx.ui.and_then(|ui| ui.page_module(&self.page.id)).unwrap_or(&self.page.scope);
+                let module = first_of(&[&item(), own]).to_owned();
+                return (!module.is_empty()).then(|| Action::module_settings(module));
+            }
             return Some(if item().is_empty() { a } else { a.with("item", item()) });
         }
         let url = p.text("url");
@@ -1139,7 +1276,7 @@ impl<'a> Renderer<'a> {
         let budget = &self.l.budget;
         let mut n = match s.component.as_str() {
             "Grid" => budget.grid_items,
-            "List" | "NumberedRow" | "TrackList" | "SeasonList" => budget.list_items,
+            "List" | "NumberedRow" | "TrackList" | "SeasonList" | "Table" => budget.list_items,
             _ => budget.shelf_items,
         };
         for most in [s.props.int("maxItems", 0), s.source.loose_int("limit")] {
@@ -1166,14 +1303,20 @@ impl<'a> Renderer<'a> {
             limit = limit.min(most - offset);
         }
         let mut filter = BTreeMap::new();
+        if let Some((key, desc)) = self.sort.take() {
+            filter.insert("sort".to_owned(), key);
+            if desc {
+                filter.insert("desc".to_owned(), "true".to_owned());
+            }
+        }
         if source.flag("filterable", false) {
             filter.extend(FILTERS.iter().map(|k| ((*k).to_owned(), self.ctx.param(k).to_owned())).filter(|(_, v)| !v.is_empty()));
         }
         let req = SourceRequest { source: asked, filter, offset, limit };
         let mut res = resolver.items(&req)?;
         let refresh = res.refresh_sec.min(MAX_REFRESH_SEC);
-        if refresh > 0 && (self.refresh == 0 || refresh < self.refresh) {
-            self.refresh = refresh;
+        if refresh > 0 && (self.waiting == 0 || refresh < self.waiting) {
+            self.waiting = refresh;
         }
         if res.items.len() > limit {
             res.items.truncate(limit);
@@ -1308,6 +1451,10 @@ impl<'a> Renderer<'a> {
         if stops {
             n.props.insert("focusable".into(), true.into());
         }
+        let grouped = s.component == "Grid" && p.flag("groups", false);
+        if grouped {
+            n.props.insert("groups".into(), true.into());
+        }
         // Past the device's budget of sections that arrive filled, a row is sent empty with where
         // to ask for it. So is one after many empty ones: a page of empty rows mustn't cost a
         // small server a query for each.
@@ -1367,6 +1514,9 @@ impl<'a> Renderer<'a> {
             }
             if stops {
                 c.props.insert("focusable".into(), true.into());
+            }
+            if grouped && !it.group.is_empty() {
+                c.props.insert("group".into(), truncate(&it.group, self.l.text_limits.title).into());
             }
             if !rows && p.flag("numbered", false) {
                 c.props.insert("rank".into(), place.into());
@@ -1662,6 +1812,14 @@ impl<'a> Renderer<'a> {
         self.eager += 1;
         copy(&mut n.props, p, &["shift"]);
         n.props.insert("look".into(), guide_look(p, &res.options).into());
+        let keys = self.keys(p, at.each.as_ref());
+        if !keys.is_empty() {
+            n.props.insert("keys".into(), keys.into());
+        }
+        let sets = guide_sets(p, &res.options);
+        if !sets.is_empty() {
+            n.props.insert("sets".into(), sets.into());
+        }
         // Phones have no room for a preview, unless the person asked for one.
         let pick = |key: &str| guide_choice(p, &res.options, key);
         let mode = pick("preview").and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "highlight".into());
@@ -1715,6 +1873,14 @@ impl<'a> Renderer<'a> {
             if it.dim {
                 row.props.insert("dim".into(), true.into());
             }
+            if is_hex(&it.accent) {
+                row.props.insert("accent".into(), it.accent.clone().into());
+            }
+            // What the Play key does while the row is highlighted.
+            let play = it.play_action(true).or_else(|| (!it.live.is_empty() && valid_route(&it.live)).then(|| Action::navigate(&it.live)));
+            if let Some(a) = play.filter(|a| !it.dim && sound(a)) {
+                row.props.insert("play".into(), json!(a));
+            }
             if preview {
                 row.props.insert("preview".into(), self.row_preview(it, now));
             }
@@ -1731,6 +1897,12 @@ impl<'a> Renderer<'a> {
                 }
                 if !pr.details.is_empty() {
                     slot.props.insert("details".into(), truncate(&pr.details, self.l.text_limits.subtitle).into());
+                }
+                if !pr.description.is_empty() {
+                    slot.props.insert("description".into(), truncate(&pr.description, self.l.text_limits.synopsis).into());
+                }
+                if !pr.rating.is_empty() {
+                    slot.props.insert("rating".into(), truncate(&pr.rating, 16).into());
                 }
                 if gap {
                     slot.props.insert("kind".into(), "gap".into());
@@ -1769,6 +1941,14 @@ impl<'a> Renderer<'a> {
         let mut m = json!({"title": truncate(on.map_or(&it.title, |pr| &pr.title), self.l.text_limits.title)});
         if let Some(pr) = on.filter(|pr| !pr.subtitle.is_empty()) {
             m["text"] = truncate(&pr.subtitle, self.l.text_limits.subtitle).into();
+        }
+        if let Some(pr) = on.filter(|pr| pr.kind != "gap") {
+            if !pr.description.is_empty() {
+                m["description"] = truncate(&pr.description, self.l.text_limits.synopsis).into();
+            }
+            if !pr.rating.is_empty() {
+                m["rating"] = truncate(&pr.rating, 16).into();
+            }
         }
         if let Some(pr) = on {
             m["time"] = format!("{} to {}", self.time_of_day(pr.start), self.time_of_day(pr.end)).into();
@@ -1907,7 +2087,10 @@ impl<'a> Renderer<'a> {
             n.props.insert("images".into(), images.into());
         }
         let mut buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"));
-        buttons.extend(sound_actions(&it.actions, MODULE_BUTTONS).iter().map(|a| json!(a)));
+        // A module's button may be for some kinds of title only.
+        let fits = |a: &&crate::ItemAction| a.kinds.is_empty() || a.kinds.iter().any(|k| *k == it.kind || it.kinds.contains(k));
+        let own: Vec<_> = it.actions.iter().filter(fits).cloned().collect();
+        buttons.extend(sound_actions(&own, MODULE_BUTTONS).iter().map(|a| json!(a)));
         // The first few buttons stand on their own; the rest go in a More menu.
         let menu = p.int("menuAfter", 0);
         if menu > 0 && (menu as usize) < buttons.len() {
@@ -2129,13 +2312,19 @@ impl<'a> Renderer<'a> {
     }
 
     /// Finds the section a node of the document came from.
-    fn find<'p>(&self, sections: &'p [Section], node: &str) -> Option<Instance<'p>> {
-        for s in sections.iter().filter(|s| s.when.as_ref().is_none_or(|c| evaluate(c, self.ctx))) {
+    fn find<'p>(&mut self, sections: &'p [Section], node: &str) -> Option<Instance<'p>> {
+        let ctx = self.ctx;
+        for s in sections.iter().filter(|s| s.when.as_ref().is_none_or(|c| evaluate(c, ctx))) {
             match &s.repeat {
                 None if s.id == node => return Some(Instance { sec: s, id: node.into(), each: None }),
                 Some(rep) if node.starts_with(&format!("{}-", s.id)) => {
-                    let each =
-                        self.ctx.resolver.and_then(|r| r.each(&rep.over, &rep.kinds, self.l.budget.repeats).ok()).unwrap_or_default();
+                    let most = self.l.budget.repeats;
+                    let each = if rep.over == "items" {
+                        self.each_item(rep, if rep.limit > 0 { most.min(rep.limit as usize) } else { most }).ok()
+                    } else {
+                        self.ctx.resolver.and_then(|r| r.each(&rep.over, &rep.kinds, most).ok())
+                    }
+                    .unwrap_or_default();
                     if let Some(e) = each.into_iter().find(|e| copy_id(&s.id, e) == node) {
                         return Some(Instance { sec: s, id: node.into(), each: Some(e) });
                     }
@@ -2330,7 +2519,8 @@ fn play_label(loc: &str, it: &Item) -> (&'static str, &'static str) {
 const MODULE_BUTTONS: usize = 12;
 
 /// What an address of more items names itself; anything else is in its `query`.
-const MORE_NAMES: [&str; 11] = ["cursor", "season", "item", "show", "library", "collection", "person", "album", "artist", "name", "q"];
+const MORE_NAMES: [&str; 12] =
+    ["cursor", "season", "item", "show", "library", "collection", "person", "album", "artist", "name", "of", "q"];
 
 /// The query of an address of more items: what the page is about by name, and the rest of its address (the filters and
 /// the order) as one.
@@ -2418,6 +2608,8 @@ fn key_legend(loc: &str, n: &mut Node, p: &Props) -> bool {
         ("search", "search"),
         ("tabs", "keyTabs"),
         ("page", "keyPage"),
+        ("play", "play"),
+        ("day", "keyDay"),
         ("top", "keyTop"),
         ("dock", "keyDock"),
         ("help", "keyHelp"),
@@ -2497,7 +2689,7 @@ fn escape(s: &str, keep: &str, space: &str) -> String {
     out
 }
 
-fn query_escape(s: &str) -> String {
+pub(crate) fn query_escape(s: &str) -> String {
     escape(s, "-_.~", "+")
 }
 

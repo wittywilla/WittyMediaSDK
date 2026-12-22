@@ -170,6 +170,11 @@ wire! {
         scope: String,
         /// Keeps profiles from hiding or moving it.
         locked: bool,
+        /// It is asked for again while it is seen, so what it shows stays as it is now.
+        live: Option<LiveUpdate>,
+        /// It is on the page only while this holds of the page's own controls: a switch kept on the
+        /// page (`keep`) that shows or hides it.
+        show_if: Option<ControlCondition>,
         /// The sections inside it.
         children: Vec<Section>,
     }
@@ -183,11 +188,31 @@ impl Section {
 }
 
 wire! {
+    /// How a section is kept as it is now. The app asks for it again while it is on the screen, and
+    /// not while it is scrolled away, its window is hidden or the person paused it.
+    LiveUpdate {
+        ;
+        /// Asks again this many seconds after the last answer: 1 to 300. 0: only when its topic says.
+        every_sec: i64,
+        /// Asks again when the server says this changed: one of the catalogue's liveTopics, or a
+        /// module's own `<module>.<name>`.
+        topic: String,
+        /// The person may stop it for a while: it has a Pause button, and Resume once it is stopped.
+        pausable: bool,
+        /// Where a rendered section is asked for again. The server writes it.
+        url: String,
+    }
+}
+
+wire! {
     /// Makes a section once per thing.
     Repeat {
-        /// What it goes over: libraries, pinnedViews, collections and the catalogue's others.
+        /// What it goes over: libraries, pinnedViews, collections and the catalogue's others, or
+        /// `items`, the items its own `source` gives.
         over: String,
         ;
+        /// For `items`: where they come from. An item's ID stands for $each and its title for {each}.
+        source: Props,
         /// Keeps only libraries, or groups of search results, of these kinds.
         kinds: Vec<String>,
         /// The most copies. 0: the device's limit.
@@ -442,9 +467,16 @@ wire! {
         /// Its place in the focus order.
         focus: Option<Focus>,
         /// "" when ready; "deferred" (ask props.more.url for its items as it nears the screen),
-        /// "empty" or "error". One that failed has why in props.emptyTex
-        /// t when there is something to tell the person.
+        /// "empty" or "error". One that failed has why in props.emptyText when there is something to
+        /// tell the person.
         state: String,
+        /// How it is kept as it is now: ask for its section again while it is seen.
+        live: Option<Box<LiveUpdate>>,
+        /// It is on the page only while this holds of the page's controls.
+        show_if: Option<Box<ControlCondition>>,
+        /// Its showIf doesn't hold now: nothing of it is drawn, read out or a stop. The server works
+        /// it out, and an app again whenever a control changes.
+        hidden: bool,
         /// The theme scope of it and everything in it.
         scope: String,
         /// The colours that scope changes.
@@ -455,19 +487,21 @@ wire! {
 wire! {
     /// What an app does when a node is activated.
     Action {
-        /// navigate, play, native, external, back or command.
+        /// navigate, play, native, external, back, command, upload, download, copy, overview or
+        /// pause.
         #[serde(rename = "type")]
         kind: String,
         ;
-        /// The route (navigate) or the app's own screen (native).
+        /// The route (navigate), the app's own screen (native) or the node it is about (overview,
+        /// pause).
         to: String,
         /// The title to play, or to act on.
         item: String,
-        /// The web address (external).
+        /// The web address (external), or the stream's address on this server (play).
         url: String,
         /// The command.
         op: String,
-        /// More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for
+        /// More values, by kind: {"resume": true} for play, or the rest of its [`crate::Stream`]; {"text"} for copy; {"filename"} for
         /// download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen
         /// (the app sends the file to the server's uploads route with `action=<screen>/<name>`).
         params: Props,
@@ -512,6 +546,11 @@ wire! {
         replace: Vec<Node>,
         /// true: the whole page again; a list of section IDs: those again.
         refresh: Option<Value>,
+        /// Asks for the same again every so many seconds, for what takes a while to be done: at least
+        /// 1. It is over what the sections ask for themselves.
+        refresh_sec: i64,
+        /// For how many seconds it does so: 120 when it isn't said, 600 at most.
+        refresh_for_sec: i64,
         /// What to do next: a follow-up form, as a layer.
         go: Option<Action>,
         /// Closes the layer it was asked from.
@@ -603,6 +642,12 @@ impl Answer {
         self
     }
 
+    /// And ask for the same again every `every` seconds, for `during` seconds.
+    pub fn with_refresh_every(mut self, every: i64, during: i64) -> Self {
+        (self.refresh_sec, self.refresh_for_sec) = (every, during);
+        self
+    }
+
     /// And show a short note.
     pub fn with_message(mut self, text: impl Into<String>, tone: impl Into<String>) -> Self {
         (self.message, self.tone) = (text.into(), tone.into());
@@ -656,6 +701,11 @@ impl Action {
         Self { kind: "native".into(), to: screen.into(), ..Self::default() }
     }
 
+    /// Opens a module's own settings, wherever the app has them.
+    pub fn module_settings(module: impl Into<String>) -> Self {
+        Self::native("moduleSettings").with("item", module.into())
+    }
+
     /// Runs a command.
     pub fn command(op: impl Into<String>, item: impl Into<String>) -> Self {
         Self { kind: "command".into(), op: op.into(), item: item.into(), ..Self::default() }
@@ -696,8 +746,6 @@ wire! {
         config_revision: i64,
         /// How long to show it before asking again.
         ttl_seconds: i64,
-        /// Something on it is in progress: ask again this many seconds after the last answer.
-        refresh_sec: i64,
         /// The language its words are in, when it is not English: the catalogue's `words` locale the
         /// app's own language was read as. What draws the page says its own words in it.
         language: String,
@@ -714,6 +762,9 @@ wire! {
         /// Its name.
         title: String,
         ;
+        /// What else it is, more exactly than its kind: `dvd-iso`, `bluray-folder`. Lower-case words
+        /// joined by dashes. A module's buttons on a title's page can be for some of these only.
+        kinds: Vec<String>,
         /// The line under its name.
         subtitle: String,
         /// What it is about.
@@ -804,7 +855,8 @@ wire! {
         console: String,
         /// A game's other names.
         titles: Option<Titles>,
-        /// The part of a title's credits a person is in.
+        /// What it is grouped under: the part of a title's credits a person is in, and in a Grid with
+        /// `groups` the heading it stands under. Items of one group come one after another.
         group: String,
         /// When and where a person was born.
         born: String,
@@ -830,6 +882,15 @@ wire! {
         /// A channel's live stream, as a route in the app (`/m/madeuptv/watch/7`): a time grid's
         /// preview plays it, muted, once the highlight has settled on the channel.
         live: String,
+        /// A colour of its own, `#rrggbb`: a channel's mark at the edge of its row in a time grid.
+        accent: String,
+        /// Its cells in a Table, by the column's key, each written for the person.
+        cells: BTreeMap<String, String>,
+        /// When it was, in Unix seconds: a log's line.
+        at: i64,
+        /// How it stands: info, success, warning or danger. A Table's row, a log's line or a
+        /// Progress is marked in that colour.
+        tone: String,
     }
 }
 
@@ -860,6 +921,22 @@ wire! {
         glyph: String,
         /// One of the catalogue's icons.
         icon: String,
+        /// On a title's page: only for titles of one of these kinds, by their `kind` or `kinds`.
+        /// Empty: any.
+        kinds: Vec<String>,
+    }
+}
+
+wire! {
+    /// What a key of a remote or a keyboard does on a page, besides moving and selecting.
+    KeyAction {
+        /// red, green, yellow, blue (a remote's colour keys, A to D), play, info or menu.
+        key: String,
+        ;
+        /// What it says in the key legend. Without one it isn't in the legend.
+        label: String,
+        /// What it does. Without an item, a grid's key is about the highlighted slot or row.
+        action: Option<Action>,
     }
 }
 
@@ -896,7 +973,8 @@ wire! {
         unit: String,
         /// What an empty field says.
         placeholder: String,
-        /// The most characters of a field.
+        /// The most characters of a field: 2,000 when it isn't said, and up to 262,144 for one with
+        /// more than one line.
         max_length: i64,
         /// Whether a field has more than one line.
         multiline: bool,
@@ -939,6 +1017,9 @@ wire! {
         /// A command run as soon as it changes, with `params.name` and `params.value`. On failure it
         /// goes back to what it was.
         save: Option<Action>,
+        /// It is the page's own: its value is kept in the app while the page is open, through every
+        /// refresh, and nothing is saved. A section's `showIf` can follow it.
+        keep: bool,
         /// Drawn dimmed and left out of focus.
         disabled: bool,
         /// Why it is.
@@ -963,6 +1044,10 @@ wire! {
         /// What kind of thing it is, in a few words: "2019, Drama". Some looks say it in place of
         /// the subtitle.
         details: String,
+        /// What it is about. A guide says it over the grid while the programme is highlighted.
+        description: String,
+        /// Its certificate, as its country writes it.
+        rating: String,
         /// programme (the default) or gap: time with nothing known.
         kind: String,
         /// Marks after its title: new, live, recording, reminder, encrypted, favourite.

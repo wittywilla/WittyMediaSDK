@@ -18,7 +18,7 @@
 #   scripts/convert-witty-keys.sh               shows what it would change, and changes nothing
 #   scripts/convert-witty-keys.sh <pem-file>    makes the changes, asking before each
 #
-# Needs: bash, gh (signed in as the owner), and witty from WittyModule's testing or later.
+# Needs: bash, gh (signed in as the owner), and witty from WittyMediaSDK's testing or later.
 # Delete this script, with `witty key convert`, once it has run.
 set -euo pipefail
 

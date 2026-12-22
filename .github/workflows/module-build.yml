@@ -21,6 +21,10 @@ on:
         description: The day in UTC, such as 2026-12-22. Today, when it is empty.
         type: string
         default: ""
+      dir:
+        description: The folder witty.json is in, such as crates/mymodule. The repository's own folder when it is empty.
+        type: string
+        default: "."
 
 permissions: {}
 
@@ -51,9 +55,11 @@ jobs:
       # all of them, so one system packs it.
       - name: What to build
         id: matrix
+        env:
+          DIR: ${{ inputs.dir }}
         run: |
           all='[{"platform":"linux-x64","os":"ubuntu-latest"},{"platform":"linux-arm64","os":"ubuntu-24.04-arm"},{"platform":"macos-arm64","os":"macos-latest"},{"platform":"macos-x64","os":"macos-15-intel"},{"platform":"windows-x64","os":"windows-latest"},{"platform":"windows-arm64","os":"windows-11-arm"}]'
-          if jq -e '(.processes // {}) | length > 0' witty.json > /dev/null; then
+          if jq -e '(.processes // {}) | length > 0' "$DIR/witty.json" > /dev/null; then
             echo "matrix={\"include\":$all}" >> "$GITHUB_OUTPUT"
           else
             echo "matrix={\"include\":$(jq -c '[.[0]]' <<<"$all")}" >> "$GITHUB_OUTPUT"
@@ -101,7 +107,7 @@ jobs:
       - name: A C compiler for musl
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends musl-tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
       # A web part that is built before it is packed.
@@ -111,8 +117,9 @@ jobs:
             if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
             npm run build
           fi
-      - uses: wittywilla/WittyModule@testing
+      - uses: wittywilla/WittyMediaSDK@testing
         with:
+          dir: ${{ inputs.dir }}
           strict: "true"
           pack: "true"
           channel: ${{ inputs.channel }}
@@ -121,5 +128,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ inputs.channel }}-${{ matrix.platform }}
-          path: dist/*.wmod
+          path: ${{ inputs.dir }}/dist/*.wmod
           if-no-files-found: error

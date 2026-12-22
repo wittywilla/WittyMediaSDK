@@ -6,6 +6,7 @@
 
 use crate::catalogue::{card_style, icon};
 use crate::render::{Renderer, safe_id};
+use crate::rules::limits;
 use crate::wire::number;
 use crate::{Action, Control, Item, ItemAction, Node, Programme, Props, PropsExt, aspect_height, truncate};
 use serde_json::{Value, json};
@@ -133,6 +134,7 @@ pub(crate) fn sound_actions(list: &[ItemAction], most: usize) -> Vec<ItemAction>
         if !matches!(a.glyph.as_str(), "a" | "b" | "x" | "y") {
             a.glyph.clear();
         }
+        a.kinds.clear(); // it is among these for this title already
     }
     out
 }
@@ -143,8 +145,7 @@ pub(crate) fn sound_actions(list: &[ItemAction], most: usize) -> Vec<ItemAction>
 pub(crate) fn sound(a: &Action) -> bool {
     match a.kind.as_str() {
         "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
-        // A title, or a stream this server made: exactly one, the stream a path under /api/v2/.
-        "play" => a.item.is_empty() != a.url.is_empty() && (a.url.is_empty() || stream_path(&a.url)),
+        "play" => crate::play::sound(a),
         "upload" => !a.params.text("name").is_empty() && !a.op.is_empty() && a.params.get("accept").is_none_or(accepts),
         "copy" => !a.params.text("text").is_empty(),
         _ => true,
@@ -206,6 +207,13 @@ pub(crate) fn clean_control(c: Option<&Control>) -> Option<Control> {
         c.pattern.clear();
     }
     c.save = c.save.filter(sound);
+    // Only a field of more than one line holds a long text.
+    if c.kind == "field" {
+        let most = if c.multiline { limits::LONG_TEXT } else { limits::TEXT } as i64;
+        c.max_length = c.max_length.clamp(0, most);
+    } else {
+        c.multiline = false;
+    }
     match c.kind.as_str() {
         "switch" | "check" | "radio" if !c.value.as_ref().is_some_and(Value::is_boolean) => c.value = Some(false.into()),
         "colour" if !c.value.as_ref().and_then(Value::as_str).is_some_and(is_colour) => {

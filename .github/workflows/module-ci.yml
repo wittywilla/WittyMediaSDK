@@ -17,6 +17,10 @@ on:
         description: More Ubuntu packages the module's crates need to build on Linux, separated by spaces (such as libudev-dev). A module whose Cargo.lock has a system webview (wry or webkit2gtk) gets libwebkit2gtk-4.1-dev and libgtk-3-dev without asking.
         type: string
         default: ""
+      dir:
+        description: The folder witty.json is in, such as crates/mymodule. The repository's own folder when it is empty.
+        type: string
+        default: "."
 
 permissions: {}
 
@@ -104,7 +108,7 @@ jobs:
           if [ -f package.json ] && node -e 'process.exit(require("./package.json").scripts?.test ? 0 : 1)'; then
             echo "test=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.web.outputs.test == 'true'
         with:
           node-version: 22
@@ -114,8 +118,9 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
           npm test
       # witty check --strict, witty test, and a package that isn't signed.
-      - uses: wittywilla/WittyModule@testing
+      - uses: wittywilla/WittyMediaSDK@testing
         with:
+          dir: ${{ inputs.dir }}
           strict: "true"
           pack: "true"
 
@@ -139,7 +144,7 @@ jobs:
           else
             echo "The module has no browser script in package.json, so there is nothing to check in a browser."
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.has.outputs.browser == 'true'
         with:
           node-version: 22
@@ -170,7 +175,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - uses: wittywilla/WittyModule@testing
+      - uses: wittywilla/WittyMediaSDK@testing
         with:
           install-only: "true"
-      - run: witty needs-bump
+      - run: witty -C "$DIR" needs-bump
+        env:
+          DIR: ${{ inputs.dir }}

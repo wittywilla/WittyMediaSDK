@@ -20,4 +20,4 @@ witty pack    # make the package people install
 - `src/main.rs`: what answers them.
 - `settings.json`: what an administrator can set. The server draws the form.
 
-To release it, see `docs/RELEASING.md` in WittyModule: `.github/workflows` already calls the reusable CI and release workflows, and a `v<version>` tag makes a release signed in the `release` environment.
+To release it, see `docs/RELEASING.md` in https://github.com/{{sdkRepo}}: `.github/workflows` already calls the reusable CI and release workflows, and a `v<version>` tag makes a release signed in the `release` environment.

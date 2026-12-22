@@ -246,3 +246,27 @@ async fn a_host_has_the_people_it_is_given_or_only_its_owner() {
     assert_eq!(h.people(), [kid]);
     h.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_has_nothing_made_up() {
+    let (_d, h) = start(|o| o.as_app().owner_only("Pat"));
+    let me = h.people().remove(0);
+    let c = h.client(Some(&me));
+    assert!(c.list_libraries().await.unwrap().libraries.is_empty(), "no library until a folder is added");
+    assert!(h.image_url("http://127.0.0.1:1", &me, "1", "poster", None).is_err(), "no made-up item");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_says_an_item_has_no_picture_instead_of_drawing_one() {
+    let folder = games();
+    let (_d, h) = start(|o| o.as_app().owner_only("Pat").folder_library("Games", "games", folder.path()));
+    finished(&h, 1).await;
+    let me = h.people().remove(0);
+    let library = library_of(&h, "games").await;
+    let item = items(&h, &library, 1).await.remove(0);
+    let url = h.image_url("http://127.0.0.1:1", &me, &item.id, "poster", None).unwrap();
+    let ticket = url.split_once("ticket=").unwrap().1.to_owned();
+    assert_eq!(h.picture(&item.id, &ticket).unwrap_err().status, 404);
+    h.stop().await;
+}

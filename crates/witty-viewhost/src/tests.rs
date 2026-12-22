@@ -535,3 +535,19 @@ async fn a_view_may_load_the_scripts_of_the_host_kit_and_no_others() {
         assert!(p.split(' ').any(|x| x == "blob:"), "{part}: {p}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_views_keep_in_a_file_is_there_the_next_time_and_is_each_persons_own() {
+    let (d, h, _) = live();
+    let file = d.path().join("views.json");
+    let at = || {
+        let v = ViewHost::kept(Arc::new(h.clone()), Options { host: HOST.into(), key: "v".into() }, &file);
+        v.here(v.bridge())
+    };
+    let keep = |person: &str, op: &str| json!({"person": person, "op": op, "key": "place", "value": 7});
+    assert_eq!(page_call(&at(), "POST", "/api/view/storage", keep("1", "set")).await.0, 200);
+    let next = at();
+    assert_eq!(page_call(&next, "POST", "/api/view/storage", keep("1", "get")).await.1, json!({"value": 7}));
+    assert_eq!(page_call(&next, "POST", "/api/view/storage", keep("2", "get")).await.1, json!({}), "another person's is theirs");
+    h.stop().await;
+}

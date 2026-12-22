@@ -29,13 +29,17 @@ mod focus;
 mod frame;
 #[cfg(feature = "scene")]
 pub mod guide;
+mod keys;
 mod layout;
+mod live;
 mod look;
+mod looks;
 mod model;
 mod module;
 mod nav;
 #[cfg(any(feature = "tools", feature = "scene"))]
 mod normalise;
+mod play;
 mod props;
 mod render;
 mod route;
@@ -65,13 +69,17 @@ pub use frame::{
     CornerAt, Frame, FrameCorner, FrameState, NameColour, NameHue, NamePart, NameRun, NormalisedEntry, NormalisedFrame, NormalisedPart,
     ServerName,
 };
+pub use keys::{GuideGo, GuideMove, PAGE_KEYS};
 pub use layout::*;
+pub use live::{Again, Rereads};
 pub use look::*;
+pub use looks::{Elevation, Loading, Motion, elevation, loading, motion};
 pub use model::*;
 pub use module::*;
 pub use nav::*;
 #[cfg(any(feature = "tools", feature = "scene"))]
 pub use normalise::{Element, Normalised, NormalisedFocus, NormalisedPage, normalise, plain_text};
+pub use play::{NOW_PLAYING_SEC, PlayRef, Queued, RENEW_BEFORE_SEC, Stream};
 pub use props::{Props, PropsExt};
 pub use render::{
     Each, RenderContext, RenderError, Resolver, SectionItems, SourceError, SourceRequest, SourceResult, render, render_section,

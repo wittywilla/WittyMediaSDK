@@ -1,10 +1,25 @@
 # Changelog
 
-What changed in WittyModule, newest first. What changed before it had a repository of its own is in the
+What changed in WittyMediaSDK (WittyModule before), newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
 ## 0.10.0-alpha (not released)
 
+- **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
+- **Packing:** `witty pack` takes the file `extends.diagnose.options` names.
+- **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).
+- **Live sections:** a section's `live` asks for it again every so many seconds or at an event, with a Pause button when it is `pausable`; a source's `refreshSec` does the same, and a command's answer can ask for faster rereads for a while. `meta.refreshSec`, which reread a whole page, is gone.
+- **Sections that follow a switch:** `showIf` on a section, and `keep` for a control the page holds without saving it.
+- **Groups and repeats:** a Grid puts headings above its items' groups, and a section repeats over the items of a source.
+- **A page for a module's own kind of library:** `match.libraryKind` takes the kinds in `extends.scan.libraryKinds`, and such a library opens that page.
+- **Long text in a form:** a field with `multiline` holds up to 262,144 characters, and so may a module's setting. An upload's `accept` takes types and endings.
+- **Links keep `of` and `tab`:** a page opens about a thing and at a tab, and what it links to on itself does too.
+- **`kinds` on a module's button:** it is only on titles of those kinds.
+- **The guide:** `keys` for the colour keys, Play and others on the grid and the key legend; Play plays the highlighted row; `description` and `rating` on a programme; `accent` on a channel's row; logos in one colour, on a plate or drawn from the name, with `showNames`; sets of channels above it; moves by a page or a day. The small player over it can be dragged, or moved with the arrow keys.
+- **Settings:** menu rows for general, tasks, language and formats, and `moduleSettings`, which opens a module's own settings from its pages.
+- **Playing a stream from a page:** a `play` action's stream takes a subtitle, a picture, where it begins, whose history it is, what is on now, a fresh address before the old one runs out and sending to another device, and a queue of them. A module's own `key` plays through `playOpen`. See [admin-screens.md](docs/screens/admin-screens.md#actions).
+- **A module's view gets the page's parameters:** `tab`, `of` and whatever else the page was opened with.
+- **Motion, elevation and loading** are the catalogue's `theme`, the same in every app, and still for who asks for less motion.
 - **Items say whose they are:** `module` and `moduleKind` on an item, a module's own word such as `cd` in `Identified.moduleKind` and `LibraryEntry.moduleKind`, and filters and counts by both in `listItems` and `listFacets`. `kind` stays the closed list.
 - **Collections and limits:** `collections` lists only the ones an item is in itself, and another person's private one never. On a call for a person, items over their age limit are left out, and a rating the host doesn't know counts as over it.
 - **Backup, restore, export and removal:** `lifecycleBackedUp` and `lifecycleRestoring` join the lifecycle calls, and [the order of them all](docs/EXTENSION-POINTS.md#backup-restore-export-and-removal) is written down. `WittyHost` does each one, and what fails leaves the data as it was.
@@ -27,6 +42,20 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 - **Whether a stream still runs:** `getTranscode`, for a module's own sessions.
 - **WM1042** takes a `vcruntime*.dll` or `msvcp*.dll` that is bundled in the importing file's own folder, and no longer asks about `ucrtbase.dll` and `api-ms-win-crt-*.dll`, which Windows 10 has.
 - **What is next, over the credits:** `PlayoutEntry.squeeze` shrinks the picture over an item's credits and announces what follows.
+- **Every module also works inside an app, without a server** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs
+  one with no window of its own, and gives the app its menu, its pages as scenes with links, commands, forms, uploads and
+  paging answered, the addresses of its views, and what happens. What only a server can do is left out of the pages.
+  Live sections are reread on their own (`Place::tick`), countdowns run, a page's own keys work (`Place::key`), and streams,
+  queues and what `playOpen` answers play in the app's own player (`App::play`).
+- **Files open straight from the disk** in such an app (`App::open`, `WittyHost::open_file`), with no library and no scan.
+- **What a person keeps can move:** progress, places in books, bookmarks, notes and saves have one documented format, by
+  what is in a file. A module takes part with the operations `exportKept` and `importKept`.
+- `witty app` tries a module that way in the browser.
+- `witty-host` runs a module as an app does: `Options::as_app` has nothing made up (no libraries before a
+  folder is added, no drawn pictures, 501 with WM3001 for `transcode` and `stats.read`), `Options::tools` names
+  the folder of programs an app brings, `Readers::kept` keeps where people stopped in a file, `WittyHost::heard`
+  gives the events the host sends, and a reader view opens the books of a folder library.
+- `witty-viewhost`: `ViewHost::kept` keeps what views store in a file, and a book's file is sent a piece at a time.
 - **Modules run in a sandbox on Windows:** the new `witty-sandbox` crate puts a process in an AppContainer with only its own folders, no network but its egress proxy, and no programs unless it may start them. `witty-hostkit` starts a process in it with `Config::sandbox`, and `contained::listen` makes the pipes only that module can open. The other systems' halves aren't built yet. See [docs/SANDBOX.md](docs/SANDBOX.md).
 - **A failed section says why:** a source that fails with `SourceError::Said` has its words shown in place of "This couldn't be loaded.", in the document as the section's `emptyText`.
 - **Buttons modules add to a title:** a title's `actions` follow DetailHeader's own buttons, at most 12 of them, and may have an `icon`.

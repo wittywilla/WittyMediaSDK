@@ -8,6 +8,13 @@
     "menu": true
   },
   {
+    "screen": "moduleSettings",
+    "label": "Module settings",
+    "description": "A module's own settings, in the app's Settings (action params: item, the module's ID).",
+    "route": "/settings/module/{module}",
+    "icon": "plug"
+  },
+  {
     "screen": "profiles",
     "label": "Who's watching",
     "description": "The profile's own page and the profile switcher.",

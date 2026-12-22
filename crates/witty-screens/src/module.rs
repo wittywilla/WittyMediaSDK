@@ -190,8 +190,11 @@ wire! {
         max: Option<i64>,
         /// What follows a number.
         unit: String,
-        /// The most characters of a text.
+        /// The most characters of a text: 1,000 when it isn't said, 4,000 at most, and up to 262,144
+        /// for one with more than one line.
         max_length: usize,
+        /// A text of more than one line, such as a pasted playlist.
+        multiline: bool,
         /// How much of it a television offers.
         tv: String,
     }
@@ -234,6 +237,8 @@ pub struct ModuleSet {
     views: Vec<EnumOption>,
     pages: Vec<(String, Page)>,
     routes: Vec<crate::RouteSpec>,
+    /// The kinds of library modules add, and the module of each.
+    library_kinds: Vec<(String, String)>,
 }
 
 impl ModuleUi {
@@ -332,6 +337,44 @@ impl ModuleSet {
             }
         }
         self
+    }
+
+    /// Tells the set the kinds of library a module's manifest declares (`extends.scan.libraryKinds`
+    /// in its witty.json). A page's `match.libraryKind`, a condition and a repeat may then name one.
+    /// Call it for each module, after [`ModuleSet::new`]; a kind the catalogue has is the server's,
+    /// and one another module declared first stays that module's.
+    #[must_use]
+    pub fn with_library_kinds<K: AsRef<str>>(mut self, module: &str, kinds: impl IntoIterator<Item = K>) -> Self {
+        for kind in kinds {
+            let kind = kind.as_ref();
+            if !kind.is_empty() && !self.has_library_kind(kind) {
+                self.library_kinds.push((kind.to_owned(), module.to_owned()));
+            }
+        }
+        self
+    }
+
+    /// Whether there is such a kind of library: the catalogue's or a module's.
+    pub fn has_library_kind(&self, kind: &str) -> bool {
+        catalogue().lists.library_kinds.iter().any(|k| k == kind) || self.library_kinds.iter().any(|(k, _)| k == kind)
+    }
+
+    /// Every kind of library there is: the catalogue's, then the modules'.
+    pub fn library_kinds(&self) -> Vec<String> {
+        catalogue().lists.library_kinds.iter().chain(self.library_kinds.iter().map(|(k, _)| k)).cloned().collect()
+    }
+
+    /// The module that declares this kind of library.
+    pub fn library_kind_module(&self, kind: &str) -> Option<&str> {
+        self.library_kinds.iter().find(|(k, _)| k == kind).map(|(_, m)| m.as_str())
+    }
+
+    /// The page a library of a module's own kind opens: a library page of that module matched to the
+    /// kind. An administrator's page for the library itself comes before it.
+    pub fn library_page(&self, kind: &str) -> Option<&Page> {
+        let module = self.library_kind_module(kind)?;
+        let own = |p: &&Page| p.kind == "library" && p.matches.as_ref().is_some_and(|m| m.library == 0 && m.library_kind == kind);
+        self.pages.iter().filter(|(m, _)| m == module).map(|(_, p)| p).find(own)
     }
 
     /// The modules' files, by module.
@@ -463,6 +506,9 @@ impl ModuleSet {
             p.options.clone_from(&ops);
         }
         c.lists.native_views.extend(self.views.iter().cloned());
+        if !self.library_kinds.is_empty() {
+            c.lists.library_kinds.extend(self.library_kinds.iter().map(|(k, _)| k.clone()));
+        }
         let view = c.components.iter_mut().filter(|x| x.kind == "NativeView").flat_map(|x| &mut x.props).find(|p| p.name == "view");
         if let Some(view) = view {
             view.options.extend(self.views.iter().cloned());
@@ -509,6 +555,8 @@ pub(crate) fn expand_component(c: &ModuleComponent, used: &Section) -> Section {
         (Some(a), Some(b)) => Some(Condition { all: vec![a, b], ..Condition::default() }),
         (a, b) => a.or(b),
     };
+    out.live = used.live.clone().or(out.live);
+    out.show_if = used.show_if.clone().or(out.show_if);
     out.repeat = used.repeat.clone().or(out.repeat);
     if !used.scope.is_empty() {
         out.scope.clone_from(&used.scope);
@@ -526,6 +574,7 @@ fn fill_section(t: &Section, values: &Props, prefix: &str) -> Section {
         out
     };
     Section {
+        repeat: t.repeat.as_ref().map(|r| crate::Repeat { source: fill_map(&r.source, values), ..r.clone() }),
         props: fill_map(&t.props, values),
         source: fill_map(&t.source, values),
         children: t.children.iter().map(child).collect(),
@@ -567,6 +616,7 @@ pub(crate) fn placeholders(t: &Section) -> BTreeSet<String> {
     }
     let mut out = BTreeSet::new();
     t.props.values().chain(t.source.values()).for_each(|v| walk(v, &mut out));
+    t.repeat.iter().flat_map(|r| r.source.values()).for_each(|v| walk(v, &mut out));
     t.children.iter().for_each(|c| out.extend(placeholders(c)));
     out
 }

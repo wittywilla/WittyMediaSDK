@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+
+/* What pages look like comes from the renderer every app shares. This is only what holds them, and the
+   few boxes that hold a real field of the system. Their colours are the page's own. */
+
+@font-face { font-family: "Inter"; src: url("/app/fonts/inter.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Witty Narrow"; src: url("/app/fonts/narrow.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Witty Narrow"; src: url("/app/fonts/narrow-bold.woff2") format("woff2"); font-weight: 700; }
+@font-face { font-family: "Witty Mono"; src: url("/app/fonts/mono.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "Witty Serif"; src: url("/app/fonts/serif.woff2") format("woff2"); font-weight: 400 700; }
+
+:root {
+  --bg: #101014; --bg2: #18181e; --fg: #f2f2f5; --fg2: #b4b4c0; --accent: #8f8cff; --accentFg: #101014;
+  --border: #33333c; --controlLine: #6b6b78; --danger: #ff8a80; --focus: #c9c7ff; --hover: #ffffff14; --scrim: #000000a0;
+  --card: 12px; --button: 10px; --field: 8px;
+  font: 16px/1.45 "Inter", sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #ffffff; --bg2: #f5f5f8; --fg: #15151a; --fg2: #55555f; --accent: #4a48c4; --accentFg: #ffffff; --border: #d6d6de; --controlLine: #7a7a86; --danger: #b3261e; --focus: #4a48c4; --hover: #0000000f; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--fg); }
+#app { position: fixed; inset: 0; }
+#skip { position: fixed; top: -80px; left: 12px; z-index: 50; padding: 8px 14px; border-radius: var(--button); background: var(--accent); color: var(--accentFg); }
+#skip:focus { top: 12px; }
+
+/* A place: the frame over the page, and the page in a box that scrolls. */
+.place { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+.scrolls { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; outline: none; }
+.content { position: relative; overflow: hidden; }
+.frame, .dock { position: absolute; z-index: 2; pointer-events: none; }
+.frame { inset: 0; }
+.paint, .told, .stops, .shows { position: absolute; inset: 0; pointer-events: none; }
+.p, .told > *, .stop, .row, .shows > *, .line { position: absolute; }
+.line { white-space: pre; overflow: visible; }
+.p img { width: 100%; height: 100%; display: block; border-radius: inherit; }
+.p svg { width: 100%; height: 100%; display: block; }
+.when { visibility: hidden; }
+.when.on { visibility: visible; }
+.row { overflow: auto hidden; scrollbar-width: none; pointer-events: auto; }
+.row.down { overflow: hidden auto; }
+.row::-webkit-scrollbar { display: none; }
+.row > .in { position: relative; }
+.stop { pointer-events: auto; cursor: pointer; outline: none; user-select: none; -webkit-user-select: none; background: none; border: 0; padding: 0; }
+.stop[aria-disabled="true"] { cursor: default; }
+.told > * { overflow: hidden; color: transparent; }
+.shows > * { pointer-events: auto; border: 0; }
+.shows iframe, .whole iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
+.turn { position: absolute; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--scrim); color: #fff; font: inherit; pointer-events: auto; cursor: pointer; }
+
+/* A field of the system, over the box the page draws for it. */
+.typed { position: absolute; pointer-events: auto; border: 0; margin: 0; padding: 0 10px; font: inherit; color: var(--fg); background: var(--bg2); border-radius: var(--field); outline: 2px solid var(--focus); }
+input.search { outline: none; background: transparent; padding: 0; }
+input.search:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+
+/* What plays or reads has the whole window, under a bar that is always there. */
+.whole { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.bar { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 12px; background: var(--bg2); border-bottom: 1px solid var(--border); }
+.bar h1 { font-size: 16px; font-weight: 600; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whole > .fills { flex: 1; min-height: 0; position: relative; }
+.place.hides .bar { display: none; }
+
+button.plain, .box button { min-height: 40px; padding: 8px 16px; border: 1px solid var(--controlLine); border-radius: var(--button); background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
+button.plain:hover, .box button:hover { background: var(--hover); }
+.box button.first { background: var(--accent); border-color: var(--accent); color: var(--accentFg); }
+button.plain:focus-visible, .box :is(button, input, textarea, select):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* A layer over the page, and the boxes that ask something. */
+dialog { padding: 0; border: 1px solid var(--border); border-radius: var(--card); background: var(--bg); color: var(--fg); max-width: none; max-height: none; overflow: hidden; box-shadow: 0 24px 80px #0008; }
+dialog::backdrop { background: var(--scrim); }
+dialog.layer .bar { justify-content: space-between; }
+dialog.layer .holds { position: relative; }
+.box { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 20px; }
+.box h2 { margin: 0 0 12px; font-size: 19px; }
+.box p { margin: 0 0 14px; color: var(--fg2); overflow-wrap: anywhere; }
+.box label { display: block; margin: 0 0 14px; }
+.box :is(input:not([type="range"], [type="color"]), textarea, select) { display: block; width: 100%; min-height: 40px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--controlLine); border-radius: var(--field); background: var(--bg2); color: var(--fg); font: inherit; }
+.box input[type="range"] { width: 100%; }
+.box .ends { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.box .list { display: grid; gap: 6px; }
+.box .list button { text-align: start; border-color: transparent; }
+.box .list button[aria-checked="true"] { border-color: var(--accent); font-weight: 600; }
+.box .letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.box .letters button { padding: 8px 0; }
+.box.plays { width: min(960px, calc(100vw - 32px)); }
+.box video { width: 100%; max-height: 70vh; min-height: 120px; background: #000; }
+/* What has no beginning or end has no time line. */
+video.live::-webkit-media-controls-timeline { display: none; }
+.box .on { display: grid; gap: 2px; margin: 10px 0 0; }
+.box .on b { color: var(--fg); }
+
+#notes { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 60; display: grid; gap: 8px; width: min(520px, calc(100vw - 32px)); pointer-events: none; }
+.note { pointer-events: auto; display: flex; align-items: start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-inline-start: 4px solid var(--accent); border-radius: var(--field); background: var(--bg2); color: var(--fg); box-shadow: 0 8px 30px #0006; }
+.note.danger { border-inline-start-color: var(--danger); }
+.note div { flex: 1; overflow-wrap: anywhere; }
+.note b { display: block; }
+.note button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 28px; min-height: 28px; }
+#scan { position: fixed; bottom: 12px; inset-inline-end: 12px; z-index: 40; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--bg2); color: var(--fg2); font-size: 14px; pointer-events: none; }
+.gone { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--bg); padding: 24px; }
+
+@media (forced-colors: active) {
+  .stop:focus-visible { outline: 3px solid Highlight; }
+}

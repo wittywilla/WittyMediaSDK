@@ -120,6 +120,36 @@ let scene = stage.scene(&view, &mut measure);
 
 `Stage::dock` is the bar at the bottom, or the sheet that takes its place.
 
+### What moves, and what is lit
+
+- **Time.** Set `view.elapsed` to how many seconds ago the page came. A Countdown and a guide's line at now
+  follow it, never the device's clock. `scene.ticks` says in how many seconds to draw again (0: nothing
+  counts), and `Document::expired` what a countdown that ran out asks for.
+- **Loading.** The pieces in `scene.pulses` stand for what is still coming. Paint them as strong as
+  `loading(reduce_motion).seen(ms)` says.
+- **Motion and elevation.** `motion("focus" | "reveal" | "page" | "layer" | "toast" | "value", reduce_motion)`
+  says how long a change takes, its curve, and how far it slides or grows; with less motion asked for it is a
+  short fade or nothing. `elevation("raised" | "layer" | "toast")` is the shadow of a surface, and `scene.raised`
+  names the pieces that have one. All of it is the catalogue's `theme`: no app has times or shadows of its own.
+- **A tinted picture.** A `Picture` piece with a `tint` is drawn in that one colour, by its own transparency.
+- **A log scrolls by itself.** While focus is on one, give Up and Down to `scene.scroll` first; it answers false
+  at the end, and focus goes on.
+
+### Keys
+
+A TimeGrid and a KeyLegend take `keys`: `{"key": "red", "label": "Record", "op": …}`, for `red`, `green`, `yellow`
+and `blue` (a remote's A to D), `play`, `info` and `menu`, each with one of `to`, `native`, `op` and `copy`. On a
+guide `{item}` in `to`, and a command's `item`, are the highlighted programme, and `{row}` its channel. Those with
+a label stand in the key legend, where a pointer can press the ones that aren't about a programme.
+
+Ask `Document::key_action(focused, key)` first for each of these keys. Without an entry of its own, `play` on a
+guide plays the highlighted row. `Document::guide_move` answers a guide's own keys: a page of rows up or down, a
+day back or on, and now.
+
+A guide's `chooseSet` makes chips above it of the sets its source answers, or a FilterBar may aim at it. `logoLook`
+is `auto`, `mono` (white on dark, dark on light) or `plate`; `showNames` puts a channel's name under its logo
+(true), or leaves it out (false). A channel without a logo then has one drawn from its name.
+
 A browser lays pages out with CSS, so it can't use `Stage`. It proves that it draws the same thing
 another way: it writes the layout it made of every golden case, in the form `expected.layout` has, and
 `witty screens test --layouts <folder>` compares them. It does the same for its frame: for every golden
@@ -171,7 +201,11 @@ let over = frame.scene(&state, Some(&document), &mut measure);
 7. `frame.dock_at(doc, width, height)` is where the page's dock (`Stage::dock`, as wide and high as its
    `DockScene` says) goes: at the foot, above a bar there; under the bar at the top; or, when the look puts
    it at the side, a column at the end edge that the page's window leaves room for.
-8. A language read from the right mirrors the frame: a side menu is on the right, a bar's tabs run from
+8. A view that goes on in a corner (`FrameState.corner`) is at `frame.corner_at`. A drag moves it with
+   `move_corner`; its Move button lets the arrow keys do so, through `nudge_corner`, which an app asks before it
+   moves focus. Its `place` is a share of the room, so it stays in a window of another size; keep it for the
+   next time, and turn `moving` off at Back.
+9. A language read from the right mirrors the frame: a side menu is on the right, a bar's tabs run from
    the right. Text scale grows the bars; the window's insets (a notch, a system bar) are kept clear.
 
 The golden frames in [frames](../../schemas/sdui/9/frames) show every menu style on its devices with a page

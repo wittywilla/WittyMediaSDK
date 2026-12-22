@@ -454,7 +454,7 @@ impl Drop for Told {
 }
 
 /// What Windows calls, from a thread of its own, when the process has ended.
-unsafe extern "system" fn over(hears: *mut c_void, _: bool) {
+unsafe extern "system" fn over(hears: *mut c_void, _: u8) {
     // SAFETY: this is the Hears given with the wait, which Told keeps until no call can come.
     let hears = unsafe { &*hears.cast::<Hears>() };
     if let Some(f) = hears.lock().unwrap_or_else(PoisonError::into_inner).take() {

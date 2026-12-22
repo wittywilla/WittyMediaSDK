@@ -5,7 +5,7 @@
 
 use axum::http::{header::AUTHORIZATION, request::Parts};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD as B64, Engine};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Mutex, time::Duration};

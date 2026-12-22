@@ -213,6 +213,8 @@ pub struct View {
     /// The node focus was last on in each focus group, by the group's ID. [`View::focused`]
     /// keeps it, and [`Scene::next`] goes back to it when focus comes into the group again.
     pub remembered: BTreeMap<String, String>,
+    /// How many seconds ago the page came: what counts down and a guide's line at now follow it.
+    pub elapsed: i64,
 }
 
 impl View {
@@ -453,6 +455,10 @@ pub enum Paint<'d> {
         corner: f32,
         /// Shown until it is there.
         before: Colour,
+        /// Drawn in this one colour, as much of it as the picture has of its own: a logo that reads
+        /// on any ground.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tint: Option<Colour>,
     },
     /// One of the catalogue's icons.
     Icon {
@@ -515,6 +521,9 @@ pub struct Scroller<'d> {
     /// [`View::rows`] all the same, and `content` is its height.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub down: bool,
+    /// Its offset while [`View::rows`] has none for it: a log stands at its newest line.
+    #[serde(skip_serializing_if = "crate::wire::is_default")]
+    pub start: f32,
 }
 
 /// Something that can be selected.
@@ -604,6 +613,9 @@ pub struct Access<'d> {
     /// A secret the page lets someone show while typing it: the app offers Show and Hide.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reveal: bool,
+    /// A field that takes more than one line.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub multiline: bool,
 }
 
 /// A value between two ends, for a screen reader.
@@ -658,6 +670,29 @@ pub struct Scene<'d> {
     /// one at a time. One it can't play leaves the painted picture showing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub live: Vec<Live<'d>>,
+    /// The live sections near the window, for [`crate::Rereads::due`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refresh: Vec<&'d str>,
+    /// Something here follows the clock: draw it again in this many seconds, with [`View::elapsed`]
+    /// that much on. 0: nothing does.
+    #[serde(skip_serializing_if = "crate::wire::is_default")]
+    pub ticks: u32,
+    /// The pieces, by their places in `pieces`, that stand for what is still coming and pulse as
+    /// [`crate::loading`] says. None when the person asked for less motion.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pulses: Vec<usize>,
+    /// The pieces that stand above the page, with the [`crate::elevation`] whose shadow each has.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub raised: Vec<Raised>,
+}
+
+/// A piece that stands above the page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Raised {
+    /// Its place in [`Scene::pieces`].
+    pub piece: usize,
+    /// The elevation: raised, layer or toast.
+    pub level: &'static str,
 }
 
 /// A live stream to play in a box of the page.
@@ -700,7 +735,7 @@ impl Scene<'_> {
     /// Where a stop is seen, its row's offset taken off.
     fn seen(&self, s: &Stop<'_>, view: &View) -> Rect {
         let Some(row) = s.scroller.map(|i| &self.scrollers[i]) else { return s.rect };
-        let along = view.rows.get(row.node).copied().unwrap_or(0.0);
+        let along = view.rows.get(row.node).copied().unwrap_or(row.start);
         if row.down {
             return Rect { y: s.rect.y - along, ..s.rect };
         }
@@ -747,6 +782,28 @@ impl Scene<'_> {
         let into = group_of(&self.stops[best]);
         let last = view.remembered.get(into).and_then(|node| self.stops.iter().position(|s| s.node == node && group_of(s) == into));
         Some(last.unwrap_or(best))
+    }
+
+    /// Moves a box that scrolls down by itself, such as a log, when focus is on it: answers whether
+    /// it moved, and at its end focus goes on instead.
+    pub fn scroll(&self, stop: usize, towards: Towards, view: &mut View) -> bool {
+        let Some(row) = self.stops.get(stop).and_then(|s| self.scrollers.iter().find(|r| r.down && r.node == s.node)) else {
+            return false;
+        };
+        let by = match towards {
+            Towards::Up => -row.rect.h / 3.0,
+            Towards::Down => row.rect.h / 3.0,
+            _ => return false,
+        };
+        let most = (row.content - row.rect.h).max(0.0);
+        let at = view.rows.get(row.node).copied().unwrap_or(row.start).min(most);
+        let to = (at + by).clamp(0.0, most);
+        if (to - row.start).abs() < 1.0 {
+            view.rows.remove(row.node); // back where it stands by itself
+        } else if (to - at).abs() > 0.5 {
+            view.rows.insert(row.node.into(), to);
+        }
+        (to - at).abs() > 0.5
     }
 
     /// The nearest stop that way from a place, leaving one out.

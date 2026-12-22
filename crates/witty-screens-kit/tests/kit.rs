@@ -169,7 +169,7 @@ fn a_module_view_needs_sections_for_apps_without_web_views() {
             "sections": [{"id": "v", "component": "NativeView", "props": {"view": "madeup.timeline"}, "children": children}]}]})
         .to_string()
     };
-    let views = || vec![("timeline".to_owned(), "Timeline".to_owned())];
+    let views = || witty_screens_kit::Declared { views: vec![("timeline".to_owned(), "Timeline".to_owned())], ..Default::default() };
     let lint = |text: String| {
         let (file, found) = witty_screens_kit::read("screens.json", &text, views());
         assert!(found.is_empty(), "{found:?}");
@@ -178,7 +178,7 @@ fn a_module_view_needs_sections_for_apps_without_web_views() {
     assert!(lint(module(json!([]))).iter().any(|c| c == "SD3007"));
     let grid = json!([{"id": "g", "component": "Grid", "source": {"type": "browse"}}]);
     assert!(!lint(module(grid)).iter().any(|c| c == "SD3007"));
-    let (_, found) = witty_screens_kit::read("screens.json", &module(json!([])), Vec::new());
+    let (_, found) = witty_screens_kit::read("screens.json", &module(json!([])), Default::default());
     assert!(!found.is_empty(), "a view the module's manifest doesn't declare is refused");
 }
 

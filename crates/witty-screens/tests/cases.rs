@@ -81,7 +81,7 @@ fn every_case_is_made_of_valid_pages() {
             .flat_map(|m| {
                 let views: Vec<_> =
                     case.input.module_views.get(&m.module).into_iter().flatten().map(|(n, t)| (n.clone(), t.clone())).collect();
-                validate_module(m, "", &views)
+                validate_module(m, "", &views, case.input.module_library_kinds.get(&m.module).map_or(&[], Vec::as_slice))
             })
             .collect();
         issues.extend(validate_page(&case.input.page, &case.input.modules()));

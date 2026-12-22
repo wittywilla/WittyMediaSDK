@@ -486,6 +486,21 @@
       "title": "Server",
       "rows": [
         {
+          "id": "general",
+          "key": "rowGeneral",
+          "title": "General",
+          "icon": {
+            "android": "tune",
+            "apple": "slider.horizontal.3",
+            "web": "Settings"
+          },
+          "tint": "#5d6474",
+          "path": "/settings/general",
+          "when": [
+            "admin"
+          ]
+        },
+        {
           "id": "libraries",
           "key": "rowLibraries",
           "title": "Libraries",
@@ -544,6 +559,21 @@
           },
           "tint": "#5d6474",
           "path": "/fix-matches",
+          "when": [
+            "admin"
+          ]
+        },
+        {
+          "id": "language",
+          "key": "rowLanguage",
+          "title": "Language and region",
+          "icon": {
+            "android": "language",
+            "apple": "globe",
+            "web": "Globe"
+          },
+          "tint": "#5d6474",
+          "path": "/settings/language",
           "when": [
             "admin"
           ]
@@ -636,6 +666,36 @@
           },
           "tint": "#5d6474",
           "path": "/settings/library-transcoding",
+          "when": [
+            "admin"
+          ]
+        },
+        {
+          "id": "formats",
+          "key": "rowFormats",
+          "title": "File formats",
+          "icon": {
+            "android": "video_file",
+            "apple": "doc.badge.gearshape",
+            "web": "File"
+          },
+          "tint": "#5d6474",
+          "path": "/settings/formats",
+          "when": [
+            "admin"
+          ]
+        },
+        {
+          "id": "tasks",
+          "key": "rowTasks",
+          "title": "Scheduled tasks",
+          "icon": {
+            "android": "schedule",
+            "apple": "clock.arrow.circlepath",
+            "web": "Clock"
+          },
+          "tint": "#5d6474",
+          "path": "/settings/tasks",
           "when": [
             "admin"
           ]

@@ -299,13 +299,13 @@ fn mix(a: Colour, b: Colour, t: f32) -> Colour {
     })))
 }
 
-fn readable_on(under: Colour) -> Colour {
+pub(crate) fn readable_on(under: Colour) -> Colour {
     if under.contrast(WHITE) >= under.contrast(BLACK) { WHITE } else { BLACK }
 }
 
 /// A colour moved towards black or white until it reads on all of these; on the first of them, when
 /// no colour reads on every one.
-fn legible(colour: Colour, on: &[Colour], need: f64) -> Colour {
+pub(crate) fn legible(colour: Colour, on: &[Colour], need: f64) -> Colour {
     let reads = |c: Colour| on.iter().all(|s| c.contrast(*s) >= need);
     for towards in [readable_on(on[0]), readable_on(colour)] {
         let mut c = colour;

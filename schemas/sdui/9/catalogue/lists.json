@@ -143,6 +143,10 @@
     {
       "value": "searchGroups",
       "label": "Each group of search results, best first"
+    },
+    {
+      "value": "items",
+      "label": "Each item of a source of its own"
     }
   ],
   "formFactors": [
@@ -539,5 +543,15 @@
     "thu",
     "fri",
     "sat"
+  ],
+  "liveTopics": [
+    "library.item.added",
+    "library.item.changed",
+    "library.item.removed",
+    "library.scan.started",
+    "library.scan.progress",
+    "library.scan.finished",
+    "library.removed",
+    "activity.changed"
   ]
 }

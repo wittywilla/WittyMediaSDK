@@ -134,5 +134,5 @@ jobs:
         run: node --test sdk/ts/*.test.mjs
       - name: One ref everywhere
         run: |
-          refs="$(grep -rhoE 'wittywilla/WittyModule[A-Za-z/._-]*@[A-Za-z0-9/._-]+' .github/workflows/module-*.yml templates/workflows | sed 's/.*@//' | sort -u)"
-          [ "$(echo "$refs" | wc -l)" -eq 1 ] || { echo "The workflows name more than one ref of WittyModule:"; echo "$refs"; exit 1; }
+          refs="$(grep -rhoE '(wittywilla/WittyMediaSDK|\{\{sdkRepo\}\})[A-Za-z/._-]*@[A-Za-z0-9/._-]+' .github/workflows/module-*.yml templates/workflows | sed 's/.*@//' | sort -u)"
+          [ "$(echo "$refs" | wc -l)" -eq 1 ] || { echo "The workflows name more than one ref of WittyMediaSDK:"; echo "$refs"; exit 1; }

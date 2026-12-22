@@ -760,6 +760,13 @@
         "default": true
       },
       {
+        "name": "groups",
+        "type": "bool",
+        "label": "Group headings",
+        "help": "Puts a heading over each run of cards that have the same group: an item's group, from its source. The source gives the items of one group one after another.",
+        "default": false
+      },
+      {
         "name": "maxItems",
         "type": "int",
         "label": "Most cards at first",
@@ -1136,6 +1143,11 @@
         "type": "object",
         "label": "Control",
         "shape": "Control"
+      },
+      {
+        "name": "group",
+        "type": "string",
+        "label": "The group it is in: its heading in a Grid with groups"
       }
     ],
     "renders": {
@@ -2453,7 +2465,7 @@
   {
     "type": "KeyLegend",
     "label": "Key legend",
-    "description": "A line of key hints (\"OK Select\", \"Menu Options\") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock.",
+    "description": "A line of key hints (\"OK Select\", \"Menu Options\") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock. What the page's guides and its own keys do is added to it.",
     "icon": "info",
     "category": "text",
     "authored": true,
@@ -2497,6 +2509,14 @@
             "label": "Page up and down"
           },
           {
+            "value": "day",
+            "label": "A day back or on"
+          },
+          {
+            "value": "play",
+            "label": "Play"
+          },
+          {
             "value": "top",
             "label": "Jump to top"
           },
@@ -2509,6 +2529,12 @@
             "label": "Help for the keys"
           }
         ]
+      },
+      {
+        "name": "keys",
+        "type": "list",
+        "label": "Keys of the page's own",
+        "help": "What a key does on this page: each has a key (red, green, yellow, blue, play, info or menu), a label, and one of to, native, op and copy. They are in the legend, and can be pressed there."
       }
     ],
     "rendered": [
@@ -2517,6 +2543,12 @@
         "type": "list",
         "label": "Keys",
         "shape": "LegendKey"
+      },
+      {
+        "name": "keys",
+        "type": "list",
+        "label": "What keys do",
+        "shape": "KeyAction"
       }
     ],
     "renders": {
@@ -2542,13 +2574,18 @@
       "colors": {
         "outline": "borderStrong",
         "surface": "bg3",
-        "text": "fg2"
+        "text": "fg2",
+        "focus": "focus",
+        "hover": "hover",
+        "pressed": "pressed"
       },
       "type": {
         "label": "caption"
       },
       "shape": {
-        "keycap": "badge"
+        "keycap": "badge",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
       }
     }
   },
@@ -3469,6 +3506,18 @@
         "help": "What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or \"now\". Usually a navigate to the same page with ?at=."
       },
       {
+        "name": "keys",
+        "type": "list",
+        "label": "Keys",
+        "help": "What a key does while focus is on this: each has a key (red, green, yellow, blue, play, info or menu), a label for the key legend, and one of to, native, op and copy. {item} in an address is the highlighted slot, {row} its row, and a command without an item is about the slot and has params.row. Without one for play, Play plays the highlighted row."
+      },
+      {
+        "name": "chooseSet",
+        "type": "action",
+        "label": "Choose a set",
+        "help": "What runs when the person chooses another set of channels, with params.set added (in the address of a navigate): the sets are the source's options.sets ({value, label} each) and options.set is the one shown."
+      },
+      {
         "name": "rowsPerPage",
         "type": "int",
         "label": "Rows per page",
@@ -3646,6 +3695,37 @@
         "default": true
       },
       {
+        "name": "logoLook",
+        "type": "enum",
+        "label": "Logo colours",
+        "help": "Mono draws each logo in one colour that reads on its row, whatever the theme; plate draws it in its own colours on a light plate. A row with no logo gets one drawn from its name.",
+        "default": "auto",
+        "options": [
+          {
+            "value": "auto",
+            "label": "As the look has it"
+          },
+          {
+            "value": "colour",
+            "label": "In colour"
+          },
+          {
+            "value": "mono",
+            "label": "One colour"
+          },
+          {
+            "value": "plate",
+            "label": "In colour on a plate"
+          }
+        ]
+      },
+      {
+        "name": "showNames",
+        "type": "bool",
+        "label": "Channel names",
+        "help": "On: under the logo. Off: the logo alone. Left out: beside the logo, where there is room."
+      },
+      {
         "name": "art",
         "type": "bool",
         "label": "Picture behind the top",
@@ -3815,6 +3895,18 @@
         "type": "object",
         "label": "The look it is drawn in",
         "shape": "GuideLook"
+      },
+      {
+        "name": "keys",
+        "type": "list",
+        "label": "What keys do",
+        "shape": "KeyAction"
+      },
+      {
+        "name": "sets",
+        "type": "list",
+        "label": "The sets to choose from",
+        "shape": "GuideSet"
       }
     ],
     "renders": {
@@ -3827,7 +3919,7 @@
       "error": "Its heading and one line, \"Couldn't load this\", with a Retry button.",
       "loading": "Its header of times and grey rows, pulsing unless the device asks for reduced motion."
     },
-    "a11y": "Role: grid, named by its heading. Each row is a row named \"<number> <name>\"; each slot a gridcell read \"<title>, <start> to <end>, <flags>\", and \"On now\" while it is.",
+    "a11y": "Role: grid, named by its heading. Each row is a row named \"<number> <name>\"; each slot a gridcell read \"<title>, <start> to <end>, <flags>\", and \"On now\" while it is. Page up and Page down move a screen of rows at the same time of day, Home and End to the first and last row, Ctrl or Shift with Page up and down a day back or on; a remote's channel keys page, and its colour keys do what the legend says.",
     "example": {
       "id": "guide",
       "component": "TimeGrid",
@@ -3853,10 +3945,14 @@
         "link": "accentText",
         "now": "accent",
         "nowSlot": "accentSoft",
+        "outline": "borderStrong",
         "pressed": "pressed",
         "progress": "accent",
         "progressTrack": "bg4",
         "secondaryText": "fg2",
+        "selected": "accentSoft",
+        "selectedBorder": "accentLine",
+        "selectedText": "fg",
         "slot": "bg3",
         "surface": "bg3",
         "text": "fg"
@@ -3911,6 +4007,12 @@
         "help": "Shown, but not what the person can watch now: its words in the hint colour."
       },
       {
+        "name": "accent",
+        "type": "string",
+        "label": "Its own colour",
+        "help": "#rrggbb: a bar at the row's start, moved until it can be seen."
+      },
+      {
         "name": "itemId",
         "type": "string",
         "label": "Item"
@@ -3955,6 +4057,11 @@
         "type": "object",
         "label": "What the preview shows for it",
         "shape": "ChannelPreview"
+      },
+      {
+        "name": "play",
+        "type": "action",
+        "label": "What the Play key does while the row is highlighted"
       }
     ]
   },
@@ -3985,6 +4092,18 @@
         "type": "string",
         "label": "Kind of thing",
         "help": "A few words such as \"2019, Drama\": some looks say when it is on and this, in place of the subtitle."
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "label": "What it is about",
+        "help": "Said over the grid while it is highlighted."
+      },
+      {
+        "name": "rating",
+        "type": "string",
+        "label": "Its certificate",
+        "help": "Beside the time, over the grid."
       },
       {
         "name": "start",
@@ -4193,7 +4312,7 @@
         "name": "native",
         "type": "enum",
         "label": "Opens a screen of the app",
-        "help": "A screen the app draws itself.",
+        "help": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to.",
         "options": [
           {
             "value": "settings",
@@ -4226,6 +4345,10 @@
           {
             "value": "player",
             "label": "The player (with item)"
+          },
+          {
+            "value": "moduleSettings",
+            "label": "A module's own settings"
           }
         ]
       }
@@ -4499,7 +4622,7 @@
         "name": "native",
         "type": "enum",
         "label": "Opens a screen of the app",
-        "help": "A screen the app draws itself.",
+        "help": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to.",
         "options": [
           {
             "value": "settings",
@@ -4532,6 +4655,10 @@
           {
             "value": "player",
             "label": "The player (with item)"
+          },
+          {
+            "value": "moduleSettings",
+            "label": "A module's own settings"
           }
         ]
       },
@@ -5052,7 +5179,7 @@
         "name": "native",
         "type": "enum",
         "label": "Opens a screen of the app",
-        "help": "A screen the app draws itself.",
+        "help": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to.",
         "options": [
           {
             "value": "settings",
@@ -5085,6 +5212,10 @@
           {
             "value": "player",
             "label": "The player (with item)"
+          },
+          {
+            "value": "moduleSettings",
+            "label": "A module's own settings"
           }
         ]
       },
@@ -5645,7 +5776,7 @@
         "name": "native",
         "type": "enum",
         "label": "Opens a screen of the app",
-        "help": "A screen the app draws itself.",
+        "help": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to.",
         "options": [
           {
             "value": "settings",
@@ -5678,6 +5809,10 @@
           {
             "value": "player",
             "label": "The player (with item)"
+          },
+          {
+            "value": "moduleSettings",
+            "label": "A module's own settings"
           }
         ]
       },
@@ -6049,9 +6184,691 @@
     }
   },
   {
+    "type": "Table",
+    "label": "Table",
+    "description": "Rows of facts under column headings, drawn from a source: devices, sessions, files. The source gives each item its cells by the column's key, written for people. A heading can sort the whole table, not just what is on the screen.",
+    "icon": "list",
+    "category": "media",
+    "authored": true,
+    "data": "required",
+    "container": false,
+    "focus": "group",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above it. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "columns",
+        "type": "list",
+        "label": "Columns",
+        "help": "From the first to the last, at most 12: the first names the row.",
+        "shape": "TableColumn",
+        "required": true
+      },
+      {
+        "name": "sort",
+        "type": "string",
+        "label": "Sorted by",
+        "help": "The key of a sortable column, until the person chooses another.",
+        "maxLength": 32
+      },
+      {
+        "name": "desc",
+        "type": "bool",
+        "label": "From the last to the first",
+        "default": false
+      },
+      {
+        "name": "maxItems",
+        "type": "int",
+        "label": "Most rows at first",
+        "help": "0 uses the device's own limit.",
+        "min": 0,
+        "max": 200
+      },
+      {
+        "name": "empty",
+        "type": "enum",
+        "label": "When there is nothing to show",
+        "help": "Leave the section out, or keep it with a message.",
+        "default": "hide",
+        "options": [
+          {
+            "value": "hide",
+            "label": "Leave it out"
+          },
+          {
+            "value": "message",
+            "label": "Show a message"
+          }
+        ]
+      },
+      {
+        "name": "emptyText",
+        "type": "text",
+        "label": "Message when empty",
+        "help": "Shown in place of the rows when there are none.",
+        "maxLength": 200
+      }
+    ],
+    "rendered": [
+      {
+        "name": "total",
+        "type": "int",
+        "label": "Rows in all"
+      },
+      {
+        "name": "more",
+        "type": "object",
+        "label": "Next page",
+        "shape": "More"
+      }
+    ],
+    "renders": {
+      "all": "A row of headings in the caption style, a rule, then rows as high as a dense List's (90 on a television). Columns share the width by the longest words in them, never less than their heading. The heading sorted by has an arrow.",
+      "phone": "Under 600 points each row is stacked: its first cell as its title and the others under it, each with its heading."
+    },
+    "states": {
+      "empty": "Left out of the page; with empty \"message\", the heading and emptyText.",
+      "error": "The heading and one line, \"This couldn't be loaded.\", or what the source says, with a button that tries again.",
+      "loading": "Its heading, and grey rows."
+    },
+    "a11y": "Role: table, labelled by its title; each row a row named by its cells with their headings. A heading that sorts is a button that says how the table is sorted now.",
+    "example": {
+      "id": "devices",
+      "component": "Table",
+      "props": {
+        "title": "Devices",
+        "columns": [
+          {
+            "key": "name",
+            "label": "Name",
+            "sortable": true
+          },
+          {
+            "key": "seen",
+            "label": "Last seen",
+            "align": "end"
+          }
+        ]
+      },
+      "source": {
+        "type": "collections"
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "border": "border",
+        "focus": "focus",
+        "hover": "hover",
+        "link": "accentText",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "cell": "body",
+        "heading": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
+      }
+    }
+  },
+  {
+    "type": "TableRow",
+    "label": "Table row",
+    "description": "One row of a Table. Made by the server.",
+    "icon": "list",
+    "category": "media",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What it is"
+      },
+      {
+        "name": "cells",
+        "type": "stringList",
+        "label": "Its cells, one for each column"
+      },
+      {
+        "name": "tone",
+        "type": "enum",
+        "label": "How it stands",
+        "help": "A mark in that colour at the row's start.",
+        "options": [
+          {
+            "value": "info",
+            "label": "Information"
+          },
+          {
+            "value": "success",
+            "label": "Went well"
+          },
+          {
+            "value": "warning",
+            "label": "Warning"
+          },
+          {
+            "value": "danger",
+            "label": "Went wrong"
+          }
+        ]
+      },
+      {
+        "name": "itemId",
+        "type": "string",
+        "label": "Item"
+      },
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "Buttons at its end",
+        "help": "At most 4.",
+        "shape": "ActionButton"
+      }
+    ],
+    "a11y": "Role: row. Label: each cell after its heading.",
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "border": "border",
+        "danger": "danger",
+        "focus": "focus",
+        "hover": "hover",
+        "info": "accentText",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "success": "ok",
+        "text": "fg",
+        "warning": "warn"
+      },
+      "type": {
+        "cell": "body",
+        "heading": "caption"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "corner": "row"
+      }
+    }
+  },
+  {
+    "type": "LogView",
+    "label": "Log",
+    "description": "Lines as they are written, the newest last, in a box that scrolls by itself: a log, what a conversion says. With live it goes on by itself and can be paused.",
+    "icon": "list",
+    "category": "text",
+    "authored": true,
+    "data": "required",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "title",
+        "type": "text",
+        "label": "Title",
+        "help": "The heading above it. Placeholders such as {library} and {each} are filled in.",
+        "maxLength": 120
+      },
+      {
+        "name": "follow",
+        "type": "bool",
+        "label": "Keep to the newest line",
+        "help": "While the person hasn't scrolled up.",
+        "default": true
+      },
+      {
+        "name": "rows",
+        "type": "int",
+        "label": "Lines in view",
+        "help": "Else 16 (10 on a phone).",
+        "min": 3,
+        "max": 60
+      },
+      {
+        "name": "keep",
+        "type": "int",
+        "label": "Most lines",
+        "help": "The oldest are dropped.",
+        "min": 10,
+        "max": 2000,
+        "default": 500
+      },
+      {
+        "name": "emptyText",
+        "type": "text",
+        "label": "Message when empty",
+        "help": "Shown in place of the rows when there are none.",
+        "maxLength": 200
+      }
+    ],
+    "renders": {
+      "all": "A box in the surface colour with lines in the typewriter face at the caption size, each its time, where it is from and its words, on one line. A tone colours the line's start. It scrolls by itself: with focus on it, up and down move it a few lines until its end, then focus goes on."
+    },
+    "states": {
+      "empty": "The heading and emptyText.",
+      "error": "The heading and one line, \"This couldn't be loaded.\", or what the source says, with a button that tries again.",
+      "loading": "A grey box."
+    },
+    "a11y": "Role: log, labelled by its title, so new lines are read when a reader is told to; each line is text.",
+    "example": {
+      "id": "log",
+      "component": "LogView",
+      "props": {
+        "title": "What it says"
+      },
+      "source": {
+        "type": "collections"
+      },
+      "live": {
+        "everySec": 2,
+        "pausable": true
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "border": "border",
+        "danger": "danger",
+        "focus": "focus",
+        "hintText": "fg3",
+        "hover": "hover",
+        "info": "accentText",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "success": "ok",
+        "surface": "bg2",
+        "text": "fg",
+        "warning": "warn"
+      },
+      "type": {
+        "line": "caption",
+        "title": "heading"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "corner": "field"
+      }
+    }
+  },
+  {
+    "type": "LogLine",
+    "label": "Log line",
+    "description": "One line of a LogView. Made by the server.",
+    "icon": "list",
+    "category": "text",
+    "authored": false,
+    "data": "none",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "text",
+        "type": "string",
+        "label": "Words"
+      },
+      {
+        "name": "at",
+        "type": "time",
+        "label": "When, in seconds since 1970"
+      },
+      {
+        "name": "time",
+        "type": "string",
+        "label": "When, written: 21:04:09"
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "label": "What wrote it"
+      },
+      {
+        "name": "tone",
+        "type": "enum",
+        "label": "How bad it is",
+        "options": [
+          {
+            "value": "info",
+            "label": "Information"
+          },
+          {
+            "value": "success",
+            "label": "Went well"
+          },
+          {
+            "value": "warning",
+            "label": "Warning"
+          },
+          {
+            "value": "danger",
+            "label": "Went wrong"
+          }
+        ]
+      }
+    ],
+    "a11y": "Role: text: the time, what wrote it, and the words.",
+    "tokens": {
+      "colors": {
+        "danger": "danger",
+        "hintText": "fg3",
+        "info": "accentText",
+        "secondaryText": "fg2",
+        "success": "ok",
+        "text": "fg",
+        "warning": "warn"
+      },
+      "type": {
+        "line": "caption"
+      }
+    }
+  },
+  {
+    "type": "Progress",
+    "label": "Progress",
+    "description": "How far something is: a scan, a copy, a conversion. Written by hand, or from a source: its first item's title, subtitle (the step it is at), progress (0 to 1; none while nobody knows) and tone. With no item there is nothing in progress, and the section is left out.",
+    "icon": "chart",
+    "category": "text",
+    "authored": true,
+    "data": "optional",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "label",
+        "type": "text",
+        "label": "What is in progress",
+        "maxLength": 120
+      },
+      {
+        "name": "phase",
+        "type": "text",
+        "label": "The step it is at",
+        "maxLength": 200
+      },
+      {
+        "name": "value",
+        "type": "int",
+        "label": "How far",
+        "help": "Left out while nobody knows.",
+        "min": 0
+      },
+      {
+        "name": "max",
+        "type": "int",
+        "label": "What it goes to",
+        "min": 1,
+        "default": 100
+      },
+      {
+        "name": "tone",
+        "type": "enum",
+        "label": "How it goes",
+        "help": "The colour of the bar; else the accent.",
+        "options": [
+          {
+            "value": "info",
+            "label": "Information"
+          },
+          {
+            "value": "success",
+            "label": "Went well"
+          },
+          {
+            "value": "warning",
+            "label": "Warning"
+          },
+          {
+            "value": "danger",
+            "label": "Went wrong"
+          }
+        ]
+      }
+    ],
+    "rendered": [
+      {
+        "name": "value",
+        "type": "number",
+        "label": "How far, 0 to 1"
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "label": "How far, written: 42%"
+      }
+    ],
+    "renders": {
+      "all": "The label with how far at its end, a bar 6 points high (10 on a television), and the step under it. Without a value the bar has no length and pulses along its whole track; with less motion it stands still."
+    },
+    "states": {
+      "empty": "Left out.",
+      "error": "Left out.",
+      "loading": "A grey bar."
+    },
+    "a11y": "Role: progressbar, labelled by the label and the step, with its value in percent; without one it is busy.",
+    "example": {
+      "id": "scan",
+      "component": "Progress",
+      "props": {
+        "label": "Reading the library",
+        "value": 42
+      }
+    },
+    "tokens": {
+      "colors": {
+        "danger": "danger",
+        "info": "accentText",
+        "progress": "accent",
+        "progressTrack": "bg4",
+        "secondaryText": "fg2",
+        "success": "ok",
+        "text": "fg",
+        "warning": "warn"
+      },
+      "type": {
+        "label": "body",
+        "phase": "caption"
+      }
+    }
+  },
+  {
+    "type": "Code",
+    "label": "Code",
+    "description": "A code to read off the screen or copy: a pairing code, a key, a command. A short one is large, a longer one a block of typewriter text. With a link it has a QR code beside it. From a source: the first item's title is the code, its subtitle what it is for and its link what the QR code holds.",
+    "icon": "grid",
+    "category": "text",
+    "authored": true,
+    "data": "optional",
+    "container": false,
+    "focus": "item",
+    "props": [
+      {
+        "name": "text",
+        "type": "text",
+        "label": "Code",
+        "help": "Left out when the section has a source.",
+        "maxLength": 4000
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "label": "What it is for",
+        "maxLength": 120
+      },
+      {
+        "name": "link",
+        "type": "text",
+        "label": "QR code",
+        "help": "A place in the app or an https address a phone opens instead of typing the code.",
+        "maxLength": 500
+      },
+      {
+        "name": "copyable",
+        "type": "bool",
+        "label": "Copy button",
+        "default": false
+      },
+      {
+        "name": "covered",
+        "type": "bool",
+        "label": "Covered until asked for",
+        "help": "Dots, and a button that shows it. For what others in the room shouldn't read; it is still on the page.",
+        "default": false
+      }
+    ],
+    "rendered": [
+      {
+        "name": "isRoute",
+        "type": "bool",
+        "label": "The link is a place in the app"
+      }
+    ],
+    "renders": {
+      "all": "What it is for in the caption style, the code under it in the typewriter face: at the size of a page title when it is one line of 16 characters or fewer, else in a box at the caption size, its lines as they are. The buttons follow. The QR code is at its end, 160 points (240 on a television), or under it on a phone."
+    },
+    "states": {
+      "empty": "Left out.",
+      "error": "Left out.",
+      "loading": "A grey box."
+    },
+    "a11y": "Role: group labelled by what it is for; a short code is read letter by letter. While it is covered only that is said.",
+    "example": {
+      "id": "pair",
+      "component": "Code",
+      "props": {
+        "label": "Type this code on the television",
+        "text": "4F7K-29",
+        "copyable": true
+      }
+    },
+    "tokens": {
+      "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "border": "border",
+        "focus": "focus",
+        "hover": "hover",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
+        "secondaryText": "fg2",
+        "surface": "bg3",
+        "text": "fg"
+      },
+      "type": {
+        "code": "pageTitle",
+        "label": "caption",
+        "text": "caption"
+      },
+      "shape": {
+        "focus": "focusWidth",
+        "focusGap": "focusOffset",
+        "corner": "field"
+      }
+    }
+  },
+  {
+    "type": "Countdown",
+    "label": "Countdown",
+    "description": "The time left until something: a code runs out, a console goes to sleep. To a moment, or for so many seconds from when the page came. When it reaches nothing it runs what expired says, once. From a source: the first item's at and title.",
+    "icon": "clock",
+    "category": "text",
+    "authored": true,
+    "data": "optional",
+    "container": false,
+    "focus": "none",
+    "props": [
+      {
+        "name": "label",
+        "type": "text",
+        "label": "What it is until",
+        "maxLength": 120
+      },
+      {
+        "name": "seconds",
+        "type": "int",
+        "label": "Seconds",
+        "help": "From when the page came.",
+        "min": 1,
+        "max": 356400
+      },
+      {
+        "name": "until",
+        "type": "string",
+        "label": "Until",
+        "help": "In seconds since 1970, or a placeholder such as {params.until}; in place of seconds.",
+        "maxLength": 64
+      },
+      {
+        "name": "expired",
+        "type": "object",
+        "label": "Then",
+        "help": "What runs at nothing: one of to (a route), native, op (a command, with item and params) and back."
+      }
+    ],
+    "rendered": [
+      {
+        "name": "expired",
+        "type": "action",
+        "label": "What runs at nothing"
+      }
+    ],
+    "renders": {
+      "all": "The time left in the title size as 4:59, or 1:04:59 above an hour, with the label before it in the body size. It goes down by itself, drawn again each second."
+    },
+    "states": {
+      "empty": "Left out.",
+      "error": "Left out.",
+      "loading": "Nothing."
+    },
+    "a11y": "Role: timer, labelled by the label and the time left. It isn't read each second: only when a reader comes to it.",
+    "example": {
+      "id": "left",
+      "component": "Countdown",
+      "props": {
+        "label": "The code works for",
+        "seconds": 300
+      }
+    },
+    "tokens": {
+      "colors": {
+        "secondaryText": "fg2",
+        "text": "fg"
+      },
+      "type": {
+        "label": "body",
+        "time": "title"
+      }
+    }
+  },
+  {
     "type": "NativeView",
     "label": "The app's own view",
-    "description": "A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.",
+    "description": "A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. A module's web view is also given what the page was opened with (its tab, of, item and the page's other parameters), where the section doesn't set the same name itself.",
     "icon": "plug",
     "category": "structure",
     "authored": true,

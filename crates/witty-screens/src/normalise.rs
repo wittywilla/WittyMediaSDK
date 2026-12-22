@@ -222,6 +222,7 @@ fn describe(a: Option<&Action>) -> String {
     match a.kind.as_str() {
         "navigate" | "native" => format!("{} {}", a.kind, a.to),
         "play" if !a.params.flag("resume", true) => format!("play {} from the start", a.item),
+        "play" if !a.params.text("key").is_empty() => format!("play {}:{}", a.params.text("module"), a.params.text("key")),
         "play" if !a.url.is_empty() => format!("play {}", a.params.text_or("title", "stream")),
         "play" => format!("play {}", a.item),
         "external" => format!("external {}", a.url),
@@ -388,6 +389,10 @@ impl Normaliser<'_> {
             light: false,
         };
         self.describe(&mut e, n, parent);
+        if n.live.as_ref().is_some_and(|l| l.pausable) {
+            let paused = n.props.flag(crate::live::PAUSED, false);
+            e.e.buttons.push(self.word(if paused { "resume" } else { "pause" }).into());
+        }
         e.e
     }
 
@@ -514,6 +519,11 @@ impl Normaliser<'_> {
             "TimeGrid" => {
                 e.named("grid", if title.is_empty() { self.word("schedule") } else { title });
                 e.cards = held;
+                e.buttons = objects(p, "sets").map(|s| starred(s, "label", "selected")).collect();
+                e.says(
+                    "keys",
+                    &objects(p, "keys").map(|k| format!("{} {}", k.text("key"), k.text("label"))).collect::<Vec<_>>().join(" · "),
+                );
             }
             "TimeRow" => {
                 e.named("row", &[p.text("number"), p.text("title")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "));
@@ -524,6 +534,8 @@ impl Normaliser<'_> {
                 e.says("title", p.text("title"));
                 e.says("subtitle", p.text("subtitle"));
                 e.says("details", p.text("details"));
+                e.says("description", p.text("description"));
+                e.says("rating", p.text("rating"));
                 e.at_most("title", 1);
             }
             "Banner" => {
@@ -599,6 +611,68 @@ impl Normaliser<'_> {
             }
             "Divider" => e.role = "separator".into(),
             "NativeView" => e.named("group", p.text("view")),
+            "Table" => {
+                e.named("table", p.text_or("title", self.page));
+                e.says("title", title);
+                e.says("empty", p.text("emptyText"));
+                e.says("columns", &objects(p, "columns").map(|c| starred(c, "label", "sortable")).collect::<Vec<_>>().join(" · "));
+                e.columns = p.array("columns").len() as i64;
+                e.cards = held;
+                e.has_more = p.contains_key("more") && n.state != "error";
+            }
+            "TableRow" => {
+                let heads: Vec<&str> = parent.into_iter().flat_map(|t| objects(&t.props, "columns")).map(|c| c.text("label")).collect();
+                let cells = || p.array("cells").iter().filter_map(Value::as_str);
+                let said: Vec<String> = cells()
+                    .enumerate()
+                    .filter(|(_, c)| !c.is_empty())
+                    .map(|(i, c)| match heads.get(i).filter(|h| i > 0 && !h.is_empty()) {
+                        Some(head) => format!("{head} {c}"),
+                        None => c.into(),
+                    })
+                    .collect();
+                e.named("row", &said.join(", "));
+                e.says("cells", &cells().collect::<Vec<_>>().join(" · "));
+                e.says("tone", p.text("tone"));
+                e.buttons = objects(p, "actions").map(|b| b.text("label").into()).collect();
+            }
+            "LogView" => {
+                e.named("log", p.text_or("title", self.page));
+                e.says("title", title);
+                e.says("empty", p.text("emptyText"));
+                e.cards = held;
+            }
+            "LogLine" => {
+                e.named("text", &join(&[p.text("time"), p.text("from"), p.text("text")]));
+                e.says("text", p.text("text"));
+                e.says("tone", p.text("tone"));
+            }
+            "Progress" => {
+                e.named("progressbar", &join(&[p.text("label"), p.text("phase")]));
+                e.progress = p.num("value").map(|f| (f * 100.0) as i64);
+                for part in ["label", "phase", "text", "tone"] {
+                    e.says(part, p.text(part));
+                }
+            }
+            "Code" => {
+                // A covered code is never read out until it is asked for.
+                let covered = p.flag("covered", false) && !p.flag(crate::live::OPEN, false);
+                let code = p.text("text");
+                let spelt: String =
+                    if code.chars().count() <= 16 { code.chars().map(String::from).collect::<Vec<_>>().join(" ") } else { code.into() };
+                e.named("group", &join(&[p.text("label"), if covered { "" } else { &spelt }]));
+                e.says("label", p.text("label"));
+                e.says("text", if covered { "" } else { code });
+                e.says("link", p.text("link"));
+                e.buttons.extend(p.flag("copyable", false).then(|| self.word("copy").to_owned()));
+                e.buttons.extend(p.flag("covered", false).then(|| self.word(if covered { "show" } else { "hide" }).to_owned()));
+            }
+            "Countdown" => {
+                let time = clock(p.int("seconds", 0));
+                e.named("timer", &join(&[p.text("label"), &self.word_with("timeLeft", &[("value", &time)])]));
+                e.says("label", p.text("label"));
+                e.says("time", &time);
+            }
             "QR" => {
                 e.named("img", &format!("QR code: {}", p.text_or("label", p.text("value"))));
                 e.says("title", p.text("label"));
@@ -647,6 +721,10 @@ impl Normaliser<'_> {
             }
             "Grid" => e.named(if two_ways { "grid" } else { "list" }, p.text_or("title", self.page)),
             _ => e.named("list", p.text("title")),
+        }
+        if p.flag("groups", false) {
+            let runs = n.children.chunk_by(|a, b| a.props.text("group") == b.props.text("group"));
+            e.says("groups", &runs.map(|r| format!("{} {}", r[0].props.text("group"), r.len())).collect::<Vec<_>>().join(" · "));
         }
     }
 

@@ -1,31 +1,40 @@
 [
   {
     "pattern": "/",
-    "page": "home"
+    "page": "home",
+    "params": {
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/libraries",
-    "page": "libraries"
+    "page": "libraries",
+    "params": {
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/library/{library}",
     "page": "library",
     "params": {
-      "library": "{library}"
+      "library": "{library}",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/item/{item}",
     "page": "detail",
     "params": {
-      "item": "{item}"
+      "item": "{item}",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/show/{show}",
     "page": "detail",
     "params": {
-      "show": "{show}"
+      "show": "{show}",
+      "tab": "?tab"
     }
   },
   {
@@ -34,7 +43,8 @@
     "params": {
       "album": "?album",
       "artist": "?artist",
-      "library": "{library}"
+      "library": "{library}",
+      "tab": "?tab"
     }
   },
   {
@@ -42,69 +52,91 @@
     "page": "detail",
     "params": {
       "artist": "?name",
-      "library": "{library}"
+      "library": "{library}",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/collections/{collection}",
     "page": "detail",
     "params": {
-      "collection": "{collection}"
+      "collection": "{collection}",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/person/{person}",
     "page": "detail",
     "params": {
-      "person": "{person}"
+      "person": "{person}",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/collections",
-    "page": "collections"
+    "page": "collections",
+    "params": {
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/search",
     "page": "search",
     "params": {
-      "q": "?q"
+      "q": "?q",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/music",
-    "page": "music"
+    "page": "music",
+    "params": {
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/photos",
-    "page": "photos"
+    "page": "photos",
+    "params": {
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/books",
-    "page": "books"
+    "page": "books",
+    "params": {
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/games",
-    "page": "games"
+    "page": "games",
+    "params": {
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/studio/{name}",
     "page": "studio",
     "params": {
-      "name": "{name}"
+      "name": "{name}",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/network/{name}",
     "page": "network",
     "params": {
-      "name": "{name}"
+      "name": "{name}",
+      "tab": "?tab"
     }
   },
   {
     "pattern": "/category/{name}",
     "page": "category",
     "params": {
-      "name": "{name}"
+      "name": "{name}",
+      "tab": "?tab"
     }
   },
   {
@@ -227,7 +259,13 @@
   },
   {
     "pattern": "/page/{id}",
-    "page": "{id}"
+    "page": "{id}",
+    "params": {
+      "item": "?item",
+      "name": "?name",
+      "of": "?of",
+      "tab": "?tab"
+    }
   },
   {
     "pattern": "/settings",
@@ -236,6 +274,13 @@
   {
     "pattern": "/settings/{section}",
     "native": "settings"
+  },
+  {
+    "pattern": "/settings/module/{module}",
+    "native": "moduleSettings",
+    "params": {
+      "item": "{module}"
+    }
   },
   {
     "pattern": "/watch/{item}",

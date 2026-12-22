@@ -29,7 +29,7 @@ Its screens file declares none. A page names one in a `NativeView` as `<module>.
    each view in the manifest. A view's ID is `<module>.<name>` and its label is the title, or the name when
    there is none. The editor's choices, the catalogue's `lists.nativeViews` and the check that a
    `NativeView` names a view that exists all come from these. Without them a module's views don't exist.
-   `validate_module(ui, module, views)` takes the same pairs. The `witty screens` tools read them from the
+   `validate_module(ui, module, views, library_kinds)` takes the same pairs. The `witty screens` tools read them from the
    witty.json beside the screens file.
 2. Put `moduleViews` in the request's `capabilities` only for an app that can host a module's view in a
    sandboxed web view. The `NativeView` is then sent with its `view`, its resolved `library` and its other
@@ -39,8 +39,33 @@ Its screens file declares none. A page names one in a `NativeView` as `<module>.
 3. A `NativeView` that names a module view must have children: they are what an app without web views,
    such as Apple TV, draws. `witty screens lint` reports one without (SD3007).
 
+## Libraries of a module's own kind
+
+A module declares its kinds of library in its manifest (`extends.scan.libraryKinds`).
+
+1. Tell the `ModuleSet` them with `with_library_kinds(module, kinds)`, after the views. A page's
+   `match.libraryKind`, a condition, a repeat over libraries, `folds` and `cardStyles` may then name one.
+2. When a library is opened, the administrator's page for it comes first, then `ModuleSet::library_page(kind)`:
+   the module's own library page for the kind. Without either, the built-in library page.
+
+## What a request passes on
+
+- A page's route takes `item`, `name`, `of` (the thing the page is about) and `tab` (the tab that is open). Put them
+  in the request's params, so every link the page makes to itself keeps them. Any other query value the page
+  uses reaches it the same way.
+- A title's `kinds` (such as `dvd-iso`) go in `Item.kinds`: a module's button with `kinds` is only on a title that
+  has one of them.
+- A module opens its own settings with `Action::module_settings(module)`, or `"native": "moduleSettings"` on a page.
+  `item` is the module's ID, which the render fills in for its own pages.
+- A section that is asked for again goes through the section route, at the `live.url` the render wrote.
+
+## Module views in an app
+
 What an app does with a module view in a `NativeView`:
 
+- The render adds what the page was opened with to them: `tab`, `of`, `item` and whatever else the page's
+  kind or the module's route declares, where the section doesn't set the same name itself. A page opened at
+  `?tab=albums` so reaches its view. The server gives them as the request's `vars` and `params`.
 - It draws the module's view in its sandboxed web view for that module, over the view bridge.
 - The `NativeView`'s properties (`library` and the rest, after `view`) are the `params` of the bridge's
   `hello` result: what opened the view.

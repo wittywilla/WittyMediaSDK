@@ -85,8 +85,11 @@ pub fn validate_placements(placements: &RegionPlacements, path: &str) -> Vec<Iss
 /// another module's, so it works wherever it is installed. `module` is the ID its manifest gives,
 /// or "". `views` are the (name, title) of the views its manifest declares, which a NativeView may
 /// name as `<module>.<name>`.
-pub fn validate_module(ui: &ModuleUi, module: &str, views: &[(String, String)]) -> Vec<Issue> {
-    let own = ModuleSet::new(vec![ui.clone()]).with_views(&ui.module, views.iter().map(|(n, t)| (n, t)));
+/// `library_kinds` are the kinds of library it declares.
+pub fn validate_module(ui: &ModuleUi, module: &str, views: &[(String, String)], library_kinds: &[String]) -> Vec<Issue> {
+    let own = ModuleSet::new(vec![ui.clone()])
+        .with_views(&ui.module, views.iter().map(|(n, t)| (n, t)))
+        .with_library_kinds(&ui.module, library_kinds);
     let mut v = Validator::new("custom", &own, true);
     v.module(ui, module);
     v.issues
@@ -132,6 +135,9 @@ pub fn check_setting(r: &SettingRow, val: &Value) -> Result<(), String> {
             let most = if r.max_length == 0 { 1000 } else { r.max_length };
             if s.chars().count() > most {
                 return Err(format!("{key} is at most {most} characters"));
+            }
+            if r.multiline && r.kind == "string" {
+                return if s.contains(['\0', '\x1b']) { Err(format!("{key} is plain text")) } else { Ok(()) };
             }
             if s.contains(['\0', '\x1b', '\n', '\r']) { Err(format!("{key} is one line of plain text")) } else { Ok(()) }
         }
@@ -312,7 +318,7 @@ impl<'m> Validator<'m> {
             if m.library < 0 {
                 self.err("/match/library", "", "a library's ID is a positive number");
             }
-            self.choice("/match/libraryKind", "libraryKind", &m.library_kind, &lists().library_kinds);
+            self.choice("/match/libraryKind", "libraryKind", &m.library_kind, &self.modules.library_kinds());
             self.choice("/match/mediaKind", "mediaKind", &m.media_kind, &lists().media_kinds);
         }
         for (i, a) in p.personal.iter().flat_map(|p| &p.allow).enumerate() {
@@ -403,7 +409,8 @@ impl<'m> Validator<'m> {
         self.targets(list, path, &grids);
     }
 
-    /// What a FilterBar, a SearchBox or a Dock acts on must be a Grid of the same list.
+    /// What a FilterBar, a SearchBox or a Dock acts on must be a section of the same list that is
+    /// filled from a source and can be narrowed.
     fn targets(&mut self, list: &[Section], path: &str, grids: &BTreeMap<String, bool>) {
         for (i, s) in list.iter().enumerate() {
             let sp = format!("{path}/{i}");
@@ -416,8 +423,15 @@ impl<'m> Validator<'m> {
                         "SearchBox" => "search box",
                         _ => "filter bar",
                     };
-                    let fix = or(suggest(target, &ids()), "Set target to the ID of a Grid or List section on this page.");
-                    self.err(at, fix, format!("the {what}'s target {target:?} is not a Grid or List on this page"));
+                    let fix = or(
+                        suggest(target, &ids()),
+                        "Set target to the ID of a Grid, List, Table, LogView or TimeGrid section on this page.",
+                    );
+                    self.err(
+                        at,
+                        fix,
+                        format!("the {what}'s target {target:?} is not a Grid, List, Table, LogView or TimeGrid on this page"),
+                    );
                 }
                 ("FilterBar" | "SearchBox", Some(false)) => {
                     let fix = "Set \"filterable\": true on the grid's source (the browse source has it).";
@@ -470,7 +484,7 @@ impl<'m> Validator<'m> {
             } else if !module_of(&s.component).is_empty() {
                 self.missing_module(format!("{sp}/component"), "component", &s.component);
             } else if let Some(spec) = self.component(&s.component).filter(|c| c.authored) {
-                if matches!(s.component.as_str(), "Grid" | "List") {
+                if matches!(s.component.as_str(), "Grid" | "List" | "Table" | "LogView" | "TimeGrid") {
                     grids.insert(s.id.clone(), s.source.flag("filterable", false));
                 }
                 // A dock stays put, whatever the page is scrolled to: what is above it is the end of the page.
@@ -560,6 +574,36 @@ impl<'m> Validator<'m> {
         }
         self.theme_scope(at("scope"), &s.scope);
         self.repeat(s, sp, depth, parent);
+        self.live(s, sp);
+        if let Some(c) = &s.show_if {
+            self.show_if(c, &at("showIf"), depth);
+        }
+        self.keys(p, &at("props/keys"));
+        if let Some(a) = p.object("expired") {
+            self.one_link(a, &at("props/expired"));
+        }
+        if kind == "Table" {
+            self.columns(p, &at("props"));
+        }
+        if matches!(kind, "Progress" | "Code" | "Countdown") {
+            let own = match kind {
+                "Progress" => p.contains_key("label"),
+                "Code" => p.contains_key("text"),
+                _ => p.contains_key("seconds") || p.contains_key("until"),
+            };
+            if !own && s.source_type().is_empty() {
+                let needs = match kind {
+                    "Progress" => "a label",
+                    "Code" => "a text",
+                    _ => "seconds or until",
+                };
+                self.err(
+                    at("props"),
+                    "Write it, or give the section a source.",
+                    format!("a {label} needs {needs}, or a source that says it"),
+                );
+            }
+        }
         if kind == "FilterBar" {
             self.own_sorts(p, &at("props/ownSorts"));
         }
@@ -669,6 +713,123 @@ impl<'m> Validator<'m> {
         }
     }
 
+    /// How a section is kept as it is now.
+    fn live(&mut self, s: &Section, sp: &str) {
+        let Some(l) = &s.live else { return };
+        let at = format!("{sp}/live");
+        if !l.url.is_empty() {
+            self.err(format!("{at}/url"), "Remove it: the server writes it.", "url is made by the server");
+        }
+        if l.every_sec == 0 && l.topic.is_empty() {
+            self.err(&at, "Set everySec, topic or both.", "a live section says when it is asked for again");
+        }
+        if !(0..=300).contains(&l.every_sec) {
+            self.err(format!("{at}/everySec"), "", "everySec is between 1 and 300, or left out");
+        }
+        let own = module_of(&l.topic);
+        if !l.topic.is_empty() && !lists().live_topics.contains(&l.topic) && (own.is_empty() || own == "library" || own == "activity") {
+            let fix =
+                or(suggest(&l.topic, &lists().live_topics), "Use one of the catalogue's liveTopics, or a module's own <module>.<name>.");
+            self.err(format!("{at}/topic"), fix, format!("{:?} is not something the server tells of", l.topic));
+        }
+        let headed = ["Shelf", "Grid", "Carousel", "List", "NumberedRow", "Table", "LogView"];
+        if l.pausable && !headed.contains(&s.component.as_str()) {
+            let message = format!("a {} has no heading for a Pause button", s.component);
+            self.err(format!("{at}/pausable"), format!("Use it on a {}.", headed.join(", ")), message);
+        }
+        if matches!(s.component.as_str(), "Form" | "SearchBox" | "FilterBar" | "Tabs" | "CrossBar" | "Tab" | "Dock" | "NativeView") {
+            let fix = "Make the sections inside it live instead.";
+            self.err(&at, fix, format!("a {} is never drawn again by itself: it holds what the person is doing", s.component));
+        }
+    }
+
+    /// A section that shows by a control of the page. The control may come from a source, so its
+    /// name can only be looked at, not looked up.
+    fn show_if(&mut self, c: &crate::ControlCondition, path: &str, depth: usize) {
+        if c.name.is_empty() {
+            self.err(format!("{path}/name"), "Name the control it follows.", "showIf needs the name of a control on the page");
+        }
+        if depth > 8 {
+            self.err(path, "Move it up.", "it is too deep on the page to come and go");
+        }
+    }
+
+    /// The keys a page gives something to do.
+    fn keys(&mut self, p: &Props, path: &str) {
+        let list = p.array("keys");
+        let all = crate::PAGE_KEYS.map(str::to_owned);
+        for (i, k) in list.iter().enumerate() {
+            let at = format!("{path}/{i}");
+            let Some(k) = k.as_object() else {
+                self.err(&at, "Write {\"key\": \"red\", \"label\": \"Record\", \"op\": …}.", "a key is an object");
+                continue;
+            };
+            let key = k.text("key");
+            if !all.iter().any(|a| a == key) {
+                self.err(
+                    format!("{at}/key"),
+                    or(suggest(key, &all), format!("Use one of {}.", all.join(", "))),
+                    format!("{key:?} is not a key a page can use"),
+                );
+            } else if list[..i].iter().any(|o| o["key"] == key) {
+                self.err(format!("{at}/key"), "Give each key one thing to do.", format!("{key:?} is listed twice"));
+            }
+            self.at_most(format!("{at}/label"), "a key's label", k.text("label"), 40);
+            self.one_link(k, &at);
+        }
+    }
+
+    /// Something that leads to exactly one place or runs one command.
+    fn one_link(&mut self, m: &Props, path: &str) {
+        let n = ["to", "native", "op", "copy"].iter().filter(|k| !m.text(k).is_empty()).count() + usize::from(m.flag("back", false));
+        if n != 1 {
+            self.err(path, "Keep one of to, native, op, copy and back.", format!("it does one thing, not {n}"));
+        }
+        let (to, op, native) = (m.text("to"), m.text("op"), m.text("native"));
+        if !to.is_empty() && !valid_route(&to.replace("{item}", "x").replace("{row}", "x")) {
+            self.err(format!("{path}/to"), "Use a place in the app beginning with one /.", format!("{to:?} is not a place in the app"));
+        }
+        if !op.is_empty() && self.modules.command(op).is_none() {
+            let fix = or(suggest(op, &names(&catalogue().commands, |c| &c.op)), "Use one of the catalogue's commands.");
+            self.err(format!("{path}/op"), fix, format!("{op:?} is not a command"));
+        }
+        let screens = names(&catalogue().native_screens, |s| &s.screen);
+        self.choice(format!("{path}/native"), "native", native, &screens);
+    }
+
+    /// A table's columns: a key each, none twice, and a sort the table has.
+    fn columns(&mut self, p: &Props, path: &str) {
+        let list = p.array("columns");
+        if list.is_empty() || list.len() > 12 {
+            self.err(format!("{path}/columns"), "Name 1 to 12 columns.", format!("a table has 1 to 12 columns, not {}", list.len()));
+        }
+        for (i, c) in list.iter().enumerate() {
+            let at = format!("{path}/columns/{i}");
+            let key = c["key"].as_str().unwrap_or("");
+            if !camel(key) {
+                self.err(format!("{at}/key"), "Use a short camelCase name, such as lastSeen.", format!("{key:?} is not a column's key"));
+            } else if list[..i].iter().any(|o| o["key"] == key) {
+                self.err(format!("{at}/key"), "Give each column its own key.", format!("{key:?} is listed twice"));
+            }
+            if c["label"].as_str().unwrap_or("").is_empty() {
+                self.err(format!("{at}/label"), "Say what the column holds.", "a column needs a heading");
+            }
+            let sortable = c["sortable"].as_bool().unwrap_or(false);
+            if sortable && !crate::render::sort_value(key) {
+                self.err(format!("{at}/key"), "Use at most 32 letters and digits.", format!("{key:?} can't be sent as sort"));
+            }
+            for made in ["sorted", "action"] {
+                if c.get(made).is_some() {
+                    self.err(format!("{at}/{made}"), "Remove it: the server writes it.", format!("{made} is made by the server"));
+                }
+            }
+        }
+        let sort = p.text("sort");
+        if !sort.is_empty() && !list.iter().any(|c| c["key"] == sort && c["sortable"].as_bool().unwrap_or(false)) {
+            self.err(format!("{path}/sort"), "Use the key of a column that is sortable.", format!("the table can't be sorted by {sort:?}"));
+        }
+    }
+
     fn repeat(&mut self, s: &Section, sp: &str, depth: usize, parent: &str) {
         let Some(r) = &s.repeat else { return };
         let (at, over) = (format!("{sp}/repeat"), r.over.as_str());
@@ -686,13 +847,38 @@ impl<'m> Validator<'m> {
         }
         match over {
             "libraries" | "searchGroups" => {
-                let kinds = if over == "libraries" { &lists().library_kinds } else { &lists().search_groups };
+                let kinds = if over == "libraries" { self.modules.library_kinds() } else { lists().search_groups.clone() };
                 for (i, k) in r.kinds.iter().enumerate() {
-                    self.choice(format!("{at}/kinds/{i}"), "kinds", k, kinds);
+                    self.choice(format!("{at}/kinds/{i}"), "kinds", k, &kinds);
                 }
             }
             _ if !r.kinds.is_empty() => {
                 self.err(format!("{at}/kinds"), "Remove kinds.", "kinds only applies when repeating over libraries or search groups");
+            }
+            _ => {}
+        }
+        match (over == "items", r.source.text("type")) {
+            (true, "") => {
+                let fix = "Name the source it goes over: \"source\": {\"type\": …}.";
+                self.err(format!("{at}/source"), fix, "a repeat over items needs a source of its own");
+            }
+            (true, kind) => {
+                let modules = self.modules;
+                match modules.source(kind).or_else(|| catalogue::source(kind)) {
+                    Some(src) => {
+                        self.only_on(format!("{at}/source/type"), &format!("the {kind} source"), &src.page_kinds);
+                        let params = r.source.iter().filter(|(k, _)| *k != "type").map(|(k, v)| (k.clone(), v.clone())).collect();
+                        self.props(&src.params, &params, &format!("{at}/source"), &format!("the {kind} source"));
+                    }
+                    None if !module_of(kind).is_empty() => self.missing_module(format!("{at}/source/type"), "source", kind),
+                    None => {
+                        let all = names(&catalogue().sources, |s| &s.kind);
+                        self.err(format!("{at}/source/type"), suggest(kind, &all), format!("{kind:?} is not a data source"));
+                    }
+                }
+            }
+            (false, _) if !r.source.is_empty() => {
+                self.err(format!("{at}/source"), "Remove it, or repeat over items.", "only a repeat over items has a source of its own");
             }
             _ => {}
         }
@@ -944,6 +1130,7 @@ impl<'m> Validator<'m> {
             self.condition(not, &format!("{path}/not"), depth + 1);
         }
         let l = lists();
+        let kinds = self.modules.library_kinds();
         let many = [
             ("formFactor", &c.form_factor, &l.form_factors),
             ("platform", &c.platform, &l.platforms),
@@ -954,11 +1141,7 @@ impl<'m> Validator<'m> {
                 self.choice(format!("{path}/{field}/{i}"), field, v, allowed);
             }
         }
-        let one = [
-            ("can", &c.can, &l.can_features),
-            ("hasLibrary", &c.has_library, &l.library_kinds),
-            ("libraryKind", &c.library_kind, &l.library_kinds),
-        ];
+        let one = [("can", &c.can, &l.can_features), ("hasLibrary", &c.has_library, &kinds), ("libraryKind", &c.library_kind, &kinds)];
         for (field, value, allowed) in one.into_iter().chain([("flag", &c.flag, &l.flags)]) {
             self.choice(format!("{path}/{field}"), field, value, allowed);
         }
@@ -1106,7 +1289,7 @@ impl<'m> Validator<'m> {
                 self.condition(c, &format!("{p}/when"), 0);
             }
             for (j, kind) in it.folds.iter().enumerate() {
-                self.choice(format!("{p}/folds/{j}"), "a kind of library", kind, &lists().library_kinds);
+                self.choice(format!("{p}/folds/{j}"), "a kind of library", kind, &self.modules.library_kinds());
             }
             for (ff, to) in &it.placement {
                 let path = format!("{p}/placement/{ff}");
@@ -1267,7 +1450,7 @@ impl Validator<'_> {
             }
         }
         for (kind, style) in &ui.card_styles {
-            self.choice(format!("/cardStyles/{kind}"), "a kind of library", kind, &lists().library_kinds);
+            self.choice(format!("/cardStyles/{kind}"), "a kind of library", kind, &self.modules.library_kinds());
             let styles: Vec<String> = catalogue().card_styles.iter().map(|s| s.style.clone()).collect();
             self.choice(format!("/cardStyles/{kind}"), "a card style", style, &styles);
         }
@@ -1682,8 +1865,12 @@ impl Validator<'_> {
             }
             None => {}
         }
-        if r.max_length > 4000 {
-            self.err(format!("{p}/maxLength"), "", "maxLength is between 0 and 4000");
+        if r.multiline && r.kind != "string" {
+            self.err(format!("{p}/multiline"), "Remove it.", "only a text has more than one line");
+        }
+        let most = if r.multiline { limits::LONG_TEXT } else { 4000 };
+        if r.max_length > most {
+            self.err(format!("{p}/maxLength"), "", format!("maxLength is between 0 and {most}"));
         }
     }
 }

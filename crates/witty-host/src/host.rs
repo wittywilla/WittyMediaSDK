@@ -81,6 +81,10 @@ pub struct State {
     /// The bytes of files a test gave, by item id and the file's path.
     #[serde(skip)]
     given: BTreeMap<(String, String), Vec<u8>>,
+    /// The libraries that hold only files opened one at a time ([`WittyHost::open_file`](crate::WittyHost::open_file)):
+    /// nothing scans or watches them.
+    #[serde(skip)]
+    pub loose: std::collections::BTreeSet<String>,
     /// The folder of each folder library, by the library's id: its items' files are read from there.
     #[serde(skip)]
     pub disk: BTreeMap<String, PathBuf>,
@@ -437,8 +441,13 @@ fn too_many(code: &str, title: &str, what: &str, most: usize) -> Problem {
 /// What a module recorded of a person's progress in an item: a part that is left out is as it was.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Recorded {
+    /// Where they are, in seconds.
     pub position: Option<f64>,
+    /// They finished it.
     pub done: Option<bool>,
+    /// When it was last recorded.
+    #[serde(default)]
+    pub at: Option<jiff::Timestamp>,
 }
 
 /// The made-up people as a module sees them: with the module's own parental features that are
@@ -531,7 +540,7 @@ impl State {
         // A topic a newer version no longer declares isn't on.
         s.log_topics.retain(|t| o.manifest.declares.log_topics.iter().any(|d| d.id == *t));
         // A host with folder libraries has those, and none of the made-up ones.
-        if o.folders.is_empty() {
+        if o.folders.is_empty() && !o.app {
             (s.items, s.libraries) = (made::items(), made::libraries());
         }
         for f in &o.item_files {
@@ -1139,8 +1148,12 @@ impl State {
         l
     }
 
-    /// Adds a folder library, with no items until it is scanned.
+    /// Adds a folder library, with no items until it is scanned. One that held files opened one at a
+    /// time becomes it, and its scan finds them again under the same ids.
     pub fn add_folder_library(&mut self, l: Library, folder: PathBuf) -> Result<(), Problem> {
+        if self.loose.remove(&l.id) {
+            self.libraries.retain(|o| o.id != l.id);
+        }
         if self.all_libraries().iter().any(|o| o.id == l.id) {
             return Err(Problem::new(
                 409,
@@ -1181,6 +1194,19 @@ impl State {
         (added, changed, removed)
     }
 
+    /// Says what kind a library of files opened one at a time is, for the file that is opened now.
+    pub fn libraries_kind(&mut self, library: &str, kind: &str) {
+        if let Some(l) = self.libraries.iter_mut().find(|l| l.id == library) {
+            l.kind = kind.to_owned();
+        }
+    }
+
+    /// Puts in the item of a file that was opened, in place of the one it had.
+    pub fn put_loose_item(&mut self, item: Item) {
+        self.items.retain(|i| i.id != item.id);
+        self.items.push(item);
+    }
+
     /// The items a folder library has now.
     pub fn folder_items(&self, library: &str) -> Vec<Item> {
         self.items.iter().filter(|i| i.library == library).cloned().collect()
@@ -1196,6 +1222,7 @@ impl State {
         let at = self.libraries.iter().position(|l| l.id == id).ok_or_else(|| missing("library", id))?;
         self.items.retain(|i| i.library != id);
         self.disk.remove(id);
+        self.loose.remove(id);
         self.hashed.retain(|(l, _), _| l != id);
         self.beside.retain(|f| f.library != id);
         Ok(self.libraries.remove(at).kind)
@@ -1256,7 +1283,7 @@ impl State {
         if let Some(r) = self.history.get(person).and_then(|h| h.get(item)) {
             w.position = r.position.or(w.position);
             w.done = r.done.unwrap_or(w.done);
-            w.at = Some(jiff::Timestamp::now());
+            w.at = r.at.or(w.at);
         }
         w
     }
@@ -1278,6 +1305,7 @@ impl State {
         let r = self.history.entry(b.person.clone()).or_default().entry(item.to_owned()).or_default();
         r.position = b.position.or(r.position);
         r.done = b.done.or(r.done);
+        r.at = Some(jiff::Timestamp::now());
         self.save()
     }
 
@@ -1519,7 +1547,7 @@ impl HostApi for Api {
 
     async fn hello(&self, c: Claims) -> Result<HostInfo, Problem> {
         Ok(HostInfo {
-            host: "witty dev".into(),
+            host: if self.0.get().is_some_and(|h| h.0.o.app) { "witty app" } else { "witty dev" }.into(),
             version: env!("CARGO_PKG_VERSION").into(),
             api: witty_schemas::API.into(),
             module: c.module,

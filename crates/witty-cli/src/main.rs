@@ -6,6 +6,8 @@
 //! It ends with 0 when all is well, 1 when a check or test found something wrong, 2 for a mistake
 //! in the command itself, 3 when this computer lacks something, and 130 when it is interrupted.
 
+mod app;
+
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
@@ -61,7 +63,7 @@ enum Command {
         /// Replace a workflow that differs from the standard one
         #[arg(long)]
         force: bool,
-        /// The version of WittyModule the workflows call, such as v0.10.0
+        /// The version of WittyMediaSDK the workflows call, such as v0.10.0
         #[arg(long)]
         tool: Option<String>,
     },
@@ -118,6 +120,17 @@ enum Command {
         /// The port, or 0 for any free one
         #[arg(short, long, default_value_t = 0)]
         port: u16,
+    },
+    /// Try the module as an app has it: over your own folders, with no server. It opens in your browser
+    App {
+        /// Files to open, or places in the app such as /settings
+        open: Vec<String>,
+        /// Where the app keeps its things, in place of the usual folder
+        #[arg(long)]
+        data: Option<PathBuf>,
+        /// Build the module's programs as for a release
+        #[arg(long)]
+        release: bool,
     },
     /// Try everything a host counts on, and measure what the module uses
     Test {
@@ -361,10 +374,18 @@ async fn main() -> ExitCode {
     if let Command::Screens(command) = c.command {
         return witty_screens_kit::cli::run(command, &c.dir, json).await;
     }
+    if let Command::App { open, data, release } = c.command {
+        // It hears Ctrl+C itself, as the module has to stop first.
+        return shown(app::run(&c.dir, open, data, release, c.ci).await.unwrap_or_else(|d| d), json);
+    }
     let d = tokio::select! {
         d = run(c) => d.unwrap_or_else(|d| d),
         _ = tokio::signal::ctrl_c() => return ExitCode::from(130),
     };
+    shown(d, json)
+}
+
+fn shown(d: Done, json: bool) -> ExitCode {
     if json {
         println!("{}", serde_json::to_string_pretty(&d.json).expect("it is JSON"));
     } else if d.code == 0 {
@@ -506,7 +527,7 @@ async fn run(c: Cli) -> Result<Done, Done> {
                 text.join("\n"),
             )
         }
-        Command::Screens(_) => unreachable!("main runs it"),
+        Command::Screens(_) | Command::App { .. } => unreachable!("main runs it"),
         Command::Key { command: KeyCommand::Convert { pem, out } } => {
             let fail = |text: String| Done { json: json!({"error": text}), text, code: 3 };
             let text = std::fs::read_to_string(&pem).map_err(|e| fail(format!("{}: {e}", pem.display())))?;

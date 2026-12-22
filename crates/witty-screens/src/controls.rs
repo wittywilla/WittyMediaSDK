@@ -27,7 +27,11 @@ fn truthy(v: &Value) -> bool {
 /// The value the control `name` has among `rows`: for checks that share it, the list of what is
 /// chosen; for radios, the one chosen; else its own value.
 pub fn value_of(rows: &[Node], name: &str) -> Value {
-    let named: Vec<&Props> = rows.iter().filter_map(control).filter(|c| c.text("name") == name).collect();
+    value_in(rows.iter().filter_map(control), name)
+}
+
+fn value_in<'c>(controls: impl Iterator<Item = &'c Props>, name: &str) -> Value {
+    let named: Vec<&Props> = controls.filter(|c| c.text("name") == name).collect();
     match named.first().map(|c| c.text("type")) {
         Some("check") => Value::Array(named.iter().filter(|c| c.flag("value", false)).map(|c| Value::from(c.text("option"))).collect()),
         Some("radio") => named.iter().find(|c| c.flag("value", false)).map_or(Value::Null, |c| c.text("option").into()),
@@ -38,23 +42,74 @@ pub fn value_of(rows: &[Node], name: &str) -> Value {
 
 /// Whether a condition holds among `rows`. None always holds.
 fn holds(cond: Option<&Props>, rows: &[Node]) -> bool {
-    let Some(c) = cond else { return true };
-    let v = value_of(rows, c.text("name"));
-    let yes = match c.get("equals") {
+    cond.is_none_or(|c| meets(&value_of(rows, c.text("name")), c.get("equals"), c.flag("not", false)))
+}
+
+/// Whether a value is the one asked for; without one, whether it is set.
+fn meets(v: &Value, equals: Option<&Value>, not: bool) -> bool {
+    let yes = match equals {
         // A list holds a value when the value is one of it: a check's choice.
-        Some(want) => match &v {
+        Some(want) => match v {
             Value::Array(l) if !want.is_array() => l.contains(want),
-            _ => &v == want,
+            _ => v == want,
         },
-        None => truthy(&v),
+        None => truthy(v),
     };
-    yes != c.flag("not", false)
+    yes != not
+}
+
+/// Works out again which nodes of a page their `showIf` hides, from every control on it. Says
+/// whether any came or went.
+pub(crate) fn judge(root: &mut Node) -> bool {
+    fn controls<'n>(n: &'n Node, out: &mut Vec<&'n Props>) {
+        out.extend(control(n));
+        n.children.iter().for_each(|c| controls(c, out));
+    }
+    fn decide(n: &Node, all: &[&Props], out: &mut Vec<bool>) {
+        if let Some(c) = &n.show_if {
+            out.push(!meets(&value_in(all.iter().copied(), &c.name), c.equals.as_ref(), c.not));
+        }
+        n.children.iter().for_each(|c| decide(c, all, out));
+    }
+    fn carry_out(n: &mut Node, hide: &mut impl Iterator<Item = bool>, changed: &mut bool) {
+        if n.show_if.is_some() {
+            let now = hide.next().unwrap_or(false);
+            *changed |= n.hidden != now;
+            n.hidden = now;
+        }
+        n.children.iter_mut().for_each(|c| carry_out(c, hide, changed));
+    }
+    let (mut all, mut hide, mut changed) = (Vec::new(), Vec::new(), false);
+    controls(root, &mut all);
+    decide(root, &all, &mut hide);
+    if !hide.is_empty() {
+        carry_out(root, &mut hide.into_iter(), &mut changed);
+    }
+    changed
+}
+
+/// Gives every control of this name its value. Says whether there is one.
+pub(crate) fn set_among(n: &mut Node, name: &str, value: &Value) -> bool {
+    let mut set = false;
+    if let Some(Value::Object(c)) = n.props.get_mut("control").filter(|c| c["name"] == name) {
+        let own = match c.text("type") {
+            "check" => value.as_array().is_some_and(|l| l.iter().any(|v| v == c.text("option"))).into(),
+            "radio" => (value == c.text("option")).into(),
+            _ => value.clone(),
+        };
+        c.insert("value".into(), own);
+        set = true;
+    }
+    for c in &mut n.children {
+        set |= set_among(c, name, value);
+    }
+    set
 }
 
 /// Whether a row shows: its control's `showIf` holds among the rows it is one of. A row with no
-/// control always shows.
+/// control shows unless the page's controls hide it.
 pub fn shown(n: &Node, rows: &[Node]) -> bool {
-    control(n).is_none_or(|c| holds(c.object("showIf"), rows))
+    !n.hidden && control(n).is_none_or(|c| holds(c.object("showIf"), rows))
 }
 
 /// Whether a row's control can be changed now: it isn't disabled and its `enabledIf` holds.

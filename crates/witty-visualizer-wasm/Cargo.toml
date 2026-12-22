@@ -1,0 +1,22 @@
+[package]
+name = "witty-visualizer-wasm"
+description = "witty-visualizer-core for a browser, as WebAssembly: the visualizer's controls, listening and flash guard for a page."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+witty-visualizer-core = { path = "../witty-visualizer-core" }
+wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -11,6 +11,7 @@
 //! ten does.
 
 use crate::catalogue::{card_style, catalogue};
+use crate::live::OPEN;
 use crate::normalise::{Normaliser, clock, control_role, join, objects, plain_text, tick_label};
 use crate::scene::{
     Access, Align, Colour, Family, Paint, Piece, Range, Rect, Rename, Scene, Scroller, Stop, TextMeasure, TextStyle, Theme, View, Wanted,
@@ -27,6 +28,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 mod guide;
+mod parts;
 
 /// The name of the weight each type role is set in, read from the catalogue once.
 static TYPE_WEIGHTS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
@@ -42,41 +44,6 @@ const WIDEST: f32 = 1600.0;
 
 /// How many lines of an overview show before its button is pressed.
 const OVERVIEW_LINES: u32 = 4;
-/// The property that has all of an overview shown. No page is sent it: [`Document::toggle_overview`] sets it in the app.
-const OVERVIEW_OPEN: &str = "overviewOpen";
-
-impl Document {
-    /// Shows all of the overview of the node with this ID, or its first lines again: what an action of the kind `overview`
-    /// asks for, of the node in its `to`. Says whether there is such a node; the page is then laid out again.
-    pub fn toggle_overview(&mut self, id: &str) -> bool {
-        let Some(n) = found(&mut self.root, id) else { return false };
-        let open = !n.props.flag(OVERVIEW_OPEN, false);
-        n.props.insert(OVERVIEW_OPEN.into(), open.into());
-        true
-    }
-
-    /// Takes over which overviews are open from the document this one takes the place of.
-    pub fn keep_overviews(&mut self, before: &Document) {
-        fn open(n: &Node, out: &mut Vec<String>) {
-            if n.props.flag(OVERVIEW_OPEN, false) {
-                out.push(n.id.clone());
-            }
-            n.children.iter().for_each(|c| open(c, out));
-        }
-        let mut ids = Vec::new();
-        open(&before.root, &mut ids);
-        for id in ids {
-            if let Some(n) = found(&mut self.root, &id) {
-                n.props.insert(OVERVIEW_OPEN.into(), true.into());
-            }
-        }
-    }
-}
-
-fn found<'n>(n: &'n mut Node, id: &str) -> Option<&'n mut Node> {
-    if n.id == id { Some(n) } else { n.children.iter_mut().find_map(|c| found(c, id)) }
-}
-
 /// A page measured for a window, ready to draw at any scroll offset.
 pub struct Stage<'d> {
     doc: &'d Document,
@@ -187,6 +154,9 @@ impl<'d> Stage<'d> {
         for (n, (y, h)) in self.doc.root.children.iter().zip(&self.blocks) {
             if *h > 0.0 && pen.near(*y, *h) {
                 pen.node(n, Some(&self.doc.root), Rect::new(x, *y, w, 0.0));
+            } else if *h <= 0.0 && pen.near(*y, 0.0) {
+                // One with nothing in it now is still asked for again: something may come.
+                pen.refreshes(n);
             }
         }
         out
@@ -277,6 +247,11 @@ fn has_picture(p: &Props, key: &str) -> bool {
 
 fn action_in<'d>(p: &'d Props, key: &str) -> Option<Cow<'d, Action>> {
     Action::deserialize(p.get(key)?).ok().map(Cow::Owned)
+}
+
+/// Whether these are the last of a section's items, after which more are asked for.
+fn last_of(n: &Node, some: &[Node]) -> bool {
+    some.is_empty() || n.children.last().zip(some.last()).is_some_and(|(a, b)| std::ptr::eq(a, b))
 }
 
 impl<'d> Pen<'_, 'd> {
@@ -431,7 +406,7 @@ impl<'d> Pen<'_, 'd> {
     fn picture(&mut self, p: &'d Props, key: &str, rect: Rect, corner: f32, fill: bool) -> bool {
         let Some(url) = p.object(key).map(|m| m.text("url")).filter(|u| !u.is_empty()) else { return false };
         let before = if fill { self.role("surface") } else { Colour::default() };
-        self.put(rect, When::Always, Paint::Picture { url, fill, corner, before });
+        self.put(rect, When::Always, Paint::Picture { url, fill, corner, before, tint: None });
         true
     }
 
@@ -491,6 +466,7 @@ impl<'d> Pen<'_, 'd> {
             input: "",
             secret: false,
             reveal: false,
+            multiline: false,
             range: None,
         });
         Some(out.access.len() - 1)
@@ -656,6 +632,10 @@ impl<'d> Pen<'_, 'd> {
 
     /// The same, for one of a list: `place` is which, of how many.
     fn placed(&mut self, n: &'d Node, parent: Option<&'d Node>, r: Rect, place: Option<[usize; 2]>) -> f32 {
+        if n.hidden {
+            return 0.0;
+        }
+        self.refreshes(n);
         let before = (self.node, self.theme.clone(), self.inside);
         self.node = n;
         if !n.tokens.is_empty() {
@@ -669,6 +649,7 @@ impl<'d> Pen<'_, 'd> {
                 if matches!(n.component.as_str(), "Shelf" | "Grid" | "Carousel" | "NumberedRow" | "SeasonList" | "List" | "TrackList") {
                     "list"
                 } else {
+                    // A Table, a LogView and the like are what the normaliser says they are.
                     e.role.as_str()
                 };
             // A row with a control is told of by its row, which knows whether it is on.
@@ -694,6 +675,11 @@ impl<'d> Pen<'_, 'd> {
             "ListItem" => self.row(n, parent, r, false, true),
             "TrackList" => self.tracks(n, r),
             "TimeGrid" => self.time_grid(n, r),
+            "Table" => self.table(n, r),
+            "LogView" => self.log(n, r),
+            "Progress" => self.progress(n, r),
+            "Code" => self.shown_code(n, r),
+            "Countdown" => self.countdown(p, r),
             "Hero" => self.hero(n, r),
             "DetailHeader" => self.header(n, r),
             "Tabs" | "CrossBar" => self.tabs(n, r),
@@ -762,14 +748,20 @@ impl<'d> Pen<'_, 'd> {
     /// A section's heading, with "See all" at its end.
     fn heading(&mut self, p: &'d Props, r: Rect) -> f32 {
         let title = p.text("title");
-        if title.is_empty() {
+        let pause = self.pause_button();
+        if title.is_empty() && pause.is_none() {
             return 0.0;
         }
-        let mut w = r.w;
+        let (mut w, mut least) = (r.w, 0.0);
+        if let Some(b) = pause {
+            let (wide, high) = (self.button_width(&b).min(r.w), self.button_height());
+            self.button(b, Rect::new(r.x + r.w - wide, r.y, wide, high));
+            (w, least) = (w - wide - self.space("m"), high);
+        }
         if let Some(all) = p.object("seeAll").filter(|_| !p.flag("seeAllCard", false)) {
             let label = text_of(all, "label");
             let (wide, line) = (self.wide(&label, "body"), self.style("body").line);
-            let at = Rect::new(r.x + r.w - wide, r.y + self.style("heading").line - line, wide, line);
+            let at = Rect::new(r.x + w - wide, r.y + self.style("heading").line - line, wide, line);
             self.text(label.clone(), "body", "link", at, 1, Align::End);
             if self.drawing() {
                 self.say("seeAll", "link", &format!("{label}, {title}"), at, None, None);
@@ -778,9 +770,11 @@ impl<'d> Pen<'_, 'd> {
             w -= wide + self.space("m");
         }
         let mut h = self.text(title, "heading", "text", Rect { w, ..r }, 1, Align::Start);
-        self.say("", "heading 2", title, Rect { w, h, ..r }, None, None);
+        if !title.is_empty() {
+            self.say("", "heading 2", title, Rect { w, h, ..r }, None, None);
+        }
         h += self.text(text_of(p, "subtitle"), "caption", "secondaryText", Rect { y: r.y + h, w, ..r }, 1, Align::Start);
-        h + self.space("s") + self.space("xs")
+        h.max(least) + self.space("s") + self.space("xs")
     }
 
     /// A word the renderer writes, in the page's language.
@@ -955,11 +949,12 @@ impl<'d> Pen<'_, 'd> {
                 for i in 0..self.l.placeholders(width as i64) {
                     let x = r.x + i as f32 * (width + self.gap());
                     if x < r.x + r.w {
-                        self.fill(Rect::new(x, at.y, width.min(r.x + r.w - x), pic), ground, corner);
+                        self.waiting(Rect::new(x, at.y, width.min(r.x + r.w - x), pic), ground, corner);
                     }
                 }
                 h
             }
+            _ if n.component == "Grid" && p.flag("groups", false) => self.grouped(n, style, width, titles, at),
             _ if n.component == "Grid" && p.text("view") == "list" => self.rows(n, &n.children, at, self.row_height(false)),
             _ if n.component == "Grid" => self.grid(n, &n.children, style, width, titles, at),
             _ if style == "chip" => self.chips(n, at),
@@ -1026,7 +1021,7 @@ impl<'d> Pen<'_, 'd> {
         let before = self.scroller;
         let (rect, from_right) = (self.turned(rect), self.window.right_to_left);
         if let Some(out) = &mut self.out {
-            out.scrollers.push(Scroller { node: &n.id, rect, content, covers, from_right, down: false });
+            out.scrollers.push(Scroller { node: &n.id, rect, content, covers, from_right, down: false, start: 0.0 });
             self.scroller = Some(out.scrollers.len() - 1);
         }
         draw(self);
@@ -1064,7 +1059,8 @@ impl<'d> Pen<'_, 'd> {
         let step = h + self.gap();
         let rows = cards.len().div_ceil(columns);
         if self.drawing() {
-            let total = n.props.int("total", 0).max(cards.len() as i64) as usize;
+            // In a group, a card's place is its place there.
+            let total = if n.props.flag("groups", false) { 0 } else { n.props.int("total", 0) }.max(cards.len() as i64) as usize;
             for row in 0..rows {
                 let y = r.y + row as f32 * step;
                 if !self.near(y, h) {
@@ -1075,7 +1071,7 @@ impl<'d> Pen<'_, 'd> {
                     self.one_card(c, n, Rect::new(x, y, w, h), titles, [i + 1, total]);
                 }
             }
-            if self.near(r.y + rows as f32 * step, 1.0) {
+            if last_of(n, cards) && self.near(r.y + rows as f32 * step, 1.0) {
                 self.want(&n.props);
             }
         }
@@ -1114,7 +1110,7 @@ impl<'d> Pen<'_, 'd> {
                     self.one_card_row(c, n, Rect::new(r.x, y, r.w, h), [i + 1, shown.len()]);
                 }
             }
-            if self.near(r.y + shown.len() as f32 * h, 1.0) {
+            if last_of(n, rows) && self.near(r.y + shown.len() as f32 * h, 1.0) {
                 self.want(&n.props);
             }
         }
@@ -1611,7 +1607,7 @@ impl<'d> Pen<'_, 'd> {
 
     /// A title's overview: its first lines, and a button that shows the rest of a longer one.
     fn overview(&mut self, p: &'d Props, r: Rect, gap: f32) -> f32 {
-        let (text, open) = (p.text("overview"), p.flag(OVERVIEW_OPEN, false));
+        let (text, open) = (p.text("overview"), p.flag(OPEN, false));
         if text.is_empty() {
             return gap;
         }
@@ -1701,9 +1697,10 @@ impl<'d> Pen<'_, 'd> {
         let tab = n.component == "Tab";
         let gap = if tab { self.section_gap() } else { self.space(p.text_or("gap", "m")) };
         if p.text("direction") == "row" {
-            let widths: Vec<f32> = n.children.iter().map(|c| self.natural(c, r.w)).collect();
+            let shown: Vec<&'d Node> = n.children.iter().filter(|c| !c.hidden).collect();
+            let widths: Vec<f32> = shown.iter().map(|c| self.natural(c, r.w)).collect();
             let (mut x, mut y, mut tall) = (r.x, r.y, 0.0f32);
-            for (c, w) in n.children.iter().zip(widths) {
+            for (c, w) in shown.into_iter().zip(widths) {
                 if x > r.x && x + w > r.x + r.w {
                     (x, y, tall) = (r.x, y + tall + gap, 0.0);
                 }
@@ -1749,7 +1746,7 @@ impl<'d> Pen<'_, 'd> {
             "large" => 1200.0,
             _ => 600.0,
         };
-        if n.children.len() != 2 || (!self.tv() && self.window.width < below) {
+        if n.children.iter().filter(|c| !c.hidden).count() != 2 || (!self.tv() && self.window.width < below) {
             return self.stack(n, r);
         }
         let share = p.text("ratio").split_once(['/', ':']).and_then(|(a, b)| Some((a.parse::<f32>().ok()?, b.parse::<f32>().ok()?)));
@@ -1794,6 +1791,7 @@ impl<'d> Pen<'_, 'd> {
         let (pad, corner) = (self.space("m"), self.theme.corner("card"));
         let (ground, edge) = (self.role("background"), self.role("border"));
         self.put(r, When::Always, Paint::Box { fill: ground, line: edge, thick: 1.0, corner });
+        self.raise("raised");
         let at = r.inset(pad);
         let used = self.text(text_of(&n.props, "title"), "heading", "text", at, 1, Align::Start) + self.space("s");
         let room = Rect { y: at.y + used, h: (at.h - used).max(0.0), ..at };
@@ -2031,7 +2029,12 @@ impl<'d> Pen<'_, 'd> {
         let r = if self.touch() || self.tv() { r } else { Rect { w: r.w.min(720.0), ..r } };
         let mut y = r.y + self.heading(p, r);
         for c in n.children.iter().filter(|c| crate::shown(c, &n.children)) {
-            y += self.node(c, Some(n), Rect { y, h: 0.0, ..r });
+            // A field with more than one line is as high as it needs, not a row.
+            let long = c.props.object("control").filter(|k| k.text("type") == "field" && k.flag("multiline", false));
+            y += match long {
+                Some(k) => self.long_field(c, k, n, Rect { y, h: 0.0, ..r }),
+                None => self.node(c, Some(n), Rect { y, h: 0.0, ..r }),
+            };
         }
         // A form with nothing to run is one that's only shown, such as on a television.
         if n.action.is_none() {
@@ -2098,7 +2101,7 @@ impl<'d> Pen<'_, 'd> {
     fn dock(&mut self, n: &'d Node, sheet: bool, side: bool) -> (f32, f32) {
         self.node = n;
         let (bh, pad) = (self.button_height(), self.space("s"));
-        let buttons = n.children.iter().filter(|c| c.component != "KeyLegend");
+        let buttons = n.children.iter().filter(|c| c.component != "KeyLegend" && !c.hidden);
         if side {
             // A column at the end edge: its buttons one under another, as wide as it is.
             let w = side_dock_width(self.l);
@@ -2149,7 +2152,8 @@ impl<'d> Pen<'_, 'd> {
             let mut end = x + w;
             let line = self.style("caption").line;
             let entries: Vec<_> = objects(&k.props, "entries").collect();
-            for e in entries.into_iter().rev() {
+            let count = entries.len();
+            for (i, e) in entries.into_iter().enumerate().rev() {
                 let wide = self.wide(e.text("label"), "caption");
                 if end - wide - line - pad < bx {
                     break;
@@ -2161,6 +2165,13 @@ impl<'d> Pen<'_, 'd> {
                     When::Always,
                     Paint::View { name: "key", library: e.text("action") },
                 );
+                if let Some(run) = action_in(e, "run") {
+                    // The page's own key, which a pointer can press here.
+                    let at = Rect::new(end - wide - line - 8.0, y - 4.0, wide + line + 12.0, line + 8.0);
+                    self.tints(at, 4.0);
+                    self.say(e.text("action"), "button", e.text("label"), at, Some([i + 1, count]), None);
+                    self.stop(e.text("action"), at, 4.0, Some(run));
+                }
                 end -= wide + line + 4.0 + pad * 2.0;
             }
         }

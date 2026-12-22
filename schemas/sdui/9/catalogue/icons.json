@@ -47,6 +47,10 @@
       "path": "M18 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V4a2 2 0 00-2-2zM6 4h5v8l-2.5-1.5L6 12z"
     },
     {
+      "name": "copy",
+      "path": "M8 3h11v14h-2V5H8zM5 7h10v14H5zM7 9v10h6V9z"
+    },
+    {
       "name": "devices",
       "path": "M4 6h18V4H4a2 2 0 00-2 2v11H0v3h14v-3H4zm19 2h-6a1 1 0 00-1 1v10a1 1 0 001 1h6a1 1 0 001-1V9a1 1 0 00-1-1zm-1 9h-4v-7h4z"
     },
@@ -131,12 +135,20 @@
       "path": "M5 10a2 2 0 110 4 2 2 0 010-4zm7 0a2 2 0 110 4 2 2 0 010-4zm7 0a2 2 0 110 4 2 2 0 010-4z"
     },
     {
+      "name": "move",
+      "path": "M12 2l4 4h-3v5h5V8l4 4-4 4v-3h-5v5h3l-4 4-4-4h3v-5H6v3l-4-4 4-4v3h5V6H8z"
+    },
+    {
       "name": "movie",
       "path": "M4 4h16v16H4zM6 6v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zm10-8v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zM10 6v12h4V6z"
     },
     {
       "name": "music",
       "path": "M12 3v10.6A4 4 0 1014 17V7h4V3z"
+    },
+    {
+      "name": "pause",
+      "path": "M6 5h4v14H6zM14 5h4v14h-4z"
     },
     {
       "name": "photo",

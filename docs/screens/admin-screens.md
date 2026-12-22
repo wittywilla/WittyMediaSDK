@@ -75,6 +75,9 @@ still saves every named control in one command.
 - **`path`**: **Browse** opens the server's own picker screen as a layer (`pick` is `folder` or
   `file`, `root` is where it starts). Choosing in it answers `set` (below) to the control that opened
   it. Typing a path works too.
+- **More than one line**: a `field` with `multiline` holds up to 262,144 characters (256 KiB of plain text), such
+  as a pasted playlist; any other holds up to 2,000. `maxLength` is less, never more. A module's setting of
+  the kind `string` takes `multiline` too.
 - **`list`**: `item` is the list of controls each entry has; `min` and `max` bound how many there are.
 
 ## Actions
@@ -88,6 +91,28 @@ Values only one kind uses go in its `params`, so every action stays small.
   "Press Ctrl+C" (Cmd+C on a Mac). Every app does the same.
 - **`download`**: saves `url` as `params.filename`, signed in. `url` is a path on the same server
   (`/api/v2/...`), never a full address: `external` opens pages elsewhere. This saves a file.
+- **`play`** is of exactly one thing: a title (`item`), a stream this server made (`url`, a path under
+  `/api/v2/`), or something of a module's own (`params.key` and `params.module`). A stream's `params` have the
+  names of the module API's `Playing`, and `witty_screens::Stream` is the type:
+
+  ```json
+  {"type": "play", "url": "/api/v2/modules/wittyradio/stations/7/live.m3u8?ticket=…",
+   "params": {"kind": "music", "contentType": "application/vnd.apple.mpegurl",
+     "title": "Station 7", "subtitle": "The song that is on", "picture": "/api/v2/modules/wittyradio/stations/7/logo?ticket=…",
+     "live": true, "session": "…", "nowPlaying": "/api/v2/…", "ttl": 21600, "renew": "/api/v2/…", "cast": true}}
+  ```
+
+  - `at` is where it begins, in seconds; `duration` how long it is. With `keep` the app says how far it is, as it
+    does for a title: of `item`, the title whose history it is, or without one of `session`.
+  - `nowPlaying` answers `{title?, subtitle?, picture?}` and is asked every 15 seconds while it plays.
+  - `ttl` is how long the addresses are good for. A minute before, or when one is refused, the app asks `renew`,
+    which answers a whole `Stream`, and goes on where it was.
+  - `cast` offers "Play on": the other device is given the same addresses, so their tickets must be enough.
+  - `queue` is a list of such streams, each with its `url`, and `start` which plays first: the same one as the
+    action's own (`Action::streams`). `next` and `previous` (`{item | key, title?}`) are for a module that decides
+    as it goes.
+  - A key (`Action::play_key("wittyradio", "station/7")`) is posted to the server, which asks the module's
+    `playOpen` and answers a `play` action of a stream.
 - **`upload`**: asks for a file (`params.accept`, a list of types or endings such as `["video/*"]` or `[".zip"]`; `params.maxMb`), sends its bytes as
   they are to `POST /api/v2/uploads?action=<screen>/<params.name>`, showing how far it has got, and gets back an
   upload ID. Then it runs the command `op` with its `params` and `params.upload` set to that ID.
@@ -148,29 +173,53 @@ closed. A Problem is only for a failure: what someone typed that can't be kept i
 
 ## Live sections
 
-- **`Node.live`**: `{everySec, topic}`. While the section is on screen, the app asks for it again every
-  `everySec` seconds, or when an event of kind `topic` comes. `topic` is one of the event kinds the
-  server's event stream carries, a fixed list in the schema, so a misspelt one fails to load rather
-  than never firing. It stops while the app is hidden.
-  A job's progress is a live section whose server-sent nodes change: a `Progress`, then a result,
+- **`Section.live`**: `{everySec, topic, pausable}`. While the section is in the window, the app asks for
+  it again `everySec` seconds (1 to 300) after its last answer, or when the server's event stream says
+  `topic`: one of the catalogue's `lists.liveTopics`, or a module's own `<module>.<name>`. A misspelt one
+  is refused. It stops while the app is hidden, and while the person has paused it: `pausable` gives its
+  heading a Pause button, which becomes Resume.
+- **From a source.** An answer's `refresh_sec` (`SourceAnswer`, for a module) makes the section live for
+  as long as it says so, whatever the page says. What is changing is asked for again; what has come to
+  rest is left alone. There is no reread of a whole page.
+- **After a command.** `Answer.refreshSec` and `refreshForSec` (`Answer::with_refresh_every(4, 120)`) ask for
+  what `refresh` names again, that often and for that long: a computer that is waking is looked at every
+  4 seconds for 2 minutes, then every 15 again.
+- **In an app** all of it is `Rereads`: make one with each page, tell it of every `Answer` (`answered`),
+  event (`changed`) and section (`done`), and ask it what is `due`, giving it `scene.refresh` and whether the
+  window is hidden. `Document::apply` puts the answer in, and keeps what the person did: a pause, an open
+  overview, a covered code that is shown, and controls marked `keep`.
+- A job's progress is a live section whose server-sent nodes change: a `Progress`, then a result,
   with buttons the server disables while it runs. The app keeps no job state of its own.
+
+## Sections that follow a switch
+
+A section's `showIf` is `{name, equals?, not?}`, as a control's is, and names a control anywhere on the page.
+Every section is sent; one that doesn't show has `hidden: true`, takes no room and has no stops. Give the
+control `keep: true` and it holds its value while the page is open, through every reread, and is never saved:
+"Show the desktop too". `Document::set_value` sets it and shows or hides what follows it.
 
 ## New components
 
-- **`Progress`**: `value` and `max` (or neither, for "working"), `label`, `phase` ("Copying 3 of 9"),
-  and `tone` once it is done or failed.
-- **`Code`**: preformatted `text` with a `label`. `copyable` gives it a Copy button. `hidden` keeps it
-  covered until someone chooses Show (recovery codes).
-- **`Table`**: `columns` (`key`, `label`, `align`, `sortable`) and `rows` (`cells` by key, and an
-  optional `action`). `sort` is the column and direction it is in. Sorting asks for that section
-  again by the section route with `sort=<key>` and `dir=asc|desc`, not the whole page. Only a
-  column marked `sortable` can be asked for (422 otherwise).
-- **`LogView`**: a live tail of the server's log event `topic`, with `level` (the least level shown),
-  `follow`, pause, and a filter typed on the page. The app keeps the last `keep` lines (500 by
-  default).
-- **`Countdown`**: counts down `seconds` (what was left when the page was made) from when the page
-  arrives, as "4:59", then runs `expired`, an action. Not a clock time: a device's clock is often
-  minutes out.
+Each may be written on the page or filled from a `source`; what an item's fields mean is in the reference.
+
+- **`Progress`**: `value` and `max` (or no value, for "working"), `label`, `phase` ("Copying 3 of 9"),
+  and `tone` once it is done or failed. A source that answers nothing shows nothing.
+- **`Code`**: `text` with a `label`: a short code to type is drawn large, a longer text in a box, in letters of
+  one width. `link` adds a QR code of an address. `copyable` gives it a Copy button. `covered` hides it, from
+  screen readers too, until someone chooses Show (recovery codes).
+- **`Table`**: `columns` (`key`, `label`, `align`, `sortable`, `descFirst`), at most 12, and a row for each item
+  of its source: `Item.cells` by the columns' keys, `tone`, `actions` and where it goes. `sort` and `desc` are
+  the order it is in. A sortable heading asks for the page with `sort=<key>` and `desc=1`, which reach the
+  source as its sort. On a phone each row is its first cell with the others, and their headings, under it.
+- **`LogView`**: a line for each item, the oldest first: `title` the text, `at` its time, `subtitle` where it is
+  from, `tone` its level. It is `rows` high and scrolls by itself, standing at its newest line while `follow` is
+  on. `keep` is how many lines it asks for (500). Make it `live` and `pausable` for a tail; a FilterBar and a
+  SearchBox can aim at it.
+- **`Countdown`**: counts down `seconds`, or to `until` (seconds since 1970, or a placeholder such as `{params.until}`), from when the page
+  arrives, as "4:59", then runs `expired`, an action, once. A device's clock is often minutes out, so an app
+  is told how long is left, never when. One that has run out before the page came runs nothing.
+- **Groups in a Grid**: items in a row with the same `group` get a heading above them, and `Section.repeat` over
+  `items` (`{"over": "items", "source": {"type": …}}`) draws a whole section for each item of a source.
 - **Rows that open**: a `ListItem` with children shows them under it when it is opened (`expanded`
   says whether it starts open), like a duplicate's versions.
 - **`SearchBox.target`**: the ID of a List the box filters as someone types, by its rows' title and
@@ -199,7 +248,8 @@ closed. A Problem is only for a failure: what someone typed that can't be kept i
 1. Controls: the new kinds (`list` waits for step 3), inputs, secrets, checks, conditions and save
    on change. Actions:
    `copy`, `download`, `upload`, `reauth`, `phrase`. And `Answer`.
-2. `live`, `Progress`, `Code`, `Countdown`, `SearchBox.target`, and filters from a module source.
+2. `live`, `showIf` on a section, `Progress`, `Code`, `Countdown`, `SearchBox.target`, and filters from a module
+   source.
 3. `Table`, `LogView`, rows that open, the `list` control, and `path`'s picker screen in the
    server's own screens.
 
