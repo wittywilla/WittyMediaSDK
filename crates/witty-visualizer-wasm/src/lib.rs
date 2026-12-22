@@ -11,8 +11,8 @@ use js_sys::{Float32Array, Function, Uint8Array};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 use witty_visualizer_core::budget::Place;
-use witty_visualizer_core::effect_file::parse_effect;
-use witty_visualizer_core::guard::{self, GuardFault, GuardFile, Language, Proof};
+use witty_visualizer_core::effect_file::{parse_effect, validate_user_shader};
+use witty_visualizer_core::guard::{self, GuardFault, Language, Programs, Proof};
 use witty_visualizer_core::look::estimate;
 use witty_visualizer_core::session::{Catalogue, EffectMeta, Playback, Session, Source, Start};
 use witty_visualizer_core::settings::{Settings, module_setting_values};
@@ -40,6 +40,13 @@ pub fn check_effect(text: &str) -> Result<String, JsError> {
     Ok(json(&serde_json::json!({"info": file.info, "source": file.source, "meta": file.meta()})))
 }
 
+/// Why an effect's shader isn't one an app will give its graphics card, or nothing: the small
+/// safe subset that added effects are held to, for the module's own effects too.
+#[wasm_bindgen(js_name = checkShader)]
+pub fn check_shader(source: &str) -> Option<String> {
+    validate_user_shader(source)
+}
+
 /// Settings from anywhere, made safe, as the whole settings object.
 #[wasm_bindgen(js_name = safeSettings)]
 pub fn safe_settings(text: &str) -> Result<String, JsError> {
@@ -58,7 +65,7 @@ pub fn setting_values(text: &str) -> Result<String, JsError> {
 #[wasm_bindgen]
 pub struct Visualizer {
     stage: Stage,
-    guard: GuardFile,
+    guard: Programs,
     proof: Option<Proof>,
     measure: Option<Function>,
     frame: Option<Drawing>,
@@ -75,7 +82,7 @@ struct Drawing {
 
 #[wasm_bindgen]
 impl Visualizer {
-    /// `effects`, `transitions`, `palettes` and `guard` are the texts of the module's files;
+    /// `effects`, `transitions` and `palettes` are the texts of the module's files;
     /// `settings` anything [`safeSettings`](safe_settings) reads; `start` is
     /// `{deviceCalm, software, place, seed}`; `can` is `{fullScreen, ownEffects, keys}`.
     #[wasm_bindgen(constructor)]
@@ -83,13 +90,12 @@ impl Visualizer {
         effects: &str,
         transitions: &str,
         palettes: &str,
-        guard: &str,
         settings: &str,
         start: &str,
         can: &str,
     ) -> Result<Visualizer, JsError> {
         let catalogue = Catalogue::read(effects, transitions, palettes).map_err(|e| JsError::new(&e))?;
-        let guard = GuardFile::read(guard, Language::Glsl).map_err(|e| JsError::new(&e.0))?;
+        let guard = Programs::new(Language::Glsl);
         let start: Start = read("the start", start)?;
         let session = Session::new(catalogue, read("the settings", settings)?, &start);
         Ok(Self {
@@ -110,15 +116,17 @@ impl Visualizer {
 
     // ---- the flash guard
 
-    /// The GLSL ES program of a pass: `reduce`, `guard` or `present`.
+    /// The GLSL ES program of a pass: `reduce`, `guard` or `present`, or their `vertex` shader.
     #[wasm_bindgen(js_name = guardPass)]
     pub fn guard_pass(&self, id: &str) -> Option<String> {
-        match id {
-            "reduce" => Some(self.guard.reduce.clone()),
-            "guard" => Some(self.guard.guard.clone()),
-            "present" => Some(self.guard.present.clone()),
-            _ => None,
-        }
+        let text = match id {
+            "vertex" => self.guard.vertex,
+            "reduce" => self.guard.reduce,
+            "guard" => self.guard.guard,
+            "present" => self.guard.present,
+            _ => return None,
+        };
+        Some(text.into())
     }
 
     /// The sizes the passes work with: the proof's picture, the reduced picture, the tiles, the

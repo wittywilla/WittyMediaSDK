@@ -84,6 +84,7 @@ impl Catalogue {
         }
         #[derive(Deserialize)]
         struct Transitions {
+            format: u32,
             transitions: Vec<Transition>,
         }
         #[derive(Deserialize)]
@@ -93,12 +94,15 @@ impl Catalogue {
         }
         #[derive(Deserialize)]
         struct Colours {
+            format: u32,
             palettes: Vec<PaletteDef>,
         }
+        let known = |file: &str, format: u32| match format {
+            1 => Ok(()),
+            n => Err(format!("{file} is format {n}, and only 1 is known")),
+        };
         let mut list: Effects = serde_json::from_str(effects).map_err(|e| format!("effects.json: {e}"))?;
-        if list.format != 1 {
-            return Err(format!("effects.json is format {}, and only 1 is known", list.format));
-        }
+        known("effects.json", list.format)?;
         if list.effects.is_empty() {
             return Err("effects.json has no effects".into());
         }
@@ -108,6 +112,8 @@ impl Catalogue {
         }
         let moves: Transitions = serde_json::from_str(transitions).map_err(|e| format!("transitions.json: {e}"))?;
         let colours: Colours = serde_json::from_str(palettes).map_err(|e| format!("palettes.json: {e}"))?;
+        known("transitions.json", moves.format)?;
+        known("palettes.json", colours.format)?;
         let calm_transition = moves.transitions.iter().position(|t| t.id == "fade").unwrap_or(0);
         Ok(Self { effects: list.effects, transitions: moves.transitions.len(), calm_transition, palettes: colours.palettes })
     }

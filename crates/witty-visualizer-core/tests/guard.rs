@@ -1,58 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The flash guard fails closed: a file that isn't right, a pass that lets light through or shows
-//! nothing, or a proof that wasn't finished never gives a [`Proved`].
+//! The flash guard fails closed: a pass that lets light through or shows nothing, or a proof that wasn't finished never gives a [`Proved`].
 
-use witty_visualizer_core::guard::{GuardFault, GuardFile, Language, PROOF_SIZE, Proof, Proved, REDUCED, TILES, block};
-use witty_visualizer_core::safety::{FlashGuard, GUARD, GUARD_CALM, flash_metric_of_light};
-
-fn file(change: impl Fn(&mut serde_json::Value)) -> Result<GuardFile, GuardFault> {
-    let pass = |id: &str, text: &str| serde_json::json!({"id": id, "wgsl": text, "glsl": text});
-    let mut v = serde_json::json!({
-        "format": 2,
-        "target": {"width": TILES.0, "height": TILES.1},
-        "reduced": {"width": REDUCED.0, "height": REDUCED.1},
-        "limits": {
-            "standard": {"deadBand": GUARD.dead_band, "rise": GUARD.rise},
-            "calm": {"deadBand": GUARD_CALM.dead_band, "rise": GUARD_CALM.rise},
-        },
-        "passes": [
-            pass("reduce", "iPicture iView"),
-            pass("guard", "iPicture iGuard iGuardP"),
-            pass("present", "iPicture iGuard"),
-        ],
-    });
-    change(&mut v);
-    GuardFile::read(&v.to_string(), Language::Glsl)
-}
+use witty_visualizer_core::guard::{GuardFault, Language, PROOF_SIZE, Programs, Proof, Proved, block};
+use witty_visualizer_core::safety::{FlashGuard, GUARD, flash_metric_of_light};
 
 #[test]
-fn a_guard_file_that_is_not_right_is_refused() {
-    assert!(file(|_| {}).is_ok());
-    assert!(GuardFile::read("", Language::Wgsl).is_err());
-    assert!(GuardFile::read("{}", Language::Wgsl).is_err());
-    assert!(file(|v| v["format"] = 1.into()).is_err());
-    assert!(file(|v| v["target"]["width"] = 4.into()).is_err());
-    assert!(file(|v| v["reduced"]["height"] = 5.into()).is_err());
-    // Laxer limits, and ones that say nothing.
-    assert!(file(|v| v["limits"]["standard"]["rise"] = 0.5.into()).is_err());
-    assert!(file(|v| v["limits"]["calm"]["deadBand"] = 0.04.into()).is_err());
-    assert!(file(|v| v["limits"]["calm"]["rise"] = 0.into()).is_err());
-    assert!(file(|v| v["limits"]["standard"]["rise"] = (-1).into()).is_err());
-    assert!(file(|v| v["limits"]["standard"]["rise"] = serde_json::Value::Null).is_err());
-    // A pass that is gone, there twice, or doesn't look at the memory.
-    for id in 0..3 {
-        assert!(file(|v| drop(v["passes"].as_array_mut().unwrap().remove(id))).is_err());
-        assert!(
-            file(|v| {
-                let again = v["passes"][id].clone();
-                v["passes"].as_array_mut().unwrap().push(again);
-            })
-            .is_err()
-        );
+fn the_apps_own_programs_look_at_the_picture_and_the_memory() {
+    for language in [Language::Wgsl, Language::Glsl] {
+        let p = Programs::new(language);
+        assert!(p.reduce.contains("iPicture") && p.guard.contains("iGuardP") && p.present.contains("iGuard"));
+        assert_eq!(p.vertex.is_empty(), language == Language::Wgsl);
     }
-    assert!(file(|v| v["passes"][2]["glsl"] = "iPicture".into()).is_err());
 }
 
 fn light(rgba: &[u8]) -> [f64; 3] {
