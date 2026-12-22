@@ -750,7 +750,7 @@ mod tests {
             assert_eq!(m["categories"], serde_json::json!([kind(speaks)]), "{version}");
             assert_eq!((&m["icon"]["width"], &m["icon"]["type"]), (&speaks.into(), &"image/svg+xml".into()), "{version}");
             let shots = m["screenshots"].as_array().unwrap();
-            assert_eq!(shots.iter().map(|s| s["width"].as_u64().unwrap()).collect::<Vec<_>>(), [speaks; 2], "{version}");
+            assert_eq!(shots.iter().map(|s| s["width"].as_u64().unwrap()).collect::<Vec<_>>(), [u64::from(speaks); 2], "{version}");
             // Every picture is there, and is what the entry says.
             for p in shots.iter().chain([&m["icon"]]) {
                 let bytes = std::fs::read(d.path().join(p["url"].as_str().unwrap())).unwrap();
