@@ -9,6 +9,7 @@ place.
 | `.github/workflows/ci.yml` | `module-ci.yml` | a push to `main`, a pull request, or by hand |
 | `.github/workflows/release.yml` | `module-release.yml` | a tag that starts with `v` |
 | `.github/workflows/withdraw.yml` | `module-withdraw.yml` | by hand, from the Actions tab |
+| `.github/workflows/build.yml` | `module-build.yml` | by hand, from the Actions tab |
 
 A module that was made before, or ported from API 6, gets the same files with `witty workflows` (below).
 
@@ -29,8 +30,8 @@ changed, so keep that one line when you run it with `--force`.
 **Which version of the workflows.** For now both callers name the branch `sdk/witty-0.10`, as in
 `wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10`, and the workflows install `witty` from that
 same branch with `uses: wittywilla/WittyModule@sdk/witty-0.10`. When 0.10.0 is tagged, replace the ref with the tag
-everywhere (`sdk/witty-0.10` appears in three files of the module, and in `module-ci.yml`, `module-release.yml` and
-`module-withdraw.yml` here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
+everywhere (`sdk/witty-0.10` appears in four files of the module, and in `module-ci.yml`, `module-release.yml`,
+`module-withdraw.yml` and `module-build.yml` here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
 a change in the module.
 
 ## CI
@@ -71,6 +72,27 @@ A version with a `-` in it, such as `1.2.0-beta.1`, becomes a pre-release. Witho
 in the package stays byte for byte as `build` made it, so the key is only ever next to what `build` made, never
 next to the module's code.
 
+## Testing and nightly builds
+
+A testing or nightly build is a package to try before there is a release. Its version is a date, such as
+`2026.12.22-testing.1`, and it says which release it leads to ([Names and versions](SPEC.md#names-and-versions)).
+On your computer:
+
+```
+witty pack --channel testing --build 1                      # today, in UTC
+witty pack --channel nightly --date 2026-12-22 --build 2
+```
+
+The date and the line go into the package's `witty.json` only. The one in your repository keeps its number, and the
+line is taken from it: `0.5.0-alpha` gives `"line": "0.5"`. Count `--build` up for each build of a day, since a
+version that was installed can't change what is in it. WittyStudio's Package page makes the same packages and shows
+the version first.
+
+For every system at once, run the module's **build** workflow from the Actions tab (channel, build). It checks, tests
+and packs the module as `build` does for a release, and leaves the packages as artifacts of the run. They aren't
+signed, there is no tag and no release, nothing is published, and it needs no secret. Sign them with `witty sign`
+before they go into a catalogue.
+
 ## Setting it up once
 
 **1. A key.** Run `witty keygen publisher.key` on your own computer. It writes the private key, which is never
@@ -101,7 +123,7 @@ deleting a `v*` tag.
 witty workflows
 ```
 
-writes `.github/workflows/ci.yml`, `.github/workflows/release.yml` and `.github/workflows/withdraw.yml`, and a `.gitignore` when there is none. It
+writes `ci.yml`, `release.yml`, `withdraw.yml` and `build.yml` in `.github/workflows`, and a `.gitignore` when there is none. It
 touches nothing else. A workflow that is there and differs from the standard is refused (and then none is written)
 unless you run `witty workflows --force`; a `.gitignore` is never changed, so add `/target`, `/.witty`, `/dist` and
 `*.key` to yours. The same command in a module that is up to date writes nothing.
@@ -134,6 +156,10 @@ witty catalog check --catalog catalog.json
 ```
 
 `--base` is the address (or a folder) the packages are downloaded from. Take the packages from the release, signed.
+Each version is listed with the channel its version says, and testing and nightly packages are added in the same way.
+The module's `icon` and `screenshots` are copied to `images/<id>/` beside the catalogue and listed from there, so put
+that folder where the catalogue is served. An icon is an SVG or PNG of at most 1 MB. A screenshot is a PNG, JPEG or
+WebP of at most 4 MB. Both come from the newest version on the steadiest channel, like the module's name and summary.
 The key that signed a module's first package becomes its publisher in that catalogue, and a package signed with
 another key is never listed for it.
 

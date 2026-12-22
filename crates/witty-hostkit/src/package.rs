@@ -11,7 +11,6 @@ use crate::{
 };
 use base64::prelude::{BASE64_STANDARD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
-use semver::Version;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,7 +21,7 @@ use std::{
 use witty_diag::Diagnostic;
 use witty_manifest::{
     FILE, Manifest,
-    release::{Server, fits, has_api},
+    release::{Channel, Release, Server, fits, has_api},
 };
 use zip::ZipArchive;
 
@@ -273,6 +272,17 @@ pub struct Host<'a> {
     pub platform: &'a str,
 }
 
+/// What is there of a module, and what someone chose for it.
+#[derive(Debug, Clone, Copy)]
+pub struct Choice<'a> {
+    /// The channel it follows.
+    pub channel: Channel,
+    /// The version in use, when there is one. Its folder is there.
+    pub installed: Option<&'a str>,
+    /// The format its data has now. `None` when it has none.
+    pub data: Option<u32>,
+}
+
 /// A module that was installed. It isn't turned on: an administrator agrees to what it asks first.
 #[derive(Debug)]
 pub struct Installed {
@@ -288,12 +298,23 @@ pub struct Installed {
 }
 
 /// Puts a package at `<modules>/<id>/<version>`, whole or not at all. With a key, the package must
-/// be by it. Without one, it must be by whoever signed the version that is there already, if one
-/// is. Versions that are there stay: the host removes them once the new one runs.
+/// be by it. Without one, it must be by whoever signed the version in use, or without one in use,
+/// every version that is there. Versions that are there stay: the host removes them once the new
+/// one runs.
+///
+/// The channel must offer it, and it must open the data there is. When the channel also offers the
+/// version in use, it must be newer. Otherwise the channel was changed, and its number may be any.
 ///
 /// With its publisher's list of withdrawn versions, a version withdrawn for security is refused,
 /// and one that is broken is installed, and the result says so.
-pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, withdrawals: Option<&Withdrawals>) -> Result<Installed> {
+pub fn install(
+    file: &Path,
+    key: Option<&str>,
+    host: &Host<'_>,
+    modules: &Path,
+    choice: &Choice<'_>,
+    withdrawals: Option<&Withdrawals>,
+) -> Result<Installed> {
     let mut p = Package::open(file)?;
     let by = p.signed(key)?;
     let m = p.manifest()?;
@@ -308,12 +329,8 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     if let Some(e) = withdrawal.as_ref().filter(|e| e.severity == Severity::Security) {
         return Err(problem("WM6012", file, format!("{} {} was withdrawn for security on {}: {}", m.id, m.version, e.at, e.reason)));
     }
-    if !has_api(host.server.api, &m.api) {
-        return Err(wrong(format!("it needs module API {}, and this server has {}", m.api, host.server.api)));
-    }
-    if fits(&m.server, host.server.version, host.server.line) != Some(true) {
-        return Err(wrong(format!("it runs on servers {}, and this one is {}", m.server, host.server.version)));
-    }
+    let offer = m.offer().map_err(&wrong)?;
+    offer.runs_on(&host.server).map_err(|why| wrong(why.to_string()))?;
     for (name, process) in &m.processes {
         let program = process.path(name, host.platform);
         if !p.digests.contains_key(&program) && !p.digests.contains_key(&format!("{program}.exe")) {
@@ -322,19 +339,35 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     }
 
     let own = modules.join(&m.id);
-    let new = Version::parse(&m.version).map_err(|e| wrong(e.to_string()))?;
-    let there = std::fs::read_dir(&own).into_iter().flatten().flatten();
-    let there = there.filter_map(|d| Some((Version::parse(d.file_name().to_str()?).ok()?, d.path()))).max();
-    if let Some((old, dir)) = there {
-        let signed = std::fs::read_to_string(dir.join(SIGNATURE)).unwrap_or_default();
-        if key.is_none() && signed.split(' ').next() != Some(&by) {
-            return Err(problem("WM6006", file, format!("it is signed with another key than the installed version, {by}")));
+    if key.is_none() {
+        let there = std::fs::read_dir(&own).into_iter().flatten().flatten().filter_map(|d| d.file_name().into_string().ok());
+        let there: Vec<String> = match choice.installed {
+            Some(v) => vec![v.into()],
+            None => there.filter(|v| v.parse::<Release>().is_ok()).collect(),
+        };
+        for v in there {
+            let signed = std::fs::read_to_string(own.join(&v).join(SIGNATURE)).unwrap_or_default();
+            if signed.split(' ').next() != Some(&by) {
+                return Err(problem("WM6006", file, format!("it is signed with another key than {v}, which is installed: {by}")));
+            }
         }
-        if old == new && std::fs::read(dir.join(DIGESTS)).is_ok_and(|d| d == p.list) {
+    }
+    let (new, channel) = (&offer.release, choice.channel);
+    if !channel.offers(new) {
+        return Err(problem("WM6024", file, format!("{} is on {}, and {channel} doesn't offer that", new.shown(), new.channel())));
+    }
+    offer.opens(choice.data).map_err(|why| problem("WM6023", file, why))?;
+    let dir = own.join(&m.version);
+    if dir.exists() {
+        if std::fs::read(dir.join(DIGESTS)).is_ok_and(|d| d == p.list) {
             return Ok(Installed { manifest: m, by, dir, withdrawn: withdrawal });
         }
-        if old >= new {
-            return Err(problem("WM6011", file, format!("it is {new}, and {old} is installed")));
+        return Err(problem("WM6011", file, format!("{} is there already, with other contents", new.shown())));
+    }
+    if let Some(v) = choice.installed {
+        let old: Release = v.parse().map_err(&wrong)?;
+        if channel.offers(&old) && new.newer_than(&old) != Some(true) {
+            return Err(problem("WM6011", file, format!("it is {}, and {} is installed", new.shown(), old.shown())));
         }
     }
 
@@ -348,7 +381,6 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     std::fs::create_dir(staged.0.join("META-INF")).map_err(io)?;
     std::fs::write(staged.0.join(DIGESTS), &p.list).map_err(io)?;
     std::fs::write(staged.0.join(SIGNATURE), signature).map_err(io)?;
-    let dir = own.join(&m.version);
     std::fs::rename(&staged.0, &dir).map_err(io)?;
     Ok(Installed { manifest: m, by, dir, withdrawn: withdrawal })
 }

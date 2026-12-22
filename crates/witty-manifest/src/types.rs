@@ -261,6 +261,11 @@ impl Manifest {
         self.data.as_ref().map(|d| release::Data { format: d.format.unwrap_or(1), migrates_from: d.migrates_from.unwrap_or(1) })
     }
 
+    /// What it is as a build on offer. `Err` when its version isn't one, which reading it rules out.
+    pub fn offer(&self) -> Result<release::Offer<'_>, String> {
+        Ok(release::Offer { release: self.version.parse()?, api: &self.api, server: &self.server, data: self.keeps(), withdrawn: false })
+    }
+
     /// The programs of its own that it starts and that are no process of it: what `programs` lists
     /// that is neither a tool of the host nor one of its processes.
     pub fn own_programs(&self) -> impl Iterator<Item = &str> {

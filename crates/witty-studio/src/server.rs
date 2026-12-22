@@ -7,7 +7,7 @@
 use crate::{News, Studio};
 use axum::{
     Json, Router,
-    extract::{Path, Request, State},
+    extract::{Path, Query, Request, State},
     http::{Method, StatusCode, header},
     middleware::{self, Next},
     response::{
@@ -29,6 +29,7 @@ use tower::ServiceExt;
 use witty_api::Problem;
 use witty_diag::Diagnostic;
 use witty_engine::{build::Platform, new, pack};
+use witty_manifest::release::{Channel, Release};
 use witty_viewhost::ViewHost;
 
 /// The running page.
@@ -115,7 +116,7 @@ fn router(door: Arc<Door>) -> Router {
         .route("/api/settings", put(settings))
         .route("/api/settings/me", put(my_settings))
         .route("/api/test", post(test))
-        .route("/api/pack", post(package))
+        .route("/api/pack", get(package_version).post(package))
         .route("/screens/{file}/", any(screens))
         .route("/screens/{file}/{*rest}", any(screens))
         .with_state(door.clone())
@@ -313,11 +314,38 @@ async fn test(State(d): Shared) -> Answer {
     Ok(Json(json!(d.studio.test().await?)))
 }
 
-async fn package(State(d): Shared) -> Answer {
+/// What to package: the version in witty.json, or today's testing or nightly build of a number.
+#[derive(Clone, Copy, Default, Deserialize)]
+struct Build {
+    channel: Option<Channel>,
+    build: Option<u32>,
+}
+
+impl Build {
+    fn dated(self) -> Option<pack::Dated> {
+        self.channel.map(|channel| pack::Dated { channel, date: pack::today(), build: self.build.unwrap_or(1) })
+    }
+}
+
+/// The version a package would have, before it is made.
+async fn package_version(State(d): Shared, Query(b): Query<Build>) -> Answer {
+    let dir = d.studio.dir().ok_or_else(|| Problem::mismatch("no module is open"))?;
+    let m = witty_manifest::parse(&std::fs::read_to_string(dir.join(witty_manifest::FILE))?)?;
+    let (release, line) = match b.dated() {
+        Some(b) => pack::dated(&m.version, &b).map(|(r, l)| (r, Some(l.to_string())))?,
+        None => (m.version.parse::<Release>().map_err(Problem::mismatch)?, m.said_line().map(str::to_owned)),
+    };
+    let channel = release.channel();
+    let page =
+        json!({"version": release, "shown": release.shown(), "channel": channel.name(), "inProgress": release.in_progress(), "line": line});
+    Ok(Json(page))
+}
+
+async fn package(State(d): Shared, Json(b): Json<Build>) -> Answer {
     let dir = d.studio.dir().ok_or_else(|| Problem::mismatch("no module is open"))?;
     let made = tokio::task::spawn_blocking(move || {
         let p = witty_engine::project::open(&dir)?;
-        pack::pack(&p, Platform::here(), &mut |_| {})
+        pack::pack(&p, Platform::here(), b.dated().as_ref(), &mut |_| {})
     });
     let file = made.await.map_err(|e| Problem::unreachable(e.to_string()))??;
     let size = std::fs::metadata(&file)?.len();
@@ -515,6 +543,23 @@ mod tests {
         }
         assert_eq!(ask(&d, "GET", at, &[]).await.status(), 401);
         assert_eq!(ask(&d, "PUT", "/screens/screens.json/api/file", &[cookie]).await.status(), 401, "a save needs this page's origin");
+    }
+
+    #[tokio::test]
+    async fn the_page_says_which_version_a_package_gets() {
+        let (_t, d) = door();
+        let version = async |q: &str| page_call(&d, "GET", &format!("/api/pack{q}"), Value::Null).await;
+        let own = d.studio.state()["manifest"]["version"].as_str().unwrap().to_owned();
+        let (status, v) = version("").await;
+        assert_eq!((status, &v["version"], &v["inProgress"], &v["line"]), (200, &json!(own), &json!(false), &Value::Null));
+        let (status, v) = version("?channel=nightly&build=4").await;
+        assert_eq!((status, &v["channel"], &v["inProgress"]), (200, &json!("Nightly"), &json!(true)));
+        assert!(v["version"].as_str().unwrap().ends_with("-nightly.4") && own.starts_with(v["line"].as_str().unwrap()), "{v}");
+        assert!(v["shown"].as_str().unwrap().starts_with("Nightly 20"), "{v}");
+        assert_eq!(version("?channel=testing").await.1["shown"].as_str().unwrap().rsplit('.').next(), Some("1"));
+        assert_eq!(version("?channel=testing&build=0").await.0, 422);
+        assert_eq!(version("?channel=stable&build=1").await.0, 422, "a release has a number");
+        assert_eq!(version("?channel=weekly").await.0, 400);
     }
 
     #[tokio::test]

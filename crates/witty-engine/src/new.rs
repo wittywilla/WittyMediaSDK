@@ -41,10 +41,11 @@ pub const TEMPLATES: &[Template] = &[
 ];
 
 /// What calls the reusable workflows of WittySDK, which every module has, and where it goes.
-pub const WORKFLOWS: [(&str, &str); 3] = [
+pub const WORKFLOWS: [(&str, &str); 4] = [
     (".github/workflows/ci.yml", include_str!("../../../templates/workflows/ci.yml")),
     (".github/workflows/release.yml", include_str!("../../../templates/workflows/release.yml")),
     (".github/workflows/withdraw.yml", include_str!("../../../templates/workflows/withdraw.yml")),
+    (".github/workflows/build.yml", include_str!("../../../templates/workflows/build.yml")),
 ];
 
 /// Dependabot's settings, which a module keeps as it likes.
@@ -245,6 +246,8 @@ mod tests {
         assert!(release.contains("/module-release.yml@") && release.contains("permissions: {}"));
         let withdraw = std::fs::read_to_string(m.join(".github/workflows/withdraw.yml")).unwrap();
         assert!(withdraw.contains("/module-withdraw.yml@") && withdraw.contains("permissions: {}"));
+        let build = std::fs::read_to_string(m.join(".github/workflows/build.yml")).unwrap();
+        assert!(build.contains("/module-build.yml@") && build.contains("permissions: {}"));
     }
 
     #[test]
@@ -261,6 +264,7 @@ mod tests {
             wrote,
             [
                 ".github/dependabot.yml",
+                ".github/workflows/build.yml",
                 ".github/workflows/ci.yml",
                 ".github/workflows/release.yml",
                 ".github/workflows/withdraw.yml",
@@ -319,7 +323,7 @@ mod tests {
     #[test]
     fn the_shared_workflows_pin_what_they_use_and_say_their_permissions() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
-        for name in ["module-ci.yml", "module-release.yml", "module-withdraw.yml"] {
+        for name in ["module-build.yml", "module-ci.yml", "module-release.yml", "module-withdraw.yml"] {
             let text = std::fs::read_to_string(dir.join(name)).unwrap();
             assert!(text.lines().any(|l| l.starts_with("permissions:")), "{name}");
             for line in text.lines().map(str::trim) {
@@ -330,5 +334,21 @@ mod tests {
                 assert!(ours || (pin.len() == 40 && pin.bytes().all(|b| b.is_ascii_hexdigit())), "{name}: {used}");
             }
         }
+    }
+
+    /// Testing and nightly builds start by hand only, and there is nothing in them to publish with.
+    #[test]
+    fn a_testing_or_nightly_build_publishes_nothing() {
+        let shared = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/module-build.yml");
+        let shared = std::fs::read_to_string(shared).unwrap();
+        let own = WORKFLOWS.iter().find(|(f, _)| f.ends_with("/build.yml")).unwrap().1;
+        for text in [shared.as_str(), own] {
+            for not in
+                ["schedule:", "push:", "secrets", "environment:", ": write", "gh release", "action-gh-release", "git tag", "witty sign"]
+            {
+                assert!(!text.contains(not), "{not}");
+            }
+        }
+        assert!(shared.contains("\n  workflow_call:") && own.contains("\n  workflow_dispatch:"));
     }
 }

@@ -18,6 +18,7 @@ use witty_engine::{
 };
 use witty_host::Kind;
 use witty_hostkit::withdrawals;
+use witty_manifest::release::Release;
 use witty_studio::{News, Studio};
 
 #[derive(Parser)]
@@ -139,6 +140,15 @@ enum Command {
         /// Put the packages in this folder, in place of the module's dist/
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Make a testing or nightly build: the package's version is a date, and witty.json stays as it is
+        #[arg(long, requires = "build", value_parser = ["testing", "nightly"])]
+        channel: Option<String>,
+        /// The day of that build, such as 2026-12-22. Today in UTC, without it.
+        #[arg(long, requires = "channel", value_parser = pack::day)]
+        date: Option<(u16, u8, u8)>,
+        /// Which build of that day it is, from 1
+        #[arg(long, requires = "channel", value_parser = clap::value_parser!(u32).range(1..))]
+        build: Option<u32>,
     },
     /// Convert a signing key
     Key {
@@ -248,7 +258,8 @@ enum CatalogCommand {
         #[arg(long)]
         catalog: PathBuf,
         /// Where the packages are downloaded from, a web address or a folder.
-        /// https://github.com/<repo>/releases/download/v<version>, without it.
+        /// https://github.com/<repo>/releases/download/v<version>, without it. Its icon and
+        /// screenshots are put beside the catalogue, in images/.
         #[arg(long)]
         base: Option<String>,
         /// The changelog the entry's text comes from: the section of each package's version
@@ -447,14 +458,24 @@ async fn run(c: Cli) -> Result<Done, Done> {
             let text: Vec<&str> = all.iter().filter_map(|a| a["program"].as_str()).collect();
             Done::ok(json!({ "programs": all }), text.join("\n"))
         }
-        Command::Pack { platforms, key, out } => {
+        Command::Pack { platforms, key, out, channel, date, build } => {
             let project = project::open(&dir)?;
+            let dated = match (channel, build) {
+                (Some(c), Some(build)) => {
+                    Some(pack::Dated { channel: c.parse().map_err(usage)?, date: date.unwrap_or_else(pack::today), build })
+                }
+                _ => None,
+            };
+            let (version, line) = match &dated {
+                Some(d) => pack::dated(&project.manifest.version, d).map(|(r, l)| (r, Some(l.to_string())))?,
+                None => (project.manifest.version.parse::<Release>().map_err(usage)?, project.manifest.said_line().map(str::to_owned)),
+            };
             let mut all = vec![];
             // Without a program, one package is for every platform.
             let to = if project.manifest.processes.is_empty() { vec![Platform::here()] } else { platforms.list() };
             let mut left_out = vec![];
             for to in to {
-                let file = match pack::pack(&project, to, &mut say) {
+                let file = match pack::pack(&project, to, dated.as_ref(), &mut say) {
                     Ok(f) => f,
                     // With --all, a system a helper has no program for is left out.
                     Err(found) if platforms.all && found.iter().all(|d| d.code == "WM1040") => {
@@ -480,7 +501,10 @@ async fn run(c: Cli) -> Result<Done, Done> {
                 return Err(left_out.into_iter().flatten().collect::<Vec<_>>().into());
             }
             let text: Vec<String> = all.iter().map(|f| f.display().to_string()).collect();
-            Done::ok(json!({"packages": all, "signed": key.is_some()}), text.join("\n"))
+            Done::ok(
+                json!({"packages": all, "signed": key.is_some(), "version": version, "channel": version.channel(), "line": line}),
+                text.join("\n"),
+            )
         }
         Command::Screens(_) => unreachable!("main runs it"),
         Command::Key { command: KeyCommand::Convert { pem, out } } => {
@@ -517,7 +541,7 @@ async fn run(c: Cli) -> Result<Done, Done> {
         Command::Verify { package, key } => {
             let (m, by) = pack::verify(&package, key.as_deref())?;
             let text = format!("{} {} is whole, and signed with {by}", m.name, m.version);
-            Done::ok(json!({"id": m.id, "version": m.version, "publisher": m.publisher, "public": by}), text)
+            Done::ok(json!({"id": m.id, "version": m.version, "line": m.said_line(), "publisher": m.publisher, "public": by}), text)
         }
         Command::Withdraw { version, severity, reason, list: l } => {
             let file = withdraw::list_file(&dir, l.list.as_deref());
@@ -538,9 +562,10 @@ async fn run(c: Cli) -> Result<Done, Done> {
                     .iter()
                     .map(|a| {
                         format!(
-                            "{} {} for {} {} in {}",
+                            "{} {} ({}) for {} {} in {}",
                             a.id,
                             a.version,
+                            a.channel.name(),
                             a.platform,
                             if a.replaced { "replaced" } else { "listed" },
                             file.display()
@@ -549,7 +574,7 @@ async fn run(c: Cli) -> Result<Done, Done> {
                     .collect();
                 let list: Vec<_> = all
                     .iter()
-                    .map(|a| json!({"id": a.id, "version": a.version, "platform": a.platform, "url": a.url, "replaced": a.replaced, "newModule": a.new_module}))
+                    .map(|a| json!({"id": a.id, "version": a.version, "channel": a.channel, "platform": a.platform, "url": a.url, "replaced": a.replaced, "newModule": a.new_module}))
                     .collect();
                 let text = format!("{}\nSign it again with: witty catalog sign --catalog {} --key <file>", text.join("\n"), file.display());
                 Done::ok(json!({"catalog": file, "added": list}), text)

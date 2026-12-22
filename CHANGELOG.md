@@ -5,6 +5,12 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Release channels and dated versions** ([SPEC.md](docs/SPEC.md#names-and-versions)): nightly, testing, alpha, beta and stable.
+  - Testing and nightly builds have a date for a version (`2026.12.22-testing.1`) and a `line`, the release they lead to (WM1083, WM1084). `witty_manifest::release` reads and compares versions, and decides about an update and a change of channel.
+  - `data.migratesFrom` says the oldest format a version brings up to date (WM1085).
+  - A catalogue lists each version's `channel`, `line` and `data`, and a module's `icon` and `screenshots` (new in the manifest, WM1086), taken from the package. They come from the newest version on the steadiest channel.
+  - Changing the channel may install a lower number. A build that can't open the data (WM6023) or isn't on the channel (WM6024) is refused.
+  - `witty pack --channel testing --build 1`, the same choice in WittyStudio, and `module-build.yml`, which makes unsigned testing and nightly packages for every system. `witty check --server` takes `--line`.
 - **What a route says about itself is kept:** `x-witty-timeout` and `x-witty-max-answer` end a route that takes too long or answers too much, `x-witty-csp: sandboxed-page` sandboxes a ticket page, and `x-witty-confirm` asks for the person's password, which the module never sees. `cx` says what kind of profile asks, whether it is away from home, whether it gave its password and which sign-in it is.
 - **A catalogue entry says what a version adds:** its pages and menu entries, views, settings, data, shared features and the libraries it scans. Adding an older version no longer puts old words back on a module.
 - **The tool:** `witty check` and `pack` take several module folders, `pack --out` says where packages go and `--all` leaves out a system a helper has no program for, `sign` takes `.witty/release.key` of your home folder, and `witty workflows` also writes Dependabot's settings and a README section, brings a view's `witty.js` up to date and takes `--tool`.

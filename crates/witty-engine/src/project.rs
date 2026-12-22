@@ -29,6 +29,7 @@ pub fn check(dir: &Path) -> (Option<Project>, Vec<Diagnostic>) {
     let mut c = witty_manifest::check(dir, Some(witty_screens_kit::lint));
     c.found.extend(crate::weight::check(dir));
     c.found.extend(crate::pack::unlicensed(dir));
+    c.found.extend(c.manifest.iter().flat_map(|m| crate::picture::check(dir, m)));
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.into());
     let p = c.manifest.map(|manifest| Project { dir, manifest, routes: c.routes });
     c.found.extend(p.iter().flat_map(Project::calls));

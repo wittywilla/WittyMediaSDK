@@ -6,10 +6,10 @@
 //! list is only ever written with its signature.
 
 use crate::{WM6008, WM6019, pack};
-use semver::Version;
 use std::path::{Path, PathBuf};
 use witty_diag::Diagnostic;
 use witty_hostkit::withdrawals::{Entry, FILE, Severity, Withdrawals, parse_withdrawals};
+use witty_manifest::release::Release;
 
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
@@ -71,8 +71,13 @@ fn load(dir: &Path, list: &Path, module: Option<&str>) -> Result<(Withdrawals, b
     }
 }
 
-fn version(v: &str) -> Result<Version> {
-    Version::parse(v.strip_prefix('v').unwrap_or(v)).map_err(|_| wrong(format!("{v:?} isn't a version")))
+fn version(v: &str) -> Result<Release> {
+    v.strip_prefix('v').unwrap_or(v).parse().map_err(wrong)
+}
+
+/// Whether an entry is of a version.
+fn is(e: &Entry, v: &Release) -> bool {
+    e.version.parse().is_ok_and(|e: Release| e == *v)
 }
 
 /// Checks a list, writes it, and signs it.
@@ -102,11 +107,14 @@ pub fn withdraw(dir: &Path, list: &Path, module: Option<&str>, v: &str, severity
     let (mut l, _) = load(dir, list, module)?;
     let at = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second()).expect("now is a time").to_string();
     let entry = Entry { version: v.to_string(), severity, reason: reason.to_owned(), at };
-    match l.withdrawn.iter_mut().find(|e| Version::parse(&e.version).is_ok_and(|e| e == v)) {
+    match l.withdrawn.iter_mut().find(|e| is(e, &v)) {
         Some(e) => *e = entry,
         None => l.withdrawn.push(entry),
     }
-    l.withdrawn.sort_by_cached_key(|e| Version::parse(&e.version).unwrap_or(Version::new(0, 0, 0)));
+    l.withdrawn.sort_by(|a, b| match (a.version.parse::<Release>(), b.version.parse()) {
+        (Ok(a), Ok(b)) => a.listed(&b),
+        _ => a.version.cmp(&b.version),
+    });
     save(list, l, key)
 }
 
@@ -115,7 +123,7 @@ pub fn restore(dir: &Path, list: &Path, module: Option<&str>, v: &str, key: &Pat
     let v = version(v)?;
     let (mut l, there) = load(dir, list, module)?;
     let n = l.withdrawn.len();
-    l.withdrawn.retain(|e| !Version::parse(&e.version).is_ok_and(|e| e == v));
+    l.withdrawn.retain(|e| !is(e, &v));
     if !there || l.withdrawn.len() == n {
         return Err(vec![Diagnostic::new(&WM6019, format!("{v} isn't withdrawn in {}", list.display()))]);
     }
@@ -152,25 +160,27 @@ mod tests {
         assert_eq!(c.public, public);
         withdraw(d.path(), &list, None, "v1.10.0", Severity::Security, "Leaks keys.", &k).unwrap();
         withdraw(d.path(), &list, None, "1.9.0-beta.1", Severity::Broken, "Crashes.", &k).unwrap();
+        withdraw(d.path(), &list, None, "2026.12.22-testing.1", Severity::Broken, "Crashes.", &k).unwrap();
         let l = read();
         assert_eq!(l.module, "hello");
-        // Sorted by version: 1.10 comes after 1.9, and a pre-release before its release.
+        // As in a catalogue: 1.10 is newer than 1.9, and dated builds come after the numbers.
         let order: Vec<_> = l.withdrawn.iter().map(|e| e.version.as_str()).collect();
-        assert_eq!(order, ["1.2.0", "1.9.0-beta.1", "1.10.0"]);
+        assert_eq!(order, ["1.10.0", "1.9.0-beta.1", "1.2.0", "2026.12.22-testing.1"]);
         assert!(l.withdrawn.iter().all(|e| e.at.ends_with('Z') && e.at.len() == 20), "{:?}", l.withdrawn);
 
         // The same version again changes its entry.
         withdraw(d.path(), &list, None, "1.2.0", Severity::Security, "Worse than we thought.", &k).unwrap();
         let l = read();
-        assert_eq!(l.withdrawn.len(), 3);
+        assert_eq!(l.withdrawn.len(), 4);
         let e = withdrawn(&l, "1.2.0").unwrap();
         assert_eq!((e.severity, e.reason.as_str()), (Severity::Security, "Worse than we thought."));
 
         let c = restore(d.path(), &list, None, "1.2.0", &k).unwrap();
-        assert_eq!(c.list.withdrawn.len(), 2);
+        assert_eq!(c.list.withdrawn.len(), 3);
         assert!(withdrawn(&read(), "1.2.0").is_none());
         assert_eq!(code(restore(d.path(), &list, None, "1.2.0", &k)), "WM6019");
         assert_eq!(code(restore(d.path(), &d.path().join("none.json"), Some("hello"), "1.2.0", &k)), "WM6019");
+        restore(d.path(), &list, None, "2026.12.22-testing.1", &k).unwrap();
         restore(d.path(), &list, None, "1.10.0", &k).unwrap();
         restore(d.path(), &list, None, "1.9.0-beta.1", &k).unwrap();
         assert_eq!(read().withdrawn, []);
@@ -207,6 +217,7 @@ mod tests {
         let list = d.path().join("withdrawals.json");
         let w = |v: &str, reason: &str, key: &Path| withdraw(d.path(), &list, Some("hello"), v, Severity::Broken, reason, key);
         assert_eq!(code(w("1.0", "Bad.", &k)), "WM6013");
+        assert_eq!(code(w("1.0.0-rc.1", "Bad.", &k)), "WM6013");
         assert_eq!(code(w("1.0.0", "", &k)), "WM6013");
         assert_eq!(code(w("1.0.0", "Two\nlines.", &k)), "WM6013");
         assert_eq!(code(w("1.0.0", &"x".repeat(501), &k)), "WM6013");

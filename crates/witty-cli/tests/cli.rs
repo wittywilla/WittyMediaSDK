@@ -466,6 +466,42 @@ fn a_module_of_a_view_is_one_package_for_every_system() {
     assert_eq!(packages(d.path()), ["shelf-1.0.0-any.wmod"]);
 }
 
+/// A testing or nightly build has a date and its line in the package, and the source has neither.
+#[test]
+fn a_testing_build_is_packed_and_listed_with_its_date() {
+    let d = tempfile::tempdir().unwrap();
+    let text = format!(r#"{{{HEAD},"summary":"Holds things.","repo":"someone/shelf"}}"#);
+    std::fs::write(d.path().join("witty.json"), &text).unwrap();
+    assert_eq!(witty(d.path(), &["keygen", "a.key"]).0, 0);
+    let (code, v) = json(d.path(), &["pack", "--channel", "testing", "--date", "2026-12-22", "--build", "2", "--key", "a.key"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!((&v["version"], &v["channel"], &v["line"]), (&"2026.12.22-testing.2".into(), &"testing".into(), &"1.0".into()));
+    assert_eq!(packages(d.path()), ["shelf-2026.12.22-testing.2-any.wmod"]);
+    assert_eq!(std::fs::read_to_string(d.path().join("witty.json")).unwrap(), text);
+    let file = "dist/shelf-2026.12.22-testing.2-any.wmod";
+    let (_, v) = json(d.path(), &["verify", file]);
+    assert_eq!((&v["version"], &v["line"]), (&"2026.12.22-testing.2".into(), &"1.0".into()));
+    let (code, v) = json(d.path(), &["catalog", "add", file, "--catalog", "catalog.json"]);
+    assert_eq!((code, &v["added"][0]["channel"]), (0, &"testing".into()), "{v}");
+    // Today, when no day is given.
+    let (code, v) = json(d.path(), &["pack", "--channel", "nightly", "--build", "1"]);
+    assert_eq!((code, &v["channel"]), (0, &"nightly".into()), "{v}");
+    // A release has a number, a build is counted from 1, and it can't be left out.
+    for bad in [
+        &["pack", "--channel", "beta", "--build", "1"][..],
+        &["pack", "--channel", "testing"],
+        &["pack", "--channel", "testing", "--build", "0"],
+        &["pack", "--channel", "testing", "--build", "1", "--date", "2026-02-30"],
+        &["pack", "--build", "1"],
+    ] {
+        assert_eq!(witty(d.path(), bad).0, 2, "{bad:?}");
+    }
+    // A server whose version is a date is known by its line.
+    assert_eq!(witty(d.path(), &["check", "--server", "2026.12.22-testing.1", "--line", "0.10"]).0, 0);
+    assert_eq!(witty(d.path(), &["check", "--server", "2026.12.22-testing.1", "--line", "0.9"]).0, 1);
+    assert_eq!(witty(d.path(), &["check", "--server", "2026.12.22-testing.1"]).0, 2);
+}
+
 /// A program that something else than cargo builds is told what to build for and where to put it,
 /// and each system has its own package.
 #[cfg(unix)]
