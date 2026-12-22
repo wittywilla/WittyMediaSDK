@@ -132,7 +132,7 @@ pub fn max_body(op: &Op) -> u64 {
 /// here: it goes on as a stream. A route that says `x-witty-body: stream` takes any length, so its
 /// body goes on as it is.
 pub fn limit(op: &Op, r: Request<Body>) -> Result<Request<Body>, Problem> {
-    if op.body_stream {
+    if op.stream_body {
         return Ok(r);
     }
     let max = max_body(op);

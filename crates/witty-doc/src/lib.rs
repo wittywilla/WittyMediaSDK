@@ -181,15 +181,10 @@ pub struct Op {
     pub raw_body: bool,
     /// The most bytes a raw body may be (`x-witty-max-body`).
     pub max_body: Option<u64>,
-    /// The raw body is not read whole: the server's code is given it as it arrives, and the
-    /// client sends it from a stream (`x-witty-stream-body`). It has no `x-witty-max-body`: the
-    /// host decides how much it takes.
+    /// The raw body is a stream with no cap (`x-witty-body: stream`): it is never read whole. The
+    /// code that serves it is given it as it arrives, and the client sends it from a stream.
     pub stream_body: bool,
     /// The status of a good answer, or the first of them.
-    /// The raw body is a stream with no cap (`x-witty-body: stream`): the host passes it on as it
-    /// comes, however long it is, and the module reads it piece by piece.
-    pub body_stream: bool,
-    /// The status of a good answer.
     pub status: u16,
     /// Every status a good answer may have. More than one only for an operation that says
     /// `x-witty-chosen-status`, whose answers all have the same shape and whose host picks one.
@@ -416,23 +411,15 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         _ => None,
     };
     let max_body = o["x-witty-max-body"].as_u64();
-    let stream_body = o["x-witty-stream-body"] == true;
-    if stream_body && (!raw_body || max_body.is_some()) {
-        return Err("x-witty-stream-body is for a body of application/octet-stream with no x-witty-max-body".into());
-    }
-    if !upload.is_empty() && max_body.is_none() && !stream_body {
-        return Err("a raw body needs x-witty-max-body".into());
-    }
-
-    let body_stream = match o.get("x-witty-body") {
+    let stream_body = match o.get("x-witty-body") {
         None => false,
         Some(v) if v == "stream" && raw_body => true,
         Some(_) => return Err("x-witty-body is \"stream\", for a body of bytes (application/octet-stream)".into()),
     };
-    if body_stream && o.get("x-witty-max-body").is_some() {
+    if stream_body && o.get("x-witty-max-body").is_some() {
         return Err("a body is x-witty-body stream (no cap) or has x-witty-max-body, not both".into());
     }
-    if !upload.is_empty() && max_body.is_none() && !body_stream {
+    if !upload.is_empty() && max_body.is_none() && !stream_body {
         return Err("a raw body needs x-witty-max-body, or x-witty-body: stream for one with no cap".into());
     }
     let chosen = o["x-witty-chosen-status"] == true;
@@ -483,7 +470,7 @@ fn operation(o: &Value, method: &str, path: &str, names: &BTreeSet<&str>) -> Res
         stream,
         raw_body,
         max_body,
-        stream_body, body_stream,
+        stream_body,
         status,
         statuses,
         ext,
@@ -603,7 +590,7 @@ mod tests {
         assert!(Doc::load(&mixed).is_err(), "bytes and JSON together aren't supported");
         // A stream has no cap, and says so in place of one.
         let d = Doc::load(&put(r#""x-witty-body":"stream","#)).unwrap();
-        assert!(d.ops[0].raw_body && d.ops[0].body_stream && d.ops[0].max_body.is_none());
+        assert!(d.ops[0].raw_body && d.ops[0].stream_body && d.ops[0].max_body.is_none());
         assert!(Doc::load(&put(r#""x-witty-body":"stream","x-witty-max-body":5,"#)).unwrap_err().contains("not both"));
         assert!(Doc::load(&put(r#""x-witty-body":"buffer","#)).unwrap_err().contains("x-witty-body"));
         let json = put(r#""x-witty-body":"stream","#).replace(
@@ -621,14 +608,14 @@ mod tests {
             ))
         };
         let both = r##""201":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/A"}}}},"202":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/A"}}}}"##;
-        let d = Doc::load(&put(r#""x-witty-stream-body":true,"x-witty-chosen-status":true,"#, both)).unwrap();
+        let d = Doc::load(&put(r#""x-witty-body":"stream","x-witty-chosen-status":true,"#, both)).unwrap();
         let o = &d.ops[0];
         assert!(o.raw_body && o.stream_body && o.max_body.is_none() && o.body.is_none());
         assert_eq!((o.status, o.statuses.as_slice(), o.answer.as_deref()), (201, &[201, 202][..], Some("A")));
         for (given, want) in [
-            (put(r#""x-witty-stream-body":true,"#, both), "more than one good answer"),
+            (put(r#""x-witty-body":"stream","#, both), "more than one good answer"),
             (put(r#""x-witty-chosen-status":true,"#, both), "x-witty-max-body"),
-            (put(r#""x-witty-stream-body":true,"x-witty-max-body":5,"#, r#""204":{}"#), "x-witty-stream-body"),
+            (put(r#""x-witty-body":"stream","x-witty-max-body":5,"#, r#""204":{}"#), "not both"),
             (
                 put(
                     r#""x-witty-chosen-status":true,"x-witty-max-body":5,"#,

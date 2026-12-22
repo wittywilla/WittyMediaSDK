@@ -13,7 +13,7 @@ What changed in WittyModule, newest first. What changed before it had a reposito
   - `network.internet`: a way out to the public internet only; private, loopback, link-local, CGNAT, unique-local, multicast and unspecified addresses are refused after DNS and at each redirect.
   - A job's `after` (up to `24h`): the first run waits that long after the module starts. WittyHost's test host runs such jobs by its clock, so `advance` moves them.
   - `LibraryEntry.rating` (`{system, value}`): the age limit holds a held library's items.
-  - witty-gen: an operation may stream its request body (`x-witty-stream-body`) and may answer with a chosen 2xx status (`x-witty-chosen-status`).
+  - witty-gen: an operation may stream its request body (`x-witty-body: stream`) and may answer with a chosen 2xx status (`x-witty-chosen-status`).
 - **Four additions to the Host API and Module API 7:**
   - **`writeBeside`** (`PUT/GET/DELETE /v1/items/{id}/beside/{name}`, capability `files.writeBeside`, medium risk): a module writes, reads and deletes small files (at most 8 MiB) beside an item, only under the names its permission's `beside` lists (`*.ext` or an exact name, at most 16). It overwrites or deletes only files it wrote, else 409 WM4035. New codes WM2010, WM4034 and WM4035; `witty check` says WM1043 and WM1044. `witty-host` writes into `h.item_folder(id)`.
   - **`getEncoders`** (`GET /v1/system/encoders`, capability `transcode`): the encoders the host's FFmpeg can really open, each with `name`, `codec`, `api` (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, `amf`, `v4l2m2m` or `software`) and `hardware`. `Options::encoders` sets them in `witty-host`.

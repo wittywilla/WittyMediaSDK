@@ -268,7 +268,7 @@
           "library"
         ],
         "x-witty-capability": "library.files.write",
-        "x-witty-stream-body": true,
+        "x-witty-body": "stream",
         "x-witty-chosen-status": true,
         "parameters": [
           {

@@ -1607,7 +1607,7 @@ async fn a_streamed_body_has_no_cap() {
     // One that says its length is never refused for it: there is no cap to refuse it by.
     let said = Request::post("/big").header("content-length", 5_000_000_000_u64).body(Body::empty()).unwrap();
     assert!(witty_hostkit::routes::limit(h.routes().unwrap().named("big").unwrap(), said).is_ok());
-    assert!(h.routes().unwrap().named("big").unwrap().body_stream);
+    assert!(h.routes().unwrap().named("big").unwrap().stream_body);
     h.stop().await;
 }
 
