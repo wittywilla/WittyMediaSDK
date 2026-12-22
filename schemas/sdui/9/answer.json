@@ -842,6 +842,11 @@
           "default": 4,
           "minimum": 1,
           "maximum": 12
+        },
+        "flow": {
+          "type": "boolean",
+          "description": "The cells follow each other in their order and each row's cells fill it, at every width: a cell with nothing to show leaves no hole. Their Column and Row are not used.",
+          "default": false
         }
       },
       "additionalProperties": false
@@ -991,13 +996,21 @@
         "facts": {"type": "array", "items": {"$ref": "#/$defs/Fact"}, "description": "Facts"},
         "showOverview": {"type": "boolean", "description": "Show the synopsis", "default": true},
         "showTagline": {"type": "boolean", "description": "Show the tagline", "default": true},
+        "ambient": {
+          "type": "boolean",
+          "description": "A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves."
+        },
         "images": {"$ref": "#/$defs/HeaderImages", "description": "Pictures"},
         "itemId": {"type": "string", "description": "The title"},
         "kind": {"type": "string", "description": "Its kind"},
         "overview": {"type": "string", "description": "Overview"},
         "progress": {"type": "number", "description": "How far through, 0 to 1"},
         "tagline": {"type": "string", "description": "Tagline"},
-        "title": {"type": "string", "description": "Title"}
+        "title": {"type": "string", "description": "Title"},
+        "accent": {
+          "type": "string",
+          "description": "The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash."
+        }
       },
       "additionalProperties": false
     },
@@ -1206,6 +1219,10 @@
           "default": false
         },
         "end": {"type": "number", "description": "In seconds since 1970."},
+        "day": {
+          "type": "string",
+          "description": "The day its left edge is on, written out in the person's time zone: what the guide's header says beside its title."
+        },
         "now": {
           "type": "number",
           "description": "The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes."
@@ -1351,7 +1368,15 @@
           "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player", "moduleSettings"],
           "description": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to."
         },
-        "itemId": {"type": "string", "description": "The title it shows"}
+        "ambient": {
+          "type": "boolean",
+          "description": "A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves."
+        },
+        "itemId": {"type": "string", "description": "The title it shows"},
+        "accent": {
+          "type": "string",
+          "description": "The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash."
+        }
       },
       "additionalProperties": false
     },

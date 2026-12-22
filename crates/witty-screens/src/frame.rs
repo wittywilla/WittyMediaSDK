@@ -677,12 +677,8 @@ impl<'d> Frame<'d> {
             menu.items.iter().map(|e| if finish == Finish::Tele { e.label.to_uppercase() } else { String::new() }).collect();
         // An entry is drawn heavier while it is the current one, so each has the room of that.
         let label_style = heavy(if finish == Finish::Cross { &ty.title } else { &ty.label }, &ty);
-        let widths: Vec<f32> = menu
-            .items
-            .iter()
-            .zip(&shout)
-            .map(|(e, up)| wide(measure, if up.is_empty() { &e.label } else { up }, &label_style))
-            .collect();
+        let widths: Vec<f32> =
+            menu.items.iter().zip(&shout).map(|(e, up)| wide(measure, if up.is_empty() { &e.label } else { up }, &label_style)).collect();
         let group_w: Vec<f32> = menu
             .items
             .iter()
@@ -1768,7 +1764,10 @@ impl<'d> Frame<'d> {
             NameHue::Accent if lit => {
                 // The scrim is dark, whatever the theme: a light theme's accent is lifted until it can be read on it.
                 let on = over(self.ink.scrim, Colour(0x0000_00ff));
-                (0..=4).map(|k| mix(self.ink.on_image, self.ink.brand, k as f32 * 0.2)).find(|c| c.contrast(on) >= 4.5).unwrap_or(self.ink.on_image)
+                (0..=4)
+                    .map(|k| mix(self.ink.on_image, self.ink.brand, k as f32 * 0.2))
+                    .find(|c| c.contrast(on) >= 4.5)
+                    .unwrap_or(self.ink.on_image)
             }
             NameHue::Accent => self.ink.brand,
             NameHue::Own(c) => c,
@@ -1890,7 +1889,11 @@ impl<'d> Frame<'d> {
                     b.fill("frame.nav", Rect::new(nav.x, y, nav.w, 1.0), self.ink.border, 0.0);
                 } else {
                     let soft = self.gap;
-                    let fading = if self.edge == Edge::Bottom { Rect { y: nav.y - soft, h: soft, ..nav } } else { Rect { y: nav.y + nav.h, h: soft, ..nav } };
+                    let fading = if self.edge == Edge::Bottom {
+                        Rect { y: nav.y - soft, h: soft, ..nav }
+                    } else {
+                        Rect { y: nav.y + nav.h, h: soft, ..nav }
+                    };
                     let (from, to) = if self.edge == Edge::Bottom { (clear(ground), ground) } else { (ground, clear(ground)) };
                     b.put("frame.nav", "", fading, When::Always, Paint::Fade { from, to, down: true, corner: 0.0 });
                 }
@@ -2049,7 +2052,18 @@ impl<'d> Frame<'d> {
                     let d = r.h.min(r.w);
                     let c = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
                     let p = self.paint(b.lit);
-                    b.fill(&e.id, c, if current { self.ink.accent } else if b.lit { p.tint } else { self.ink.surface }, d / 2.0);
+                    b.fill(
+                        &e.id,
+                        c,
+                        if current {
+                            self.ink.accent
+                        } else if b.lit {
+                            p.tint
+                        } else {
+                            self.ink.surface
+                        },
+                        d / 2.0,
+                    );
                     b.outline(&e.id, c, if b.lit { faint(p.strong, 0.4) } else { self.ink.outline }, 1.0, d / 2.0);
                     b.icon(&e.id, "user", c.inset(d * 0.25), if current { self.ink.on_accent } else { p.strong });
                     b.stop(&e.id, "", c, d / 2.0, focus, Some(Cow::Borrowed(&self.actions[i])));
@@ -2210,12 +2224,7 @@ impl<'d> Frame<'d> {
         }
         let mut x = r.x + side;
         if shown_icon && !icon.is_empty() {
-            b.icon(
-                node,
-                icon,
-                Rect::new(x, r.y + (r.h - line) / 2.0, line, line),
-                if current { mark } else { ink },
-            );
+            b.icon(node, icon, Rect::new(x, r.y + (r.h - line) / 2.0, line, line), if current { mark } else { ink });
             x += line + r.h * 0.2;
         }
         let style = if self.finish == Finish::Cross { self.ty.title } else { self.ty.label };
@@ -2458,7 +2467,14 @@ impl<'d> Frame<'d> {
             let kw = measure.measure(&key, &small, f32::INFINITY, 1).width.ceil() + self.pad * 2.0;
             ex -= lw;
             if !label.is_empty() {
-                b.text("frame.legend", Cow::Borrowed(label), small, self.ink.text, Rect::new(ex + self.pad, r.y, lw - self.pad, line), Align::Start);
+                b.text(
+                    "frame.legend",
+                    Cow::Borrowed(label),
+                    small,
+                    self.ink.text,
+                    Rect::new(ex + self.pad, r.y, lw - self.pad, line),
+                    Align::Start,
+                );
             }
             ex -= kw;
             let cap = Rect::new(ex, r.y, kw, line);

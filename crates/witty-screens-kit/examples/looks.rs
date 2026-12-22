@@ -97,24 +97,68 @@ fn variants() -> Vec<Variant> {
         Variant { state: json!({"current": "lib-1"}), insets: [24, 0, 20, 0], ..v("tablet", "tablet", (820, 1180)) },
         Variant { state: json!({"current": "home"}), insets: phone, ..v("phone", "phone", (393, 852)) },
         Variant { state: json!({"current": "home", "clock": "20:00"}), ..v("tv", "tv", (1920, 1080)) },
-        Variant { state: json!({"current": "lib-1", "open": true, "clock": "20:00"}), libraries: MANY, ..v("tv-open-many", "tv", (1920, 1080)) },
+        Variant {
+            state: json!({"current": "lib-1", "open": true, "clock": "20:00"}),
+            libraries: MANY,
+            ..v("tv-open-many", "tv", (1920, 1080))
+        },
         Variant { state: json!({"current": "lib-2"}), rtl: true, libraries: ARABIC, ..v("web-rtl", "web", (1440, 900)) },
         Variant { state: json!({"current": "lib-2"}), rtl: true, libraries: ARABIC, insets: phone, ..v("phone-rtl", "phone", (393, 852)) },
         Variant { state: json!({"current": "lib-1"}), scale: 2.0, page: false, ..v("web-200", "web", (1440, 900)) },
         Variant { state: json!({"current": "lib-1"}), scale: 2.0, insets: phone, page: false, ..v("phone-200", "phone", (393, 852)) },
         Variant { state: json!({"current": "lib-1", "clock": "20:00"}), scale: 2.0, page: false, ..v("tv-200", "tv", (1920, 1080)) },
         Variant { state: json!({"current": "lib-2"}), libraries: LONG, page: false, ..v("web-long-labels", "web", (1440, 900)) },
-        Variant { state: json!({"current": "lib-2"}), libraries: LONG, insets: phone, page: false, ..v("phone-long-labels", "phone", (393, 852)) },
-        Variant { state: json!({"current": "lib-9", "more": true}), libraries: MANY, page: false, ..v("web-many-more", "web", (1440, 900)) },
-        Variant { state: json!({"current": "lib-9", "more": true}), libraries: MANY, insets: phone, page: false, ..v("phone-many-more", "phone", (393, 852)) },
-        Variant { state: json!({"current": "lib-3"}), libraries: MANY, insets: [24, 0, 20, 0], page: false, ..v("tablet-many", "tablet", (820, 1180)) },
+        Variant {
+            state: json!({"current": "lib-2"}),
+            libraries: LONG,
+            insets: phone,
+            page: false,
+            ..v("phone-long-labels", "phone", (393, 852))
+        },
+        Variant {
+            state: json!({"current": "lib-9", "more": true}),
+            libraries: MANY,
+            page: false,
+            ..v("web-many-more", "web", (1440, 900))
+        },
+        Variant {
+            state: json!({"current": "lib-9", "more": true}),
+            libraries: MANY,
+            insets: phone,
+            page: false,
+            ..v("phone-many-more", "phone", (393, 852))
+        },
+        Variant {
+            state: json!({"current": "lib-3"}),
+            libraries: MANY,
+            insets: [24, 0, 20, 0],
+            page: false,
+            ..v("tablet-many", "tablet", (820, 1180))
+        },
         Variant { state: json!({"current": "home"}), libraries: FEW, page: false, ..v("web-few", "web", (1440, 900)) },
         Variant { state: json!({"current": "home"}), long_name: true, page: false, ..v("web-long-name", "web", (1440, 900)) },
-        Variant { state: json!({"current": "home"}), long_name: true, insets: phone, page: false, ..v("phone-long-name", "phone", (393, 852)) },
-        Variant { state: json!({"current": "home"}), long_name: true, page: false, insets: [24, 0, 20, 0], ..v("tablet-long-name", "tablet", (820, 1180)) },
+        Variant {
+            state: json!({"current": "home"}),
+            long_name: true,
+            insets: phone,
+            page: false,
+            ..v("phone-long-name", "phone", (393, 852))
+        },
+        Variant {
+            state: json!({"current": "home"}),
+            long_name: true,
+            page: false,
+            insets: [24, 0, 20, 0],
+            ..v("tablet-long-name", "tablet", (820, 1180))
+        },
         Variant {
             state: json!({"current": "home", "open": true}),
-            states: &[("lib-1", "", When::Focused), ("lib-2", "", When::Hovered), ("lib-3", "", When::Pressed), ("search", "", When::Hovered)],
+            states: &[
+                ("lib-1", "", When::Focused),
+                ("lib-2", "", When::Hovered),
+                ("lib-3", "", When::Pressed),
+                ("search", "", When::Hovered),
+            ],
             page: false,
             ..v("web-states", "web", (1440, 900))
         },
@@ -131,7 +175,10 @@ fn variants() -> Vec<Variant> {
             ..v("tv-focus", "tv", (1920, 1080))
         },
         Variant { state: json!({"current": "home"}), bold: true, page: false, ..v("web-bold", "web", (1440, 900)) },
-        Variant { state: json!({"current": "lib-1", "drawer": 1, "open": true, "route": "/library/1?sort=added"}), ..v("web-drawer", "web", (1440, 900)) },
+        Variant {
+            state: json!({"current": "lib-1", "drawer": 1, "open": true, "route": "/library/1?sort=added"}),
+            ..v("web-drawer", "web", (1440, 900))
+        },
     ]
 }
 
@@ -270,7 +317,9 @@ fn main() {
                 match picture_in(Path::new(ROOT), &c, &shown) {
                     Ok(svg) => {
                         std::fs::write(out.join(format!("{name}.svg")), svg).expect("written");
-                        index.push(json!({"name": name, "look": look.id, "variant": var.id, "theme": theme, "w": var.size.0, "h": var.size.1}));
+                        index.push(
+                            json!({"name": name, "look": look.id, "variant": var.id, "theme": theme, "w": var.size.0, "h": var.size.1}),
+                        );
                     }
                     Err(e) => eprintln!("{name}: {e}"),
                 }

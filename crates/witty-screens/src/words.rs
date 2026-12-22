@@ -70,6 +70,7 @@ mod tests {
 
     /// The sources that write words.
     const SOURCES: &[(&str, &str)] = &[
+        ("frame.rs", include_str!("frame.rs")),
         ("render.rs", include_str!("render.rs")),
         ("stage.rs", include_str!("stage.rs")),
         ("normalise.rs", include_str!("normalise.rs")),

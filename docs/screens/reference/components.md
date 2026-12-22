@@ -390,6 +390,7 @@ A grid of widgets, each in its own cell: continue watching, statistics, the serv
 | Name | Type | What it does |
 |---|---|---|
 | `columns` | int | How many columns the grid has on a wide screen; narrower windows use fewer. Default: `4`. |
+| `flow` | bool | The cells follow each other in their order and each row's cells fill it, at every width: a cell with nothing to show leaves no hole. Their Column and Row are not used. Default: `false`. |
 
 **Accessibility.** Role: group, labelled by the page's title. Each widget is a region labelled by its title.
 
@@ -595,6 +596,7 @@ The top of a title's page: its art, name, facts, score, synopsis and the buttons
 | `facts` | `year`, `runtime`, `contentRating`, `rating`, `genres`, `studio`, `artist`, `count`, `season`, `knownFor`, `born`, `died` | The line of facts under the title, in order. Default: `["year","runtime","contentRating","rating","genres"]`. |
 | `showOverview` | bool | Show the synopsis Default: `true`. |
 | `showTagline` | bool | Show the tagline Default: `true`. |
+| `ambient` | bool | A faint wash of the title's own colour behind it, where no picture is behind the words. Left out by a look of flat bands, and for a person who asked for more contrast or less transparency. Default: `false`. |
 
 Added by the server:
 
@@ -609,6 +611,8 @@ Added by the server:
 | `progress` | number | How far through, 0 to 1 |
 | `tagline` | string | Tagline |
 | `title` | string | Title |
+| `ambient` | bool | A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves. |
+| `accent` | string | The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash. |
 
 **Accessibility.** Role: region labelled by the title. The title is a level-1 heading. Each button's label is its label, the primary button's "Resume from <time>" when it resumes.
 
@@ -820,6 +824,7 @@ Added by the server:
 |---|---|---|
 | `start` | time | In seconds since 1970. |
 | `end` | time | In seconds since 1970. |
+| `day` | string | The day its left edge is on, written out in the person's time zone: what the guide's header says beside its title. |
 | `now` | time | The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes. |
 | `ticks` | list of TimeTick | Each half hour in view: where it is and how it is written in the person's language and time zone. |
 | `count` | int | Rows |
@@ -913,6 +918,7 @@ Takes a data source.
 | `action` | `open`, `play` | With a source: open the item's page, or play it. Default: `"open"`. |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
 | `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player`, `moduleSettings` | A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. |
+| `ambient` | bool | A faint wash of the title's own colour behind it, where no picture is behind the words. Left out by a look of flat bands, and for a person who asked for more contrast or less transparency. Default: `false`. |
 
 Added by the server:
 
@@ -920,6 +926,8 @@ Added by the server:
 |---|---|---|
 | `itemId` | string | The title it shows |
 | `image` | object of Picture | Picture |
+| `ambient` | bool | A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves. |
+| `accent` | string | The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash. |
 
 **Accessibility.** Role: button (link on the web). Label: "<title>, <text>, <button label>".
 

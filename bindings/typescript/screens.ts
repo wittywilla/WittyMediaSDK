@@ -673,6 +673,8 @@ export interface CrossBarProps {
 export interface WidgetGridProps {
   /** How many columns the grid has on a wide screen; narrower windows use fewer. */
   columns?: number;
+  /** The cells follow each other in their order and each row's cells fill it, at every width: a cell with nothing to show leaves no hole. Their Column and Row are not used. */
+  flow?: boolean;
 }
 
 /** One cell of a widget grid. Its kind says what it shows; kinds that list titles take their items from their kind's source, or from the section's own. */
@@ -775,6 +777,8 @@ export interface DetailHeaderProps {
   showOverview?: boolean;
   /** Show the tagline */
   showTagline?: boolean;
+  /** A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves. */
+  ambient?: boolean;
   /** Pictures */
   images?: HeaderImages;
   /** The title */
@@ -789,6 +793,8 @@ export interface DetailHeaderProps {
   tagline?: string;
   /** Title */
   title?: string;
+  /** The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash. */
+  accent?: string;
 }
 
 /** A show's seasons with the chosen season's episodes. Choosing a season asks for its episodes through the season's own URL. */
@@ -945,6 +951,8 @@ export interface TimeGridProps {
   fullPage?: boolean;
   /** In seconds since 1970. */
   end?: number;
+  /** The day its left edge is on, written out in the person's time zone: what the guide's header says beside its title. */
+  day?: string;
   /** The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes. */
   now?: number;
   /** Each half hour in view: where it is and how it is written in the person's language and time zone. */
@@ -1025,8 +1033,12 @@ export interface BannerProps {
   to?: string;
   /** A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. */
   native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player' | 'moduleSettings';
+  /** A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves. */
+  ambient?: boolean;
   /** The title it shows */
   itemId?: string;
+  /** The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash. */
+  accent?: string;
 }
 
 /** A heading or a block of text, plain or in the small Markdown subset (bold, italic, links to places in the app, lists, headings). */

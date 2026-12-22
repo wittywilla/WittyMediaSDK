@@ -53,7 +53,13 @@ pub fn screen<'a>(frame: &'a Frame<'_>, case: &FrameCase, doc: Option<&'a Docume
 }
 
 /// [`screen`], with the page in a theme.
-pub fn screen_in<'a>(frame: &'a Frame<'_>, case: &FrameCase, doc: Option<&'a Document>, theme: &Theme, measure: &mut dyn TextMeasure) -> Scene<'a> {
+pub fn screen_in<'a>(
+    frame: &'a Frame<'_>,
+    case: &FrameCase,
+    doc: Option<&'a Document>,
+    theme: &Theme,
+    measure: &mut dyn TextMeasure,
+) -> Scene<'a> {
     let mut all = match doc.filter(|d| !d.root.children.is_empty()) {
         Some(d) => {
             let stage = Stage::new(d, &frame.page(Some(d)), theme, measure);
@@ -87,7 +93,8 @@ pub fn picture_in(dir: &Path, case: &FrameCase, shown: &Shown<'_>) -> io::Result
     let mut scene = screen_in(&frame, case, doc.as_ref(), theme, &mut text);
     // A screen, not a page: what is below the window is left out.
     scene.pieces.retain(|p| {
-        p.rect.y < window.height && (p.when == When::Always || shown.states.iter().any(|(n, part, w)| p.node == *n && p.part == *part && p.when == *w))
+        p.rect.y < window.height
+            && (p.when == When::Always || shown.states.iter().any(|(n, part, w)| p.node == *n && p.part == *part && p.when == *w))
     });
     let mut ground = Scene::default();
     ground.pieces.push(witty_screens::scene::Piece {

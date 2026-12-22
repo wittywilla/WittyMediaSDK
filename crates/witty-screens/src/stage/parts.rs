@@ -4,13 +4,13 @@
 //! Lays out tables, logs, progress, codes and countdowns, a Grid's groups and a field of more than
 //! one line, and marks what is asked for again, what pulses and what stands above the page.
 
-use serde_json::Value;
 use super::{Pen, Press, Style, action_in, action_of, text_of};
 use crate::controls::enabled;
 use crate::live::{OPEN, PAUSED, left};
 use crate::normalise::{Normaliser, clock, control_role, join, objects};
 use crate::scene::{Align, Colour, Family, Paint, Raised, Rect, Scroller, TextStyle, When};
 use crate::{Action, Node, Props, PropsExt};
+use serde_json::Value;
 use std::borrow::Cow;
 
 /// The rows a table's columns are measured by.
@@ -550,7 +550,13 @@ impl<'d> Pen<'_, 'd> {
             ];
             for (part, word, at) in moves {
                 let action = crate::keys::given(shift.clone().into_owned(), "at", at);
-                list.push(Press { part, label: Cow::Borrowed(self.word(word)), icon: "", style: Style::Secondary, action: Some(Cow::Owned(action)) });
+                list.push(Press {
+                    part,
+                    label: Cow::Borrowed(self.word(word)),
+                    icon: "",
+                    style: Style::Secondary,
+                    action: Some(Cow::Owned(action)),
+                });
             }
         }
         list.extend(objects(p, "sets").map(|s| Press {

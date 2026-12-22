@@ -617,7 +617,9 @@ fn a_header_has_its_ambient_wash_and_keeps_its_words_readable() {
             .pieces
             .iter()
             .filter_map(|p| match p.paint {
-                Paint::Fade { from, to, down: true, .. } if from.0 >> 8 == own.0 >> 8 && to.0 & 255 == 0 && p.rect.w == w.width => Some(from),
+                Paint::Fade { from, to, down: true, .. } if from.0 >> 8 == own.0 >> 8 && to.0 & 255 == 0 && p.rect.w == w.width => {
+                    Some(from)
+                }
                 _ => None,
             })
             .collect();

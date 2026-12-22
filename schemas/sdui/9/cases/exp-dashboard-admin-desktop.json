@@ -3418,17 +3418,20 @@
             {
               "id": "libraries",
               "title": "Libraries",
-              "subtitle": "4"
+              "subtitle": "4",
+              "kind": "movie"
             },
             {
               "id": "playing",
               "title": "Playing now",
-              "subtitle": "1"
+              "subtitle": "1",
+              "kind": "movie"
             },
             {
               "id": "space",
               "title": "Free space",
-              "subtitle": "1.2 TB"
+              "subtitle": "1.2 TB",
+              "kind": "movie"
             }
           ]
         }
