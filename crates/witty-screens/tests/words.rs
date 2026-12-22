@@ -150,7 +150,7 @@ fn a_long_overview_opens_and_closes() {
     assert!(open > closed);
     // A page that comes again keeps what someone opened.
     let mut again = rendered("long-text", "de");
-    again.keep_overviews(&doc);
+    again.keep(&doc);
     assert_eq!(height(&again, "Weniger anzeigen").1, open);
     assert!(doc.toggle_overview(&id));
     assert_eq!(height(&doc, "Mehr lesen").1, closed);

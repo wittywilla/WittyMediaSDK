@@ -414,13 +414,19 @@ impl Linter<'_> {
                 format!("{eager} sections of {id:?} are fetched before it shows; {} is plenty.", w.eager_sections),
             );
         }
-        let often = d.meta.refresh_sec;
-        if often > 0 && often < w.refresh_sec {
+        // The whole page is never asked for again by itself, only what is live on it.
+        fn often<'n>(n: &'n Node, out: &mut Vec<(&'n str, i64)>) {
+            out.extend(n.live.as_ref().filter(|l| l.every_sec > 0 && !l.pausable).map(|l| (n.id.as_str(), l.every_sec)));
+            n.children.iter().for_each(|c| often(c, out));
+        }
+        let mut live = Vec::new();
+        often(&d.root, &mut live);
+        for (section, sec) in live.into_iter().filter(|(_, sec)| *sec < w.refresh_sec) {
             self.warn(
                 &codes::REFRESH,
                 at,
                 on.id,
-                format!("The page {id:?} asks again every {often} seconds; {} is often enough.", w.refresh_sec),
+                format!("{section:?} on {id:?} asks again every {sec} seconds; {} is often enough, or make it pausable.", w.refresh_sec),
             );
         }
     }

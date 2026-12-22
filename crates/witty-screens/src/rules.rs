@@ -30,6 +30,10 @@ pub mod limits {
     /// A rendered node's ID is a section's and an item's joined.
     pub const NODE_ID: usize = 128;
     pub const PERSONAL_BYTES: usize = 8 << 10;
+    /// The most characters of a field with more than one line, such as a pasted playlist.
+    pub const LONG_TEXT: usize = 256 << 10;
+    /// The most characters of a field of one line, and of one with more when it says none.
+    pub const TEXT: usize = 2000;
     /// The largest document an app accepts.
     pub const DOCUMENT_BYTES: usize = 2 << 20;
     /// A module's screens file.

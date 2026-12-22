@@ -4,7 +4,8 @@
 //! Draws a guide: a `TimeGrid`, in the look its page or its source chose for the person.
 
 use super::{Pen, text_of};
-use crate::guide::{Edges, GuideShape, GuideTones, PREVIEW_BAR, guide_preview_width, guide_shape, guide_tones};
+use crate::guide::{Edges, GuideShape, GuideTones, PREVIEW_BAR, guide_preview_width, guide_shape, guide_tones, legible, readable_on};
+use crate::live::ARRIVED;
 use crate::normalise::{objects, slot_label};
 use crate::scene::{Align, Colour, Family, Live, Paint, Rect, TextStyle, When};
 use crate::{Node, Props, PropsExt};
@@ -118,11 +119,13 @@ impl<'d> Pen<'_, 'd> {
     /// and its slots placed by when they start and end, and a line at now across them all.
     pub(super) fn time_grid(&mut self, n: &'d Node, r: Rect) -> f32 {
         let p = &n.props;
-        let (start, end, now) = (p.int("start", 0), p.int("end", 0), p.int("now", 0));
+        let gone = (self.view.elapsed - p.int(ARRIVED, 0)).max(0);
+        let (start, end, now) = (p.int("start", 0), p.int("end", 0), p.int("now", 0) + gone);
         if end <= start {
             return 0.0;
         }
-        let head = self.heading(p, r);
+        let mut head = self.heading(p, r);
+        head += self.guide_sets(p, Rect { y: r.y + head, ..r });
         let d = self.drawn(n, r);
         let (shape, t) = (d.shape, d.tones);
         let r = Rect { y: r.y + head, ..r };
@@ -170,6 +173,7 @@ impl<'d> Pen<'_, 'd> {
         if self.drawing() && (start..end).contains(&now) && d.look.flag("nowLine", true) {
             self.fill(Rect::new(x_of(now) - 1.0, top, 2.0, y - top), t.accent, 1.0);
         }
+        self.again_in(30);
         self.want(p);
         head + h
     }
@@ -179,6 +183,43 @@ impl<'d> Pen<'_, 'd> {
         let prefix = format!("{}:", n.id);
         let id = self.view.remembered.values().find(|v| v.starts_with(&prefix))?;
         n.children.iter().find(|c| *id == c.id || id.strip_prefix(c.id.as_str()).is_some_and(|rest| rest.starts_with(':')))
+    }
+
+    /// The slot the highlight is on, or was last on.
+    fn guide_slot(&self, row: &'d Node) -> Option<&'d Node> {
+        row.children.iter().find(|s| self.view.remembered.values().any(|id| *id == s.id))
+    }
+
+    /// A channel's logo as the look has it, or one drawn from its name. `ground`: what is behind it.
+    fn logo(&mut self, p: &'d Props, d: &Drawn<'_>, r: Rect, ground: Colour, drawn: bool) -> bool {
+        let look = d.look.text("logoLook");
+        if let Some(url) = p.object("logo").map(|m| m.text("url")).filter(|u| !u.is_empty()) {
+            let (mut at, mut tint) = (r, None);
+            if look == "plate" {
+                self.fill(r, Colour(0xf4f4_f4ff), self.theme.corner("badge"));
+                at = r.inset((r.h * 0.08).round());
+            } else if look == "mono" {
+                tint = Some(readable_on(ground));
+            }
+            self.put(at, When::Always, Paint::Picture { url, fill: false, corner: d.corner, before: Colour::default(), tint });
+            return true;
+        }
+        if !drawn {
+            return false;
+        }
+        // The name itself when it is short, else the first letters of its words.
+        let name = p.text("title");
+        let letters: String = if name.chars().count() <= 5 {
+            name.to_uppercase()
+        } else {
+            name.split_whitespace().filter_map(|w| w.chars().find(|c| c.is_alphanumeric())).take(4).flat_map(char::to_uppercase).collect()
+        };
+        let (plate, ink) = if look == "plate" { (Colour(0xf4f4_f4ff), Colour(0x0000_00ff)) } else { (d.tones.second_panel, d.tones.text) };
+        self.fill(r, plate, self.theme.corner("badge"));
+        let line = self.style("caption").line;
+        let s = Set { align: Align::Centre, ..Set::new("caption", d.family, legible(ink, &[plate], 4.5)).weight(700) };
+        self.set(Cow::Owned(letters), s, Rect::new(r.x, r.y + (r.h - line) / 2.0, r.w, line), 1);
+        true
     }
 
     fn cased(&self, d: &Drawn<'_>, text: Cow<'d, str>) -> Cow<'d, str> {
@@ -288,14 +329,27 @@ impl<'d> Pen<'_, 'd> {
         let mut y = words.y + body;
         let ink = if shape.name == "teletext" { t.accent } else { t.text };
         let lines = if beside { 2 } else { 1 };
-        let heading = self.cased(d, text_of(p, "title"));
+        // The words are of the highlighted programme, which may be a later one than what plays.
+        let slot = self.guide_slot(row).map(|s| &s.props).filter(|s| s.text("kind") != "gap");
+        let (about, text) = slot.map_or((p, "text"), |s| (s, "subtitle"));
+        let heading = self.cased(d, text_of(about, "title"));
         y += self.set(heading, Set::new(shape.title, d.family, ink), Rect { y, ..words }, lines);
-        for (key, role, colour, most) in
-            [("time", "caption", t.soft, 1), ("text", "body", t.soft, if beside { 3 } else { 1 }), ("next", "caption", t.soft, 1)]
-        {
+        let when = match (about.text("time"), about.text("rating")) {
+            (time, "") => Cow::Borrowed(time),
+            ("", rating) => Cow::Borrowed(rating),
+            (time, rating) => Cow::Owned(format!("{time} · {rating}")),
+        };
+        let next = if slot.is_none_or(|s| s.contains_key("progress")) { text_of(p, "next") } else { Cow::Borrowed("") };
+        let told = about.contains_key("description");
+        for (said, role, colour, most) in [
+            (when, "caption", t.soft, 1),
+            (text_of(about, text), "body", t.soft, if beside && !told { 3 } else { 1 }),
+            (next, "caption", t.soft, 1),
+            (text_of(about, "description"), "body", t.soft, if beside { 4 } else { 1 }),
+        ] {
             let room = ((foot - y) / self.style(role).line).floor() as u32;
             if room > 0 {
-                y += self.set(self.cased(d, text_of(p, key)), Set::new(role, d.family, colour), Rect { y, ..words }, most.min(room));
+                y += self.set(self.cased(d, said), Set::new(role, d.family, colour), Rect { y, ..words }, most.min(room));
             }
         }
         h + gap
@@ -338,6 +392,11 @@ impl<'d> Pen<'_, 'd> {
         let ink = if p.flag("dim", false) && !marked { t.soft } else { ink };
         self.guide_box(d, channel, fill, fill, if current { t.accent } else { t.line });
         let mut x = r.x + pad;
+        if let Some(mark) = Colour::parse(p.text("accent")) {
+            // Its own colour, moved until it is seen on the row.
+            self.fill(Rect::new(r.x, r.y + 3.0, 4.0, r.h - 6.0), legible(mark, &[fill], 3.0), 2.0);
+            x += 4.0;
+        }
         if !number.is_empty() {
             let s = Set::new("caption", d.numbers, quiet).weight(shape.weight);
             let w = self.set_wide(&number, &s).min(d.column / 3.0);
@@ -345,12 +404,29 @@ impl<'d> Pen<'_, 'd> {
             self.set(number, s, Rect::new(x, r.y + (r.h - line) / 2.0, w, line), 1);
             x += w + pad;
         }
-        let side = (r.h - 2.0 * pad).min(d.column - (x - r.x) - pad).max(0.0);
-        if side > 8.0 && d.look.flag("logos", true) && self.picture(p, "logo", Rect::new(x, r.y + pad, side, side), d.corner, false) {
-            x += side + pad;
+        // Under the logo, or not at all; else beside it.
+        let names = d.look.get("names").and_then(Value::as_bool);
+        let small = self.style("caption").line;
+        let foot = if names == Some(true) { small } else { 0.0 };
+        let wide = (d.column - (x - r.x) - pad).max(0.0);
+        let logos = d.look.flag("logos", true);
+        let tall = r.h - 2.0 * pad.min(6.0) - foot;
+        let mut told = false;
+        if let Some(under) = names.filter(|_| logos && wide > 8.0 && tall > 8.0) {
+            let at = Rect::new(x, r.y + pad.min(6.0), wide, tall);
+            told = self.logo(p, d, at, fill, true);
+            if under {
+                let s = Set { align: Align::Centre, ..Set::new("caption", d.family, ink) };
+                self.set(self.cased(d, name.clone()), s, Rect::new(x, at.bottom(), wide, small), 1);
+            }
+        } else {
+            let side = (r.h - 2.0 * pad).min(wide);
+            if side > 8.0 && logos && self.logo(p, d, Rect::new(x, r.y + pad, side, side), fill, false) {
+                x += side + pad;
+            }
         }
         let room = r.x + d.column - pad - x;
-        if room > 24.0 {
+        if room > 24.0 && !told {
             let role = if self.compact() || shape.name == "compact" { "caption" } else { "body" };
             let line = self.style(role).line;
             let s = Set::new(role, d.family, ink);
@@ -477,7 +553,12 @@ impl<'d> Pen<'_, 'd> {
         }
         if on
             && d.look.flag("progress", true)
-            && let Some(f) = p.num("progress")
+            && let Some(f) = if self.view.elapsed > 0 {
+                let (from, to) = (p.int("start", 0), p.int("end", 0));
+                Some((now - from) as f64 / (to - from).max(1) as f64)
+            } else {
+                p.num("progress")
+            }
         {
             // Under the words, however low the row is.
             let thick = if two && line + small > r.h - 14.0 { 2.0 } else { 3.0 };

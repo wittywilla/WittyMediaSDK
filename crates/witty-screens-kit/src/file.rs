@@ -32,22 +32,36 @@ pub struct File {
     pub text: String,
     /// What it holds.
     pub content: Content,
-    /// The web views its module's manifest declares, as (name, title).
-    pub views: Vec<(String, String)>,
+    /// What its module's manifest declares.
+    pub declared: Declared,
 }
 
-/// The web views the witty.json in a module's folder declares, as (name, title). None when there is no
-/// manifest, or it can't be read: the manifest's own check says what is wrong with it.
-pub fn views(dir: &Path) -> Vec<(String, String)> {
+/// What a module's manifest declares that its screens may name.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Declared {
+    /// Its web views, as (name, title).
+    pub views: Vec<(String, String)>,
+    /// The kinds of library it adds.
+    pub library_kinds: Vec<String>,
+}
+
+/// What the witty.json in a module's folder declares. Nothing when there is no manifest, or it can't be
+/// read: the manifest's own check says what is wrong with it.
+pub fn declared(dir: &Path) -> Declared {
     let manifest =
         std::fs::read_to_string(dir.join("witty.json")).ok().and_then(|t| serde_json::from_str::<witty_manifest::Manifest>(&t).ok());
-    manifest.into_iter().flat_map(|m| m.views).map(|(name, v)| (name, v.title)).collect()
+    let Some(m) = manifest else { return Declared::default() };
+    let mut library_kinds: Vec<String> = m.extends.scan.iter().flat_map(|s| s.library_kinds.iter().cloned()).collect();
+    library_kinds.extend(m.declares.library_kinds.iter().map(|k| k.id.clone()));
+    library_kinds.sort();
+    library_kinds.dedup();
+    Declared { views: m.views.into_iter().map(|(name, v)| (name, v.title)).collect(), library_kinds }
 }
 
 /// Reads and checks a file in a folder. There is no file when it can't be read or isn't SDUI.
 pub fn open(dir: &Path, path: &str) -> (Option<File>, Vec<Diagnostic>) {
     match std::fs::read_to_string(dir.join(path)) {
-        Ok(text) => read(path, &text, views(dir)),
+        Ok(text) => read(path, &text, declared(dir)),
         Err(e) => {
             let why = if e.kind() == std::io::ErrorKind::NotFound { "there is no such file".to_owned() } else { e.to_string() };
             (None, vec![Diagnostic::new(&codes::READ, format!("{path}: {why}.")).at(path, "")])
@@ -55,8 +69,8 @@ pub fn open(dir: &Path, path: &str) -> (Option<File>, Vec<Diagnostic>) {
     }
 }
 
-/// [`open`] for a file whose text is known, and the views of its module (see [`views`]).
-pub fn read(path: &str, text: &str, views: Vec<(String, String)>) -> (Option<File>, Vec<Diagnostic>) {
+/// [`open`] for a file whose text is known, and what its module declares (see [`declared`]).
+pub fn read(path: &str, text: &str, declared: Declared) -> (Option<File>, Vec<Diagnostic>) {
     let one = |d: Diagnostic| (None, vec![d]);
     let v: Value = match serde_json::from_str(text) {
         Ok(v) => v,
@@ -84,7 +98,7 @@ pub fn read(path: &str, text: &str, views: Vec<(String, String)>) -> (Option<Fil
         _ => typed(&v).map(Content::Page),
     };
     let issues = match &content {
-        Some(Content::Module(m)) => validate_module(m, &m.module, &views),
+        Some(Content::Module(m)) => validate_module(m, &m.module, &declared.views, &declared.library_kinds),
         Some(Content::Page(p)) => validate_page(p, &ModuleSet::default()),
         _ => Vec::new(),
     };
@@ -114,7 +128,7 @@ pub fn read(path: &str, text: &str, views: Vec<(String, String)>) -> (Option<Fil
         found.push(Diagnostic::new(&codes::SHAPE, sentence(&why.map(|e| e.to_string()).unwrap_or_default())).at(path, ""));
     }
     let found = found.into_iter().map(|d| locate(d, text)).collect();
-    (content.map(|content| File { path: path.into(), text: text.into(), content, views }), found)
+    (content.map(|content| File { path: path.into(), text: text.into(), content, declared }), found)
 }
 
 static DOCUMENT: LazyLock<Validator> = LazyLock::new(|| validator("document"));
@@ -170,7 +184,9 @@ impl File {
     /// The modules the file's pages are drawn with: its own.
     pub fn modules(&self) -> ModuleSet {
         match &self.content {
-            Content::Module(m) => ModuleSet::new(vec![(**m).clone()]).with_views(&m.module, self.views.iter().map(|(n, t)| (n, t))),
+            Content::Module(m) => ModuleSet::new(vec![(**m).clone()])
+                .with_views(&m.module, self.declared.views.iter().map(|(n, t)| (n, t)))
+                .with_library_kinds(&m.module, &self.declared.library_kinds),
             _ => ModuleSet::default(),
         }
     }

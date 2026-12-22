@@ -29,8 +29,11 @@ mod focus;
 mod frame;
 #[cfg(feature = "scene")]
 pub mod guide;
+mod keys;
 mod layout;
+mod live;
 mod look;
+mod looks;
 mod model;
 mod module;
 mod nav;
@@ -65,8 +68,11 @@ pub use frame::{
     CornerAt, Frame, FrameCorner, FrameState, NameColour, NameHue, NamePart, NameRun, NormalisedEntry, NormalisedFrame, NormalisedPart,
     ServerName,
 };
+pub use keys::{GuideGo, GuideMove, PAGE_KEYS};
 pub use layout::*;
+pub use live::{Again, Rereads};
 pub use look::*;
+pub use looks::{Elevation, Loading, Motion, elevation, loading, motion};
 pub use model::*;
 pub use module::*;
 pub use nav::*;

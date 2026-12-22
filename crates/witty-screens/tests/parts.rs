@@ -542,12 +542,12 @@ fn a_module_asks_for_a_colour_a_folder_and_a_device_s_own_setting() {
     ]))
     .expect("settings");
     let views = [("player".to_string(), "Player".to_string())];
-    let issues = witty_screens::validate_module(&ui, "madeuptv", &views);
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &views, &[]);
     assert!(!witty_screens::has_errors(&issues), "{issues:?}");
 
     ui.settings[0].groups[0].rows.push(serde_json::from_value(json!({"kind": "folder", "label": "F", "key": "f"})).unwrap());
     ui.settings[1].groups[0].rows[0].scope = "device".into();
-    let issues = witty_screens::validate_module(&ui, "madeuptv", &views);
+    let issues = witty_screens::validate_module(&ui, "madeuptv", &views, &[]);
     let paths: Vec<_> = issues.iter().filter(|i| i.severity == witty_screens::Severity::Error).map(|i| i.path.as_str()).collect();
     assert_eq!(paths, ["/settings/0/groups/0/rows/2/kind", "/settings/1/groups/0/rows/0/scope"], "{issues:?}");
 }

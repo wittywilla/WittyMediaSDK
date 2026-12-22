@@ -198,7 +198,20 @@
   {
     "type": "overview",
     "label": "Open or close an overview",
-    "description": "Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again. No request.",
+    "description": "Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again; the same for the covered text of a Code. No request.",
+    "fields": [
+      {
+        "name": "to",
+        "type": "string",
+        "label": "The node's ID",
+        "required": true
+      }
+    ]
+  },
+  {
+    "type": "pause",
+    "label": "Pause or go on",
+    "description": "Client-handled, from the Pause and Resume button of a live section: stops asking for the node with this ID again, or lets it go on. No request.",
     "fields": [
       {
         "name": "to",
