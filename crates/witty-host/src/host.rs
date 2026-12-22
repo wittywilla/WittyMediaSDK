@@ -414,7 +414,9 @@ fn too_many(code: &str, title: &str, what: &str, most: usize) -> Problem {
 /// What a module recorded of a person's progress in an item: a part that is left out is as it was.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Recorded {
+    /// Where they are, in seconds.
     pub position: Option<f64>,
+    /// They finished it.
     pub done: Option<bool>,
     /// When it was last recorded.
     #[serde(default)]
