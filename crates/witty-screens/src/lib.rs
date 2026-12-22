@@ -45,6 +45,7 @@ mod settings_menu;
 #[cfg(feature = "scene")]
 mod stage;
 mod summary;
+pub mod themes;
 mod topshelf;
 mod tvlevels;
 #[cfg(feature = "tools")]
