@@ -24,6 +24,7 @@ witty-host.workspace = true
 witty-hostkit.workspace = true
 witty-manifest.workspace = true
 witty-schemas.workspace = true
+witty-viewhost.workspace = true
 witty-screens-kit.workspace = true
 tower.workspace = true
 
