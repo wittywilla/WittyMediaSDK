@@ -138,12 +138,11 @@ async fn child() {
             .body(Body::from(all[from..=to].to_vec()))
             .unwrap()
     }
-    /// Says whether the password came with the request, and whether a header of it did.
+    /// Says whether the password came with the request, whether a header of it did, and how often it ran.
     async fn sure(cx: Cx, h: axum::http::HeaderMap) -> Json<Value> {
-        let ran = witty::data().unwrap().join("sure-ran");
-        let before = std::fs::read_to_string(&ran).unwrap_or_default();
-        std::fs::write(ran, before + "x").unwrap();
-        Json(json!([cx.confirmed(), h.contains_key("x-wms-confirm-password")]))
+        static RAN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let ran = RAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        Json(json!([cx.confirmed(), h.contains_key("x-wms-confirm-password"), ran]))
     }
     /// Takes `?ms=` to answer, and answers `?bytes=` of them.
     async fn slow(witty::web::Query(q): witty::web::Query<BTreeMap<String, u64>>) -> Vec<u8> {
@@ -1290,9 +1289,9 @@ async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
 
 /// The helper program `cargo test` built from examples/test_helper.rs.
 fn test_helper() -> std::path::PathBuf {
-    let deps = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
-    let examples = deps.parent().unwrap().join("examples");
-    let exe = examples.join(if cfg!(windows) { "test_helper.exe" } else { "test_helper" });
+    let name = format!("examples/test_helper{}", std::env::consts::EXE_SUFFIX);
+    let test = std::env::current_exe().unwrap();
+    let exe = test.ancestors().skip(1).map(|d| d.join(&name)).find(|p| p.is_file()).unwrap_or_else(|| test.with_file_name(name));
     assert!(
         exe.is_file(),
         "{} isn't built: cargo test --workspace builds it, or cargo build -p witty-host --example test_helper",
@@ -2153,13 +2152,11 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
         }
         r.body(Body::empty()).unwrap()
     };
-    let ran = || std::fs::read_to_string(h.data().join("sure-ran")).unwrap_or_default().len();
     assert_eq!(h.request(everyone.first(), post(None)).await.unwrap_err().code, "WM4062");
     assert_eq!(h.request(everyone.first(), post(Some("guess"))).await.unwrap_err().code, "WM2011");
-    assert_eq!(ran(), 0, "the module isn't called before the right one");
     let a = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap();
     let said: Value = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
-    assert_eq!(said, json!([true, false]), "the module never sees the password");
+    assert_eq!(said, json!([true, false, 1]), "the module never sees the password, and wasn't called before the right one");
     let without = h.request(everyone.first(), post(None)).await.unwrap_err();
     assert_eq!((without.status, without.code.as_str()), (403, "WM4062"), "the module isn't asked without it");
     let wrong = h.request(everyone.first(), post(Some("guess"))).await.unwrap_err();
@@ -2170,7 +2167,16 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
     }
     let soon = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap_err();
     assert_eq!((soon.status, soon.code.as_str(), soon.retry_after.is_some()), (429, "WM2013", true));
-    assert_eq!(ran(), 1, "the right one ran it once, and nothing else did");
+    // The wait ends, and the module was called for nothing in between.
+    let mut after = Value::Null;
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if let Ok(a) = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await {
+            after = serde_json::from_slice(&to_bytes(a.into_body(), 1 << 10).await.unwrap()).unwrap();
+            break;
+        }
+    }
+    assert_eq!(after, json!([true, false, 2]));
     let r = Request::get("/ask/who").header("x-wms-confirm-password", "guess").body(Body::empty()).unwrap();
     assert_eq!(h.request(everyone.first(), r).await.unwrap().status(), 200);
     h.stop().await;

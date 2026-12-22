@@ -109,7 +109,7 @@ fn playing(ask: &PlayOpen) -> Result<Playing, Problem> {
             Playing { queue: vec![base.clone(), away], ..base }
         }
         Some("of-item") => Playing { keep: Some(true), item: Some("4".into()), ..base },
-        Some("of-hidden") => Playing { item: Some("2".into()), ..base },
+        Some("of-hidden") => Playing { item: Some("3".into()), ..base },
         Some("film") => Playing { kind: PlayingKind::Video, ..base },
         Some(_) => return Err(Failure::Busy(Duration::from_secs(90)).into()),
         None => Playing { title: format!("Item {}", ask.item.as_deref().unwrap_or_default()), ..base },
@@ -145,6 +145,8 @@ async fn child() {
             told(&format!("limits {:?} {}", l.max_age(), l.channel_off(PersonChannelsOff::Tuner)));
             Ok(())
         })
+        .event("library.item.changed", |_: Cx, _| async { Ok(()) })
+        .event("transcode.ended", |_: Cx, _| async { Ok(()) })
         .job("later", |_: Cx, _| async { Err(Failure::Busy(Duration::from_secs(600)).into()) })
         .backup(|_| async {
             told("backup");
@@ -196,7 +198,7 @@ fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::Tem
         "permissions": permissions});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let settings =
-        json!({"type":"object","properties":{"tiles":{"type":"string","format":"uri","default":""},"name":{"type":"string","default":""}}});
+        json!({"type":"object","properties":{"tiles":{"type":"string","format":"address-template","default":""},"name":{"type":"string","default":""}}});
     std::fs::create_dir(dir.path().join("web")).unwrap();
     for (name, text) in [
         ("witty.json", m.to_string()),
@@ -819,7 +821,7 @@ async fn a_play_goes_through_its_queue_and_keeps_the_history_of_its_item() {
     let one = h.open_play(&alex, &key("of-item"), None).await.unwrap();
     h.play_at(&one.session, 42.0).unwrap();
     assert_eq!(h.open_play(&alex, &key("of-item"), None).await.unwrap().at, 42.0);
-    // Item 2 is over Sam's age limit, so a key that says it is that item's is too.
+    // Item 3 is over Sam's age limit, so a key that says it is that item's is too.
     assert!(h.open_play(&alex, &key("of-hidden"), None).await.is_ok());
     assert_eq!(refused(h.open_play(&sam, &key("of-hidden"), None).await).0, 404);
 }
@@ -907,8 +909,8 @@ async fn only_what_a_person_may_see_is_shared() {
     let (_d, h) = start(json!({}), |o| o);
     let [alex, sam, _] = people();
     let all = |i: &[&str]| i.iter().map(ToString::to_string).collect::<Vec<_>>();
-    assert_eq!(h.shareable(&alex, &all(&["1", "2"])).unwrap().len(), 2);
-    assert_eq!(refused(h.shareable(&sam, &all(&["1", "2"]))).0, 404, "one that is hidden refuses them all");
+    assert_eq!(h.shareable(&alex, &all(&["1", "3"])).unwrap().len(), 2);
+    assert_eq!(refused(h.shareable(&sam, &all(&["1", "3"]))).0, 404, "one that is hidden refuses them all");
     assert_eq!(refused(h.shareable(&alex, &[])).0, 400);
 }
 
@@ -1038,7 +1040,7 @@ async fn a_person_s_limits_are_the_module_s_own_and_right_after_they_change() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn media_comes_from_a_route_that_answers_in_ranges_and_stays_the_same() {
-    let (_d, h) = start(json!({}), |o| o);
+    let (_d, h) = start(json!({"events": {"subscribe": ["transcode.ended"]}}), |o| o.most_sessions(20));
     let [alex, sam, _] = people();
     let ask = |more: Value| {
         let mut all = json!({"item": "1", "profile": "auto", "media": {"container": "mpeg", "extents": [[0, 10, 20], [0, -1, 5], [0, 200, 56]]},
@@ -1075,9 +1077,9 @@ async fn media_comes_from_a_route_that_answers_in_ranges_and_stays_the_same() {
     }
     let elsewhere = json!({"route": {"operationId": "https://example.com/a"}});
     assert_eq!(refused(c.transcode(&ask(elsewhere)).await).0, 404, "only a route of the module's own");
-    // The item says who may see it: 2 is over Sam's age.
-    assert_eq!(refused(h.client(Some(&sam)).transcode(&ask(json!({"item": "2"}))).await).0, 404);
-    h.client(Some(&alex)).transcode(&ask(json!({"item": "2"}))).await.unwrap();
+    // The item says who may see it: 3 is over Sam's age.
+    assert_eq!(refused(h.client(Some(&sam)).transcode(&ask(json!({"item": "3"}))).await).0, 404);
+    h.client(Some(&alex)).transcode(&ask(json!({"item": "3"}))).await.unwrap();
 
     // It changes while it plays: the session ends, and says why.
     std::fs::create_dir_all(h.data().join("files")).unwrap();
@@ -1174,7 +1176,7 @@ async fn guesses_count_for_the_person_who_is_signed_in_and_a_restart_keeps_them(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_changes_the_kind_of_its_own_items_alone() {
-    let scan = json!({"extends": {"scan": {"process": "main", "libraryKinds": ["movies"], "itemKinds": ["show", "album"]}}});
+    let scan = json!({"events": {"subscribe": ["library.item.changed"]}, "extends": {"scan": {"process": "main", "libraryKinds": ["movies"], "itemKinds": ["show", "album"]}}});
     let (_d, h) = start(scan, |o| o.identified(&["1", "3"]).admin_kind("3"));
     let c = h.client(None);
     let to = |kind: &str| serde_json::from_value::<ItemPatch>(json!({"kind": kind, "title": "New"})).unwrap();
@@ -1195,5 +1197,5 @@ async fn a_module_changes_the_kind_of_its_own_items_alone() {
     assert_eq!(c.update_item("1", &to("album")).await.unwrap().kind, "album");
     assert_eq!(refused(h.client(Some(&alex)).transcode(&ask).await), (403, "WM4013".into()));
     let told = h.record().since(0).into_iter().filter(|e| e.data["type"] == "library.item.changed").count();
-    assert_eq!(told, 1, "once, and it goes into one library.items.changed");
+    assert_eq!(told, 1, "what is refused tells nobody");
 }
