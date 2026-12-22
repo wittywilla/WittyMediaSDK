@@ -4409,7 +4409,7 @@
           },
           "rating": {
             "$ref": "#/components/schemas/RatingValue",
-            "description": "Its content rating, held to each person's age limit from then on as LibraryEntry.rating is, for the same items kind may be given for (403 WM4009). One an administrator chose stays (409 WM4066), and none can be taken away here."
+            "description": "Its content rating, held to each person's age limit from then on as LibraryEntry.rating is, for the same items kind may be given for (403 WM4009). One an administrator chose stays (409 WM4069), and none can be taken away here."
           }
         },
         "additionalProperties": false,

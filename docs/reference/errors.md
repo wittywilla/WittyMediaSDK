@@ -1054,7 +1054,7 @@ What to do: List the kinds the module gives items in extends.scan.itemKinds.
 
 What to do: Leave the item as it is.
 
-## WM4066
+## WM4069
 
 **An administrator chose the rating.** updateItem gave a rating to an item whose rating an administrator set by hand. That one stays.
 

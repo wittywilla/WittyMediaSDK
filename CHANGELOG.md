@@ -7,7 +7,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 - **`witty.controls([...])`:** any open view says which `control` actions it takes, and the media keys and the system's now-playing buttons follow it. A view that gives no answer to `stop` within 15 seconds stays open, and the app offers "Close anyway". Links out of a layer, out of a window of its own and the browser's Back ask `stop` too.
 - **`witty test` opens every view** in a headless, muted browser when the computer has one, and fails one that throws, writes an error to the console or asks for a file that isn't there (`views.load`). It starts and stops the module's own programs (`programs.start`).
-- **`ItemPatch.rating`:** a module rates its own items; an administrator's rating stays (`WM4066`).
+- **`ItemPatch.rating`:** a module rates its own items; an administrator's rating stays (`WM4069`).
 - **Room for sessions:** `Options::most_sessions` bounds a `WittyHost`'s transcodes. A warm one nobody asked for yet makes room for one that is played.
 - A catalogue lists `viewImageSettings`, what the settings are called whose address a module's views load pictures from. WittyStudio sends an open view its new `params` in place of opening it again. A wait after wrong passwords outlives a restart.
 - **Guessing a password:** wrong passwords given to confirm something are counted for the person, and past five each has to wait longer (429 `WM2013`). A page can't put a password of its own in a command.
