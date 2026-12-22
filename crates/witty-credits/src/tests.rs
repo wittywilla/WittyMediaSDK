@@ -237,3 +237,19 @@ fn the_reader_refuses_what_it_does_not_know() {
     assert!(CreditsFile::parse(&vec![b' '; MOST_BYTES + 1]).unwrap_err().0.contains("bytes"));
     assert!(CreditsFile::parse(b"not json").is_err());
 }
+
+#[test]
+fn a_crate_of_a_repository_has_the_licence_at_its_root() {
+    let d = Temp::new("repository");
+    let repo = d.0.join("repo");
+    let dir = repo.join("crates/part");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(d.0.join("LICENSE"), "someone else's").unwrap();
+    std::fs::write(repo.join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+    let p = |source: Value| json!({"name": "part", "version": "1.0.0", "license": "AGPL-3.0-or-later", "source": source, "manifest_path": dir.join("Cargo.toml")});
+    assert_eq!(crate_entry(&p(Value::Null)).text, "", "nothing from outside the repository");
+    std::fs::write(repo.join("LICENSE"), "the text").unwrap();
+    assert_eq!(crate_entry(&p(Value::Null)).text, "the text");
+    assert_eq!(crate_entry(&p(json!("git+https://example.org/repo#abc"))).text, "the text");
+    assert_eq!(crate_entry(&p(json!("registry+https://github.com/rust-lang/crates.io-index"))).text, "", "a published crate ships its own");
+}

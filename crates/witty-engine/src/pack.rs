@@ -299,7 +299,7 @@ mod tests {
     }
 
     use super::*;
-    use serde_json::{Value, json};
+    use serde_json::json;
     use witty_hostkit::{
         package::{Host, install},
         withdrawals::{Entry, Severity, Withdrawals},
@@ -342,13 +342,14 @@ mod tests {
     fn packs_the_other_programs_a_module_starts() {
         let d = tempfile::tempdir().unwrap();
         let here = Platform::here();
-        let program = |names: Value| {
+        let program = |names: serde_json::Value| {
             json!({"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
             "api":"7","server":">=0.10.0-alpha",
             "permissions": [{"capability": "programs", "why": "Runs games.", "programs": names}],
             "build": {"runner": {"kind": "command", "command": ["sh", "-c", "printf runner > \"$WITTY_OUT\""]}}})
         };
-        let project = |m: Value| Project { dir: d.path().into(), manifest: witty_manifest::parse(&m.to_string()).unwrap(), routes: None };
+        let project =
+            |m: serde_json::Value| Project { dir: d.path().into(), manifest: witty_manifest::parse(&m.to_string()).unwrap(), routes: None };
         std::fs::write(d.path().join(FILE), "{}").unwrap();
         let there = d.path().join(format!("bundled/{here}"));
         std::fs::create_dir_all(&there).unwrap();

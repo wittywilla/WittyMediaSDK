@@ -483,6 +483,10 @@ fn crate_entry(p: &Value) -> Entry {
     let dir = Path::new(p["manifest_path"].as_str().unwrap_or_default()).parent().map(Path::to_path_buf).unwrap_or_default();
     let mut license = s("license");
     let mut files = shipped(&dir);
+    // A crate from a repository, or beside this one, may have its licence at the repository's root.
+    if files.is_empty() && !p["source"].as_str().is_some_and(|s| s.starts_with("registry+") || s.starts_with("sparse+")) {
+        files = of_repository(&dir);
+    }
     if let Some(f) = p["license_file"].as_str().filter(|f| !f.is_empty()) {
         let path = dir.join(f);
         if !files.iter().any(|(p, _)| *p == path)
@@ -521,6 +525,21 @@ fn shipped(dir: &Path) -> Vec<(PathBuf, String)> {
         .collect();
     out.sort();
     out
+}
+
+/// The licence files of the repository or workspace a crate's folder is in: the nearest there are,
+/// and none from above its root.
+fn of_repository(dir: &Path) -> Vec<(PathBuf, String)> {
+    let root = |d: &Path| {
+        d.join(".git").exists() || std::fs::read_to_string(d.join("Cargo.toml")).is_ok_and(|t| t.lines().any(|l| l.trim() == "[workspace]"))
+    };
+    for d in dir.ancestors() {
+        let files = shipped(d);
+        if !files.is_empty() || root(d) {
+            return files;
+        }
+    }
+    vec![]
 }
 
 /// The standard texts of a licence expression's ids, when they are enough to meet it: every id's
