@@ -22,6 +22,8 @@ pub(crate) const CLEAR: &str = "app/clear";
 pub(crate) const SLIDE_BACK: &str = "app/slide-back";
 pub(crate) const SLIDE_HOLD: &str = "app/slide-hold";
 pub(crate) const SLIDE_ON: &str = "app/slide-on";
+/// Before the number of the slide a dot shows.
+pub(crate) const SLIDE_TO: &str = "app/slide-to/";
 
 /// Something the app does for the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +71,10 @@ enum Purpose {
     Select(String),
     Slider(String),
     Colour { node: String, text: String },
+    /// A list of words, one to a line in the control's value: added to, taken from and put in order.
+    Lines { node: String, lines: Vec<String> },
+    /// One of those words, while it is changed.
+    Line { node: String, lines: Vec<String>, at: usize },
     /// Words for something of the app's own, such as a name.
     Words { title: String, label: String, text: String, what: String },
     /// A question before something is done, with the password, the code and the words it takes.
@@ -371,6 +377,13 @@ impl Page {
     /// Closes what is open over the page. Focus goes back to where it was.
     pub fn close(&mut self) -> Vec<Outcome> {
         let Some(open) = self.hand.open.take() else { return Vec::new() };
+        // Leaving one word goes back to its list; an empty one isn't kept.
+        if let Purpose::Line { node, lines, .. } = &open.purpose {
+            let node = node.clone();
+            let lines = lines.iter().map(|line| line.trim().to_owned()).filter(|line| !line.is_empty()).collect();
+            self.hand.open = Some(Open { purpose: Purpose::Lines { node, lines }, fresh: true, from: open.from });
+            return self.card().map(|card| Outcome::Focus(card.first())).into_iter().collect();
+        }
         if let Purpose::Slider(node) = &open.purpose
             && matches!(&self.hand.due, Some((_, Waiting::Save(at))) if at == node)
         {
@@ -474,6 +487,29 @@ impl Page {
                 items.push(Item::main("Use this colour"));
                 Card::new(title, items)
             }
+            Purpose::Lines { node, lines } => {
+                let (title, _) = named(node)?;
+                let mut items: Vec<Item> = if lines.is_empty() {
+                    vec![Item::Words("Nothing is listed yet.".into())]
+                } else {
+                    lines.iter().map(Item::deed).collect()
+                };
+                items.extend([Item::button("Add one"), Item::main("Done"), Item::button("Cancel")]);
+                Card::new(title, items)
+            }
+            Purpose::Line { node, lines, at } => {
+                let (title, _) = named(node)?;
+                let value = lines.get(*at)?.clone();
+                let mut items = vec![Item::Field { label: title.clone(), value, secret: false }];
+                if *at > 0 {
+                    items.push(Item::button("Move up"));
+                }
+                if at + 1 < lines.len() {
+                    items.push(Item::button("Move down"));
+                }
+                items.extend([Item::button("Remove"), Item::main("Done")]);
+                Card::new(title, items)
+            }
             Purpose::Words { title, label, text, .. } => {
                 let field = Item::Field { label: label.clone(), value: text.clone(), secret: false };
                 Card::new(title.clone(), vec![field, Item::main("Done"), Item::button("Cancel")])
@@ -563,6 +599,10 @@ impl Page {
     /// Left (`false`) or right was pressed on a slider. `None` when there is none there.
     pub fn step(&mut self, on: bool) -> Option<Vec<Outcome>> {
         let at = self.hand.at?;
+        let way = if on { Direction::Right } else { Direction::Left };
+        if let Some(hero) = self.hero_edge(at, way) {
+            return Some(self.turn_slide(&hero, on != self.space.right_to_left));
+        }
         let node = if self.is_asking() { self.gauge_at(at)? } else { self.slider_at(at)? };
         let on = on != self.space.right_to_left;
         self.slide_by(&node, if on { 1.0 } else { -1.0 })
@@ -841,6 +881,10 @@ impl Page {
             ("SearchBox", _) => self.search_now(&found.id),
             ("Form", "submit") => self.submit(&found),
             (_, SLIDE_BACK | SLIDE_ON) => self.turn_slide(&found.id, part == SLIDE_ON),
+            (_, dot) if dot.starts_with(SLIDE_TO) => {
+                let to = dot[SLIDE_TO.len()..].parse().unwrap_or(0);
+                self.show_slide(&found.id, to)
+            }
             (_, SLIDE_HOLD) => {
                 let held = &mut self.hand.held;
                 let on = held.contains(&found.id);
@@ -964,6 +1008,10 @@ impl Page {
             "slider" => self.open(Purpose::Slider(row.id.clone())),
             "colour" => {
                 self.open(Purpose::Colour { node: row.id.clone(), text: pressed.text("value").to_owned() })
+            }
+            "field" if pressed.flag("multiline", false) => {
+                let lines = words_of(pressed.get("value")).lines().map(str::to_owned).collect();
+                self.open(Purpose::Lines { node: row.id.clone(), lines })
             }
             // Return in a field: what was typed is sent. In a form, on to the next field, or its button.
             _ => {
@@ -1103,6 +1151,40 @@ impl Page {
                 out.extend(self.save(&node));
                 out
             }
+            Purpose::Lines { node, mut lines } => match card.items.get(at) {
+                Some(Item::Choice { .. }) if at < lines.len() => self.open(Purpose::Line { node, lines, at }),
+                Some(Item::Button { label, .. }) if label == "Add one" => {
+                    lines.push(String::new());
+                    let at = lines.len() - 1;
+                    self.open(Purpose::Line { node, lines, at })
+                }
+                Some(Item::Button { main: true, .. }) => {
+                    self.change(&node, lines.join("\n").into());
+                    let mut out = self.close();
+                    out.extend(self.save(&node));
+                    out
+                }
+                Some(Item::Button { .. }) => self.close(),
+                _ => Vec::new(),
+            },
+            Purpose::Line { node, mut lines, at: place } => {
+                match card.items.get(at) {
+                    Some(Item::Button { label, .. }) if label == "Move up" && place > 0 => {
+                        lines.swap(place, place - 1);
+                        self.open(Purpose::Line { node, lines, at: place - 1 })
+                    }
+                    Some(Item::Button { label, .. }) if label == "Move down" && place + 1 < lines.len() => {
+                        lines.swap(place, place + 1);
+                        self.open(Purpose::Line { node, lines, at: place + 1 })
+                    }
+                    Some(Item::Button { label, .. }) if label == "Remove" => {
+                        lines.remove(place);
+                        self.open(Purpose::Lines { node, lines })
+                    }
+                    // Done, or Return in the field.
+                    _ => self.close(),
+                }
+            }
             Purpose::Words { text, what, .. } => {
                 let words = text.trim().to_owned();
                 match at {
@@ -1171,6 +1253,7 @@ impl Page {
             let Item::Field { label, .. } = &card.items[at] else { return None };
             let held = match &mut self.hand.open.as_mut()?.purpose {
                 Purpose::Colour { text, .. } | Purpose::Words { text, .. } => text,
+                Purpose::Line { lines, at, .. } => lines.get_mut(*at)?,
                 Purpose::Sure { password, code, phrase, problem, .. } => {
                     problem.clear();
                     match label.as_str() {
@@ -1195,7 +1278,8 @@ impl Page {
             return Some(Vec::new());
         }
         let field = control(row)?;
-        if !part.is_empty() || !matches!(field.text("type"), "field" | "secret" | "path") {
+        // A list is changed in its card, not typed into as one line.
+        if !part.is_empty() || !matches!(field.text("type"), "field" | "secret" | "path") || field.flag("multiline", false) {
             return None;
         }
         if !enabled(row, &parent.children) {
@@ -1403,6 +1487,12 @@ impl Page {
                 }
             }
         }
+        // A song, an artist or an album: a row of an album's songs says no kind of its own.
+        let music = node.component == "Track"
+            || matches!(node.component.as_str(), "Card" | "ListItem") && matches!(p.text("kind"), "track" | "artist" | "album");
+        if music && !p.id("itemId").is_empty() {
+            add("Start a station", Action::command(crate::STATION, p.id("itemId").as_str()));
+        }
         for button in objects(p, "actions") {
             if let Some(action) = button.get("action").cloned().and_then(|action| serde_json::from_value(action).ok()) {
                 add(button.text("label"), action);
@@ -1454,11 +1544,33 @@ impl Page {
         }
     }
 
+    /// The hero whose slides left or right turns from here: focus is on a button of it, the last one that way.
+    pub fn hero_edge(&self, from: NodeId, direction: Direction) -> Option<String> {
+        if self.is_asking() || !matches!(direction, Direction::Left | Direction::Right) {
+            return None;
+        }
+        let (node, part) = self.stop_at(from)?;
+        self.heroes().iter().find(|(id, ..)| *id == node)?;
+        let stops = &self.sheet.borrow_dependent().scene.stops;
+        let here = stops.iter().find(|stop| stop.node == node && stop.part == part)?.rect;
+        let further = stops.iter().filter(|stop| stop.node == node && stop.part != part).any(|stop| {
+            let level = stop.rect.y < here.y + here.h && here.y < stop.rect.y + stop.rect.h;
+            let beyond = if direction == Direction::Right { stop.rect.x > here.x } else { stop.rect.x < here.x };
+            level && beyond
+        });
+        (!further).then_some(node)
+    }
+
     fn turn_slide(&mut self, id: &str, on: bool) -> Vec<Outcome> {
         let Some((_, count, _)) = self.heroes().into_iter().find(|(each, ..)| each == id) else { return Vec::new() };
-        let slide = self.view.slides.entry(id.to_owned()).or_default();
-        *slide = if on { (*slide + 1) % count } else { (*slide + count - 1) % count };
-        let at = *slide;
+        let now = self.view.slides.get(id).copied().unwrap_or(0);
+        self.show_slide(id, if on { now + 1 } else { now + count - 1 })
+    }
+
+    fn show_slide(&mut self, id: &str, to: usize) -> Vec<Outcome> {
+        let Some((_, count, _)) = self.heroes().into_iter().find(|(each, ..)| each == id) else { return Vec::new() };
+        let at = to % count;
+        self.view.slides.insert(id.to_owned(), at);
         self.hand.slide = None;
         let title = find(&self.now().root, id).and_then(|hero| hero.children.get(at)).map_or("", |slide| slide.props.text("title"));
         vec![Outcome::Say(format!("{title}, {} of {count}", at + 1))]
@@ -1529,6 +1641,13 @@ mod tests {
     fn form(rows: Value) -> Node {
         serde_json::from_value(json!({"type": "Form", "id": "form", "action": {"type": "command", "op": "x"}, "children": rows}))
             .unwrap()
+    }
+
+    #[test]
+    fn a_list_of_words_is_one_to_a_line() {
+        let control: Props = serde_json::from_value(json!({"type": "field", "multiline": true, "value": "a\nb"})).unwrap();
+        let lines: Vec<String> = words_of(control.get("value")).lines().map(str::to_owned).collect();
+        assert_eq!(lines, ["a", "b"]);
     }
 
     #[test]

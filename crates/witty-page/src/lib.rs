@@ -11,6 +11,7 @@ use witty_scene::{
 use witty_screens::{Document, Node, Props, PropsExt, SectionItems, Stage, scene as screens};
 
 mod controls;
+mod dress;
 mod frame;
 mod picker;
 pub mod timegrid;
@@ -79,6 +80,8 @@ pub const OPTIONS_SHEET: &str = "page/options/sheet";
 /// What a page's own command is called that shows all of an overview, or its first lines again. It isn't the server's: the
 /// app does it, with [`Page::toggle_overview`].
 pub const OVERVIEW: &str = "page/overview";
+/// A menu's "Start a station", which the app does itself.
+pub const STATION: &str = "station.start";
 
 pub struct Page {
     sheet: Sheet,
@@ -367,10 +370,18 @@ impl Page {
         self.time_slides();
         let foot = self.foot_height();
         let view = &mut self.view;
-        self.sheet.with_dependent_mut(|_, laid| {
+        let theme = &self.theme;
+        self.sheet.with_dependent_mut(|document, laid| {
             view.page = view.page.clamp(0.0, (laid.stage.height + foot - space.size.1).max(0.0));
             laid.scene = laid.stage.scene(view, &mut Measure(text));
             laid.dock = laid.stage.dock(view, &mut Measure(text));
+            let theme = dress::theme(theme, dress::tv(document));
+            let window = dress::page_window(space, document);
+            dress::buttons(&mut laid.scene, document, &theme);
+            if let Some(dock) = &mut laid.dock {
+                dress::buttons(&mut dock.scene, document, &theme);
+                dress::legend(&mut dock.scene, document, &theme, &window, &mut Measure(text));
+            }
         });
         self.convert(id)
     }
@@ -467,7 +478,7 @@ impl Page {
         }
         let laid = &self.sheet.borrow_dependent().scene;
         let Some(stop) = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == id) else { return };
-        let (view, window) = (self.view_of(scene), window(&self.space));
+        let (view, window) = (self.view_of(scene), dress::page_window(&self.space, self.document()));
         let offset = laid.reveal(stop, &view, &window);
         if let Some(page) = scene.scrollers.first_mut() {
             page.offset = offset;
@@ -488,7 +499,8 @@ impl Page {
         if matches!(direction, Direction::Next | Direction::Previous) {
             return None;
         }
-        let added: Vec<NodeId> = scene.nodes.iter().filter(|node| is_added(node)).map(|node| node.id).collect();
+        let added: Vec<NodeId> =
+            scene.nodes.iter().filter(|node| is_added(node) && node.focus.is_some()).map(|node| node.id).collect();
         let at = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0);
         let here = at(from)?;
         let along = |id: &NodeId| {
@@ -680,9 +692,7 @@ impl Page {
     /// The buttons a page needs that the server's drawing of it leaves to the app: what clears a search box, and what
     /// turns a hero's slides and makes them stand still.
     fn add_buttons(&self, scene: &mut Scene, from: &screens::Scene<'_>) {
-        let size = 16.0 * self.space.text_scale;
         let rtl = self.space.right_to_left;
-        let (ink, ground) = (rgba(self.theme.colour("fg")), rgba(self.theme.colour("bg2")));
         for stop in from.stops.iter().filter(|stop| stop.part.is_empty()) {
             let Some(node) = controls::find(&self.document().root, stop.node) else { continue };
             if node.component != "SearchBox" || node.props.text("query").is_empty() {
@@ -704,55 +714,94 @@ impl Page {
         for (entry, [_, count]) in heroes.filter_map(|entry| Some((entry, entry.place?))) {
             let hero = controls::find(&self.document().root, entry.node).filter(|node| node.component == "Hero");
             let Some(hero) = hero.filter(|_| count > 1) else { continue };
-            let by_itself = hero.props.num("autoAdvanceSec").is_some_and(|sec| sec > 0.0) && !self.space.reduce_motion;
-            let held = self.hand.held.iter().any(|id| id == entry.node);
-            let hold = if held { "Let the slides change by themselves" } else { "Hold the slides still" };
-            let (back, on) = if rtl { ("›", "‹") } else { ("‹", "›") };
-            let mut buttons = vec![(controls::SLIDE_BACK, back, "The slide before")];
-            if by_itself {
-                buttons.push((controls::SLIDE_HOLD, "", hold));
-            }
-            buttons.push((controls::SLIDE_ON, on, "The next slide"));
-            let side = size * 2.25;
-            let whole = rect(entry.rect);
-            // Beside the dots, which stand at the end of the picture's foot.
-            let dots = count as f32 * 14.0 + size * 2.0;
-            let start = whole.right() - dots - buttons.len() as f32 * (side + 4.0);
-            let order = hero.focus.as_ref().map_or(u32::MAX, |focus| focus.order);
-            for (at, (part, sign, label)) in buttons.into_iter().enumerate() {
-                let x = start + at as f32 * (side + 4.0);
-                let x = if rtl { whole.x + whole.right() - x - side } else { x };
-                let place = Rect::new(x, whole.bottom() - 20.0 - side / 2.0, side, side);
-                let id = format!("{}#{part}", entry.node);
-                let fill = Fill::Solid(Rgba([ground.0[0], ground.0[1], ground.0[2], 150]));
-                let button = scene.push(&id, place, Some(0), Paint::Box { fill, radius: side / 2.0, border: None });
-                button.access = Some(Access::new(Role::Button, label));
-                button.focus = Some(Focus { order, group: None });
-                button.action = Some(Action::Control { node: entry.node.into(), part: part.into() });
-                let inset = side * 0.25;
-                let mark = Rect::new(place.x + inset, place.y + inset, side - inset * 2.0, side - inset * 2.0);
-                if !sign.is_empty() {
-                    let mut style = TextStyle::new(side * 0.6, ink);
-                    style.align = Align::Center;
-                    let line = Rect::new(place.x, place.y + side * 0.1, side, side * 0.8);
-                    scene.push(&format!("{id}/sign"), line, Some(0), Paint::Text { text: sign.into(), style });
-                } else if held {
-                    scene.push(&format!("{id}/sign"), mark, Some(0), Paint::Icon { name: "play".into(), color: ink });
-                } else {
-                    for bar in [0.2, 0.6] {
-                        let bar = Rect::new(mark.x + mark.w * bar, mark.y, mark.w * 0.2, mark.h);
-                        let fill = Paint::Box { fill: Fill::Solid(ink), radius: 1.0, border: None };
-                        scene.push(&format!("{id}/sign/{}", bar.x), bar, Some(0), fill);
-                    }
-                }
-                let ring = Paint::Box {
-                    fill: Fill::Solid(Rgba([0, 0, 0, 0])),
-                    radius: side / 2.0,
-                    border: Some((3.0, rgba(self.theme.colour("focus")))),
-                };
-                scene.push(&format!("{id}/ring"), place, Some(0), ring).when = When::Focused(NodeId::of(&id));
-            }
+            self.add_slide_controls(scene, from, hero, rect(entry.rect), count);
         }
+    }
+
+    /// A hero's controls, as the web has them: a button that holds the slides still, and a dot for each slide. The
+    /// slide before and after have no drawn button; a screen reader still has one for each.
+    fn add_slide_controls(&self, scene: &mut Scene, from: &screens::Scene<'_>, hero: &Node, whole: Rect, count: usize) {
+        let (rtl, tv) = (self.space.right_to_left, dress::tv(self.document()));
+        let ink = rgba(self.theme.colour("fg"));
+        let quiet = rgba(self.theme.colour("fg2"));
+        let ring_colour = if tv { ink } else { rgba(self.theme.colour("focus")) };
+        let mirrored = |x: f32, w: f32| if rtl { whole.x * 2.0 + whole.w - x - w } else { x };
+        // WittyScreens' own dots can't be pressed, so these take their place, at the same end of the column.
+        let dots: Vec<Rect> = from
+            .pieces
+            .iter()
+            .filter(|piece| {
+                let side = piece.rect.w;
+                piece.node == hero.id
+                    && (side == 6.0 || side == 8.0)
+                    && piece.rect.h == side
+                    && matches!(piece.paint, screens::Paint::Box { .. })
+            })
+            .map(|piece| rect(piece.rect))
+            .collect();
+        if dots.is_empty() {
+            return;
+        }
+        scene.nodes.retain(|node| !(matches!(node.paint, Paint::Box { .. }) && dots.contains(&node.rect)));
+        let end = dots.iter().map(|dot| mirrored(dot.x, dot.w)).fold(f32::MIN, f32::max) + 14.0;
+        let by_itself = hero.props.num("autoAdvanceSec").is_some_and(|sec| sec > 0.0) && !self.space.reduce_motion;
+        let held = self.hand.held.iter().any(|id| *id == hero.id);
+        let now = self.view.slides.get(&hero.id).copied().unwrap_or(0) % count;
+        let (side, gap) = (if tv { 48.0 } else { 24.0 }, 2.0);
+        let pause = if by_itself { side + 4.0 + gap } else { 0.0 };
+        let mut x = end - pause - count as f32 * (side + gap) + gap;
+        // A narrow hero has its words at the foot, so these stand at its head.
+        let y = if !tv && self.space.size.0 <= 700.0 {
+            whole.y.max(self.space.insets.top) + 8.0
+        } else {
+            whole.bottom() - if tv { 56.0 } else { 40.0 } - side
+        };
+        let order = hero.focus.as_ref().map_or(u32::MAX, |focus| focus.order);
+        let add = |scene: &mut Scene, part: String, label: String, at: Rect, focusable: bool| {
+            let id = format!("{}#{part}", hero.id);
+            let button = scene.push(&id, at, Some(0), Paint::None);
+            button.access = Some(Access::new(Role::Button, label));
+            // A remote passes over these, as on the web: its left and right turn the slides.
+            button.focus = (focusable && !tv).then_some(Focus { order, group: None });
+            button.action = Some(Action::Control { node: hero.id.clone(), part });
+            if focusable {
+                let ring = Paint::Box {
+                    fill: Fill::Solid(Rgba::TRANSPARENT),
+                    radius: at.h / 2.0,
+                    border: Some((2.0, ring_colour)),
+                };
+                scene.push(&format!("{id}/ring"), at, Some(0), ring).when = When::Focused(NodeId::of(&id));
+            }
+        };
+        let hidden = |x: f32| Rect::new(mirrored(x, 1.0), y + side / 2.0, 1.0, 1.0);
+        add(scene, controls::SLIDE_BACK.into(), "The slide before".into(), hidden(x - 1.0), false);
+        if by_itself {
+            let at = Rect::new(mirrored(x, side), y, side, side);
+            let label = if held { "Let the slides change by themselves" } else { "Hold the slides still" };
+            add(scene, controls::SLIDE_HOLD.into(), label.into(), at, true);
+            let mark = Rect::new(at.x + (side - 16.0) / 2.0, at.y + (side - 16.0) / 2.0, 16.0, 16.0);
+            if held {
+                scene.push("", mark, Some(0), Paint::Icon { name: "play".into(), color: quiet }).id = UNNAMED;
+            } else {
+                for left in [0.25, 0.6] {
+                    let bar = Rect::new(mark.x + mark.w * left, mark.y + 2.0, 3.0, mark.h - 4.0);
+                    let fill = Paint::Box { fill: Fill::Solid(quiet), radius: 1.0, border: None };
+                    scene.push("", bar, Some(0), fill).id = UNNAMED;
+                }
+            }
+            x += pause;
+        }
+        for slide in 0..count {
+            let at = Rect::new(mirrored(x, side), y, side, side);
+            let part = format!("{}{slide}", controls::SLIDE_TO);
+            add(scene, part, format!("Show featured title {}", slide + 1), at, true);
+            let (wide, colour) = if slide == now { (18.0, ink) } else { (8.0, ink.with_opacity(0.45)) };
+            let dot = Rect::new(at.x + (side - wide) / 2.0, at.y + (side - 8.0) / 2.0, wide, 8.0);
+            let fill = Paint::Box { fill: Fill::Solid(colour), radius: 4.0, border: None };
+            scene.push("", dot, Some(0), fill).id = UNNAMED;
+            x += side + gap;
+        }
+        add(scene, controls::SLIDE_ON.into(), "The next slide".into(), hidden(x), false);
     }
 
     fn add_foot(&self, scene: &mut Scene, top: f32) {
@@ -1070,9 +1119,10 @@ fn lay_out<'d>(
     theme: &screens::Theme,
     text: &mut dyn witty_scene::TextMeasure,
 ) -> Laid<'d> {
-    let window = window(space);
+    let window = dress::page_window(space, document);
+    let theme = dress::theme(theme, dress::tv(document));
     Laid {
-        stage: Stage::new(document, &window, theme, &mut Measure(text)),
+        stage: Stage::new(document, &window, &theme, &mut Measure(text)),
         scene: screens::Scene::default(),
         dock: None,
     }

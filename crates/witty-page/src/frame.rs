@@ -7,7 +7,7 @@ use self_cell::self_cell;
 use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Paint, Rect, Rgba, Scene, Scroller};
 use witty_screens::{Document, Frame, FrameCorner, FrameState, Menu, ServerName, scene as screens};
 
-use crate::{How, Measure, Space, action, append, part_id, rect, window};
+use crate::{How, Measure, Space, action, append, dress, part_id, rect, window};
 
 /// What the frame's IDs start with, so none is mistaken for a page's.
 const PREFIX: &str = "frame/";
@@ -54,7 +54,8 @@ impl screens::TextMeasure for Rough {
 fn build(parts: &Arc<Parts>, space: &Space, theme: &screens::Theme, text: &mut dyn witty_scene::TextMeasure) -> Built {
     Built::new(parts.clone(), |parts| {
         let shell = parts.menu.shell.clone().unwrap_or_default();
-        Frame::new(&parts.menu, &shell, &window(space), theme, &parts.server, &mut Measure(text))
+        let theme = dress::theme(theme, parts.menu.form_factor == "tv");
+        Frame::new(&parts.menu, &shell, &window(space), &theme, &parts.server, &mut Measure(text))
     })
 }
 
