@@ -36,6 +36,11 @@ pub enum Allowed {
     Lan(Vec<String>),
     /// Any, in the home network too, but not this computer itself.
     Any,
+    /// Any host on the internet and nothing else (`network.internet`): a name is looked up, and one
+    /// that is at a private, loopback, link-local, shared (100.64.0.0/10), unique-local, multicast
+    /// or unspecified address is refused. A connection is checked whenever it is made, so an
+    /// address a redirect leads to is held to it as the first was.
+    Internet,
 }
 
 /// The host of an address an administrator typed in a setting (`format: uri`, `x-witty-egress`),
@@ -63,10 +68,15 @@ impl Allowed {
     /// What a module may reach: the hosts of its `network` permission (`any` for any), and the
     /// hosts of the addresses an administrator typed into its settings. With `lan` (the module has
     /// `network.listen.lan`) a name may be at an address in the home network; without it a private
-    /// address is refused, so a typed name can't be pointed into the home network.
-    pub fn for_module(hosts: &[String], any: bool, lan: bool, typed: &[String]) -> Self {
+    /// address is refused, so a typed name can't be pointed into the home network. With `internet`
+    /// (`network.internet`) any name may be reached at a public address, unless it is more than
+    /// that: `any` is any host, and a module that is allowed `lan` keeps what it has.
+    pub fn for_module(hosts: &[String], any: bool, lan: bool, internet: bool, typed: &[String]) -> Self {
         if any {
             return Self::Any;
+        }
+        if internet && !lan {
+            return Self::Internet;
         }
         let mut all = hosts.to_vec();
         for h in typed.iter().filter_map(|a| host_of(a)) {
@@ -83,7 +93,7 @@ impl Allowed {
             None => host == p,
         };
         match self {
-            Self::Any => true,
+            Self::Any | Self::Internet => true,
             Self::Hosts(all) | Self::Lan(all) => all.iter().any(one),
         }
     }
@@ -104,6 +114,8 @@ impl Allowed {
                     // Addresses with an IPv4 address inside are as that one is.
                     0x64 if s[1] == 0xff9b => public(v4(s[6], s[7])),
                     0x2002 => public(v4(s[1], s[2])),
+                    // Documentation (2001:db8::/32) and benchmarking (2001:2::/48).
+                    0x2001 if s[1] == 0xdb8 || (s[1] == 2 && s[2] == 0) => false,
                     _ => !a.is_unique_local() && s[..6] != [0; 6],
                 }
             }
@@ -111,11 +123,38 @@ impl Allowed {
     }
 }
 
+/// Whether an address is on the public internet, as `network.internet` means it: not private,
+/// loopback, link-local, shared (100.64.0.0/10), unique-local, multicast, unspecified, reserved, nor
+/// one of the ranges set aside for documentation and benchmarks. An IPv4 address written as IPv6
+/// (`::ffff:a.b.c.d`, NAT64, 6to4) is judged as the IPv4 address inside it.
+pub fn is_internet(ip: IpAddr) -> bool {
+    Allowed::Internet.address(ip)
+}
+
+/// Resolves a name for a connection to the internet, and fails unless **every** address it has is
+/// on the internet, so a name can't mix a private address in with public ones. Connect to the
+/// addresses this gives, never to the name again, so a second lookup can't give another answer.
+/// Call it again for every redirect.
+///
+/// # Errors
+/// The name doesn't resolve (`NotFound`), or an address is not the internet's (`PermissionDenied`).
+pub async fn resolve_internet(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await?.collect();
+    if found.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, format!("{host} has no address")));
+    }
+    if let Some(bad) = found.iter().find(|a| !is_internet(a.ip())) {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{host} is at {}, which is not on the internet", bad.ip())));
+    }
+    Ok(found)
+}
+
 fn public(a: Ipv4Addr) -> bool {
     let [x, y, ..] = a.octets();
     let shared = x == 100 && (64..128).contains(&y);
     let testing = x == 198 && (y == 18 || y == 19);
-    !(a.is_private() || a.is_loopback() || a.is_link_local() || x == 0 || x >= 224 || shared || testing)
+    let docs = matches!(a.octets(), [192, 0, 2, _] | [198, 51, 100, _] | [203, 0, 113, _] | [192, 0, 0, _]);
+    !(a.is_private() || a.is_loopback() || a.is_link_local() || x == 0 || x >= 224 || shared || testing || docs)
 }
 
 /// One way out that was asked for.
@@ -158,6 +197,9 @@ struct Way {
     /// The tests' servers are on this computer.
     #[cfg(test)]
     local: bool,
+    /// With `local`, only this port of this computer: a connection to any other is checked.
+    #[cfg(test)]
+    only: Option<u16>,
 }
 
 /// The most connections of a module at once.
@@ -180,6 +222,8 @@ impl Egress {
             room: Arc::new(Semaphore::new(MOST)),
             #[cfg(test)]
             local: false,
+            #[cfg(test)]
+            only: None,
         })
     }
 
@@ -325,16 +369,31 @@ impl Way {
         Ok(())
     }
 
+    /// Whether a connection is one a test lets through to the test's own server.
+    fn is_local_test(&self, _port: u16) -> bool {
+        #[cfg(test)]
+        return self.local && self.only.is_none_or(|p| p == _port);
+        #[cfg(not(test))]
+        false
+    }
+
     /// Connects to a host, if it may be reached: to the very address that was checked.
     async fn reach(&self, host: &str, port: u16) -> Result<TcpStream, (&'static str, Option<String>)> {
         const NO: &str = "403 Forbidden";
         if !self.allowed.name(host) {
             return Err((NO, Some("witty.json doesn't list it for network".into())));
         }
+        if matches!(self.allowed, Allowed::Internet) && !self.is_local_test(port) {
+            let may = resolve_internet(host, port).await.map_err(|e| match e.kind() {
+                io::ErrorKind::PermissionDenied => (NO, Some("it is at an address that is not on the internet".into())),
+                _ => ("502 Bad Gateway", None),
+            })?;
+            return TcpStream::connect(may.as_slice()).await.map_err(|_| ("502 Bad Gateway", None));
+        }
         let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await.map_err(|_| ("502 Bad Gateway", None))?.collect();
         let good = |a: &&SocketAddr| {
             #[cfg(test)]
-            if self.local {
+            if self.local && self.only.is_none_or(|p| p == port) {
                 return true;
             }
             self.allowed.address(a.ip())
@@ -375,7 +434,7 @@ mod tests {
         }
         let hosts = vec!["api.example.com".to_owned()];
         let typed = vec!["https://tv.example.com/x".to_owned(), "http://192.168.1.5:8080".into(), "nonsense".into()];
-        let without = Allowed::for_module(&hosts, false, false, &typed);
+        let without = Allowed::for_module(&hosts, false, false, false, &typed);
         assert_eq!(without, Allowed::Hosts(vec!["api.example.com".into(), "tv.example.com".into(), "192.168.1.5".into()]));
         assert!(without.name("tv.example.com") && without.name("api.example.com") && without.name("192.168.1.5"));
         assert!(!without.name("evil.example.com") && !without.name("sub.tv.example.com"), "only the host that was typed");
@@ -383,7 +442,7 @@ mod tests {
         for ip in ["192.168.1.5", "10.0.0.1", "fd00::1", "100.64.0.1"] {
             assert!(!without.address(ip.parse().unwrap()), "{ip}: a typed name can't be pointed into the home network");
         }
-        let lan = Allowed::for_module(&hosts, false, true, &typed);
+        let lan = Allowed::for_module(&hosts, false, true, false, &typed);
         assert!(lan.name("tv.example.com") && !lan.name("evil.example.com"));
         for ip in ["192.168.1.5", "10.0.0.1", "fd00::1", "93.184.215.14"] {
             assert!(lan.address(ip.parse().unwrap()), "{ip}");
@@ -391,7 +450,10 @@ mod tests {
         for ip in ["127.0.0.1", "::1", "169.254.169.254", "0.0.0.0", "224.0.0.1"] {
             assert!(!lan.address(ip.parse().unwrap()), "{ip}: never this computer or the link");
         }
-        assert_eq!(Allowed::for_module(&hosts, true, false, &typed), Allowed::Any);
+        assert_eq!(Allowed::for_module(&hosts, true, false, false, &typed), Allowed::Any);
+        assert_eq!(Allowed::for_module(&hosts, false, false, true, &typed), Allowed::Internet);
+        assert_eq!(Allowed::for_module(&hosts, true, false, true, &typed), Allowed::Any, "any host is more");
+        assert!(matches!(Allowed::for_module(&hosts, false, true, true, &typed), Allowed::Lan(_)), "the home network is more");
     }
 
     #[test]
@@ -471,6 +533,7 @@ mod tests {
             told: Box::new(move |a| t.lock().unwrap().push((a.host, a.refused.is_some()))),
             room: Arc::new(Semaphore::new(MOST)),
             local: true,
+            only: None,
         })
         .unwrap();
         let connect = |host: &str| format!("CONNECT {host}:{port} HTTP/1.1\r\nAUTH\r\nhello end");
@@ -501,5 +564,149 @@ mod tests {
         // A name that is allowed and leads to this computer.
         let e = Egress::start(allowed, |_| {}).unwrap();
         assert!(say(&e, true, &connect("localhost")).await.starts_with("HTTP/1.1 403"));
+    }
+
+    #[test]
+    fn the_internet_is_every_public_address_and_no_other() {
+        let internet = Allowed::Internet;
+        assert!(internet.name("anything.example.com") && internet.name("93.184.215.14") && internet.name("fd00::1"));
+        for ip in [
+            "93.184.215.14",
+            "8.8.8.8",
+            "198.51.101.1",
+            "203.0.114.1",
+            "192.0.3.1",
+            "2001:db9::1",
+            "2001:3::1",
+            "2606:2800:21f:cb07::1",
+            "64:ff9b::5db8:d70e",
+            "100.63.255.255",
+            "100.128.0.1",
+        ] {
+            assert!(internet.address(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in [
+            // private, loopback, link-local
+            "10.0.0.1",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.2",
+            "127.0.0.1",
+            "127.1.2.3",
+            "::1",
+            "169.254.169.254",
+            "fe80::1",
+            // shared address space (CGNAT), 100.64.0.0/10
+            "100.64.0.1",
+            "100.127.255.255",
+            // unique local, fc00::/7
+            "fc00::1",
+            "fd12:3456::1",
+            // multicast, unspecified, broadcast
+            "224.0.0.1",
+            "239.255.255.250",
+            "ff02::1",
+            "0.0.0.0",
+            "::",
+            "255.255.255.255",
+            // reserved, documentation and benchmark ranges
+            "240.0.0.1",
+            "192.0.2.1",
+            "198.51.100.7",
+            "203.0.113.9",
+            "192.0.0.8",
+            "198.18.0.1",
+            "198.19.255.255",
+            "2001:db8::1",
+            "2001:2::1",
+            // an IPv4 address written as IPv6, or inside one
+            "::ffff:10.0.0.1",
+            "::ffff:127.0.0.1",
+            "::ffff:100.64.0.1",
+            "64:ff9b::a00:1",
+            "2002:a00:1::",
+            "::ffff:192.168.0.1",
+            "::ffff:169.254.169.254",
+            "::ffff:0.0.0.0",
+            "::ffff:224.0.0.1",
+            "::ffff:203.0.113.9",
+        ] {
+            assert!(!internet.address(ip.parse().unwrap()), "{ip}");
+            assert!(!is_internet(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(is_internet("::ffff:8.8.8.8".parse().unwrap()), "an IPv4 address written as IPv6 is judged as the IPv4");
+    }
+
+    #[tokio::test]
+    async fn a_name_is_resolved_for_the_internet_only_if_every_address_of_it_is() {
+        for host in ["localhost", "127.0.0.1", "::1", "10.1.2.3", "192.168.0.9", "169.254.169.254", "::ffff:127.0.0.1", "[::ffff:10.0.0.1]"]
+        {
+            let e = resolve_internet(host.trim_matches(['[', ']']), 80).await.expect_err(host);
+            assert_eq!(e.kind(), io::ErrorKind::PermissionDenied, "{host}");
+        }
+        let ok = resolve_internet("8.8.8.8", 443).await.unwrap();
+        assert_eq!(ok, ["8.8.8.8:443".parse::<SocketAddr>().unwrap()]);
+        assert!(resolve_internet("no-such-name.invalid", 80).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_internet_only_module_is_refused_every_private_address_at_every_connection() {
+        let port = echo().await;
+        let other = port.wrapping_add(1).max(1024);
+        let told = Arc::new(Mutex::new(vec![]));
+        let t = told.clone();
+        // The echo server is on this computer, so this one port is let through to try a way out
+        // that works: every other address is held to the rule.
+        let e = Egress::with(Way {
+            allowed: Allowed::Internet,
+            auth: String::new(),
+            told: Box::new(move |a| t.lock().unwrap().push((a.host, a.port, a.refused.is_some()))),
+            room: Arc::new(Semaphore::new(MOST)),
+            local: true,
+            only: Some(port),
+        })
+        .unwrap();
+        let connect = |host: &str, port: u16| format!("CONNECT {host}:{port} HTTP/1.1\r\nAUTH\r\nhello end");
+        // The first connection goes through: any name is fine.
+        let a = say(&e, true, &connect("localhost", port)).await;
+        assert!(a.starts_with("HTTP/1.1 200") && a.ends_with("\r\n\r\nhello end"), "{a}");
+        // What a redirect leads to is a new connection through the proxy, and is held to the rule.
+        let mut refused = vec![];
+        for host in [
+            "127.0.0.1",
+            "localhost",
+            "10.0.0.1",
+            "192.168.1.5",
+            "172.16.0.9",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "224.0.0.251",
+            "[::1]",
+            "[fd00::1]",
+            "[fc00::1]",
+            "[fe80::1]",
+            "[ff02::1]",
+            "[::]",
+            "[::ffff:10.0.0.1]",
+        ] {
+            let a = say(&e, true, &connect(host, other)).await;
+            assert!(a.starts_with("HTTP/1.1 403"), "{host}: {a}");
+            refused.push(host.trim_matches(['[', ']']).to_owned());
+        }
+        let plain = format!("GET http://localhost:{other}/a HTTP/1.1\r\nAUTH\r\n");
+        assert!(say(&e, true, &plain).await.starts_with("HTTP/1.1 403"), "a plain request is held to it too");
+        {
+            let told = told.lock().unwrap();
+            assert_eq!(told.len(), 1 + refused.len() + 1);
+            assert!(!told[0].2, "the first connection was let through");
+            assert!(told[1..].iter().all(|t| t.2), "every other was refused, and said so: {told:?}");
+            assert_eq!(told[1..=refused.len()].iter().map(|t| t.0.clone()).collect::<Vec<_>>(), refused);
+        }
+
+        // Without the test's way in, a name that leads to this computer is refused as well.
+        let e = Egress::start(Allowed::Internet, |_| {}).unwrap();
+        assert!(say(&e, true, &connect("localhost", port)).await.starts_with("HTTP/1.1 403"));
+        assert!(say(&e, true, &connect("127.0.0.1", port)).await.starts_with("HTTP/1.1 403"));
     }
 }

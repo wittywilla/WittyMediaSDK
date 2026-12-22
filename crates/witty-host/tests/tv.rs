@@ -439,7 +439,7 @@ async fn transcode_checks_what_it_is_given() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
     std::fs::write(h.data().join("slate.png"), b"png").unwrap();
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let held = c.put_library_items(&lib.id, &vec![entry("tv://slate", "Slate")]).await.unwrap();
     let shown = c.put_item_picture(&held[0].id, "poster", "image/png", png(10)).await.unwrap().id;
 
@@ -871,15 +871,15 @@ fn png(extra: usize) -> Vec<u8> {
 async fn a_module_holds_the_libraries_it_makes_and_only_those() {
     let (_d, h) = start(&everything(), json!({}), |_| {});
     let c = h.client(None);
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     assert_eq!((lib.name.as_str(), lib.kind.as_str()), ("Channels", "channels"));
     assert!(c.list_libraries().await.unwrap().libraries.contains(&lib));
-    let ads = c.create_library(&LibraryNew { name: "Ads".into(), kind: "commercials".into() }).await.unwrap();
+    let ads = c.create_library(&LibraryNew { name: "Ads".into(), kind: "commercials".into(), ..Default::default() }).await.unwrap();
     assert_eq!(ads.kind, "commercials");
     for bad in
         [("", "movies"), ("  ", "movies"), ("A", "Movies"), ("A", ""), ("A", "-x"), ("A", &"k".repeat(33)), (&"n".repeat(101), "movies")]
     {
-        let r = c.create_library(&LibraryNew { name: bad.0.into(), kind: bad.1.into() }).await;
+        let r = c.create_library(&LibraryNew { name: bad.0.into(), kind: bad.1.into(), ..Default::default() }).await;
         assert_eq!(refused(r), (400, "WM3002".into()), "{bad:?}");
     }
 
@@ -1008,12 +1008,17 @@ async fn a_module_holds_the_libraries_it_makes_and_only_those() {
 
     // It takes library.write, which a person who isn't an administrator doesn't have through the module.
     let reader = h.client_with(None, &caps(&["library.read"]));
-    assert_eq!(refused(reader.create_library(&LibraryNew { name: "A".into(), kind: "a".into() }).await), (403, "WM2003".into()));
     assert_eq!(
-        refused(h.client(Some(&sam())).create_library(&LibraryNew { name: "A".into(), kind: "a".into() }).await),
+        refused(reader.create_library(&LibraryNew { name: "A".into(), kind: "a".into(), ..Default::default() }).await),
         (403, "WM2003".into())
     );
-    assert!(h.client(Some(&people()[0])).create_library(&LibraryNew { name: "A".into(), kind: "a".into() }).await.is_ok());
+    assert_eq!(
+        refused(h.client(Some(&sam())).create_library(&LibraryNew { name: "A".into(), kind: "a".into(), ..Default::default() }).await),
+        (403, "WM2003".into())
+    );
+    assert!(
+        h.client(Some(&people()[0])).create_library(&LibraryNew { name: "A".into(), kind: "a".into(), ..Default::default() }).await.is_ok()
+    );
     h.stop().await;
 }
 
@@ -1023,7 +1028,7 @@ async fn held_libraries_are_there_next_time() {
     let k = keep.path().to_owned();
     let (_d, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
     let c = h.client(None);
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let ids = c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     h.stop().await;
     drop(h);
@@ -1035,7 +1040,7 @@ async fn held_libraries_are_there_next_time() {
     assert_eq!(c.get_item(&ids[0].id, &GetItemParams::default()).await.unwrap().title, "One");
     let again = c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     assert_eq!(again[0].id, ids[0].id);
-    let next = c.create_library(&LibraryNew { name: "More".into(), kind: "channels".into() }).await.unwrap();
+    let next = c.create_library(&LibraryNew { name: "More".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     assert_ne!(next.id, lib.id, "ids don't repeat");
     h.stop().await;
 }
@@ -1046,7 +1051,7 @@ async fn pictures_a_module_set_are_there_next_time() {
     let k = keep.path().to_owned();
     let (_d, h) = start(&everything(), json!({}), |o| o.keep = Some(k.clone()));
     let c = h.client(None);
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let ids = c.put_library_items(&lib.id, &vec![entry("tv://one", "One"), entry("tv://two", "Two")]).await.unwrap();
     let poster = c.put_item_picture(&ids[0].id, "poster", "image/png", png(10)).await.unwrap().id;
     let gone = c.put_item_picture(&ids[1].id, "logo", "image/png", png(4)).await.unwrap().id;
@@ -1301,7 +1306,7 @@ async fn a_play_route_is_the_modules_own_on_its_own_items() {
     c.set_play_route("7", &route("")).await.unwrap();
     assert_eq!(shown("7").await, None, "an empty route clears it");
     // A held item.
-    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into() }).await.unwrap();
+    let lib = c.create_library(&LibraryNew { name: "Channels".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     c.put_library_items(&lib.id, &vec![entry("tv://one", "One")]).await.unwrap();
     let held = c.list_items(&ListItemsParams { library: Some(lib.id.clone()), ..Default::default() }).await.unwrap().items[0].id.clone();
     c.set_play_route(&held, &route("/play/channel/test/one")).await.unwrap();
@@ -2239,7 +2244,7 @@ async fn a_module_cancels_the_scan_of_a_library_it_holds_and_no_other() {
     let (_d, h) = start(&with_scans(), hears_scans(), |_| {});
     let _running = h.process("").unwrap().acquire().await.unwrap();
     let c = h.client(None);
-    let mine = c.create_library(&LibraryNew { name: "Mine".into(), kind: "channels".into() }).await.unwrap();
+    let mine = c.create_library(&LibraryNew { name: "Mine".into(), kind: "channels".into(), ..Default::default() }).await.unwrap();
     let scan = h.scan_started(&mine.id).unwrap();
     h.scan_started("101").unwrap();
     // Not for a library of the server's own, which goes on; not for one that isn't there.

@@ -40,6 +40,7 @@
 
 mod body;
 mod context;
+pub mod files;
 mod server;
 mod sockets;
 

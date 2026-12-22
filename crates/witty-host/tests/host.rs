@@ -468,6 +468,15 @@ async fn only_a_module_with_the_network_gets_a_way_out() {
     let (_d, h) = start(json!({ "permissions": network, "events": {}, "extends": {} }), |o| o.refuse = vec!["network".into()]);
     assert_eq!(ask(&h, 1, "way-out").await.1, json!(null), "and not when it is refused");
     h.stop().await;
+    // The internet alone is a way out too, to public addresses only (the proxy's own tests hold it to that).
+    let internet = json!([{"capability":"network.internet","why":"The test needs it.","optional":true}]);
+    let (_d, h) = start(json!({ "permissions": internet, "events": {}, "extends": {} }), |_| {});
+    let url = ask(&h, 1, "way-out").await.1.as_str().unwrap().to_owned();
+    assert!(tokio::net::TcpStream::connect(url.rsplit('@').next().unwrap()).await.is_ok());
+    h.stop().await;
+    let (_d, h) = start(json!({ "permissions": internet, "events": {}, "extends": {} }), |o| o.refuse = vec!["network.internet".into()]);
+    assert_eq!(ask(&h, 1, "way-out").await.1, json!(null), "and not when it is refused");
+    h.stop().await;
 }
 
 fn hex(s: &str) -> String {

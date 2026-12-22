@@ -220,6 +220,7 @@ replaced Home with their own page doesn't get it (`docs/SDUI-MODULES.md`, Insert
 | `id`, `label` | yes | The label is shown in Tasks, at most 60 characters |
 | `every` | no | How often it runs, from `1m` to `168h`. Left out, it runs only at start or when an administrator runs it from Tasks |
 | `atStart` | no | Run once soon after the server starts or the module is turned on |
+| `after` | no | Wait this long after the module starts, then run: `1ms` to `24h`. With `every`, it goes on at that interval from then; without, it runs once |
 | `time` | no | The longest a run may take before the server stops it: `1s` to `24h`, `1h` when left out |
 
 The server's job runner owns the schedule:
@@ -524,6 +525,38 @@ the response: its body is the bytes, and its `Content-Range` says which were giv
   server does and lets it read those files, `h.scan_folder_file(library, path, bytes)`, which puts a file beside them
   without sending it, and `h.advance(duration)`, which moves the clock on to try
   the 10 minutes.
+
+### Writing files into a library: `library.files.write`
+
+A module that makes files (a recorder, a ripper, a downloader) puts them in a library, and the library's
+own scan makes the items. The capability `library.files.write` (high risk) lets it write into
+
+- a **held library** it made with `createLibrary` and `"folder": true`, which gets a folder of its own, and
+- a library an administrator picked in a setting `{ "type": "string", "format": "library", "x-witty-access": "write" }`
+  (WM1050 for a setting that says `format: library` any other way).
+
+`PUT /v1/libraries/{id}/files/{path}` (`putLibraryFile`; Rust: `witty::files::write`, `write_from` for a file on disk,
+`write_body` for a stream). Write the `/` of `path` as `%2F` (the clients do). The body is streamed, never held
+whole, and `Content-Length` is required (411, WM4047). The most a file may be is `libraryFiles.maxBytes` in the
+manifest: 4 GiB when left out, 64 GiB at most (413, WM4046, decided from the length, before a byte is read).
+
+- A path is relative, of 1 to 8 names; a name is plain (not `.` or `..`, none of `\`, `:` or NUL, at most 255 bytes).
+  Anything else is 400 with WM4010. Nothing is followed that is a link, and the file stays inside the library's folder. Folders on the way are made.
+- A file is never replaced: one already there is 409 with WM4043. A library that is read-only or has no folder is 409 with WM4044;
+  a library the module neither holds nor was given is 403 with WM4048; a full disk is 507 with WM4045.
+- The answer is 201 with `{ item }`, or 202 with `{ pending: true }` when the scan takes over 30 seconds: `library.item.added` follows.
+- `DELETE` of the same route takes away a file **this module wrote**, and its item. Anything else is 404 with WM4001.
+
+### The internet only: `network.internet`
+
+`network.internet` (high risk, no `hosts`) is a way out to any name on the public internet and to nothing else.
+The module's egress refuses private, loopback, link-local, CGNAT, unique-local, multicast and unspecified
+addresses, after the name is resolved and again at every redirect. `network` with `any: true` still includes the local network.
+
+### A rating on an entry
+
+`LibraryEntry.rating` is `{ system, value }`, the rating value used everywhere else. The server holds the item to each
+person's age limit by it, as for any item with a rating.
 
 ## Shared features
 

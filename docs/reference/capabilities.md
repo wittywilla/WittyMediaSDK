@@ -8,6 +8,7 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | --- | --- | --- | --- |
 | `library.read` | low | Read libraries and items, their facets and images, as the person (or library-wide for jobs and scans). | 7.0 |
 | `library.write` | medium | Change items and posters, keep held libraries, and start rescans. | 7.0 |
+| `library.files.write` | high | Write new files into the folder of a library it holds, or of one an administrator picks for it, and have the host scan them. It never replaces or reads a file, and takes away only files it wrote. | 7.0 |
 | `media.read` | medium | Open an item's files for reading. The person's access to the item is checked on every open. | 7.0 |
 | `transcode` | low | Hand the host an input and get a playable stream back. The host's encryption guards apply to every input. | 7.0 |
 | `notify` | low | Send notifications to people. | 7.0 |
@@ -20,6 +21,7 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `features.use` | low | Use the shared features it names from other modules. | 7.0 |
 | `events.emit` | low | Publish the events it declares, for other modules. | 7.0 |
 | `network` | high | Make outbound connections: only to the hosts it lists, unless it asks for any host. | 7.0 |
+| `network.internet` | high | Make outbound connections to any host on the internet, and to nothing on this computer or the home network: the host refuses private, loopback, link-local, shared, unique-local, multicast and unspecified addresses, after looking a name up and at every redirect. | 7.0 |
 | `network.listen.lan` | high | Listen for connections from this network, for casting or discovery. | 7.0 |
 | `programs` | high | Start the programs it lists, from the host's tools or its own package. | 7.0 |
 | `libraries` | high | Load the shared libraries it lists that are installed on this machine, such as a disc library. | 7.0 |
