@@ -153,7 +153,7 @@ impl Painter<'_> {
                     "<text font-size=\"{}\" font-weight=\"{}\" text-anchor=\"{anchor}\" font-family=\"{}, system-ui, sans-serif\" data-family=\"{family}\"{}{node}>",
                     style.size,
                     style.weight,
-                    style.family.font(),
+                    witty_screens_text::family(style.family),
                     ink("fill", *colour)
                 );
                 for (i, l) in all.iter().enumerate() {
