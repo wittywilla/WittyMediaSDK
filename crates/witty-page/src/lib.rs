@@ -1332,7 +1332,7 @@ fn text_style(style: &screens::TextStyle, colour: screens::Colour, lines: u32, a
         size: style.size,
         line: style.line,
         weight: style.weight,
-        italic: false,
+        italic: style.italic,
         family: match style.family {
             screens::Family::Body => Family::Body,
             screens::Family::Display => Family::Display,
