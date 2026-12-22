@@ -23,12 +23,15 @@ mod keys;
 mod power;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod pads;
+mod opening;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
 #[cfg(target_os = "macos")]
 mod links;
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+mod single;
 pub mod system;
 mod window;
 
@@ -44,7 +47,10 @@ pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
 pub use keys::{Key, NamedKey};
+pub use opening::{address, arguments, on_open, opened};
 pub use raw_window_handle::RawWindowHandle;
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+pub use single::handed_over;
 pub use window::{Options, Waker, run};
 #[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;
@@ -113,6 +119,10 @@ pub enum Event {
     FilesLeft,
     /// The files that were over the window were dropped on it. Folders come as themselves, not as what is in them.
     FilesDropped(Vec<PathBuf>),
+    /// The system opened the app with these files or folders: from its file manager, or on the command line it was
+    /// started with. It comes once there is a window, and again whenever more are opened while the app runs, and the
+    /// window comes to the front for an app that takes it. What an app doesn't take goes to [`on_open`].
+    FilesOpened(Vec<PathBuf>),
     /// OK was pressed on this field, which has nothing typed into it yet, on a television or with a controller in hand:
     /// the app may put a keyboard on the screen for it. When it doesn't take it, the system's comes, where it has one.
     Typing(NodeId),
@@ -168,33 +178,6 @@ pub enum Pad {
     Crossed,
     /// A cross, a circle, a square and a triangle.
     Shapes,
-}
-
-/// Who hears of the links and files the system opens the app with, and those that came before anyone did.
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-static OPENED: std::sync::Mutex<(Option<fn(String)>, Vec<String>)> = std::sync::Mutex::new((None, Vec::new()));
-
-/// Says who hears of the links and files the system opens the app with. Elsewhere than on Apple's systems they come as
-/// the program's arguments.
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-pub fn on_open(hears: fn(String)) {
-    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    opened.0 = Some(hears);
-    let waiting = std::mem::take(&mut opened.1);
-    drop(opened);
-    waiting.into_iter().for_each(hears);
-}
-
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-pub(crate) fn opened(link: String) {
-    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    match opened.0 {
-        Some(hears) => {
-            drop(opened);
-            hears(link);
-        }
-        None => opened.1.push(link),
-    }
 }
 
 /// What an app may ask of the shell.

@@ -49,12 +49,21 @@ define_class!(
     }
 );
 
-/// Gives the links the app was opened with to whoever listens.
+/// Gives the app the links and files it was opened with.
 fn opened(links: &NSSet<UIOpenURLContext>) {
-    for link in links {
-        if let Some(link) = link.URL().absoluteString() {
-            crate::opened(link.to_string());
+    let links = links.iter().filter_map(|link| {
+        let link = link.URL();
+        if link.isFileURL() {
+            // A file of another app's can be read from here on, for as long as this app runs. One that was copied to
+            // this app needs no leave, and gets none.
+            // SAFETY: a plain call on an address the system gave.
+            let _ = unsafe { link.startAccessingSecurityScopedResource() };
         }
+        link.absoluteString().map(|link| link.to_string())
+    });
+    let links: Vec<_> = links.collect();
+    if !links.is_empty() {
+        crate::opened(links);
     }
 }
 

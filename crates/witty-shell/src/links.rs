@@ -18,18 +18,16 @@ define_class!(
     unsafe impl NSApplicationDelegate for Delegate {
         #[unsafe(method(application:openURLs:))]
         fn open(&self, _: &NSApplication, links: &NSArray<NSURL>) {
-            for link in links {
-                if let Some(link) = link.absoluteString() {
-                    crate::opened(link.to_string());
-                }
-            }
+            // A file may come as a number of its own, which only the system reads.
+            let links = links.iter().filter_map(|link| link.filePathURL().unwrap_or(link).absoluteString());
+            crate::opened(links.map(|link| link.to_string()).collect());
         }
 
         // The Dock's icon was clicked with the window hidden in the menu bar.
         #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
         fn reopen(&self, _: &NSApplication, visible: bool) -> bool {
             if !visible {
-                crate::opened(String::new());
+                crate::opened(vec![String::new()]);
             }
             true
         }

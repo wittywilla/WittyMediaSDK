@@ -57,7 +57,7 @@ pub(crate) fn files(value: &dyn TypedData) -> Vec<PathBuf> {
 
 /// The path in a `file:` address. The computer it may name is this one: file managers on Linux may say so.
 #[cfg(not(windows))]
-fn path_of(uri: &str) -> Option<PathBuf> {
+pub(crate) fn path_of(uri: &str) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStringExt;
 
     let rest = after_scheme(uri.trim_matches(['\0', ' ', '\r', '\n']))?;
@@ -80,7 +80,7 @@ fn path_of(uri: &str) -> Option<PathBuf> {
 /// The path in a `file:` address: `file:///C:/folder/file`, or `file://server/share/file`. What can't be written as an
 /// address comes as the path itself.
 #[cfg(windows)]
-fn path_of(uri: &str) -> Option<PathBuf> {
+pub(crate) fn path_of(uri: &str) -> Option<PathBuf> {
     let Some(rest) = after_scheme(uri) else {
         return Some(PathBuf::from(uri)).filter(|path| path.is_absolute());
     };

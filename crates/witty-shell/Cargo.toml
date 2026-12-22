@@ -28,6 +28,10 @@ libc = "0.2"
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 open = "5"
 
+# One window, however often the app is started.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+interprocess = "2.4"
+
 # Game controllers. Linux reads them through libudev, which every desktop has.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
 gilrs = "0.11.2"
