@@ -114,11 +114,7 @@ impl Policy {
         let programs = m.permission("programs").filter(|_| may).map(|q| {
             let one = |(n, l): (&String, &witty_manifest::Limits)| {
                 let file = n.strip_prefix("tool:").unwrap_or(n);
-                Program {
-                    name: file.rsplit('/').next().unwrap_or(file).to_owned(),
-                    memory: witty_manifest::size(&l.memory),
-                    cpu: l.cpu,
-                }
+                Program { name: file.rsplit('/').next().unwrap_or(file).to_owned(), memory: witty_manifest::size(&l.memory), cpu: l.cpu }
             };
             q.program_limits.iter().map(one).collect()
         });
@@ -505,8 +501,8 @@ impl Process {
                 None => {}
             }
         }
-            .env(witty_api::wire::env::PROCESS, &c.name)
-            .env(witty_api::wire::env::MODULE, &c.module);
+        .env(witty_api::wire::env::PROCESS, &c.name)
+        .env(witty_api::wire::env::MODULE, &c.module);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]
         cmd.process_group(0);

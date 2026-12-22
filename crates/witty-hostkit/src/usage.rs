@@ -73,8 +73,7 @@ type Who = (u32, Option<u32>, String);
 
 fn share(root: u32, all: &[Who], names: &[&str]) -> (Vec<u32>, Vec<Run>) {
     let program = |w: &Who| if w.0 == root { None } else { names.iter().position(|n| *n == w.2) };
-    let mut runs: Vec<Run> =
-        all.iter().filter_map(|w| Some(Run { program: program(w)?, pid: w.0, members: Vec::new() })).collect();
+    let mut runs: Vec<Run> = all.iter().filter_map(|w| Some(Run { program: program(w)?, pid: w.0, members: Vec::new() })).collect();
     let mut own = Vec::new();
     for w in all {
         // Up to the nearest program with limits. The count ends a walk round a reused number.
@@ -296,7 +295,10 @@ mod tests {
         assert_eq!(runs, [run(3, &[3, 4, 5]), run(7, &[7])]);
         let (own, runs) = share(1, &all, &["runner", "ffmpeg"]);
         assert_eq!(own, [1, 6, 8]);
-        assert_eq!(runs.iter().map(|r| (r.program, r.pid, r.members.len())).collect::<Vec<_>>(), [(1, 2, 1), (0, 3, 2), (1, 5, 1), (0, 7, 1)]);
+        assert_eq!(
+            runs.iter().map(|r| (r.program, r.pid, r.members.len())).collect::<Vec<_>>(),
+            [(1, 2, 1), (0, 3, 2), (1, 5, 1), (0, 7, 1)]
+        );
         assert_eq!(split(1, &[1, 2], &[]), (vec![1, 2], vec![]));
         assert_eq!(stem("/a/b/game-runner (deleted)".as_ref()), "game-runner");
         assert_eq!(stem("runner.exe".as_ref()), "runner");

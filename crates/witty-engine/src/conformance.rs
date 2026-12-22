@@ -400,7 +400,9 @@ impl Run<'_> {
                     *r.body_mut() = Body::from(example_bytes(e).ok_or_else(|| format!("{}: the example isn't base64", op.id))?);
                     r
                 }
-                None if op.body_required => return Err(format!("{} needs a file as its body, and the document has no example of one", op.id)),
+                None if op.body_required => {
+                    return Err(format!("{} needs a file as its body, and the document has no example of one", op.id));
+                }
                 None => self.request(op, None)?,
             }
         } else {
