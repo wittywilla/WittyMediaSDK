@@ -14,6 +14,10 @@ on:
         description: The folder witty.json is in, such as crates/mymodule. The repository's own folder when it is empty.
         type: string
         default: "."
+      platforms:
+        description: The platforms to pack for, with commas, such as linux-x64,windows-x64. All of them, when it is empty.
+        type: string
+        default: ""
 
 # Code from a dependency can run during a build, and must not find a token that can publish, or
 # the signing key. So every job asks for only what it needs.
@@ -50,13 +54,22 @@ jobs:
         id: matrix
         env:
           DIR: ${{ inputs.dir }}
+          PLATFORMS: ${{ inputs.platforms }}
         run: |
-          all='[{"platform":"linux-x64","os":"ubuntu-latest"},{"platform":"linux-arm64","os":"ubuntu-24.04-arm"},{"platform":"macos-arm64","os":"macos-latest"},{"platform":"macos-x64","os":"macos-15-intel"},{"platform":"windows-x64","os":"windows-latest"},{"platform":"windows-arm64","os":"windows-11-arm"}]'
+          all='[{"platform":"linux-x64","os":"ubuntu-latest"},{"platform":"linux-arm64","os":"ubuntu-24.04-arm"},{"platform":"macos-arm64","os":"macos-latest"},{"platform":"macos-x64","os":"macos-15-intel"},{"platform":"windows-x64","os":"windows-latest"},{"platform":"windows-arm64","os":"windows-11-arm"},{"platform":"linux-armv7","os":"ubuntu-latest","cross":true},{"platform":"linux-x86","os":"ubuntu-latest","cross":true},{"platform":"freebsd-x64","os":"ubuntu-latest","vm":true}]'
           if jq -e '(.processes // {}) | length > 0' "$DIR/witty.json" > /dev/null; then
-            echo "matrix={\"include\":$all}" >> "$GITHUB_OUTPUT"
+            # A module with native parts (a helper, or bundled files for each platform) is packed
+            # for 32-bit Linux and FreeBSD only when it lists files for them.
+            listed="$(jq -c '[.bundled[]?.files // {} | keys[]] | unique' "$DIR/witty.json")"
+            native="$(jq '([(.processes // {})[] | select(.helper)] | length > 0) or ([.bundled[]?.files // {} | keys[]] | length > 0)' "$DIR/witty.json")"
+            picked="$(jq -c --argjson listed "$listed" --argjson native "$native" --arg only "$PLATFORMS" '
+              [.[] | select(((.cross // .vm) | not) or ($native | not) or (.platform as $p | $listed | index($p) != null))
+                   | select($only == "" or (.platform as $p | $only | split(",") | index($p) != null))]' <<<"$all")"
+            [ "$picked" != "[]" ] || { echo "::error::None of the platforms named is one this module can be packed for: $PLATFORMS"; exit 1; }
           else
-            echo "matrix={\"include\":$(jq -c '[.[0]]' <<<"$all")}" >> "$GITHUB_OUTPUT"
+            picked="$(jq -c '[.[0]]' <<<"$all")"
           fi
+          echo "matrix={\"include\":$picked}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
@@ -102,6 +115,7 @@ jobs:
           persist-credentials: false
       # The same Rust as CI checked with: the module's rust-toolchain.toml, else the SDK's own.
       - name: Rust
+        if: ${{ !matrix.vm }}
         run: |
           if [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; then
             rustup show active-toolchain || rustup toolchain install
@@ -111,7 +125,7 @@ jobs:
           fi
       # Linux packages are static (musl): dependencies that compile C (ring, aws-lc) need musl-gcc.
       - name: A C compiler for musl
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !matrix.vm && !matrix.cross
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends musl-tools
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -123,12 +137,48 @@ jobs:
             if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
             npm run build
           fi
-      # Packs this system's platform, which the matrix names, without a key.
+      # The linker and C compiler for 32-bit Linux, which this runner's own aren't.
+      - name: zig, to build for another processor
+        if: matrix.cross
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install ziglang==0.15.2 cargo-zigbuild==0.25.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      # Packs the platform the matrix names, without a key.
       - uses: wittywilla/WittyMediaSDK@testing
+        if: ${{ !matrix.vm }}
         with:
           dir: ${{ inputs.dir }}
+          platform: ${{ matrix.cross && matrix.platform || '' }}
           strict: "true"
           pack: "true"
+      # FreeBSD has no runner: witty is built and run in a virtual machine, without a key.
+      - name: WittySDK, for FreeBSD
+        if: matrix.vm
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: wittywilla/WittyMediaSDK
+          ref: testing
+          path: .witty-sdk
+          persist-credentials: false
+      - name: Pack on FreeBSD
+        if: matrix.vm
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1
+        env:
+          DIR: ${{ inputs.dir }}
+        with:
+          release: "14.4"
+          usesh: true
+          mem: 12288
+          envs: DIR
+          prepare: pkg install -y bash rustup-init
+          run: |
+            set -e
+            rustup-init -y --profile minimal --default-toolchain 1.96
+            . "$HOME/.cargo/env"
+            cargo install --quiet --locked --no-default-features --path .witty-sdk/crates/witty-cli --root /tmp/witty
+            /tmp/witty/bin/witty -C "$DIR" check --strict
+            /tmp/witty/bin/witty -C "$DIR" pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-${{ matrix.platform }}

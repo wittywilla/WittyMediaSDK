@@ -59,7 +59,8 @@ app.stop().await;
 | `App::visit(route, look)`, `visit_over(place, …)` | Opens a [place](#places): the next one, or a layer over another |
 | `App::open(file)` | Opens a file from the disk with no library, and gives its route |
 | `App::hand(list)` | The same for what the system or another start of the app hands over: each comes as `Event::Go`, or a note saying why not |
-| `App::events()` | What happens: `Go`, `Note`, `Scan`, `Changed`, `Look`, `Settings`, `Closed` and `Quit`. It costs nothing while nothing happens |
+| `App::play(what, at)`, `played(stream, at, ended)`, `stopped(stream)` | What the [app's own player](#playing) plays next, how far it is, and that it let go |
+| `App::events()` | What happens: `Go`, `Note`, `Scan`, `Changed`, `Live`, `Look`, `Settings`, `Closed` and `Quit`. It costs nothing while nothing happens |
 | `App::get(address, headers)` | The bytes of a picture or a stream a page names (`/api/app/picture/…`, `/api/v2/modules/…`) |
 | `App::folders()`, `add_folder(…)` | The folders the module scans, for a module that has libraries |
 | `App::export()`, `import(kept)` | [What is kept](#what-is-kept), to move it |
@@ -81,13 +82,34 @@ A `Place` is a page or a view that is open. Keep it to come back to: what was ty
 - `step(…)` says where focus goes with an arrow key or a controller, and `pick(…)` what selecting a stop of the frame does.
 - `act(look, action, node)`, `submit(look, form)`, `set(look, node, value)` and `upload(look, action, node, name, type, bytes)`
   do what was selected, sent, changed or chosen. They never fail: each gives a `Done` with what is left for the app
-  (`go`, `close`, `back`, `note`, `web`, `copy`, `download`, `stream`, `letters`, `choices`, or `wrong` when a form has
+  (`go`, `close`, `back`, `note`, `web`, `copy`, `download`, `play`, `letters`, `choices`, or `wrong` when a form has
   mistakes, which are then on the page).
 - `param(look, …)`, `more(node, url)` and `jump(look, list, letter)` filter and sort, fetch the rest of a list, and go to a letter.
 - `fit(look)` asks for the page again when the window became another kind of window, and `again(look)` when an event says
   `Changed`. What is being typed stays.
+- `tick(look)` asks again for the live sections that are due and in the window, and gives in `asks` what countdowns that ran out
+  ask for: do each with `act`. Call it when `Drawn::next` says, in seconds; on `Event::Live`, which says that something a live
+  section follows has happened; and as a hidden window is shown again. Then draw. Where `next` is none the page needs no
+  timer, and a hidden window has none either. How long ago the page came is counted here, never by the app.
+- `key(focused, key)` gives what a key does here (`red`, `green`, `yellow`, `blue`, `play`, `info`, `menu`), for `act`. None: the
+  page says nothing of it.
 
-`draw`, `step` and `pick` ask the module nothing, so they are for every frame. The others are `async` and wait for it.
+`draw`, `step`, `pick` and `key` ask the module nothing, so they are for every frame. The others are `async` and wait for it.
+
+### Playing
+
+The app has one player, for what the module gives a stream of and no view: a page's `play` action, a queue, or an item or a key
+the module answers `playOpen` for. A module's view for an item is a place to go to, as before.
+
+- `Done::play` is what to play: `stream` (`witty_screens::Stream`), and the `queue` with `start` and `shuffle` when it is in one.
+  `App::get` gives the bytes of its addresses.
+- At the end, and for Next and Previous, comes the one beside it in the queue, else the stream's `next` or `previous`. One that is
+  a stream plays as it is; an item or a key goes to `App::play`, which gives a `Done` again.
+- `renew` gives the whole stream again with fresh addresses: get it `RENEW_BEFORE_SEC` before `ttl` runs out, or when an address is
+  refused, and go on where it was. `now_playing` gives the title, subtitle and picture of now: get it every `NOW_PLAYING_SEC`.
+- `App::played` every ten seconds or so, on a pause and at the end keeps where the person is, for what says `keep`. `App::stopped`
+  when the player closes or plays something else ends the session.
+- `Place::plays()` is what a place plays as it opens: a file with no view for it but a stream. Do it with `act`.
 
 ### Views
 

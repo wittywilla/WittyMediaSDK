@@ -5,6 +5,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 
 ## 0.10.0-alpha (not released)
 
+- **Modules for every system the server runs on:** `linux-armv7`, `linux-x86` and `freebsd-x64` join the six platforms, for `witty pack`, `bundled` lists, `native.json` and the shared workflows (which take `platforms` to pack fewer).
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.
 - **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).
@@ -39,6 +40,8 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Every module also works inside an app, without a server** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs
   one with no window of its own, and gives the app its menu, its pages as scenes with links, commands, forms, uploads and
   paging answered, the addresses of its views, and what happens. What only a server can do is left out of the pages.
+  Live sections are reread on their own (`Place::tick`), countdowns run, a page's own keys work (`Place::key`), and streams,
+  queues and what `playOpen` answers play in the app's own player (`App::play`).
 - **Files open straight from the disk** in such an app (`App::open`, `WittyHost::open_file`), with no library and no scan.
 - **What a person keeps can move:** progress, places in books, bookmarks, notes and saves have one documented format, by
   what is in a file. A module takes part with the operations `exportKept` and `importKept`.

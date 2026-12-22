@@ -9,18 +9,6 @@ The SDKs of [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer), 
 
 WittyMediaServer's site is https://wittymediaserver.com.
 
-<!-- pictures -->
-
-![The module store in WittyMediaServer](docs/images/module-store.webp)
-
-<sub>What a module becomes: its entry in the store.</sub>
-
-![A module's page in the store](docs/images/store-module.webp)
-
-<sub>A module's own page in the store.</sub>
-
-<!-- /pictures -->
-
 ## The module SDK
 
 WittyMediaServer 0.10 takes module API 7. A module is a project of its own: `witty.json` says what it is and what it asks for, a program answers the server's calls, and its pages are screens every app draws the same way. The server reaches a module only through the contract in [`schemas/7`](schemas/7), and a module reaches the server only through the host API.

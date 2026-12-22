@@ -294,6 +294,19 @@ impl Document {
         out
     }
 
+    /// In how many seconds the next countdown that asks for something runs out, also one that isn't in
+    /// the window. `None`: none does.
+    pub fn expires(&self, elapsed: i64) -> Option<i64> {
+        let mut next: Option<i64> = None;
+        each(&self.root, &mut |n| {
+            if n.component == "Countdown" && n.props.contains_key("expired") && !n.props.flag("ranOut", false) {
+                let at = left(&n.props, elapsed);
+                next = Some(next.map_or(at, |s| s.min(at)));
+            }
+        });
+        next
+    }
+
     /// Notes that what a countdown asks for was run.
     pub fn ran_out(&mut self, id: &str) {
         if let Some(n) = found(&mut self.root, id) {
@@ -342,6 +355,18 @@ mod tests {
         assert_eq!(r.due(&d, &["now"], false, 4.0).sections.len(), 1);
         assert_eq!(r.due(&d, &["now"], false, 125.0).sections.len(), 1);
         assert!(r.due(&d, &["now"], false, 130.0).sections.is_empty(), "its own pace again");
+    }
+
+    #[test]
+    fn a_countdown_says_when_it_runs_out_and_asks_once() {
+        let mut d = doc(json!({"type": "Page", "id": "page", "children": [
+            {"type": "Countdown", "id": "c", "props": {"seconds": 30, "expired": {"type": "command", "op": "refresh"}}},
+            {"type": "Countdown", "id": "quiet", "props": {"seconds": 5}},
+        ]}));
+        assert_eq!((d.expires(10), d.expired(10).len()), (Some(20), 0));
+        assert_eq!((d.expires(40), d.expired(40).len()), (Some(0), 1));
+        d.ran_out("c");
+        assert_eq!((d.expires(40), d.expired(40).len()), (None, 0));
     }
 
     #[test]

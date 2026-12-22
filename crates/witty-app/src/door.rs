@@ -38,7 +38,7 @@ use subtle::ConstantTimeEq;
 use tokio::sync::watch;
 use witty_api::Problem;
 use witty_screens::{
-    Action, Document, Node, catalogue,
+    Action, Document, Node, PlayRef, Stream, catalogue,
     scene::{Colour, Paint, Scene, TextStyle, Towards},
 };
 use witty_screens_text::Text;
@@ -160,6 +160,10 @@ impl Door {
             .route("/app/open", post(open))
             .route("/app/draw", post(draw))
             .route("/app/again", post(again))
+            .route("/app/tick", post(tick))
+            .route("/app/key", post(key))
+            .route("/app/play", post(play))
+            .route("/app/played", post(played))
             .route("/app/move", post(step))
             .route("/app/pick", post(pick))
             .route("/app/act", post(act))
@@ -172,6 +176,7 @@ impl Door {
             .route("/app/upload", post(upload).layer(DefaultBodyLimit::max(MAX_UPLOAD)))
             .route("/api/app/picture/{item}/{kind}", get(gives))
             .route("/api/v2/modules/{module}/{*path}", get(gives))
+            .route("/api/v2/playing/{*path}", get(gives))
             .with_state(d.clone())
             // The page relays what its views ask: the view host's bridge, behind the page's cookie.
             .merge(d.views.bridge())
@@ -387,6 +392,7 @@ fn shown(d: &Shared, p: &Place, at: &At) -> Value {
             "frame": l.frame.as_ref().map(|s| painted(s, None, &base, &mut lines)),
             "dock": l.dock.as_ref().map(|(at, s)| json!({"at": at, "sheet": s.sheet, "scene": painted(&s.scene, Some(l), &base, &mut lines)})),
             "insets": l.window.insets,
+            "next": l.next,
             "colours": colours,
             "corners": corners,
         })
@@ -396,9 +402,11 @@ fn shown(d: &Shared, p: &Place, at: &At) -> Value {
     out["visit"] = at.visit.into();
     out["route"] = v.route.clone().into();
     out["title"] = v.title.clone().into();
+    if let Some(a) = &v.plays {
+        out["plays"] = json!(a);
+    }
     match &v.what {
         What::Page { doc, .. } => {
-            out["refresh"] = doc.meta.refresh_sec.into();
             out["language"] = doc.meta.language.clone().into();
         }
         What::View(s) => out["view"] = json!(s),
@@ -439,6 +447,63 @@ async fn again(State(d): Doored, Json(at): Json<At>) -> Result<Json<Value>, Prob
     let p = placed(&d, &at, None)?;
     p.again(&at.look).await?;
     painting(d, p, at).await
+}
+
+/// What is due of the page now, and what its countdowns that ran out ask for.
+async fn tick(State(d): Doored, Json(at): Json<At>) -> Result<Json<Value>, Problem> {
+    let p = placed(&d, &at, None)?;
+    let t = p.tick(&at.look).await;
+    let mut out = painting(d, p, at).await?;
+    out["reread"] = t.reread.into();
+    out["asks"] = t.asks.iter().map(|(node, action)| json!({"node": node, "action": action})).collect();
+    Ok(out)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Pressed {
+    #[serde(flatten)]
+    at: At,
+    node: String,
+    key: String,
+}
+
+/// What one of the page's own keys does.
+async fn key(State(d): Doored, Json(k): Json<Pressed>) -> Result<Json<Value>, Problem> {
+    Ok(Json(json!(placed(&d, &k.at, None)?.key(&k.node, &k.key))))
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Wanted {
+    #[serde(flatten)]
+    what: PlayRef,
+    at: Option<f64>,
+}
+
+async fn play(State(d): Doored, Json(w): Json<Wanted>) -> Json<Value> {
+    let done = App(d.core.clone()).play(&w.what, w.at).await;
+    left(&d, done)
+}
+
+/// How far the page's player is. `closed`: it let go of the stream.
+#[derive(Debug, Deserialize)]
+struct Played {
+    stream: Stream,
+    at: f64,
+    #[serde(default)]
+    ended: bool,
+    #[serde(default)]
+    closed: bool,
+}
+
+async fn played(State(d): Doored, Json(p): Json<Played>) -> Result<StatusCode, Problem> {
+    let app = App(d.core.clone());
+    let kept = app.played(&p.stream, p.at, p.ended).await;
+    if p.closed {
+        app.stopped(&p.stream);
+    }
+    kept.map(|()| StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -692,6 +757,10 @@ mod tests {
             ("POST", "/api/view/storage", vec![c, theirs], 401),
             ("GET", "/api/save?operation=x", vec![], 401),
             ("POST", "/app/leave", vec![c], 401),
+            ("POST", "/app/play", vec![c, theirs], 401),
+            ("POST", "/app/played", vec![ours], 401),
+            ("GET", "/api/v2/playing/play-1", vec![], 401),
+            ("GET", "/api/v2/playing/play-1", vec![c], 404),
             ("GET", "/api/app/picture/1/poster", vec![], 401),
             ("GET", "/api/v2/modules/sample/x", vec![], 401),
             ("GET", "/api/v2/modules/other/x", vec![c], 404),

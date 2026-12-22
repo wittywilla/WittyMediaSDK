@@ -4,12 +4,12 @@
 //! A page laid out for a window: the renderer every app shares measures its words and says what goes
 //! where, and the app paints it, so the page looks as it does everywhere else.
 
-use crate::core::Core;
+use crate::core::{Core, clock};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use witty_screens::{
-    Action, DockScene, Document, Frame, FrameState, Menu, Node, PropsExt, ServerName, Shell, Stage,
+    Action, DockScene, Document, Frame, FrameState, Menu, Node, PropsExt, Rereads, ServerName, Shell, Stage,
     scene::{Rect, Scene, Stop, TextMeasure, Theme, Towards, View, Window},
 };
 
@@ -85,8 +85,14 @@ pub struct Seen {
 }
 
 impl Seen {
-    fn view(&self) -> View {
-        View { page: self.page.max(0.0), rows: self.rows.clone(), slides: self.slides.clone(), remembered: self.remembered.clone() }
+    fn view(&self, elapsed: i64) -> View {
+        View {
+            page: self.page.max(0.0),
+            rows: self.rows.clone(),
+            slides: self.slides.clone(),
+            remembered: self.remembered.clone(),
+            elapsed,
+        }
     }
 
     fn menu(&self) -> View {
@@ -140,6 +146,9 @@ pub struct Drawn<'a> {
     pub theme: Theme,
     /// The page's document.
     pub document: Option<&'a Document>,
+    /// In how many seconds to call [`Place::tick`](crate::Place::tick) and draw again: something counts
+    /// down, or a live section is due. None: nothing here follows the clock, so no timer is needed.
+    pub next: Option<f64>,
 }
 
 /// Finds a node of a page, and the one it is in.
@@ -173,6 +182,10 @@ pub(crate) struct Drawing<'a> {
     pub layer: bool,
     pub look: &'a Look,
     pub seen: &'a Seen,
+    /// How many seconds ago the page came.
+    pub elapsed: i64,
+    /// When its live sections are asked for again.
+    pub rereads: &'a Rereads,
 }
 
 /// What selecting something of the frame came to.
@@ -223,7 +236,7 @@ impl<'a> Drawing<'a> {
     pub fn draw<T>(&self, core: &Core, text: &mut dyn TextMeasure, with: impl FnOnce(&Drawn<'_>) -> T) -> T {
         let server = ServerName::plain(core.name.clone());
         let l = self.lay(&server, text);
-        let (view, mut state) = (self.seen.view(), self.seen.frame.clone());
+        let (view, mut state) = (self.seen.view(self.elapsed), self.seen.frame.clone());
         let page = l.stage.as_ref().map(|s| s.scene(&view, text));
         let dock = l.stage.as_ref().and_then(|s| s.dock(&view, text));
         let at = dock.as_ref().and_then(|d| match &l.frame {
@@ -232,7 +245,13 @@ impl<'a> Drawing<'a> {
         });
         state.dock = dock.as_ref().filter(|d| !d.side && !d.sheet).map_or(0.0, |d| d.scene.height);
         let frame = l.frame.as_ref().map(|f| f.scene(&state, self.doc, text));
-        with(&Drawn { page, frame, dock: at.zip(dock), window: l.window.clone(), theme: l.theme.clone(), document: self.doc })
+        let next = self.doc.and_then(|d| {
+            let (ticks, live) = page.as_ref().map_or((0, &[][..]), |p| (p.ticks, &p.refresh[..]));
+            let counts = (ticks > 0).then(|| f64::from(ticks));
+            let out = d.expires(self.elapsed).map(|s| s as f64);
+            [counts, out, self.rereads.next(d, live, clock())].into_iter().flatten().reduce(f64::min)
+        });
+        with(&Drawn { page, frame, dock: at.zip(dock), window: l.window.clone(), theme: l.theme.clone(), document: self.doc, next })
     }
 
     /// What selecting something of the frame does.
@@ -253,7 +272,7 @@ impl<'a> Drawing<'a> {
         let (area, node, part) = from;
         let server = ServerName::plain(core.name.clone());
         let l = self.lay(&server, text);
-        let (view, menu) = (self.seen.view(), self.seen.menu());
+        let (view, menu) = (self.seen.view(self.elapsed), self.seen.menu());
         let page = l.stage.as_ref().map(|s| s.scene(&view, text)).unwrap_or_default();
         let dock = l.stage.as_ref().and_then(|s| s.dock(&view, text)).map(|d| d.scene).unwrap_or_default();
         let frame = l.frame.as_ref().map(|f| f.scene(&self.seen.frame, self.doc, text)).unwrap_or_default();

@@ -9,6 +9,7 @@ use crate::{
     data::Files,
     event::{Event, Events, Note},
     own, paths,
+    play::Running,
     visit::Visits,
 };
 use axum::{
@@ -20,9 +21,10 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, MutexGuard,
+        Arc, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
+    time::Instant,
 };
 use tokio::sync::broadcast;
 use witty_api::{Problem, host as api, module};
@@ -119,6 +121,10 @@ pub(crate) struct Core {
     pub name: String,
     pub me: module::Person,
     pub visits: Visits,
+    /// What the module plays in the app's own player, by session.
+    pub running: Mutex<HashMap<String, Running>>,
+    /// What the live sections of the pages that were opened follow, and when it last happened.
+    topics: Mutex<HashMap<String, f64>>,
     /// Where the person stopped in each book.
     pub readers: Readers,
     /// What the files of the items are, wherever they are.
@@ -144,6 +150,12 @@ impl std::fmt::Debug for App {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("App").field("module", &self.0.setup.manifest.id).finish_non_exhaustive()
     }
+}
+
+/// Seconds of a clock that only goes forward, for what a page counts.
+pub(crate) fn clock() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64()
 }
 
 pub(crate) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -235,6 +247,8 @@ impl App {
             scans: Mutex::default(),
             notes: Mutex::new(notes),
             cursors: Mutex::default(),
+            running: Mutex::default(),
+            topics: Mutex::default(),
             news: broadcast::channel(256).0,
             waiting: Mutex::default(),
         });
@@ -378,7 +392,8 @@ fn screens(setup: &Setup, notes: &mut Vec<String>) -> ModuleSet {
             .collect(),
         ..ModuleUi::default()
     });
-    ModuleSet::new(uis).with_views(&m.id, m.views.iter().map(|(n, v)| (n.as_str(), v.title.as_str())))
+    let kinds = m.extends.scan.iter().flat_map(|s| &s.library_kinds);
+    ModuleSet::new(uis).with_views(&m.id, m.views.iter().map(|(n, v)| (n.as_str(), v.title.as_str()))).with_library_kinds(&m.id, kinds)
 }
 
 /// Passes on what happens in the host to the pages that are open. Both wait until something does.
@@ -405,6 +420,7 @@ fn tell(core: &Arc<Core>) {
             };
             let Some(c) = weak.upgrade() else { return };
             match e.kind {
+                Kind::Emitted => c.happened(e.data["type"].as_str().unwrap_or_default()),
                 Kind::Notification => {
                     let text = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
                     c.say(Event::Note(Note { title: text("title"), link: text("link"), ..Note::new(text("body"), "") }));
@@ -436,6 +452,24 @@ impl Core {
         }
     }
 
+    /// Notes what a page's live section follows, so its happening is told.
+    pub fn follow(&self, topic: &str) {
+        locked(&self.topics).entry(topic.to_owned()).or_insert(f64::NEG_INFINITY);
+    }
+
+    /// Something happened. Only what a page follows is told.
+    fn happened(&self, topic: &str) {
+        let followed = locked(&self.topics).get_mut(topic).map(|at| *at = clock()).is_some();
+        if followed {
+            self.say(Event::Live { topic: topic.into() });
+        }
+    }
+
+    /// What pages follow that has happened since then.
+    pub fn since(&self, then: f64) -> Vec<String> {
+        locked(&self.topics).iter().filter(|(_, at)| **at >= then).map(|(t, _)| t.clone()).collect()
+    }
+
     /// What happens from now on, after what waited for someone to listen.
     pub fn news(&self) -> Events {
         let now = self.news.subscribe();
@@ -444,6 +478,7 @@ impl Core {
 
     fn heard(self: &Arc<Self>, e: &module::Event) {
         use api::events as ev;
+        self.happened(&e.r#type);
         let library = e.data["library"].as_str().unwrap_or_default().to_owned();
         let running = match e.r#type.as_str() {
             ev::LIBRARY_SCAN_STARTED => {
@@ -632,6 +667,9 @@ impl Core {
 
     async fn get(&self, address: &str, headers: &HeaderMap) -> Result<Response<Body>, Problem> {
         let gone = || Problem::new(404, "WM4001", "It isn't there", format!("{address} isn't in the app"));
+        if let Some(said) = self.playing(address) {
+            return said;
+        }
         let (path, query) = crate::visit::split(address);
         if let Some(of) = path.strip_prefix("/api/app/picture/") {
             let (item, kind) = of.split_once('/').ok_or_else(gone)?;
@@ -671,7 +709,12 @@ impl Core {
         }
         let e = &self.setup.manifest.extends;
         if let Some(p) = e.players.iter().find(|p| p.media_kinds.contains(&i.kind)) {
-            return Some(Opens::Player(p.view.clone()));
+            if p.open {
+                return Some(Opens::Shared);
+            }
+            if !p.view.is_empty() {
+                return Some(Opens::Player(p.view.clone()));
+            }
         }
         let name = i.files.first().map(|f| f.path.rsplit('/').next().unwrap_or(&f.path)).unwrap_or_default();
         let format = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
@@ -689,6 +732,7 @@ impl Core {
         let mut s = Shown {
             id: i.id.clone(),
             kind: i.kind.clone(),
+            kinds: i.module_kind.iter().cloned().collect(),
             title: i.title.clone(),
             overview: [own("overview"), own("description")].into_iter().find(|t| !t.is_empty()).unwrap_or_default().into(),
             artist: [own("artist"), own("author")].into_iter().find(|t| !t.is_empty()).unwrap_or_default().into(),
@@ -738,6 +782,8 @@ impl Core {
 /// How an item opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Opens {
+    /// The app's own player, with what the module says to play.
+    Shared,
     /// One of the module's players.
     Player(String),
     /// One of its readers.
