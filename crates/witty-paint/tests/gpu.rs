@@ -8,8 +8,8 @@ use wgpu::{
 };
 use witty_page::{Space, parse, still};
 use witty_paint::{
-    Fit, Gpu, Hdr, Marks, Overlay, Pictures, Pixels, Pixmap, Placement, Planes, Primaries, Text, Transfer, Video, View,
-    Views, render,
+    Fit, Gpu, Hdr, Marks, Matrix, Overlay, Pictures, Pixels, Pixmap, Placement, Planes, Primaries, Text, Transfer,
+    Video, View, Views, render,
 };
 use witty_scene::{Paint, Rect, Scene, Theme as Colours};
 use witty_screens::scene::Theme;
@@ -156,6 +156,7 @@ fn the_film_sits_as_it_is_asked() {
             pixels: Pixels::Rgba(&pixels),
             hdr: None,
             full_range: false,
+            matrix: Matrix::Bt709,
             serial: 1,
             placement,
             subtitles: &[],
@@ -209,6 +210,7 @@ fn a_picture_subtitle_sits_on_the_frame() {
             pixels: Pixels::Rgba(&pixels),
             hdr: None,
             full_range: false,
+            matrix: Matrix::Bt709,
             serial: 1,
             placement,
             subtitles: &subtitles,
@@ -251,6 +253,7 @@ fn red_and_cyan_mix_the_eyes() {
         pixels: Pixels::Rgba(&pixels),
         hdr: None,
         full_range: false,
+        matrix: Matrix::Bt709,
         serial: 1,
         placement,
         subtitles: &[],
@@ -280,6 +283,7 @@ fn the_film_is_drawn_where_the_scene_says() {
         pixels: Pixels::Rgba(&one),
         hdr: None,
         full_range: false,
+        matrix: Matrix::Bt709,
         serial: 1,
         placement: Placement::default(),
         subtitles: &[],
@@ -346,6 +350,7 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
             pixels,
             hdr,
             full_range,
+            matrix: if hdr.is_some() { Matrix::Bt2020 } else { Matrix::Bt709 },
             serial: 1,
             placement: Placement::default(),
             subtitles: &[],
@@ -370,6 +375,58 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
         // Out of just the film's pixels, not the whole window, and a code or two for the GPU's rounding.
         let apart = apart as f64 / (width * height * 4) as f64;
         assert!(apart < 1.5, "{name}: they are {apart:.2} apart");
+    }
+}
+
+/// The shader turns each matrix and range into the same known colours as memory does (the codes are those of the
+/// processor's test in `video.rs`, in 8 bits).
+#[test]
+fn the_gpu_gives_each_matrix_and_range_its_known_colours() {
+    let (width, height) = (64_usize, 48_usize);
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    scene.push("video", Rect::new(100.0, 100.0, width as f32, height as f32), None, Paint::Video);
+    let mut text = Text::default();
+    let colours = [[0, 0, 0], [255, 255, 255], [255, 0, 0], [0, 255, 0], [0, 0, 255], [128, 128, 128_u8]];
+    #[rustfmt::skip]
+    let codes: [(Matrix, bool, [[u8; 3]; 6]); 6] = [
+        (Matrix::Bt601, false, [[16, 128, 128], [235, 128, 128], [81, 90, 240], [145, 54, 34], [41, 240, 110], [126, 128, 128]]),
+        (Matrix::Bt601, true, [[0, 128, 128], [255, 128, 128], [76, 85, 255], [150, 44, 21], [29, 255, 107], [128, 128, 128]]),
+        (Matrix::Bt709, false, [[16, 128, 128], [235, 128, 128], [63, 102, 240], [173, 42, 26], [32, 240, 118], [126, 128, 128]]),
+        (Matrix::Bt709, true, [[0, 128, 128], [255, 128, 128], [54, 99, 255], [182, 30, 12], [18, 255, 116], [128, 128, 128]]),
+        (Matrix::Bt2020, false, [[16, 128, 128], [235, 128, 128], [74, 97, 240], [164, 47, 25], [29, 240, 119], [126, 128, 128]]),
+        (Matrix::Bt2020, true, [[0, 128, 128], [255, 128, 128], [67, 92, 255], [173, 36, 11], [15, 255, 118], [128, 128, 128]]),
+    ];
+    let mut serial = 0;
+    for (matrix, full_range, codes) in codes {
+        for ([y, u, v], colour) in codes.into_iter().zip(colours) {
+            let luma = vec![y; width * height];
+            let chroma = [u, v].repeat(width * height / 4);
+            serial += 1;
+            let video = Video {
+                width: width as u32,
+                height: height as u32,
+                pixels: Pixels::Nv12(Planes { y: &luma, y_stride: width, uv: &chroma, uv_stride: width }),
+                hdr: None,
+                full_range,
+                matrix,
+                serial,
+                placement: Placement::default(),
+                subtitles: &[],
+            };
+            let Some(gpu) =
+                with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video), &|_, _| Views::default())
+            else {
+                assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
+                eprintln!("No GPU here, so there's nothing to compare");
+                return;
+            };
+            let pixel = gpu.data()[124 * usize::from(gpu.width()) + 132];
+            let got = [pixel.r, pixel.g, pixel.b];
+            assert!(
+                got.iter().zip(colour).all(|(got, want)| got.abs_diff(want) <= 1),
+                "{matrix:?}, full {full_range}: {got:?} for {colour:?}"
+            );
+        }
     }
 }
 
@@ -409,6 +466,7 @@ fn red_and_cyan_look_the_same_on_the_gpu_and_in_memory() {
                 pixels,
                 hdr,
                 full_range: false,
+                matrix: if hdr.is_some() { Matrix::Bt2020 } else { Matrix::Bt709 },
                 serial: 1,
                 // The eye as large as it is stored, so each of its pixels is one on the screen.
                 placement: Placement { source, anaglyph, ..Placement::default() },
