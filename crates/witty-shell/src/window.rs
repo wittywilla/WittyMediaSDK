@@ -617,7 +617,10 @@ impl Shell {
     /// Where focus goes. The app may know better than the scene's order does.
     fn next(&self, direction: Direction) -> Option<NodeId> {
         let scene = self.scene.as_ref()?;
-        let Some(from) = self.focused.filter(|id| scene.node(*id).is_some()) else { return scene.default_focus };
+        let Some(from) = self.focused.filter(|id| scene.node(*id).is_some()) else {
+            // Nothing has it: where it starts, or else at the first thing there is.
+            return witty_scene::step(scene, None, direction);
+        };
         self.app.next(scene, from, direction).or_else(|| {
             let left = |row: &str| self.rows.get(&(scene.id, row.to_owned())).copied();
             witty_scene::step_with(scene, Some(from), direction, &left)
