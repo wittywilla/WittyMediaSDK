@@ -34,6 +34,7 @@ and every call a server makes.
 - [Scans](#scans)
 - [Tasks](#tasks)
 - [API routes](#api-routes)
+- [Bundled native code](#bundled-native-code)
 - [Shared features](#shared-features)
 - [How every app draws them](#how-every-app-draws-them)
 - [Rules every extension point follows](#rules-every-extension-point-follows)
@@ -557,6 +558,149 @@ addresses, after the name is resolved and again at every redirect. `network` wit
 
 `LibraryEntry.rating` is `{ system, value }`, the rating value used everywhere else. The server holds the item to each
 person's age limit by it, as for any item with a rating.
+## Bundled native code
+
+A module's users install nothing: a native library the module needs comes in its package, and
+every part of it is credited, GPL parts above all.
+
+**The helper.** A module program is a static musl program on Linux, which can't load a shared
+library. Native code therefore runs in a **helper**: one of the module's `processes` that says
+`"helper": true`. `witty pack` builds a helper dynamically linked, with the system's C library on
+Linux (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) and for the normal target on
+Windows and macOS, and puts its program under `bundled/<os>-<arch>/` in place of `bin/`. A helper
+whose build entry is a command gets `WITTY_HELPER=1` and `WITTY_TARGET`. A helper with no build
+entry and no `Cargo.toml` is the program the module already has at
+`bundled/<os>-<arch>/<name>`. The host starts a helper like any process (on demand or always,
+with the same memory cap and sandbox), and the module reaches it only over a socket between its
+processes (`x-witty-process` with `x-witty-socket`, opened with `GET /v1/sockets/{operationId}`).
+The module's other programs never load native code.
+
+```json
+"processes": {
+  "main": { "limits": { "memory": "64MB", "cpu": 0.5 } },
+  "decoder": { "helper": true, "limits": { "memory": "256MB", "cpu": 1 } }
+}
+```
+
+**What a helper is given**, and no other process:
+
+- `WITTY_BUNDLED`: the package's `bundled/<os>-<arch>/`. In Rust, `witty::bundled::path("libexample.so.2")`
+  gives the absolute path of a file there, and refuses a name with a path in it, `.` and `..`.
+- On Linux, `LD_LIBRARY_PATH` set to that folder alone. The host never adds a system library
+  folder. Bundled libraries find each other by rpath `$ORIGIN` (Linux), `@loader_path` (macOS),
+  or the same folder (Windows: `LoadLibraryEx` with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`).
+- `WITTY_USER_LIBRARY`: the one library file an administrator supplied, read in Rust with
+  `witty::bundled::user_library()`. It comes from the one settings property that says
+  `"x-witty-user-library": true` (a string the server sets), and needs the high-risk, opt-in
+  capability `native.userLibrary`, asked for as optional; consent says "A library you supply, at
+  your own risk". The host gives it only to a helper granted that capability, and only when the
+  path is absolute and names a regular file that is there; otherwise the helper gets nothing, and
+  the module's log says why. That file is outside the package, so WM1041 doesn't apply to it.
+
+**`bundled` entries** credit every native part, in `witty.json`:
+
+```json
+"bundled": [{
+  "name": "libexample",
+  "version": "2.1.0",
+  "license": "LGPL-2.1-or-later",
+  "source": "https://example.org/releases/libexample-2.1.0.tar.xz",
+  "text": "licenses/libexample.txt",
+  "files": {
+    "linux-x64": ["bundled/linux-x64/libexample.so.2"],
+    "windows-x64": ["bundled/windows-x64/example-2.dll"]
+  }
+}]
+```
+
+`license` is an SPDX expression, `source` an https address of this very version's source,
+`text` the licence's full text in the module, `offer` (optional) a written offer of the source
+in the module. `files` lists, per platform (`linux-x64`, `linux-arm64`, `macos-x64`,
+`macos-arm64`, `windows-x64`, `windows-arm64`), the files under `bundled/<platform>/`. An entry
+without `files` credits a part linked statically into a program, or code the module downloads
+at run time (the `native.json` list of `native.run` names what may run; its parts are credited
+here).
+
+**Folders.** An entry of `files` that ends in `/` lists a whole folder tree under
+`bundled/<platform>/`: every file under it counts as listed (WM1036), and the folder has to be
+there and hold at least one file. `text` and `offer` may point inside a listed tree. Links and
+files whose names start with `.` are never packed, so they don't count either.
+
+**A helper's program and arguments.** A helper's `entry` may be a path under
+`bundled/<os>-<arch>/` with folders in it (`jre/bin/java`), never absolute, never with `..` or an
+empty part. A helper's `args` is a list of at most 64 strings of 1 to 1024 characters. The host
+replaces each exact token `$WITTY_BUNDLED` (the helper's bundled folder) and `$WITTY_DATA` (the
+module's data folder, for a process with the `data` capability) in an argument, and expands
+nothing else. The host runs the helper's program directly, so no `programs` capability is needed.
+A helper's program is exempt from WM1036, like any helper's. Anything else wrong with `entry` or
+`args` is WM1040.
+
+Worked example: a Java runtime tree (generic OpenJDK) the module bundles for `linux-x64`, run by
+one helper. The tree is `bundled/linux-x64/jre/` (`bin/java`, `lib/`, `legal/`…), with one
+credits entry for all of it:
+
+```json
+"bundled": [{
+  "name": "OpenJDK runtime",
+  "version": "21.0.5",
+  "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+  "source": "https://example.org/openjdk-21.0.5-src.tar.xz",
+  "text": "bundled/linux-x64/jre/legal/java.base/LICENSE",
+  "files": { "linux-x64": ["bundled/linux-x64/jre/"] }
+}],
+"processes": {
+  "main": { "limits": { "memory": "64MB", "cpu": 0.5 } },
+  "jvm": {
+    "helper": true,
+    "entry": "jre/bin/java",
+    "args": ["-Xmx128m", "-Djava.home=$WITTY_BUNDLED/jre", "-jar", "$WITTY_BUNDLED/app.jar"],
+    "limits": { "memory": "256MB", "cpu": 1 }
+  }
+}
+```
+
+(`app.jar` is another file of the module, listed in the same way.)
+
+**Limits and modes.** A package holds at most 20,000 files and 4 GiB unpacked. In a package,
+`bin/` files are `0755`. A file under `bundled/` is `0755` only when it is a program: it starts
+with ELF (`\x7fELF`), Mach-O (`feedface`, `feedfacf`, `cafebabe` or their reversed forms), PE
+(`MZ`) or `#!`; every other file is `0644`. The install keeps the modes.
+
+**Linux.** A part linked into a static musl module program is linked at build time (its
+`build.rs`); a shared library is loaded only by a helper. An LGPL part linked statically into an
+AGPL module is fine, as the whole is AGPL. A module under another licence keeps LGPL parts in
+shared libraries a helper loads, or offers what is needed to relink.
+
+**Credits.** `witty pack` writes `credits.json` and `CREDITS.md` at the root of every package:
+each `bundled` entry, then every crate each program built with cargo links for its target
+(found with `cargo metadata`, without dev- and build-dependencies and procedural macros), each
+with its licence and full licence text: the crate's own `LICENSE*`, `LICENCE*`, `COPYING*`,
+`NOTICE*` or `UNLICENSE` files, or the standard SPDX text for its licence. `credits.json` is
+`{"credits": 1, "entries": [{name, version, license, source, kind, text, offer?}]}`, with `kind`
+`native` or `crate`; the server's module page reads it. The crate `witty-credits` does all of
+this, and an app can use it from a build script or an xtask.
+
+**`witty pack`** puts `bundled/<platform>/` only into that platform's package, never another's,
+and the signature covers it as any file.
+
+**Windows.** `witty pack` builds every Windows program, module programs and helpers alike, with
+the C runtime linked in (`-C target-feature=+crt-static`, added to the `RUSTFLAGS` or
+`CARGO_ENCODED_RUSTFLAGS` already set, for that build only), so it starts on a computer without
+the Visual C++ Redistributable. A `.exe` or `.dll` in the package that still imports
+`vcruntime*.dll`, `msvcp*.dll`, `ucrtbase.dll` or `api-ms-win-crt-*.dll` is refused (WM1042),
+a bundled third-party DLL too: rebuild it with the static runtime (`/MT`).
+
+**What `witty check` and `witty pack` refuse:**
+
+| Code | What |
+| --- | --- |
+| WM1036 | A `.dll`, `.so`, `.so.N` or `.dylib` anywhere in the package, or a file under `bundled/`, that no entry lists (a helper's own program aside); or an entry that lists a file or folder that isn't there (or holds no file) or isn't under its platform's folder |
+| WM1037 | An entry without `name`, `version`, `license`, `source` or `text`, a licence that isn't SPDX, or a `text` or `offer` that isn't there |
+| WM1038 | A GPL, LGPL or AGPL part with neither an https `source` nor an `offer` |
+| WM1039 | A linked crate with no licence text either way |
+| WM1040 | A helper with no program for a platform being packed, a bad `entry` path, bad `args` (more than 64, one empty or over 1024 characters, or on a process that isn't a helper), or an `x-witty-user-library` setting without `native.userLibrary`, without a helper, not a server string, or twice |
+| WM1041 | A file whose path names `dvdcss`, `aacs` or `bdplus`, in any case: never packed, and it can't be waived |
+| WM1042 | A Windows `.exe` or `.dll` that imports the Visual C++ runtime (`vcruntime*`, `msvcp*`, `ucrtbase`, `api-ms-win-crt-*`) |
 
 ## Shared features
 

@@ -55,6 +55,7 @@ object! {
         settings_pages: Vec<SettingsPage>,
         native: String,
         library_files: Option<LibraryFiles>,
+        bundled: Vec<Bundled>,
         locales: String,
         build: BTreeMap<String, Build>,
     }
@@ -66,17 +67,32 @@ object! {
         hosts: Vec<String>,
         any: bool,
         programs: Vec<String>,
-        libraries: Vec<String>,
         devices: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,
     }
     /// A range of ports on the home network.
     Port { protocol: String, from: u32, to: u32, why: String, }
+    /// A native part the package bundles or the module links, with its credit.
+    Bundled {
+        name: String,
+        version: String,
+        license: String,
+        source: String,
+        text: String,
+        offer: String,
+        /// Its files for each platform (`linux-x64`), each under `bundled/<platform>/`.
+        files: BTreeMap<String, Vec<String>>,
+    }
     /// One program the module runs.
     Process {
         run: String,
         entry: String,
+        /// A helper's arguments; `$WITTY_BUNDLED` and `$WITTY_DATA` are replaced by the host.
+        args: Vec<String>,
+        /// A helper: built with the system's C library, packed under `bundled/<platform>/`, and the
+        /// only kind of process that may load native libraries.
+        helper: bool,
         idle_stop: String,
         start_timeout: String,
         /// `None` is all of the module's, and an empty list is none.
@@ -234,11 +250,32 @@ impl Manifest {
 }
 
 impl Process {
-    /// The program's name in the package, under `bin/<os>-<arch>/`.
+    /// The program's name in the package, under `bin/<os>-<arch>/`, or `bundled/<os>-<arch>/` for
+    /// a helper.
     pub fn program<'a>(&'a self, name: &'a str) -> &'a str {
         if self.entry.is_empty() { name } else { &self.entry }
     }
+
+    /// The folder of the package its program is in, for a platform such as `linux-x64`.
+    pub fn folder(&self, platform: &str) -> String {
+        format!("{}/{platform}", if self.helper { BUNDLED } else { "bin" })
+    }
+
+    /// Where its program is in the package, for a platform, without `.exe`.
+    pub fn path(&self, name: &str, platform: &str) -> String {
+        format!("{}/{}", self.folder(platform), self.program(name))
+    }
 }
+
+/// The folder of a package that holds its bundled native files, one folder for each platform.
+pub const BUNDLED: &str = "bundled";
+
+/// The settings keyword of the one property whose value is the library an administrator
+/// supplies (capability `native.userLibrary`).
+pub const USER_LIBRARY: &str = "x-witty-user-library";
+
+/// The capability that lets a helper load the library an administrator supplies.
+pub const USER_LIBRARY_CAPABILITY: &str = "native.userLibrary";
 
 /// Reads one of the manifest's durations, such as `30s`.
 pub fn duration(s: &str) -> Option<Duration> {

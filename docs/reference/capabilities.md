@@ -24,7 +24,6 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `network.internet` | high | Make outbound connections to any host on the internet, and to nothing on this computer or the home network: the host refuses private, loopback, link-local, shared, unique-local, multicast and unspecified addresses, after looking a name up and at every redirect. | 7.0 |
 | `network.listen.lan` | high | Listen for connections from this network, for casting or discovery. | 7.0 |
 | `programs` | high | Start the programs it lists, from the host's tools or its own package. | 7.0 |
-| `libraries` | high | Load the shared libraries it lists that are installed on this machine, such as a disc library. | 7.0 |
 | `devices` | high | Open the device classes it lists, such as a tuner or a graphics card. | 7.0 |
 | `files.read` | high | Read folders an administrator picks at install, and ask how much space their volume has. | 7.0 |
 | `files.write` | high | Write in folders an administrator picks for its settings, such as where recordings go. | 7.0 |
@@ -37,3 +36,4 @@ A module asks for these in `permissions`, each with the reason an administrator 
 | `native.run` | high | Run native code: only files the module's signed native.json lists, which it downloads and the host checks by hash before making them runnable. | 7.0 |
 | `scans.read` | medium | Hear when a library scan starts, how far it has got and when it ends, which shows what the server is scanning and how much it finds. | 7.0 |
 | `tasks` | low | Show a task on the server's Tasks page with its progress and result, and be told when an administrator cancels it. | 7.0 |
+| `native.userLibrary` | high | Load one library file an administrator supplies, chosen in the module's settings, in its helper processes. Opt-in: an administrator turns it on by itself, and the module asks for it as optional. Consent says: "A library you supply, at your own risk." | 7.0 |

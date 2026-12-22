@@ -400,6 +400,48 @@ What to do: Set identify to true, or take batch out. A module that says batch an
 
 What to do: Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once.
 
+## WM1036
+
+**A native file that nothing credits.** Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. An entry that ends in / lists every file of that folder tree, and the folder has to hold one. A helper's own program under bundled/&lt;os>-&lt;arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/&lt;os>-&lt;arch>/ of the platform it is listed for.
+
+What to do: Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing.
+
+## WM1037
+
+**A bundled part without its credit.** An entry of bundled has to say the part's name, version, licence (an SPDX expression), source (where its source is) and text (its licence text, a file in the module), so the package's CREDITS.md and credits.json can credit it. A text or offer it names has to be in the module.
+
+What to do: Fill in what is missing, and add the licence text as a file of the module, such as licenses/&lt;name>.txt.
+
+## WM1038
+
+**A GPL part without its source.** A bundled part under a GPL, LGPL or AGPL licence is distributed with the module, so its source must be had: source has to be an https address of the source of this very version, or offer has to name a written offer of the source in the module.
+
+What to do: Set source to an https address with the version in it, such as the release's tarball, or add a written source offer and name it in offer.
+
+## WM1039
+
+**A linked crate without a licence text.** A Rust crate a program of the module links ships no licence file, and its licence isn't one whose standard text the SDK has, so its credit would have no text.
+
+What to do: Add the crate to bundled with its licence text in the module, ask its makers to publish their licence file, or use another crate.
+
+## WM1040
+
+**A helper or user library that can't work.** A helper process (helper: true) needs its program under bundled/&lt;os>-&lt;arch>/ for every platform the module is packed for. Its entry may be a path of folders inside that folder (jre/bin/java), never absolute, never with .. or an empty part. It takes at most 64 args of 1 to 1024 characters each, and only a helper takes args. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it.
+
+What to do: Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/&lt;os>-&lt;arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {"type": "string", "x-witty-user-library": true} without x-witty-scope person.
+
+## WM1041
+
+**A file that can't be in a package.** A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected.
+
+What to do: Take the file out of the module.
+
+## WM1042
+
+**A Windows program that needs the Visual C++ runtime.** A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too.
+
+What to do: Build it with the C runtime linked statically: for Rust, RUSTFLAGS="-C target-feature=+crt-static" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out.
+
 ## WM1050
 
 **A library setting that isn't one.** A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server.
@@ -909,6 +951,12 @@ What to do: Sign with the module's own key. Give witty.json a summary and a repo
 **Not for that server.** The server range in witty.json doesn't include the server version that was asked about, so that server would refuse to install the module.
 
 What to do: Widen server in witty.json, or release a version of the module that runs on that server.
+
+## WM6022
+
+**The package would be too large.** A host installs a package of at most 20,000 files and 4 GB opened up, so a larger one would be refused wherever it went.
+
+What to do: Leave out what the module doesn't need on that platform: files under bundled/ for other systems, debug symbols, test data.
 
 ## WM6030
 

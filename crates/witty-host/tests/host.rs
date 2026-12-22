@@ -38,8 +38,8 @@ async fn child() {
         Ok(Json(match what.as_str() {
             "grants" => json!(h.grants().await?),
             "device" => json!(cx.device()),
-            w if w.starts_with("find-") => json!(cx.host_as_module().find_library(&w[5..]).await?),
             "native-dir" => json!(std::env::var(witty::env::NATIVE).ok()),
+            "bundled-env" => json!([std::env::var(witty::env::BUNDLED).ok(), std::env::var(witty::env::USER_LIBRARY).ok()]),
             w if w.starts_with("native-verify-") => json!(h.verify_native(&NativeFile { file: hex(&w[14..]) }).await?),
             w if w.starts_with("native-remove-") => json!(h.remove_native(&hex(&w[14..])).await?),
             w if w.starts_with("ids=") => {
@@ -217,26 +217,9 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             r#""requestBody":{"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"x-witty-max-body":1000,"#
         )
     );
-    let ask = |c: &str| {
-        let mut p = json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets" || c == "libraries"});
-        if c == "libraries" {
-            p["libraries"] = json!(["libbluray", "libgone"]);
-        }
-        p
-    };
-    let all = [
-        "library.read",
-        "library.write",
-        "users.read",
-        "store",
-        "notify",
-        "jobs",
-        "events.emit",
-        "secrets",
-        "files.browse",
-        "stats.read",
-        "libraries",
-    ];
+    let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "secrets"});
+    let all =
+        ["library.read", "library.write", "users.read", "store", "notify", "jobs", "events.emit", "secrets", "files.browse", "stats.read"];
     let native = files.iter().any(|(n, _)| *n == "native.json");
     let mut m = json!({"id":"test","name":"Test","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable",
         "api":"7","server":">=0.10.0-alpha","routes":"api.json","settings":"settings.json","views":{"home":{"root":"web","fallback":false}},
@@ -247,6 +230,17 @@ fn start_with(more: Value, files: &[(&str, String)], change: impl FnOnce(&mut Op
             "checks":[{"id":"up","label":"Is it up","process":"main"}]},
         "events":{"subscribe":["user.deleted"],"emit":[{"type":"done","schema":"done.json"}]}});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    // A helper process answers the socket nat, and may be given the library an administrator supplies.
+    let helper = m["processes"].get("helper").is_some();
+    let mut routes: Value = serde_json::from_str(&routes).unwrap();
+    if helper {
+        m["permissions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"capability": "native.userLibrary", "why": "The test needs it.", "optional": true}));
+        routes["paths"]["/nat"] = json!({"get": {"operationId": "nat", "x-witty-auth": "user", "x-witty-socket": true, "x-witty-process": "helper", "responses": {"204": {}}}});
+    }
+    let routes = routes.to_string();
     if native {
         m["native"] = json!("native.json");
         m["permissions"].as_array_mut().unwrap().push(ask("native.run"));
@@ -1040,34 +1034,122 @@ async fn a_process_that_runs_on_an_opt_in_is_never_started_without_it() {
     h.stop().await;
 }
 
+// ---- helpers and bundled native code
+
+/// The helper program `cargo test` built from examples/test_helper.rs.
+fn test_helper() -> std::path::PathBuf {
+    let deps = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+    let examples = deps.parent().unwrap().join("examples");
+    let exe = examples.join(if cfg!(windows) { "test_helper.exe" } else { "test_helper" });
+    assert!(
+        exe.is_file(),
+        "{} isn't built: cargo test --workspace builds it, or cargo build -p witty-host --example test_helper",
+        exe.display()
+    );
+    exe
+}
+
+/// Puts the helper program in a folder, as `helper`.
+fn put_helper(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::copy(test_helper(), dir.join(if cfg!(windows) { "helper.exe" } else { "helper" })).unwrap();
+}
+
+async fn ask_helper(h: &WittyHost, name: &str) -> Value {
+    use witty::HostSockets;
+    let mut s = h.client(None).socket("nat", &[], &[]).await.unwrap();
+    s.send(name).await.unwrap();
+    let Some(Message::Text(t)) = s.recv().await else { panic!("the helper said nothing") };
+    serde_json::from_str(&t).unwrap()
+}
+
+fn with_helper(user_library_capability: bool) -> Value {
+    let permissions = if user_library_capability { json!(["native.userLibrary"]) } else { json!([]) };
+    json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"limits": {"memory": "400MB", "cpu": 0.5}, "permissions": []},
+        "helper": {"helper": true, "limits": {"memory": "100MB", "cpu": 0.5}, "permissions": permissions}}})
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_listed_library_is_found_where_it_is_installed() {
-    let (_d, h) = start(json!({}), |o| {
-        o.libraries.insert("libbluray".into(), "/usr/lib/libbluray.so.2".into());
+async fn a_helper_starts_from_the_bundled_folder_and_alone_gets_it() {
+    let lib_dir = tempfile::tempdir().unwrap();
+    let lib = lib_dir.path().join(if cfg!(windows) { "theirs.dll" } else { "libtheirs.so" });
+    std::fs::write(&lib, b"a library").unwrap();
+    let platform = witty_hostkit::process::platform();
+    let mut bundled = std::path::PathBuf::new();
+    let (_d, h) = start(with_helper(true), |o| {
+        bundled = o.dir.join("bundled").join(&platform);
+        put_helper(&bundled);
+        std::fs::write(bundled.join("libpart.so.2"), b"part").unwrap();
+        o.user_library = Some(lib.clone());
     });
-    assert_eq!(ask(&h, 1, "find-libbluray").await.1, json!({"path": "/usr/lib/libbluray.so.2"}));
-    let (n, v) = ask(&h, 1, "find-libgone").await;
-    assert_eq!((n, v["code"].as_str()), (404, Some("WM4024")), "listed, but not installed");
-    let (n, v) = ask(&h, 1, "find-libother").await;
-    assert_eq!((n, v["code"].as_str()), (403, Some("WM2003")), "not listed");
+    let said = ask_helper(&h, "libpart.so.2").await;
+    let dir = bundled.to_string_lossy().into_owned();
+    assert_eq!(said["process"], "helper");
+    assert_eq!(said["bundled"], dir.as_str());
+    assert_eq!(said["userLibrary"], lib.to_string_lossy().as_ref());
+    assert_eq!(said["path"], bundled.join("libpart.so.2").to_string_lossy().as_ref());
+    let ld = if cfg!(target_os = "linux") { json!(dir) } else { json!(null) };
+    assert_eq!(said["ldLibraryPath"], ld, "on Linux the bundled folder, and nothing else");
+    for outside in ["../witty.json", "libnone.so", "..", "sub/libpart.so.2"] {
+        assert_eq!(ask_helper(&h, outside).await["path"], json!(null), "{outside}");
+    }
+    // The module's other processes get none of it.
+    assert_eq!(ask(&h, 1, "bundled-env").await.1, json!([null, null]));
     h.stop().await;
-    let (_d, h) = start(json!({}), |o| {
-        o.libraries.insert("libbluray".into(), "/usr/lib/libbluray.so.2".into());
-        o.refuse = vec!["libraries".into()];
+
+    // Refused, or not the helper's to have: no user library.
+    let (_d, h) = start(with_helper(true), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib.clone());
+        o.refuse = vec!["native.userLibrary".into()];
     });
-    let (n, v) = ask(&h, 1, "find-libbluray").await;
-    assert_eq!((n, v["code"].as_str()), (403, Some("WM2003")), "refused");
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "refused");
+    h.stop().await;
+    let (_d, h) = start(with_helper(false), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib.clone());
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "the helper doesn't list it");
+    h.stop().await;
+
+    // A library that isn't there is never given.
+    let (_d, h) = start(with_helper(true), |o| {
+        put_helper(&o.dir.join("bundled").join(&platform));
+        o.user_library = Some(lib_dir.path().join("gone.so"));
+    });
+    assert_eq!(ask_helper(&h, "x").await["userLibrary"], json!(null), "not there");
+    h.stop().await;
+
+    // Options::bundled_dir puts the folder elsewhere, and the helper is started from there.
+    let elsewhere = tempfile::tempdir().unwrap();
+    put_helper(elsewhere.path());
+    let (_d, h) = start(with_helper(true), |o| o.bundled_dir = Some(elsewhere.path().into()));
+    assert_eq!(ask_helper(&h, "x").await["bundled"], elsewhere.path().to_string_lossy().as_ref());
     h.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_process_that_runs_on_libraries_stays_stopped_when_they_are_refused() {
-    let processes = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
-        "bdj": {"optIn": "libraries", "permissions": ["libraries"], "limits": {"memory": "400MB", "cpu": 0.5}}}});
-    let (_d, h) = start(processes, |o| o.refuse = vec!["libraries".into()]);
-    let p = h.process("bdj").unwrap().acquire().await.unwrap_err();
-    assert_eq!((p.status, p.code.as_str()), (403, "WM2003"));
-    assert_eq!(h.processes()["bdj"].state(), witty_hostkit::process::State::Stopped);
+async fn a_helper_runs_from_a_path_in_the_bundled_folder_with_its_args() {
+    let platform = witty_hostkit::process::platform();
+    let more = json!({"processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}},
+        "bdj": {"limits": {"memory": "400MB", "cpu": 0.5}, "permissions": []},
+        "helper": {"helper": true, "entry": "jre/bin/helper", "permissions": [],
+            "args": ["-x", "--home=$WITTY_BUNDLED/jre", "$WITTY_DATA", "$WITTY_BUNDLEDX", "${WITTY_BUNDLED}", "a$WITTY_BUNDLED:b"],
+            "limits": {"memory": "100MB", "cpu": 0.5}}}});
+    let mut bundled = std::path::PathBuf::new();
+    let (_d, h) = start(more, |o| {
+        bundled = o.dir.join("bundled").join(&platform);
+        put_helper(&bundled.join("jre/bin"));
+    });
+    let said = ask_helper(&h, "x").await;
+    let dir = bundled.to_string_lossy().into_owned();
+    assert_eq!(said["bundled"], dir.as_str());
+    assert_eq!(
+        said["args"],
+        json!(["-x", format!("--home={dir}/jre"), "$WITTY_DATA", "$WITTY_BUNDLEDX", "${WITTY_BUNDLED}", format!("a{dir}:b")]),
+        "the exact tokens only, and no data folder for a process without the capability"
+    );
     h.stop().await;
 }
 

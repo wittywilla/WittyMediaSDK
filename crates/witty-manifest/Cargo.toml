@@ -15,6 +15,7 @@ semver.workspace = true
 regex-lite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+witty-credits.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true
 witty-schemas.workspace = true

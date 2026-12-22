@@ -126,6 +126,8 @@ pub struct Config {
     pub unless: Option<String>,
     /// How it is treated.
     pub policy: Policy,
+    /// What a helper process (`helper: true`) gets besides; `None` for any other process.
+    pub helper: Option<Helper>,
     /// Makes its first token.
     pub token: Arc<dyn Fn() -> (String, Timestamp) + Send + Sync>,
     /// Gets each line it prints.
@@ -141,6 +143,69 @@ impl fmt::Debug for Config {
             .field("name", &self.name)
             .field("command", &self.command)
             .finish_non_exhaustive()
+    }
+}
+
+/// What a helper process is given: its bundled folder and, with `native.userLibrary`, the
+/// library an administrator supplied. No system library folder is ever added.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Helper {
+    /// The package's `bundled/<platform>/`: `WITTY_BUNDLED`, and on Linux all of
+    /// `LD_LIBRARY_PATH`.
+    pub dir: PathBuf,
+    /// The library an administrator set, when the process has `native.userLibrary`. It is given
+    /// as `WITTY_USER_LIBRARY` only when it is an absolute path to a file that is there, checked
+    /// at each start; otherwise the process gets nothing, and its log says why.
+    pub user_library: Option<PathBuf>,
+}
+
+/// The platform this host runs on, as a package names it: `linux-x64`, `macos-arm64`,
+/// `windows-x64`…
+pub fn platform() -> String {
+    let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+    let os = if cfg!(windows) { "windows" } else { std::env::consts::OS };
+    format!("{os}-{arch}")
+}
+
+/// The folder of a package's bundled native files for this platform: `<package>/bundled/<platform>`.
+pub fn bundled_dir(package: &std::path::Path) -> PathBuf {
+    package.join(witty_manifest::BUNDLED).join(platform())
+}
+
+/// Replaces the exact tokens `$WITTY_BUNDLED` and `$WITTY_DATA` in a helper's argument with the
+/// folders they stand for. A token ends where a name would go on (`$WITTY_DATAX` isn't one), and
+/// nothing else is expanded. `data` is `None` when the process has no data folder, and its token
+/// stays as it was written.
+pub fn expand_arg(arg: &str, bundled: &std::path::Path, data: Option<&std::path::Path>) -> String {
+    let (bundled, data) = (bundled.to_string_lossy(), data.map(|d| d.to_string_lossy()));
+    let mut out = String::with_capacity(arg.len());
+    let mut rest = arg;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let name = rest[1..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(rest.len(), |n| n + 1);
+        let by = match &rest[..name] {
+            "$WITTY_BUNDLED" => Some(&bundled),
+            "$WITTY_DATA" => data.as_ref(),
+            _ => None,
+        };
+        out.push_str(by.map_or(&rest[..name], |b| b.as_ref()));
+        rest = &rest[name..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Checks the library an administrator supplied: an absolute path to a regular file that is
+/// there. Gives it, or why not.
+pub fn user_library(path: &std::path::Path) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err(format!("{} isn't an absolute path", path.display()));
+    }
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_file() => Ok(path.to_path_buf()),
+        Ok(_) => Err(format!("{} isn't a file", path.display())),
+        Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
 
@@ -388,6 +453,19 @@ impl Process {
         cmd.env(witty_api::wire::env::HOST_SOCKET, &c.host)
             .env(witty_api::wire::env::MODULE_SOCKET, &c.socket)
             .env(witty_api::wire::env::PROCESS, &c.name);
+        if let Some(h) = &c.helper {
+            cmd.env(witty_api::wire::env::BUNDLED, &h.dir);
+            // Only the package's own folder: the system's are never added.
+            #[cfg(target_os = "linux")]
+            cmd.env("LD_LIBRARY_PATH", &h.dir);
+            match h.user_library.as_deref().map(user_library) {
+                Some(Ok(p)) => {
+                    cmd.env(witty_api::wire::env::USER_LIBRARY, p);
+                }
+                Some(Err(why)) => (c.log)(format!("The library an administrator supplied isn't given to {}: {why}", c.name)),
+                None => {}
+            }
+        }
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]
         cmd.process_group(0);

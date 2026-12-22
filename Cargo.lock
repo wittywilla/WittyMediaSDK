@@ -2814,6 +2814,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-credits"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
 dependencies = [
@@ -2846,6 +2854,7 @@ dependencies = [
  "tokio",
  "toml",
  "witty-api",
+ "witty-credits",
  "witty-diag",
  "witty-doc",
  "witty-host",
@@ -2937,6 +2946,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "witty-credits",
  "witty-diag",
  "witty-doc",
  "witty-schemas",

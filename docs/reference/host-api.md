@@ -430,20 +430,6 @@ Needs the capability `programs`.
 
 Answers 200: `Tools`.
 
-## findLibrary
-
-`GET /v1/system-libraries/{name}`
-
-Where a shared library the module listed in its libraries permission is installed on this machine.
-
-Needs the capability `libraries`.
-
-| Parameter | In | Required | |
-| --- | --- | --- | --- |
-| `name` | path | yes | The library's name, as the permission lists it, such as libbluray. |
-
-Answers 200: `FoundLibrary`.
-
 ## listPlaces
 
 `GET /v1/files/places`

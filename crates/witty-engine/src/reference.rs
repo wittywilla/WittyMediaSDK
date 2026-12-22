@@ -56,7 +56,14 @@ fn capabilities() -> String {
     out += "\nA module asks for these in `permissions`, each with the reason an administrator reads.\n\n| Capability | Risk | What it opens | Since |\n| --- | --- | --- | --- |\n";
     for c in witty_schemas::capabilities() {
         let risk = format!("{:?}", c.risk).to_lowercase();
-        let _ = writeln!(out, "| `{}` | {risk} | {} | {} |", c.name, cell(&c.summary), c.since);
+        let mut what = c.summary.clone();
+        if c.opt_in {
+            what += " Opt-in: an administrator turns it on by itself, and the module asks for it as optional.";
+        }
+        if !c.consent.is_empty() {
+            what += &format!(" Consent says: \"{}\"", c.consent);
+        }
+        let _ = writeln!(out, "| `{}` | {risk} | {} | {} |", c.name, cell(&what), c.since);
     }
     out
 }

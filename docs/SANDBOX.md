@@ -102,3 +102,33 @@ What the sandbox must hold to:
 1. **Nothing in the data folder is ever executable or loadable as code.** No execute rights on it, no `mmap` with `PROT_EXEC` of its files, no `LoadLibrary` from it (macOS: Seatbelt refuses `file-map-executable` there; Linux: mount it `noexec` or deny `execute` in Landlock; Windows: no execute ACL).
 2. **Only the native folder is read and execute for the module**, and it is not writable by the module: only the host writes it. A module without `native.run` has no native folder.
 3. A program the module starts from it needs the `programs` capability as well, listing the path.
+
+## Bundled native code and helpers
+
+Native code can come with the module in two ways, and the sandbox treats them apart:
+
+| | Bundled (`bundled`, `helper: true`) | Downloaded (`native.json`, `native.run`) |
+| --- | --- | --- |
+| Where it is | In the signed package, under `bundled/<os>-<arch>/` | Fetched by the module at run time, into its data folder, then moved to its native folder once its hash matches |
+| What covers it | The package's signature, like every file | The signed `native.json` list, by name, size and SHA-256 |
+| Who loads it | Only helper processes | Any process with `native.run` (programs also need `programs`) |
+| Its folder | `WITTY_BUNDLED` | `WITTY_NATIVE` |
+| Credited | `bundled` entries with `files` | `bundled` entries without `files` |
+
+- **No system libraries.** A module never reaches a library installed on the server's computer:
+  the host gives no system library folder and no way to find one. People install nothing.
+- **Helpers alone load native code.** A helper is one of the module's processes, started with the
+  same memory cap, limits and sandbox as any other. On Linux it is linked with the system's C
+  library so it can load shared libraries, and `LD_LIBRARY_PATH` is its bundled folder alone. The
+  module's other processes are static and reach a helper over a socket between its processes.
+- **Its folder is read and execute, never write.** `bundled/<os>-<arch>/` is part of the installed
+  package, which only the host writes.
+- **The user library.** With the opt-in capability `native.userLibrary` (high risk, asked for as
+  optional, consent: "A library you supply, at your own risk"), an administrator may set one
+  library file in the setting that says `x-witty-user-library`. The host checks at each start of
+  a helper that the path is absolute and names a regular file, and only then gives it as
+  `WITTY_USER_LIBRARY`, to helpers granted the capability alone. The sandbox lets that one file
+  be read and mapped executable, and nothing beside it.
+- **Never packed:** a file whose path names `dvdcss`, `aacs` or `bdplus` (WM1041), whatever the
+  folder, prefix or case. A library an administrator supplies is outside the package and isn't
+  affected.

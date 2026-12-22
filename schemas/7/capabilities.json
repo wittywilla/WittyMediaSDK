@@ -24,7 +24,6 @@
         "network.internet",
         "network.listen.lan",
         "programs",
-        "libraries",
         "devices",
         "files.read",
         "files.write",
@@ -36,7 +35,8 @@
         "audit",
         "native.run",
         "scans.read",
-        "tasks"
+        "tasks",
+        "native.userLibrary"
       ]
     }
   },
@@ -150,12 +150,6 @@
       "since": "7.0"
     },
     {
-      "name": "libraries",
-      "risk": "high",
-      "summary": "Load the shared libraries it lists that are installed on this machine, such as a disc library.",
-      "since": "7.0"
-    },
-    {
       "name": "devices",
       "risk": "high",
       "summary": "Open the device classes it lists, such as a tuner or a graphics card.",
@@ -226,6 +220,14 @@
       "risk": "low",
       "summary": "Show a task on the server's Tasks page with its progress and result, and be told when an administrator cancels it.",
       "since": "7.0"
+    },
+    {
+      "name": "native.userLibrary",
+      "risk": "high",
+      "summary": "Load one library file an administrator supplies, chosen in the module's settings, in its helper processes.",
+      "since": "7.0",
+      "optIn": true,
+      "consent": "A library you supply, at your own risk."
     }
   ]
 }

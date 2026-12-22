@@ -27,12 +27,25 @@ use zip::ZipArchive;
 pub const DIGESTS: &str = "META-INF/DIGESTS";
 /// The publisher's signature of that list.
 pub const SIGNATURE: &str = "META-INF/SIGNATURE";
-/// The most a package may be, opened up, so a small file can't fill a disk.
-const LARGEST: u64 = 4 << 30;
+/// The most a package may be, opened up, so a small file can't fill a disk. `witty pack` refuses
+/// to make a larger one.
+pub const LARGEST: u64 = 4 << 30;
 /// The most of a file that is read into memory.
 const TEXT: u64 = 8 << 20;
-/// The most files.
-const FILES: usize = 20_000;
+/// The most files. `witty pack` refuses to make a package with more.
+pub const FILES: usize = 20_000;
+
+/// Why a package of `files` files and `bytes` bytes opened up is more than a host installs, as
+/// the host says it; `None` when it fits. `witty pack` asks this before it writes a package.
+pub fn too_big(files: usize, bytes: u64) -> Option<String> {
+    if files > FILES {
+        Some(format!("it has {files} files, and may have {FILES}"))
+    } else if bytes > LARGEST {
+        Some(format!("it is {bytes} bytes opened up, and may be {LARGEST}"))
+    } else {
+        None
+    }
+}
 
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
@@ -68,8 +81,8 @@ impl Package {
         let bad = |e: String| problem("WM6005", file, e);
         let f = File::open(file).map_err(|e| bad(e.to_string()))?;
         let zip = ZipArchive::new(BufReader::new(f)).map_err(|e| bad(e.to_string()))?;
-        if zip.len() > FILES {
-            return Err(bad(format!("it has {} files, and may have {FILES}", zip.len())));
+        if let Some(why) = too_big(zip.len(), 0) {
+            return Err(bad(why));
         }
         let mut p = Self { file: file.into(), zip, list: vec![], digests: BTreeMap::new() };
         p.list = p.small(DIGESTS)?.ok_or_else(|| bad(format!("it has no {DIGESTS}")))?;
@@ -135,7 +148,7 @@ impl Package {
                 Some(d) => {
                     let path = d.join(name);
                     std::fs::create_dir_all(path.parent().unwrap_or(d)).map_err(io)?;
-                    Some(create(&path, name.starts_with("bin/")).map_err(io)?)
+                    Some(create(&path, name.starts_with("bin/") || name.starts_with("bundled/")).map_err(io)?)
                 }
             };
             let (mut hash, mut piece) = (Sha256::new(), vec![0; 64 << 10]);
@@ -144,7 +157,7 @@ impl Package {
                 if n == 0 {
                     break;
                 }
-                left = left.checked_sub(n as u64).ok_or_else(|| bad("the package is too large, opened up".into()))?;
+                left = left.checked_sub(n as u64).ok_or_else(|| bad(too_big(0, LARGEST + 1).expect("over")))?;
                 hash.update(&piece[..n]);
                 if let Some(o) = &mut out {
                     o.write_all(&piece[..n]).map_err(io)?;
@@ -158,9 +171,13 @@ impl Package {
         Ok(())
     }
 
-    /// The platforms it has programs for, such as `linux-x64`. None for a module without programs.
+    /// The platforms it has programs or bundled native files for, such as `linux-x64`. None for a
+    /// module without programs.
     pub fn platforms(&self) -> BTreeSet<String> {
-        self.digests.keys().filter_map(|n| n.strip_prefix("bin/")?.split('/').next()).map(str::to_owned).collect()
+        let under = |n: &str| {
+            n.strip_prefix("bin/").or_else(|| n.strip_prefix("bundled/")).and_then(|r| r.split_once('/')).map(|(p, _)| p.to_owned())
+        };
+        self.digests.keys().filter_map(|n| under(n)).collect()
     }
 
     /// Its manifest.
@@ -262,7 +279,7 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
         return Err(wrong(format!("it runs on servers {}, and this one is {}", m.server, host.version)));
     }
     for (name, process) in &m.processes {
-        let program = format!("bin/{}/{}", host.platform, process.program(name));
+        let program = process.path(name, host.platform);
         if !p.digests.contains_key(&program) && !p.digests.contains_key(&format!("{program}.exe")) {
             return Err(wrong(format!("it has no program {name} for {}", host.platform)));
         }

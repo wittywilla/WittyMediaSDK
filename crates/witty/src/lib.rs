@@ -75,3 +75,39 @@ pub mod web {
 pub fn data() -> Option<std::path::PathBuf> {
     std::env::var_os(env::DATA).filter(|v| !v.is_empty()).map(Into::into)
 }
+
+/// What a helper process (`helper: true` in `witty.json`) loads: the module's bundled native files
+/// and the library an administrator supplied. Only a helper gets these; the module's other
+/// programs reach a helper over a socket between its processes, and never load native code.
+pub mod bundled {
+    use super::env;
+    use std::path::PathBuf;
+
+    /// A file of the package's `bundled/<platform>/`, by its name, such as `libexample.so.2`:
+    /// its absolute path, to load. `None` outside a helper, for a name with a path separator or
+    /// that is `.` or `..`, and for a file that isn't there. It never looks anywhere else.
+    pub fn path(name: &str) -> Option<PathBuf> {
+        if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':']) || name.contains('\0') {
+            return None;
+        }
+        let dir = PathBuf::from(std::env::var_os(env::BUNDLED).filter(|v| !v.is_empty())?);
+        let file = dir.join(name);
+        file.is_file().then_some(file)
+    }
+
+    /// The one library file an administrator supplied, for a helper granted
+    /// `native.userLibrary`: an absolute path the host checked when it started the process.
+    pub fn user_library() -> Option<PathBuf> {
+        std::env::var_os(env::USER_LIBRARY).filter(|v| !v.is_empty()).map(PathBuf::from)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn names_with_a_path_are_refused_before_anything_is_read() {
+            for bad in ["", ".", "..", "../x.so", "a/b.so", "a\\b.dll", "/etc/x.so"] {
+                assert_eq!(super::path(bad), None, "{bad:?}");
+            }
+        }
+    }
+}

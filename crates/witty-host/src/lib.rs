@@ -50,7 +50,7 @@ use witty_diag::Code;
 use witty_hostkit::{
     egress::{Allowed, Egress},
     outbox::{Outbox, Sent},
-    process::{Asked, Config, Policy, Process, State},
+    process::{Asked, Config, Helper, Policy, Process, State},
     routes::{self, Routes},
     socket::{self as sockets, Sockets, Wanted},
     token::{self, Claims, Signer},
@@ -272,9 +272,13 @@ pub struct Options {
     pub keep: Option<PathBuf>,
     /// Optional capabilities that are refused, to see the module do without.
     pub refuse: Vec<String>,
-    /// Where each shared library is "installed", made by [`library`](Self::library). A listed
-    /// library that isn't here is not installed.
-    pub libraries: BTreeMap<String, String>,
+    /// The folder a helper process (`helper: true`) gets as `WITTY_BUNDLED`, and is started from
+    /// when [`commands`](Self::commands) has nothing for it. Without one, the module's own
+    /// `bundled/<platform>/`. Set by [`bundled_dir`](Self::bundled_dir).
+    pub bundled_dir: Option<PathBuf>,
+    /// The library an administrator supplied, which a helper with `native.userLibrary` gets as
+    /// `WITTY_USER_LIBRARY`. Set by [`user_library`](Self::user_library).
+    pub user_library: Option<PathBuf>,
     /// The device of the app behind every call made for a person, as a route handler sees it in
     /// `cx.device()`; set by [`device`](Self::device). Calls for nobody never have one.
     pub device: Option<module::Device>,
@@ -369,8 +373,9 @@ impl Options {
             adjust: |_| {},
             sockets: SocketLimits::default(),
             readers: Readers::default(),
-            libraries: BTreeMap::new(),
             device: None,
+            bundled_dir: None,
+            user_library: None,
             item_files: vec![],
             identified: vec![],
             described: vec![],
@@ -383,21 +388,29 @@ impl Options {
         }
     }
 
+    /// Gives helper processes this folder of bundled native files in place of the module's own
+    /// `bundled/<platform>/`: their `WITTY_BUNDLED`, all of `LD_LIBRARY_PATH` on Linux, and
+    /// where a helper's program is when [`commands`](Self::commands) has none for it.
+    #[must_use]
+    pub fn bundled_dir(mut self, path: impl Into<PathBuf>) -> Self {
+        self.bundled_dir = Some(path.into());
+        self
+    }
+
+    /// Makes `path` the library an administrator supplied (the setting that says
+    /// `x-witty-user-library`). A helper process granted `native.userLibrary` gets it as
+    /// `WITTY_USER_LIBRARY` when it is an absolute path to a file that is there; otherwise it
+    /// gets nothing, and the log says why.
+    #[must_use]
+    pub fn user_library(mut self, path: impl Into<PathBuf>) -> Self {
+        self.user_library = Some(path.into());
+        self
+    }
+
     /// Makes every call for a person say it comes from an app on this device.
     #[must_use]
     pub fn device(mut self, kind: module::DeviceKind, platform: module::DevicePlatform) -> Self {
         self.device = Some(module::Device { kind, platform });
-        self
-    }
-
-    /// Fakes a shared library as installed at `path`, or (`None`) as not installed, for
-    /// `findLibrary`. The real search of the system's library locations is the server's.
-    #[must_use]
-    pub fn library(mut self, name: &str, path: Option<&str>) -> Self {
-        match path {
-            Some(p) => self.libraries.insert(name.to_owned(), p.to_owned()),
-            None => self.libraries.remove(name),
-        };
         self
     }
 
@@ -612,6 +625,22 @@ impl WittyHost {
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network" || c == "network.internet")) {
                 env.extend(e.env());
             }
+            let helper = p.helper.then(|| {
+                let dir = o.bundled_dir.clone().unwrap_or_else(|| witty_hostkit::process::bundled_dir(&o.dir));
+                let mine = capabilities.iter().any(|c| c == witty_manifest::USER_LIBRARY_CAPABILITY);
+                Helper { dir, user_library: o.user_library.clone().filter(|_| mine) }
+            });
+            let command = match (o.commands.get(name), &helper) {
+                (Some(c), _) => c.clone(),
+                (None, Some(h)) => {
+                    let file = if cfg!(windows) { format!("{}.exe", p.program(name)) } else { p.program(name).to_owned() };
+                    let data = (has_data && o.manifest.capabilities(name).iter().any(|c| c == "data")).then_some(data.as_path());
+                    let mut command = vec![h.dir.join(file).to_string_lossy().into_owned()];
+                    command.extend(p.args.iter().map(|a| witty_hostkit::process::expand_arg(a, &h.dir, data)));
+                    command
+                }
+                (None, None) => vec![],
+            };
             let claims = Claims { module: o.manifest.id.clone(), process: name.clone(), person: None, capabilities };
             let events: Option<Outbox> = events.get(name).cloned();
             let (s, log, changed) = (signer.clone(), (record.clone(), name.clone()), (record.clone(), name.clone()));
@@ -619,7 +648,7 @@ impl WittyHost {
             let c = Config {
                 module: o.manifest.id.clone(),
                 name: name.clone(),
-                command: o.commands.get(name).cloned().unwrap_or_default(),
+                command,
                 dir: o.dir.clone(),
                 env,
                 socket: socket::address(run.path(), name),
@@ -627,6 +656,7 @@ impl WittyHost {
                 always: p.run == "always",
                 unless,
                 policy,
+                helper,
                 token: Arc::new(move || s.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line| log.0.log(&log.1, &line)),
                 changed: Arc::new(move |(state, why)| {

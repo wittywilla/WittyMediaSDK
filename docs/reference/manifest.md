@@ -38,6 +38,7 @@ The one manifest of a module package. Everything a host needs to know before it 
 | `settingsPages` | list of object | no | Pages the server draws the module's settings on, in order, at most 4. A settings property says which with x-witty-page; one without goes on the first page. The server draws them; the module only says what is on each. |
 | `native` | [path](#path) | no | The module's list of native files it may run, in the package: a JSON list of {name, sha256, os, arch, kind, size} (schemas/7/native.json), at most 4096. The module downloads such files itself and asks the host to verify them against this list (verifyNative); only a file that matches is made runnable. Needs the capability native.run. |
 | `libraryFiles` | object | no | What the module may write into a library's folder with putLibraryFile (capability library.files.write). |
+| `bundled` | list of [bundled](#bundled) | no | The native parts the package bundles or the module links, each credited in the package's CREDITS.md and credits.json, and each with its licence text. An entry without files is a part linked into a program, or one the module downloads; one with files lists them per platform, under bundled/&lt;os>-&lt;arch>/. Only the module's helper processes (helper: true) reach them. |
 | `locales` | [path](#path) | no | Folder of &lt;lang>.json string tables. |
 | `build` | [build](#build) | no |  |
 
@@ -130,7 +131,6 @@ A value of the type: string.
 | `hosts` | list of string | no | For network: every host name reached. *.example.com allows its subdomains. |
 | `any` | `true` | no | For network: any host. Shown in red at consent. |
 | `programs` | list of string | no | For programs: the programs it starts, from the host's tools ("tool:ffmpeg") or in the package (a path). |
-| `libraries` | list of string | no | For libraries: the shared libraries it may load from the system's library folders, by the name people know it by ("libbluray"): no extension and no path. |
 | `devices` | list of string | no | For devices: device classes. |
 | `features` | list of [featureName](#featurename) | no | For features.provide and features.use: the feature names. |
 | `ports` | list of object | no | For network.listen.lan, and for network with any: the ports the module may bind on the home network, as ranges, each with the reason an administrator reads. At most 4 ranges and 1024 ports in all. A server's administrator may move a range, so the module reads the ports it was given from the grants (GET /v1/grants). The sandbox lets the module bind exactly these, and no other port. |
@@ -149,7 +149,9 @@ In `ports`:
 | Field | Type | Required | |
 | --- | --- | --- | --- |
 | `run` | `"always"`, `"on-demand"` | no | always: started with the host. on-demand: started by the first call, stopped when idle. |
-| `entry` | [path](#path) | no | The program, relative to the package's bin/&lt;os>-&lt;arch>/ (without .exe). Defaults to the process's name. |
+| `entry` | string | no | The program, relative to the package's bin/&lt;os>-&lt;arch>/, or bundled/&lt;os>-&lt;arch>/ for a helper (without .exe). A helper's may have folders in it, such as jre/bin/java. Never absolute, never with .. or an empty part (WM1040). Defaults to the process's name. |
+| `args` | list of string | no | A helper's arguments: at most 64, each 1 to 1024 characters (WM1040). The host replaces each exact token $WITTY_BUNDLED and $WITTY_DATA in an argument with the helper's bundled folder and the module's data folder, and expands nothing else. The host runs the helper's program directly, so no programs capability is needed. |
+| `helper` | boolean | no | A helper: a program built with the system's C library (glibc on Linux) that may load the module's bundled libraries and the library an administrator supplies (native.userLibrary). It is packed under bundled/&lt;os>-&lt;arch>/, gets WITTY_BUNDLED, and is reached over sockets between the module's processes. The module's other programs never load native libraries. |
 | `idleStop` | [duration](#duration) | no |  |
 | `startTimeout` | [duration](#duration) | no |  |
 | `permissions` | list of [name](#name) | no | Capabilities this process gets, a subset of the module's. Defaults to all of them. A parser of untrusted files should list none. |
@@ -422,3 +424,17 @@ In `emit`:
 How witty build makes each process. The SDK knows Rust; command runs anything else.
 
 A value of the type: object.
+
+## bundled
+
+A bundled native part. witty check says what is missing (WM1036 to WM1038), so the schema requires nothing.
+
+| Field | Type | Required | |
+| --- | --- | --- | --- |
+| `name` | string | no | Its name, as its makers call it. |
+| `version` | string | no | Its exact version. |
+| `license` | string | no | Its licence, an SPDX expression. |
+| `source` | string | no | Where the source of this very version is: an https address with the version in it. A GPL or LGPL part needs it, or an offer (WM1038). |
+| `text` | [path](#path) | no | The full text of its licence, in the package. |
+| `offer` | [path](#path) | no | A written offer of its source, in the package, for a GPL or LGPL part whose source isn't at an https address. |
+| `files` | names to list of [path](#path) | no | Its files, for each platform it is built for, each under bundled/&lt;os>-&lt;arch>/. An entry that ends in / lists the whole folder tree under it, which has to hold a file. witty pack puts only a platform's own into its package. |

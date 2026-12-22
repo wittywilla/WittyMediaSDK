@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use crate::{Contribution, FILE, Manifest, Opens, Run};
+use crate::{BUNDLED, Contribution, FILE, Manifest, Opens, Run};
 use regex_lite::Regex;
 use serde_json::Value;
 use std::{
@@ -54,6 +54,13 @@ codes! {
     WM1035 "Hashes that nothing receives" "The scan hook lists hashes to send in Identify.hashes, but it doesn't set identify, so no file is ever sent to the module and nothing would be hashed." "Set identify to true, or take hashes out. A hash is one of crc32, md5 and sha1, each at most once."
     WM1050 "A library setting that isn't one" "A settings property with format library is a library an administrator picks for the module, which it writes new files into (putLibraryFile). It must be a string the server sets, with x-witty-access write: a module doesn't read a library this way, and a person can't pick one for the server." "Make it {\"type\": \"string\", \"format\": \"library\", \"x-witty-access\": \"write\"}, without x-witty-scope person, and ask for library.files.write."
     WM1051 "A job that waits too long, or not at all" "A job's after says how long after the module starts it first runs. It is a duration such as 90s, 10m or 2h, from 1ms to 24h: a job that waits longer than a day, or none, is a mistake, since a host that restarts often would never run it." "Write a duration of at most 24h, such as 15m. For a job that runs when the module starts, say atStart."
+    WM1036 "A native file that nothing credits" "Every shared library (.dll, .so, .so.N, .dylib) in the package, and every file under bundled/, has to be listed in the files of an entry of bundled in witty.json, so it is credited with its licence. An entry that ends in / lists every file of that folder tree, and the folder has to hold one. A helper's own program under bundled/<os>-<arch>/ is the only exception. An entry also can't list a file that isn't there, or one outside bundled/<os>-<arch>/ of the platform it is listed for." "Add the file to the files of its entry in bundled, under the platform it is for, or take it out of the module. Correct a path that names nothing."
+    WM1037 "A bundled part without its credit" "An entry of bundled has to say the part's name, version, licence (an SPDX expression), source (where its source is) and text (its licence text, a file in the module), so the package's CREDITS.md and credits.json can credit it. A text or offer it names has to be in the module." "Fill in what is missing, and add the licence text as a file of the module, such as licenses/<name>.txt."
+    WM1038 "A GPL part without its source" "A bundled part under a GPL, LGPL or AGPL licence is distributed with the module, so its source must be had: source has to be an https address of the source of this very version, or offer has to name a written offer of the source in the module." "Set source to an https address with the version in it, such as the release's tarball, or add a written source offer and name it in offer."
+    WM1039 "A linked crate without a licence text" "A Rust crate a program of the module links ships no licence file, and its licence isn't one whose standard text the SDK has, so its credit would have no text." "Add the crate to bundled with its licence text in the module, ask its makers to publish their licence file, or use another crate."
+    WM1040 "A helper or user library that can't work" "A helper process (helper: true) needs its program under bundled/<os>-<arch>/ for every platform the module is packed for. Its entry may be a path of folders inside that folder (jre/bin/java), never absolute, never with .. or an empty part. It takes at most 64 args of 1 to 1024 characters each, and only a helper takes args. A settings property that says x-witty-user-library holds the one library file an administrator supplies: it has to be a string the server sets, there can be only one, the module has to ask for native.userLibrary, and a helper has to be there to load it." "Make the helper's program buildable for that platform (a build entry, or the module's Cargo.toml), or put it under bundled/<os>-<arch>/. Ask for native.userLibrary as optional, add a helper process, and make the setting {\"type\": \"string\", \"x-witty-user-library\": true} without x-witty-scope person."
+    WM1041 "A file that can't be in a package" "A file whose path names dvdcss, aacs or bdplus, in any case and anywhere in the path, is never packed. It can't be waived. A library an administrator supplies (native.userLibrary) is outside the package and isn't affected." "Take the file out of the module."
+    WM1042 "A Windows program that needs the Visual C++ runtime" "A .exe or .dll in the package imports the Visual C++ runtime (vcruntime*.dll, msvcp*.dll, ucrtbase.dll or api-ms-win-crt-*.dll), so it doesn't start on a computer without the Visual C++ Redistributable, and people install nothing. witty pack builds Windows programs with the C runtime linked in (-C target-feature=+crt-static); a program built another way, or a bundled third-party DLL, must be too." "Build it with the C runtime linked statically: for Rust, RUSTFLAGS=\"-C target-feature=+crt-static\" (witty pack does it); for C and C++, /MT. Rebuild a third-party DLL so, or leave it out."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -147,6 +154,8 @@ pub fn check(dir: &Path, ui: Option<UiCheck>) -> Checked {
     c.permissions();
     c.ports();
     c.native();
+    c.bundled();
+    c.helpers();
     let routes = c.routes();
     let ops = routes.iter().flat_map(|d| &d.ops).map(|o| o.id.clone()).collect();
     c.views();
@@ -191,6 +200,161 @@ pub fn files(dir: &Path, pattern: &str) -> Vec<String> {
     });
     out.sort();
     out
+}
+
+/// Everything the manifest names, and the manifest, as paths in the module's folder: what is
+/// packed for every platform. A platform's own `bundled/<platform>/` and the programs come on
+/// top. Nothing else of the folder is packed, so a key or a note left in it isn't published.
+pub fn packed(dir: &Path, m: &Manifest) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::from([FILE.to_owned()]);
+    for f in ["LICENSE", "THIRD-PARTY-NOTICES.txt"] {
+        if dir.join(f).is_file() {
+            out.insert(f.into());
+        }
+    }
+    let one = [&m.description, &m.icon, &m.routes, &m.settings, &m.native].into_iter();
+    let credits = m.bundled.iter().flat_map(|b| [&b.text, &b.offer]);
+    out.extend(
+        one.chain(credits)
+            .chain(m.provides.iter().map(|p| &p.contract))
+            .chain(m.events.emit.iter().map(|e| &e.schema))
+            .filter(|f| !f.is_empty())
+            .cloned(),
+    );
+    for d in m.views.values().map(|v| &v.root).chain([&m.locales]).filter(|d| !d.is_empty()) {
+        out.extend(files(dir, &format!("{}/**", d.trim_end_matches('/'))));
+    }
+    out.extend(m.ui.documents.iter().flat_map(|p| files(dir, p)));
+    if let Some(v) = &m.extends.visualizer {
+        for p in [&v.effects, &v.library, &v.transitions, &v.palettes, &v.guard].into_iter().filter(|p| !p.is_empty()) {
+            let pattern = if dir.join(p).is_dir() { format!("{}/**", p.trim_end_matches('/')) } else { p.clone() };
+            out.extend(files(dir, &pattern));
+        }
+    }
+    out
+}
+
+/// The most arguments a helper takes, and the most characters in one.
+const MOST_ARGS: usize = 64;
+const MOST_ARG: usize = 1024;
+
+/// Whether a file is a shared library: `.dll`, `.dylib`, `.so`, or a versioned `.so.N`.
+pub fn is_library(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    if name.ends_with(".dll") || name.ends_with(".dylib") || name.ends_with(".so") {
+        return true;
+    }
+    // libx.so.2, libx.so.2.1.0
+    name.split_once(".so.")
+        .is_some_and(|(_, v)| !v.is_empty() && v.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+}
+
+/// Whether a path is one no package may hold (WM1041): it names dvdcss, aacs or bdplus, in any
+/// case and anywhere. There is no way around it.
+pub fn is_refused(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    ["dvdcss", "aacs", "bdplus"].iter().any(|w| p.contains(w))
+}
+
+/// Says why a package can't hold a file (WM1041), or nothing.
+pub fn refuse(path: &str) -> Option<Diagnostic> {
+    is_refused(path).then(|| Diagnostic::new(&WM1041, format!("{path} can't be in a package")).at(path, ""))
+}
+
+/// The DLLs a Windows program or library (a PE file) imports, normal and delay-loaded, as they are
+/// written. `None` when it isn't a PE file that can be read. It reads only the headers and the
+/// import tables, and gives up on anything that runs off the end or is too large.
+pub fn pe_imports(b: &[u8]) -> Option<Vec<String>> {
+    const MOST: usize = 4096;
+    let u16_at = |o: usize| Some(u16::from_le_bytes(b.get(o..o.checked_add(2)?)?.try_into().ok()?));
+    let u32_at = |o: usize| Some(u32::from_le_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?));
+    if b.get(..2)? != b"MZ" {
+        return None;
+    }
+    let nt = u32_at(0x3c)? as usize;
+    if b.get(nt..nt.checked_add(4)?)? != b"PE\0\0" {
+        return None;
+    }
+    let sections = usize::from(u16_at(nt + 6)?);
+    let optional = nt + 24;
+    let optional_size = usize::from(u16_at(nt + 20)?);
+    let (count_at, dirs) = match u16_at(optional)? {
+        0x10b => (optional + 92, optional + 96),
+        0x20b => (optional + 108, optional + 112),
+        _ => return None,
+    };
+    let count = u32_at(count_at)? as usize;
+    let table = optional.checked_add(optional_size)?;
+    let offset = |rva: u32| -> Option<usize> {
+        (0..sections.min(96)).find_map(|i| {
+            let h = table + i * 40;
+            let (size, va, raw, at) = (u32_at(h + 8)?, u32_at(h + 12)?, u32_at(h + 16)?, u32_at(h + 20)?);
+            let end = va.checked_add(size.max(raw))?;
+            (rva >= va && rva < end).then(|| (at as usize).checked_add((rva - va) as usize)).flatten()
+        })
+    };
+    let name = |rva: u32| -> Option<String> {
+        let start = offset(rva)?;
+        let rest = b.get(start..)?;
+        let len = rest.iter().take(256).position(|c| *c == 0)?;
+        Some(String::from_utf8_lossy(&rest[..len]).into_owned())
+    };
+    let mut out = Vec::new();
+    // The import directory (1): 20-byte entries, the name at 12. The delay-load one (13): 32-byte
+    // entries, the name at 4, an address in the image when bit 0 of the first field is set.
+    for (dir, size, name_at) in [(1usize, 20usize, 12usize), (13, 32, 4)] {
+        if dir >= count {
+            continue;
+        }
+        let rva = u32_at(dirs + dir * 8)?;
+        if rva == 0 {
+            continue;
+        }
+        let Some(mut at) = offset(rva) else { continue };
+        for _ in 0..MOST {
+            let entry = b.get(at..at.checked_add(size)?)?;
+            if entry.iter().all(|c| *c == 0) {
+                break;
+            }
+            if dir == 13 && u32_at(at)? & 1 == 0 {
+                at += size;
+                continue;
+            }
+            if let Some(n) = name(u32_at(at + name_at)?) {
+                out.push(n);
+            }
+            at += size;
+        }
+    }
+    Some(out)
+}
+
+/// The Visual C++ runtime DLLs a PE file imports, which aren't on a computer without the
+/// redistributable (WM1042).
+pub fn vc_runtime(b: &[u8]) -> Vec<String> {
+    let needs = |n: &str| {
+        let n = n.to_ascii_lowercase();
+        (n.starts_with("vcruntime") || n.starts_with("msvcp") || n.starts_with("api-ms-win-crt-") || n == "ucrtbase.dll")
+            && n.ends_with(".dll")
+    };
+    pe_imports(b).unwrap_or_default().into_iter().filter(|n| needs(n)).collect()
+}
+
+/// Says why a package can't hold a Windows program or library (WM1042), or nothing. Only `.exe`
+/// and `.dll` files are looked at.
+pub fn needs_vc_runtime(path: &str, bytes: &[u8]) -> Option<Diagnostic> {
+    let lower = path.to_ascii_lowercase();
+    if !lower.ends_with(".exe") && !lower.ends_with(".dll") {
+        return None;
+    }
+    let found = vc_runtime(bytes);
+    (!found.is_empty()).then(|| Diagnostic::new(&WM1042, format!("{path} imports {}", found.join(", "))).at(path, ""))
+}
+
+/// Whether a licence expression has a part under a GPL, LGPL or AGPL licence.
+pub fn copyleft(license: &str) -> bool {
+    witty_credits::Expr::parse(license)
+        .is_ok_and(|x| x.ids().iter().any(|i| ["GPL-*", "LGPL-*", "AGPL-*"].iter().any(|p| witty_credits::matches(p, i))))
 }
 
 fn walk(dir: &Path, under: &str, f: &mut impl FnMut(&str)) {
@@ -322,6 +486,122 @@ impl Checker<'_> {
             let key = ["name", "os", "arch"].map(|k| e[k].as_str().unwrap_or_default().to_owned());
             if !seen.insert(key.clone()) {
                 self.bad_in(&WM1019, &file, &pointer![i], format!("{} for {} {} is listed twice", key[0], key[1], key[2]));
+            }
+        }
+    }
+
+    /// The bundled native parts: their credits, their files, and what may be packed at all.
+    fn bundled(&mut self) {
+        let m = self.m;
+        let mut listed: HashSet<String> = HashSet::new();
+        for (i, b) in m.bundled.iter().enumerate() {
+            let at = pointer!["bundled", i];
+            let what = if b.name.is_empty() { format!("entry {i} of bundled") } else { b.name.clone() };
+            let fields = [("name", &b.name), ("version", &b.version), ("license", &b.license), ("source", &b.source), ("text", &b.text)];
+            let missing: Vec<&str> = fields.iter().filter(|(_, v)| v.trim().is_empty()).map(|(k, _)| *k).collect();
+            if !missing.is_empty() {
+                self.bad(&WM1037, &at, format!("{what} doesn't say its {}", missing.join(", ")));
+            }
+            for (k, f) in [("text", &b.text), ("offer", &b.offer)] {
+                if !f.is_empty() && !self.dir.join(f).is_file() {
+                    self.bad(&WM1037, &format!("{at}/{k}"), format!("{what}: {f} isn't in the module"));
+                }
+            }
+            match witty_credits::Expr::parse(&b.license) {
+                Err(why) if !b.license.is_empty() => {
+                    self.bad(&WM1037, &format!("{at}/license"), format!("{what}: {:?} isn't an SPDX expression: {why}", b.license));
+                }
+                Ok(_) if copyleft(&b.license) && !b.source.starts_with("https://") && b.offer.is_empty() => {
+                    self.bad(&WM1038, &at, format!("{what} is under {}, and has neither an https source nor an offer", b.license));
+                }
+                _ => {}
+            }
+            for (platform, list) in &b.files {
+                for (j, f) in list.iter().enumerate() {
+                    let at = pointer!["bundled", i, "files", platform, j];
+                    if !f.starts_with(&format!("{BUNDLED}/{platform}/")) {
+                        self.bad(&WM1036, &at, format!("{f} isn't under {BUNDLED}/{platform}/"));
+                    } else if f.ends_with('/') {
+                        // A folder: every file under it is listed.
+                        let tree = files(self.dir, &format!("{f}**"));
+                        if tree.is_empty() {
+                            self.bad(&WM1036, &at, format!("the folder {f} isn't in the module, or holds no file"));
+                        }
+                        listed.extend(tree);
+                    } else if !self.dir.join(f).is_file() {
+                        self.bad(&WM1036, &at, format!("{f} isn't in the module"));
+                    }
+                    listed.insert(f.clone());
+                }
+            }
+        }
+        // A helper's program, built or put there by hand, is the module's own.
+        let helper = |f: &str| {
+            let mut parts = f.splitn(3, '/');
+            let (Some(BUNDLED), Some(_), Some(file)) = (parts.next(), parts.next(), parts.next()) else { return false };
+            m.processes
+                .iter()
+                .filter(|(_, p)| p.helper)
+                .any(|(n, p)| file == p.program(n) || file.strip_suffix(".exe") == Some(p.program(n)))
+        };
+        let under = files(self.dir, &format!("{BUNDLED}/**"));
+        let packed = packed(self.dir, m);
+        for f in &under {
+            if !listed.contains(f) && !helper(f) {
+                self.bad(&WM1036, "/bundled", format!("{f} is under {BUNDLED}/, and no entry of bundled lists it"));
+            }
+        }
+        for f in packed.iter().filter(|f| is_library(f) && !listed.contains(*f)) {
+            self.bad(&WM1036, "/bundled", format!("{f} is a shared library, and no entry of bundled lists it"));
+        }
+        for f in under.iter().chain(&packed) {
+            if let Some(d) = refuse(f) {
+                self.found.push(d);
+            }
+            let lower = f.to_ascii_lowercase();
+            if (lower.ends_with(".exe") || lower.ends_with(".dll"))
+                && let Some(d) = std::fs::read(self.dir.join(f)).ok().and_then(|b| needs_vc_runtime(f, &b))
+            {
+                self.found.push(d);
+            }
+        }
+    }
+
+    /// A process's program and a helper's arguments (WM1040).
+    fn helpers(&mut self) {
+        for (name, p) in &self.m.processes {
+            let entry = pointer!["processes", name, "entry"];
+            let e = &p.entry;
+            if !e.is_empty() {
+                let bad = e.starts_with('/')
+                    || e.contains('\\')
+                    || e.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+                    || e.split('/').next().is_some_and(|first| first.ends_with(':'));
+                if bad {
+                    let why = format!(
+                        "the entry {e:?} of {name} has to be a relative path of folders and a file, with no .., no empty part and no drive"
+                    );
+                    self.bad(&WM1040, &entry, why);
+                } else if e.contains('/') && !p.helper {
+                    self.bad(&WM1040, &entry, format!("the entry {e:?} of {name} has a folder in it, and only a helper's program may"));
+                }
+            }
+            let at = pointer!["processes", name, "args"];
+            if !p.args.is_empty() && !p.helper {
+                self.bad(&WM1040, &at, format!("{name} takes args, and only a helper (helper: true) does"));
+            }
+            if p.args.len() > MOST_ARGS {
+                self.bad(&WM1040, &at, format!("{name} has {} args, and at most {MOST_ARGS} are allowed", p.args.len()));
+            }
+            for (i, a) in p.args.iter().enumerate() {
+                let n = a.chars().count();
+                if !(1..=MOST_ARG).contains(&n) {
+                    self.bad(
+                        &WM1040,
+                        &pointer!["processes", name, "args", i],
+                        format!("an arg of {name} has {n} characters, and has to have 1 to {MOST_ARG}"),
+                    );
+                }
             }
         }
     }
@@ -686,6 +966,7 @@ impl Checker<'_> {
             return;
         };
         let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let mut user_libraries = 0;
         for (k, p) in schema["properties"].as_object().into_iter().flatten() {
             let at = pointer!["properties", k];
             if let Some(page) =
@@ -724,6 +1005,24 @@ impl Checker<'_> {
                         &at,
                         format!("{k}: a library setting is a string the server sets, with x-witty-access write"),
                     );
+                }
+            }
+            if let Some(v) = p.get(crate::USER_LIBRARY) {
+                let person = p.get(witty_schemas::SCOPE).and_then(Value::as_str) == Some(witty_schemas::SCOPE_PERSON);
+                let why = if *v != true || p["type"] != "string" || person {
+                    Some(format!("{k}: the library an administrator supplies is a string the server sets"))
+                } else if self.m.permission(crate::USER_LIBRARY_CAPABILITY).is_none() {
+                    Some(format!("{k}: a library an administrator supplies needs the capability {}", crate::USER_LIBRARY_CAPABILITY))
+                } else if !self.m.processes.values().any(|p| p.helper) {
+                    Some(format!("{k}: no helper process (helper: true) is there to load the library"))
+                } else if user_libraries > 0 {
+                    Some(format!("{k}: only one setting can hold the library an administrator supplies"))
+                } else {
+                    None
+                };
+                user_libraries += 1;
+                if let Some(why) = why {
+                    self.bad_in(&WM1040, &file, &format!("{at}/{}", crate::USER_LIBRARY), why);
                 }
             }
             if p["format"] == "folder" {
@@ -833,33 +1132,247 @@ mod tests {
         check(d, None).found.into_iter().map(|d| format!("{} {}", d.code, d.pointer)).collect()
     }
 
+    fn put(d: &Path, f: &str, text: &str) {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+
+    fn part(license: &str, source: &str, more: Value) -> Value {
+        let mut b = json!({"name": "libpart", "version": "2.1.0", "license": license, "source": source, "text": "licenses/libpart.txt"});
+        b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        b
+    }
+
     #[test]
-    fn the_libraries_permission_lists_names_and_nothing_else_does() {
-        let why = "Because it needs to.";
-        let with = |cap: &str, more: Value| {
-            let mut p = json!({"capability": cap, "why": why, "optional": true});
-            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            json!({"permissions": [p]})
-        };
-        for (more, ok) in [
-            (with("libraries", json!({"libraries": ["libbluray"]})), true),
-            (with("libraries", json!({"libraries": ["libbluray", "libaacs", "libbdplus"]})), true),
-            (with("libraries", json!({})), false),
-            (with("libraries", json!({"libraries": []})), false),
-            (with("libraries", json!({"libraries": ["Lib/bluray"]})), false),
-            (with("libraries", json!({"libraries": ["libbluray.so"]})), true),
-            (with("libraries", json!({"libraries": ["../libbluray"]})), false),
-            (with("libraries", json!({"libraries": ["a", "a"]})), false),
-            (with("notify", json!({"libraries": ["libbluray"]})), false),
+    fn a_bundled_part_says_its_credit() {
+        let d = module(json!({"bundled": [{"name": "libpart", "version": "2.1.0"}]}));
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0"], "no licence, source or text");
+        let d = module(json!({"bundled": [part("MIT", "https://example.org/libpart-2.1.0.tar.gz", json!({}))]}));
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0/text"], "the text isn't there");
+        put(d.path(), "licenses/libpart.txt", "MIT License");
+        assert_eq!(codes(d.path()), Vec::<String>::new());
+        let d = module(json!({"bundled": [part("MIT AND", "https://example.org/x", json!({}))]}));
+        put(d.path(), "licenses/libpart.txt", "t");
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0/license"], "not SPDX");
+        let d = module(json!({"bundled": [part("MIT", "https://example.org/x", json!({"offer": "licenses/offer.txt"}))]}));
+        put(d.path(), "licenses/libpart.txt", "t");
+        assert_eq!(codes(d.path()), ["WM1037 /bundled/0/offer"], "the offer isn't there");
+    }
+
+    #[test]
+    fn a_gpl_part_has_its_source_or_an_offer() {
+        for (license, source, offer, want) in [
+            ("LGPL-2.1-or-later", "http://example.org/libpart-2.1.0.tar.gz", false, vec!["WM1038 /bundled/0"]),
+            ("GPL-2.0-only", "", false, vec!["WM1037 /bundled/0", "WM1038 /bundled/0"]),
+            ("MIT OR LGPL-2.1-only", "ftp://example.org/x", false, vec!["WM1038 /bundled/0"]),
+            ("LGPL-2.1-or-later", "https://example.org/libpart-2.1.0.tar.gz", false, vec![]),
+            ("GPL-3.0-or-later", "http://example.org/x", true, vec![]),
+            ("MIT", "http://example.org/x", false, vec![]),
         ] {
-            let found = codes(module(more.clone()).path());
-            assert_eq!(found.is_empty(), ok, "{more}: {found:?}");
-            assert!(found.iter().all(|c| c.starts_with("WM1003")), "{found:?}");
+            let more = if offer { json!({"offer": "licenses/offer.txt"}) } else { json!({}) };
+            let d = module(json!({"bundled": [part(license, source, more)]}));
+            put(d.path(), "licenses/libpart.txt", "t");
+            put(d.path(), "licenses/offer.txt", "Write to us for the source.");
+            assert_eq!(codes(d.path()), want, "{license} {source}");
         }
-        let mut m = with("libraries", json!({"libraries": ["libbluray"]}));
-        m["processes"] = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}},
-            "bdj": {"optIn": "libraries", "permissions": ["libraries"], "limits": {"memory": "32MB", "cpu": 0.5}}});
-        assert!(codes(module(m).path()).is_empty(), "a process can run on the libraries permission");
+    }
+
+    #[test]
+    fn every_native_file_is_listed_and_every_listed_one_is_there() {
+        let files = json!({"files": {"linux-x64": ["bundled/linux-x64/libpart.so.2"], "windows-x64": ["bundled/windows-x64/part.dll"]}});
+        let more = json!({"bundled": [part("MIT", "https://example.org/x", files)], "views": {"home": {"root": "web", "fallback": false}},
+            "processes": {"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": {"helper": true, "limits": {"memory": "32MB", "cpu": 0.5}}}});
+        let d = module(more);
+        put(d.path(), "licenses/libpart.txt", "t");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled/0/files/linux-x64/0", "WM1036 /bundled/0/files/windows-x64/0"], "not there");
+        put(d.path(), "bundled/linux-x64/libpart.so.2", "elf");
+        put(d.path(), "bundled/windows-x64/part.dll", "pe");
+        put(d.path(), "bundled/linux-x64/conv", "the helper");
+        put(d.path(), "bundled/windows-x64/conv.exe", "the helper");
+        assert_eq!(codes(d.path()), Vec::<String>::new(), "listed, and the helper's own programs");
+        put(d.path(), "bundled/macos-arm64/libother.dylib", "macho");
+        put(d.path(), "web/libsneaky.so.1.2", "elf");
+        put(d.path(), "web/fine.so.txt", "text");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled", "WM1036 /bundled"], "unlisted, under bundled/ or anywhere packed");
+
+        let wrong = json!({"files": {"linux-x64": ["bundled/macos-x64/libpart.dylib"]}});
+        let d = module(json!({"bundled": [part("MIT", "https://example.org/x", wrong)]}));
+        put(d.path(), "licenses/libpart.txt", "t");
+        put(d.path(), "bundled/macos-x64/libpart.dylib", "macho");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled/0/files/linux-x64/0"], "under another platform's folder");
+    }
+
+    #[test]
+    fn a_folder_entry_lists_its_whole_tree() {
+        let procs = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}},
+            "jvm": {"helper": true, "entry": "jre/bin/java", "args": ["-jar", "$WITTY_BUNDLED/app.jar"], "limits": {"memory": "32MB", "cpu": 0.5}}});
+        let files = |list: Value| json!({"files": {"linux-x64": list}, "text": "bundled/linux-x64/jre/legal/LICENSE"});
+        let build = |list: Value| {
+            let d = module(json!({"bundled": [part("MIT", "https://example.org/x", files(list))], "processes": procs}));
+            put(d.path(), "licenses/libpart.txt", "t");
+            d
+        };
+        let d = build(json!(["bundled/linux-x64/jre/"]));
+        put(d.path(), "bundled/linux-x64/jre/bin/java", "the helper");
+        put(d.path(), "bundled/linux-x64/jre/lib/modules", "m");
+        put(d.path(), "bundled/linux-x64/jre/legal/LICENSE", "t");
+        assert_eq!(codes(d.path()), Vec::<String>::new(), "the tree is listed, a text may be inside it, and the helper is in it");
+        put(d.path(), "bundled/linux-x64/other/x", "x");
+        assert_eq!(codes(d.path()), ["WM1036 /bundled"], "a file outside the listed tree");
+
+        let d = build(json!(["bundled/linux-x64/jre/"]));
+        let found = codes(d.path());
+        assert!(found.contains(&"WM1036 /bundled/0/files/linux-x64/0".to_owned()), "a folder that isn't there: {found:?}");
+        std::fs::create_dir_all(d.path().join("bundled/linux-x64/jre/empty")).unwrap();
+        assert!(codes(d.path()).contains(&"WM1036 /bundled/0/files/linux-x64/0".to_owned()), "a folder with no file");
+        let d = build(json!(["bundled/macos-x64/jre/"]));
+        put(d.path(), "bundled/macos-x64/jre/x", "x");
+        assert!(codes(d.path()).contains(&"WM1036 /bundled/0/files/linux-x64/0".to_owned()), "another platform's folder");
+    }
+
+    #[test]
+    fn a_helper_has_a_program_path_and_args_that_make_sense() {
+        let process = |p: Value| {
+            let mut v = json!({"limits": {"memory": "32MB", "cpu": 0.5}});
+            v.as_object_mut().unwrap().extend(p.as_object().unwrap().clone());
+            json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": v})
+        };
+        let many: Vec<String> = (0..65).map(|i| format!("a{i}")).collect();
+        let long = "x".repeat(1025);
+        let at = "WM1040 /processes/conv";
+        for (p, want) in [
+            (json!({"helper": true, "entry": "jre/bin/java", "args": ["-x", "$WITTY_BUNDLED/a", "$WITTY_DATA"]}), vec![]),
+            (json!({"helper": true, "entry": "jre//java"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "jre/../java"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "./java"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "jre/"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "entry": "C:/java"}), vec![format!("{at}/entry")]),
+            (json!({"entry": "sub/prog"}), vec![format!("{at}/entry")]),
+            (json!({"helper": true, "args": [""]}), vec![format!("{at}/args/0")]),
+            (json!({"helper": true, "args": ["ok", long]}), vec![format!("{at}/args/1")]),
+            (json!({"helper": true, "args": many}), vec![format!("{at}/args")]),
+            (json!({"args": ["x"]}), vec![format!("{at}/args")]),
+        ] {
+            let d = module(json!({"processes": process(p.clone())}));
+            let mut found = codes(d.path());
+            found.retain(|c| c.starts_with("WM1040"));
+            assert_eq!(found, want, "{p}");
+        }
+    }
+
+    #[test]
+    fn some_files_are_never_packed() {
+        for name in ["web/libdvdcss.so.2", "web/KEYDB-AACS.cfg", "bundled/linux-x64/BDPlus/x", "web/libDvdCss-2.dll"] {
+            let d = module(json!({"views": {"home": {"root": "web", "fallback": false}}}));
+            put(d.path(), name, "x");
+            let found = codes(d.path());
+            assert!(found.contains(&"WM1041 ".to_owned()), "{name}: {found:?}");
+            assert_eq!(check(d.path(), None).found.iter().find(|f| f.code == "WM1041").unwrap().file, name);
+        }
+        assert!(is_refused("a/b/LIBAACS.so") && !is_refused("web/aac.js"));
+        assert!(is_library("x/libz.so") && is_library("libz.so.1") && is_library("libz.so.1.2.13") && is_library("Z.DLL"));
+        assert!(!is_library("libz.so.txt") && !is_library("libz.so.") && !is_library("so"));
+    }
+
+    /// A PE32+ file with one section that imports these DLLs.
+    fn pe(dlls: &[&str]) -> Vec<u8> {
+        let mut b = vec![0u8; 0x400];
+        let w16 = |b: &mut Vec<u8>, o: usize, v: u16| b[o..o + 2].copy_from_slice(&v.to_le_bytes());
+        let w32 = |b: &mut Vec<u8>, o: usize, v: u32| b[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        b[..2].copy_from_slice(b"MZ");
+        w32(&mut b, 0x3c, 0x40);
+        b[0x40..0x44].copy_from_slice(b"PE\0\0");
+        w16(&mut b, 0x44, 0x8664); // x64
+        w16(&mut b, 0x46, 1); // one section
+        w16(&mut b, 0x54, 240); // the optional header's size
+        let opt = 0x58;
+        w16(&mut b, opt, 0x20b);
+        w32(&mut b, opt + 108, 16);
+        let names = 0x1000 + (dlls.len() as u32 + 1) * 20;
+        w32(&mut b, opt + 112 + 8, 0x1000); // the import directory
+        w32(&mut b, opt + 112 + 12, (dlls.len() as u32 + 1) * 20);
+        let sec = opt + 240;
+        b[sec..sec + 6].copy_from_slice(b".idata");
+        w32(&mut b, sec + 8, 0x200);
+        w32(&mut b, sec + 12, 0x1000);
+        w32(&mut b, sec + 16, 0x200);
+        w32(&mut b, sec + 20, 0x200);
+        let mut at = names;
+        for (i, d) in dlls.iter().enumerate() {
+            let e = 0x200 + i * 20;
+            w32(&mut b, e, 0x1100); // something non-zero
+            w32(&mut b, e + 12, at);
+            let o = (0x200 + at - 0x1000) as usize;
+            b[o..o + d.len()].copy_from_slice(d.as_bytes());
+            at += d.len() as u32 + 1;
+        }
+        b
+    }
+
+    #[test]
+    fn reads_the_imports_of_a_windows_program() {
+        assert_eq!(pe_imports(&pe(&["KERNEL32.dll", "VCRUNTIME140.dll"])).unwrap(), ["KERNEL32.dll", "VCRUNTIME140.dll"]);
+        assert_eq!(vc_runtime(&pe(&["KERNEL32.dll", "VCRUNTIME140.dll", "api-ms-win-crt-heap-l1-1-0.dll"])).len(), 2);
+        assert!(vc_runtime(&pe(&["KERNEL32.dll", "ws2_32.dll", "ntdll.dll"])).is_empty());
+        assert_eq!(vc_runtime(&pe(&["MSVCP140.DLL", "ucrtbase.dll"])), ["MSVCP140.DLL", "ucrtbase.dll"]);
+        for broken in [&b""[..], &b"MZ"[..], &b"\x7fELF and more"[..], &pe(&["a.dll"])[..0x150]] {
+            assert!(vc_runtime(broken).is_empty());
+        }
+        assert_eq!(pe_imports(b"not a program"), None);
+    }
+
+    #[test]
+    fn a_windows_file_that_needs_the_visual_cpp_runtime_is_refused() {
+        let files = json!({"files": {"windows-x64": ["bundled/windows-x64/part.dll"]}});
+        let more = json!({"bundled": [part("MIT", "https://example.org/x", files)],
+            "processes": {"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": {"helper": true, "limits": {"memory": "32MB", "cpu": 0.5}}}});
+        let d = module(more);
+        put(d.path(), "licenses/libpart.txt", "t");
+        let write = |f: &str, b: Vec<u8>| {
+            std::fs::create_dir_all(d.path().join(f).parent().unwrap()).unwrap();
+            std::fs::write(d.path().join(f), b).unwrap();
+        };
+        write("bundled/windows-x64/part.dll", pe(&["KERNEL32.dll"]));
+        write("bundled/windows-x64/conv.exe", pe(&["KERNEL32.dll", "bcrypt.dll"]));
+        assert_eq!(codes(d.path()), Vec::<String>::new(), "only the system's own DLLs");
+        write("bundled/windows-x64/part.dll", pe(&["KERNEL32.dll", "VCRUNTIME140.dll"]));
+        write("bundled/windows-x64/conv.exe", pe(&["vcruntime140_1.dll"]));
+        let found = check(d.path(), None).found;
+        let mut wm1042: Vec<&str> = found.iter().filter(|f| f.code == "WM1042").map(|f| f.file.as_str()).collect();
+        wm1042.sort_unstable();
+        assert_eq!(wm1042, ["bundled/windows-x64/conv.exe", "bundled/windows-x64/part.dll"], "{found:?}");
+    }
+
+    #[test]
+    fn a_user_library_needs_its_capability_and_a_helper() {
+        let helper =
+            json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}}, "conv": {"helper": true, "limits": {"memory": "32MB", "cpu": 0.5}}});
+        let plain = json!({"main": {"limits": {"memory": "32MB", "cpu": 0.5}}});
+        let cap = json!([{"capability": "native.userLibrary", "why": "Loads the library you supply.", "optional": true}]);
+        let lib = json!({"type": "string", "x-witty-user-library": true});
+        let at = "WM1040 /properties/lib/x-witty-user-library";
+        for (processes, permissions, props, want) in [
+            (helper.clone(), cap.clone(), json!({"lib": lib}), vec![]),
+            (helper.clone(), json!([]), json!({"lib": lib}), vec![at]),
+            (plain.clone(), cap.clone(), json!({"lib": lib}), vec![at]),
+            (
+                helper.clone(),
+                cap.clone(),
+                json!({"lib": {"type": "string", "x-witty-user-library": true, "x-witty-scope": "person"}}),
+                vec![at],
+            ),
+            (helper.clone(), cap.clone(), json!({"lib": {"type": "integer", "x-witty-user-library": true}}), vec![at]),
+            (helper.clone(), cap.clone(), json!({"a": lib, "lib": lib}), vec![at]),
+        ] {
+            let d = module(json!({"settings": "settings.json", "processes": processes, "permissions": permissions}));
+            put(d.path(), "settings.json", &json!({"type": "object", "properties": props}).to_string());
+            assert_eq!(codes(d.path()), want, "{props}");
+        }
+        // The capability is asked for as optional, or the manifest doesn't match its schema.
+        let d = module(json!({"permissions": [{"capability": "native.userLibrary", "why": "Loads the library you supply."}]}));
+        assert!(codes(d.path()).iter().all(|c| c.starts_with("WM1003")), "{:?}", codes(d.path()));
+        assert!(!codes(d.path()).is_empty());
     }
 
     #[test]
