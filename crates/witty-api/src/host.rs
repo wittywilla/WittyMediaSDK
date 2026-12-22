@@ -185,6 +185,9 @@ pub struct ItemFile {
     /// mime
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
+    /// When the file was last changed, as its disk says. With size it tells whether the file is still the one a module looked at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<Timestamp>,
 }
 
 /// ItemPage
@@ -487,12 +490,12 @@ pub struct EmitEvent {
 /// Tool
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tool {
-    /// name
+    /// The name the manifest's programs lists it by, without tool:.
     pub name: String,
     /// version
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-    /// path
+    /// The program's absolute path, to start it by.
     pub path: String,
 }
 
@@ -2170,6 +2173,21 @@ pub struct ItemReactionChanged {
     pub value: i64,
 }
 
+/// ItemsChange
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemsChange {
+    /// library
+    pub library: String,
+    /// The kind of all these items.
+    pub kind: String,
+    /// The ids of the items that are new.
+    pub added: Vec<String>,
+    /// The ids of the items that changed, and aren't new.
+    pub changed: Vec<String>,
+    /// The ids of the items that went.
+    pub removed: Vec<String>,
+}
+
 /// One of these.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TranscodeRequestProfile {
@@ -3341,6 +3359,8 @@ pub mod events {
     pub const LIBRARY_ITEM_CHANGED: &str = "library.item.changed";
     /// An item was removed. Its data is a [`ItemChange`](super::ItemChange).
     pub const LIBRARY_ITEM_REMOVED: &str = "library.item.removed";
+    /// Items of one kind in a library were added, changed or removed, gathered into one event: at most one each 5 seconds for a library and kind, with at most 500 ids in each list (more come in the next). Subscribe to this one in place of library.item.added, changed and removed unless each item matters at once: a scan of a large library sends those thousands of times. Its data is a [`ItemsChange`](super::ItemsChange).
+    pub const LIBRARY_ITEMS_CHANGED: &str = "library.items.changed";
     /// A person liked, disliked or cleared an item (putItemReaction, or an app). Needs the capability reactions.read to subscribe. Its data is a [`ItemReactionChanged`](super::ItemReactionChanged).
     pub const ITEM_REACTION_CHANGED: &str = "item.reaction.changed";
     /// An administrator removed a library. Its data is a [`LibraryRemoved`](super::LibraryRemoved).
@@ -3371,6 +3391,7 @@ pub mod events {
         LIBRARY_ITEM_ADDED,
         LIBRARY_ITEM_CHANGED,
         LIBRARY_ITEM_REMOVED,
+        LIBRARY_ITEMS_CHANGED,
         ITEM_REACTION_CHANGED,
         LIBRARY_REMOVED,
         USER_DELETED,

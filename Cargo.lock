@@ -2884,6 +2884,7 @@ dependencies = [
  "http-body-util",
  "jiff",
  "md-5",
+ "notify",
  "serde",
  "serde_json",
  "sha1",
@@ -3050,6 +3051,24 @@ dependencies = [
  "witty-manifest",
  "witty-schemas",
  "witty-screens-kit",
+ "witty-viewhost",
+]
+
+[[package]]
+name = "witty-viewhost"
+version = "0.10.0-alpha"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
+ "witty-api",
+ "witty-diag",
+ "witty-host",
+ "witty-manifest",
+ "witty-schemas",
 ]
 
 [[package]]

@@ -151,6 +151,8 @@ pub struct Describe {
     pub library: String,
     /// kind
     pub kind: String,
+    /// Where the item is, relative to the library's folder, with / between names: its file, or the folder of an item made of several files.
+    pub path: String,
 }
 
 /// Described
