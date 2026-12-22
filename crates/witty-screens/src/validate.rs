@@ -470,7 +470,9 @@ impl<'m> Validator<'m> {
                 if s.component == "Grid" {
                     grids.insert(s.id.clone(), s.source.flag("filterable", false));
                 }
-                self.section(s, &spec, &sp, depth, parent, i + 1 == list.len());
+                // A dock stays put, whatever the page is scrolled to: what is above it is the end of the page.
+                let last = list[i + 1..].iter().all(|s| s.component == "Dock");
+                self.section(s, &spec, &sp, depth, parent, last);
                 if spec.container {
                     let across = s.component == "Stack" && s.props.text("direction") == "row";
                     let child = if across { "Stack:row" } else { &s.component };

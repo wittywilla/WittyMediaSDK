@@ -1783,7 +1783,11 @@
         "itemId": {"type": "string", "description": "The title"},
         "kind": {"type": "string", "description": "Its kind"},
         "progress": {"type": "number", "description": "How far through, 0 to 1"},
-        "number": {"type": "string", "description": "Its place in a numbered row, counted on across pages."}
+        "number": {"type": "string", "description": "Its place in a numbered row, counted on across pages."},
+        "focusable": {
+          "type": "boolean",
+          "description": "On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it."
+        }
       },
       "additionalProperties": false
     },

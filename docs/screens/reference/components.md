@@ -1259,6 +1259,7 @@ Added by the server:
 | `kind` | string | Its kind |
 | `progress` | number | How far through, 0 to 1 |
 | `number` | string | Its place in a numbered row, counted on across pages. |
+| `focusable` | bool | On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it. |
 
 **Accessibility.** Role: button when it opens something, else text. Label: "<title>, <subtitle>, <trailing>".
 

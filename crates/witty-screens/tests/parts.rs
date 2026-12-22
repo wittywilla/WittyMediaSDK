@@ -679,7 +679,7 @@ fn an_arrangement_for_everyone_reaches_those_who_may_not_arrange() {
     assert_eq!(doc.root.children.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["three", "one"]);
     let info = doc.personal.unwrap();
     assert!(!info.editable && info.allow.is_empty(), "there is nothing for them to change: {info:?}");
-    let nav: Navigation = serde_json::from_value(serde_json::json!({"id": "main", "items": [
+    let nav: Navigation = serde_json::from_value(serde_json::json!({"items": [
         {"id": "a", "kind": "route", "label": "A", "route": "/a"}, {"id": "b", "kind": "route", "label": "B", "route": "/b"}
     ]}))
     .unwrap();

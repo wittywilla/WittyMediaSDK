@@ -89,7 +89,7 @@
   "home-music-preset": {"height": 1782, "pieces": 209, "stops": 45, "digest": "b040aedea6e661af"},
   "home-no-libraries": {"height": 215, "pieces": 12, "stops": 1, "digest": "96b61f5ea9e30235"},
   "home-personal-locked": {"height": 3624, "pieces": 100, "stops": 17, "digest": "9ed34186d54fdf13"},
-  "home-personal-not-allowed": {"height": 2524, "pieces": 108, "stops": 16, "digest": "a1f7a107d81d52e1"},
+  "home-personal-not-allowed": {"height": 2255, "pieces": 103, "stops": 19, "digest": "4fad288bd5d61685"},
   "home-personal-order": {"height": 2926, "pieces": 145, "stops": 23, "digest": "08b52b386c96e599"},
   "home-phone": {"height": 2524, "pieces": 108, "stops": 16, "digest": "a1f7a107d81d52e1"},
   "home-reduced-motion": {"height": 5791, "pieces": 79, "stops": 13, "digest": "27a2b991b7aef6d8"},

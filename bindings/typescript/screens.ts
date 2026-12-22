@@ -1170,6 +1170,8 @@ export interface ListItemProps {
   progress?: number;
   /** Its place in a numbered row, counted on across pages. */
   number?: string;
+  /** On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it. */
+  focusable?: boolean;
 }
 
 /** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. One without an action is only shown: its controls are off and neither button is drawn. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
