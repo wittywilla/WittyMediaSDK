@@ -926,6 +926,13 @@ async fn a_command_that_needs_the_password_runs_only_with_it() {
         assert_eq!(refused(ask("wipe", Some(wrong.clone())).await), (403, "WM2011".into()), "{wrong}");
     }
     assert_eq!(ask("wipe", Some(json!({"password": PASSWORD}))).await.unwrap(), "true [\"a\"]", "it never gets the password");
+    // A page can't be used to guess it: past a few wrong ones there is a wait, for a right one as well.
+    for _ in 0..5 {
+        assert_eq!(refused(ask("wipe", Some(json!({"password": "guess"}))).await), (403, "WM2011".into()));
+    }
+    for p in ["guess", PASSWORD] {
+        assert_eq!(refused(ask("wipe", Some(json!({"password": p}))).await), (429, "WM2013".into()));
+    }
     // One that doesn't ask for it isn't confirmed, and never gets one that was sent all the same.
     assert_eq!(ask("tidy", Some(json!({"password": PASSWORD}))).await.unwrap(), "false [\"a\"]");
     // Nobody can be asked: no person, and no way to say that they confirmed it.

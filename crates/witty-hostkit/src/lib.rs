@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod contained;
 pub mod containers;
 pub mod egress;
+pub mod guess;
 pub mod outbox;
 pub mod package;
 pub mod process;
@@ -57,6 +58,12 @@ pub const CODES: &[Code] = &[
         title: "That password isn't right",
         explain: "A route that says x-witty-confirm asks for the person's password with the request, and the one given is wrong. The module isn't called.",
         fix: "Give the password of the account that is signed in.",
+    },
+    Code {
+        code: "WM2013",
+        title: "Too many tries",
+        explain: "The password that confirms something was wrong too often. Each further try has to wait longer, and until then a right one is refused too. The module isn't called.",
+        fix: "Wait for as long as Retry-After says.",
     },
     Code {
         code: "WM5001",

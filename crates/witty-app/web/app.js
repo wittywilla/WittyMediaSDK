@@ -1078,7 +1078,14 @@ class Place {
     if (only && !this.layer) return leave()
     const next = this.layer ? null : await after(this)
     if (this.layer) closeLayer(this)
-    else if (next?.go) return go({ ...next.go, as: 'replace' })
+    else if (next?.go) {
+      // It closed itself, so it isn't asked to stop on the way.
+      for (const v of this.views.values()) {
+        v.link?.end()
+        v.link = null
+      }
+      return go({ ...next.go, as: 'replace' })
+    }
     else back(true, true)
     if (next) await top().done(next)
     // The folders a view found are added as if they were chosen one by one.

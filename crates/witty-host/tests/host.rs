@@ -2144,6 +2144,14 @@ async fn a_route_hears_who_is_asking_and_whether_they_gave_their_password() {
     assert_eq!((without.status, without.code.as_str()), (403, "WM4062"), "the module isn't asked without it");
     let wrong = h.request(everyone.first(), post(Some("guess"))).await.unwrap_err();
     assert_eq!((wrong.status, wrong.code.as_str()), (403, "WM2011"));
+    // Guesses are counted, and a route that asks for no password tells nothing about one.
+    for _ in 0..4 {
+        assert_eq!(h.request(everyone.first(), post(Some("guess"))).await.unwrap_err().code, "WM2011");
+    }
+    let soon = h.request(everyone.first(), post(Some(witty_host::PASSWORD))).await.unwrap_err();
+    assert_eq!((soon.status, soon.code.as_str(), soon.retry_after.is_some()), (429, "WM2013", true));
+    let r = Request::get("/who").header("x-wms-confirm-password", "guess").body(Body::empty()).unwrap();
+    assert_eq!(h.request(everyone.first(), r).await.unwrap().status(), 200);
     h.stop().await;
 }
 

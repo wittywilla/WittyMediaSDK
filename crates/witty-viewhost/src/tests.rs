@@ -435,6 +435,20 @@ async fn a_view_loads_pictures_from_the_server_and_the_hosts_it_lists() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_view_shares_and_plays_only_what_the_host_lets_the_person() {
+    let (_t, _h, r) = live();
+    for (uri, body) in [
+        ("/api/view/share", json!({"person": "1", "items": []})),
+        ("/api/view/share", json!({"person": "1", "items": ["no-such-item"]})),
+        ("/api/view/share", json!({"person": "nobody", "items": ["1"]})),
+        ("/api/view/play", json!({"person": "1", "key": "nothing-plays-it"})),
+        ("/api/view/play", json!({"person": "nobody", "key": "k"})),
+    ] {
+        assert!((400..500).contains(&page_call(&r, "POST", uri, body.clone()).await.0), "{uri} {body}");
+    }
+}
+
 #[tokio::test]
 async fn a_view_has_the_settings_of_the_person_and_keeps_only_its_own_storage() {
     let (_t, _h, r) = live();
