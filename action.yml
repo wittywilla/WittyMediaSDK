@@ -13,6 +13,15 @@ inputs:
   pack:
     description: Make the package for the runner's platform, in dist/
     default: "true"
+  channel:
+    description: Package a testing or nightly build, with a date for a version. Empty for the version in witty.json.
+    default: ""
+  date:
+    description: The day of that build in UTC, such as 2026-12-22. Today, when it is empty.
+    default: ""
+  build:
+    description: Which build of that day it is, from 1
+    default: "1"
   install-only:
     description: Only install witty, and run nothing on the module. For jobs that sign or publish what another job made.
     default: "false"
@@ -65,13 +74,18 @@ runs:
       env:
         DIR: ${{ inputs.dir }}
         KEY: ${{ inputs.key }}
+        CHANNEL: ${{ inputs.channel }}
+        DATE: ${{ inputs.date }}
+        BUILD: ${{ inputs.build }}
       run: |
         args=()
+        if [ -n "$CHANNEL" ]; then args+=(--channel "$CHANNEL" --build "$BUILD"); fi
+        if [ -n "$CHANNEL" ] && [ -n "$DATE" ]; then args+=(--date "$DATE"); fi
         if [ -n "$KEY" ]; then
           file="$RUNNER_TEMP/witty.key"
           trap 'rm -f "$file"' EXIT
           (umask 077; printf '%s\n' "$KEY" > "$file")
-          args=(--key "$file")
+          args+=(--key "$file")
         fi
         made=$(witty --json -C "$DIR" pack ${args[@]+"${args[@]}"})
         echo "packages=$(printf '%s' "$made" | tr -d '\r\n' | sed -E 's/.*"packages": *(\[[^]]*\]).*/\1/')" >> "$GITHUB_OUTPUT"

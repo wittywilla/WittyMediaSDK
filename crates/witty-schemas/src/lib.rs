@@ -528,7 +528,7 @@ mod tests {
     #[test]
     fn catalogs() {
         let package = json!({"platform":"linux-x64","url":"https://example.com/a.wmod","size":10,"sha256":"a".repeat(64)});
-        let version = json!({"version":"1.0.0","api":"7","server":">=0.10.0-alpha","status":"stable","capabilities":["network"],
+        let version = json!({"version":"1.0.0","channel":"stable","api":"7","server":">=0.10.0-alpha","status":"stable","capabilities":["network"],
             "published":"2026-12-01T10:00:00Z","packages":[package]});
         let module = json!({"id":"hello","name":"Hello","summary":"Says hi.","publisher":format!("ed25519:{}=", "A".repeat(43)),
             "repo":"someone/hello","categories":["tools"],"versions":[version]});
@@ -540,6 +540,14 @@ mod tests {
         more["extra"] = json!(1);
         more["modules"][0]["more"] = json!(true);
         more["modules"][0]["versions"][0]["packages"][0]["mirror"] = json!("x");
+        let picture = json!({"url":"images/a.png","sha256":"a".repeat(64),"size":9,"type":"image/png","width":4,"height":3});
+        more["modules"][0]["icon"] = picture.clone();
+        more["modules"][0]["screenshots"] = json!([picture]);
+        let v = &mut more["modules"][0]["versions"][0];
+        v["version"] = json!("2026.12.22-testing.1");
+        v["channel"] = json!("testing");
+        v["line"] = json!("0.5");
+        v["data"] = json!({"format":2,"migratesFrom":1});
         assert_eq!(check_catalog(&more), []);
         for (path, value, at) in [
             ("/format", json!(6), "/format"),
@@ -547,6 +555,17 @@ mod tests {
             ("/modules/0/publisher", json!("someone"), "/modules/0/publisher"),
             ("/modules/0/versions", json!([]), "/modules/0/versions"),
             ("/modules/0/versions/0/version", json!("1.0"), "/modules/0/versions/0/version"),
+            ("/modules/0/versions/0/version", json!("1.0.0-rc.1"), "/modules/0/versions/0/version"),
+            ("/modules/0/versions/0/version", json!("2026.12.22-testing.0"), "/modules/0/versions/0/version"),
+            ("/modules/0/versions/0/version", json!("2026.13.1-testing.1"), "/modules/0/versions/0/version"),
+            ("/modules/0/versions/0/channel", json!("weekly"), "/modules/0/versions/0/channel"),
+            ("/modules/0/versions/0/line", json!("0.5.0"), "/modules/0/versions/0/line"),
+            ("/modules/0/versions/0/data", json!({"format":1}), "/modules/0/versions/0/data"),
+            (
+                "/modules/0/icon",
+                json!({"url":"a.gif","sha256":"a".repeat(64),"size":1,"type":"image/gif","width":1,"height":1}),
+                "/modules/0/icon/type",
+            ),
             ("/modules/0/versions/0/published", json!("yesterday"), "/modules/0/versions/0/published"),
             ("/modules/0/versions/0/changelog", json!("x".repeat(20001)), "/modules/0/versions/0/changelog"),
             ("/modules/0/versions/0/packages/0/sha256", json!("abc"), "/modules/0/versions/0/packages/0/sha256"),

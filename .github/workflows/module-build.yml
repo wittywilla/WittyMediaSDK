@@ -1,0 +1,125 @@
+# Builds testing or nightly packages of a module made with WittySDK (module API 7), as artifacts of
+# the run. Nothing is signed, tagged, released or published, and no key is asked for.
+# A module calls this from its own .github/workflows/build.yml (witty new writes it). See
+# docs/RELEASING.md.
+#
+#   prepare  settles the day, so every package has the same version, and finds what to build
+#   build    checks, tests and packs the module on every system, unsigned
+name: module-build
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: testing or nightly
+        type: string
+        required: true
+      build:
+        description: Which build of that day it is, from 1
+        type: number
+        default: 1
+      date:
+        description: The day in UTC, such as 2026-12-22. Today, when it is empty.
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      date: ${{ steps.day.outputs.date }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The day and the channel
+        id: day
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          DATE: ${{ inputs.date }}
+        run: |
+          case "$CHANNEL" in testing|nightly) ;; *) echo "::error::The channel is testing or nightly"; exit 1 ;; esac
+          DATE="${DATE:-$(date -u +%F)}"
+          [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::The day isn't one, such as 2026-12-22"; exit 1; }
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+      # A module with a program is packed on each system it runs on. One without is the same on
+      # all of them, so one system packs it.
+      - name: What to build
+        id: matrix
+        run: |
+          all='[{"platform":"linux-x64","os":"ubuntu-latest"},{"platform":"linux-arm64","os":"ubuntu-24.04-arm"},{"platform":"macos-arm64","os":"macos-latest"},{"platform":"macos-x64","os":"macos-15-intel"},{"platform":"windows-x64","os":"windows-latest"},{"platform":"windows-arm64","os":"windows-11-arm"}]'
+          if jq -e '(.processes // {}) | length > 0' witty.json > /dev/null; then
+            echo "matrix={\"include\":$all}" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix={\"include\":$(jq -c '[.[0]]' <<<"$all")}" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.SELF_HOSTED == 'on' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ "$RUNNER_OS" = Linux ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          if [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; then
+            rustup show active-toolchain || rustup toolchain install
+          else
+            rustup toolchain install 1.96 --profile minimal
+            echo "RUSTUP_TOOLCHAIN=1.96" >> "$GITHUB_ENV"
+          fi
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && command -v sccache >/dev/null; then
+            {
+              echo "RUSTC_WRAPPER=sccache"
+              echo "SCCACHE_DIR=$HOME/WittyDev/cache/sccache"
+              echo "SCCACHE_CACHE_SIZE=200G"
+              echo "CARGO_INCREMENTAL=0"
+              echo "CARGO_BUILD_JOBS=6"
+            } >> "$GITHUB_ENV"
+          fi
+      # Linux packages are static (musl): dependencies that compile C (ring, aws-lc) need musl-gcc.
+      # Our own machine has it already.
+      - name: A C compiler for musl
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends musl-tools
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      # A web part that is built before it is packed.
+      - name: Build the web part, when the module has a build script
+        run: |
+          if [ -f package.json ] && node -e 'process.exit(require("./package.json").scripts?.build ? 0 : 1)'; then
+            if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
+            npm run build
+          fi
+      - uses: wittywilla/WittyModule@sdk/witty-0.10
+        with:
+          strict: "true"
+          pack: "true"
+          channel: ${{ inputs.channel }}
+          date: ${{ needs.prepare.outputs.date }}
+          build: ${{ inputs.build }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ inputs.channel }}-${{ matrix.platform }}
+          path: dist/*.wmod
+          if-no-files-found: error

@@ -5,20 +5,21 @@
 //! Nothing is downloaded, so what is checked is its shape, its order and its signature; what a
 //! package is made of was checked when it was added.
 
-use crate::{WM6008, WM6020, pack};
-use semver::Version;
+use crate::{WM6008, WM6020, pack, picture};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeMap,
     io::Read,
     path::{Path, PathBuf},
 };
 use witty_diag::{Code, Diagnostic};
 use witty_hostkit::{
     CODES,
-    catalog::{ANY, Adds, Catalog, LARGEST, Module, Package, parse_catalog},
+    catalog::{ANY, Adds, Catalog, LARGEST, Module, Package, Picture, disagreements, parse_catalog},
     package::{self, signed_by},
 };
+use witty_manifest::release::{Channel, Release};
 
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
@@ -32,6 +33,8 @@ pub struct Added {
     pub id: String,
     /// Its version.
     pub version: String,
+    /// The channel it is on.
+    pub channel: Channel,
     /// The package's platform.
     pub platform: String,
     /// Where it is to be downloaded from.
@@ -138,15 +141,51 @@ fn adds_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Value>, 
     Ok((screens, Some(adds).filter(|a| *a != Adds::default())))
 }
 
-fn newest_first(a: &Version, b: &Version) -> std::cmp::Ordering {
-    b.cmp(a)
+/// The folder beside a catalogue its pictures are put in, one below it for each module.
+const PICTURES: &str = "images";
+
+/// The icon and the screenshots of a package, as a catalogue lists them, with the bytes of each by
+/// its address. Its name is its digest, so a picture that changes gets a new address and an old
+/// catalogue keeps its own.
+fn pictures_of(path: &Path, m: &witty_manifest::Manifest) -> Result<(Option<Picture>, Vec<Picture>, BTreeMap<String, Vec<u8>>)> {
+    let bad = |e: zip::result::ZipError| cannot(format!("{}: {e}", path.display()));
+    let mut z = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).map_err(io(path))?)).map_err(bad)?;
+    let mut files = BTreeMap::new();
+    let mut one = |name: &str, icon: bool| {
+        let mut bytes = vec![];
+        let most = if icon { picture::LARGEST_ICON } else { picture::LARGEST_SCREENSHOT };
+        z.by_name(name).map_err(bad)?.take(most as u64 + 1).read_to_end(&mut bytes).map_err(io(path))?;
+        let look = picture::look(&bytes, icon).map_err(|why| cannot(format!("{}: {name}: {why}", path.display())))?;
+        let sha256 = pack::hex(&Sha256::digest(&bytes));
+        let url = format!("{PICTURES}/{}/{sha256}.{}", m.id, look.ending);
+        let size = bytes.len() as u64;
+        files.insert(url.clone(), bytes);
+        Ok::<_, Vec<Diagnostic>>(Picture {
+            url,
+            sha256,
+            size,
+            media: look.media.into(),
+            width: look.width,
+            height: look.height,
+            extra: Default::default(),
+        })
+    };
+    let icon = Some(&m.icon).filter(|i| !i.is_empty()).map(|i| one(i, true)).transpose()?;
+    let shots = m.screenshots.iter().map(|s| one(s, false)).collect::<Result<_>>()?;
+    Ok((icon, shots, files))
+}
+
+/// Whether a version speaks for its module before another: it is on a steadier channel, or on the
+/// same one and newer.
+fn speaks_before(a: &Release, b: &Release) -> bool {
+    a.channel() > b.channel() || (a.channel() == b.channel() && a.newer_than(b) == Some(true))
 }
 
 /// Adds packages to a catalogue, which is made when the file isn't there. Each is verified first:
 /// it is whole and signed. Its key becomes the module's publisher the first time, and a package
 /// signed with another key is refused after that. A package for a platform that is listed already
-/// replaces it. Nothing is written unless every package could be added. The catalogue is signed
-/// again with `sign`.
+/// replaces it. Its icon and screenshots are put beside the catalogue, in `images`. Nothing is
+/// written unless every package could be added. The catalogue is signed again with `sign`.
 pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Option<&Path>, withdrawn: Option<&str>) -> Result<Vec<Added>> {
     let mut catalog = match std::fs::read(file) {
         Ok(b) => parse_catalog(&b)?,
@@ -155,6 +194,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
     };
     let notes = changelog.map(|c| std::fs::read_to_string(c).map_err(io(c))).transpose()?;
     let mut done = vec![];
+    let mut pictures = BTreeMap::new();
     for path in packages {
         let (m, by) = package::verify(path, None)?;
         let platforms = package::Package::open(path)?.platforms();
@@ -167,7 +207,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
         if m.summary.is_empty() || m.repo.is_empty() {
             return Err(cannot(format!("{}: witty.json needs a summary and a repo, which a catalogue entry shows", path.display())));
         }
-        let version = Version::parse(&m.version).map_err(|e| cannot(format!("{}: {e}", path.display())))?;
+        let release: Release = m.version.parse().map_err(|e| cannot(format!("{}: {e}", path.display())))?;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let url = match base {
             Some(b) => at(b, &name),
@@ -189,6 +229,8 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
                     publisher: by.clone(),
                     repo: String::new(),
                     categories: vec![],
+                    icon: None,
+                    screenshots: vec![],
                     versions: vec![],
                     withdrawn: None,
                     extra: Default::default(),
@@ -207,9 +249,12 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
                 module.publisher
             )));
         }
-        // What a module says about itself comes from its newest version, so adding an older one
-        // doesn't put old words back.
-        if !module.versions.iter().any(|v| Version::parse(&v.version).is_ok_and(|v| v > version)) {
+        // What a module says about itself comes from the newest version of its steadiest channel,
+        // so an older one doesn't put old words back, and a nightly build doesn't speak for a release.
+        if !module.versions.iter().any(|v| v.version.parse().is_ok_and(|v: Release| speaks_before(&v, &release))) {
+            let (icon, shots, files) = pictures_of(path, &m)?;
+            (module.icon, module.screenshots) = (icon, shots);
+            pictures.extend(files);
             (module.name, module.summary, module.repo) = (m.name.clone(), m.summary.clone(), m.repo.clone());
             if !m.categories.is_empty() {
                 module.categories = m.categories.clone();
@@ -231,11 +276,14 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
         ports.sort();
         ports.dedup();
         let published = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second()).expect("now is a time").to_string();
-        let at = match module.versions.iter().position(|v| Version::parse(&v.version).is_ok_and(|v| v == version)) {
+        let at = match module.versions.iter().position(|v| v.version.parse().is_ok_and(|v: Release| v == release)) {
             Some(j) => j,
             None => {
                 let v = witty_hostkit::catalog::Version {
                     version: m.version.clone(),
+                    channel: release.channel(),
+                    line: None,
+                    data: None,
                     api: String::new(),
                     server: String::new(),
                     status: String::new(),
@@ -256,6 +304,7 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
         };
         let v = &mut module.versions[at];
         (v.api, v.server, v.status, v.capabilities) = (m.api.clone(), m.server.clone(), m.status.clone(), capabilities);
+        (v.channel, v.line, v.data) = (release.channel(), m.said_line().map(Into::into), m.keeps());
         v.view_images = view_images;
         v.ports = ports;
         (v.screens, v.adds) = adds_of(path, &m)?;
@@ -285,27 +334,33 @@ pub fn add(file: &Path, packages: &[PathBuf], base: Option<&str>, changelog: Opt
             }
         };
         v.packages.sort_by(|a, b| a.platform.cmp(&b.platform));
-        module.versions.sort_by(|a, b| {
-            newest_first(
-                &Version::parse(&a.version).unwrap_or(Version::new(0, 0, 0)),
-                &Version::parse(&b.version).unwrap_or(Version::new(0, 0, 0)),
-            )
+        module.versions.sort_by(|a, b| match (a.version.parse::<Release>(), b.version.parse()) {
+            (Ok(a), Ok(b)) => a.listed(&b),
+            _ => a.version.cmp(&b.version),
         });
         catalog.modules.sort_by(|a, b| a.id.cmp(&b.id));
-        done.push(Added { id: m.id, version: m.version, platform, url, replaced, new_module });
+        done.push(Added { id: m.id, version: m.version, channel: release.channel(), platform, url, replaced, new_module });
     }
     let bytes = catalog.to_bytes();
     let found = problems(&bytes).0;
     if !found.is_empty() {
         return Err(found);
     }
+    // The pictures first, so the catalogue never names one that isn't there.
+    let listed = |url: &str| catalog.modules.iter().any(|m| m.icon.iter().chain(&m.screenshots).any(|p| p.url == url));
+    for (url, bytes) in pictures.iter().filter(|(url, _)| listed(url)) {
+        let to = file.with_file_name("").join(url);
+        std::fs::create_dir_all(to.parent().unwrap_or(&to)).map_err(io(&to))?;
+        pack::write_file(&to, bytes)?;
+    }
     pack::write_file(file, &bytes)?;
     Ok(done)
 }
 
 /// Every problem in the catalogue's bytes, and how many modules and versions it lists. What the
-/// schema says; that modules are sorted by id and each one's versions newest first, with none
-/// twice; and that a version has one package for each platform, or one for every platform.
+/// schema says; that a version, its channel and its line agree; that modules are sorted by id and
+/// each one's versions as [`Release::listed`] has them, with none twice; and that a version has one
+/// package for each platform, or one for every platform.
 fn problems(bytes: &[u8]) -> (Vec<Diagnostic>, usize, usize) {
     let mut found = vec![];
     if bytes.len() > LARGEST {
@@ -322,6 +377,7 @@ fn problems(bytes: &[u8]) -> (Vec<Diagnostic>, usize, usize) {
         _ => {}
     }
     found.extend(witty_schemas::check_catalog(&doc).into_iter().map(|m| unsound(m.message).at("catalog.json", m.pointer)));
+    found.extend(disagreements(&doc));
 
     let (mut modules, mut versions) = (0, 0);
     let list = doc["modules"].as_array().cloned().unwrap_or_default();
@@ -341,16 +397,19 @@ fn problems(bytes: &[u8]) -> (Vec<Diagnostic>, usize, usize) {
         last = Some(id);
         let vs = m["versions"].as_array().cloned().unwrap_or_default();
         versions += vs.len();
-        let mut before: Option<Version> = None;
+        let mut before: Option<Release> = None;
         let mut had = vec![];
         for (j, v) in vs.iter().enumerate() {
             let at = format!("/modules/{i}/versions/{j}");
-            if let Some(now) = v["version"].as_str().and_then(|s| Version::parse(s).ok()) {
+            if let Some(now) = v["version"].as_str().and_then(|s| s.parse::<Release>().ok()) {
                 if had.contains(&now) {
                     found.push(unsound(format!("{id} {now} is listed twice")).at("catalog.json", &at));
-                } else if before.as_ref().is_some_and(|b| *b < now) {
+                } else if before.as_ref().is_some_and(|b| b.listed(&now).is_gt()) {
                     found.push(
-                        unsound(format!("{id} {now} comes after an older version: versions are newest first")).at("catalog.json", &at),
+                        unsound(format!(
+                            "{id} {now} is out of order: versions with a number come first, then testing builds, then nightly ones, each newest first"
+                        ))
+                        .at("catalog.json", &at),
                     );
                 }
                 before = Some(now.clone());
@@ -443,8 +502,9 @@ mod tests {
     /// The same, with more in the manifest: a comma first.
     fn package_with(d: &Path, id: &str, version: &str, program: Option<&str>, key: &Path, more: &str) -> PathBuf {
         let runs = if program.is_some() { r#","processes":{"main":{"limits":{"memory":"8MB","cpu":0.1}}}"# } else { "" };
+        let line = if version.contains("-testing.") || version.contains("-nightly.") { r#","line":"0.5""# } else { "" };
         let manifest = format!(
-            r#"{{"id":"{id}","name":"Name of {id}","version":"{version}","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","summary":"Does {id}.","repo":"someone/{id}","categories":["tools"],"permissions":[{{"capability":"notify","why":"Tells people what happened."}}]{runs}{more}}}"#
+            r#"{{"id":"{id}","name":"Name of {id}","version":"{version}"{line},"publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","summary":"Does {id}.","repo":"someone/{id}","categories":["tools"],"permissions":[{{"capability":"notify","why":"Tells people what happened."}}]{runs}{more}}}"#
         );
         let mut files = pack::Files::new();
         files.insert("witty.json".into(), manifest.into_bytes());
@@ -580,11 +640,113 @@ mod tests {
         assert_eq!(v["adds"], serde_json::json!({"routes": 1, "views": ["play"], "settings": ["General"], "data": true}));
         assert!(doc["modules"][0]["versions"][1].get("screens").is_none(), "nothing to say");
         assert_eq!(doc["modules"][0]["versions"][1]["version"], "1.0.0");
+        assert_eq!((&v["channel"], &v["data"]), (&"stable".into(), &serde_json::json!({"format": 1, "migratesFrom": 1})));
+        assert!(doc["modules"][0]["versions"][1].get("data").is_none() && v.get("line").is_none());
         witty_hostkit::catalog::parse_catalog(&std::fs::read(&file).unwrap()).unwrap();
     }
 
-    /// Puts more files in a package that `package_with` made, and signs it again.
+    #[test]
+    fn a_catalogue_has_one_order_whatever_was_added_first() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let want = [
+            "1.10.0-beta",
+            "1.2.0",
+            "1.2.0-alpha",
+            "2026.12.22-testing.10",
+            "2026.12.22-testing.9",
+            "2026.12.23-nightly.1",
+            "2026.2.3-nightly.4",
+        ];
+        let all: Vec<_> = want.iter().map(|v| package(d.path(), "bee", v, None, &k)).collect();
+        for turn in 0..all.len() {
+            let file = d.path().join(format!("{turn}.json"));
+            let mut some = all.clone();
+            some.rotate_left(turn);
+            some.swap(1, 4);
+            let done = add(&file, &some, None, None, None).unwrap();
+            assert_eq!(done.iter().filter(|a| a.channel == Channel::Nightly).count(), 2);
+            let doc = read(&file);
+            let vs = doc["modules"][0]["versions"].as_array().unwrap();
+            assert_eq!(vs.iter().map(|v| v["version"].as_str().unwrap()).collect::<Vec<_>>(), want);
+            let channels: Vec<_> = vs.iter().map(|v| v["channel"].as_str().unwrap()).collect();
+            assert_eq!(channels, ["beta", "stable", "alpha", "testing", "testing", "nightly", "nightly"]);
+            assert!(vs.iter().all(|v| v["line"].as_str() == v["version"].as_str().unwrap().contains("2026").then_some("0.5")));
+            assert!(check(&file, None).problems.iter().all(|p| p.code == "WM6006"), "only unsigned");
+        }
+        // Another order is a mistake, and so is a channel that isn't the version's.
+        let file = d.path().join("0.json");
+        let mut doc = read(&file);
+        doc["modules"][0]["versions"].as_array_mut().unwrap().swap(2, 3);
+        doc["modules"][0]["versions"][0]["channel"] = "stable".into();
+        std::fs::write(&file, doc.to_string()).unwrap();
+        let found = check(&file, None).problems;
+        assert!(found.iter().any(|p| p.message.contains("out of order")), "{found:?}");
+        assert!(found.iter().any(|p| p.pointer == "/modules/0/versions/0/channel"), "{found:?}");
+        // Nothing is added to a catalogue that has such an entry.
+        assert_eq!(code_of(add(&file, &all[..1], None, None, None)), "WM6014");
+    }
+
+    #[test]
+    fn the_steadiest_channel_speaks_for_a_module() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, _) = key(d.path(), "a.key");
+        let file = d.path().join("catalog.json");
+        // Each version has its own words and pictures: its number is the width.
+        let make = |version: &str, width: u32| {
+            let more = format!(
+                r#","name":"From {width}","summary":"Says {width}.","categories":["c{width}"],"icon":"icon.svg","screenshots":["one.png","two.png"]"#
+            );
+            let p = package_with(d.path(), "bee", version, None, &k, &more);
+            let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 8"/>"#);
+            add_bytes(&p, &[("icon.svg", svg.as_bytes()), ("one.png", &picture::png(width, 9)), ("two.png", &picture::png(width, 10))], &k);
+            p
+        };
+        for (version, width, speaks) in [
+            ("2026.12.22-nightly.1", 1, 1),
+            ("2026.12.23-nightly.1", 2, 2),
+            ("2026.12.22-nightly.2", 3, 2),
+            ("2026.12.20-testing.1", 4, 4),
+            ("2026.12.24-nightly.1", 5, 4),
+            ("0.6.0-alpha", 6, 6),
+            ("2026.12.25-testing.1", 7, 6),
+            ("0.4.0-beta", 8, 8),
+            ("0.7.0-alpha", 9, 8),
+            ("2026.12.25-nightly.1", 10, 8),
+            ("0.3.0", 11, 11),
+            ("0.8.0-beta", 12, 11),
+            ("2026.12.26-nightly.1", 13, 11),
+            ("0.2.0", 14, 11),
+            ("0.3.1", 15, 15),
+        ] {
+            add(&file, &[make(version, width)], None, None, None).unwrap();
+            let m = &read(&file)["modules"][0];
+            assert_eq!((&m["name"], &m["summary"]), (&format!("From {speaks}").into(), &format!("Says {speaks}.").into()), "{version}");
+            assert_eq!(m["categories"], serde_json::json!([format!("c{speaks}")]), "{version}");
+            assert_eq!((&m["icon"]["width"], &m["icon"]["type"]), (&speaks.into(), &"image/svg+xml".into()), "{version}");
+            let shots = m["screenshots"].as_array().unwrap();
+            assert_eq!(shots.iter().map(|s| s["width"].as_u64().unwrap()).collect::<Vec<_>>(), [speaks; 2], "{version}");
+            // Every picture is there, and is what the entry says.
+            for p in shots.iter().chain([&m["icon"]]) {
+                let bytes = std::fs::read(d.path().join(p["url"].as_str().unwrap())).unwrap();
+                assert_eq!(p["sha256"].as_str().unwrap(), pack::hex(&sha2::Sha256::digest(&bytes)));
+                assert_eq!(p["size"].as_u64().unwrap(), bytes.len() as u64);
+            }
+        }
+        // A picture no store can show isn't listed, and nothing is changed.
+        let before = std::fs::read(&file).unwrap();
+        let p = make("0.3.2", 16);
+        add_bytes(&p, &[("one.png", b"GIF89a")], &k);
+        assert_eq!(code_of(add(&file, &[p], None, None, None)), "WM6020");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
     fn add_files(package: &Path, more: &[(&str, &str)], key: &Path) {
+        add_bytes(package, &more.iter().map(|(n, t)| (*n, t.as_bytes())).collect::<Vec<_>>(), key);
+    }
+
+    /// Puts more files in a package that `package_with` made, and signs it again.
+    fn add_bytes(package: &Path, more: &[(&str, &[u8])], key: &Path) {
         let mut z = zip::ZipArchive::new(std::fs::File::open(package).unwrap()).unwrap();
         let mut files = pack::Files::new();
         for i in 0..z.len() {
@@ -596,7 +758,7 @@ mod tests {
                 files.insert(name, b);
             }
         }
-        files.extend(more.iter().map(|(n, b)| ((*n).to_owned(), b.as_bytes().to_vec())));
+        files.extend(more.iter().map(|(n, b)| ((*n).to_owned(), b.to_vec())));
         let digests: String = files.iter().map(|(n, b)| format!("{}  {n}\n", pack::hex(&sha2::Sha256::digest(b)))).collect();
         files.insert(pack::DIGESTS.into(), digests.into_bytes());
         pack::write(package, &files).unwrap();
@@ -696,7 +858,7 @@ mod tests {
         std::fs::write(&file, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
         let found = check(&file, None).problems;
         let text: Vec<_> = found.iter().map(|d| d.message.as_str()).collect();
-        for want in ["sorted by id", "listed twice", "newest first", "two packages for any-any", "shorter than 1"] {
+        for want in ["sorted by id", "listed twice", "out of order", "two packages for any-any", "shorter than 1"] {
             assert!(text.iter().any(|t| t.contains(want)), "{want}: {text:#?}");
         }
         assert_eq!(code_of(sign(&file, &store)), "WM6014");

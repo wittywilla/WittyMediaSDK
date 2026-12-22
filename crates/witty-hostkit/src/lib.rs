@@ -155,8 +155,8 @@ pub const CODES: &[Code] = &[
     Code {
         code: "WM6011",
         title: "Not newer than what is installed",
-        explain: "The same version with other contents, or a newer version, is already installed. A module only goes forward, because its data may not fit older code.",
-        fix: "Install a newer version. While making a module, raise its version, or use witty dev.",
+        explain: "The same version with other contents is already installed, or the channel the module follows already gave a newer one. On one channel a module only goes forward.",
+        fix: "Install a newer version, or choose another channel. While making a module, raise its version, or use witty dev.",
     },
     Code {
         code: "WM6012",
@@ -173,8 +173,20 @@ pub const CODES: &[Code] = &[
     Code {
         code: "WM6014",
         title: "The catalogue isn't sound",
-        explain: "The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, versions newest first), or lists something twice, so a server can't trust what it offers.",
+        explain: "The catalogue isn't what schemas/7/catalog.json says, is larger than 8 MB, isn't sorted (modules by id, and versions by kind, newest first), lists something twice, or has an entry whose channel or line isn't its version's, so a server can't trust what it offers.",
         fix: "Make it with witty catalog add, which keeps it sorted, and look for what is wrong with witty catalog check.",
+    },
+    Code {
+        code: "WM6023",
+        title: "It can't open the data",
+        explain: "The module's data was kept by a later build than this one, or it is older than this one can bring up to date. Installing it could lose what people have saved.",
+        fix: "Stay on the version there is. The change of channel can be made once the channel has a build that opens the data.",
+    },
+    Code {
+        code: "WM6024",
+        title: "Not on that channel",
+        explain: "The package is on another channel than the module follows, and that channel doesn't offer it. Nightly and testing have only their own builds. Alpha, beta and stable have theirs and what is steadier.",
+        fix: "Choose the package's channel for the module, or get a package of the channel it follows.",
     },
     Code {
         code: "WM6015",

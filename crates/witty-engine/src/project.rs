@@ -10,7 +10,7 @@ use std::{
 };
 use witty_diag::Diagnostic;
 use witty_host::{Options, WittyHost};
-use witty_manifest::Manifest;
+use witty_manifest::{Manifest, release};
 
 /// A module whose manifest could be read.
 #[derive(Debug)]
@@ -29,24 +29,25 @@ pub fn check(dir: &Path) -> (Option<Project>, Vec<Diagnostic>) {
     let mut c = witty_manifest::check(dir, Some(witty_screens_kit::lint));
     c.found.extend(crate::weight::check(dir));
     c.found.extend(crate::pack::unlicensed(dir));
+    c.found.extend(c.manifest.iter().flat_map(|m| crate::picture::check(dir, m)));
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.into());
     let p = c.manifest.map(|manifest| Project { dir, manifest, routes: c.routes });
     c.found.extend(p.iter().flat_map(Project::calls));
     (p, c.found)
 }
 
-/// Says whether a server version is in the `server` range of the module in a folder. `Err` when
-/// the version isn't one.
-pub fn check_server(dir: &Path, manifest: &Manifest, server: &str) -> Result<Option<Diagnostic>, String> {
+/// Says whether a server version is in the `server` range of the module in a folder. A server whose
+/// version is a date is known by its line, such as `0.10`. `Err` when the version isn't one.
+pub fn check_server(dir: &Path, manifest: &Manifest, server: &str, line: Option<&str>) -> Result<Option<Diagnostic>, String> {
     let version = server.strip_prefix('v').unwrap_or(server);
-    match witty_manifest::fits(&manifest.server, version) {
+    version.parse::<release::Release>()?.line(line)?;
+    match release::fits(&manifest.server, version, line) {
         Some(true) => Ok(None),
         Some(false) => {
             let text = std::fs::read_to_string(dir.join(witty_manifest::FILE)).unwrap_or_default();
             let why = format!("it runs on servers {}, and that doesn't include {version}", manifest.server);
             Ok(Some(Diagnostic::new(&crate::WM6021, why).at(witty_manifest::FILE, "/server").locate(&text)))
         }
-        None if semver::Version::parse(version).is_err() => Err(format!("{server:?} isn't a server version such as 0.10.3-alpha")),
         None => Err(format!("the range {:?} in witty.json can't be read", manifest.server)),
     }
 }
@@ -121,13 +122,17 @@ mod tests {
         std::fs::write(d.path().join(witty_manifest::FILE), text).unwrap();
         let m = witty_manifest::parse(text).unwrap();
         for ok in ["0.10.2-alpha", "0.10.3-beta", "v0.10.9", "0.10.99"] {
-            assert_eq!(check_server(d.path(), &m, ok), Ok(None), "{ok}");
+            assert_eq!(check_server(d.path(), &m, ok, None), Ok(None), "{ok}");
         }
         for not in ["0.10.1-alpha", "0.11.0-alpha", "0.11.0", "1.0.0"] {
-            let found = check_server(d.path(), &m, not).unwrap().unwrap_or_else(|| panic!("{not}"));
+            let found = check_server(d.path(), &m, not, None).unwrap().unwrap_or_else(|| panic!("{not}"));
             assert_eq!((found.code.as_str(), found.pointer.as_str(), found.line), ("WM6021", "/server", 2), "{not}");
             assert!(found.message.contains(not), "{}", found.message);
         }
-        assert!(check_server(d.path(), &m, "soon").is_err());
+        assert!(check_server(d.path(), &m, "soon", None).is_err());
+        let day = "2026.12.22-nightly.1";
+        assert_eq!(check_server(d.path(), &m, day, Some("0.10")), Ok(None));
+        assert!(check_server(d.path(), &m, day, Some("0.11")).unwrap().is_some());
+        assert!(check_server(d.path(), &m, day, None).unwrap_err().contains("line"));
     }
 }

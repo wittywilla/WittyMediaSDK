@@ -11,7 +11,10 @@ use std::{
     path::{Path, PathBuf},
 };
 use witty_diag::Diagnostic;
-use witty_manifest::{FILE, fits};
+use witty_manifest::{
+    FILE,
+    release::{Release, fits},
+};
 
 type Result<T> = std::result::Result<T, Vec<Diagnostic>>;
 
@@ -35,11 +38,16 @@ impl Bump {
             "patch" => Ok(Self::Patch),
             "minor" => Ok(Self::Minor),
             "major" => Ok(Self::Major),
-            v => Version::parse(v.strip_prefix('v').unwrap_or(v))
+            v => numbered(v.strip_prefix('v').unwrap_or(v))
                 .map(Self::Exact)
-                .map_err(|_| format!("{v:?} is neither patch, minor, major nor a version such as 1.2.3")),
+                .ok_or_else(|| format!("{v:?} is neither patch, minor, major nor a version such as 1.2.3")),
         }
     }
+}
+
+/// A version that is a number. A module's source never has a date for one.
+fn numbered(v: &str) -> Option<Version> {
+    v.parse::<Release>().ok()?.numbered().cloned()
 }
 
 /// What a bump changed.
@@ -94,7 +102,8 @@ pub fn bump(dir: &Path, by: &Bump, note: Option<&str>, changelog: Option<&Path>,
         d.iter_mut().for_each(|d| d.file = FILE.into());
         d
     })?;
-    let current = Version::parse(&manifest.version).map_err(|e| wrong(format!("{FILE} has the version {:?}: {e}", manifest.version)))?;
+    let current = numbered(&manifest.version)
+        .ok_or_else(|| wrong(format!("{FILE} has the version {}, and only a number can be raised", manifest.version)))?;
     let new = next(&current, by)?;
     let (from, to) = (current.to_string(), new.to_string());
 
@@ -202,7 +211,7 @@ pub fn raise_range(range: &str, version: &str) -> std::result::Result<String, St
         }
     }
     let out = std::iter::once(format!(">={version}")).chain(upper).collect::<Vec<_>>().join(" ");
-    match fits(&out, version) {
+    match fits(&out, version, None) {
         Some(true) => Ok(out),
         _ => Err(format!("{version} is beyond the upper end of {range:?}: change the range by hand")),
     }

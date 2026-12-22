@@ -6,9 +6,9 @@
 //! offering, and a host checks it when it installs or updates.
 
 use crate::{CODES, package::signed_by};
-use semver::Version;
 use serde::{Deserialize, Serialize};
 use witty_diag::{Code, Diagnostic};
+use witty_manifest::release::Release;
 
 /// The list's file name, beside the module.
 pub const FILE: &str = "withdrawals.json";
@@ -49,7 +49,7 @@ pub struct Withdrawals {
     pub format: u32,
     /// The module's id.
     pub module: String,
-    /// The versions taken back, sorted by version.
+    /// The versions taken back, in the order of [`Release::listed`].
     pub withdrawn: Vec<Entry>,
 }
 
@@ -91,11 +91,8 @@ pub fn read_withdrawals(bytes: &[u8], sig: &[u8], key: Option<&str>) -> Result<W
 
 /// The entry for a version, when it was withdrawn.
 pub fn withdrawn<'a>(list: &'a Withdrawals, version: &str) -> Option<&'a Entry> {
-    let want = Version::parse(version.strip_prefix('v').unwrap_or(version));
-    list.withdrawn.iter().find(|e| match (&want, Version::parse(&e.version)) {
-        (Ok(w), Ok(v)) => *w == v,
-        _ => e.version == version,
-    })
+    let want: Release = version.strip_prefix('v').unwrap_or(version).parse().ok()?;
+    list.withdrawn.iter().find(|e| e.version.parse().is_ok_and(|v: Release| v == want))
 }
 
 impl Withdrawals {
@@ -134,7 +131,11 @@ mod tests {
         Withdrawals {
             format: FORMAT,
             module: "hello".into(),
-            withdrawn: vec![entry("1.0.0", Severity::Broken), entry("1.1.0-beta.2", Severity::Security)],
+            withdrawn: vec![
+                entry("1.1.0-beta.2", Severity::Security),
+                entry("1.0.0", Severity::Broken),
+                entry("2026.12.22-testing.1", Severity::Broken),
+            ],
         }
     }
 
@@ -152,6 +153,7 @@ mod tests {
         assert_eq!(read_withdrawals(&bytes, &sig, Some(&public)).unwrap(), l);
         assert_eq!(withdrawn(&l, "1.0.0").unwrap().severity, Severity::Broken);
         assert_eq!(withdrawn(&l, "v1.1.0-beta.2").unwrap().severity, Severity::Security);
+        assert!(withdrawn(&l, "2026.12.22-testing.1").is_some() && withdrawn(&l, "2026.12.22-nightly.1").is_none());
         assert!(withdrawn(&l, "1.1.0-beta").is_none() && withdrawn(&l, "2.0.0").is_none() && withdrawn(&l, "x").is_none());
         assert!(bytes.ends_with(b"}\n"));
     }

@@ -11,7 +11,6 @@ use crate::{
 };
 use base64::prelude::{BASE64_STANDARD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
-use semver::Version;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -20,7 +19,10 @@ use std::{
     path::{Path, PathBuf},
 };
 use witty_diag::Diagnostic;
-use witty_manifest::{FILE, Manifest};
+use witty_manifest::{
+    FILE, Manifest,
+    release::{Channel, Release, Server, fits, has_api},
+};
 use zip::ZipArchive;
 
 /// The list of every file's digest, in a package.
@@ -221,31 +223,40 @@ pub fn verify(file: &Path, key: Option<&str>) -> Result<(Manifest, String)> {
     Ok((p.manifest()?, by))
 }
 
-/// Whether a server with module API `has` (as `7.2`) can run what needs `needs`.
-pub fn has_api(has: &str, needs: &str) -> bool {
-    let number = |s: &str| -> Option<(u64, u64)> {
-        let (a, b) = s.split_once('.').unwrap_or((s, "0"));
-        Some((a.parse().ok()?, b.parse().ok()?))
-    };
-    number(has).zip(number(needs)).is_some_and(|(h, n)| h.0 == n.0 && h.1 >= n.1)
+/// The version of something a server has: a module, or a shared feature one offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Has {
+    /// The version.
+    pub version: String,
+    /// Its line, when the version is a date.
+    pub line: Option<String>,
 }
 
 /// Everything a module needs that a server doesn't offer, each with the range it asks for: the
-/// server's version, the module API, and the shared features it uses and can't do without.
-/// `features` are those on offer, by name, with their versions.
-pub fn needs(m: &Manifest, server: &str, api: &str, features: &BTreeMap<String, String>) -> Vec<Diagnostic> {
+/// server's version, the module API, the modules it is built on, and the shared features it uses
+/// and can't do without. `modules` are those installed, by id, and `features` those on offer, by
+/// name.
+pub fn needs(m: &Manifest, server: &Server<'_>, modules: &BTreeMap<String, Has>, features: &BTreeMap<String, Has>) -> Vec<Diagnostic> {
     let mut found = vec![];
     let mut wrong = |at: &str, why: String| found.extend(problem("WM6010", Path::new(FILE), why).into_iter().map(|d| d.at(FILE, at)));
-    if !has_api(api, &m.api) {
-        wrong("/api", format!("it needs module API {}, and this server has {api}", m.api));
+    if !has_api(server.api, &m.api) {
+        wrong("/api", format!("it needs module API {}, and this server has {}", m.api, server.api));
     }
-    if witty_manifest::fits(&m.server, server) != Some(true) {
-        wrong("/server", format!("it runs on servers {}, and this one is {server}", m.server));
+    if fits(&m.server, server.version, server.line) != Some(true) {
+        wrong("/server", format!("it runs on servers {}, and this one is {}", m.server, server.version));
+    }
+    let lacks = |range: &str, has: Option<&Has>| has.is_none_or(|h| fits(range, &h.version, h.line.as_deref()) != Some(true));
+    for (id, range) in &m.requires {
+        let has = modules.get(id);
+        if lacks(range, has) {
+            let there = has.map_or_else(|| "isn't installed".into(), |h| format!("is installed at {}", h.version));
+            wrong(&format!("/requires/{id}"), format!("it needs the module {id} {range}, which {there}"));
+        }
     }
     for (i, u) in m.uses.iter().enumerate().filter(|(_, u)| !u.optional) {
         let has = features.get(&u.name);
-        if has.is_none_or(|v| witty_manifest::fits(&u.range, v) != Some(true)) {
-            let offered = has.map_or_else(|| "no module offers".into(), |v| format!("is offered at {v}"));
+        if lacks(&u.range, has) {
+            let offered = has.map_or_else(|| "no module offers".into(), |h| format!("is offered at {}", h.version));
             wrong(&format!("/uses/{i}"), format!("it needs {} {}, which {offered}", u.name, u.range));
         }
     }
@@ -255,12 +266,21 @@ pub fn needs(m: &Manifest, server: &str, api: &str, features: &BTreeMap<String, 
 /// The host a package is installed on.
 #[derive(Debug, Clone, Copy)]
 pub struct Host<'a> {
-    /// The server's version.
-    pub version: &'a str,
-    /// The module API it has, as `7.0`.
-    pub api: &'a str,
+    /// The server.
+    pub server: Server<'a>,
     /// Its platform, as `linux-x64`.
     pub platform: &'a str,
+}
+
+/// What is there of a module, and what someone chose for it.
+#[derive(Debug, Clone, Copy)]
+pub struct Choice<'a> {
+    /// The channel it follows.
+    pub channel: Channel,
+    /// The version in use, when there is one. Its folder is there.
+    pub installed: Option<&'a str>,
+    /// The format its data has now. `None` when it has none.
+    pub data: Option<u32>,
 }
 
 /// A module that was installed. It isn't turned on: an administrator agrees to what it asks first.
@@ -278,12 +298,23 @@ pub struct Installed {
 }
 
 /// Puts a package at `<modules>/<id>/<version>`, whole or not at all. With a key, the package must
-/// be by it. Without one, it must be by whoever signed the version that is there already, if one
-/// is. Versions that are there stay: the host removes them once the new one runs.
+/// be by it. Without one, it must be by whoever signed the version in use, or without one in use,
+/// every version that is there. Versions that are there stay: the host removes them once the new
+/// one runs.
+///
+/// The channel must offer it, and it must open the data there is. When the channel also offers the
+/// version in use, it must be newer. Otherwise the channel was changed, and its number may be any.
 ///
 /// With its publisher's list of withdrawn versions, a version withdrawn for security is refused,
 /// and one that is broken is installed, and the result says so.
-pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, withdrawals: Option<&Withdrawals>) -> Result<Installed> {
+pub fn install(
+    file: &Path,
+    key: Option<&str>,
+    host: &Host<'_>,
+    modules: &Path,
+    choice: &Choice<'_>,
+    withdrawals: Option<&Withdrawals>,
+) -> Result<Installed> {
     let mut p = Package::open(file)?;
     let by = p.signed(key)?;
     let m = p.manifest()?;
@@ -298,12 +329,8 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     if let Some(e) = withdrawal.as_ref().filter(|e| e.severity == Severity::Security) {
         return Err(problem("WM6012", file, format!("{} {} was withdrawn for security on {}: {}", m.id, m.version, e.at, e.reason)));
     }
-    if !has_api(host.api, &m.api) {
-        return Err(wrong(format!("it needs module API {}, and this server has {}", m.api, host.api)));
-    }
-    if witty_manifest::fits(&m.server, host.version) != Some(true) {
-        return Err(wrong(format!("it runs on servers {}, and this one is {}", m.server, host.version)));
-    }
+    let offer = m.offer().map_err(&wrong)?;
+    offer.runs_on(&host.server).map_err(|why| wrong(why.to_string()))?;
     for (name, process) in &m.processes {
         let program = process.path(name, host.platform);
         if !p.digests.contains_key(&program) && !p.digests.contains_key(&format!("{program}.exe")) {
@@ -312,19 +339,35 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     }
 
     let own = modules.join(&m.id);
-    let new = Version::parse(&m.version).map_err(|e| wrong(e.to_string()))?;
-    let there = std::fs::read_dir(&own).into_iter().flatten().flatten();
-    let there = there.filter_map(|d| Some((Version::parse(d.file_name().to_str()?).ok()?, d.path()))).max();
-    if let Some((old, dir)) = there {
-        let signed = std::fs::read_to_string(dir.join(SIGNATURE)).unwrap_or_default();
-        if key.is_none() && signed.split(' ').next() != Some(&by) {
-            return Err(problem("WM6006", file, format!("it is signed with another key than the installed version, {by}")));
+    if key.is_none() {
+        let there = std::fs::read_dir(&own).into_iter().flatten().flatten().filter_map(|d| d.file_name().into_string().ok());
+        let there: Vec<String> = match choice.installed {
+            Some(v) => vec![v.into()],
+            None => there.filter(|v| v.parse::<Release>().is_ok()).collect(),
+        };
+        for v in there {
+            let signed = std::fs::read_to_string(own.join(&v).join(SIGNATURE)).unwrap_or_default();
+            if signed.split(' ').next() != Some(&by) {
+                return Err(problem("WM6006", file, format!("it is signed with another key than {v}, which is installed: {by}")));
+            }
         }
-        if old == new && std::fs::read(dir.join(DIGESTS)).is_ok_and(|d| d == p.list) {
+    }
+    let (new, channel) = (&offer.release, choice.channel);
+    if !channel.offers(new) {
+        return Err(problem("WM6024", file, format!("{} is on {}, and {channel} doesn't offer that", new.shown(), new.channel())));
+    }
+    offer.opens(choice.data).map_err(|why| problem("WM6023", file, why))?;
+    let dir = own.join(&m.version);
+    if dir.exists() {
+        if std::fs::read(dir.join(DIGESTS)).is_ok_and(|d| d == p.list) {
             return Ok(Installed { manifest: m, by, dir, withdrawn: withdrawal });
         }
-        if old >= new {
-            return Err(problem("WM6011", file, format!("it is {new}, and {old} is installed")));
+        return Err(problem("WM6011", file, format!("{} is there already, with other contents", new.shown())));
+    }
+    if let Some(v) = choice.installed {
+        let old: Release = v.parse().map_err(&wrong)?;
+        if channel.offers(&old) && new.newer_than(&old) != Some(true) {
+            return Err(problem("WM6011", file, format!("it is {}, and {} is installed", new.shown(), old.shown())));
         }
     }
 
@@ -338,7 +381,6 @@ pub fn install(file: &Path, key: Option<&str>, host: &Host<'_>, modules: &Path, 
     std::fs::create_dir(staged.0.join("META-INF")).map_err(io)?;
     std::fs::write(staged.0.join(DIGESTS), &p.list).map_err(io)?;
     std::fs::write(staged.0.join(SIGNATURE), signature).map_err(io)?;
-    let dir = own.join(&m.version);
     std::fs::rename(&staged.0, &dir).map_err(io)?;
     Ok(Installed { manifest: m, by, dir, withdrawn: withdrawal })
 }
@@ -368,16 +410,30 @@ fn names_every_system_can_use() {
 fn a_server_says_everything_it_doesnt_offer() {
     let m = witty_manifest::parse(
         r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7.2",
-        "server":">=0.10.0-alpha","uses":[{"name":"disc.analysis","range":"^1.2.0"},{"name":"example.extra","range":"^1.0.0","optional":true}]}"#,
+        "server":">=0.10.0-alpha","requires":{"shelf":">=0.5.2"},
+        "uses":[{"name":"disc.analysis","range":"^1.2.0"},{"name":"example.extra","range":"^1.0.0","optional":true}]}"#,
     )
     .unwrap();
-    let offers = |v: &str| BTreeMap::from([("disc.analysis".to_owned(), v.to_owned())]);
-    assert!(needs(&m, "0.10.1-alpha", "7.2", &offers("1.3.0")).is_empty());
-    let found = needs(&m, "0.9.5", "7.1", &offers("1.0.0"));
+    let has = |name: &str, v: &str, line: Option<&str>| {
+        BTreeMap::from([(name.to_owned(), Has { version: v.into(), line: line.map(Into::into) })])
+    };
+    let (shelf, disc) = (|v, line| has("shelf", v, line), |v, line| has("disc.analysis", v, line));
+    let server = |version, line, api| Server { version, line, api };
+    let now = server("0.10.1-alpha", None, "7.2");
+    assert!(needs(&m, &now, &shelf("0.5.2", None), &disc("1.3.0", None)).is_empty());
+    let found = needs(&m, &server("0.9.5", None, "7.1"), &shelf("0.5.1", None), &disc("1.0.0", None));
     assert_eq!(
         found.iter().map(|d| (d.code.as_str(), d.pointer.as_str())).collect::<Vec<_>>(),
-        [("WM6010", "/api"), ("WM6010", "/server"), ("WM6010", "/uses/0")]
+        [("WM6010", "/api"), ("WM6010", "/server"), ("WM6010", "/requires/shelf"), ("WM6010", "/uses/0")]
     );
-    assert!(found[2].message.contains("^1.2.0") && found[2].message.contains("1.0.0"), "{}", found[2].message);
-    assert!(needs(&m, "0.10.1-alpha", "7.2", &BTreeMap::new())[0].message.contains("no module offers"));
+    assert!(found[3].message.contains("^1.2.0") && found[3].message.contains("1.0.0"), "{}", found[3].message);
+    let found = needs(&m, &now, &BTreeMap::new(), &BTreeMap::new());
+    assert!(found[0].message.contains("isn't installed") && found[1].message.contains("no module offers"));
+
+    // A dated build goes by its line, of a server and of a module alike.
+    let day = "2026.12.22-testing.1";
+    let dated = |a, b, c| needs(&m, &server(day, Some(a), "7.2"), &shelf(day, Some(b)), &disc(day, Some(c)));
+    assert!(dated("0.10", "0.5", "1.2").is_empty());
+    let at: Vec<_> = dated("0.9", "0.4", "1.1").into_iter().map(|d| d.pointer).collect();
+    assert_eq!(at, ["/server", "/requires/shelf", "/uses/0"]);
 }

@@ -3,7 +3,7 @@
 
 //! Packages: making, signing and checking them.
 
-use crate::{WM6007, WM6008, WM6022, build, build::Platform, project::Project};
+use crate::{WM6007, WM6008, WM6022, WM6025, build, build::Platform, project::Project};
 use base64::prelude::{BASE64_STANDARD, Engine};
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
@@ -15,7 +15,10 @@ use std::{
 };
 use witty_diag::Diagnostic;
 use witty_hostkit::package::Package;
-use witty_manifest::FILE;
+use witty_manifest::{
+    FILE,
+    release::{Channel, Line, Release},
+};
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 pub use witty_hostkit::package::{DIGESTS, SIGNATURE, verify};
@@ -27,16 +30,70 @@ fn io(p: &Path) -> impl Fn(std::io::Error) -> Vec<Diagnostic> + '_ {
     move |e| vec![Diagnostic::new(&WM6008, format!("{}: {e}", p.display()))]
 }
 
+/// A testing or nightly build to make: which one of which day, in UTC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Dated {
+    /// Testing or nightly.
+    pub channel: Channel,
+    /// A year, a month and a day.
+    pub date: (u16, u8, u8),
+    /// Which build of that day, from 1.
+    pub build: u32,
+}
+
+/// Reads a day such as `2026-12-22`.
+pub fn day(s: &str) -> std::result::Result<(u16, u8, u8), String> {
+    let d: jiff::civil::Date = s.parse().ok().filter(|_| s.len() == 10).ok_or_else(|| format!("{s:?} isn't a day, such as 2026-12-22"))?;
+    Ok(split(d))
+}
+
+/// Today, in UTC.
+pub fn today() -> (u16, u8, u8) {
+    split(jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date())
+}
+
+fn split(d: jiff::civil::Date) -> (u16, u8, u8) {
+    (d.year().unsigned_abs(), d.month().unsigned_abs(), d.day().unsigned_abs())
+}
+
+/// The version and the line a build of a module gets. Its own `witty.json` has a number, whose
+/// first two parts are the line.
+pub fn dated(version: &str, d: &Dated) -> Result<(Release, Line)> {
+    let wrong = |why| vec![Diagnostic::new(&WM6025, why).at(FILE, "/version")];
+    let own: Release = version.parse().map_err(wrong)?;
+    if own.in_progress() {
+        return Err(wrong(format!("the module's own version is {own}, and only a number says which release a build leads to")));
+    }
+    Ok((Release::dated(d.channel, d.date, d.build).map_err(wrong)?, own.line(None).map_err(wrong)?))
+}
+
 /// Builds a module for a platform and makes its package, at `dist/<id>-<version>-<platform>.wmod`.
 /// The same files always make the same package, byte for byte.
+///
+/// A testing or nightly build has its date and line in the package's `witty.json`. The module's own
+/// stays as it is.
 ///
 /// The package holds the programs (a helper's under `bundled/<platform>/`), what the manifest
 /// names, that platform's own `bundled/<platform>/` and nothing of another's, and the credits:
 /// `credits.json` and `CREDITS.md`, of the manifest's `bundled` entries and of the crates each
 /// program built with cargo links for its target. A file no package may hold (WM1041), a crate
 /// without a licence text (WM1039) or a bundled part without its credit stops it.
-pub fn pack(p: &Project, to: Platform, say: &mut dyn FnMut(&str)) -> Result<PathBuf> {
+pub fn pack(p: &Project, to: Platform, build: Option<&Dated>, say: &mut dyn FnMut(&str)) -> Result<PathBuf> {
     let mut files = Files::new();
+    let mut version = p.manifest.version.clone();
+    if let Some(d) = build {
+        let (release, line) = dated(&version, d)?;
+        version = release.to_string();
+        let path = p.dir.join(FILE);
+        let text = std::fs::read_to_string(&path).map_err(io(&path))?;
+        // Right after the version, so the rest of the file stays as it was written.
+        let text = crate::bump::set_json(&text, &["version"], &format!("{version}\", \"line\": \"{line}")).unwrap_or(text);
+        let made = witty_manifest::parse(&text)?;
+        if (&made.version, &made.line) != (&version, &line.to_string()) {
+            return Err(vec![Diagnostic::new(&WM6025, "the version can't be written into it").at(FILE, "/version")]);
+        }
+        files.insert(FILE.into(), text.into_bytes());
+    }
     let mut linked: BTreeSet<(PathBuf, Option<&'static str>)> = BTreeSet::new();
     for (name, built) in build::built(p, to, true, say)? {
         let at = match p.manifest.processes.get(&name) {
@@ -67,7 +124,7 @@ pub fn pack(p: &Project, to: Platform, say: &mut dyn FnMut(&str)) -> Result<Path
     files.insert(DIGESTS.into(), digests.into_bytes());
 
     let on = if p.manifest.processes.is_empty() { "any".to_owned() } else { to.to_string() };
-    let out = p.dir.join("dist").join(format!("{}-{}-{on}.wmod", p.manifest.id, p.manifest.version));
+    let out = p.dir.join("dist").join(format!("{}-{version}-{on}.wmod", p.manifest.id));
     write(&out, &files)?;
     Ok(out)
 }
@@ -302,9 +359,10 @@ mod tests {
     use super::*;
     use serde_json::json;
     use witty_hostkit::{
-        package::{Host, install},
+        package::{Choice, Host, install},
         withdrawals::{Entry, Severity, Withdrawals},
     };
+    use witty_manifest::release::Server;
 
     fn read(p: &Path) -> Files {
         let mut z = ZipArchive::new(BufReader::new(File::open(p).unwrap())).unwrap();
@@ -321,7 +379,7 @@ mod tests {
         std::fs::write(dir.join("witty.json"), r#"{"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","icon":"i.svg"}"#).unwrap();
         std::fs::write(dir.join("i.svg"), "<svg/>").unwrap();
         std::fs::write(dir.join("signing.key"), "not for anyone").unwrap();
-        pack(&crate::project::open(dir).unwrap(), Platform::here(), &mut |_| {}).unwrap()
+        pack(&crate::project::open(dir).unwrap(), Platform::here(), None, &mut |_| {}).unwrap()
     }
 
     fn code<T: std::fmt::Debug>(r: Result<T>) -> String {
@@ -355,11 +413,11 @@ mod tests {
         let there = d.path().join(format!("bundled/{here}"));
         std::fs::create_dir_all(&there).unwrap();
         std::fs::write(there.join("agent"), "agent").unwrap();
-        let files = read(&pack(&project(program(json!(["runner", "agent", "tool:ffmpeg"]))), here, &mut |_| {}).unwrap());
+        let files = read(&pack(&project(program(json!(["runner", "agent", "tool:ffmpeg"]))), here, None, &mut |_| {}).unwrap());
         assert_eq!(files[&format!("bin/{here}/runner")], b"runner");
         assert_eq!(files[&format!("bundled/{here}/agent")], b"agent");
         assert!(!files.contains_key(&format!("bin/{here}/agent")), "once");
-        assert_eq!(code(pack(&project(program(json!(["runner", "nowhere"]))), here, &mut |_| {})), "WM6002");
+        assert_eq!(code(pack(&project(program(json!(["runner", "nowhere"]))), here, None, &mut |_| {})), "WM6002");
     }
 
     /// A module with a helper put in by hand and a bundled library for this platform and another.
@@ -394,7 +452,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let project = bundled(d.path(), here, other, "");
         assert!(crate::project::check(d.path()).1.is_empty(), "{:?}", crate::project::check(d.path()).1);
-        let p = pack(&project, here, &mut |_| {}).unwrap();
+        let p = pack(&project, here, None, &mut |_| {}).unwrap();
         let files = read(&p);
         assert_eq!(files[&format!("bundled/{here}/libpart.so.2")], b"here");
         assert_eq!(files[&format!("bundled/{here}/{}", here.file("conv"))], b"the helper");
@@ -418,7 +476,7 @@ mod tests {
         assert_eq!(code(verify(&p, None)), "WM6005");
 
         // The helper has no program for the other platform.
-        assert_eq!(code(pack(&project, other, &mut |_| {})), "WM1040");
+        assert_eq!(code(pack(&project, other, None, &mut |_| {})), "WM1040");
     }
 
     #[test]
@@ -452,7 +510,7 @@ mod tests {
         }
         let project = Project { dir: d.path().into(), manifest: witty_manifest::parse(&manifest.to_string()).unwrap(), routes: None };
         assert!(crate::project::check(d.path()).1.is_empty(), "{:?}", crate::project::check(d.path()).1);
-        let p = pack(&project, here, &mut |_| {}).unwrap();
+        let p = pack(&project, here, None, &mut |_| {}).unwrap();
         let mut z = ZipArchive::new(BufReader::new(File::open(&p).unwrap())).unwrap();
         for (f, _) in programs.iter().chain(&others) {
             let name = format!("{tree}{f}");
@@ -471,7 +529,7 @@ mod tests {
         let project = bundled(d.path(), here, other, &extra);
         let found = crate::project::check(d.path()).1;
         assert!(found.iter().any(|f| f.code == "WM1041" && f.file == extra), "{found:?}");
-        let refused = pack(&project, here, &mut |_| {}).unwrap_err();
+        let refused = pack(&project, here, None, &mut |_| {}).unwrap_err();
         assert_eq!((refused[0].code.as_str(), refused[0].file.as_str()), ("WM1041", extra.as_str()));
         assert!(!d.path().join("dist").exists(), "no package is made");
     }
@@ -534,32 +592,36 @@ mod tests {
             let text = text.replace("1.0.0-alpha", version).replace(r#""icon""#, &format!(r#"{more}"icon""#));
             std::fs::write(dir.join(FILE), text).unwrap();
             std::fs::remove_file(p).unwrap();
-            let p = pack(&crate::project::open(&dir).unwrap(), Platform::here(), &mut |_| {}).unwrap();
+            let p = pack(&crate::project::open(&dir).unwrap(), Platform::here(), None, &mut |_| {}).unwrap();
             sign(&p, k).unwrap();
             p
         };
         let modules = d.path().join("modules");
-        let host = Host { version: "0.10.3-alpha", api: "7.2", platform: "linux-x64" };
-        let put = |p: &Path| install(p, None, &host, &modules, None);
+        let host = Host { server: Server { version: "0.10.3-alpha", line: None, api: "7.2" }, platform: "linux-x64" };
+        let any = Choice { channel: Channel::Alpha, installed: None, data: None };
+        let has = |v: &'static str| Choice { installed: Some(v), ..any };
+        let put = |p: &Path, c: Choice<'_>| install(p, None, &host, &modules, &c, None);
         let first = make("1.0.0-alpha", "", &ours);
-        let i = put(&first).unwrap();
+        let i = put(&first, any).unwrap();
         assert_eq!(i.dir, modules.join("hello/1.0.0-alpha"));
         assert!(i.dir.join("i.svg").is_file());
-        put(&first).unwrap(); // the very same again is fine
-        assert_eq!(code(put(&make("1.0.0-alpha", r#""summary":"Other","#, &ours))), "WM6011");
-        assert_eq!(code(put(&make("0.9.0", "", &ours))), "WM6011");
-        assert_eq!(code(put(&make("1.0.0-beta", "", &theirs))), "WM6006");
-        put(&make("1.0.0-beta", "", &ours)).unwrap();
+        put(&first, has("1.0.0-alpha")).unwrap(); // the very same again is fine
+        assert_eq!(code(put(&make("1.0.0-alpha", r#""summary":"Other","#, &ours), has("1.0.0-alpha"))), "WM6011");
+        assert_eq!(code(put(&make("0.9.0", "", &ours), has("1.0.0-alpha"))), "WM6011");
+        // Another publisher's, whether or not the version in use is named.
+        assert_eq!(code(put(&make("1.0.0-beta", "", &theirs), has("1.0.0-alpha"))), "WM6006");
+        assert_eq!(code(put(&make("1.0.0-beta", "", &theirs), any)), "WM6006");
+        put(&make("1.0.0-beta", "", &ours), has("1.0.0-alpha")).unwrap();
 
-        let old = Host { version: "0.9.5-alpha", ..host };
-        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, None)), "WM6010");
-        let old = Host { api: "8.0", ..host };
-        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, None)), "WM6010");
+        let old = Host { server: Server { version: "0.9.5-alpha", ..host.server }, ..host };
+        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, &any, None)), "WM6010");
+        let old = Host { server: Server { api: "8.0", ..host.server }, ..host };
+        assert_eq!(code(install(&make("1.1.0", "", &ours), None, &old, &modules, &any, None)), "WM6010");
         let runs = r#""processes":{"main":{"limits":{"memory":"8MB","cpu":0.1}}},"build":{"main":{"kind":"command","command":["sh","-c","echo > $WITTY_OUT"]}},"#;
         if cfg!(unix) {
             let p = make("1.1.0", runs, &ours);
-            assert_eq!(code(install(&p, None, &Host { platform: "other-x64", ..host }, &modules, None)), "WM6010");
-            let i = install(&p, None, &Host { platform: &Platform::here().to_string(), ..host }, &modules, None).unwrap();
+            assert_eq!(code(install(&p, None, &Host { platform: "other-x64", ..host }, &modules, &any, None)), "WM6010");
+            let i = install(&p, None, &Host { platform: &Platform::here().to_string(), ..host }, &modules, &any, None).unwrap();
             assert!(i.dir.join(format!("bin/{}/main", Platform::here())).is_file());
         }
 
@@ -568,9 +630,112 @@ mod tests {
         let mut files = read(&p);
         files.insert("i.svg".into(), b"changed".to_vec());
         write(&p, &files).unwrap();
-        assert_eq!(code(put(&p)), "WM6005");
+        assert_eq!(code(put(&p, any)), "WM6005");
         let left: Vec<_> = std::fs::read_dir(modules.join("hello")).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert!(left.iter().all(|n| n.to_str().unwrap().starts_with("1.")), "{left:?}");
+    }
+
+    /// A package of a module at a version, signed. A dated one is made as `witty pack` makes it.
+    fn release(root: &Path, version: &str, data: &str, k: &Path) -> PathBuf {
+        let dir = tempfile::tempdir_in(root).unwrap().keep();
+        let r: Release = version.parse().unwrap();
+        let own = if r.in_progress() { "0.5.2" } else { version };
+        let more = if data.is_empty() {
+            String::new()
+        } else {
+            format!(
+                r#","data":{data},"processes":{{"main":{{"limits":{{"memory":"8MB","cpu":0.1}}}}}},"permissions":[{{"capability":"data","why":"Keeps what people save."}}]"#
+            )
+        };
+        let text = format!(
+            r#"{{"id":"hello","name":"H","version":"{own}","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha"{more}}}"#
+        );
+        std::fs::write(dir.join(FILE), &text).unwrap();
+        let mut files = Files::from([(FILE.to_owned(), text.clone().into_bytes())]);
+        if r.in_progress() {
+            files.insert(FILE.into(), text.replace("\"0.5.2\"", &format!("\"{version}\",\"line\":\"0.5\"")).into_bytes());
+        }
+        if !data.is_empty() {
+            files.insert("bin/linux-x64/main".into(), b"program".to_vec());
+        }
+        let list: String = files.iter().map(|(n, b)| format!("{}  {n}\n", hex(&Sha256::digest(b)))).collect();
+        files.insert(DIGESTS.into(), list.into_bytes());
+        let p = dir.join("p.wmod");
+        write(&p, &files).unwrap();
+        sign(&p, k).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_changed_channel_installs_any_number_that_opens_the_data() {
+        let d = tempfile::tempdir().unwrap();
+        let k = d.path().join("k.key");
+        std::fs::write(&k, keygen().0).unwrap();
+        let modules = d.path().join("modules");
+        let host = Host { server: Server { version: "2026.12.22-testing.1", line: Some("0.10"), api: "7.2" }, platform: "linux-x64" };
+        let two = r#"{"format":2,"migrations":"main"}"#;
+        let put = |version: &str, data: &str, channel, installed, has| {
+            install(&release(d.path(), version, data, &k), None, &host, &modules, &Choice { channel, installed, data: has }, None)
+                .map(|i| i.dir)
+        };
+        let test = "2026.12.22-testing.1";
+        assert_eq!(put("0.6.0-alpha", two, Channel::Alpha, None, None).unwrap(), modules.join("hello/0.6.0-alpha"));
+        // From alpha to stable is a lower number, and to testing is no number at all.
+        put("0.5.0", two, Channel::Stable, Some("0.6.0-alpha"), Some(2)).unwrap();
+        put(test, two, Channel::Testing, Some("0.5.0"), Some(2)).unwrap();
+        put("2026.12.1-nightly.1", two, Channel::Nightly, Some(test), Some(2)).unwrap();
+        // On one channel it only goes forward.
+        assert_eq!(code(put("0.4.0", two, Channel::Stable, Some("0.5.0"), Some(2))), "WM6011");
+        assert_eq!(code(put("2026.12.21-testing.9", two, Channel::Testing, Some(test), Some(2))), "WM6011");
+        put("2026.12.22-testing.2", two, Channel::Testing, Some(test), Some(2)).unwrap();
+        // The channel has to offer it.
+        for (version, channel) in [("0.7.0-alpha", Channel::Beta), ("0.7.0", Channel::Testing), ("2026.12.23-testing.1", Channel::Nightly)]
+        {
+            assert_eq!(code(put(version, two, channel, None, Some(2))), "WM6024", "{version} {channel}");
+        }
+        // And it has to open the data, whichever way the number goes.
+        let why = |r: Result<PathBuf>| {
+            let e = r.unwrap_err().remove(0);
+            assert_eq!(e.code, "WM6023");
+            e.message
+        };
+        assert!(why(put("0.4.1", two, Channel::Stable, Some(test), Some(3))).contains("newer than"));
+        assert!(why(put("0.8.0", "", Channel::Stable, Some("0.5.0"), Some(1))).contains("keeps no data"));
+        let late = r#"{"format":4,"migratesFrom":3,"migrations":"main"}"#;
+        assert!(why(put("0.9.0", late, Channel::Stable, Some("0.5.0"), Some(2))).contains("too old"));
+        put("0.9.0", late, Channel::Stable, Some("0.5.0"), Some(3)).unwrap();
+        for not in ["0.4.0", "0.4.1", "0.8.0", "0.7.0"] {
+            assert!(!modules.join("hello").join(not).exists(), "{not}");
+        }
+        // A server of another line isn't the one it runs on.
+        let old = Host { server: Server { line: Some("0.9"), ..host.server }, ..host };
+        let choice = Choice { channel: Channel::Stable, installed: None, data: None };
+        assert_eq!(code(install(&release(d.path(), "1.0.0", "", &k), None, &old, &modules, &choice, None)), "WM6010");
+    }
+
+    #[test]
+    fn a_testing_package_has_its_date_and_line_and_the_module_keeps_its_number() {
+        let d = tempfile::tempdir().unwrap();
+        package(d.path());
+        let own = std::fs::read(d.path().join(FILE)).unwrap();
+        let p = crate::project::open(d.path()).unwrap();
+        let build = Dated { channel: Channel::Testing, date: day("2026-12-02").unwrap(), build: 3 };
+        let made = pack(&p, Platform::here(), Some(&build), &mut |_| {}).unwrap();
+        assert!(made.ends_with("dist/hello-2026.12.2-testing.3-any.wmod"), "{made:?}");
+        let text = String::from_utf8(read(&made).remove(FILE).unwrap()).unwrap();
+        assert!(text.contains(r#""version":"2026.12.2-testing.3", "line": "1.0","publisher""#), "{text}");
+        let m = witty_manifest::parse(&text).unwrap();
+        assert_eq!((m.version.as_str(), m.line.as_str()), ("2026.12.2-testing.3", "1.0"));
+        assert_eq!(std::fs::read(d.path().join(FILE)).unwrap(), own, "the source is as it was");
+        // What can't be: a release with a date, no first build, and a module that has a date itself.
+        for bad in [Dated { channel: Channel::Stable, ..build }, Dated { build: 0, ..build }, Dated { date: (2026, 2, 30), ..build }] {
+            assert_eq!(code(pack(&p, Platform::here(), Some(&bad), &mut |_| {})), "WM6025", "{bad:?}");
+        }
+        assert_eq!(code(dated("2026.12.2-testing.3", &build)), "WM6025");
+        for bad in ["", "2026-2-3", "2026-02-30", "20261222", "2026-12-22T10:00:00Z", "22-12-2026"] {
+            assert!(day(bad).is_err(), "{bad}");
+        }
+        assert!(Release::dated(Channel::Nightly, today(), 1).is_ok());
     }
 
     #[test]
@@ -581,13 +746,14 @@ mod tests {
         std::fs::write(&k, keygen().0).unwrap();
         sign(&p, &k).unwrap();
         let modules = d.path().join("modules");
-        let host = Host { version: "0.10.3-alpha", api: "7.2", platform: "linux-x64" };
+        let host = Host { server: Server { version: "0.10.3-alpha", line: None, api: "7.2" }, platform: "linux-x64" };
         let list = |module: &str, version: &str, severity| Withdrawals {
             format: 1,
             module: module.into(),
             withdrawn: vec![Entry { version: version.into(), severity, reason: "It is bad.".into(), at: "2026-12-01T10:00:00Z".into() }],
         };
-        let put = |w: Option<&Withdrawals>| install(&p, None, &host, &modules, w);
+        let choice = Choice { channel: Channel::Alpha, installed: None, data: None };
+        let put = |w: Option<&Withdrawals>| install(&p, None, &host, &modules, &choice, w);
 
         assert_eq!(code(put(Some(&list("hello", "1.0.0-alpha", Severity::Security)))), "WM6012");
         let why = put(Some(&list("hello", "1.0.0-alpha", Severity::Security))).unwrap_err();

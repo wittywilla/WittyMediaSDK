@@ -6,10 +6,15 @@
 //! [`read_catalog`]. Fields this version doesn't know are kept out of the way: they aren't
 //! mistakes, because a newer tool may add them within a format.
 
-use crate::{CODES, package::signed_by};
+use crate::{
+    CODES,
+    package::signed_by,
+    withdrawals::{Withdrawals, withdrawn},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use witty_diag::{Code, Diagnostic};
+use witty_diag::{Code, Diagnostic, pointer};
+use witty_manifest::release::{Channel, Data, Offer, Release, Server};
 
 /// The format this reads: the module API it is for.
 pub const FORMAT: u32 = 7;
@@ -38,6 +43,30 @@ pub struct Package {
     pub extra: Map<String, Value>,
 }
 
+/// An icon or a screenshot to download.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    /// Where to get it: see [`resolve`].
+    pub url: String,
+    /// The digest of the whole file, in lowercase hexadecimal.
+    pub sha256: String,
+    /// Its size, in bytes.
+    pub size: u64,
+    /// What it is, such as `image/png`.
+    #[serde(rename = "type")]
+    pub media: String,
+    /// Its width, in pixels.
+    pub width: u32,
+    /// Its height, in pixels.
+    pub height: u32,
+    /// What a newer format adds.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The media type of an SVG, which only an icon may be.
+pub const SVG: &str = "image/svg+xml";
+
 /// A range of ports a module may bind, as the catalogue lists it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Port {
@@ -55,6 +84,14 @@ pub struct Port {
 pub struct Version {
     /// The version.
     pub version: String,
+    /// The channel it is on, which its version says too.
+    pub channel: Channel,
+    /// The release a testing or nightly build leads to, as `0.5`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// The data it keeps, when it keeps any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Data>,
     /// The module API minor it needs, as `7` or `7.2`.
     pub api: String,
     /// The servers it runs on, as a range.
@@ -125,9 +162,16 @@ impl Version {
         self.packages.iter().find(|p| p.platform == platform).or_else(|| self.packages.iter().find(|p| p.platform == ANY))
     }
 
-    /// Whether a server of this version and module API can run it.
-    pub fn supports(&self, server: &str, api: &str) -> bool {
-        witty_manifest::fits(&self.server, server) == Some(true) && crate::package::has_api(api, &self.api)
+    /// What it is as a build on offer. `None` when its version isn't one, which reading a
+    /// catalogue rules out.
+    pub fn offer(&self) -> Option<Offer<'_>> {
+        let release = self.version.parse().ok()?;
+        Some(Offer { release, api: &self.api, server: &self.server, data: self.data, withdrawn: false })
+    }
+
+    /// Whether a server can run it.
+    pub fn supports(&self, server: &Server<'_>) -> bool {
+        self.offer().is_some_and(|o| o.runs_on(server).is_ok())
     }
 
     /// Whether this entry is of the version a manifest describes, and says of it what it says.
@@ -136,7 +180,9 @@ impl Version {
         let mut listed: Vec<&str> = self.capabilities.iter().map(String::as_str).collect();
         asked.sort_unstable();
         listed.sort_unstable();
-        (&self.version, &self.api, &self.server, &self.status) == (&m.version, &m.api, &m.server, &m.status) && asked == listed
+        (&self.version, &self.api, &self.server, &self.status) == (&m.version, &m.api, &m.server, &m.status)
+            && (self.line.as_deref(), self.data) == (m.said_line(), m.keeps())
+            && asked == listed
     }
 }
 
@@ -155,7 +201,13 @@ pub struct Module {
     pub repo: String,
     /// Where to look for it in a store.
     pub categories: Vec<String>,
-    /// Its versions, newest first.
+    /// Its icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<Picture>,
+    /// Pictures of it, in the order to show them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screenshots: Vec<Picture>,
+    /// Its versions, in the order of [`Release::listed`].
     pub versions: Vec<Version>,
     /// The address of its signed list of withdrawn versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,6 +221,15 @@ impl Module {
     /// The entry of a version.
     pub fn find(&self, version: &str) -> Option<&Version> {
         self.versions.iter().find(|v| v.version == version)
+    }
+
+    /// Its builds that have a package for a platform, for [`change`](witty_manifest::release::change)
+    /// and [`update`](witty_manifest::release::update) to choose from. Those on its publisher's list
+    /// are marked as withdrawn; a list of another module says nothing about it.
+    pub fn offers(&self, platform: &str, list: Option<&Withdrawals>) -> Vec<Offer<'_>> {
+        let list = list.filter(|l| l.module == self.id);
+        let mine = self.versions.iter().filter(|v| v.package(platform).is_some());
+        mine.filter_map(|v| Some(Offer { withdrawn: list.is_some_and(|l| withdrawn(l, &v.version).is_some()), ..v.offer()? })).collect()
     }
 }
 
@@ -259,6 +320,46 @@ pub fn format_of(doc: &Value) -> Option<u64> {
     doc["format"].as_u64()
 }
 
+/// What is wrong in a catalogue that its schema can't say: a version that isn't one, a channel that
+/// isn't the version's, a line that is missing or out of place, data from a later format, and a
+/// picture that is somewhere it may not be, or an SVG where it can't be.
+pub fn disagreements(doc: &Value) -> Vec<Diagnostic> {
+    let mut found = vec![];
+    let mut wrong = |at: String, why: String| found.push(Diagnostic::new(code("WM6014"), why).at(FILE, at));
+    for (i, m) in doc["modules"].as_array().into_iter().flatten().enumerate() {
+        for (j, v) in m["versions"].as_array().into_iter().flatten().enumerate() {
+            let at = |field: &str| pointer!["modules", i, "versions", j, field];
+            let release: Release = match v["version"].as_str().unwrap_or_default().parse() {
+                Ok(r) => r,
+                Err(why) => {
+                    wrong(at("version"), why);
+                    continue;
+                }
+            };
+            if let Some(said) = v["channel"].as_str().filter(|c| *c != release.channel().as_str()) {
+                wrong(at("channel"), format!("{release} is on {}, and this says {said}", release.channel()));
+            }
+            if let Err(why) = release.line(v["line"].as_str()) {
+                wrong(at("line"), why);
+            }
+            if v["data"]["migratesFrom"].as_u64() > v["data"]["format"].as_u64() {
+                wrong(at("data"), format!("{release} brings up data from a later format than it keeps"));
+            }
+        }
+        let shots =
+            m["screenshots"].as_array().into_iter().flatten().enumerate().map(|(j, p)| (pointer!["modules", i, "screenshots", j], p));
+        for (at, p) in shots.clone().chain(m.get("icon").map(|p| (pointer!["modules", i, "icon"], p))) {
+            if p["url"].as_str().is_some_and(|u| !valid_url(u)) {
+                wrong(format!("{at}/url"), "a picture is at an https address, or in the catalogue's own folder".into());
+            }
+        }
+        for (at, _) in shots.filter(|(_, p)| p["type"] == SVG) {
+            wrong(format!("{at}/type"), "a screenshot is a PNG, JPEG or WebP".into());
+        }
+    }
+    found
+}
+
 /// Reads a catalogue and checks it against its schema, without checking who signed it: for a tool
 /// that edits one. A newer format is refused, and fields it doesn't know are kept.
 pub fn parse_catalog(bytes: &[u8]) -> Result<Catalog> {
@@ -273,8 +374,11 @@ pub fn parse_catalog(bytes: &[u8]) -> Result<Catalog> {
         Some(f) if f < u64::from(FORMAT) => return Err(problem(format!("it is format {f}, and this reads format {FORMAT}"))),
         _ => {}
     }
-    let wrong: Vec<_> =
+    let mut wrong: Vec<_> =
         witty_schemas::check_catalog(&doc).into_iter().map(|m| Diagnostic::new(code("WM6014"), m.message).at(FILE, m.pointer)).collect();
+    if wrong.is_empty() {
+        wrong = disagreements(&doc);
+    }
     if !wrong.is_empty() {
         return Err(wrong);
     }
@@ -319,6 +423,9 @@ mod tests {
         };
         let version = Version {
             version: "1.0.0".into(),
+            channel: Channel::Stable,
+            line: None,
+            data: Some(Data { format: 2, migrates_from: 1 }),
             api: "7".into(),
             server: ">=0.10.0-alpha".into(),
             status: "stable".into(),
@@ -340,11 +447,17 @@ mod tests {
             publisher: key(9).1,
             repo: "someone/hello".into(),
             categories: vec!["tools".into()],
+            icon: Some(picture("images/icon.svg", SVG)),
+            screenshots: vec![picture("https://example.com/one.webp", "image/webp")],
             versions: vec![version],
             withdrawn: Some("https://example.com/withdrawals.json".into()),
             extra: Map::new(),
         };
         Catalog { format: FORMAT, modules: vec![module], extra: Map::new() }
+    }
+
+    fn picture(url: &str, media: &str) -> Picture {
+        Picture { url: url.into(), sha256: "c".repeat(64), size: 9, media: media.into(), width: 4, height: 3, extra: Map::new() }
     }
 
     fn code_of(r: Result<Catalog>) -> String {
@@ -415,17 +528,82 @@ mod tests {
         let mut any = v.clone();
         any.packages[0].platform = ANY.into();
         assert!(any.package("windows-x64").is_some());
-        assert!(v.supports("0.10.1-alpha", "7.2"));
-        assert!(!v.supports("0.9.5", "7.2") && !v.supports("0.10.1", "6"));
+        let runs = |version, line, api| v.supports(&Server { version, line, api });
+        assert!(runs("0.10.1-alpha", None, "7.2") && runs("2026.12.22-testing.1", Some("0.10"), "7.2"));
+        assert!(!runs("0.9.5", None, "7.2") && !runs("0.10.1", None, "6") && !runs("2026.12.22-testing.1", Some("0.9"), "7.2"));
         let manifest = witty_manifest::parse(
             r#"{"id":"hello","name":"H","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable","api":"7",
-            "server":">=0.10.0-alpha","permissions":[{"capability":"network","why":"Reads the weather.","hosts":["a.example.com"]}]}"#,
+            "server":">=0.10.0-alpha","data":{"format":2,"migrations":"main"},"permissions":[{"capability":"network","why":"Reads the weather.","hosts":["a.example.com"]}]}"#,
         )
         .unwrap();
         assert!(v.matches(&manifest));
         let mut other = manifest.clone();
         other.permissions.clear();
         assert!(!v.matches(&other));
+        other = manifest.clone();
+        other.data = None;
+        assert!(!v.matches(&other));
+    }
+
+    #[test]
+    fn a_module_offers_what_has_a_package_for_the_platform() {
+        let mut c = catalog();
+        let m = &mut c.modules[0];
+        let mut day = m.versions[0].clone();
+        (day.version, day.channel, day.line) = ("2026.12.22-testing.1".into(), Channel::Testing, Some("0.5".into()));
+        day.packages[0].platform = ANY.into();
+        m.versions.push(day);
+        let shown =
+            |list: Option<&Withdrawals>, p| m.offers(p, list).iter().map(|o| format!("{} {}", o.release, o.withdrawn)).collect::<Vec<_>>();
+        assert_eq!(shown(None, "linux-x64"), ["1.0.0 false", "2026.12.22-testing.1 false"]);
+        assert_eq!(shown(None, "macos-x64"), ["2026.12.22-testing.1 false"]);
+        let mut list = Withdrawals::new("hello");
+        list.withdrawn.push(crate::withdrawals::Entry {
+            version: "2026.12.22-testing.1".into(),
+            severity: crate::withdrawals::Severity::Broken,
+            reason: "It is bad.".into(),
+            at: "2026-12-22T10:00:00Z".into(),
+        });
+        assert_eq!(shown(Some(&list), "macos-x64"), ["2026.12.22-testing.1 true"]);
+        list.module = "other".into();
+        assert_eq!(shown(Some(&list), "macos-x64"), ["2026.12.22-testing.1 false"]);
+    }
+
+    #[test]
+    fn an_entry_that_disagrees_with_its_version_is_refused() {
+        let store = key(1);
+        let wrong = |change: &dyn Fn(&mut Value)| {
+            let mut doc: Value = serde_json::from_slice(&catalog().to_bytes()).unwrap();
+            change(&mut doc["modules"][0]);
+            let bytes = serde_json::to_vec(&doc).unwrap();
+            let e = read_catalog(&bytes, &sign(&store, &bytes), &[&store.1]).err().unwrap_or_default();
+            assert!(e.iter().all(|d| d.code == "WM6014"), "{e:?}");
+            e.into_iter().map(|d| d.pointer.replace("/modules/0/", "")).collect::<Vec<_>>()
+        };
+        let dated = |v: &mut Value| {
+            v["version"] = "2026.12.22-nightly.1".into();
+            v["channel"] = "nightly".into();
+            v["line"] = "0.5".into();
+        };
+        assert!(wrong(&|_| ()).is_empty());
+        assert!(wrong(&|m| dated(&mut m["versions"][0])).is_empty());
+        assert_eq!(wrong(&|m| m["versions"][0]["channel"] = "beta".into()), ["versions/0/channel"]);
+        assert_eq!(wrong(&|m| m["versions"][0]["line"] = "1.0".into()), ["versions/0/line"]);
+        assert_eq!(wrong(&|m| m["versions"][0]["data"]["migratesFrom"] = 3.into()), ["versions/0/data"]);
+        assert_eq!(wrong(&|m| m["versions"][0]["version"] = "2026.2.30-testing.1".into()), ["versions/0/version"]);
+        let testing = |m: &mut Value| {
+            dated(&mut m["versions"][0]);
+            m["versions"][0]["channel"] = "testing".into();
+        };
+        assert_eq!(wrong(&testing), ["versions/0/channel"]);
+        let no_line = |m: &mut Value| {
+            dated(&mut m["versions"][0]);
+            m["versions"][0].as_object_mut().unwrap().remove("line");
+        };
+        assert_eq!(wrong(&no_line), ["versions/0/line"]);
+        assert_eq!(wrong(&|m| m["icon"]["url"] = "../a.png".into()), ["icon/url"]);
+        assert_eq!(wrong(&|m| m["screenshots"][0]["url"] = "http://example.com/a.png".into()), ["screenshots/0/url"]);
+        assert_eq!(wrong(&|m| m["screenshots"][0]["type"] = SVG.into()), ["screenshots/0/type"]);
     }
 
     #[test]

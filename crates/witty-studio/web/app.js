@@ -711,13 +711,42 @@ function testing() {
 
 function packaging() {
   const out = el('div', { 'aria-live': 'polite' })
+  const channel = el('select', { id: 'pack-channel', 'aria-describedby': 'pack-about', onchange: () => show() },
+    el('option', { value: '' }, 'A release: the version in witty.json'),
+    el('option', { value: 'testing' }, 'Testing: today’s build, for people to try'),
+    el('option', { value: 'nightly' }, 'Nightly: today’s build, as it is now'))
+  const build = el('input', { id: 'pack-build', type: 'number', min: '1', step: '1', value: '1', required: true, oninput: () => show() })
+  const which = el('label', { hidden: true }, 'Which build of today, from 1', build)
+  const version = el('output', { id: 'pack-version', htmlFor: 'pack-channel pack-build', 'aria-live': 'polite' })
+  const what = () => (channel.value ? { channel: channel.value, build: build.valueAsNumber } : {})
+  let asked = 0
+  // The server says the version, so what is shown is what the package gets.
+  async function show() {
+    const mine = ++asked
+    which.hidden = !channel.value
+    if (channel.value && !build.checkValidity()) {
+      version.textContent = 'The builds of a day are counted from 1.'
+      return
+    }
+    try {
+      const v = await ask('GET', `/api/pack?${new URLSearchParams(what())}`)
+      if (mine === asked) version.textContent = v.inProgress ? `${v.shown}, a build in progress on the way to ${v.line}. In files: ${v.version}` : `${v.shown}, on the channel ${v.channel}`
+    } catch (e) {
+      if (mine === asked) version.textContent = e.message
+    }
+  }
+  show()
   return [
     el('h2', {}, 'Package'),
-    el('p', {}, 'Makes the package people install, for this computer’s platform. The same as: witty pack'),
-    el('button', { className: 'main', type: 'button', onclick: doing(async () => {
-      const r = await ask('POST', '/api/pack')
+    el('p', { id: 'pack-about' }, 'Makes the package people install, for this computer’s platform. The same as: witty pack, with --channel and --build for a testing or nightly build. A date is written into the package only: your witty.json keeps its version.'),
+    el('form', { className: 'card', onsubmit: doing(async () => {
+      const r = await ask('POST', '/api/pack', what())
       out.replaceChildren(el('p', { className: 'good' }, `Made ${r.file} (${mb(r.size)})`))
-    }) }, 'Make the package'),
+    }) },
+      el('label', {}, 'What to make', channel),
+      which,
+      el('p', {}, 'Its version: ', version),
+      el('button', { className: 'main' }, 'Make the package')),
     out,
     el('h2', {}, 'Sign it, and make the others'),
     el('p', {}, 'Your key stays out of this page. In a terminal:'),

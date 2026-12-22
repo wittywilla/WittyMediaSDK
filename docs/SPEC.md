@@ -10,8 +10,36 @@ allows: a module, a catalogue or a store can only ask, and everything they say i
 ## Names and versions
 
 The **id** is a lower-case letter and then 1 to 63 lower-case letters and digits. It never changes,
-and everything else is named after it. A **version** is `MAJOR.MINOR.PATCH`, with `-alpha` or `-beta`
-for a pre-release, which comes before its release.
+and everything else is named after it. A **version** says which **channel** it is on:
+
+| Channel | Version | A server on this channel is offered |
+|---|---|---|
+| Nightly | `2026.12.22-nightly.1` | nightly |
+| Testing | `2026.12.22-testing.1` | testing |
+| Alpha | `0.5.0-alpha` | alpha, beta and stable |
+| Beta | `0.5.0-beta` | beta and stable |
+| Stable | `0.5.0` | stable |
+
+A numbered version is `MAJOR.MINOR.PATCH`, with `-alpha` or `-beta` (and `.N` when there are several)
+for a pre-release, which comes before its release. The `witty.json` in a module's repository always has
+one.
+
+A testing or nightly build is dated: the day in UTC with no leading zeros, and which build of that day
+it is, from 1. `witty pack` writes the date into the package. Such a build also has a **line**, as
+`"line": "0.5"`: the release it leads to. A numbered version never has one, because its line is its own
+first two numbers.
+
+A date and a number can't be compared, and neither can a nightly and a testing build. Within one kind,
+newer is as you would expect. Where a range of versions is asked for (`server`, `requires`, `uses`), a
+dated build is known by its line: it fits when some version of that line, pre-releases included, fits
+the whole range.
+
+**Updating** stays on the channel and only goes forward. **Changing the channel** installs the newest
+build the new channel offers that the server can run and that opens the data the module has, whatever
+its number. When there is none, nothing changes and the server says why: there is no build on the
+channel, its builds need another server or module API, or the data is newer than they keep or older than
+they can bring up to date (`data.format` and `data.migratesFrom` in the manifest).
+`witty_manifest::release` has these rules, so every server, app and tool decides the same.
 
 ## The module folder
 
@@ -61,7 +89,15 @@ has no program), signed with its publisher's Ed25519 key. `witty pack`, `sign` a
 check them; [RELEASING.md](RELEASING.md) says how a repository publishes them.
 
 A store lists releases in [catalog.json](reference/catalog.md), signed with the store's own key. A
-module stays with the key that signed its first package.
+module stays with the key that signed its first package. Each version says its channel, a dated one its
+line, and one that keeps data which formats it opens. An entry whose channel or line isn't its
+version's is refused. Versions with a number come first, then testing builds, then nightly ones, each
+newest first.
+
+A module's name, summary, categories, icon and screenshots are those of the newest version on its
+steadiest channel, so a nightly build never changes how a released module looks in a store. Each
+picture is listed with its digest, size, type and dimensions, and a relative address is read from the
+catalogue's own.
 
 A publisher takes versions back with a signed [withdrawals.json](reference/withdrawals.md). A server
 never picks a `broken` version on its own, and refuses one withdrawn for `security`.

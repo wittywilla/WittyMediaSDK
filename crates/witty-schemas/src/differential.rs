@@ -200,7 +200,7 @@ fn the_manifest_schema_is_read_the_same() {
 #[test]
 fn the_other_json_schemas_are_read_the_same() {
     let package = json!({"platform":"linux-x64","url":"https://example.com/a.wmod","size":10,"sha256":"a".repeat(64)});
-    let version = json!({"version":"1.0.0","api":"7","server":">=0.10.0-alpha","status":"stable","capabilities":["network"],
+    let version = json!({"version":"1.0.0","channel":"stable","api":"7","server":">=0.10.0-alpha","status":"stable","capabilities":["network"],
         "published":"2026-12-01T10:00:00Z","packages":[package],"changelog":"Better."});
     let module = json!({"id":"hello","name":"Hello","summary":"Says hi.","publisher":format!("ed25519:{}=", "A".repeat(43)),
         "repo":"someone/hello","categories":["tools"],"versions":[version]});
