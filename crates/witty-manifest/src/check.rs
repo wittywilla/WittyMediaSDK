@@ -295,6 +295,7 @@ pub fn packed(dir: &Path, m: &Manifest) -> std::collections::BTreeSet<String> {
             .chain(&m.screenshots)
             .chain(m.provides.iter().map(|p| &p.contract))
             .chain(m.events.emit.iter().map(|e| &e.schema))
+            .chain(m.extends.diagnose.iter().map(|d| &d.options))
             .filter(|f| !f.is_empty())
             .cloned(),
     );
