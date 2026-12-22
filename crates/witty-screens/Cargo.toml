@@ -11,7 +11,7 @@ repository.workspace = true
 workspace = true
 
 [features]
-default = ["scene", "tools", "help"]
+default = ["scene", "tools", "help", "package"]
 # Lays pages out: for what draws them. A server needs none of it.
 scene = []
 # The validator, the normalised layout and the golden cases: for the editor, the CLI and tests.
@@ -20,6 +20,8 @@ tools = ["help"]
 # The catalogue's words for an editor: help, examples, how each component is drawn. A server that serves no
 # editor leaves them out, and never holds them.
 help = []
+# Theme packages: reading, checking and writing the ZIP a theme is uploaded and downloaded as.
+package = ["dep:zip"]
 # The JSON Schemas of every type.
 schema = ["dep:schemars"]
 
@@ -36,6 +38,7 @@ thiserror.workspace = true
 flate2.workspace = true
 # Every place's time zones: the system's, Android's own database, and a bundled copy where a
 # system has none (Windows).
+zip = { workspace = true, optional = true }
 jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 
 [build-dependencies]
@@ -44,6 +47,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 stats_alloc = "0.1"
+zip.workspace = true
 
 [[test]]
 name = "budget"
@@ -62,9 +66,29 @@ name = "scene"
 required-features = ["scene", "tools"]
 
 [[test]]
+name = "words"
+required-features = ["scene", "tools"]
+
+[[test]]
 name = "cases"
 required-features = ["tools"]
 
 [[test]]
 name = "parts"
+required-features = ["tools"]
+
+[[test]]
+name = "catalogue_consistency"
+required-features = ["tools"]
+
+[[test]]
+name = "frame_placements"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "layout_rows"
+required-features = ["scene", "tools"]
+
+[[test]]
+name = "looks"
 required-features = ["tools"]

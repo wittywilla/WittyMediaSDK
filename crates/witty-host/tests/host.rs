@@ -391,7 +391,8 @@ async fn ask(h: &WittyHost, person: usize, what: &str) -> (u16, Value) {
     let r = Request::get(format!("/ask/{what}")).header("cookie", "secret=1").body(Body::empty()).unwrap();
     let a = h.request(people().get(person), r).await.unwrap();
     let status = a.status().as_u16();
-    (status, serde_json::from_slice(&to_bytes(a.into_body(), 1 << 20).await.unwrap()).unwrap())
+    // An upload read back is a list of numbers, a few times its size.
+    (status, serde_json::from_slice(&to_bytes(a.into_body(), 4 << 20).await.unwrap()).unwrap())
 }
 
 #[tokio::test(flavor = "multi_thread")]

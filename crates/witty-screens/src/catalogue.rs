@@ -434,14 +434,16 @@ pub struct Catalogue {
     pub profiles: Part<BTreeMap<String, Layout>>,
     /// What the theme tokens of components mean.
     pub theme: Part<Value>,
+    /// The built-in themes and the design tables every theme shares.
+    pub themes: Part<crate::themes::ThemeSet>,
     /// The looks of live TV.
     pub tv_themes: Part<Value>,
     /// The keys of the remote.
     pub remote: Part<Value>,
     /// How much of each screen a television offers.
-    pub tv_levels: Part<Value>,
+    pub tv_levels: Part<crate::TvLevels>,
     /// The settings menu.
-    pub settings_menu: Part<Value>,
+    pub settings_menu: Part<crate::SettingsMenu>,
     /// The built-in pages.
     pub stock_pages: Part<Vec<Page>>,
     /// The built-in menu.
@@ -450,6 +452,8 @@ pub struct Catalogue {
     pub presets: Part<Vec<Preset>>,
     /// The icons and their shapes.
     pub icons: Part<IconSet>,
+    /// The words the renderer writes itself, in every language it ships.
+    pub words: Part<crate::words::Words>,
     /// The short lists.
     #[serde(flatten)]
     pub lists: Part<Lists>,
@@ -566,15 +570,17 @@ static SHAPES_PART: LazyLock<Vec<ShapeSpec>> = LazyLock::new(|| part!("shapes"))
 static EXPERIENCES_PART: LazyLock<Vec<Experience>> = LazyLock::new(|| part!("experiences"));
 static PROFILES_PART: LazyLock<BTreeMap<String, Layout>> = LazyLock::new(|| part!("profiles"));
 static THEME_PART: LazyLock<Value> = LazyLock::new(|| part!("theme"));
+static THEMES_PART: LazyLock<crate::themes::ThemeSet> = LazyLock::new(|| part!("themes"));
 static TV_THEMES_PART: LazyLock<Value> = LazyLock::new(|| part!("tvThemes"));
 static REMOTE_PART: LazyLock<Value> = LazyLock::new(|| part!("remote"));
-static TV_LEVELS_PART: LazyLock<Value> = LazyLock::new(|| part!("tvLevels"));
-static SETTINGS_MENU_PART: LazyLock<Value> = LazyLock::new(|| part!("settingsMenu"));
+static TV_LEVELS_PART: LazyLock<crate::TvLevels> = LazyLock::new(|| part!("tvLevels"));
+static SETTINGS_MENU_PART: LazyLock<crate::SettingsMenu> = LazyLock::new(|| part!("settingsMenu"));
 static STOCK_PAGES_PART: LazyLock<Vec<Page>> =
     LazyLock::new(|| stock_page_ids().map(|id| stock_page(id).expect("each stock page reads").clone()).collect());
 static STOCK_NAVIGATION_PART: LazyLock<Navigation> = LazyLock::new(|| part!("stockNavigation"));
 static PRESETS_PART: LazyLock<Vec<Preset>> = LazyLock::new(|| part!("presets"));
 static ICONS_PART: LazyLock<IconSet> = LazyLock::new(|| part!("icons"));
+static WORDS_PART: LazyLock<crate::words::Words> = LazyLock::new(|| part!("words"));
 static LISTS_PART: LazyLock<Lists> = LazyLock::new(|| part!("lists"));
 
 /// The catalogue: each part read when it is first used, so that a server keeps only what it
@@ -594,6 +600,7 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
     experiences: Part::Packed(&EXPERIENCES_PART),
     profiles: Part::Packed(&PROFILES_PART),
     theme: Part::Packed(&THEME_PART),
+    themes: Part::Packed(&THEMES_PART),
     tv_themes: Part::Packed(&TV_THEMES_PART),
     remote: Part::Packed(&REMOTE_PART),
     tv_levels: Part::Packed(&TV_LEVELS_PART),
@@ -602,6 +609,7 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| Catalogue {
     stock_navigation: Part::Packed(&STOCK_NAVIGATION_PART),
     presets: Part::Packed(&PRESETS_PART),
     icons: Part::Packed(&ICONS_PART),
+    words: Part::Packed(&WORDS_PART),
     lists: Part::Packed(&LISTS_PART),
 });
 
@@ -611,6 +619,14 @@ static COMPONENTS: LazyLock<HashMap<&str, &ComponentSpec>> =
 static SOURCES: LazyLock<HashMap<&str, &SourceSpec>> = LazyLock::new(|| catalogue().sources.iter().map(|s| (s.kind.as_str(), s)).collect());
 static STYLES: LazyLock<HashMap<&str, &CardStyleSpec>> =
     LazyLock::new(|| catalogue().card_styles.iter().map(|s| (s.style.as_str(), s)).collect());
+
+// The first of a name wins, as a scan finds it.
+static PAGE_KINDS: LazyLock<HashMap<&str, &PageKindSpec>> =
+    LazyLock::new(|| catalogue().page_kinds.iter().rev().map(|k| (k.kind.as_str(), k)).collect());
+static COMMANDS: LazyLock<HashMap<&str, &CommandSpec>> =
+    LazyLock::new(|| catalogue().commands.iter().rev().map(|c| (c.op.as_str(), c)).collect());
+static EXPERIENCES: LazyLock<HashMap<&str, &Experience>> =
+    LazyLock::new(|| catalogue().experiences.iter().rev().map(|e| (e.id.as_str(), e)).collect());
 
 /// The catalogue, without any module's additions (see [`crate::ModuleSet::catalogue`]).
 pub fn catalogue() -> &'static Catalogue {
@@ -639,7 +655,7 @@ pub fn card_style(name: &str) -> Option<&'static CardStyleSpec> {
 
 /// A kind of page by its name.
 pub fn page_kind(name: &str) -> Option<&'static PageKindSpec> {
-    catalogue().page_kinds.iter().find(|k| k.kind == name)
+    PAGE_KINDS.get(name).copied()
 }
 
 impl CommandSpec {
@@ -651,7 +667,7 @@ impl CommandSpec {
 
 /// A command of the server's, by its name.
 pub fn command(op: &str) -> Option<&'static CommandSpec> {
-    catalogue().commands.iter().find(|c| c.op == op)
+    COMMANDS.get(op).copied()
 }
 
 include!(concat!(env!("OUT_DIR"), "/stock_pages.rs"));
@@ -686,12 +702,13 @@ pub fn stock_page(id: &str) -> Option<&'static Page> {
 pub fn read_all() {
     let c = catalogue();
     let _ = (&*c.components, &*c.card_styles, &*c.sources, &*c.conditions, &*c.page_kinds, &*c.routes, &*c.commands);
-    let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.tv_themes);
-    let _ = (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists);
+    let _ = (&*c.native_screens, &*c.actions, &*c.shapes, &*c.experiences, &*c.profiles, &*c.theme, &*c.themes, &*c.tv_themes);
+    let _ =
+        (&*c.remote, &*c.tv_levels, &*c.settings_menu, &*c.stock_pages, &*c.stock_navigation, &*c.presets, &*c.icons, &*c.lists, &*c.words);
     stock_page_ids().for_each(|id| {
         let _ = stock_page(id);
     });
-    let _ = (icon(""), component(""), source(""), card_style(""));
+    let _ = (icon(""), component(""), source(""), card_style(""), page_kind(""), command(""), experience(""));
 }
 
 /// The IDs of the built-in pages, in the catalogue's order, without reading any of them.
@@ -701,7 +718,7 @@ pub fn stock_page_ids() -> impl Iterator<Item = &'static str> {
 
 /// A look by its ID.
 pub fn experience(id: &str) -> Option<&'static Experience> {
-    catalogue().experiences.iter().find(|e| e.id == id)
+    EXPERIENCES.get(id).copied()
 }
 
 impl ComponentSpec {

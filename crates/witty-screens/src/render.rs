@@ -8,6 +8,7 @@ use crate::cards::{
 };
 use crate::catalogue::{self, CardStyleSpec, SourceSpec, card_style, catalogue, component};
 use crate::experience::{merge_placements, object, shell_for, styled, zoned};
+use crate::words;
 use crate::{
     Action, Condition, Document, Experience, Facet, Item, Layout, Meta, ModuleSet, Node, Page, PageInfo, PageRegions, Personal,
     PersonalInfo, PersonalSection, Props, PropsExt, RegionPlacements, ScreenTime, Section, ThemeScope, VERSION, Viewport, aspect_height,
@@ -149,9 +150,9 @@ pub struct RenderContext<'a> {
     pub params: BTreeMap<String, String>,
     /// The colours of theme scopes.
     pub scopes: BTreeMap<String, BTreeMap<String, String>>,
-    /// The profile's own arrangement of the page.
+    /// The arrangement of the page: the profile's own, or the one an administrator made for everyone.
     pub personal: Option<Personal>,
-    /// Whether it may have one.
+    /// Whether the profile may make one. One that may not still sees the arrangement it is given.
     pub can_personalise: bool,
     /// The profile's spacing for every page: compact, comfortable or spacious. Empty: the page's own.
     pub density: String,
@@ -306,6 +307,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
     r.finish_docks(&mut root);
     join_docks(&mut root);
     r.ensure_legend(&mut root);
+    apply_tv_level(&mut root, &page, &r.route(), &r.l.form_factor);
     focus::stamp(&mut root);
     for s in info.iter_mut().flat_map(|i| &mut i.sections) {
         s.empty = !s.hidden && !shown.contains(s.id.as_str());
@@ -335,6 +337,7 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
             config_revision: ctx.config_revision,
             ttl_seconds: r.ttl(),
             refresh_sec: r.refresh,
+            language: words::language(&ctx.locale).into(),
             ..Meta::default()
         },
     };
@@ -497,14 +500,19 @@ impl<'a> Renderer<'a> {
         self.page.frame == "fullscreen"
     }
 
-    /// The profile's arrangement, when it may change this about the page.
+    /// The arrangement, when this about the page can be arranged.
     fn personal(&self, what: &str) -> Option<&'a Personal> {
-        self.ctx.personal.as_ref().filter(|_| self.may(what))
+        self.ctx.personal.as_ref().filter(|_| self.open(what))
+    }
+
+    /// Whether the page lets this about it be arranged.
+    fn open(&self, what: &str) -> bool {
+        self.page.personal.as_ref().is_none_or(|p| p.allow.iter().any(|a| a == what))
     }
 
     /// Whether the profile may change this about the page.
     fn may(&self, what: &str) -> bool {
-        self.ctx.can_personalise && self.page.personal.as_ref().is_none_or(|p| p.allow.iter().any(|a| a == what))
+        self.ctx.can_personalise && self.open(what)
     }
 
     /// How the profile chose to see a section, if it is one of the ways the section has.
@@ -571,10 +579,11 @@ impl<'a> Renderer<'a> {
             info.allow = kinds.filter(|k| policy.is_none_or(|p| p.allow.contains(k))).cloned().collect();
         }
         let nothing = Personal::default();
-        let p = ctx.personal.as_ref().filter(|_| ctx.can_personalise).unwrap_or(&nothing);
+        let p = ctx.personal.as_ref().unwrap_or(&nothing);
         info.density.clone_from(&p.density);
-        let allowed = |what: &str, list: &'a [String]| if info.allow.iter().any(|a| a == what) { list } else { &[] };
-        let (hidden, pinned, order) = match ctx.personal.as_ref().filter(|_| ctx.can_personalise) {
+        let fixed = self.page.kind == "livetv";
+        let allowed = |what: &str, list: &'a [String]| if !fixed && self.open(what) { list } else { &[] };
+        let (hidden, pinned, order) = match ctx.personal.as_ref() {
             Some(p) => (allowed("hide", &p.hidden), allowed("pin", &p.pinned), allowed("reorder", &p.order)),
             None => (&[][..], &[][..], &[][..]),
         };
@@ -670,6 +679,16 @@ impl<'a> Renderer<'a> {
         format!("{}/screens/{}/sections/{}/items?{}", self.ctx.base_path, self.page.id, path_escape(id), q.join("&"))
     }
 
+    /// A word the renderer writes, in the app's language.
+    fn word(&self, id: &str) -> &'static str {
+        words::word(&self.ctx.locale, id)
+    }
+
+    /// A word with its braces filled in.
+    fn word_with(&self, id: &str, values: &[(&str, &str)]) -> String {
+        words::fill(&self.ctx.locale, id, values)
+    }
+
     /// Fills in the placeholders of a written text. One that isn't known stays as it is.
     fn fill(&self, s: &str, each: Option<&Each>, source: Option<&Props>) -> String {
         if !s.contains('{') {
@@ -697,7 +716,7 @@ impl<'a> Renderer<'a> {
         Some(match name {
             "user" => self.ctx.user_name.clone(),
             "server" => self.ctx.server_name.clone(),
-            "greeting" => greeting(&self.ctx.now).into(),
+            "greeting" => greeting(&self.ctx.locale, &self.ctx.now).into(),
             "library" => self.ctx.var("libraryName").into(),
             "title" | "query" => self.ctx.var(name).into(),
             "each" => each.map(|e| e.label.clone()).unwrap_or_default(),
@@ -829,7 +848,7 @@ impl<'a> Renderer<'a> {
                 self.dock(n, at, depth)?;
                 true
             }
-            "KeyLegend" => key_legend(n, p),
+            "KeyLegend" => key_legend(&self.ctx.locale, n, p),
             "Text" => {
                 copy(&mut n.props, p, &["format", "role", "align", "maxLines"]);
                 fill!("text")
@@ -855,6 +874,10 @@ impl<'a> Renderer<'a> {
                 n.props.insert("label".into(), self.fill(p.text("label"), each, None).into());
                 copy(&mut n.props, p, &["icon", "variant"]);
                 n.action = self.link(p).map(Box::new);
+                // A command the server doesn't carry out yet is drawn, and can't be pressed.
+                if catalogue::command(p.text("op")).is_some_and(|c| c.pending) {
+                    n.props.insert("disabled".into(), true.into());
+                }
                 n.action.is_some()
             }
             "ListItem" => {
@@ -876,7 +899,7 @@ impl<'a> Renderer<'a> {
             }
             "SearchBox" => {
                 copy(&mut n.props, p, &["placeholder", "autofocus"]);
-                n.props.insert("clearLabel".into(), "Clear the search".into());
+                n.props.insert("clearLabel".into(), self.word("clearSearch").into());
                 if p.text("target").is_empty() {
                     if !self.ctx.var("query").is_empty() {
                         n.props.insert("query".into(), self.ctx.var("query").into());
@@ -908,7 +931,7 @@ impl<'a> Renderer<'a> {
             "QR" => self.qr(n, at)?,
             "Form" => {
                 fill!("title");
-                n.props.insert("submitLabel".into(), p.text_or("submitLabel", "Save").into());
+                n.props.insert("submitLabel".into(), p.text_or("submitLabel", self.word("save")).into());
                 copy(&mut n.props, p, &["cancelLabel"]);
                 n.action = Some(Box::new(self.command_of(p, self.resolve(&p.id("item"), each))));
                 self.children(n, at, depth)? && !p.text("op").is_empty()
@@ -1228,7 +1251,7 @@ impl<'a> Renderer<'a> {
                 return Ok(false);
             }
             n.state = "empty".into();
-            n.props.insert("emptyText".into(), self.fill(p.text_or("emptyText", "Nothing here yet"), each, Some(&s.source)).into());
+            n.props.insert("emptyText".into(), self.fill(p.text_or("emptyText", self.word("nothingHere")), each, Some(&s.source)).into());
             let hint = self.fill(p.text("emptyHint"), each, Some(&s.source));
             if !hint.is_empty() {
                 n.props.insert("emptyHint".into(), hint.into());
@@ -1278,7 +1301,7 @@ impl<'a> Renderer<'a> {
         }
         if shelf {
             if let Some(route) = spec.and_then(|spec| see_all(spec, &asked, p.text("seeAll"), res.more)) {
-                n.props.insert("seeAll".into(), json!({"route": route, "label": "See all"}));
+                n.props.insert("seeAll".into(), json!({"route": route, "label": self.word("seeAll")}));
                 if self.see_all_card(p) {
                     n.props.insert("seeAllCard".into(), true.into());
                 }
@@ -1307,7 +1330,7 @@ impl<'a> Renderer<'a> {
             return None;
         }
         if let Some(when) = m.get("when") {
-            let c: Condition = serde_json::from_value(when.clone()).ok()?;
+            let c = <Condition as serde::Deserialize>::deserialize(when).ok()?;
             if !evaluate(&c, self.ctx) {
                 return None;
             }
@@ -1409,7 +1432,7 @@ impl<'a> Renderer<'a> {
             if let Some((_, src)) = first_image(it, &["logo"]).filter(|_| p.flag("showLogo", true)) {
                 c.props.insert("logo".into(), self.picture(src, l.hero.width / 3, "", "logo"));
             }
-            let facts = facts(it, &["year", "runtime", "contentRating", "genres"]);
+            let facts = facts(&self.ctx.locale, it, &["year", "runtime", "contentRating", "genres"]);
             if !facts.is_empty() {
                 c.props.insert("facts".into(), facts.into());
             }
@@ -1421,11 +1444,13 @@ impl<'a> Renderer<'a> {
             for a in &want {
                 match a.as_str() {
                     "play" if it.playable() && can("play") => {
-                        let (label, icon) = play_label(it);
+                        let (label, icon) = play_label(&self.ctx.locale, it);
                         buttons.extend(it.play_action(true).map(|a| button("play", label, icon, a)));
                     }
-                    "details" if !it.route.is_empty() => buttons.push(button("details", "More info", "info", Action::navigate(&it.route))),
-                    "watchLater" if can("watchLater") => buttons.push(watch_later(it)),
+                    "details" if !it.route.is_empty() => {
+                        buttons.push(button("details", self.word("moreInfo"), "info", Action::navigate(&it.route)))
+                    }
+                    "watchLater" if can("watchLater") => buttons.push(watch_later(&self.ctx.locale, it)),
                     _ => {}
                 }
             }
@@ -1453,7 +1478,7 @@ impl<'a> Renderer<'a> {
         let selected = first_of(&[&own, &res.selected, &first]).to_owned();
         let seasons = list.iter().map(|se| {
             let num = se.season.to_string();
-            let title = if se.title.is_empty() { format!("Season {num}") } else { se.title.clone() };
+            let title = if se.title.is_empty() { self.word_with("season", &[("num", &num)]) } else { se.title.clone() };
             let mut m =
                 json!({"number": se.season, "title": title, "count": se.count, "url": self.more_url(&n.id, 0, &[("season", &num)])});
             if se.unwatched > 0 {
@@ -1466,7 +1491,7 @@ impl<'a> Renderer<'a> {
         });
         let seasons: Vec<Value> = seasons.collect();
         let style = self.view(&at.id, &["cards", "list"]).unwrap_or(p.text_or("style", "cards"));
-        n.props = object(json!({"seasons": seasons, "style": style, "title": "Episodes"}));
+        n.props = object(json!({"seasons": seasons, "style": style, "title": self.word("episodes")}));
         // Sent only when off: an app draws a playlist's pictures unless told not to.
         if !p.flag("playlistPictures", true) {
             n.props.insert("playlistPictures".into(), false.into());
@@ -1746,7 +1771,7 @@ impl<'a> Renderer<'a> {
             n.props.insert("overview".into(), truncate(&it.overview, l.text_limits.overview).into());
         }
         let want = list_or_default("DetailHeader", p, "facts");
-        let facts = facts(&it, &want.iter().map(String::as_str).collect::<Vec<_>>());
+        let facts = facts(&self.ctx.locale, &it, &want.iter().map(String::as_str).collect::<Vec<_>>());
         if !facts.is_empty() {
             n.props.insert("facts".into(), facts.into());
         }
@@ -1768,7 +1793,7 @@ impl<'a> Renderer<'a> {
         if !images.is_empty() {
             n.props.insert("images".into(), images.into());
         }
-        let buttons = header_buttons(&it, &list_or_default("DetailHeader", p, "actions"));
+        let buttons = header_buttons(&self.ctx.locale, &it, &list_or_default("DetailHeader", p, "actions"));
         // The first few buttons stand on their own; the rest go in a More menu.
         let menu = p.int("menuAfter", 0);
         if menu > 0 && (menu as usize) < buttons.len() {
@@ -1888,7 +1913,7 @@ impl<'a> Renderer<'a> {
     fn dock(&mut self, n: &mut Node, at: &Instance<'_>, depth: usize) -> Result<(), RenderError> {
         let p = &at.sec.props;
         let title = self.fill(p.text("title"), at.each.as_ref(), None);
-        n.props = object(json!({"title": first_of(&[&title, "Options"]), "placement": self.l.dock.placement}));
+        n.props = object(json!({"title": first_of(&[&title, self.word("options")]), "placement": self.l.dock.placement}));
         copy(&mut n.props, p, &["target", "controls"]);
         n.props.insert("legend".into(), p.flag("legend", true).into());
         self.children(n, at, depth)?;
@@ -1929,13 +1954,20 @@ impl<'a> Renderer<'a> {
             let (sort, fields) = (bar.object("sort"), bar.array("fields"));
             for key in &controls {
                 let (label, icon) = match (key.as_str(), sort) {
-                    ("sort", Some(s)) => (format!("Sort: {}", option_label(s, s.text("value"))), "sort"),
+                    ("sort", Some(s)) => (self.word_with("sortBy", &[("value", &option_label(s, s.text("value")))]), "sort"),
                     ("filter", _) if !fields.is_empty() => {
                         let chosen = fields.iter().filter_map(Value::as_object).filter(|f| !f.text("value").is_empty()).count();
-                        (if chosen > 0 { format!("Filter: {chosen}") } else { "Filter".into() }, "filter")
+                        (
+                            if chosen > 0 {
+                                self.word_with("filterCount", &[("count", &chosen.to_string())])
+                            } else {
+                                self.word("filter").into()
+                            },
+                            "filter",
+                        )
                     }
-                    ("view", _) if self.may("view") => ("View".into(), "grid"),
-                    ("jump", Some(s)) if s.text("value") == "title" => ("Jump to a letter".into(), "list"),
+                    ("view", _) if self.may("view") => (self.word("view").into(), "grid"),
+                    ("jump", Some(s)) if s.text("value") == "title" => (self.word("jumpToLetter").into(), "list"),
                     _ => continue,
                 };
                 made.push(Node {
@@ -1961,7 +1993,7 @@ impl<'a> Renderer<'a> {
 
     fn legend(&mut self, id: &str) -> Node {
         let mut n = Node { component: "KeyLegend".into(), id: self.unique_id(id), ..Node::default() };
-        key_legend(&mut n, &Props::new());
+        key_legend(&self.ctx.locale, &mut n, &Props::new());
         n
     }
 
@@ -1976,7 +2008,7 @@ impl<'a> Renderer<'a> {
         }
         let id = self.unique_id("dock");
         let legend = self.legend(&format!("{id}:keys"));
-        let props = object(json!({"title": "Options", "placement": self.l.dock.placement}));
+        let props = object(json!({"title": self.word("options"), "placement": self.l.dock.placement}));
         root.children.push(Node { component: "Dock".into(), id, props, children: vec![legend], ..Node::default() });
     }
 
@@ -2048,7 +2080,7 @@ impl<'a> Renderer<'a> {
             return Ok(message);
         }
         self.eager += 1;
-        let title = self.fill(p.text_or("title", "Cast and crew"), at.each.as_ref(), Some(&s.source));
+        let title = self.fill(p.text_or("title", self.word("castAndCrew")), at.each.as_ref(), Some(&s.source));
         if !title.is_empty() {
             n.props.insert("title".into(), truncate(&title, self.l.text_limits.title).into());
         }
@@ -2057,7 +2089,7 @@ impl<'a> Renderer<'a> {
         n.props.insert("total".into(), total.into());
         self.totals.insert(at.id.clone(), total);
         if truncated {
-            n.props.insert("more".into(), json!({"url": self.more_url(&n.id, 0, &[]), "label": "Show all"}));
+            n.props.insert("more".into(), json!({"url": self.more_url(&n.id, 0, &[]), "label": self.word("showAll")}));
         }
         Ok(true)
     }
@@ -2067,10 +2099,10 @@ impl<'a> Renderer<'a> {
         let (s, p) = (at.sec, &at.sec.props);
         let kind = p.text_or("kind", "continue");
         let (title, source, style) = match kind {
-            "continue" => ("Continue watching", json!({"type": "continueWatching", "media": "watch"}), "progress"),
-            "stats" => ("Most watched", json!({"type": "statistics", "stat": "titles", "period": "month"}), "poster"),
-            "serverStatus" => ("Server", json!({"type": "serverStatus"}), "tile"),
-            "clock" => ("Clock", Value::Null, ""),
+            "continue" => (self.word("continueWatching"), json!({"type": "continueWatching", "media": "watch"}), "progress"),
+            "stats" => (self.word("mostWatched"), json!({"type": "statistics", "stat": "titles", "period": "month"}), "poster"),
+            "serverStatus" => (self.word("server"), json!({"type": "serverStatus"}), "tile"),
+            "clock" => (self.word("clock"), Value::Null, ""),
             _ => return Ok(false),
         };
         let own = self.fill(p.text("title"), at.each.as_ref(), None);
@@ -2122,12 +2154,15 @@ fn see_all(spec: &SourceSpec, source: &Props, policy: &str, more: bool) -> Optio
     Some(out + rest)
 }
 
-fn greeting(t: &Zoned) -> &'static str {
-    match t.hour() {
-        5..12 => "Good morning",
-        12..18 => "Good afternoon",
-        _ => "Good evening",
-    }
+fn greeting(loc: &str, t: &Zoned) -> &'static str {
+    words::word(
+        loc,
+        match t.hour() {
+            5..12 => "goodMorning",
+            12..18 => "goodAfternoon",
+            _ => "goodEvening",
+        },
+    )
 }
 
 fn button(id: &str, label: &str, icon: &str, action: Action) -> Value {
@@ -2143,30 +2178,32 @@ fn set_buttons(n: &mut Node, mut buttons: Vec<Value>) {
 }
 
 /// Adds a title to Watch later, or says it is there and takes it off.
-fn watch_later(it: &Item) -> Value {
+fn watch_later(loc: &str, it: &Item) -> Value {
     let (label, icon, op) =
-        if it.in_watch_later { ("In Watch later", "check", "watchLater.remove") } else { ("Watch later", "clock", "watchLater.add") };
-    let mut b = button("watchLater", label, icon, Action::command(op, &it.id));
+        if it.in_watch_later { ("inWatchLater", "check", "watchLater.remove") } else { ("watchLater", "clock", "watchLater.add") };
+    let mut b = button("watchLater", words::word(loc, label), icon, Action::command(op, &it.id));
     b["pressed"] = it.in_watch_later.into();
     b
 }
 
 /// What the main button says: a book is read, anything else is played.
-fn play_label(it: &Item) -> (&'static str, &'static str) {
-    match (it.kind == "book", it.resume_sec > 0.0) {
-        (true, true) => ("Continue reading", "book"),
-        (true, false) if it.watched => ("Read again", "book"),
-        (true, false) => ("Read", "book"),
-        (false, true) => ("Resume", "play"),
-        (false, false) => ("Play", "play"),
-    }
+fn play_label(loc: &str, it: &Item) -> (&'static str, &'static str) {
+    let (id, icon) = match (it.kind == "book", it.resume_sec > 0.0) {
+        (true, true) => ("continueReading", "book"),
+        (true, false) if it.watched => ("readAgain", "book"),
+        (true, false) => ("read", "book"),
+        (false, true) => ("resume", "play"),
+        (false, false) => ("play", "play"),
+    };
+    (words::word(loc, id), icon)
 }
 
 /// The buttons a DetailHeader offers: those asked for that the item can do, in that order.
-fn header_buttons(it: &Item, want: &[String]) -> Vec<Value> {
+fn header_buttons(loc: &str, it: &Item, want: &[String]) -> Vec<Value> {
     let play = first_of(&[&it.next_id, &it.play_id]);
     let can = |what: &str| it.can.iter().any(|c| c == what);
-    let native = |id: &str, label: &str, icon: &str| Some(button(id, label, icon, Action::native(id).with("item", it.id.clone())));
+    let native =
+        |id: &str, label: &str, icon: &str| Some(button(id, words::word(loc, label), icon, Action::native(id).with("item", it.id.clone())));
     let one = |a: &String| -> Option<Value> {
         let a = a.as_str();
         // Shuffle and Add to queue are kinds of playing; Go to artist needs only an artist.
@@ -2176,25 +2213,29 @@ fn header_buttons(it: &Item, want: &[String]) -> Vec<Value> {
         match a {
             "play" | "restart" | "shuffle" | "queue" if play.is_empty() => None,
             "play" => {
-                let (label, icon) = play_label(it);
+                let (label, icon) = play_label(loc, it);
                 Some(button(a, label, icon, Action::play(play).with("resume", true)))
             }
             "restart" if it.resume_sec <= 0.0 => None,
             "restart" => {
-                let label = if it.kind == "book" { "Read from the start" } else { "Play from the start" };
+                let label = words::word(loc, if it.kind == "book" { "readFromStart" } else { "playFromStart" });
                 Some(button(a, label, "play", Action::play(play).with("resume", false)))
             }
-            "shuffle" => Some(button(a, "Shuffle", "shuffle", Action::play(play).with("resume", false).with("shuffle", true))),
-            "queue" => Some(button(a, "Add to queue", "plus", Action::command("queue.add", play))),
+            "shuffle" => {
+                Some(button(a, words::word(loc, "shuffle"), "shuffle", Action::play(play).with("resume", false).with("shuffle", true)))
+            }
+            "queue" => Some(button(a, words::word(loc, "addToQueue"), "plus", Action::command("queue.add", play))),
             "artist" if it.artist_route.is_empty() => None,
-            "artist" => Some(button(a, "Go to artist", "artist", Action::navigate(&it.artist_route))),
-            "watchLater" => Some(watch_later(it)),
-            "watched" if it.watched => Some(button(a, "Mark unwatched", "check", Action::command("watched.clear", &it.id))),
-            "watched" => Some(button(a, "Mark watched", "check", Action::command("watched.set", &it.id))),
-            "download" => native(a, "Download", "download"),
-            "share" => native(a, "Share", "share"),
-            "playOn" => native(a, "Play on…", "devices"),
-            "watchParty" => native(a, "Watch party", "users"),
+            "artist" => Some(button(a, words::word(loc, "goToArtist"), "artist", Action::navigate(&it.artist_route))),
+            "watchLater" => Some(watch_later(loc, it)),
+            "watched" if it.watched => {
+                Some(button(a, words::word(loc, "markUnwatched"), "check", Action::command("watched.clear", &it.id)))
+            }
+            "watched" => Some(button(a, words::word(loc, "markWatched"), "check", Action::command("watched.set", &it.id))),
+            "download" => native(a, "download", "download"),
+            "share" => native(a, "share", "share"),
+            "playOn" => native(a, "playOn", "devices"),
+            "watchParty" => native(a, "watchParty", "users"),
             _ => None,
         }
     };
@@ -2202,8 +2243,8 @@ fn header_buttons(it: &Item, want: &[String]) -> Vec<Value> {
 }
 
 /// The line of facts about an item, leaving out what it doesn't have.
-fn facts(it: &Item, want: &[&str]) -> Vec<Value> {
-    let prefixed = |p: &str, v: &str| if v.is_empty() { String::new() } else { format!("{p} {v}") };
+pub(crate) fn facts(loc: &str, it: &Item, want: &[&str]) -> Vec<Value> {
+    let prefixed = |id: &str, v: &str| if v.is_empty() { String::new() } else { words::fill(loc, id, &[("value", v)]) };
     let value = |f: &str| match f {
         "year" if it.year > 0 => it.year.to_string(),
         "runtime" => format_runtime(it.runtime_sec),
@@ -2215,28 +2256,31 @@ fn facts(it: &Item, want: &[&str]) -> Vec<Value> {
         "count" => count_text(it),
         "season" if it.season > 0 || it.episode > 0 => format!("S{} E{}", it.season, it.episode),
         "knownFor" => it.known_for.clone(),
-        "born" => prefixed("Born", &it.born),
-        "died" => prefixed("Died", &it.died),
+        "born" => prefixed("born", &it.born),
+        "died" => prefixed("died", &it.died),
         _ => String::new(),
     };
     want.iter().map(|f| (f, value(f))).filter(|(_, v)| !v.is_empty()).map(|(f, v)| json!({"id": f, "value": v})).collect()
 }
 
-fn key_legend(n: &mut Node, p: &Props) -> bool {
+fn key_legend(loc: &str, n: &mut Node, p: &Props) -> bool {
     let hints = [
-        ("select", "Select"),
-        ("back", "Back"),
-        ("options", "Options"),
-        ("search", "Search"),
-        ("tabs", "Tabs"),
-        ("page", "Page"),
-        ("top", "Top"),
-        ("dock", "Dock"),
-        ("help", "Keys"),
+        ("select", "keySelect"),
+        ("back", "keyBack"),
+        ("options", "options"),
+        ("search", "search"),
+        ("tabs", "keyTabs"),
+        ("page", "keyPage"),
+        ("top", "keyTop"),
+        ("dock", "keyDock"),
+        ("help", "keyHelp"),
     ];
     let want = list_or_default("KeyLegend", p, "actions");
-    let entries: Vec<_> =
-        want.iter().filter_map(|a| hints.iter().find(|h| h.0 == a)).map(|(a, label)| json!({"action": a, "label": label})).collect();
+    let entries: Vec<_> = want
+        .iter()
+        .filter_map(|a| hints.iter().find(|h| h.0 == a))
+        .map(|(a, id)| json!({"action": a, "label": words::word(loc, id)}))
+        .collect();
     let shown = !entries.is_empty();
     n.props.insert("entries".into(), entries.into());
     shown
@@ -2341,6 +2385,85 @@ fn join_docks(root: &mut Node) {
         false
     });
     dock.children.extend(legend);
+}
+
+/// How much of a page a television offers: what the page says of itself, else what the television
+/// table says of its address.
+fn tv_level_of_page(page: &Page, route: &str) -> (crate::TvLevel, String) {
+    use crate::TvLevel;
+    let screen = crate::tv_screen_for(route);
+    let title = screen.map_or_else(String::new, |s| s.title.clone());
+    let level = match page.tv.as_str() {
+        "full" => TvLevel::Full,
+        "view" => TvLevel::View,
+        "desktopOnly" => TvLevel::DesktopOnly,
+        _ => screen.map_or(TvLevel::Full, |s| s.level),
+    };
+    (level, title)
+}
+
+/// Whether a node's action changes something: any command but the one that opens a control.
+fn changes(n: &Node) -> bool {
+    n.action.as_ref().is_some_and(|a| a.kind == "command" && a.op != "control.open")
+}
+
+/// Makes a node and what is in it read-only: controls shown and not changeable, and what would
+/// change something left out.
+fn read_only(n: &mut Node) {
+    n.children.retain(|c| !(matches!(c.component.as_str(), "Button" | "ListItem") && changes(c)));
+    if let Some(Value::Object(control)) = n.props.get_mut("control") {
+        control.insert("disabled".into(), true.into());
+    }
+    match n.component.as_str() {
+        "Form" => {
+            n.action = None;
+            n.props.remove("submitLabel");
+            n.props.remove("cancelLabel");
+        }
+        // A remote still walks the rows, to read them and to move down the page.
+        "ListItem" if n.action.is_none() => _ = n.props.insert("focusable".into(), true.into()),
+        "Notice" => {
+            n.props.remove("dismiss");
+            if changes(n) {
+                n.action = None;
+                n.props.remove("buttonLabel");
+            }
+        }
+        _ => {}
+    }
+    n.children.iter_mut().for_each(read_only);
+}
+
+/// What a television offers of this page: all of it, all of it to look at, or one card that says
+/// to use a computer. Anything but a television has all of it.
+fn apply_tv_level(root: &mut Node, page: &Page, route: &str, form_factor: &str) {
+    use crate::TvLevel;
+    if form_factor != "tv" {
+        return;
+    }
+    let (level, title) = tv_level_of_page(page, route);
+    match level {
+        TvLevel::Full => {}
+        TvLevel::View => read_only(root),
+        TvLevel::DesktopOnly => {
+            let title = if title.is_empty() { root.props.text("title").to_owned() } else { title };
+            let props = object(json!({
+                "tone": "info",
+                "icon": "devices",
+                "title": title,
+                "text": catalogue().tv_levels.note,
+                "buttonLabel": "Back",
+            }));
+            let card = Node {
+                component: "Notice".into(),
+                id: "on-a-computer".into(),
+                props,
+                action: Some(Box::new(Action { kind: "back".into(), ..Action::default() })),
+                ..Node::default()
+            };
+            root.children = vec![card];
+        }
+    }
 }
 
 #[cfg(test)]

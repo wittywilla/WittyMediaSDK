@@ -141,6 +141,8 @@ pub const CASES: &[(&str, &str)] = &[
     ("statistics-tv-admin", include_str!("../../../schemas/sdui/9/cases/statistics-tv-admin.json")),
     ("timegrid-guide-phone", include_str!("../../../schemas/sdui/9/cases/timegrid-guide-phone.json")),
     ("timegrid-guide-tv", include_str!("../../../schemas/sdui/9/cases/timegrid-guide-tv.json")),
+    ("tv-level-desktoponly-tv", include_str!("../../../schemas/sdui/9/cases/tv-level-desktoponly-tv.json")),
+    ("tv-level-view-tv", include_str!("../../../schemas/sdui/9/cases/tv-level-view-tv.json")),
     ("wittydvd-disc-page-tv", include_str!("../../../schemas/sdui/9/cases/wittydvd-disc-page-tv.json")),
     ("wittydvd-disc-page-web", include_str!("../../../schemas/sdui/9/cases/wittydvd-disc-page-web.json")),
     ("wittyplay-online-empty-tv", include_str!("../../../schemas/sdui/9/cases/wittyplay-online-empty-tv.json")),

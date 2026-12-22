@@ -228,7 +228,8 @@ mod tests {
         assert_eq!((std::fs::read_to_string(&ci).unwrap(), m.join(".gitignore").exists()), ("mine\n".to_owned(), false));
         let mut wrote = workflows(&m, true).unwrap();
         wrote.sort();
-        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/withdraw.yml", ".gitignore"]);
+        // The withdraw workflow is as it should be, so it isn't written.
+        assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"]);
         assert_eq!(std::fs::read_to_string(&ci).unwrap(), WORKFLOWS[0].1);
     }
 }

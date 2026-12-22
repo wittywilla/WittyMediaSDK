@@ -56,9 +56,38 @@ pub fn schemas() -> &'static [(&'static str, Value)] {
             ("summary", summary()),
             ("catalogue", schema::<Catalogue>("catalogue", "Everything there is to make pages with")),
             ("answer", schema::<witty_screens::Answer>("answer", "What a command answers an app")),
+            ("theme", theme()),
         ]
     });
     &ALL
+}
+
+/// A theme file: the `theme.json` of a theme's package, in the shape the built-in themes are
+/// written in. The patterns and ranges are the ones its check holds it to.
+fn theme() -> Value {
+    let mut v =
+        schema::<witty_screens::themes::ThemeFile>("theme", "A theme: its seed colours, what it sets itself and what else it changes");
+    let seed = json!({"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"});
+    for name in witty_screens::themes::Seeds::NAMES {
+        let at = &mut v["$defs"]["Seeds"]["properties"][name];
+        let about = at.get("description").cloned();
+        *at = seed.clone();
+        if let Some(d) = about {
+            at["description"] = d;
+        }
+    }
+    v["properties"]["id"]["pattern"] = "^[a-z0-9][a-z0-9._-]{0,63}$".into();
+    v["properties"]["name"]["maxLength"] = 80.into();
+    v["properties"]["name"]["minLength"] = 1.into();
+    v["properties"]["description"]["maxLength"] = 400.into();
+    v["properties"]["author"]["maxLength"] = 80.into();
+    v["properties"]["version"]["maxLength"] = 32.into();
+    v["properties"]["radius"]["minimum"] = 0.into();
+    v["properties"]["radius"]["maximum"] = 48.into();
+    v["properties"]["overrides"]["maxProperties"] = witty_screens::themes::MAX_OVERRIDES.into();
+    v["properties"]["overrides"]["propertyNames"] = json!({"enum": witty_screens::themes::colour_tokens()});
+    v["properties"]["shape"]["propertyNames"] = json!({"enum": witty_screens::themes::Shape::PARTS});
+    v
 }
 
 /// What a store shows about a module's screens, with the limits a summary keeps.

@@ -12,6 +12,10 @@ place.
 
 A module that was made before, or ported from API 6, gets the same files with `witty workflows` (below).
 
+**Where it runs.** Linux, macOS and Windows on GitHub's runners. The modules in the `wittywilla` account run
+their Linux jobs on our own machine when the change is ours; a fork's pull request and everybody else's module
+never do.
+
 **Views in a browser.** A module whose `package.json` has a `browser` script gets a job that builds it (`npm run
 build`, when there is one) and runs `npm run browser` on Ubuntu with headless Chrome. `CHROME` is the browser's
 path, `CHROME_FLAGS` the flags to start it with (headless, muted, no autoplay), and `CI` is set, so the script may add

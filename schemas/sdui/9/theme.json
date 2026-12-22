@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A theme: its seed colours, what it sets itself and what else it changes",
+  "description": "A theme as it is written: the built-in ones in the catalogue, and a theme someone made in its package's `theme.json`.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "Its ID: lower-case letters, digits, dots, dashes and underscores, up to 64. A package may leave it out: its file's name is used.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "name": {"description": "What a menu calls it.", "type": "string", "maxLength": 80, "minLength": 1},
+    "description": {"description": "What it looks like.", "type": "string", "maxLength": 400},
+    "author": {"description": "Who made it.", "type": "string", "maxLength": 80},
+    "version": {"description": "Its version.", "type": "string", "maxLength": 32},
+    "scheme": {"description": "Dark or light.", "$ref": "#/$defs/Scheme", "default": "dark"},
+    "seeds": {"description": "The colours it is made from, each `#rrggbb`.", "$ref": "#/$defs/Seeds"},
+    "overrides": {
+      "description": "Colours it sets itself instead of having them worked out, by token name.",
+      "type": "object",
+      "additionalProperties": {"type": "string"},
+      "maxProperties": 64,
+      "propertyNames": {
+        "enum": [
+          "accent",
+          "accentFg",
+          "accentHover",
+          "accentLine",
+          "accentSoft",
+          "accentText",
+          "bg",
+          "bg2",
+          "bg3",
+          "bg4",
+          "border",
+          "borderStrong",
+          "brandAccent",
+          "controlLine",
+          "danger",
+          "dangerSoft",
+          "fg",
+          "fg2",
+          "fg3",
+          "focus",
+          "hover",
+          "ok",
+          "okSoft",
+          "onImage",
+          "overlay",
+          "pressed",
+          "scrim",
+          "warn",
+          "warnSoft"
+        ]
+      }
+    },
+    "radius": {
+      "description": "The medium corner, in points: every other corner follows it. 10 when left out.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 48
+    },
+    "shape": {
+      "description": "Corners it sets itself, by part, in points.",
+      "type": "object",
+      "additionalProperties": {"type": "number"},
+      "propertyNames": {
+        "enum": [
+          "radius",
+          "card",
+          "button",
+          "field",
+          "row",
+          "thumb",
+          "chip",
+          "badge",
+          "image",
+          "sheet",
+          "dialog",
+          "pill",
+          "focusWidth",
+          "focusOffset",
+          "focusScale"
+        ]
+      }
+    },
+    "type": {
+      "description": "Its typefaces and weights; what it leaves out is the house type.",
+      "anyOf": [{"$ref": "#/$defs/TypeTokens"}, {"type": "null"}]
+    },
+    "tv": {"description": "Its ten-foot colours.", "anyOf": [{"$ref": "#/$defs/TvOwn"}, {"type": "null"}]},
+    "finish": {
+      "description": "Its glass and gloss; worked out from its colours when left out.",
+      "anyOf": [{"$ref": "#/$defs/Finish"}, {"type": "null"}]
+    },
+    "scene": {
+      "description": "Its background scene; a gradient of its page colours when left out.",
+      "anyOf": [{"$ref": "#/$defs/Scene"}, {"type": "null"}]
+    },
+    "shadow": {"description": "Its drop shadows; black when left out.", "anyOf": [{"$ref": "#/$defs/ShadowTone"}, {"type": "null"}]},
+    "tvTheme": {"description": "The look of live TV it suggests (`tvThemes`).", "type": "string"},
+    "fonts": {"description": "The typefaces its package carries.", "type": "array", "items": {"$ref": "#/$defs/FontFace"}}
+  },
+  "additionalProperties": false,
+  "required": ["name", "seeds"],
+  "$defs": {
+    "Scheme": {
+      "description": "Dark or light: which way text and outlines move to stay readable, and which a device that follows its own setting picks.",
+      "oneOf": [
+        {"description": "Light text on dark surfaces.", "type": "string", "const": "dark"},
+        {"description": "Dark text on light surfaces.", "type": "string", "const": "light"}
+      ]
+    },
+    "Seeds": {
+      "description": "The colours a theme is made from: everything else is worked out from these.",
+      "type": "object",
+      "properties": {
+        "bg": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "The page."},
+        "bg2": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Side menus, panels and dialogs."},
+        "bg3": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Fields, cards and hovered rows."},
+        "bg4": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Pressed buttons and scroll bars."},
+        "fg": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Main text."},
+        "fg2": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Secondary text."},
+        "fg3": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Hints and captions."},
+        "accent": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Buttons, highlights, progress and what is selected."},
+        "danger": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Errors and what can't be undone."},
+        "ok": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "What went well."},
+        "warn": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "What needs a look."}
+      },
+      "additionalProperties": false,
+      "required": ["bg", "bg2", "bg3", "bg4", "fg", "fg2", "fg3", "accent", "danger", "ok", "warn"]
+    },
+    "TypeTokens": {
+      "description": "A theme's typefaces and weights. Sizes are the device's.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "Page titles and headings: families, best first, ending in a generic one.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "body": {"description": "Everything else.", "type": "array", "items": {"type": "string"}},
+        "mono": {"description": "Code.", "type": "array", "items": {"type": "string"}},
+        "weights": {
+          "description": "body, medium, strong and heading: 100 to 900.",
+          "type": "object",
+          "additionalProperties": {"type": "integer", "maximum": 65535, "minimum": 0}
+        }
+      },
+      "additionalProperties": false
+    },
+    "TvOwn": {
+      "description": "A theme's own ten-foot colours. What it leaves out is worked out from its text colour.",
+      "type": "object",
+      "properties": {
+        "ringColor": {"description": "The focus ring on a screen across the room; the text colour when left out.", "type": "string"},
+        "tvText": {"description": "Body text a step stronger for distance; worked out from the text colour when left out.", "type": "string"},
+        "heroScrim": {
+          "description": "How solid the scrim in the page colour behind words over a picture is, above 0 to 1; 0.8 when left out.",
+          "type": ["number", "null"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Finish": {
+      "description": "How a theme finishes surfaces and controls. Renderers draw it at the level the experience's effects say.",
+      "type": "object",
+      "properties": {
+        "glass": {"description": "The glass recipe.", "anyOf": [{"$ref": "#/$defs/Glass"}, {"type": "null"}]},
+        "gloss": {
+          "description": "A glossy button's five stops: highlight, upper body, lower body, glow and edge.",
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "Glass": {
+      "description": "One glass recipe: a top and a bottom fill, an edge and a shadow colour.",
+      "type": "object",
+      "properties": {
+        "hi": {"description": "The top fill.", "type": "string"},
+        "lo": {"description": "The bottom fill.", "type": "string"},
+        "edge": {"description": "The edge.", "type": "string"},
+        "shadow": {"description": "The shadow.", "type": "string"}
+      },
+      "additionalProperties": false,
+      "required": ["hi", "lo", "edge", "shadow"]
+    },
+    "Scene": {
+      "description": "The background behind the page and under the menu: layers drawn bottom first, places in percent of the window. Each layer is an object whose `type` is `gradient` (`angle` in degrees, `stops` with `at` in percent and `color`), `radial` (a soft light at `x`, `y`, `w` by `h`, `color`, `fade`), `shape` (a `kind` of `circle` or `hill` at `x`, `y` of `size`, with a `color` or `stops`) or `image` (a `file` of the theme's package, with `fit` of `cover` or `contain`). On modest hardware, and with reduced transparency or motion, only the first is drawn.",
+      "type": "object",
+      "properties": {"layers": {"description": "The layers.", "type": "array", "items": true}},
+      "additionalProperties": false,
+      "required": ["layers"]
+    },
+    "ShadowTone": {
+      "description": "The colour of a theme's drop shadows and how strong they are: what lifted surfaces cast.",
+      "type": "object",
+      "properties": {
+        "color": {"description": "The colour, opaque.", "type": "string"},
+        "panel": {"description": "How strong the shadow of panels, menus and dialogs is (elevation 3), 0 to 1.", "type": "number"},
+        "card": {"description": "How strong the shadow of cards is (elevation 2), 0 to 1.", "type": "number"}
+      },
+      "additionalProperties": false,
+      "required": ["color", "panel", "card"]
+    },
+    "FontFace": {
+      "description": "A typeface a theme's package carries: its `type` names the family.",
+      "type": "object",
+      "properties": {
+        "family": {"description": "The family it is one face of.", "type": "string"},
+        "file": {"description": "The font file in the package: woff2, woff, ttf or otf.", "type": "string"},
+        "weight": {"description": "Its weight, 100 to 900; 400 when left out.", "type": ["integer", "null"], "maximum": 65535, "minimum": 0},
+        "italic": {"description": "Whether it is the italic face.", "type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["family", "file"]
+    }
+  },
+  "$id": "https://schemas.wittymediaserver.com/sdui/9/theme.json"
+}

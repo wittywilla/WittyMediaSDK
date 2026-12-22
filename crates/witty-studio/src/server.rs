@@ -360,26 +360,6 @@ fn address(h: &witty_host::WittyHost, c: &Call) -> Result<(String, String), Prob
 /// (`witty_schemas::BINARY_TYPES`: images, audio, video, octet-stream) is passed on as it comes, in
 /// constant memory and with no size cap, with its status, content type, length and range, so the
 /// page gives the view an `ArrayBuffer`.
-async fn answer(h: &witty_host::WittyHost, person: i64, r: axum::http::Request<Body>) -> Result<Response, Failed> {
-    let person = witty_host::people().into_iter().find(|p| p.id == person);
-    let a = h.request(person.as_ref(), r).await?;
-    let status = a.status().as_u16();
-    let kind = a.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
-    if status < 400 && witty_schemas::is_binary_type(&kind) {
-        return Ok(streamed(a));
-    }
-    let b = to_bytes(a.into_body(), witty_api::rt::MAX_BODY).await.map_err(|e| Problem::unreachable(e.to_string()))?;
-    let body = serde_json::from_slice(&b).unwrap_or_else(|_| match std::str::from_utf8(&b) {
-        Ok("") => Value::Null,
-        Ok(s) => s.into(),
-        Err(_) => format!("{} bytes", b.len()).into(),
-    });
-    Ok(Json(json!({"status": status, "type": kind, "body": body})).into_response())
-}
-
-/// Makes a call as a person, and tells what came of it: `{status, type, body}` as JSON. A route
-/// that answers bytes (`witty_schemas::BINARY_TYPES`: images, audio, video, octet-stream) is
-/// passed on as they are, with their own content type, so the page gives the view an `ArrayBuffer`.
 async fn answer(h: &witty_host::WittyHost, person: &str, r: axum::http::Request<Body>) -> Result<Response, Failed> {
     let person = witty_host::people().into_iter().find(|p| p.id == person);
     let a = h.request(person.as_ref(), r).await?;
@@ -414,7 +394,7 @@ fn streamed(a: Response) -> Response {
 /// person, given to the browser to download as it comes, with no size cap.
 #[derive(Deserialize)]
 struct Save {
-    person: i64,
+    person: String,
     operation: String,
     #[serde(default)]
     path: Option<String>,
@@ -715,28 +695,7 @@ struct ReaderCall {
 async fn reader(State(d): Shared, Json(c): Json<ReaderCall>) -> Answer {
     let (host, base) = (running(&d)?, format!("http://{}", d.host));
     let params = if c.params.is_null() { json!({}) } else { c.params };
-    Ok(Json(host.reader_ask(&base, &person_of(c.person)?, &c.view, c.item.as_deref(), &c.method, params).await?))
-}
-
-/// What a reader's asset is served with. A view has no origin, so it reads these as a stranger,
-/// and may read how long they are and which part it got.
-fn reader_headers(kind: &str) -> HeaderMap {
-    let mut h = HeaderMap::new();
-    for (k, v) in [
-        (header::CONTENT_TYPE, kind),
-        (header::CACHE_CONTROL, "private, max-age=60"),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
-        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
-        (header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Length, Content-Range, Accept-Ranges"),
-        (header::ACCEPT_RANGES, "bytes"),
-    ] {
-        if let Ok(v) = HeaderValue::from_str(v) {
-            h.insert(k, v);
-        }
-    }
-
-    Ok(Json(host.reader_call(&base, &person_of(&c.person)?, &c.view, c.item.as_deref(), &c.method, params)?))
+    Ok(Json(host.reader_ask(&base, &person_of(&c.person)?, &c.view, c.item.as_deref(), &c.method, params).await?))
 }
 
 /// What a reader's asset is served with. A view has no origin, so it reads these as a stranger,

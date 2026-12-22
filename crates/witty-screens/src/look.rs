@@ -115,12 +115,15 @@ impl ExperiencePolicy {
         found.map_or(DEFAULT_EXPERIENCE, |look| &look.id)
     }
 
-    /// The looks a profile may choose from.
-    pub fn options(&self) -> Vec<EnumOption> {
+    /// The looks a profile may choose from. Where a look is required of the profile, that is the
+    /// only one: the choice is shown locked, whatever else is allowed.
+    pub fn options(&self, profile: &str, kids: bool) -> Vec<EnumOption> {
+        let required = self.required.as_ref().and_then(|r| r.resolve(profile, kids).0);
+        let required = required.as_ref().and_then(|r| experience(&r.value));
         catalogue()
             .experiences
             .iter()
-            .filter(|e| self.allows(&e.id))
+            .filter(|e| required.map_or_else(|| self.allows(&e.id), |r| r.id == e.id))
             .map(|e| EnumOption { value: e.id.clone(), label: e.name.clone(), ..EnumOption::default() })
             .collect()
     }
