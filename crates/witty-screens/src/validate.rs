@@ -347,6 +347,7 @@ impl<'m> Validator<'m> {
             self.condition(c, "/when", 0);
         }
         self.section_list(&p.sections, "/sections");
+        self.title_buttons(p);
         if p.variants.len() > limits::VARIANTS {
             self.err("/variants", "Combine variants with any/all conditions.", format!("a page has at most {} variants", limits::VARIANTS));
         }
@@ -392,6 +393,33 @@ impl<'m> Validator<'m> {
             self.err(path, "Use you.games or people.profile.", format!("{slot:?} is not a place settings pages can go"));
         }
         found
+    }
+
+    /// The buttons in a page's title row.
+    fn title_buttons(&mut self, p: &Page) {
+        if p.actions.is_empty() {
+            return;
+        }
+        if p.actions.len() > limits::TITLE_BUTTONS {
+            let message = format!("a title's row holds at most {} buttons", limits::TITLE_BUTTONS);
+            self.err("/actions", "Keep the ones people use most, and put the others in a section.", message);
+        }
+        if p.sections.first().is_some_and(|s| matches!(s.component.as_str(), "Hero" | "DetailHeader")) {
+            let message = "a page that opens with a Hero or a DetailHeader draws no title row for buttons to be in";
+            self.err("/actions", "Give the first section these actions instead.", message);
+        }
+        for (i, s) in p.actions.iter().enumerate() {
+            let at = format!("/actions/{i}");
+            if s.component != "Button" {
+                self.err(format!("{at}/component"), "Use a Button.", format!("a title's row holds buttons, not a {}", s.component));
+            }
+            for (key, there) in [("repeat", s.repeat.is_some()), ("showIf", s.show_if.is_some()), ("live", s.live.is_some())] {
+                if there {
+                    self.err(format!("{at}/{key}"), "Remove it, or use when.", format!("a button in a title's row has no {key}"));
+                }
+            }
+        }
+        self.section_list(&p.actions, "/actions");
     }
 
     /// One list of sections: a page's own, or a variant's.
@@ -585,8 +613,9 @@ impl<'m> Validator<'m> {
         if kind == "Table" {
             self.columns(p, &at("props"));
         }
-        if matches!(kind, "Progress" | "Code" | "Countdown") {
+        if matches!(kind, "Progress" | "Code" | "Countdown" | "Notice") {
             let own = match kind {
+                "Notice" => p.contains_key("text"),
                 "Progress" => p.contains_key("label"),
                 "Code" => p.contains_key("text"),
                 _ => p.contains_key("seconds") || p.contains_key("until"),
@@ -594,7 +623,7 @@ impl<'m> Validator<'m> {
             if !own && s.source_type().is_empty() {
                 let needs = match kind {
                     "Progress" => "a label",
-                    "Code" => "a text",
+                    "Code" | "Notice" => "a text",
                     _ => "seconds or until",
                 };
                 self.err(
@@ -885,6 +914,8 @@ impl<'m> Validator<'m> {
         let place = match over {
             "searchGroups" => Some(("search", "it goes over what the page's search found")),
             "bookSeries" | "bookAuthors" => Some(("library", "it goes over the page's books library")),
+            "categories" => Some(("library", "it goes over the page's library")),
+            "homeSources" => Some(("home", "it goes over what modules offer for Home")),
             "personParts" => Some(("detail", "it goes over the page's person")),
             _ => None,
         };
@@ -1064,6 +1095,22 @@ impl<'m> Validator<'m> {
         }
         if spec.data == "none" {
             return self.err(at, "Remove the source.", format!("a {label} doesn't take a data source"));
+        }
+        // Each source modules offer for Home, one after another.
+        let offered = s.repeat.as_ref().is_some_and(|r| r.over == "homeSources");
+        if offered != (kind == "$each") {
+            let fix = "Write \"source\": {\"type\": \"$each\"} with \"repeat\": {\"over\": \"homeSources\"}, or neither.";
+            return self.err(format!("{at}/type"), fix, "a repeat over homeSources has $each for its source's type, and nothing else has");
+        }
+        if offered {
+            for k in s.source.keys().filter(|k| *k != "type") {
+                self.err(format!("{at}/{k}"), "Remove it.", "a source a module offers for Home is asked without parameters");
+            }
+            if !matches!(s.component.as_str(), "Shelf" | "Grid" | "Carousel" | "List" | "NumberedRow") {
+                let message = format!("a {label} shows one kind of thing, and modules offer rows of any");
+                self.err(format!("{sp}/component"), "Use a Shelf.", message);
+            }
+            return;
         }
         let modules = self.modules;
         let Some(src) = modules.source(kind).or_else(|| catalogue::source(kind)) else {
@@ -1639,16 +1686,22 @@ impl Validator<'_> {
                 );
             }
             self.specs(&s.params, &format!("{p}/params"));
-            if !s.top_shelf {
-                continue;
+            for (on, flag, place) in [(s.top_shelf, "topShelf", "Top Shelf"), (s.home, "home", "Home")] {
+                if !on {
+                    continue;
+                }
+                for j in s.params.iter().enumerate().filter(|(_, p)| p.required).map(|(j, _)| j) {
+                    let message = format!("a source offered on {place} is asked without parameters, so none can be required");
+                    self.err(format!("{p}/params/{j}"), format!("Give it a default, or leave {flag} out."), message);
+                }
+                if !s.page_kinds.is_empty() && !(flag == "home" && s.page_kinds.iter().any(|k| k == "home")) {
+                    let message = format!("{place} has none of the pages this source needs, so it can't be offered there");
+                    self.err(format!("{p}/{flag}"), format!("Leave {flag} out, or pageKinds."), message);
+                }
             }
-            for j in s.params.iter().enumerate().filter(|(_, p)| p.required).map(|(j, _)| j) {
-                let message = "a source offered on Top Shelf is asked without parameters, so none can be required";
-                self.err(format!("{p}/params/{j}"), "Give it a default, or leave topShelf out.", message);
-            }
-            if !s.page_kinds.is_empty() {
-                let message = "Top Shelf is no page, so a source that needs one can't be offered there";
-                self.err(format!("{p}/topShelf"), "Leave topShelf out, or pageKinds.", message);
+            if s.home && ui.inserts.iter().any(|x| x.page == "home" && x.section.source_type() == s.kind) {
+                let message = "Home already has a row of a source with home, so this module's insert shows it twice";
+                self.warn(format!("{p}/home"), "Remove the insert, or home.", message);
             }
         }
     }

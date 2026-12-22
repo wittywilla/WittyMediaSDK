@@ -129,6 +129,14 @@
       "label": "Each collection"
     },
     {
+      "value": "homeSources",
+      "label": "Each row a module offers for Home"
+    },
+    {
+      "value": "categories",
+      "label": "Each category of the page's library, as it is arranged"
+    },
+    {
       "value": "bookSeries",
       "label": "Each series of the page's books library"
     },
@@ -373,7 +381,9 @@
     "librariesEmpty",
     "hasQuery",
     "screenTimeUp",
-    "hasRecentSearches"
+    "hasRecentSearches",
+    "hasShelves",
+    "hasMusicVideos"
   ],
   "itemKinds": [
     "movie",

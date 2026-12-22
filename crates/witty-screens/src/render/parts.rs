@@ -14,6 +14,9 @@ const COLUMNS: usize = 12;
 /// The most characters of a code, and of a line of a log.
 const CODE: usize = 4000;
 const LINE: usize = 1000;
+/// The most characters of a notice's text, and buttons of a progress card.
+const NOTICE: usize = 400;
+const CARD_BUTTONS: usize = 3;
 
 fn tone(n: &mut Node, tone: &str) {
     if TONES.contains(&tone) {
@@ -102,6 +105,9 @@ impl Renderer<'_> {
             })
             .collect();
         n.props.insert("columns".into(), heads.into());
+        if p.text("look") == "facts" {
+            n.props.insert("look".into(), "facts".into());
+        }
         let limit = if offset == 0 { self.first_page(s) } else { self.l.budget.page_size };
         self.eager += 1;
         self.sort = (!by.is_empty()).then_some((by, desc));
@@ -218,10 +224,15 @@ impl Renderer<'_> {
             phase = if it.subtitle.is_empty() { phase } else { it.subtitle };
             kind = if it.tone.is_empty() { kind } else { it.tone };
             value = (it.progress > 0.0).then_some(it.progress);
+            let buttons = sound_actions(&it.actions, CARD_BUTTONS);
+            if p.flag("card", false) && !buttons.is_empty() {
+                n.props.insert("actions".into(), json!(buttons));
+            }
         }
         if label.is_empty() {
             return Ok(false);
         }
+        copy(&mut n.props, p, &["card"]);
         n.props.insert("label".into(), truncate(&label, self.l.text_limits.title).into());
         if !phase.is_empty() {
             n.props.insert("phase".into(), truncate(&phase, self.l.text_limits.subtitle).into());
@@ -233,6 +244,42 @@ impl Renderer<'_> {
             n.props.insert("text".into(), format!("{}%", (v * 100.0).floor()).into());
         }
         tone(n, &kind);
+        Ok(true)
+    }
+
+    /// Fills a Notice from its own properties, or from its source's first item: its title, overview
+    /// and tone, and its action with `trailing` for the button's words.
+    pub(super) fn notice(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
+        let p = &at.sec.props;
+        let each = at.each.as_ref();
+        copy(&mut n.props, p, &["tone", "icon"]);
+        let (mut title, mut text) = (self.fill(p.text("title"), each, None), self.fill(p.text("text"), each, None));
+        let mut button = self.link(p).map(|a| (p.text("buttonLabel").to_owned(), a));
+        if !at.sec.source_type().is_empty() {
+            // Nothing to know: there is nothing to show.
+            let Some(it) = self.one(at)? else { return Ok(false) };
+            title = if title.is_empty() { it.title } else { title };
+            text = if text.is_empty() { it.overview } else { text };
+            tone(n, &it.tone);
+            if catalogue::icon(&it.icon).is_some() {
+                n.props.insert("icon".into(), it.icon.into());
+            }
+            button = button.or_else(|| it.action.filter(sound).map(|a| (it.trailing, a)));
+        }
+        if text.is_empty() {
+            text = std::mem::take(&mut title);
+        }
+        if text.is_empty() {
+            return Ok(false);
+        }
+        n.props.insert("text".into(), truncate(&text, NOTICE).into());
+        if !title.is_empty() {
+            n.props.insert("title".into(), truncate(&title, self.l.text_limits.title).into());
+        }
+        if let Some((label, a)) = button.filter(|(label, _)| !label.is_empty()) {
+            n.props.insert("buttonLabel".into(), truncate(&label, 40).into());
+            n.action = Some(Box::new(a));
+        }
         Ok(true)
     }
 

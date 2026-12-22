@@ -474,9 +474,13 @@ class Device {
     if (s.row) {
       const was = this.rows[s.row] ?? 0;
       const start = $('rtl').checked ? width - s.rect.x - s.rect.w : s.rect.x;
-      const most = (this.scene.rows.find((r) => r.node === s.row)?.content ?? width) - width;
+      const row = this.scene.rows.findIndex((r) => r.node === s.row);
+      const most = (this.scene.rows[row]?.content ?? width) - width;
+      const every = this.scene.snaps.find((x) => x.scroller === row)?.every;
       let now = was;
-      if (start - was < 40) now = start - 90;
+      // A carousel brings what has focus to its middle.
+      if (every) now = Math.round((start + s.rect.w / 2 - width / 2) / every) * every;
+      else if (start - was < 40) now = start - 90;
       else if (start + s.rect.w - was > width - 40) now = start + s.rect.w - width + 90;
       now = Math.max(0, Math.min(now, most));
       if (now !== was) {

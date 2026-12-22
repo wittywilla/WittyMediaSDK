@@ -237,7 +237,7 @@ const MAX_REFRESH_SEC: i64 = 300;
 const WHOLE_OVERVIEW: usize = 4000;
 
 /// The page parameters a source that follows filters takes.
-const FILTERS: [&str; 24] = [
+const FILTERS: [&str; 25] = [
     "sort",
     "desc",
     "genre",
@@ -257,6 +257,7 @@ const FILTERS: [&str; 24] = [
     "audio",
     "subtitle",
     "audioFormat",
+    "platform",
     "format",
     "reading",
     "edition",
@@ -323,6 +324,10 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
             shown.insert(section.id.as_str());
         }
     }
+    let buttons = r.page_actions();
+    if !buttons.is_empty() {
+        root.props.insert("actions".into(), buttons.into());
+    }
     r.finish_filters(&mut root);
     r.finish_docks(&mut root);
     join_docks(&mut root);
@@ -368,7 +373,56 @@ pub fn render(page: &Page, ctx: &RenderContext<'_>) -> Result<Document, RenderEr
 }
 
 fn expanded(page: &Page, ctx: &RenderContext<'_>) -> Page {
-    ctx.ui.map_or_else(|| page.clone(), |ui| ui.expand_page(page))
+    let mut page = ctx.ui.map_or_else(|| page.clone(), |ui| ui.expand_page(page));
+    home_rows(&mut page.sections, ctx);
+    page.variants.iter_mut().for_each(|v| home_rows(&mut v.sections, ctx));
+    page
+}
+
+/// Writes out a section repeated over `homeSources`: one for each source a module offers for Home.
+fn home_rows(list: &mut Vec<Section>, ctx: &RenderContext<'_>) {
+    let is_home = |s: &Section| s.repeat.as_ref().is_some_and(|r| r.over == "homeSources");
+    if !list.iter().any(|s| is_home(s) || !s.children.is_empty()) {
+        return;
+    }
+    let mut out = Vec::with_capacity(list.len());
+    for mut s in std::mem::take(list) {
+        if !is_home(&s) {
+            home_rows(&mut s.children, ctx);
+            out.push(s);
+            continue;
+        }
+        let most = match s.repeat.take().map_or(0, |r| r.limit) {
+            0 => ctx.profile.budget.repeats,
+            n => ctx.profile.budget.repeats.min(n.max(0) as usize),
+        };
+        let offered = ctx.ui.into_iter().flat_map(ModuleSet::home).filter(|x| offered_to(x, ctx));
+        out.extend(offered.take(most).map(|x| {
+            let title = first_of(&[&x.title, &x.label]);
+            let each = Each { key: x.kind.clone(), ..Each::default() };
+            let mut row = Section { id: copy_id(&s.id, &each), ..s.clone() };
+            row.source.insert("type".into(), x.kind.clone().into());
+            row.props.insert("title".into(), s.props.text_or("title", "{each}").replace("{each}", title).into());
+            if row.scope.is_empty() {
+                row.scope.clone_from(&x.module);
+            }
+            row
+        }));
+    }
+    *list = out;
+}
+
+/// Whether a module's source for Home is for this profile: its module is on, and the profile may use
+/// what every kind of item it gives belongs to. The source itself leaves out single titles.
+fn offered_to(x: &SourceSpec, ctx: &RenderContext<'_>) -> bool {
+    let barred = |what: &str| ctx.cannot.iter().any(|c| c == what);
+    let kept = |kind: &String| match kind.as_str() {
+        "channel" => barred("liveTv"),
+        "recording" => barred("recordings"),
+        "game" => barred("games"),
+        _ => false,
+    };
+    ctx.modules.contains(&x.module) && !x.yields.iter().any(kept)
 }
 
 wire! {
@@ -588,6 +642,11 @@ fn holds_tab(list: &[Section], id: &str) -> bool {
     !id.is_empty() && list.iter().any(|s| (s.component == "Tab" && s.id == id) || holds_tab(&s.children, id))
 }
 
+/// Whether something in these sections follows the page's filters.
+fn follows_filters(list: &[Section]) -> bool {
+    list.iter().any(|s| s.source.flag("filterable", false) || follows_filters(&s.children))
+}
+
 fn list_like(c: &str) -> bool {
     matches!(c, "List" | "NumberedRow")
 }
@@ -682,11 +741,14 @@ impl<'a> Renderer<'a> {
             if rep.limit > 0 {
                 limit = limit.min(rep.limit as usize);
             }
-            let each = if rep.over == "items" {
-                or_missing(self.each_item(rep, limit))?.unwrap_or_default()
-            } else {
-                or_missing(resolver.each(&rep.over, &rep.kinds, limit))?.unwrap_or_default()
-            };
+            let found = if rep.over == "items" { self.each_item(rep, limit) } else { resolver.each(&rep.over, &rep.kinds, limit) };
+            let found = or_missing(found)?;
+            // Repeated over nothing at all, a section that has something to say then says it once.
+            if found.as_ref().is_ok_and(Vec::is_empty) && s.props.text("empty") == "message" {
+                out.push(Instance { sec: s, id: s.id.clone(), each: Some(Each::default()) });
+                continue;
+            }
+            let each = found.unwrap_or_default();
             out.extend(each.into_iter().take(limit).map(|e| Instance { sec: s, id: copy_id(&s.id, &e), each: Some(e) }));
         }
         Ok(out)
@@ -846,7 +908,9 @@ impl<'a> Renderer<'a> {
         if !s.contains('{') {
             return s.into();
         }
-        let (mut out, mut rest) = (String::new(), s);
+        // A greeting to nobody, such as in an app with no profiles, has no comma left over.
+        let unnamed = self.ctx.user_name.is_empty().then(|| s.replace(", {user}", ""));
+        let (mut out, mut rest) = (String::new(), unnamed.as_deref().unwrap_or(s));
         while let Some((before, after)) = rest.split_once('{') {
             out += before;
             let known = after.split_once('}').and_then(|(name, tail)| Some((self.placeholder(name, each, source)?, tail)));
@@ -1043,12 +1107,8 @@ impl<'a> Renderer<'a> {
                 fill!("text")
             }
             "Notice" => {
-                copy(&mut n.props, p, &["tone", "icon"]);
-                n.props.insert("text".into(), self.fill(p.text("text"), each, None).into());
-                fill!("title");
-                if let Some(a) = self.link(p).filter(|_| !p.text("buttonLabel").is_empty()) {
-                    copy(&mut n.props, p, &["buttonLabel"]);
-                    n.action = Some(Box::new(a));
+                if !self.notice(n, at)? {
+                    return Ok(false);
                 }
                 if !p.text("dismissLabel").is_empty() && !p.text("dismissOp").is_empty() {
                     let mut d = json!({"label": p.text("dismissLabel"), "op": p.text("dismissOp")});
@@ -1182,6 +1242,30 @@ impl<'a> Renderer<'a> {
         }
     }
 
+    /// The buttons in the page's title row. One whose command the server doesn't carry out yet is
+    /// left out: a title's row holds nothing that can't be pressed.
+    fn page_actions(&mut self) -> Vec<Value> {
+        let page = self.page;
+        let mut out = Vec::new();
+        for s in page.actions.iter().filter(|s| s.component == "Button") {
+            let p = &s.props;
+            if !self.holds(s.when.as_ref()) || catalogue::command(p.text("op")).is_some_and(|c| c.pending) {
+                continue;
+            }
+            let label = self.fill(p.text("label"), None, None);
+            let Some(action) = self.link(p).filter(|_| !label.is_empty()) else { continue };
+            let mut b = json!({"id": s.id, "label": label, "action": action});
+            if catalogue::icon(p.text("icon")).is_some() {
+                b["icon"] = p.text("icon").into();
+            }
+            if matches!(p.text("variant"), "" | "primary") {
+                b["primary"] = true.into();
+            }
+            out.push(b);
+        }
+        out
+    }
+
     /// Draws the sections inside a container; whether there are any.
     fn children(&mut self, n: &mut Node, at: &Instance<'_>, depth: usize) -> Result<bool, RenderError> {
         for mut c in self.expand(&at.sec.children, true)? {
@@ -1291,6 +1375,9 @@ impl<'a> Renderer<'a> {
     fn ask(&mut self, source: &Props, each: Option<&Each>, offset: usize, mut limit: usize) -> Result<(SourceResult, Props), SourceError> {
         let Some(resolver) = self.ctx.resolver else { return Err(SourceError::Failed("there is nowhere to get data from".into())) };
         let kind = source.text("type");
+        if nothing(each) && source.values().any(|v| v == "$each") {
+            return Ok(Default::default());
+        }
         // A source that isn't known is a module's that isn't in use: there is nothing in it.
         let (Some(asked), true) = (self.resolved(source, each), kind.is_empty() || self.source_spec(kind).is_some()) else {
             return Ok(Default::default());
@@ -1425,7 +1512,9 @@ impl<'a> Renderer<'a> {
         if s.component == "Grid" && self.view(&at.id, &["list"]).is_some() {
             n.props.insert("view".into(), "list".into());
         }
-        let title = self.fill(p.text("title"), each, Some(&s.source));
+        // The one copy that stands for none has no name to put into its title.
+        let nameless = nothing(each) && p.text("title").contains("{each}");
+        let title = if nameless { String::new() } else { self.fill(p.text("title"), each, Some(&s.source)) };
         if !title.is_empty() {
             n.props.insert("title".into(), truncate(&title, self.l.text_limits.title).into());
         }
@@ -1459,7 +1548,7 @@ impl<'a> Renderer<'a> {
         // to ask for it. So is one after many empty ones: a page of empty rows mustn't cost a
         // small server a query for each.
         let eager = self.l.budget.eager_sections;
-        if may_defer && !rows && (self.eager >= eager || self.asked >= 3 * eager) {
+        if may_defer && !rows && !nothing(each) && (self.eager >= eager || self.asked >= 3 * eager) {
             n.state = "deferred".into();
             drop_count(n);
             n.props.insert("more".into(), json!({"url": self.more_url(&n.id, 0, &[])}));
@@ -2109,7 +2198,23 @@ impl<'a> Renderer<'a> {
         let wanted = [self.ctx.param("tab"), own, p.text("default")];
         // A tab inside another opens the one that holds it too.
         let of = |w: &str| tabs.iter().find(|t| t.id == w).or_else(|| tabs.iter().find(|t| holds_tab(&t.sec.children, w)));
-        let selected = wanted.into_iter().find_map(of).unwrap_or(first).id.clone();
+        let mut chosen = wanted.into_iter().find_map(of).unwrap_or(first);
+        // A page asked for with a filter or an order shows what follows it, unless it names a tab.
+        if of(self.ctx.param("tab")).is_none()
+            && FILTERS.iter().any(|f| !self.ctx.param(f).is_empty())
+            && !follows_filters(&chosen.sec.children)
+        {
+            chosen = tabs.iter().find(|t| follows_filters(&t.sec.children)).unwrap_or(chosen);
+        }
+        // Where only one of several tabs is for this person there is nothing to choose: what is in it
+        // stands on the page.
+        if tabs.len() == 1 && at.sec.children.len() > 1 && n.component == "Tabs" {
+            let only = Instance { sec: first.sec, id: first.id.clone(), each: at.each.clone() };
+            n.component = "Stack".into();
+            n.props = object(json!({"gap": "l"}));
+            return self.children(n, &only, depth + 1);
+        }
+        let selected = chosen.id.clone();
         n.props = object(json!({"style": p.text_or("style", "tabs"), "selected": selected}));
         for mut t in tabs.into_iter().filter(|t| t.sec.component == "Tab") {
             let mut tab = Node { component: "Tab".into(), id: self.unique_id(&t.id), ..Node::default() };
@@ -2317,6 +2422,9 @@ impl<'a> Renderer<'a> {
         for s in sections.iter().filter(|s| s.when.as_ref().is_none_or(|c| evaluate(c, ctx))) {
             match &s.repeat {
                 None if s.id == node => return Some(Instance { sec: s, id: node.into(), each: None }),
+                Some(_) if s.id == node && s.props.text("empty") == "message" => {
+                    return Some(Instance { sec: s, id: node.into(), each: Some(Each::default()) });
+                }
                 Some(rep) if node.starts_with(&format!("{}-", s.id)) => {
                     let most = self.l.budget.repeats;
                     let each = if rep.over == "items" {
@@ -2671,6 +2779,11 @@ pub(crate) fn safe_id(s: &str) -> String {
 
 fn clip_id(s: &str) -> String {
     s.chars().take(limits::NODE_ID).collect()
+}
+
+/// Whether this is the copy that stands for there being nothing to repeat a section over.
+fn nothing(each: Option<&Each>) -> bool {
+    each.is_some_and(|e| e.key.is_empty())
 }
 
 fn copy_id(section: &str, e: &Each) -> String {

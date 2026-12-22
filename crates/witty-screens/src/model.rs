@@ -37,6 +37,9 @@ wire! {
         #[serde(default)]
         sections: Vec<Section>,
         ;
+        /// The buttons in its title's row: Button sections, with nothing but their properties and a
+        /// condition. A page that opens with a Hero or a DetailHeader has its buttons in that.
+        actions: Vec<Section>,
         /// The icon of a menu entry made from it.
         icon: String,
         /// A note for whoever edits it. No app sees it.

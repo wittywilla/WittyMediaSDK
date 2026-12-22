@@ -55,7 +55,7 @@ and every call a server makes.
 | Settings sections | `sdui.json` `settings` | Every app's own Settings |
 | A web screen in Settings | `integration.json` `web.settings` | The web app |
 | Item actions and library actions | `integration.json` `extends.actions` | Every app's item and library menus |
-| Home rows | `sdui.json` `inserts` with `"page": "home"` | Every app's Home |
+| Home rows | `sdui.json` `sources` with `"home": true`, or `inserts` with `"page": "home"` for a place of its own | Every app's Home |
 | Player controls | `integration.json` `extends.playerControls` | Every app's player |
 | Background jobs | `integration.json` `extends.jobs` | The server's job runner, shown in Tasks |
 | API routes | `integration.json` `http` | The server's route proxy |
@@ -190,13 +190,22 @@ given: the calls it makes are the person's own, as for any view. See [VIEWS.md](
 
 ## Home rows
 
-A home row is an `sdui.json` **insert** into the built-in page `home`:
+A source with `"home": true` has a row on Home, titled with the source's `title`, where the page has its
+modules' rows:
+
+```json
+"sources": [ { "type": "wittyhello.recent", "label": "Said lately", "title": "Said lately", "yields": ["view"], "cardStyle": "tile", "home": true } ]
+```
+
+It is asked without parameters, so none may be required, and it is left out for anyone the module isn't for.
+A row that needs another component or a place of its own is an **insert** into the built-in page `home`. Use
+one or the other for a source, or its row is there twice:
 
 ```json
 "inserts": [ { "page": "home", "after": "continue", "section": { "id": "wittyhello-home", "component": "Shelf", "source": { "type": "wittyhello.recent" } } } ]
 ```
 
-It is an ordinary section afterwards. A profile can move it or hide it, and an administrator who
+An insert is an ordinary section afterwards. A profile can move it or hide it, and an administrator who
 replaced Home with their own page doesn't get it (`docs/SDUI-MODULES.md`, Inserts).
 
 ## Player controls

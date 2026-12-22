@@ -164,6 +164,8 @@ wire! {
         module: String,
         /// Whether a module offers it for the tvOS Top Shelf.
         top_shelf: bool,
+        /// Whether a module offers it for Home: the built-in Home has a row of it, under its title.
+        home: bool,
     }
 }
 

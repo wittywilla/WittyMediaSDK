@@ -1,0 +1,300 @@
+{
+  "sdui": 9,
+  "id": "detail-film-facts-phone",
+  "title": "A film with a note, scenes, facts and a task",
+  "checks": [
+    "An administrator sees the task on a card with its Stop button; the note is above it",
+    "The facts have no headings, and a long one takes more lines"
+  ],
+  "input": {
+    "page": {
+      "id": "detail",
+      "kind": "detail",
+      "title": "{title}",
+      "icon": "info",
+      "description": "A film, a video, a book, a game: its header, its cast and crew, and more like it.",
+      "sections": [
+        {
+          "id": "header",
+          "component": "DetailHeader"
+        },
+        {
+          "id": "note",
+          "component": "Notice",
+          "source": {
+            "item": "$item",
+            "type": "notes"
+          }
+        },
+        {
+          "id": "task",
+          "component": "Progress",
+          "props": {
+            "card": true
+          },
+          "source": {
+            "item": "$item",
+            "type": "itemTask"
+          },
+          "when": {
+            "admin": true
+          }
+        },
+        {
+          "id": "credits",
+          "component": "Credits",
+          "source": {
+            "item": "$item",
+            "type": "credits"
+          }
+        },
+        {
+          "id": "scenes",
+          "component": "Shelf",
+          "props": {
+            "seeAll": "never",
+            "title": "Scenes"
+          },
+          "source": {
+            "item": "$item",
+            "limit": 24,
+            "type": "scenes"
+          }
+        },
+        {
+          "id": "facts",
+          "component": "Table",
+          "props": {
+            "columns": [
+              {
+                "key": "name",
+                "label": "Fact"
+              },
+              {
+                "key": "value",
+                "label": "What it is"
+              }
+            ],
+            "look": "facts",
+            "title": "Details"
+          },
+          "source": {
+            "item": "$item",
+            "type": "facts"
+          }
+        },
+        {
+          "id": "similar",
+          "component": "Shelf",
+          "props": {
+            "title": "More like this"
+          },
+          "source": {
+            "item": "$item",
+            "limit": 12,
+            "type": "similar"
+          }
+        }
+      ]
+    },
+    "request": {
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "locale": "en-GB",
+      "libraryKinds": [
+        "movies",
+        "shows",
+        "music",
+        "games"
+      ],
+      "features": [
+        "live-tv",
+        "recommendations",
+        "music"
+      ],
+      "formFactor": "phone",
+      "platform": "ios",
+      "admin": true,
+      "vars": {
+        "item": "103",
+        "title": "Film 3"
+      }
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {
+            "type": "notes"
+          },
+          "items": [
+            {
+              "id": "n",
+              "kind": "view",
+              "title": "This disc is encrypted",
+              "overview": "It can't be played as it is.",
+              "tone": "warning"
+            }
+          ]
+        },
+        {
+          "match": {
+            "type": "scenes"
+          },
+          "items": [
+            {
+              "id": "s5",
+              "kind": "photo",
+              "title": "0:05:00",
+              "images": {
+                "still": "/api/items/103/scenes/5"
+              },
+              "route": "/item/103"
+            },
+            {
+              "id": "s20",
+              "kind": "photo",
+              "title": "0:20:00",
+              "images": {
+                "still": "/api/items/103/scenes/20"
+              },
+              "route": "/item/103"
+            },
+            {
+              "id": "s35",
+              "kind": "photo",
+              "title": "0:35:00",
+              "images": {
+                "still": "/api/items/103/scenes/35"
+              },
+              "route": "/item/103"
+            },
+            {
+              "id": "s50",
+              "kind": "photo",
+              "title": "0:50:00",
+              "images": {
+                "still": "/api/items/103/scenes/50"
+              },
+              "route": "/item/103"
+            }
+          ]
+        },
+        {
+          "match": {
+            "type": "facts"
+          },
+          "items": [
+            {
+              "id": "released",
+              "kind": "view",
+              "title": "Released",
+              "cells": {
+                "name": "Released",
+                "value": "11 March 1993"
+              }
+            },
+            {
+              "id": "studio",
+              "kind": "view",
+              "title": "Studio",
+              "cells": {
+                "name": "Studio",
+                "value": "Example Pictures"
+              }
+            },
+            {
+              "id": "picture",
+              "kind": "view",
+              "title": "Picture",
+              "cells": {
+                "name": "Picture",
+                "value": "3840 × 2160, HDR, 23.976 frames a second"
+              }
+            },
+            {
+              "id": "sound",
+              "kind": "view",
+              "title": "Sound",
+              "cells": {
+                "name": "Sound",
+                "value": "English and French in surround sound, and a commentary by the people who made it, which is long enough to go onto another line"
+              }
+            },
+            {
+              "id": "size",
+              "kind": "view",
+              "title": "Size",
+              "cells": {
+                "name": "Size",
+                "value": "42.1 GB"
+              }
+            }
+          ]
+        },
+        {
+          "match": {
+            "type": "itemTask"
+          },
+          "items": [
+            {
+              "id": "t",
+              "kind": "view",
+              "title": "Looking for the intro",
+              "subtitle": "Episode 2 of 9",
+              "progress": 0.22,
+              "actions": [
+                {
+                  "id": "stop",
+                  "label": "Stop",
+                  "action": {
+                    "kind": "command",
+                    "op": "task.cancel",
+                    "item": "t"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "subject": {
+        "id": "103",
+        "kind": "movie",
+        "title": "Film 3",
+        "subtitle": "1993",
+        "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+        "tagline": "Home was the adventure.",
+        "year": 1993,
+        "rating": 7.5,
+        "contentRating": "PG",
+        "runtimeSec": 6300,
+        "genres": [
+          "Adventure",
+          "Family"
+        ],
+        "studio": "Example Pictures",
+        "progress": 0.42,
+        "resumeSec": 2646,
+        "images": {
+          "backdrop": "/api/items/103/backdrop",
+          "poster": "/api/items/103/poster"
+        },
+        "route": "/item/103",
+        "playId": "103",
+        "can": [
+          "play",
+          "watchLater",
+          "watched",
+          "download",
+          "share",
+          "playOn",
+          "watchParty"
+        ]
+      }
+    }
+  },
+  "expected": {}
+}

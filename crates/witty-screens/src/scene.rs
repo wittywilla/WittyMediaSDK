@@ -526,6 +526,16 @@ pub struct Scroller<'d> {
     pub start: f32,
 }
 
+/// A row that comes to rest only with one of its items in the middle: a carousel. Kept apart from the
+/// scrollers, which few of them need.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Snap {
+    /// The row, by its place in [`Scene::scrollers`].
+    pub scroller: usize,
+    /// It rests at the multiples of this. [`Scene::along`] says which one a stop is in the middle at.
+    pub every: f32,
+}
+
 /// Something that can be selected.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Stop<'d> {
@@ -657,6 +667,9 @@ pub struct Scene<'d> {
     pub pieces: Vec<Piece<'d>>,
     /// The rows that scroll.
     pub scrollers: Vec<Scroller<'d>>,
+    /// Those of them that rest with an item in the middle.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub snaps: Vec<Snap>,
     /// What can be selected.
     pub stops: Vec<Stop<'d>>,
     /// What renaming a stop does, for the few that can be.
@@ -804,6 +817,29 @@ impl Scene<'_> {
             view.rows.insert(row.node.into(), to);
         }
         (to - at).abs() > 0.5
+    }
+
+    /// Where to scroll the row a stop is in, so that it is seen: in the middle of a carousel, else as
+    /// little as brings all of it in. The row's node and its offset; `None` for a stop in no row.
+    pub fn along(&self, stop: usize, view: &View) -> Option<(&str, f32)> {
+        let s = self.stops.get(stop)?;
+        let row = self.scrollers.get(s.scroller?)?;
+        let snap = self.snaps.iter().find(|x| Some(x.scroller) == s.scroller);
+        let now = view.rows.get(row.node).copied().unwrap_or(row.start);
+        let most = if row.down { row.content - row.rect.h } else { row.content - row.rect.w }.max(0.0);
+        // How far in from the side its items start at.
+        let (near, size, room) = if row.down {
+            (s.rect.y - row.rect.y, s.rect.h, row.rect.h)
+        } else if row.from_right {
+            (row.rect.right() - s.rect.right(), s.rect.w, row.rect.w)
+        } else {
+            (s.rect.x - row.rect.x, s.rect.w, row.rect.w)
+        };
+        let to = match snap {
+            Some(x) => ((near + size / 2.0 - room / 2.0) / x.every).round() * x.every,
+            None => now.min(near).max(near + size - room),
+        };
+        Some((row.node, to.clamp(0.0, most)))
     }
 
     /// The nearest stop that way from a place, leaving one out.

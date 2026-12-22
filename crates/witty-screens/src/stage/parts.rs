@@ -16,6 +16,9 @@ use std::borrow::Cow;
 const MEASURED: usize = 40;
 /// The longest code that is drawn large.
 const SHORT_CODE: usize = 16;
+/// The widest a list of facts is, so a name and what it is stay together, and the most lines of either.
+const FACTS_WIDE: f32 = 960.0;
+const FACT_LINES: u32 = 8;
 
 fn tone(p: &Props) -> Option<&'static str> {
     ["info", "success", "warning", "danger"].into_iter().find(|t| *t == p.text("tone"))
@@ -135,6 +138,9 @@ impl<'d> Pen<'_, 'd> {
         let at = Rect { y: r.y + top, ..r };
         if matches!(n.state.as_str(), "empty" | "error") {
             return top + self.message(&n.props, at, n.state == "error");
+        }
+        if n.props.text("look") == "facts" {
+            return top + self.fact_rows(n, at);
         }
         top + if self.compact() { self.stacked(n, at) } else { self.columns(n, at) }
     }
@@ -267,6 +273,49 @@ impl<'d> Pen<'_, 'd> {
         all
     }
 
+    /// A table that is a list of facts: each one's name, and beside it what it is, on as many lines as
+    /// they need. The same two columns on every device.
+    fn fact_rows(&mut self, n: &'d Node, r: Rect) -> f32 {
+        let r = Rect { w: r.w.min(FACTS_WIDE), ..r };
+        let (pad, gap, line) = (self.space("s"), self.space("m"), self.style("body").line);
+        let cells = |c: &'d Node| -> (&'d str, Cow<'d, str>) {
+            let mut all = c.props.array("cells").iter().map(|v| v.as_str().unwrap_or(""));
+            let name = all.next().unwrap_or("");
+            let rest: Vec<&'d str> = all.filter(|s| !s.is_empty()).collect();
+            (name, if let [one] = rest[..] { Cow::Borrowed(one) } else { Cow::Owned(rest.join(" \u{b7} ")) })
+        };
+        let widest = n.children.iter().take(MEASURED).map(|c| self.wide(cells(c).0, "body")).fold(0.0, f32::max);
+        let names = widest.min((r.w - 2.0 * pad) * 0.4);
+        let words = (r.w - 2.0 * pad - names - gap).max(1.0);
+        let body = self.style("body");
+        let mut y = r.y;
+        for (i, c) in n.children.iter().enumerate() {
+            let (name, value) = cells(c);
+            let list = self.row_buttons(c);
+            let room = (words - self.buttons_width(&list)).max(words / 3.0);
+            let lines =
+                self.measure.measure(name, &body, names, FACT_LINES).lines.max(self.measure.measure(&value, &body, room, FACT_LINES).lines);
+            // One that can be pressed is as high as a finger needs.
+            let least = match (c.action.is_some() || !list.is_empty(), self.tv()) {
+                (true, true) => 66.0,
+                (true, false) => 44.0,
+                _ => 0.0,
+            };
+            let h = (lines.max(1) as f32 * line + 2.0 * pad).max(least);
+            if self.drawing() && self.near(y, h) {
+                let top = y + (h - lines.max(1) as f32 * line) / 2.0;
+                self.table_row(c, n, Rect { y, h, ..r }, [i + 1, n.children.len()], |pen| {
+                    let ink = if c.action.is_some() { "link" } else { "text" };
+                    pen.text(name, "body", "secondaryText", Rect::new(r.x + pad, top, names, 0.0), FACT_LINES, Align::Start);
+                    pen.text(value, "body", ink, Rect::new(r.x + pad + names + gap, top, room, 0.0), FACT_LINES, Align::Start);
+                });
+            }
+            y += h;
+        }
+        self.more_at(n, y);
+        y - r.y
+    }
+
     /// What every row of a table has: its mark, a rule under it, its buttons and what it does.
     fn table_row(&mut self, c: &'d Node, n: &'d Node, r: Rect, place: [usize; 2], words: impl FnOnce(&mut Self)) {
         let before = (self.node, self.inside);
@@ -386,6 +435,31 @@ impl<'d> Pen<'_, 'd> {
 
     pub(super) fn progress(&mut self, n: &'d Node, r: Rect) -> f32 {
         let p = &n.props;
+        if !p.flag("card", false) {
+            return self.progress_words(p, r);
+        }
+        let pad = self.space("m");
+        let r = Rect { w: r.w.min(FACTS_WIDE), ..r };
+        let inner = Rect::new(r.x + pad, r.y + pad, (r.w - 2.0 * pad).max(1.0), 0.0);
+        // Its ground is drawn first, and is as high as its words and buttons turn out to be.
+        let kept = self.out.take();
+        let words = self.progress_words(p, inner);
+        let foot = Rect { y: inner.y + words + pad, ..inner };
+        let list = self.actions(p, false);
+        let buttons = self.buttons(list, foot);
+        self.out = kept;
+        let h = words + 2.0 * pad + if buttons > 0.0 { pad + buttons } else { 0.0 };
+        if self.drawing() {
+            let (ground, edge, corner) = (self.role("surface"), self.role("border"), self.theme.corner("corner"));
+            self.put(Rect { h, ..r }, When::Always, Paint::Box { fill: ground, line: edge, thick: 1.0, corner });
+            self.progress_words(p, inner);
+            let list = self.actions(p, false);
+            self.buttons(list, foot);
+        }
+        h
+    }
+
+    fn progress_words(&mut self, p: &'d Props, r: Rect) -> f32 {
         let gap = self.space("xs").max(4.0);
         let text = p.text("text");
         let wide = if text.is_empty() { 0.0 } else { self.wide(text, "body") + self.space("s") };

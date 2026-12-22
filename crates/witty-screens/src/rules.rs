@@ -24,6 +24,8 @@ pub mod limits {
     pub const CHILDREN: usize = 60;
     pub const VARIANTS: usize = 8;
     pub const NAV_ITEMS: usize = 40;
+    /// Buttons in a page's title row.
+    pub const TITLE_BUTTONS: usize = 4;
     /// The pages of one configuration.
     pub const PAGES: usize = 200;
     pub const ID: usize = 64;

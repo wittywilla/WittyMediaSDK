@@ -10,6 +10,19 @@
     "description": "Adds the title (item) to the end of this session's play queue."
   },
   {
+    "op": "queue.play",
+    "label": "Play all",
+    "description": "Plays everything the person can open in a music library, an album, an artist or a list (item), in place of this session's play queue: in its own order, or mixed up with params.shuffle.",
+    "params": [
+      {
+        "name": "shuffle",
+        "type": "bool",
+        "label": "Mixed up"
+      }
+    ],
+    "pending": true
+  },
+  {
     "op": "watchLater.add",
     "label": "Watch later",
     "description": "Adds the title to the profile's Watch later list."
@@ -98,6 +111,12 @@
     "op": "library.rescan",
     "label": "Full rescan",
     "description": "Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm)."
+  },
+  {
+    "op": "task.cancel",
+    "label": "Stop a task",
+    "description": "Administrators: stops the running task named by item. What it has finished stays.",
+    "pending": true
   },
   {
     "op": "library.forgetMetadata",
