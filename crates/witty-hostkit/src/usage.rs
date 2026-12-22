@@ -307,6 +307,17 @@ mod tests {
         assert_eq!(stem("runner.exe".as_ref()), "runner");
     }
 
+    /// The process and all that name it as their parent, with when each started: why one was or
+    /// wasn't counted as its child.
+    fn named_as_parent(pid: u32) -> Vec<(u32, u64, String)> {
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+        let mut s = System::new();
+        s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks());
+        let of = Pid::from_u32(pid);
+        let near = s.processes().iter().filter(|(id, q)| **id == of || q.parent() == Some(of));
+        near.map(|(id, q)| (id.as_u32(), q.start_time(), q.name().to_string_lossy().into_owned())).collect()
+    }
+
     /// A parent that does nothing but wait, with a child that burns CPU: the parent's measure
     /// must hold the child's time.
     #[test]
@@ -330,7 +341,7 @@ mod tests {
             }
         }
         let tree = tree(id);
-        assert!(tree.len() > 1, "{tree:?}");
+        assert!(tree.len() > 1, "{tree:?}, {cpu:?}, ended {:?}, {:?}", parent.try_wait(), named_as_parent(id));
         for p in tree.iter().rev() {
             #[cfg(unix)]
             let _ = Command::new("kill").args(["-9", &p.to_string()]).status();
