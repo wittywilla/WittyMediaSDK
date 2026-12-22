@@ -18,6 +18,12 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 - **Scans:** `total` in a scan's progress, `scanDescribe` always comes after identify, and a year of 0 means none.
 - **A written file as an entry's file:** `LibraryEntry.file` makes a downloaded episode the file of the item it belongs to. (WM4059)
 - **Whose limits changed:** the event `user.limits.changed`, for modules with `users.read`, names the person and nothing else, so a running stream is checked again at once.
+- **All a player needs of a stream:** `Playing` has `at`, `item` (whose history it is), `nowPlaying`, `ttl` with `renew`, `cast`, `muted` and a `queue` with `start`, by the names a page's `play` action has. `witty.cast` takes `key`.
+- **A written file's rating:** `putLibraryFile` takes `ratingSystem` and `rating`, so a file's item is never seen by a profile it isn't for.
+- **Files a person adds:** in a call for a person, `putLibraryFile` writes into any library they may add to (`Library.mayAdd`).
+- **`witty.share`** opens the app's share dialog for an item or several.
+- **A view opened again** while it is open hears `witty.on('params', …)`; the page isn't loaded again.
+- **Address templates:** the settings format `address-template` holds a map's tile address with `{z}`, `{x}`, `{y}` and an optional `{s:a,b,c}`, and works in `imageSettings`. `tileAddress` in `bridge.js` fills one in. (WM1093)
 - **Whether a stream still runs:** `getTranscode`, for a module's own sessions.
 - **WM1042** takes a `vcruntime*.dll` or `msvcp*.dll` that is bundled in the importing file's own folder, and no longer asks about `ucrtbase.dll` and `api-ms-win-crt-*.dll`, which Windows 10 has.
 - **What is next, over the credits:** `PlayoutEntry.squeeze` shrinks the picture over an item's credits and announces what follows.

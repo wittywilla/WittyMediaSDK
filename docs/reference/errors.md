@@ -576,7 +576,7 @@ What to do: Give the entry a view, a stream (a GET route with item), or open: tr
 
 ## WM1091
 
-**A setting that can't hold a view's picture host.** views.&lt;name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules.
+**A setting that can't hold a view's picture host.** views.&lt;name>.imageSettings names the settings whose address the view may load pictures from. Each must be in settings.json as a string of format uri or address-template that the server sets and that isn't secret, and its default, if it has one, an https address of a host on the internet. Another would let a person, or an address in the home network, into the view's content rules.
 
 What to do: Make the setting {"type": "string", "format": "uri"} for the server, with an https default or an empty one, or take it out of imageSettings.
 
@@ -585,6 +585,12 @@ What to do: Make the setting {"type": "string", "format": "uri"} for the server,
 **A container image that can change unseen.** The permission containers lists an image with no tag, or with latest. The administrator agrees to what is listed, and such a name stands for another image tomorrow.
 
 What to do: Name a tag that says the version, such as :1.4.2, or the image's digest (@sha256:...).
+
+## WM1093
+
+**An address template that isn't one.** A settings property with format address-template holds the address of a map's tiles or the like: https://, a host name on the internet, and {z}, {x} and {y} once each after it. The first part of the host may be a list, {s:a,b,c}, of 1 to 8 names to spread the calls over. It is a string the server sets, for an administrator chooses the host.
+
+What to do: Make it {"type": "string", "format": "address-template"} without x-witty-scope person, with an empty default or one such as https://{s:a,b,c}.tiles.example.org/{z}/{x}/{y}.png.
 
 ## WM2001
 

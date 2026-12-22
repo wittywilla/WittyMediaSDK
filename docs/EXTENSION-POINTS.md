@@ -659,11 +659,17 @@ A module needs no view to have something played: a station, an episode, a live a
 - The answer says the `kind` (`video` or `music`), the `stream`, the `title`, and what else there is: `subtitle`, `picture`, `contentType`, `duration`, `rating`. `stream` and `picture` are **GET routes of the module's own with `x-witty-auth: ticket`**, as paths; the host adds the ticket. An address elsewhere is refused (WM4058): the module fetches it under its own network permission and passes it on.
 - The ticket is for the stream's path and what is under it. A playlist's segments need a ticket in their own addresses: `createTicket`.
 - `live: true` has no time line. `keep: true` has the host keep where the person stopped, for an item in its history and for a key beside it, and give it as `at` the next time.
-- `next` and `previous` name an item or a key each: the player goes on with `next` when this ends, and the host asks `playOpen` again for it. That is the whole queue: the module decides what follows.
+- `item`, for a key, names the item **whose history it is**, such as the episode a stream is of. The person must be able to see it. With `keep`, the player's reports of how far it got (every 10 seconds, and at pause and stop) go to that item's history, and the next time it begins there. `at` is where to begin when the module knows better.
+- `next` and `previous` name an item or a key each: the player goes on with `next` when this ends, and the host asks `playOpen` again for it. A module that knows every stream of a list gives them all: `queue` (at most 500) with `start`, which of them this is. `next` and `previous` of the last and the first go on past its ends. What the person may not play is left out of it. A key may say which list it was in, such as `station/7?row=jazz`, so the module knows what comes next.
+- `nowPlaying` is a GET ticket route that answers `{ title?, subtitle?, picture? }`: it is asked every 15 seconds while the stream plays, and 204 says that nothing changed. A module that knows when the song changes uses `changeSession` in its place.
+- `ttl` is how many seconds the addresses are good for: 120 to 21600, and 6 hours without it. 60 seconds before that the app gets new ones for the same session, after the host checked again that the person may play it: from the module's `renew` route, which answers a `Playing`, or without it the same routes with a new ticket. A stream that is being read isn't cut.
+- `cast` says that it may be sent to another device, which plays the same addresses without signing in, and `muted` that it starts without sound.
 - `session` in the call is the play session. With the capability `sessions`, `changeSession` changes the `title`, `subtitle` and `picture` while the stream goes on: a station's next song. An empty `subtitle` takes it away, and an empty `picture` goes back to the first one. `session.stopped` says that it ended.
 - **Limits hold first.** The host checks that the person may see the item, their screen time and what kinds they may play, and the `rating` of a key: one that is over their age limit, or that the host doesn't know, isn't played for a person with a limited profile.
 
-An entry has a `view`, a `stream` or `open`, and not both of the last two (WM1090). `WittyHost::open_play`, `play`, `play_at` and `stop_play` do in a test what an app's player does.
+A page's `play` action names a key with `{ "module": "<id>", "key": "station/7" }` in its `params`. The app posts it to the host, which answers a `play` action of a stream with the same names ([actions.md](screens/reference/actions.md#play)).
+
+An entry has a `view`, a `stream` or `open`, and not both of the last two (WM1090). `WittyHost::open_play`, `play_on`, `renew_play`, `now_playing`, `play`, `play_at` and `stop_play` do in a test what an app's player does.
 
 ### Readers that take books apart
 
@@ -784,7 +790,8 @@ own scan makes the items. The capability `library.files.write` (high risk) lets 
 
 - a **held library** it made with `createLibrary` and `"folder": true`, which gets a folder of its own, and
 - a library an administrator picked in a setting `{ "type": "string", "format": "library", "x-witty-access": "write" }`
-  (WM1050 for a setting that says `format: library` any other way).
+  (WM1050 for a setting that says `format: library` any other way), and
+- in a call **for a person** (their delegated token, such as a photo they upload), any library that person may add files to. `Library.mayAdd` says which. The host asks it of the person as they are now, so one who may not is 403 with WM4048, whatever the module holds. `WittyHost::let_add` lets a person in a test.
 
 `PUT /v1/libraries/{id}/files/{path}` (`putLibraryFile`; Rust: `witty::files::write`, `write_from` for a file on disk,
 `write_body` for a stream). Write the `/` of `path` as `%2F` (the clients do). The body is streamed, never held
@@ -795,6 +802,7 @@ manifest: 4 GiB when left out, 64 GiB at most (413, WM4046, decided from the len
   Anything else is 400 with WM4010. Nothing is followed that is a link, and the file stays inside the library's folder. Folders on the way are made.
 - A file is never replaced: one already there is 409 with WM4043. A library that is read-only or has no folder is 409 with WM4044;
   a library the module neither holds nor was given is 403 with WM4048; a full disk is 507 with WM4045.
+- `?ratingSystem=us-tv&rating=TV-MA` (Rust: `write_from_rated`, `write_body_rated`) gives the file a **content rating**, which its item has from its first moment: nobody whose limit it is over ever sees it, and one the host doesn't know hides it from every limited profile. An entry of `putLibraryItems` that names the file keeps it, unless it has a rating of its own.
 - The answer is 201 with `{ item }`, or 202 with `{ pending: true }` when the scan takes over 30 seconds: `library.item.added` follows.
 - `DELETE` of the same route takes away a file **this module wrote**, and its item. Anything else is 404 with WM4001.
 

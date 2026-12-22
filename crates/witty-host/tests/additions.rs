@@ -11,9 +11,9 @@ use witty::{
     Cx, Failure, Module, Problem,
     host::{
         ContainerEngine, ContainerEngineEngine, GetItemParams, HistoryPut, HostClient, ItemPatch, LibraryEntry, LibraryNew,
-        ListFacetsParams, ListItemsParams, PlayChange, RatingValue, SettingsPut, TranscodeRequest,
+        ListFacetsParams, ListItemsParams, PlayChange, PutLibraryFileParams, RatingValue, SettingsPut, TranscodeRequest,
     },
-    module::{BackupPrepared, JobRunWhy, PlayOpen, PlayRef, Playing, PlayingKind},
+    module::{BackupPrepared, JobRunWhy, Person, PlayOpen, PlayRef, Playing, PlayingKind},
     web::{Router, get},
 };
 use witty_host::{Options, WittyHost, people};
@@ -32,6 +32,13 @@ fn refuses(what: &str) -> Result<(), Problem> {
         true => Err(Failure::Lacks(format!("no {what} today")).into()),
         false => Ok(()),
     }
+}
+
+fn album(base: &Playing) -> Vec<Playing> {
+    let one = |title: &str| Playing { title: title.into(), ..base.clone() };
+    let adult = witty::module::RatingValue { system: "us-tv".into(), value: "TV-MA".into() };
+    let next = Some(PlayRef { key: Some("station/7".into()), ..Default::default() });
+    vec![one("One"), Playing { rating: Some(adult), ..one("Adult") }, Playing { next, ..one("Three") }]
 }
 
 fn playing(ask: &PlayOpen) -> Result<Playing, Problem> {
@@ -53,6 +60,21 @@ fn playing(ask: &PlayOpen) -> Result<Playing, Problem> {
         Some("both") => Playing { next: Some(PlayRef { item: Some("1".into()), key: Some("a".into()), ..Default::default() }), ..base },
         Some("adult") => Playing { rating: Some(witty::module::RatingValue { system: "us-tv".into(), value: "TV-MA".into() }), ..base },
         Some("odd") => Playing { rating: Some(witty::module::RatingValue { system: "nowhere".into(), value: "?".into() }), ..base },
+        Some("now") => Playing {
+            live: Some(true),
+            now_playing: Some("/stations/7/now".into()),
+            ttl: Some(600),
+            renew: Some("/stations/7/fresh".into()),
+            ..base
+        },
+        Some("album") => Playing { title: "One".into(), queue: album(&base), start: Some(0), ..base },
+        Some("queue-start") => Playing { title: "One".into(), queue: album(&base), start: Some(3), ..base },
+        Some("queue-elsewhere") => {
+            let away = Playing { stream: "https://example.com/live".into(), ..base.clone() };
+            Playing { queue: vec![base.clone(), away], ..base }
+        }
+        Some("of-item") => Playing { keep: Some(true), item: Some("4".into()), ..base },
+        Some("of-hidden") => Playing { item: Some("2".into()), ..base },
         Some("film") => Playing { kind: PlayingKind::Video, ..base },
         Some(_) => return Err(Failure::Busy(Duration::from_secs(90)).into()),
         None => Playing { title: format!("Item {}", ask.item.as_deref().unwrap_or_default()), ..base },
@@ -69,6 +91,8 @@ async fn child() {
         .routes(
             Router::new()
                 .route("/stations/{id}/live", get(|| async { "sound" }))
+                .route("/stations/{id}/fresh", get(|| async { r#"{"kind":"music","stream":"/stations/8/live","title":"Station 7"}"# }))
+                .route("/stations/{id}/now", get(|| async { r#"{"title":"A song","subtitle":""}"# }))
                 .route("/pictures/{id}", get(|| async { "picture" }))
                 .route("/me", get(|| async { "me" })),
         )
@@ -103,6 +127,8 @@ fn permission(c: &str) -> Value {
 
 const ROUTES: &str = r#"{"openapi":"3.1.0","info":{"title":"Test","version":"1"},"paths":{
 "/stations/{id}/live":{"get":{"operationId":"stationLive","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"Sound."}}}},
+"/stations/{id}/fresh":{"get":{"operationId":"stationFresh","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"A new address."}}}},
+"/stations/{id}/now":{"get":{"operationId":"stationNow","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"What plays."}}}},
 "/pictures/{id}":{"get":{"operationId":"picture","x-witty-auth":"ticket","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"7"}],"responses":{"200":{"description":"A picture."}}}},
 "/me":{"get":{"operationId":"me","x-witty-auth":"user","responses":{"200":{"description":"Me."}}}}}}"#;
 
@@ -714,4 +740,125 @@ async fn a_second_sound_and_picture_are_held_to_the_items_files_too() {
         assert_eq!(refused(c.transcode(&ask(part.clone())).await), (501, "WM4061".into()), "{part}");
     }
     c.transcode(&ask(json!({"hdr": "keep"}))).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_play_goes_through_its_queue_and_keeps_the_history_of_its_item() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, _] = people();
+    // Sam doesn't hear of the one that is over Sam's limit, and the queue goes on past it.
+    for (who, titles) in [(&alex, vec!["One", "Adult", "Three"]), (&sam, vec!["One", "Three"])] {
+        let a = h.open_play(who, &key("album"), None).await.unwrap();
+        let mut heard = vec![h.play(&a.session).unwrap().title];
+        assert!(h.play_on(&a.session, false).await.unwrap().is_none(), "nothing came before");
+        for _ in 1..titles.len() {
+            let b = h.play_on(&a.session, true).await.unwrap().unwrap();
+            assert_eq!(b.session, a.session, "one session for the queue");
+            heard.push(h.play(&b.session).unwrap().title);
+        }
+        assert_eq!(heard, titles);
+        // Past its end it is what the last one says comes next.
+        let next = h.play_on(&a.session, true).await.unwrap().unwrap();
+        assert_eq!(h.play(&next.session).unwrap().key.as_deref(), Some("station/7"));
+        assert!(h.play(&a.session).is_none(), "the one before has ended");
+    }
+    for bad in ["queue-elsewhere", "queue-start"] {
+        assert_eq!(refused(h.open_play(&alex, &key(bad), None).await), (502, "WM4058".into()), "{bad}");
+    }
+
+    // A key whose history is an item's begins where that was left, and moves it.
+    let one = h.open_play(&alex, &key("of-item"), None).await.unwrap();
+    h.play_at(&one.session, 42.0).unwrap();
+    assert_eq!(h.open_play(&alex, &key("of-item"), None).await.unwrap().at, 42.0);
+    // Item 2 is over Sam's age limit, so a key that says it is that item's is too.
+    assert!(h.open_play(&alex, &key("of-hidden"), None).await.is_ok());
+    assert_eq!(refused(h.open_play(&sam, &key("of-hidden"), None).await).0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_play_says_what_plays_now_and_gets_new_addresses_while_it_is_allowed() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, ..] = people();
+    let a = h.open_play(&alex, &key("now"), None).await.unwrap();
+    let now = h.now_playing(&a.session).await.unwrap();
+    assert_eq!((now.title.as_deref(), now.subtitle.as_deref()), (Some("A song"), Some("")));
+    assert_eq!(h.play(&a.session).unwrap().title, "A song");
+    let b = h.renew_play(&a.session).await.unwrap();
+    assert!(b.stream.starts_with("/stations/8/live?ticket="), "the module said where: {}", b.stream);
+    h.stop_play(&a.session);
+    assert_eq!(refused(h.renew_play(&a.session).await).0, 404, "an ended session has no more addresses");
+    let a = h.open_play(&alex, &key("station/7"), None).await.unwrap();
+    let b = h.renew_play(&a.session).await.unwrap();
+    assert!(b.stream.starts_with("/stations/7/live?ticket=") && b.stream != a.stream, "a new ticket: {}", b.stream);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rated_file_is_never_seen_by_a_profile_it_is_not_for() {
+    for slow in [false, true] {
+        let (dir, h) = start(json!({}), |o| o);
+        let c = h.client(None);
+        let sam = people()[1].clone();
+        let lib = c.create_library(&LibraryNew { name: "Shows".into(), kind: "music".into(), folder: Some(true) }).await.unwrap().id;
+        h.set_slow_scan(slow);
+        let file = dir.path().join("sound");
+        std::fs::write(&file, b"sound").unwrap();
+        let rated = |v: &str| RatingValue { system: "us-tv".into(), value: v.into() };
+        for (path, value) in [("adult.mp3", "TV-MA"), ("odd.mp3", "unheard of"), ("fine.mp3", "TV-G")] {
+            witty::files::write_from_rated(&c, &lib, path, &file, &rated(value)).await.unwrap();
+        }
+        h.finish_scans();
+        let all = || ListItemsParams { library: Some(lib.clone()), ..Default::default() };
+        assert_eq!(ids(&c, all()).await.len(), 3);
+        assert_eq!(h.client(Some(&sam)).list_items(&all()).await.unwrap().items.len(), 1, "slow: {slow}");
+        // An entry that takes the file in without a rating keeps the file's.
+        let taken = LibraryEntry { file: Some("adult.mp3".into()), ..entry("test://episode/1", "music", None) };
+        let id = c.put_library_items(&lib, &vec![taken]).await.unwrap().remove(0).id;
+        assert_eq!(refused(h.client(Some(&sam)).get_item(&id, &GetItemParams::default()).await).0, 404);
+        assert_eq!(refused(h.open_play(&sam, &item(&id), None).await).0, 404);
+        // Half a rating is no rating, and nothing is written.
+        let half = PutLibraryFileParams { rating: Some("TV-MA".into()), rating_system: None };
+        assert_eq!(refused(c.put_library_file(&lib, "half.mp3", &half, 1, axum::body::Body::from("x")).await).0, 400);
+        assert!(!h.library_folder(&lib).unwrap().join("half.mp3").exists());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_s_file_goes_only_where_that_person_may_add_and_never_over_another() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, robin] = people();
+    let folder = tempfile::tempdir().unwrap();
+    h.give_library_folder("103", folder.path()).unwrap();
+    let write = |who: Option<&Person>, path: &'static str| {
+        let c = h.client(who);
+        async move { witty::files::write(&c, "103", path, b"photo".to_vec()).await }
+    };
+    assert_eq!(refused(write(None, "a.jpg").await), (403, "WM4048".into()), "the module itself may not");
+    assert_eq!(refused(write(Some(&sam), "a.jpg").await), (403, "WM4048".into()));
+    h.let_add(&sam, "103", true);
+    write(Some(&sam), "a.jpg").await.unwrap();
+    assert_eq!(refused(write(Some(&sam), "a.jpg").await), (409, "WM4043".into()), "never over one that is there");
+    assert_eq!(refused(write(Some(&robin), "b.jpg").await), (403, "WM4048".into()));
+    write(Some(&alex), "b.jpg").await.unwrap();
+    let may = |who: Option<Person>| {
+        let c = h.client(who.as_ref());
+        async move { c.list_libraries().await.unwrap().libraries.into_iter().find(|l| l.id == "103").unwrap().may_add }
+    };
+    assert_eq!((may(Some(sam.clone())).await, may(Some(robin)).await, may(None).await), (Some(true), Some(false), None));
+    // Not for the module alone to take away, nor for a person who may add there no more.
+    assert_eq!(refused(h.client(None).delete_library_file("103", "a.jpg").await).0, 403);
+    h.let_add(&sam, "103", false);
+    assert_eq!(refused(h.client(Some(&sam)).delete_library_file("103", "a.jpg").await).0, 403);
+    assert_eq!(refused(write(Some(&sam), "c.jpg").await), (403, "WM4048".into()));
+    assert!(folder.path().join("a.jpg").exists());
+    h.client(Some(&alex)).delete_library_file("103", "a.jpg").await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_what_a_person_may_see_is_shared() {
+    let (_d, h) = start(json!({}), |o| o);
+    let [alex, sam, _] = people();
+    let all = |i: &[&str]| i.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(h.shareable(&alex, &all(&["1", "2"])).unwrap().len(), 2);
+    assert_eq!(refused(h.shareable(&sam, &all(&["1", "2"]))).0, 404, "one that is hidden refuses them all");
+    assert_eq!(refused(h.shareable(&alex, &[])).0, 400);
 }

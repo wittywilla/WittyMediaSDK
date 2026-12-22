@@ -291,7 +291,7 @@
       "put": {
         "operationId": "putLibraryFile",
         "summary": "Write a new file into a library's folder, and have the host scan it.",
-        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done. To make it the file of an item the module put there with putLibraryItems, such as an episode it has now downloaded, name it in that entry's file.",
+        "description": "Writes a file that isn't there yet into the folder of a library this module holds (one made with createLibrary and folder: true) or one an administrator picked for it in a settings property of format library with x-witty-access write. A call made for a person (with their delegated token, such as a photo they upload) may also write into any other library that person may add files to (Library.mayAdd): the host asks that of the person as they are now, not of the module. The body is the file's bytes, sent as they come: the host writes them to disk as it reads them, and never holds the file in memory. Content-Length is required (411 and WM4047 without it) and may be at most libraryFiles.maxBytes of the manifest (4 GiB without it, and at most 64 GiB), or the call is refused with 413 and WM4046 before any of the body is read. path is the file's place in the library's folder, written as one path segment: / between folders is %2F. It has 1 to 8 names, each a plain name of 1 to 255 bytes, which is not . or .. and has no backslash or NUL; it is never absolute, and nothing in the way may be a link (400 and WM4010). The folders are made as needed. A file is never replaced: one that is there already is 409 and WM4043, and so is a library that is read-only or has no folder (WM4044). A library that isn't one this module holds or was given, nor one the person of the call may add to, is 403 and WM4048, and one that isn't there is 404. A disk with no room for it is 507 and WM4045, and what was written is taken away. When the file is all there the host scans it, as a scan of the library would: if that takes 30 seconds or less the answer is 201 with the item (item), and if it takes longer 202 with pending: true, and the event library.item.added follows when it is done. To make it the file of an item the module put there with putLibraryItems, such as an episode it has now downloaded, name it in that entry's file.",
         "x-witty-since": "7.0",
         "tags": [
           "library"
@@ -317,6 +317,24 @@
             },
             "description": "The file's path in the library's folder, as one segment: 1 to 8 names with %2F between them.",
             "required": true
+          },
+          {
+            "name": "ratingSystem",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "description": "The rating system of the file's content rating: us-tv, mpaa or age. With rating, or not at all (400)."
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "description": "The file's content rating in that system, such as TV-MA. The item the file makes has it from its first moment, so nobody whose limit it is over ever sees it; one the host doesn't know hides it from everyone whose profile is limited. An entry of putLibraryItems that names the file keeps it, unless it has a rating of its own."
           }
         ],
         "requestBody": {
@@ -4048,6 +4066,10 @@
           "scanning": {
             "type": "boolean",
             "description": "Whether a scan of the library is going on now, as getLibraryScan tells in more detail."
+          },
+          "mayAdd": {
+            "type": "boolean",
+            "description": "Whether the person this call is for may add files to it, by the host's rules: putLibraryFile takes one for them. Left out in a call for nobody."
           }
         },
         "additionalProperties": false,

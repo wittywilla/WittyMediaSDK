@@ -6,13 +6,13 @@
 
 use crate::{
     WittyHost,
-    host::{Play, missing},
+    host::{Play, State, missing},
     made,
 };
 use std::time::Duration;
 use witty_api::{
     Problem,
-    module::{ModuleClient, Person, PlayOpen, PlayRef, Playing, PlayingKind},
+    module::{ModuleClient, NowPlaying, Person, PlayOpen, PlayRef, Playing, PlayingKind, RatingValue},
 };
 use witty_hostkit::routes::{self, Auth};
 
@@ -21,6 +21,12 @@ const WITHIN: Duration = Duration::from_secs(30);
 
 /// How long the address of a stream or its picture is good for.
 const LASTS: Duration = Duration::from_secs(6 * 3600);
+
+/// The most a queue may have.
+const MOST_QUEUE: usize = 500;
+
+/// The most bytes what a player asks a module's route for may be.
+const MOST_ANSWER: usize = 16 << 10;
 
 /// The longest a title, or a name of what plays, may be.
 const MOST_TEXT: usize = 200;
@@ -55,6 +61,45 @@ fn one_of(r: &PlayRef) -> Option<Result<&str, &str>> {
     }
 }
 
+/// Whether a rating is within a person's limit. One the host doesn't know is held to be over any.
+fn fits(person: &Person, rating: Option<&RatingValue>) -> bool {
+    let Some(r) = rating.filter(|_| crate::host::is_limited(person)) else { return true };
+    made::rating_age(&r.system, &r.value).is_some_and(|age| person.max_age.is_none_or(|most| age <= most))
+}
+
+/// The kind of play something counts as.
+fn kind_of(p: &Playing) -> &'static str {
+    if matches!(p.kind, PlayingKind::Music) { "music" } else { "video" }
+}
+
+impl Play {
+    /// Takes what plays from here on.
+    fn starts(&mut self, p: &Playing) {
+        self.title = p.title.trim().to_owned();
+        self.subtitle = p.subtitle.clone().filter(|t| !t.is_empty());
+        (self.picture, self.first_picture) = (p.picture.clone(), p.picture.clone());
+        (self.live, self.keep) = (p.live == Some(true), p.keep == Some(true));
+        self.item = self.item.take().or_else(|| p.item.clone());
+        self.kind = kind_of(p).to_owned();
+        self.playing = Playing { queue: vec![], start: None, ..p.clone() };
+    }
+}
+
+impl State {
+    /// Whether a person may play a stream a module names now: its kind, its rating, and the item whose
+    /// history it is.
+    fn may_hear(&self, person: &Person, p: &Playing) -> bool {
+        self.may_play(person, kind_of(p)).is_ok()
+            && fits(person, p.rating.as_ref())
+            && p.item.as_ref().is_none_or(|i| self.item_for(Some(person), i).is_ok())
+    }
+
+    /// Where a person stopped in an item, when they didn't finish it.
+    fn left_at(&self, person: &Person, item: Option<&str>) -> Option<f64> {
+        self.history.get(&person.id)?.get(item?).filter(|r| r.done != Some(true))?.position
+    }
+}
+
 impl WittyHost {
     /// Checks a route the module names for a player: a path, with a query if need be, of a GET route of
     /// its own that takes a ticket.
@@ -80,10 +125,11 @@ impl WittyHost {
         Ok(())
     }
 
-    /// The address of a route with a ticket for a person.
-    fn ticketed(&self, route: &str, person: &Person) -> String {
+    /// The address of a route with a ticket for a person, good for as long as what plays says.
+    fn ticketed(&self, route: &str, person: &Person, p: &Playing) -> String {
         let path = route.split('?').next().unwrap_or_default();
-        let ticket = self.mint_ticket(path, Some(person.clone()), LASTS);
+        let ticket =
+            self.mint_ticket(path, Some(person.clone()), p.ttl.and_then(|t| u64::try_from(t).ok()).map_or(LASTS, Duration::from_secs));
         format!("{route}{}ticket={ticket}", if route.contains('?') { '&' } else { '?' })
     }
 
@@ -134,48 +180,203 @@ impl WittyHost {
         let ask = PlayOpen { item: what.item.clone(), key: what.key.clone(), session: session.to_owned(), at };
         let c = self.process("")?.acquire().await?.client(&self.asked(Some(person), "", WITHIN))?;
         let p = ModuleClient(c.0.within(WITHIN)).play_open(&ask).await?;
+        self.playable(&p)?;
+        if p.item.is_some() && what.item.is_some() && p.item != what.item {
+            return Err(unplayable("item is for a key, and names the item whose history it is"));
+        }
+        let start = usize::try_from(p.start.unwrap_or(0)).unwrap_or(usize::MAX);
+        if p.queue.len() > MOST_QUEUE || (start >= p.queue.len() && !(p.queue.is_empty() && start == 0)) {
+            return Err(unplayable("start is one of queue, which has at most 500"));
+        }
+        for q in &p.queue {
+            self.playable(q)?;
+            if !q.queue.is_empty() {
+                return Err(unplayable("what is in a queue has no queue of its own"));
+            }
+        }
+        if p.queue.get(start).is_some_and(|q| q.stream != p.stream) {
+            return Err(unplayable("the one of queue at start is what plays"));
+        }
+        let mut s = self.state();
+        if !s.may_hear(person, &p) {
+            // Why is said only of the person's own time and kinds, never of what is over their limit.
+            s.may_play(person, kind_of(&p))?;
+            return Err(missing("item", what.item.as_deref().or(what.key.as_deref()).unwrap_or_default()));
+        }
+        let left = s.left_at(person, p.item.as_deref().filter(|_| what.item.is_none()));
+        // What the person may not play is as if the module hadn't listed it.
+        let mut place = 0;
+        let mut queue = vec![];
+        for (n, q) in p.queue.iter().enumerate() {
+            if n == start {
+                place = queue.len();
+            }
+            if n == start || s.may_hear(person, q) {
+                queue.push(q.clone());
+            }
+        }
+        // The person may have been signed out, or the session ended, while the module thought.
+        let play = s.plays.get_mut(session).ok_or_else(|| missing("session", session))?;
+        play.starts(&p);
+        (play.queue, play.place) = (queue, place);
+        drop(s);
+        Ok(self.opened(session, person, p.at.or(at).or(left), p))
+    }
+
+    /// Checks one stream a module says to play.
+    fn playable(&self, p: &Playing) -> Result<(), Problem> {
         if p.title.trim().is_empty() || p.title.chars().count() > MOST_TEXT {
             return Err(unplayable("the title is 1 to 200 characters"));
         }
         if p.subtitle.as_ref().is_some_and(|s| s.chars().count() > MOST_TEXT) {
             return Err(unplayable("the subtitle is at most 200 characters"));
         }
-        if p.duration.is_some_and(|d| !d.is_finite() || d < 0.0) {
-            return Err(unplayable("the duration is 0 or more"));
+        if [p.duration, p.at].into_iter().flatten().any(|d| !d.is_finite() || d < 0.0) {
+            return Err(unplayable("the duration and at are 0 or more"));
+        }
+        if p.ttl.is_some_and(|t| !(120..=LASTS.as_secs()).contains(&u64::try_from(t).unwrap_or(0))) {
+            return Err(unplayable("ttl is 120 to 21600 seconds"));
         }
         self.play_route(&p.stream, 1024).map_err(|why| unplayable(format!("stream {why}")))?;
-        if let Some(picture) = &p.picture {
-            self.play_route(picture, 512).map_err(|why| unplayable(format!("picture {why}")))?;
+        for (name, r) in [("picture", &p.picture), ("nowPlaying", &p.now_playing), ("renew", &p.renew)] {
+            if let Some(r) = r {
+                self.play_route(r, 512).map_err(|why| unplayable(format!("{name} {why}")))?;
+            }
         }
         for (name, r) in [("next", &p.next), ("previous", &p.previous)] {
             if r.as_ref().is_some_and(|r| one_of(r).is_none()) {
                 return Err(unplayable(format!("{name} is exactly one of item and key")));
             }
         }
-        let mut s = self.state();
-        s.may_play(person, if matches!(p.kind, PlayingKind::Music) { "music" } else { "video" })?;
-        if let Some(r) = p.rating.as_ref().filter(|_| crate::host::is_limited(person)) {
-            // A rating the host doesn't know is held to be over any limit.
-            let fine = made::rating_age(&r.system, &r.value).is_some_and(|age| person.max_age.is_none_or(|most| age <= most));
-            if !fine {
-                return Err(missing("item", what.item.as_deref().or(what.key.as_deref()).unwrap_or_default()));
-            }
-        }
-        let live = p.live == Some(true);
-        // The person may have been signed out, or the session ended, while the module thought.
-        let play = s.plays.get_mut(session).ok_or_else(|| missing("session", session))?;
-        play.title = p.title.trim().to_owned();
-        play.subtitle = p.subtitle.clone().filter(|t| !t.is_empty());
-        (play.picture, play.first_picture) = (p.picture.clone(), p.picture.clone());
-        (play.live, play.keep) = (live, p.keep == Some(true));
-        drop(s);
-        Ok(Opened {
+        Ok(())
+    }
+
+    /// What an app is given to play.
+    fn opened(&self, session: &str, person: &Person, at: Option<f64>, p: Playing) -> Opened {
+        Opened {
             session: session.to_owned(),
-            stream: self.ticketed(&p.stream, person),
-            picture: p.picture.as_ref().map(|r| self.ticketed(r, person)),
-            at: if live { 0.0 } else { at.unwrap_or(0.0) },
+            stream: self.ticketed(&p.stream, person, &p),
+            picture: p.picture.as_ref().map(|r| self.ticketed(r, person, &p)),
+            at: if p.live == Some(true) { 0.0 } else { at.unwrap_or(0.0) },
             playing: p,
+        }
+    }
+
+    /// Goes on to what comes next, or back to what came before: through the queue, and past its ends to
+    /// what the module said (`next` and `previous`), for which it is asked again. `None` when nothing comes.
+    /// Within the queue the session stays the same; otherwise it ends once the other has begun.
+    ///
+    /// # Errors
+    /// There is no such session, or what [`open_play`](Self::open_play) says; the session goes on then.
+    pub async fn play_on(&self, session: &str, forward: bool) -> Result<Option<Opened>, Problem> {
+        let (play, person) = self.under_way(session)?;
+        let place = if forward { play.place.checked_add(1) } else { play.place.checked_sub(1) };
+        if let Some((n, p)) = place.and_then(|n| Some((n, play.queue.get(n)?.clone()))) {
+            let mut s = self.state();
+            if !s.may_hear(&person, &p) {
+                s.may_play(&person, kind_of(&p))?;
+                return Err(missing("session", session));
+            }
+            let left = s.left_at(&person, p.item.as_deref());
+            let play = s.plays.get_mut(session).ok_or_else(|| missing("session", session))?;
+            play.place = n;
+            // Each has its own history, and none is the key's that began the queue.
+            (play.item, play.key, play.position) = (None, None, None);
+            play.starts(&p);
+            drop(s);
+            return Ok(Some(self.opened(session, &person, p.at.or(left), p)));
+        }
+        // Past an end of the queue it is what the one there says.
+        let Some(what) = (if forward { play.playing.next } else { play.playing.previous }) else { return Ok(None) };
+        let opened = self.open_play(&person, &what, None).await?;
+        self.stop_play(session);
+        Ok(Some(opened))
+    }
+
+    /// A play session that is running, and who plays.
+    fn under_way(&self, session: &str) -> Result<(Play, Person), Problem> {
+        let s = self.state();
+        let play = s.plays.get(session).cloned().ok_or_else(|| missing("session", session))?;
+        let person = s.people.iter().find(|p| p.id == play.person).cloned().ok_or_else(|| missing("person", &play.person))?;
+        Ok((play, person))
+    }
+
+    /// New addresses for a play session, 60 seconds before those it has run out. Whether the person may
+    /// still play it is asked again. The module is asked when it said where (`Playing.renew`); otherwise
+    /// the same routes get a new ticket.
+    ///
+    /// # Errors
+    /// There is no such session, the person may not play it any more, or the module's answer can't be
+    /// played (WM4058).
+    pub async fn renew_play(&self, session: &str) -> Result<Opened, Problem> {
+        let (play, person) = self.under_way(session)?;
+        let mut p = play.playing;
+        if let Some(route) = p.renew.clone() {
+            let bytes = self.ask_route(&route, &person, &p).await?.ok_or_else(|| unplayable("renew answered nothing"))?;
+            let new: Playing = serde_json::from_slice(&bytes).map_err(unplayable)?;
+            self.playable(&new)?;
+            (p.stream, p.content_type, p.ttl) = (new.stream, new.content_type.or(p.content_type), new.ttl);
+            p.picture = new.picture.or(p.picture);
+        }
+        let mut s = self.state();
+        s.may_play(&person, &play.kind)?;
+        if play.item.as_ref().is_some_and(|i| s.item_for(Some(&person), i).is_err()) || !s.may_hear(&person, &p) {
+            return Err(missing("session", session));
+        }
+        let play = s.plays.get_mut(session).ok_or_else(|| missing("session", session))?;
+        play.playing = p.clone();
+        let (at, picture) = (play.position, play.picture.clone());
+        drop(s);
+        // What plays now may have a picture of its own.
+        Ok(self.opened(session, &person, at, Playing { picture: picture.or(p.picture.clone()), ..p }))
+    }
+
+    /// What a route of the module's answers a player for a person: `None` for 204.
+    async fn ask_route(&self, route: &str, person: &Person, p: &Playing) -> Result<Option<Vec<u8>>, Problem> {
+        let ask = axum::http::Request::get(self.ticketed(route, person, p)).body(axum::body::Body::empty());
+        let answer = self.request(None, ask.map_err(unplayable)?).await?;
+        if answer.status() == axum::http::StatusCode::NO_CONTENT {
+            return Ok(None);
+        }
+        if !answer.status().is_success() {
+            return Err(unplayable(format!("{route} answered {}", answer.status())));
+        }
+        let bytes = axum::body::to_bytes(answer.into_body(), MOST_ANSWER).await.map_err(unplayable)?;
+        Ok(Some(bytes.to_vec()))
+    }
+
+    /// What plays now, as an app asks every 15 seconds: the module's route is asked when it named one
+    /// (`Playing.nowPlaying`), and what changeSession said counts without one. The picture has its ticket.
+    ///
+    /// # Errors
+    /// There is no such session, or the route's answer isn't what plays now (WM4058).
+    pub async fn now_playing(&self, session: &str) -> Result<NowPlaying, Problem> {
+        let (play, person) = self.under_way(session)?;
+        if let Some(route) = &play.playing.now_playing
+            && let Some(bytes) = self.ask_route(route, &person, &play.playing).await?
+        {
+            let now: NowPlaying = serde_json::from_slice(&bytes).map_err(unplayable)?;
+            self.sayable(now.title.as_deref(), now.subtitle.as_deref(), now.picture.as_deref()).map_err(unplayable)?;
+            let mut s = self.state();
+            let play = s.plays.get_mut(session).ok_or_else(|| missing("session", session))?;
+            play.says(now.title, now.subtitle, now.picture);
+        }
+        let (play, _) = self.under_way(session)?;
+        Ok(NowPlaying {
+            title: Some(play.title),
+            // An empty one says that there is none any more.
+            subtitle: Some(play.subtitle.unwrap_or_default()),
+            picture: play.picture.as_ref().map(|r| self.ticketed(r, &person, &play.playing)),
         })
+    }
+
+    /// Checks what is to be shown of what plays now.
+    pub(crate) fn sayable(&self, title: Option<&str>, subtitle: Option<&str>, picture: Option<&str>) -> Result<(), String> {
+        let long = |t: &str| t.chars().count() > MOST_TEXT;
+        if title.is_some_and(|t| t.trim().is_empty() || long(t)) || subtitle.is_some_and(long) {
+            return Err("title is 1 to 200 characters, and subtitle at most 200".into());
+        }
+        picture.filter(|r| !r.is_empty()).map_or(Ok(()), |r| self.play_route(r, 512).map_err(|why| format!("picture {why}")))
     }
 
     /// What a play session shows, as apps show it. `None` when it has ended.

@@ -110,6 +110,8 @@ Needs the capability `library.files.write`.
 | --- | --- | --- | --- |
 | `id` | path | yes | The library. |
 | `path` | path | yes | The file's path in the library's folder, as one segment: 1 to 8 names with %2F between them. |
+| `ratingSystem` | query | no | The rating system of the file's content rating: us-tv, mpaa or age. With rating, or not at all (400). |
+| `rating` | query | no | The file's content rating in that system, such as TV-MA. The item the file makes has it from its first moment, so nobody whose limit it is over ever sees it; one the host doesn't know hides it from everyone whose profile is limited. An entry of putLibraryItems that names the file keeps it, unless it has a rating of its own. |
 
 Answers 201: `LibraryFileWritten`.
 

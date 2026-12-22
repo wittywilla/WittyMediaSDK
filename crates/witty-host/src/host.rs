@@ -104,6 +104,13 @@ pub struct State {
     /// The transcode sessions that are running.
     #[serde(skip)]
     pub streams: BTreeMap<String, transcode::Stream>,
+    /// The content ratings files were written with, by library and path.
+    pub file_ratings: Vec<(String, String, RatingValue)>,
+    /// The files written in a call for a person, by library and path.
+    pub for_person: std::collections::BTreeSet<(String, String)>,
+    /// The libraries a person who is no administrator may add files to: their id and the library's.
+    #[serde(skip)]
+    pub adders: std::collections::BTreeSet<(String, String)>,
     /// The log topics an administrator turned on.
     pub log_topics: Vec<String>,
     /// The host refuses what not every host can do with a picture
@@ -476,6 +483,30 @@ pub struct Play {
     pub key: Option<String>,
     /// Whether the host keeps where the person stopped (`Playing.keep`).
     pub keep: bool,
+    /// The kind it counts as: video or music.
+    pub kind: String,
+    /// What the module said plays: the stream, what comes next, and the rest.
+    pub playing: module::Playing,
+    /// The streams it goes through (`Playing.queue`), and those the person may not play left out.
+    pub queue: Vec<module::Playing>,
+    /// Which of the queue plays, from 0.
+    pub place: usize,
+}
+
+impl Play {
+    /// Takes what plays now. What is left out stays, an empty subtitle goes, and an empty picture is the
+    /// first one again.
+    pub(crate) fn says(&mut self, title: Option<String>, subtitle: Option<String>, picture: Option<String>) {
+        if let Some(t) = title {
+            self.title = t.trim().to_owned();
+        }
+        if let Some(t) = subtitle {
+            self.subtitle = Some(t).filter(|t| !t.is_empty());
+        }
+        if let Some(r) = picture {
+            self.picture = if r.is_empty() { self.first_picture.clone() } else { Some(r) };
+        }
+    }
 }
 
 /// The year after a change: 0 takes it away, and nothing leaves it.
@@ -581,6 +612,8 @@ impl State {
     }
 
     /// What is known about an item: the made-up detail, with the disc a test gave it.
+    ///
+    /// A rating is the module's for an item it holds, or the one a file was written with.
     pub fn detail(&self, item: &Item) -> ItemDetail {
         let mut d = made::detail(item);
         if let Some(disc) = self.discs.get(&item.id) {
@@ -588,6 +621,9 @@ impl State {
         }
         // The rating the module gave an item it holds is its certificate, and sets its youngest age.
         let rated = self.held.iter().flat_map(|h| &h.items).find(|i| i.item.id == item.id).and_then(|i| i.rating.as_ref());
+        let written =
+            |(library, path, _): &&(String, String, RatingValue)| *library == item.library && item.files.iter().any(|f| f.path == *path);
+        let rated = rated.or_else(|| self.file_ratings.iter().find(written).map(|(_, _, r)| r));
         if let Some(r) = rated {
             d.certificate = Some(r.value.clone());
             d.min_age = made::rating_age(&r.system, &r.value);
@@ -661,14 +697,19 @@ impl State {
         }
     }
 
-    /// The settings whose address a view loads pictures from (`views.<name>.imageSettings`), checked
-    /// as they are changed.
-    pub fn check_picture_hosts(m: &witty_manifest::Manifest, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
-        for (k, v) in changed.iter().filter(|(k, _)| is_picture_host(m, k)) {
+    /// The settings whose address a view loads pictures from (`views.<name>.imageSettings`), and every
+    /// address template, checked as they are changed.
+    pub fn check_picture_hosts(&self, m: &witty_manifest::Manifest, changed: &BTreeMap<String, Value>) -> Result<(), Problem> {
+        for (k, v) in changed.iter().filter(|(k, _)| is_picture_host(m, k) || self.is_template(k)) {
             let Some(address) = v.as_str().filter(|a| !a.trim().is_empty()) else { continue };
-            witty_manifest::picture_origin(address).map_err(|why| bad_picture_host(k, address, why))?;
+            witty_manifest::picture_origins(address, self.is_template(k)).map_err(|why| bad_picture_host(k, address, why))?;
         }
         Ok(())
+    }
+
+    /// Whether a setting holds an address template (format `address-template`).
+    pub(crate) fn is_template(&self, key: &str) -> bool {
+        self.schema.as_ref().is_some_and(|s| s["properties"][key]["format"] == "address-template")
     }
 
     /// Adds an item to the made-up ones: a file a module wrote into a library an administrator picked.
@@ -1533,7 +1574,8 @@ impl HostApi for Api {
         let h = self.0.get().ok_or_else(gone)?;
         let paths = c.capabilities.iter().any(|x| x == "library.write");
         let s = h.state();
-        let libraries = s.all_libraries().iter().map(|l| s.library_view(l, paths)).collect();
+        let view = |l: &Library| Library { may_add: c.person.as_ref().map(|p| s.may_add(p, &l.id)), ..s.library_view(l, paths) };
+        let libraries = s.all_libraries().iter().map(view).collect();
         Ok(Libraries { libraries })
     }
 
@@ -1745,17 +1787,18 @@ impl HostApi for Api {
 
     async fn put_library_file(
         &self,
-        _: Claims,
+        c: Claims,
         headers: HeaderMap,
         id: String,
         path: String,
+        q: PutLibraryFileParams,
         data: axum::body::Body,
     ) -> Result<(u16, LibraryFileWritten), Problem> {
-        crate::files::put(&self.0.get().ok_or_else(gone)?, &headers, &id, &path, data).await
+        crate::files::put(&self.0.get().ok_or_else(gone)?, &c, &headers, &id, &path, q, data).await
     }
 
-    async fn delete_library_file(&self, _: Claims, id: String, path: String) -> Result<(), Problem> {
-        crate::files::delete(&self.0.get().ok_or_else(gone)?, &id, &path)
+    async fn delete_library_file(&self, c: Claims, id: String, path: String) -> Result<(), Problem> {
+        crate::files::delete(&self.0.get().ok_or_else(gone)?, &c, &id, &path)
     }
 
     async fn put_item_picture(
@@ -2042,14 +2085,7 @@ impl HostApi for Api {
 
     async fn change_session(&self, _: Claims, id: String, b: PlayChange) -> Result<(), Problem> {
         let h = self.0.get().ok_or_else(gone)?;
-        if b.title.as_ref().is_some_and(|t| t.trim().is_empty() || t.chars().count() > 200)
-            || b.subtitle.as_ref().is_some_and(|t| t.chars().count() > 200)
-        {
-            return Err(Problem::mismatch("title is 1 to 200 characters, and subtitle at most 200"));
-        }
-        if let Some(route) = b.picture.as_deref().filter(|r| !r.is_empty()) {
-            h.play_route(route, 512).map_err(|why| Problem::mismatch(format!("picture {why}")))?;
-        }
+        h.sayable(b.title.as_deref(), b.subtitle.as_deref(), b.picture.as_deref()).map_err(Problem::mismatch)?;
         let mut s = h.state();
         if !s.plays.contains_key(&id) {
             return Err(missing("session", &id));
@@ -2058,15 +2094,7 @@ impl HostApi for Api {
             s.play_moved(&id, position)?;
         }
         let p = s.plays.get_mut(&id).ok_or_else(|| missing("session", &id))?;
-        if let Some(t) = b.title {
-            p.title = t.trim().to_owned();
-        }
-        if let Some(t) = b.subtitle {
-            p.subtitle = Some(t).filter(|t| !t.is_empty());
-        }
-        if let Some(r) = b.picture {
-            p.picture = if r.is_empty() { p.first_picture.clone() } else { Some(r) };
-        }
+        p.says(b.title, b.subtitle, b.picture);
         if let Some(st) = b.state {
             p.paused = st == PlayChangeState::Paused;
         }
@@ -2131,7 +2159,8 @@ impl HostApi for Api {
         }
         for (k, v) in hosts {
             let Some(address) = v.as_str().filter(|a| !a.trim().is_empty()) else { continue };
-            witty_hostkit::egress::picture_host(address).await.map_err(|why| bad_picture_host(k, address, why))?;
+            let template = h.state().is_template(k);
+            witty_hostkit::egress::picture_hosts(address, template).await.map_err(|why| bad_picture_host(k, address, why))?;
         }
         h.set_settings(b.values)
     }

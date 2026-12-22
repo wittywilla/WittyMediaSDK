@@ -1110,8 +1110,12 @@ impl WittyHost {
         let mut all = v.images.clone();
         let s = self.state();
         for k in &v.image_settings {
-            let origin = s.settings.get(k).and_then(Value::as_str).and_then(|a| witty_manifest::picture_origin(a).ok());
-            all.extend(origin.filter(|o| !all.contains(o)));
+            let address = s.settings.get(k).and_then(Value::as_str);
+            for o in address.and_then(|a| witty_manifest::picture_origins(a, s.is_template(k)).ok()).unwrap_or_default() {
+                if !all.contains(&o) {
+                    all.push(o);
+                }
+            }
         }
         all
     }
@@ -1160,7 +1164,7 @@ impl WittyHost {
         let token = person.map(|p| {
             let mut capabilities = granted(&self.0.o, process);
             // What both the module and the person may do.
-            capabilities.retain(|c| p.admin || !["library.write", "library.files.write", "users.read"].contains(&c.as_str()));
+            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
             let claims = Claims { module: self.0.o.manifest.id.clone(), process: process.into(), person: Some(p.clone()), capabilities };
             self.0.signer.mint(claims, token::DELEGATED).0
         });
@@ -1218,7 +1222,7 @@ impl WittyHost {
         let name = self.0.o.manifest.main().unwrap_or("main").to_owned();
         let mut capabilities = capabilities.to_vec();
         if let Some(p) = person {
-            capabilities.retain(|c| p.admin || !["library.write", "library.files.write", "users.read"].contains(&c.as_str()));
+            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
         }
         let claims = Claims { module: module.to_owned(), process: name, person: person.map(|p| self.known(p)), capabilities };
         let t = self.0.signer.mint(claims, token::PROCESS).0;
@@ -2181,6 +2185,32 @@ impl WittyHost {
         Ok(())
     }
 
+    /// Lets a person add files to a library, or not any more, as a server's own rules do: a module's
+    /// call for them may write a file there (putLibraryFile, `Library.mayAdd`). An administrator always may.
+    pub fn let_add(&self, person: &Person, library: &str, may: bool) {
+        let who = (person.id.clone(), library.to_owned());
+        let mut s = self.state();
+        if may {
+            s.adders.insert(who)
+        } else {
+            s.adders.remove(&who)
+        };
+    }
+
+    /// The items a view's `witty.share` may hand to the app's share dialog for a person: all of them, or
+    /// none. An app shares only what this gives.
+    ///
+    /// # Errors
+    /// There are none or more than 500 (400), or the person may not see one of them (404).
+    pub fn shareable(&self, person: &Person, items: &[String]) -> Result<Vec<api::Item>, Problem> {
+        if !(1..=500).contains(&items.len()) {
+            return Err(Problem::mismatch("share takes 1 to 500 items"));
+        }
+        let person = self.known(person);
+        let s = self.state();
+        items.iter().map(|i| s.item_for(Some(&person), i).cloned()).collect()
+    }
+
     /// Makes a library read-only, or writable again: a module can write no file into one.
     pub fn set_library_read_only(&self, library: &str, read_only: bool) {
         let mut s = self.state();
@@ -2411,7 +2441,7 @@ impl WittyHost {
     pub fn set_settings(&self, changed: BTreeMap<String, Value>) -> Result<(), Problem> {
         let keys: Vec<&String> = changed.keys().collect();
         let data = json!({ "keys": keys });
-        host::State::check_picture_hosts(self.manifest(), &changed)?;
+        self.state().check_picture_hosts(self.manifest(), &changed)?;
         self.state().set_settings(changed)?;
         self.send(api::events::SETTINGS_CHANGED, data);
         Ok(())

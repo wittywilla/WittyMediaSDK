@@ -427,7 +427,7 @@ pub struct PlayOpen {
     pub at: Option<f64>,
 }
 
-/// What comes next or came before: exactly one of item and key.
+/// Something to play: exactly one of item and key.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayRef {
     /// item
@@ -446,7 +446,7 @@ pub struct PlayRef {
 pub struct Playing {
     /// What it counts as for screen time and for what a profile may play.
     pub kind: PlayingKind,
-    /// A GET route of the module's own with x-witty-auth ticket, as a path with its query, such as /stations/7/live.m3u8. The host gives the app its address with a ticket for that path and what is under it. The route answers a Range as a file does, unless it is live or a playlist. It is never an address elsewhere: the module fetches those itself, under its network permission.
+    /// A GET route of the module's own with x-witty-auth ticket, as a path with its query, such as /stations/7/live.m3u8. The host gives the app its address with a ticket for that path and what is under it. The address is good for ttl seconds, and a stream that is being read isn't cut when it runs out. The route answers a Range as a file does, unless it is live or a playlist. It is never an address elsewhere: the module fetches those itself, under its network permission.
     pub stream: String,
     /// The media type of the stream, such as audio/mpeg or application/vnd.apple.mpegurl, so a player needn't guess.
     #[serde(rename = "contentType", default, skip_serializing_if = "Option::is_none")]
@@ -462,10 +462,37 @@ pub struct Playing {
     /// It has no beginning or end: the player shows no time line, and at and keep mean nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<bool>,
+    /// Seconds in to begin at, when the module knows better than the ask's at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+    /// For a key: the item whose history it is, such as the episode a stream is of. The person must be able to see it. The player's reports of how far it got go to that item's history (with keep), and it begins where that says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// A GET route of the module's own with x-witty-auth ticket that answers what plays now (NowPlaying), for a stream whose title changes. It is asked every 15 seconds while it plays, for the person who plays, and 204 says that nothing changed. changeSession says the same without being asked.
+    #[serde(rename = "nowPlaying", default, skip_serializing_if = "Option::is_none")]
+    pub now_playing: Option<String>,
+    /// How many seconds its addresses are good for. Left out, 6 hours, which is the most. A new one is asked for 60 seconds before they run out, if the person may still play it: with renew from the module, and without it the host gives the same routes a new ticket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttl: Option<i64>,
+    /// A GET route of the module's own with x-witty-auth ticket that answers a new Playing for the same thing before ttl is over: for a stream whose own address elsewhere runs out. Only its stream, contentType, picture and ttl are taken over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renew: Option<String>,
+    /// It may be sent to another device, which plays the same addresses without signing in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast: Option<bool>,
+    /// It starts without sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted: Option<bool>,
+    /// The streams that play one after another, when the module knows them all: the one at start is this one. None has a queue of its own, and next and previous are for what comes after the last and before the first. The person must be able to play each: one they may not is left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<Playing>,
+    /// Which of queue plays first, from 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<i64>,
     /// Seconds, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<f64>,
-    /// The host keeps where the person stopped, and gives it as at the next time: in the item's history, or for a key beside it.
+    /// The host keeps where the person stopped, from the player's reports, and gives it as at the next time: in the history of item, or, for a key with no item, beside the key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep: Option<bool>,
     /// The rating of a key. The host doesn't play it for a person whose age limit it is over, nor, when it doesn't know the rating, for anyone whose profile is limited. An item is held to its own as well.
@@ -491,6 +518,20 @@ pub struct BackedUp {
 pub struct LogTopics {
     /// The ids of declares.logTopics that are on. Every other is off.
     pub on: Vec<String>,
+}
+
+/// What plays now. What is left out stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NowPlaying {
+    /// title
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Empty takes it away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// A GET route of the module's own with x-witty-auth ticket. Empty goes back to the first picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 /// One of these.

@@ -99,6 +99,9 @@ pub struct Library {
     pub item_count: i64,
     /// Whether a scan of the library is going on now, as getLibraryScan tells in more detail.
     pub scanning: bool,
+    /// Whether the person this call is for may add files to it, by the host's rules: putLibraryFile takes one for them. Left out in a call for nobody.
+    #[serde(rename = "mayAdd", default, skip_serializing_if = "Option::is_none")]
+    pub may_add: Option<bool>,
 }
 
 /// Libraries
@@ -2572,6 +2575,15 @@ pub enum ContainerEngineEngine {
     Podman,
 }
 
+/// What a call of `putLibraryFile` may say beyond its path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PutLibraryFileParams {
+    /// The rating system of the file's content rating: us-tv, mpaa or age. With rating, or not at all (400).
+    pub rating_system: Option<String>,
+    /// The file's content rating in that system, such as TV-MA. The item the file makes has it from its first moment, so nobody whose limit it is over ever sees it; one the host doesn't know hides it from everyone whose profile is limited. An entry of putLibraryItems that names the file keeps it, unless it has a rating of its own.
+    pub rating: Option<String>,
+}
+
 /// What a call of `listItems` may say beyond its path.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListItemsParams {
@@ -3744,8 +3756,14 @@ impl HostClient {
     /// Write a new file into a library's folder, and have the host scan it.
     ///
     /// Needs the capability `library.files.write`.
-    pub async fn put_library_file(&self, id: &str, path: &str, length: u64, data: Body) -> Result<LibraryFileWritten, Problem> {
+    pub async fn put_library_file(&self, id: &str, path: &str, q: &PutLibraryFileParams, length: u64, data: Body) -> Result<LibraryFileWritten, Problem> {
         let mut rt_call = self.0.call(&PUT_LIBRARY_FILE, &[id, path]);
+        if let Some(v) = &q.rating_system {
+            rt_call = rt_call.query("ratingSystem", &v.to_string());
+        }
+        if let Some(v) = &q.rating {
+            rt_call = rt_call.query("rating", &v.to_string());
+        }
         rt_call = rt_call.upload(length, data);
         rt_call.json(None::<&()>).await
     }
@@ -4487,8 +4505,8 @@ pub trait HostApi: Send + Sync + 'static {
     /// Write a new file into a library's folder, and have the host scan it.
     ///
     /// Needs the capability `library.files.write`.
-    fn put_library_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, path: String, data: Body) -> impl Future<Output = Result<(u16, LibraryFileWritten), Problem>> + Send {
-        let _ = (ctx, headers, id, path, data,);
+    fn put_library_file(&self, ctx: Self::Ctx, headers: HeaderMap, id: String, path: String, q: PutLibraryFileParams, data: Body) -> impl Future<Output = Result<(u16, LibraryFileWritten), Problem>> + Send {
+        let _ = (ctx, headers, id, path, q, data,);
         async { Err(Problem::not_answered("putLibraryFile")) }
     }
 
@@ -5104,9 +5122,13 @@ where
         rt::on(&PUT_LIBRARY_FILE, &api, &guard, |api, ctx, rt_call: Call| {
             let id = rt_call.path(0, "id")?;
             let path = rt_call.path(1, "path")?;
+            let q = PutLibraryFileParams {
+                rating_system: rt_call.query("ratingSystem")?,
+                rating: rt_call.query("rating")?,
+            };
             let (headers, data) = rt_call.upload();
             Ok(Box::pin(async move {
-                let (rt_status, rt_answer) = api.put_library_file(ctx, headers, id, path, data).await?;
+                let (rt_status, rt_answer) = api.put_library_file(ctx, headers, id, path, q, data).await?;
                 rt::json_at(&PUT_LIBRARY_FILE, rt_status, &rt_answer)
             }))
         }),

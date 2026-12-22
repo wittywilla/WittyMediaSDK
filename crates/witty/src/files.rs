@@ -17,7 +17,7 @@
 
 use crate::{
     Problem,
-    host::{HostClient, Item, LibraryFileWritten},
+    host::{HostClient, Item, LibraryFileWritten, PutLibraryFileParams, RatingValue},
 };
 use axum::body::{Body, Bytes};
 use std::path::Path;
@@ -44,11 +44,24 @@ fn read(a: LibraryFileWritten) -> Result<Written, Problem> {
 /// `/` between up to 8 names; the client writes it as the one segment the route takes.
 pub async fn write(host: &HostClient, library: &str, path: &str, bytes: Vec<u8>) -> Result<Written, Problem> {
     let length = bytes.len() as u64;
-    read(host.put_library_file(library, path, length, Body::from(bytes)).await?)
+    write_body(host, library, path, length, Body::from(bytes)).await
 }
 
 /// Writes a new file from a file on disk, streamed as it is read.
 pub async fn write_from(host: &HostClient, library: &str, path: &str, file: &Path) -> Result<Written, Problem> {
+    let (length, body) = open(file).await?;
+    write_body(host, library, path, length, body).await
+}
+
+/// Writes a new file from a file on disk, with its content rating, which its item has from its first
+/// moment: nobody whose limit it is over ever sees it.
+pub async fn write_from_rated(host: &HostClient, library: &str, path: &str, file: &Path, rating: &RatingValue) -> Result<Written, Problem> {
+    let (length, body) = open(file).await?;
+    write_body_rated(host, library, path, length, body, rating).await
+}
+
+/// A file on disk as a body, with its length.
+async fn open(file: &Path) -> Result<(u64, Body), Problem> {
     let unreadable = |e: std::io::Error| Problem::mismatch(format!("{}: {e}", file.display()));
     let f = tokio::fs::File::open(file).await.map_err(unreadable)?;
     let length = f.metadata().await.map_err(unreadable)?.len();
@@ -63,11 +76,24 @@ pub async fn write_from(host: &HostClient, library: &str, path: &str, file: &Pat
             Err(e) => Some((Err(e), f)),
         }
     });
-    read(host.put_library_file(library, path, length, Body::from_stream(pieces)).await?)
+    Ok((length, Body::from_stream(pieces)))
 }
 
 /// Writes a new file from any body of exactly `length` bytes. A body that is shorter or longer is
 /// refused by the host, and what it wrote is taken away.
 pub async fn write_body(host: &HostClient, library: &str, path: &str, length: u64, body: Body) -> Result<Written, Problem> {
-    read(host.put_library_file(library, path, length, body).await?)
+    read(host.put_library_file(library, path, &PutLibraryFileParams::default(), length, body).await?)
+}
+
+/// Like [`write_body`], with the file's content rating (see [`write_from_rated`]).
+pub async fn write_body_rated(
+    host: &HostClient,
+    library: &str,
+    path: &str,
+    length: u64,
+    body: Body,
+    rating: &RatingValue,
+) -> Result<Written, Problem> {
+    let q = PutLibraryFileParams { rating_system: Some(rating.system.clone()), rating: Some(rating.value.clone()) };
+    read(host.put_library_file(library, path, &q, length, body).await?)
 }
