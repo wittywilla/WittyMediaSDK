@@ -423,8 +423,15 @@ impl<'m> Validator<'m> {
                         "SearchBox" => "search box",
                         _ => "filter bar",
                     };
-                    let fix = or(suggest(target, &ids()), "Set target to the ID of a Grid, List, Table, LogView or TimeGrid section on this page.");
-                    self.err(at, fix, format!("the {what}'s target {target:?} is not a Grid, List, Table, LogView or TimeGrid on this page"));
+                    let fix = or(
+                        suggest(target, &ids()),
+                        "Set target to the ID of a Grid, List, Table, LogView or TimeGrid section on this page.",
+                    );
+                    self.err(
+                        at,
+                        fix,
+                        format!("the {what}'s target {target:?} is not a Grid, List, Table, LogView or TimeGrid on this page"),
+                    );
                 }
                 ("FilterBar" | "SearchBox", Some(false)) => {
                     let fix = "Set \"filterable\": true on the grid's source (the browse source has it).";
@@ -590,7 +597,11 @@ impl<'m> Validator<'m> {
                     "Code" => "a text",
                     _ => "seconds or until",
                 };
-                self.err(at("props"), "Write it, or give the section a source.", format!("a {label} needs {needs}, or a source that says it"));
+                self.err(
+                    at("props"),
+                    "Write it, or give the section a source.",
+                    format!("a {label} needs {needs}, or a source that says it"),
+                );
             }
         }
         if kind == "FilterBar" {
@@ -717,7 +728,8 @@ impl<'m> Validator<'m> {
         }
         let own = module_of(&l.topic);
         if !l.topic.is_empty() && !lists().live_topics.contains(&l.topic) && (own.is_empty() || own == "library" || own == "activity") {
-            let fix = or(suggest(&l.topic, &lists().live_topics), "Use one of the catalogue's liveTopics, or a module's own <module>.<name>.");
+            let fix =
+                or(suggest(&l.topic, &lists().live_topics), "Use one of the catalogue's liveTopics, or a module's own <module>.<name>.");
             self.err(format!("{at}/topic"), fix, format!("{:?} is not something the server tells of", l.topic));
         }
         let headed = ["Shelf", "Grid", "Carousel", "List", "NumberedRow", "Table", "LogView"];
@@ -754,7 +766,11 @@ impl<'m> Validator<'m> {
             };
             let key = k.text("key");
             if !all.iter().any(|a| a == key) {
-                self.err(format!("{at}/key"), or(suggest(key, &all), format!("Use one of {}.", all.join(", "))), format!("{key:?} is not a key a page can use"));
+                self.err(
+                    format!("{at}/key"),
+                    or(suggest(key, &all), format!("Use one of {}.", all.join(", "))),
+                    format!("{key:?} is not a key a page can use"),
+                );
             } else if list[..i].iter().any(|o| o["key"] == key) {
                 self.err(format!("{at}/key"), "Give each key one thing to do.", format!("{key:?} is listed twice"));
             }
@@ -1125,11 +1141,7 @@ impl<'m> Validator<'m> {
                 self.choice(format!("{path}/{field}/{i}"), field, v, allowed);
             }
         }
-        let one = [
-            ("can", &c.can, &l.can_features),
-            ("hasLibrary", &c.has_library, &kinds),
-            ("libraryKind", &c.library_kind, &kinds),
-        ];
+        let one = [("can", &c.can, &l.can_features), ("hasLibrary", &c.has_library, &kinds), ("libraryKind", &c.library_kind, &kinds)];
         for (field, value, allowed) in one.into_iter().chain([("flag", &c.flag, &l.flags)]) {
             self.choice(format!("{path}/{field}"), field, value, allowed);
         }

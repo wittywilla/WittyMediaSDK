@@ -1299,5 +1299,278 @@
         "label": "Sorts by it. Made by the server."
       }
     ]
+  },
+  {
+    "name": "PlayRef",
+    "description": "Something of a module's to play: exactly one of item and key.",
+    "fields": [
+      {
+        "name": "item",
+        "type": "string",
+        "label": "A title of the library"
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "label": "The module's own name of it"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What the player shows for it before it plays"
+      }
+    ]
+  },
+  {
+    "name": "Stream",
+    "description": "A stream this server made, as the app's own player plays it. The names are those of the module API's Playing.",
+    "fields": [
+      {
+        "name": "url",
+        "type": "string",
+        "label": "Its address: a path under /api/v2/, with its ticket",
+        "required": true
+      },
+      {
+        "name": "kind",
+        "type": "enum",
+        "label": "What it counts as",
+        "options": [
+          {
+            "value": "video",
+            "label": "Video"
+          },
+          {
+            "value": "music",
+            "label": "Music"
+          }
+        ]
+      },
+      {
+        "name": "contentType",
+        "type": "string",
+        "label": "Its media type, such as audio/mpeg, so a player needn't guess"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What the player shows"
+      },
+      {
+        "name": "subtitle",
+        "type": "string",
+        "label": "The line under the title"
+      },
+      {
+        "name": "picture",
+        "type": "string",
+        "label": "The picture: a path under /api/v2/, with its ticket"
+      },
+      {
+        "name": "live",
+        "type": "bool",
+        "label": "It has no beginning or end: no time line, and at and keep mean nothing"
+      },
+      {
+        "name": "duration",
+        "type": "number",
+        "label": "Seconds, when known"
+      },
+      {
+        "name": "at",
+        "type": "number",
+        "label": "Seconds in to begin at"
+      },
+      {
+        "name": "keep",
+        "type": "bool",
+        "label": "The app says how far it is as it does for a title: of item, else of session"
+      },
+      {
+        "name": "item",
+        "type": "string",
+        "label": "The title whose history it is, and whose picture it has without one of its own"
+      },
+      {
+        "name": "session",
+        "type": "string",
+        "label": "The play session the server made for it"
+      },
+      {
+        "name": "nowPlaying",
+        "type": "string",
+        "label": "What is on now, asked for every 15 seconds while it plays: a path under /api/v2/ that answers title, subtitle and picture, each left out when it stays as it was"
+      },
+      {
+        "name": "ttl",
+        "type": "int",
+        "label": "How many seconds its addresses are good for, from when they came"
+      },
+      {
+        "name": "renew",
+        "type": "string",
+        "label": "A fresh one, asked for a minute before they run out: a path under /api/v2/ that answers a Stream"
+      },
+      {
+        "name": "cast",
+        "type": "bool",
+        "label": "It may be sent to another device, which plays the same addresses without signing in"
+      },
+      {
+        "name": "muted",
+        "type": "bool",
+        "label": "It starts without sound"
+      },
+      {
+        "name": "next",
+        "type": "object",
+        "label": "What the player goes on with when it ends",
+        "shape": "PlayRef"
+      },
+      {
+        "name": "previous",
+        "type": "object",
+        "label": "What previous plays",
+        "shape": "PlayRef"
+      }
+    ]
+  },
+  {
+    "name": "Play",
+    "description": "The values of a play action. With url, those of its Stream; with key and module, something of a module's; with item, resume and muted.",
+    "fields": [
+      {
+        "name": "key",
+        "type": "string",
+        "label": "The module's own name of what to play, such as station/7; the server asks the module and answers a play action of a stream"
+      },
+      {
+        "name": "module",
+        "type": "string",
+        "label": "The module whose key it is"
+      },
+      {
+        "name": "resume",
+        "type": "bool",
+        "label": "It goes on where the person left it"
+      },
+      {
+        "name": "shuffle",
+        "type": "bool",
+        "label": "The queue is played in any order"
+      },
+      {
+        "name": "queue",
+        "type": "any",
+        "label": "A play queue: IDs of titles, or Streams, at most 500"
+      },
+      {
+        "name": "start",
+        "type": "int",
+        "label": "Which of the queue plays first, from 0"
+      },
+      {
+        "name": "kind",
+        "type": "enum",
+        "label": "What it counts as",
+        "options": [
+          {
+            "value": "video",
+            "label": "Video"
+          },
+          {
+            "value": "music",
+            "label": "Music"
+          }
+        ]
+      },
+      {
+        "name": "contentType",
+        "type": "string",
+        "label": "Its media type, such as audio/mpeg, so a player needn't guess"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "label": "What the player shows"
+      },
+      {
+        "name": "subtitle",
+        "type": "string",
+        "label": "The line under the title"
+      },
+      {
+        "name": "picture",
+        "type": "string",
+        "label": "The picture: a path under /api/v2/, with its ticket"
+      },
+      {
+        "name": "live",
+        "type": "bool",
+        "label": "It has no beginning or end: no time line, and at and keep mean nothing"
+      },
+      {
+        "name": "duration",
+        "type": "number",
+        "label": "Seconds, when known"
+      },
+      {
+        "name": "at",
+        "type": "number",
+        "label": "Seconds in to begin at"
+      },
+      {
+        "name": "keep",
+        "type": "bool",
+        "label": "The app says how far it is as it does for a title: of item, else of session"
+      },
+      {
+        "name": "item",
+        "type": "string",
+        "label": "The title whose history it is, and whose picture it has without one of its own"
+      },
+      {
+        "name": "session",
+        "type": "string",
+        "label": "The play session the server made for it"
+      },
+      {
+        "name": "nowPlaying",
+        "type": "string",
+        "label": "What is on now, asked for every 15 seconds while it plays: a path under /api/v2/ that answers title, subtitle and picture, each left out when it stays as it was"
+      },
+      {
+        "name": "ttl",
+        "type": "int",
+        "label": "How many seconds its addresses are good for, from when they came"
+      },
+      {
+        "name": "renew",
+        "type": "string",
+        "label": "A fresh one, asked for a minute before they run out: a path under /api/v2/ that answers a Stream"
+      },
+      {
+        "name": "cast",
+        "type": "bool",
+        "label": "It may be sent to another device, which plays the same addresses without signing in"
+      },
+      {
+        "name": "muted",
+        "type": "bool",
+        "label": "It starts without sound"
+      },
+      {
+        "name": "next",
+        "type": "object",
+        "label": "What the player goes on with when it ends",
+        "shape": "PlayRef"
+      },
+      {
+        "name": "previous",
+        "type": "object",
+        "label": "What previous plays",
+        "shape": "PlayRef"
+      }
+    ]
   }
 ]

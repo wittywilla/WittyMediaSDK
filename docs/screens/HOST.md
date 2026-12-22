@@ -63,6 +63,9 @@ A module declares its kinds of library in its manifest (`extends.scan.libraryKin
 
 What an app does with a module view in a `NativeView`:
 
+- The render adds what the page was opened with to them: `tab`, `of`, `item` and whatever else the page's
+  kind or the module's route declares, where the section doesn't set the same name itself. A page opened at
+  `?tab=albums` so reaches its view. The server gives them as the request's `vars` and `params`.
 - It draws the module's view in its sandboxed web view for that module, over the view bridge.
 - The `NativeView`'s properties (`library` and the rest, after `view`) are the `params` of the bridge's
   `hello` result: what opened the view.

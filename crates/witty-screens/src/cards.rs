@@ -145,8 +145,7 @@ pub(crate) fn sound_actions(list: &[ItemAction], most: usize) -> Vec<ItemAction>
 pub(crate) fn sound(a: &Action) -> bool {
     match a.kind.as_str() {
         "download" => a.url.starts_with('/') && !a.url.starts_with("//"),
-        // A title, or a stream this server made: exactly one, the stream a path under /api/v2/.
-        "play" => a.item.is_empty() != a.url.is_empty() && (a.url.is_empty() || stream_path(&a.url)),
+        "play" => crate::play::sound(a),
         "upload" => !a.params.text("name").is_empty() && !a.op.is_empty() && a.params.get("accept").is_none_or(accepts),
         "copy" => !a.params.text("text").is_empty(),
         _ => true,

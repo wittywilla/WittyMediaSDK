@@ -34,11 +34,11 @@ export interface Action {
   to?: string;
   /** The title to play, or to act on. */
   item?: string;
-  /** The web address (external). */
+  /** The web address (external), or the stream's address on this server (play). */
   url?: string;
   /** The command. */
   op?: string;
-  /** More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
+  /** More values, by kind: {"resume": true} for play, or the rest of its `crate::Stream`; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
   params?: Record<string, unknown>;
   /** "layer" shows the place over the screen. */
   as?: string;
@@ -1401,7 +1401,7 @@ export interface CountdownProps {
   expired?: Action;
 }
 
-/** A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. */
+/** A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. A module's web view is also given what the page was opened with (its tab, of, item and the page's other parameters), where the section doesn't set the same name itself. */
 export interface NativeViewProps {
   /** The view: one of the catalogue's nativeViews, or a module's */
   view?: string;
@@ -1835,6 +1835,110 @@ export interface TableColumn {
   sorted?: 'asc' | 'desc';
   /** Sorts by it. Made by the server. */
   action?: Action;
+}
+
+/** Something of a module's to play: exactly one of item and key. */
+export interface PlayRef {
+  /** A title of the library */
+  item?: string;
+  /** The module's own name of it */
+  key?: string;
+  /** What the player shows for it before it plays */
+  title?: string;
+}
+
+/** A stream this server made, as the app's own player plays it. The names are those of the module API's Playing. */
+export interface Stream {
+  /** Its address: a path under /api/v2/, with its ticket */
+  url: string;
+  /** What it counts as */
+  kind?: 'video' | 'music';
+  /** Its media type, such as audio/mpeg, so a player needn't guess */
+  contentType?: string;
+  /** What the player shows */
+  title?: string;
+  /** The line under the title */
+  subtitle?: string;
+  /** The picture: a path under /api/v2/, with its ticket */
+  picture?: string;
+  /** It has no beginning or end: no time line, and at and keep mean nothing */
+  live?: boolean;
+  /** Seconds, when known */
+  duration?: number;
+  /** Seconds in to begin at */
+  at?: number;
+  /** The app says how far it is as it does for a title: of item, else of session */
+  keep?: boolean;
+  /** The title whose history it is, and whose picture it has without one of its own */
+  item?: string;
+  /** The play session the server made for it */
+  session?: string;
+  /** What is on now, asked for every 15 seconds while it plays: a path under /api/v2/ that answers title, subtitle and picture, each left out when it stays as it was */
+  nowPlaying?: string;
+  /** How many seconds its addresses are good for, from when they came */
+  ttl?: number;
+  /** A fresh one, asked for a minute before they run out: a path under /api/v2/ that answers a Stream */
+  renew?: string;
+  /** It may be sent to another device, which plays the same addresses without signing in */
+  cast?: boolean;
+  /** It starts without sound */
+  muted?: boolean;
+  /** What the player goes on with when it ends */
+  next?: PlayRef;
+  /** What previous plays */
+  previous?: PlayRef;
+}
+
+/** The values of a play action. With url, those of its Stream; with key and module, something of a module's; with item, resume and muted. */
+export interface Play {
+  /** The module's own name of what to play, such as station/7; the server asks the module and answers a play action of a stream */
+  key?: string;
+  /** The module whose key it is */
+  module?: string;
+  /** It goes on where the person left it */
+  resume?: boolean;
+  /** The queue is played in any order */
+  shuffle?: boolean;
+  /** A play queue: IDs of titles, or Streams, at most 500 */
+  queue?: (string | Stream)[];
+  /** Which of the queue plays first, from 0 */
+  start?: number;
+  /** What it counts as */
+  kind?: 'video' | 'music';
+  /** Its media type, such as audio/mpeg, so a player needn't guess */
+  contentType?: string;
+  /** What the player shows */
+  title?: string;
+  /** The line under the title */
+  subtitle?: string;
+  /** The picture: a path under /api/v2/, with its ticket */
+  picture?: string;
+  /** It has no beginning or end: no time line, and at and keep mean nothing */
+  live?: boolean;
+  /** Seconds, when known */
+  duration?: number;
+  /** Seconds in to begin at */
+  at?: number;
+  /** The app says how far it is as it does for a title: of item, else of session */
+  keep?: boolean;
+  /** The title whose history it is, and whose picture it has without one of its own */
+  item?: string;
+  /** The play session the server made for it */
+  session?: string;
+  /** What is on now, asked for every 15 seconds while it plays: a path under /api/v2/ that answers title, subtitle and picture, each left out when it stays as it was */
+  nowPlaying?: string;
+  /** How many seconds its addresses are good for, from when they came */
+  ttl?: number;
+  /** A fresh one, asked for a minute before they run out: a path under /api/v2/ that answers a Stream */
+  renew?: string;
+  /** It may be sent to another device, which plays the same addresses without signing in */
+  cast?: boolean;
+  /** It starts without sound */
+  muted?: boolean;
+  /** What the player goes on with when it ends */
+  next?: PlayRef;
+  /** What previous plays */
+  previous?: PlayRef;
 }
 
 /** A profile's player and music settings, as every app reads them. */

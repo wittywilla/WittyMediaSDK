@@ -497,11 +497,11 @@ wire! {
         to: String,
         /// The title to play, or to act on.
         item: String,
-        /// The web address (external).
+        /// The web address (external), or the stream's address on this server (play).
         url: String,
         /// The command.
         op: String,
-        /// More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for
+        /// More values, by kind: {"resume": true} for play, or the rest of its [`crate::Stream`]; {"text"} for copy; {"filename"} for
         /// download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen
         /// (the app sends the file to the server's uploads route with `action=<screen>/<name>`).
         params: Props,

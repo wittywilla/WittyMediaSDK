@@ -436,7 +436,13 @@ impl<'d> Pen<'_, 'd> {
         let mut list = Vec::new();
         if p.flag("copyable", false) {
             let copy = Action { kind: "copy".into(), ..Action::default() }.with("text", text);
-            list.push(Press { part: "copy", label: self.word("copy").into(), icon: "copy", style: Style::Secondary, action: Some(Cow::Owned(copy)) });
+            list.push(Press {
+                part: "copy",
+                label: self.word("copy").into(),
+                icon: "copy",
+                style: Style::Secondary,
+                action: Some(Cow::Owned(copy)),
+            });
         }
         if p.flag("covered", false) {
             let show = Action { kind: "overview".into(), to: n.id.clone(), ..Action::default() };

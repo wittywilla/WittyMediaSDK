@@ -80,11 +80,8 @@ impl Renderer<'_> {
         // The order asked for, when it is of a column that can be sorted by; else the table's own.
         let sortable = |key: &str| sort_value(key) && columns.iter().any(|c| c.text("key") == key && c.flag("sortable", false));
         let asked = self.ctx.param("sort");
-        let (by, desc) = if sortable(asked) {
-            (asked, matches!(self.ctx.param("desc"), "1" | "true"))
-        } else {
-            (p.text("sort"), p.flag("desc", false))
-        };
+        let (by, desc) =
+            if sortable(asked) { (asked, matches!(self.ctx.param("desc"), "1" | "true")) } else { (p.text("sort"), p.flag("desc", false)) };
         let by = if sortable(by) { by.to_owned() } else { String::new() };
         let heads: Vec<Value> = columns
             .iter()

@@ -1577,7 +1577,7 @@ Added by the server:
 
 ## NativeView
 
-A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.
+A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. A module's web view is also given what the page was opened with (its tab, of, item and the page's other parameters), where the section doesn't set the same name itself.
 
 | Name | Type | What it does |
 |---|---|---|

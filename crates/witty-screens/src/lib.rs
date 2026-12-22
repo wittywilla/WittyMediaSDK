@@ -39,6 +39,7 @@ mod module;
 mod nav;
 #[cfg(any(feature = "tools", feature = "scene"))]
 mod normalise;
+mod play;
 mod props;
 mod render;
 mod route;
@@ -78,6 +79,7 @@ pub use module::*;
 pub use nav::*;
 #[cfg(any(feature = "tools", feature = "scene"))]
 pub use normalise::{Element, Normalised, NormalisedFocus, NormalisedPage, normalise, plain_text};
+pub use play::{NOW_PLAYING_SEC, PlayRef, Queued, RENEW_BEFORE_SEC, Stream};
 pub use props::{Props, PropsExt};
 pub use render::{
     Each, RenderContext, RenderError, Resolver, SectionItems, SourceError, SourceRequest, SourceResult, render, render_section,

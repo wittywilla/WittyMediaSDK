@@ -91,6 +91,28 @@ Values only one kind uses go in its `params`, so every action stays small.
   "Press Ctrl+C" (Cmd+C on a Mac). Every app does the same.
 - **`download`**: saves `url` as `params.filename`, signed in. `url` is a path on the same server
   (`/api/v2/...`), never a full address: `external` opens pages elsewhere. This saves a file.
+- **`play`** is of exactly one thing: a title (`item`), a stream this server made (`url`, a path under
+  `/api/v2/`), or something of a module's own (`params.key` and `params.module`). A stream's `params` have the
+  names of the module API's `Playing`, and `witty_screens::Stream` is the type:
+
+  ```json
+  {"type": "play", "url": "/api/v2/modules/wittyradio/stations/7/live.m3u8?ticket=…",
+   "params": {"kind": "music", "contentType": "application/vnd.apple.mpegurl",
+     "title": "Station 7", "subtitle": "The song that is on", "picture": "/api/v2/modules/wittyradio/stations/7/logo?ticket=…",
+     "live": true, "session": "…", "nowPlaying": "/api/v2/…", "ttl": 21600, "renew": "/api/v2/…", "cast": true}}
+  ```
+
+  - `at` is where it begins, in seconds; `duration` how long it is. With `keep` the app says how far it is, as it
+    does for a title: of `item`, the title whose history it is, or without one of `session`.
+  - `nowPlaying` answers `{title?, subtitle?, picture?}` and is asked every 15 seconds while it plays.
+  - `ttl` is how long the addresses are good for. A minute before, or when one is refused, the app asks `renew`,
+    which answers a whole `Stream`, and goes on where it was.
+  - `cast` offers "Play on": the other device is given the same addresses, so their tickets must be enough.
+  - `queue` is a list of such streams, each with its `url`, and `start` which plays first: the same one as the
+    action's own (`Action::streams`). `next` and `previous` (`{item | key, title?}`) are for a module that decides
+    as it goes.
+  - A key (`Action::play_key("wittyradio", "station/7")`) is posted to the server, which asks the module's
+    `playOpen` and answers a `play` action of a stream.
 - **`upload`**: asks for a file (`params.accept`, a list of types or endings such as `["video/*"]` or `[".zip"]`; `params.maxMb`), sends its bytes as
   they are to `POST /api/v2/uploads?action=<screen>/<params.name>`, showing how far it has got, and gets back an
   upload ID. Then it runs the command `op` with its `params` and `params.upload` set to that ID.
