@@ -3,9 +3,9 @@
 
 //! The flash guard as an app runs it, failing closed: with no guard, nothing is drawn.
 //!
-//! 1. [`GuardFile::read`] reads the module's `guard.json` and refuses one that is missing a pass,
-//!    has other sizes, or has limits laxer than [`crate::safety::GUARD`].
-//! 2. The app makes the three passes and runs [`Proof`] through them: a strobe and a fine pattern,
+//! 1. The three passes and their limits are compiled into the app ([`Programs`],
+//!    [`crate::safety`]); nothing the app reads at run time can change them.
+//! 2. The app makes the passes and runs [`Proof`] through them: a strobe and a fine pattern,
 //!    whose pictures it reads back. The sums of [`crate::safety`] say how much light may come out.
 //! 3. Only a proof that went well gives a [`Proved`], and a [`crate::session::Session`] hands out
 //!    nothing to draw until it is given one. There is no other way to make one.
@@ -21,8 +21,7 @@
 //! The uniform block of all three is [`block`]; for `reduce` and `present` its size is the
 //! picture's.
 
-use crate::safety::{FlashGuard, GUARD, GUARD_CALM, GuardLimits, flash_metric_of_light};
-use serde::Deserialize;
+use crate::safety::{FlashGuard, GUARD, GuardLimits, flash_metric_of_light};
 
 /// The tiles of the memory, across and down.
 pub const TILES: (u32, u32) = (8, 5);
@@ -68,86 +67,38 @@ fn fault<T>(why: impl Into<String>) -> Result<T, GuardFault> {
     Err(GuardFault(why.into()))
 }
 
-/// The guard's three programs, in one shading language.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuardFile {
+/// The guard's programs, in one shading language. They are part of the app: no file of the
+/// module's, or anyone's, can change what goes between an effect and the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Programs {
+    /// The vertex shader of all three, for GLSL; in WGSL each program has its own.
+    pub vertex: &'static str,
     /// Averages the picture.
-    pub reduce: String,
+    pub reduce: &'static str,
     /// Works out each tile's gain.
-    pub guard: String,
+    pub guard: &'static str,
     /// Puts the picture on the screen, held back.
-    pub present: String,
+    pub present: &'static str,
 }
 
-#[derive(Deserialize)]
-struct RawFile {
-    format: u32,
-    target: RawSize,
-    reduced: RawSize,
-    limits: RawLimits,
-    passes: Vec<RawPass>,
-}
-
-#[derive(Deserialize)]
-struct RawSize {
-    width: u32,
-    height: u32,
-}
-
-#[derive(Deserialize)]
-struct RawLimits {
-    standard: RawLimit,
-    calm: RawLimit,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawLimit {
-    dead_band: f64,
-    rise: f64,
-}
-
-#[derive(Deserialize)]
-struct RawPass {
-    id: String,
-    wgsl: String,
-    glsl: String,
-}
-
-impl GuardFile {
-    /// Reads `guard.json`. Anything not as it should be is a [`GuardFault`], never a guess.
-    pub fn read(json: &str, language: Language) -> Result<Self, GuardFault> {
-        let raw: RawFile = serde_json::from_str(json).map_err(|e| GuardFault(format!("guard.json: {e}")))?;
-        if raw.format != 2 {
-            return fault(format!("guard.json is format {}, and only 2 is known", raw.format));
+impl Programs {
+    /// The programs for one shading language. WittyVisualizer's build makes them from its
+    /// `src/guard.glsl`, and its tests say when the two differ.
+    pub fn new(language: Language) -> Self {
+        match language {
+            Language::Wgsl => Self {
+                vertex: "",
+                reduce: include_str!("guard/reduce.wgsl"),
+                guard: include_str!("guard/guard.wgsl"),
+                present: include_str!("guard/present.wgsl"),
+            },
+            Language::Glsl => Self {
+                vertex: include_str!("guard/vertex.glsl"),
+                reduce: include_str!("guard/reduce.glsl"),
+                guard: include_str!("guard/guard.glsl"),
+                present: include_str!("guard/present.glsl"),
+            },
         }
-        if (raw.target.width, raw.target.height) != TILES || (raw.reduced.width, raw.reduced.height) != REDUCED {
-            return fault("guard.json has tiles of another size");
-        }
-        for (what, says, most) in [("standard", &raw.limits.standard, GUARD), ("calm", &raw.limits.calm, GUARD_CALM)] {
-            // Written so that a value that isn't a number is refused too.
-            let held = says.dead_band > 0.0 && says.dead_band <= most.dead_band && says.rise > 0.0 && says.rise <= most.rise;
-            if !held {
-                return fault(format!("guard.json's {what} limits let more through than they may"));
-            }
-        }
-        let pass = |id: &str, needs: &[&str]| -> Result<String, GuardFault> {
-            let mut all = raw.passes.iter().filter(|p| p.id == id);
-            let (Some(p), None) = (all.next(), all.next()) else { return fault(format!("guard.json needs one {id} pass")) };
-            let text = match language {
-                Language::Wgsl => &p.wgsl,
-                Language::Glsl => &p.glsl,
-            };
-            if let Some(gone) = needs.iter().find(|n| !text.contains(**n)) {
-                return fault(format!("guard.json's {id} pass doesn't read {gone}"));
-            }
-            Ok(text.clone())
-        };
-        Ok(Self {
-            reduce: pass("reduce", &["iPicture", "iView"])?,
-            guard: pass("guard", &["iPicture", "iGuard", "iGuardP"])?,
-            present: pass("present", &["iPicture", "iGuard"])?,
-        })
     }
 }
 

@@ -18,7 +18,7 @@ use crate::cycle::{Cycle, CycleItem, Motion, eligible};
 use crate::guard::{GuardFault, LARGEST, Proved};
 use crate::palettes::{PaletteDef, Palettes, accent_palette};
 use crate::safety::GuardLimits;
-use crate::settings::{Colour, Settings};
+use crate::settings::{Colour, OWN_EFFECT, Settings};
 use crate::tap::{PatternTap, SampleTap, TapState, fill_mono_sides};
 use crate::uniforms::Uniforms;
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,10 @@ pub const LONGEST: u32 = 1920;
 pub const SMALLEST: u32 = 16;
 /// The most effects someone can add.
 pub const MOST_OWN: usize = 32;
+/// Frames that come this far apart are too slow to watch, in seconds.
+pub const TOO_SLOW: f64 = 0.2;
+/// After this many of them in a row, an effect of someone's own is left out.
+pub const TOO_SLOW_FRAMES: u32 = 20;
 
 /// What there is to know of an effect.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +68,8 @@ pub struct Catalogue {
     pub effects: Vec<EffectMeta>,
     /// How many transitions there are.
     pub transitions: usize,
+    /// The one that moves least, a plain fade: the only one calm mode uses.
+    pub calm_transition: usize,
     /// The colour families; with none, a rainbow.
     pub palettes: Vec<PaletteDef>,
 }
@@ -78,16 +84,25 @@ impl Catalogue {
         }
         #[derive(Deserialize)]
         struct Transitions {
-            transitions: Vec<serde::de::IgnoredAny>,
+            format: u32,
+            transitions: Vec<Transition>,
+        }
+        #[derive(Deserialize)]
+        struct Transition {
+            #[serde(default)]
+            id: String,
         }
         #[derive(Deserialize)]
         struct Colours {
+            format: u32,
             palettes: Vec<PaletteDef>,
         }
+        let known = |file: &str, format: u32| match format {
+            1 => Ok(()),
+            n => Err(format!("{file} is format {n}, and only 1 is known")),
+        };
         let mut list: Effects = serde_json::from_str(effects).map_err(|e| format!("effects.json: {e}"))?;
-        if list.format != 1 {
-            return Err(format!("effects.json is format {}, and only 1 is known", list.format));
-        }
+        known("effects.json", list.format)?;
         if list.effects.is_empty() {
             return Err("effects.json has no effects".into());
         }
@@ -97,7 +112,10 @@ impl Catalogue {
         }
         let moves: Transitions = serde_json::from_str(transitions).map_err(|e| format!("transitions.json: {e}"))?;
         let colours: Colours = serde_json::from_str(palettes).map_err(|e| format!("palettes.json: {e}"))?;
-        Ok(Self { effects: list.effects, transitions: moves.transitions.len(), palettes: colours.palettes })
+        known("transitions.json", moves.format)?;
+        known("palettes.json", colours.format)?;
+        let calm_transition = moves.transitions.iter().position(|t| t.id == "fade").unwrap_or(0);
+        Ok(Self { effects: list.effects, transitions: moves.transitions.len(), calm_transition, palettes: colours.palettes })
     }
 }
 
@@ -185,7 +203,7 @@ pub struct Plan<'a> {
     pub scale: f64,
     /// The flash guard's limits.
     pub guard: GuardLimits,
-    /// Seconds since the last frame, for the uniforms and the guard.
+    /// Seconds since the last frame, for the flash guard; 0 for a frame drawn again.
     pub dt: f32,
 }
 
@@ -208,6 +226,7 @@ pub struct Start {
 pub struct Session {
     effects: Vec<EffectMeta>,
     transitions: usize,
+    calm_transition: usize,
     families: Vec<PaletteDef>,
     settings: Settings,
     device_calm: bool,
@@ -237,6 +256,8 @@ pub struct Session {
     effect: usize,
     fading: Option<Fading>,
     transitions_used: usize,
+    slow_frames: u32,
+    failing: Option<String>,
     last_dt: f32,
     ticked: bool,
 }
@@ -255,6 +276,7 @@ impl Session {
             budget: Budget::for_place(settings.scale, start.software, start.place),
             effects: catalogue.effects,
             transitions: catalogue.transitions,
+            calm_transition: catalogue.calm_transition,
             families: catalogue.palettes,
             settings,
             device_calm: start.device_calm,
@@ -281,6 +303,8 @@ impl Session {
             effect: 0,
             fading: None,
             transitions_used: 0,
+            slow_frames: 0,
+            failing: None,
             last_dt: 0.0,
             ticked: false,
         };
@@ -302,6 +326,10 @@ impl Session {
 
     /// The graphics card went away: nothing draws until [`Session::set_guard`] again.
     pub fn lose_guard(&mut self) {
+        // An effect of someone's own may be what upset the card: it isn't tried again this time.
+        if self.ticked && self.effects[self.effect].own {
+            self.failing = Some(self.effects[self.effect].id.clone());
+        }
         self.guard = GuardState::Unproved;
         self.rest();
     }
@@ -489,12 +517,13 @@ impl Session {
         // Nothing to fade from if nothing was drawn.
         self.fading = (self.transitions > 0 && self.ticked).then(|| Fading {
             effect: self.effect,
-            transition: self.transitions_used % self.transitions,
+            transition: if self.calm() { self.calm_transition.min(self.transitions - 1) } else { self.transitions_used % self.transitions },
             progress: 0.0,
             seed: self.uniforms.seed,
         });
         self.transitions_used += 1;
         self.effect = index;
+        self.slow_frames = 0;
         self.shown_for = 0.0;
         self.seed = self.seed.wrapping_add(1);
         true
@@ -505,6 +534,7 @@ impl Session {
         let Some(at) = self.index_of(id).filter(|i| self.allowed(&self.effects[*i])) else { return false };
         self.change_to(at);
         self.settings.effect = Some(id.to_owned());
+        self.settings.own = self.effects[at].own;
         true
     }
 
@@ -528,6 +558,9 @@ impl Session {
     pub fn add_effect(&mut self, mut effect: EffectMeta) -> Result<usize, String> {
         effect.own = true;
         effect.cost = effect.cost.clamp(1, 3);
+        if effect.id == OWN_EFFECT {
+            return Err(format!("\"{OWN_EFFECT}\" can't be an effect's id. Give yours another."));
+        }
         match self.index_of(&effect.id) {
             Some(at) if !self.effects[at].own => {
                 Err(format!("There is already an effect called \"{}\". Give yours another id.", effect.id))
@@ -546,12 +579,27 @@ impl Session {
         }
     }
 
-    /// Takes away an effect of someone's own. The places of those after it move down by one.
+    /// Takes away an effect of someone's own, and what was kept of it. The places of those after
+    /// it move down by one.
     pub fn remove_effect(&mut self, id: &str) -> bool {
-        let Some(at) = self.index_of(id).filter(|i| self.effects[*i].own) else { return false };
+        if self.drop_effect(id).is_none() {
+            return false;
+        }
+        self.settings.favourites.retain(|f| f != id);
+        if self.settings.effect.as_deref() == Some(id) {
+            self.settings.effect = None;
+            self.settings.own = false;
+        }
+        true
+    }
+
+    /// Leaves an effect of someone's own out of this showing; their file and their choices stay.
+    /// The place it had, or `None` when there is no such effect.
+    pub fn drop_effect(&mut self, id: &str) -> Option<usize> {
+        let at = self.index_of(id).filter(|i| self.effects[*i].own)?;
         if self.effect == at {
             // Something else first, with no fade from what is going.
-            if !self.next() {
+            if !self.next() || self.effect == at {
                 let other = usize::from(at == 0);
                 self.change_to(other);
             }
@@ -561,11 +609,13 @@ impl Session {
         if self.effect > at {
             self.effect -= 1;
         }
-        self.settings.favourites.retain(|f| f != id);
-        if self.settings.effect.as_deref() == Some(id) {
-            self.settings.effect = None;
-        }
-        true
+        Some(at)
+    }
+
+    /// The effect of someone's own that has to be left out: it drew far too slowly, or was
+    /// showing when the graphics card went away. Said once.
+    pub fn take_failing(&mut self) -> Option<String> {
+        self.failing.take()
     }
 
     // ---- settings
@@ -626,6 +676,10 @@ impl Session {
     fn keep_calm(&mut self) {
         if !self.allowed(&self.effects[self.effect]) {
             self.next();
+        }
+        // Nor does a lively one, or a moving transition, go on fading out.
+        if self.calm() {
+            self.fading = None;
         }
     }
 
@@ -733,6 +787,18 @@ impl Session {
         self.analyzer.process(&self.left, &self.right, self.rate, dt);
         let (level, beats) = (self.analyzer.frame().level, self.analyzer.frame().beat_count);
 
+        // One of someone's own that this machine can't draw is left out. A quiet song is drawn
+        // slowly on purpose, so only playing counts.
+        if self.effects[self.effect].own && self.playback == Playback::Playing && since.is_finite() && since >= TOO_SLOW {
+            self.slow_frames += 1;
+            if self.slow_frames > TOO_SLOW_FRAMES {
+                self.slow_frames = 0;
+                self.failing = Some(self.effects[self.effect].id.clone());
+            }
+        } else {
+            self.slow_frames = 0;
+        }
+
         // Move on. Speed is how fast everything moves, never how fast the light may change.
         let speed = self.settings.speed * if calm { 0.5 } else { 1.0 };
         self.time += dt * speed;
@@ -766,12 +832,17 @@ impl Session {
         self.uniforms = uniforms;
         self.last_dt = dt as f32;
         self.ticked = true;
-        self.latest()
+        self.plan(self.last_dt)
     }
 
     /// The frame the last [`Session::tick`] made, again: a window may draw more often than it
-    /// hears. `None` when nothing may be drawn.
+    /// hears. No time has passed for it, so the flash guard lets nothing more through than it
+    /// did: drawing a frame twice can't make it brighter. `None` when nothing may be drawn.
     pub fn latest(&self) -> Option<Plan<'_>> {
+        self.plan(0.0)
+    }
+
+    fn plan(&self, dt: f32) -> Option<Plan<'_>> {
         (self.ticked && self.phase() == Phase::Drawing).then(|| Plan {
             uniforms: self.uniforms,
             effect: self.effect,
@@ -779,7 +850,7 @@ impl Session {
             audio: &self.analyzer.frame().texture,
             scale: self.budget.scale,
             guard: GuardLimits::for_calm(self.calm()),
-            dt: self.last_dt,
+            dt,
         })
     }
 }
