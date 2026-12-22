@@ -121,7 +121,8 @@ impl Place {
     /// while is looked for again until there is none.
     pub(crate) fn kill(&self, roots: &[i32]) {
         for _ in 0..100 {
-            let others: Vec<i32> = self.members(roots).unwrap_or_default().into_iter().map(|p| p as i32).filter(|p| !roots.contains(p)).collect();
+            let others: Vec<i32> =
+                self.members(roots).unwrap_or_default().into_iter().map(|p| p as i32).filter(|p| !roots.contains(p)).collect();
             for p in roots.iter().filter(|_| self.mark.is_some()).chain(&others) {
                 // SAFETY: it takes no pointers. Each was a program of this room just now, and the
                 // host's own haven't been waited for.
@@ -150,7 +151,8 @@ fn list(kind: u32, of: u32) -> Vec<u32> {
 
 /// A path as a profile's string.
 fn quoted(p: &Path) -> io::Result<String> {
-    let s = p.to_str().filter(|s| !s.contains(char::is_control)).ok_or_else(|| invalid(format!("{} can't be in a profile", p.display())))?;
+    let s =
+        p.to_str().filter(|s| !s.contains(char::is_control)).ok_or_else(|| invalid(format!("{} can't be in a profile", p.display())))?;
     Ok(format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")))
 }
 
@@ -263,8 +265,7 @@ fn profile(s: &Start<'_>) -> io::Result<String> {
     let given = [&g.read, &g.write, &g.sockets, &g.devices].into_iter().flatten().map(PathBuf::as_path).chain([s.own, s.program, s.dir]);
     let mut way: Vec<&Path> = asked.chain(given).flat_map(Path::ancestors).collect();
     // A link on the way is read itself, under the path it really has.
-    let links: Vec<PathBuf> =
-        way.iter().filter_map(|w| Some(w.parent()?.canonicalize().ok()?.join(w.file_name()?))).collect();
+    let links: Vec<PathBuf> = way.iter().filter_map(|w| Some(w.parent()?.canonicalize().ok()?.join(w.file_name()?))).collect();
     way.extend(links.iter().map(PathBuf::as_path));
     way.extend([Path::new("/var"), Path::new("/tmp"), Path::new("/etc")]);
     way.sort();

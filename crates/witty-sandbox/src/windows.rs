@@ -14,6 +14,8 @@
 
 #![allow(unsafe_code)]
 
+mod desk;
+
 use crate::{Launch, Network, Sandbox};
 use std::{
     ffi::{OsStr, c_void},
@@ -58,8 +60,8 @@ use windows_sys::Win32::{
         },
         RemoteDesktop::ProcessIdToSessionId,
         Threading::{
-            CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT,
-            GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
+            CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList,
+            EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
             PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
             PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, RegisterWaitForSingleObject, STARTF_USESTDHANDLES,
             STARTUPINFOEXW, UnregisterWaitEx, UpdateProcThreadAttribute, WT_EXECUTEONLYONCE, WaitForSingleObject,
@@ -70,7 +72,9 @@ use windows_sys::Win32::{
 /// `PROCESS_CREATION_CHILD_PROCESS_RESTRICTED`: it may not create a process, whatever its job says.
 /// A console program can't start under it (STATUS_DLL_INIT_FAILED), as its console host would be
 /// one; so programs are started with no console at all (`DETACHED_PROCESS`), and their standard
-/// handles are the ones given in [`Stdio`].
+/// handles are the ones given in [`Stdio`]. One that may start programs gets a console without a
+/// window (`CREATE_NO_WINDOW`), which those share: each would otherwise ask for one with a window,
+/// and where nobody is signed in, as for a service, none can be made and the program never starts.
 const CHILD_PROCESS_RESTRICTED: u32 = 0x1;
 
 /// What it may do with a folder it may read: read and run.
@@ -120,7 +124,8 @@ impl Sandbox {
     /// limit, can reach each other's ports, and end together. None of them can start another,
     /// unless the sandbox may start [`programs`](Self::programs): then there is no such number.
     pub fn room(&self, most: u32) -> io::Result<Room> {
-        Ok(Room { job: Arc::new(self.job(most)?), sandbox: self.clone() })
+        let desk = desk::Desk::needed(&Sid::derive(&self.name)?)?.map(Arc::new);
+        Ok(Room { job: Arc::new(self.job(most)?), sandbox: self.clone(), desk })
     }
 
     /// The addresses of a pipe called `name` that a program in this sandbox makes for the host to
@@ -210,6 +215,8 @@ pub struct Pipe {
 pub struct Room {
     job: Arc<OwnedHandle>,
     sandbox: Sandbox,
+    /// Its desktop, where the host has none that shows.
+    desk: Option<Arc<desk::Desk>>,
 }
 
 /// Holds back every other start of a sandboxed program until it is dropped. While one starts, its
@@ -282,6 +289,8 @@ impl Room {
         let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
         si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        let mut desk = self.desk.as_ref().map(|d| d.name.clone()); // CreateProcessW asks for one it may write
+        si.StartupInfo.lpDesktop = desk.as_mut().map_or(null_mut(), |d| d.as_mut_ptr());
         let raw = |h: &Option<OwnedHandle>| h.as_ref().map_or(null_mut(), |h| h.as_raw_handle());
         si.StartupInfo.hStdInput = raw(&stdio.stdin);
         si.StartupInfo.hStdOutput = raw(&stdio.stdout);
@@ -289,6 +298,7 @@ impl Room {
         si.lpAttributeList = attrs.list;
         // SAFETY: an all-zero PROCESS_INFORMATION is what CreateProcessW fills in.
         let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+        let console = if self.sandbox.programs { CREATE_NO_WINDOW } else { DETACHED_PROCESS };
         // SAFETY: every pointer is to a NUL-terminated wide string, the environment block, the
         // attribute list or a struct above, each of which lives until the call returns; `line` is
         // mutable as CreateProcessW asks. The attributes point at caps (and the SIDs in held and
@@ -300,7 +310,7 @@ impl Room {
                 null(),
                 null(),
                 i32::from(!inherit.is_empty()),
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | console,
                 env.as_ptr().cast(),
                 dir.as_ref().map_or(null(), |d| d.as_ptr()),
                 &si.StartupInfo,
@@ -313,7 +323,7 @@ impl Room {
         // SAFETY: CreateProcessW succeeded, so both handles are new and ours.
         let (process, _thread) = unsafe { (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread)) };
         drop(stdio); // the program has its own copies
-        Ok(Sandboxed { told: None, process, job: self.job.clone(), pid: pi.dwProcessId })
+        Ok(Sandboxed { told: None, process, job: self.job.clone(), _desk: self.desk.clone(), pid: pi.dwProcessId })
     }
 
     /// Ends everything in it now.
@@ -423,6 +433,7 @@ pub struct Sandboxed {
     told: Option<Told>,
     process: OwnedHandle,
     job: Arc<OwnedHandle>,
+    _desk: Option<Arc<desk::Desk>>,
     pid: u32,
 }
 

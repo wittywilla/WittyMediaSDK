@@ -92,9 +92,17 @@ fn main() -> ExitCode {
         }),
         Some("ask") => ask(&arg).map_err(|e| e.to_string()),
         Some("again") => {
-            let run = || std::process::Command::new(std::env::current_exe()?).args(&args[1..]).status();
-            match run() {
-                Ok(s) => return ExitCode::from(s.code().and_then(|c| c.try_into().ok()).unwrap_or(1)),
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap_or_default());
+            c.args(&args[1..]);
+            #[cfg(windows)]
+            if let Ok(f) = std::env::var("PROBE_FLAGS") {
+                std::os::windows::process::CommandExt::creation_flags(&mut c, f.parse().unwrap_or(0));
+            }
+            match c.status() {
+                Ok(s) => match s.code().and_then(|c| u8::try_from(c).ok()) {
+                    Some(c) => return ExitCode::from(c),
+                    None => return wrong(&format!("its program ended with {s}")),
+                },
                 Err(e) => return wrong(&format!("it didn't start: {e}")),
             }
         }
@@ -104,6 +112,8 @@ fn main() -> ExitCode {
             Ok(pid) => take(pid).map_err(|e| e.to_string()),
             Err(e) => return wrong(&format!("{e}")),
         },
+        #[cfg(windows)]
+        Some("window") => window(&arg),
         #[cfg(windows)]
         Some("serve") => serve(&arg).map_err(|e| e.to_string()),
         #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -394,4 +404,32 @@ mod unix {
             }
         }))
     }
+}
+
+/// Loads the system's window library, as many programs do; with "clipboard", looks in what others copied.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn window(what: &str) -> Result<(), String> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LoadLibraryA(name: *const u8) -> *mut std::ffi::c_void;
+        fn GetProcAddress(
+            module: *mut std::ffi::c_void,
+            name: *const u8,
+        ) -> Option<unsafe extern "system" fn(*mut std::ffi::c_void) -> i32>;
+    }
+    // SAFETY: the names are NUL-terminated; OpenClipboard takes one window, or null, and gives a BOOL.
+    unsafe {
+        let user = LoadLibraryA(c"user32.dll".as_ptr().cast());
+        if user.is_null() {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        if what == "clipboard" {
+            let open = GetProcAddress(user, c"OpenClipboard".as_ptr().cast()).ok_or("no such call")?;
+            if open(std::ptr::null_mut()) == 0 {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+        }
+    }
+    Ok(())
 }

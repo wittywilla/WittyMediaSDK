@@ -594,15 +594,22 @@ fn steps(all: &BTreeMap<PathBuf, May>, also: &[(PathBuf, PathBuf)]) -> io::Resul
     }
     for (name, is) in also {
         let there = name.components().take(2).collect::<PathBuf>();
-        if name == is || in_old.iter().any(|o| name.starts_with(o)) || std::fs::read_link(&there).is_ok() && LIBRARIES.iter().any(|l| there == Path::new(l)) {
+        if name == is
+            || in_old.iter().any(|o| name.starts_with(o))
+            || std::fs::read_link(&there).is_ok() && LIBRARIES.iter().any(|l| there == Path::new(l))
+        {
             continue; // it is there by itself, or through the links above
         }
         folders(name.parent().unwrap_or(name), &mut steps)?;
         steps.push(Step::Link(c(is)?, new(name)?));
         in_old.push(name);
     }
-    for (to, at) in [("/proc/self/fd", "/dev/fd"), ("/proc/self/fd/0", "/dev/stdin"), ("/proc/self/fd/1", "/dev/stdout"), ("/proc/self/fd/2", "/dev/stderr")]
-    {
+    for (to, at) in [
+        ("/proc/self/fd", "/dev/fd"),
+        ("/proc/self/fd/0", "/dev/stdin"),
+        ("/proc/self/fd/1", "/dev/stdout"),
+        ("/proc/self/fd/2", "/dev/stderr"),
+    ] {
         steps.push(Step::Link(c(to)?, new(Path::new(at))?));
     }
     steps.push(Step::Dir(c("/new/proc")?));
@@ -841,9 +848,13 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
     // What the host gives counts for more.
     let Granted { read, write, sockets, devices } = &s.granted;
     let own = [s.own.to_owned()];
-    for (list, may) in
-        [(&read[..], May::Read), (&devices[..], May::Device), (&sockets[..], May::Connect), (&write[..], May::Write), (&own[..], May::Write)]
-    {
+    for (list, may) in [
+        (&read[..], May::Read),
+        (&devices[..], May::Device),
+        (&sockets[..], May::Connect),
+        (&write[..], May::Write),
+        (&own[..], May::Write),
+    ] {
         all.extend(list.iter().map(|p| (p.clone(), may)));
     }
     let asked = [&s.sandbox.read, &s.sandbox.write, &s.sandbox.sockets, &s.sandbox.devices].into_iter().flatten();
@@ -919,10 +930,7 @@ pub(crate) fn start(mut s: Start<'_>) -> io::Result<i32> {
 mod cgroup {
     use std::{
         fs, io,
-        os::{
-            fd::OwnedFd,
-            unix::ffi::OsStrExt,
-        },
+        os::{fd::OwnedFd, unix::ffi::OsStrExt},
         path::{Path, PathBuf},
         sync::atomic::{AtomicU32, Ordering},
     };
@@ -1083,7 +1091,8 @@ mod tests {
     fn no_folder_with_keys_is_given() {
         for s in [Sandbox::new("a"), Sandbox::new("a").network(Network::Open).gpu(true)] {
             let all = usual(&s);
-            for keys in ["/etc/ssl/private", "/etc/pki/tls/private", "/etc/pki/CA/private", "/etc/shadow", "/root", "/home", "/run", "/var"] {
+            for keys in ["/etc/ssl/private", "/etc/pki/tls/private", "/etc/pki/CA/private", "/etc/shadow", "/root", "/home", "/run", "/var"]
+            {
                 let over = all.keys().find(|p| Path::new(keys).starts_with(p));
                 assert_eq!(over, None, "{keys} is in it");
             }

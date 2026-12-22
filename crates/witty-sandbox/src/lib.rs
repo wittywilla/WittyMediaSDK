@@ -71,8 +71,7 @@ pub enum Layer {
 
 impl Layer {
     /// Each of them.
-    pub const ALL: [Self; 7] =
-        [Self::Files, Self::Network, Self::Sockets, Self::Programs, Self::Processes, Self::Memory, Self::Rights];
+    pub const ALL: [Self; 7] = [Self::Files, Self::Network, Self::Sockets, Self::Programs, Self::Processes, Self::Memory, Self::Rights];
 
     /// What a system without it doesn't stop, for an administrator to read.
     pub fn missing(self) -> &'static str {

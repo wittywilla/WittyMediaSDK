@@ -483,7 +483,14 @@ fn what_leaves_its_parent_stays_in_the_room() {
     let c = agreed(sandbox("detach").programs(true));
     let room = c.room(1).unwrap();
     let p = start(&room, &["detach", s(&room.socket("pid"))], Stdio::default());
-    let until = |done: &dyn Fn() -> bool| (0..500).any(|_| done() || { std::thread::sleep(Duration::from_millis(20)); false });
+    let until = |done: &dyn Fn() -> bool| {
+        (0..500).any(|_| {
+            done() || {
+                std::thread::sleep(Duration::from_millis(20));
+                false
+            }
+        })
+    };
     assert!(until(&|| room.socket("pid").exists() && room.members().unwrap().len() == 2), "{:?}", room.members());
     let all = room.members().unwrap();
     room.kill().unwrap();

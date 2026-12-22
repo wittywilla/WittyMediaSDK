@@ -28,9 +28,7 @@ pub(super) fn known() -> bool {
 /// memory.
 pub(super) fn of(s: &Sandbox, named: bool, held: bool) -> Result<Vec<BpfProgram>, seccompiler::Error> {
     let arch = TargetArch::try_from(std::env::consts::ARCH)?;
-    let make = |rules, or, then| -> Result<BpfProgram, seccompiler::Error> {
-        Ok(SeccompFilter::new(rules, or, then, arch)?.try_into()?)
-    };
+    let make = |rules, or, then| -> Result<BpfProgram, seccompiler::Error> { Ok(SeccompFilter::new(rules, or, then, arch)?.try_into()?) };
     let mut calls: BTreeMap<i64, Vec<SeccompRule>> = CALLS.iter().chain(OLD_CALLS).map(|c| (i64::from(*c), vec![])).collect();
     if s.memory.is_some() && !held {
         // Its memory can only be counted, so what no count of a process shows isn't there: memory
@@ -40,10 +38,7 @@ pub(super) fn of(s: &Sandbox, named: bool, held: bool) -> Result<Vec<BpfProgram>
         }
     }
     let errno = |e: i32| SeccompAction::Errno(e as u32);
-    Ok(vec![
-        make(refusals(s, named)?, SeccompAction::Allow, errno(libc::EPERM))?,
-        make(calls, errno(libc::ENOSYS), SeccompAction::Allow)?,
-    ])
+    Ok(vec![make(refusals(s, named)?, SeccompAction::Allow, errno(libc::EPERM))?, make(calls, errno(libc::ENOSYS), SeccompAction::Allow)?])
 }
 
 type Refusals = BTreeMap<i64, Vec<SeccompRule>>;
@@ -163,13 +158,13 @@ const ABOUT_ITSELF: &[libc::c_int] = &[
     libc::PR_GET_THP_DISABLE,
     libc::PR_GET_SPECULATION_CTRL,
     libc::PR_SET_SPECULATION_CTRL,
-    50, // PR_SVE_SET_VL
-    51, // PR_SVE_GET_VL
-    54, // PR_PAC_RESET_KEYS
-    55, // PR_SET_TAGGED_ADDR_CTRL
-    56, // PR_GET_TAGGED_ADDR_CTRL
-    63, // PR_SME_SET_VL
-    64, // PR_SME_GET_VL
+    50,          // PR_SVE_SET_VL
+    51,          // PR_SVE_GET_VL
+    54,          // PR_PAC_RESET_KEYS
+    55,          // PR_SET_TAGGED_ADDR_CTRL
+    56,          // PR_GET_TAGGED_ADDR_CTRL
+    63,          // PR_SME_SET_VL
+    64,          // PR_SME_GET_VL
     0x5356_4d41, // PR_SET_VMA: names for its memory
 ];
 

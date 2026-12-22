@@ -288,21 +288,82 @@ fn programs_it_may_start_are_held_too() {
     std::fs::copy(probe(), &program).unwrap();
     let mut c = Case::new("children", &[], &[mine.path()], None);
     c.sandbox = c.sandbox.clone().programs(true);
-    let run = |args: &[&str]| {
+    let run = |args: &[&str], flags: &str| {
         let (mut said, stderr) = std::io::pipe().unwrap();
-        let launch = Launch { program: program.clone(), args: args.iter().map(Into::into).collect(), ..Launch::default() };
+        let env = vec![("PROBE_FLAGS".into(), flags.into()), ("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())];
+        let launch = Launch { program: program.clone(), args: args.iter().map(Into::into).collect(), env, dir: None };
         let p = c.sandbox.spawn(&launch, Stdio { stderr: Some(stderr.into()), ..Stdio::default() }).unwrap();
         let mut text = String::new();
         said.read_to_string(&mut text).unwrap();
         (p.wait(Some(Duration::from_secs(60))).unwrap().expect("it ends"), text)
     };
-    let own = mine.path().join("new.txt");
-    let (code, why) = run(&["again", "write", s(&own)]);
-    assert_eq!(code, GOT_OUT, "its program works, in its own folder: {why}");
-    let (code, why) = run(&["again", "read", s(&theirs.path().join("a.txt"))]);
-    assert_eq!(code, STOPPED, "its program read a folder it wasn't given: {why}");
-    let (code, why) = run(&["again", "connect", &l.local_addr().unwrap().to_string()]);
-    assert_eq!(code, STOPPED, "its program reached this computer's port: {why}");
+    let (own, other) = (mine.path().join("new.txt"), theirs.path().join("new.txt"));
+    let at = l.local_addr().unwrap().to_string();
+    // With the console of the one that starts it, with none, and with one of its own without a window.
+    for flags in ["0", "8", "134217728"] {
+        let (code, why) = run(&["again", "write", s(&own)], flags);
+        assert_eq!(code, GOT_OUT, "its program works, in its own folder ({flags}): {why}");
+        for way in [["read", s(&theirs.path().join("a.txt"))], ["write", s(&other)], ["connect", &at]] {
+            assert_eq!(bare(&["again", way[0], way[1]]), GOT_OUT, "outside, the probe can: {way:?}");
+            let _ = std::fs::remove_file(&other);
+            let (code, why) = run(&["again", way[0], way[1]], flags);
+            assert_eq!(code, STOPPED, "its program got out ({flags}): {way:?}: {why}");
+            // No access to a file; and to an address, no access or no answer.
+            assert!(["os error 5)", "os error 10013)", "timed out", "os error 10060)"].iter().any(|e| why.contains(e)), "{way:?}: {why}");
+        }
+    }
+    // One started outside the job (CREATE_BREAKAWAY_FROM_JOB) would outlive it: it isn't started.
+    let (code, why) = run(&["again", "write", s(&own)], "16777216");
+    assert!(code != GOT_OUT && why.contains("os error 5)"), "it left the job: {code} {why}");
+}
+
+/// Many programs load the system's window library without making a window. They start, also where nobody
+/// is signed in, and get nothing of what others have on the screen.
+#[test]
+fn a_program_that_could_make_windows_starts() {
+    let mut c = Case::new("window", &[], &[], None);
+    for programs in [false, true] {
+        c.sandbox = c.sandbox.clone().programs(programs);
+        let (code, why) = c.run(&["window", ""]);
+        assert_eq!(code, GOT_OUT, "{why}");
+        assert_eq!(bare(&["window", "clipboard"]), GOT_OUT, "outside, the probe can");
+        let (code, why) = c.run(&["window", "clipboard"]);
+        assert!(code == STOPPED && why.contains("os error 5)"), "it opened the clipboard: {code} {why}");
+    }
+}
+
+/// What a program of the room starts is of the room: it is listed, and ends with it.
+#[test]
+fn what_its_programs_start_ends_with_it() {
+    let mut c = Case::new("grandchildren", &[], &[], None);
+    c.sandbox = c.sandbox.clone().programs(true);
+    let room = c.sandbox.room(1).unwrap();
+    let mut a = start(&room, &["again", "sleep", "60"], Stdio::default());
+    let probes = || {
+        let all = room.members().unwrap();
+        all.into_iter().filter(|p| *p != a.pid()).filter(|p| image(*p).is_some_and(|i| i.contains("probe"))).collect::<Vec<_>>()
+    };
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    let child = loop {
+        if let Some(p) = probes().first() {
+            break *p;
+        }
+        assert!(std::time::Instant::now() < until, "its program isn't listed");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let (told, hears) = std::sync::mpsc::channel();
+    a.when_ended(move || told.send(()).unwrap()).unwrap();
+    room.kill().unwrap();
+    hears.recv_timeout(Duration::from_secs(10)).expect("it ends");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!((room.members().unwrap(), image(child)), (vec![], None), "nothing is left");
+}
+
+/// The name of a running program's file.
+fn image(pid: u32) -> Option<String> {
+    let list = std::process::Command::new("tasklist").args(["/fo", "csv", "/nh", "/fi", &format!("pid eq {pid}")]).output().unwrap();
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    list.starts_with('"').then_some(list)
 }
 
 #[test]

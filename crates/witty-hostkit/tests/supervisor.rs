@@ -380,10 +380,13 @@ mod contained {
     #[test]
     fn short_bridge() {
         println!();
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(2));
-            std::process::exit(0);
-        });
+        // Only as a bridge: here it would end every other test, and call that a success.
+        if std::env::var_os("WITTY_BRIDGE").is_some() {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(2));
+                std::process::exit(0);
+            });
+        }
         bridge_if_asked();
     }
 
@@ -514,9 +517,11 @@ mod contained {
         if !c.sandbox.own_ports() {
             return; // there is no bridge
         }
+        let way = witty::socket::address(c.dir.path(), "way");
+        let _way = listen(&c.sandbox, &way).unwrap(); // a sandbox isn't given a socket that isn't there
         let bridge = |test: &str| {
             let command = [&c.program, test, "--exact", "--nocapture"].map(Into::into).into();
-            Some(Bridge { command, pipe: witty::socket::address(c.dir.path(), "none"), port: 1 })
+            Some(Bridge { command, pipe: way.clone(), port: 1 })
         };
         let r = c.run(|_| {}, bridge("contained::short_bridge"), |_| {});
         drop(r.p.acquire().await.unwrap());
@@ -547,7 +552,9 @@ mod contained {
             return; // there is no bridge
         }
         let command = [&c.program, "contained::greedy_bridge", "--exact", "--nocapture"].map(Into::into).into();
-        let bridge = Bridge { command, pipe: witty::socket::address(c.dir.path(), "none"), port: 1 };
+        let way = witty::socket::address(c.dir.path(), "way");
+        let _way = listen(&c.sandbox, &way).unwrap();
+        let bridge = Bridge { command, pipe: way, port: 1 };
         let r = c.run(|p| (p.memory, p.measure) = (Some(200 << 20), Duration::from_millis(100)), Some(bridge), |_| {});
         drop(r.p.acquire().await.unwrap());
         until("it is over its budget", || r.p.state() == State::Waiting).await;
