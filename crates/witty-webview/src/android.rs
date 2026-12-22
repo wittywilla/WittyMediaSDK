@@ -167,7 +167,12 @@ pub fn seal(secret: &[u8], server: &[u8]) -> Option<Vec<u8>> {
     with_java(|env, _, class| {
         let (secret, server) = (env.byte_array_from_slice(secret)?, env.byte_array_from_slice(server)?);
         let sealed = env
-            .call_static_method(class, jni_str!("seal"), jni_sig!("([B[B)[B"), &[JValue::Object(&secret), JValue::Object(&server)])?
+            .call_static_method(
+                class,
+                jni_str!("seal"),
+                jni_sig!("([B[B)[B"),
+                &[JValue::Object(&secret), JValue::Object(&server)],
+            )?
             .l()?;
         bytes(env, sealed)
     })
@@ -179,7 +184,12 @@ pub fn unseal(sealed: &[u8], server: &[u8]) -> Option<Vec<u8>> {
     with_java(|env, _, class| {
         let (sealed, server) = (env.byte_array_from_slice(sealed)?, env.byte_array_from_slice(server)?);
         let secret = env
-            .call_static_method(class, jni_str!("unseal"), jni_sig!("([B[B)[B"), &[JValue::Object(&sealed), JValue::Object(&server)])?
+            .call_static_method(
+                class,
+                jni_str!("unseal"),
+                jni_sig!("([B[B)[B"),
+                &[JValue::Object(&sealed), JValue::Object(&server)],
+            )?
             .l()?;
         bytes(env, secret)
     })

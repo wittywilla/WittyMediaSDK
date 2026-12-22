@@ -86,14 +86,7 @@ impl Visualizer {
     /// `settings` anything [`safeSettings`](safe_settings) reads; `start` is
     /// `{deviceCalm, software, place, seed}`; `can` is `{fullScreen, ownEffects, keys}`.
     #[wasm_bindgen(constructor)]
-    pub fn new(
-        effects: &str,
-        transitions: &str,
-        palettes: &str,
-        settings: &str,
-        start: &str,
-        can: &str,
-    ) -> Result<Visualizer, JsError> {
+    pub fn new(effects: &str, transitions: &str, palettes: &str, settings: &str, start: &str, can: &str) -> Result<Visualizer, JsError> {
         let catalogue = Catalogue::read(effects, transitions, palettes).map_err(|e| JsError::new(&e))?;
         let guard = Programs::new(Language::Glsl);
         let start: Start = read("the start", start)?;

@@ -306,7 +306,12 @@ fn read(pads: &mut Gilrs, shared: &Shared, waker: &Waker) {
         for (_, pad) in pads.gamepads() {
             let stick = (pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
             let before = down.len();
-            held(|button| pad.is_pressed(button), stick, (pad.vendor_id() == Some(RIGHT_CONFIRMS)) != crate::confirm_swapped(), &mut down);
+            held(
+                |button| pad.is_pressed(button),
+                stick,
+                (pad.vendor_id() == Some(RIGHT_CONFIRMS)) != crate::confirm_swapped(),
+                &mut down,
+            );
             if down.len() > before {
                 shared.maker.store(pad.vendor_id().unwrap_or_default(), Ordering::Relaxed);
             }

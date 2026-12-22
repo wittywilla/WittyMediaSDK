@@ -19,11 +19,19 @@ pub(crate) fn answer(request: Request, rest: &str, off: bool) -> Option<Request>
     match (game.split_once('/').map_or("", |(_, what)| what), request.method()) {
         ("", Method::Get) if game == "settings" => say(request, 200, &json!({"resolved": {"values": {}}})),
         ("", Method::Get) => {
-            say(request, 200, &json!({"id": 7, "title": "A made-up game", "console": "madeup", "consoleName": "Made-up"}));
+            say(
+                request,
+                200,
+                &json!({"id": 7, "title": "A made-up game", "console": "madeup", "consoleName": "Made-up"}),
+            );
         }
         ("prepare", Method::Post) => say(request, 200, &json!({"state": "ready", "done": 0, "total": 0})),
         ("play", Method::Post) => {
-            refuse(request, 422, json!({"error": "A made-up file is missing from the system folder.", "needBios": true}));
+            refuse(
+                request,
+                422,
+                json!({"error": "A made-up file is missing from the system folder.", "needBios": true}),
+            );
         }
         _ => refuse(request, 404, json!({"error": "Not found."})),
     }

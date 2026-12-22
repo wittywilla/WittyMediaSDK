@@ -75,7 +75,9 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
         }
         ["invite" | "join"] if given["password"] != PASSWORD => refuse(request, CONFIRM),
         ["invite"] => {
-            let link = format!("wittymedia://p2p/{SERVER}?s=made-up-secret&n=Made+up&a=%2Fip4%2F127.0.0.1%2Fudp%2F9%2Fquic-v1");
+            let link = format!(
+                "wittymedia://p2p/{SERVER}?s=made-up-secret&n=Made+up&a=%2Fip4%2F127.0.0.1%2Fudp%2F9%2Fquic-v1"
+            );
             let ending = &SERVER[SERVER.len() - 6..];
             say(
                 request,

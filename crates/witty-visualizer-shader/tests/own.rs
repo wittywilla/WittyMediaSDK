@@ -28,10 +28,6 @@ fn a_broken_one_is_refused_with_no_panic() {
 fn one_that_passes_the_text_check_can_still_be_too_large_once_translated() {
     // Forty loops, one inside another, each run once: cheap to draw, and a few hundred bytes, but
     // every level is written out further in than the last.
-    let deep = format!(
-        "vec4 effect(vec2 uv) {{ {}{} return vec4(0.0); }}",
-        "for (int i = 0; i < 1; i++) {".repeat(40),
-        "}".repeat(40)
-    );
+    let deep = format!("vec4 effect(vec2 uv) {{ {}{} return vec4(0.0); }}", "for (int i = 0; i < 1; i++) {".repeat(40), "}".repeat(40));
     assert!(own_effect_wgsl(&effect(&deep)).unwrap_err().contains("too large"));
 }

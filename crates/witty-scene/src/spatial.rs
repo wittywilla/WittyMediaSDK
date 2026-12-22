@@ -127,7 +127,8 @@ pub fn nearest(
         // A list is gone along to its end before it is left for what stands over or under it.
         let elsewhere = !sideways && start.scroller.is_some() && node.scroller != start.scroller && {
             let list = start.scroller.and_then(|at| scene.scrollers.get(at));
-            list.is_some_and(|list| list.axis == crate::Axis::Vertical) && !inside_of(scene, node.scroller, start.scroller)
+            list.is_some_and(|list| list.axis == crate::Axis::Vertical)
+                && !inside_of(scene, node.scroller, start.scroller)
         };
         if best.is_none_or(|(away, least, _)| (elsewhere, score) < (away, least)) {
             best = Some((elsewhere, score, node.id));

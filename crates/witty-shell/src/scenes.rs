@@ -8,8 +8,8 @@ use objc2::runtime::{NSObject, NSObjectProtocol};
 use objc2::{ClassType, MainThreadOnly, Message, define_class};
 use objc2_foundation::NSSet;
 use objc2_ui_kit::{
-    UICoordinateSpace, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate, UISceneSession, UIView,
-    UIWindow, UIWindowScene,
+    UICoordinateSpace, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate,
+    UISceneSession, UIView, UIWindow, UIWindowScene,
 };
 use raw_window_handle::RawWindowHandle;
 

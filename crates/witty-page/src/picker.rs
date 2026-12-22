@@ -3,8 +3,8 @@
 //! reached while it is open, focus starts on the choice in force, and Back or a press outside closes it.
 
 use witty_scene::{
-    Access, Action, Align, Axis, Checked, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
-    TextMeasure, TextStyle, Theme,
+    Access, Action, Align, Axis, Checked, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene,
+    Scroller, TextMeasure, TextStyle, Theme,
 };
 
 use crate::Space;
@@ -42,10 +42,28 @@ pub(crate) enum Item {
     /// Something that went wrong.
     Wrong(String),
     /// One of several, or something to do when `on` is `None`.
-    Choice { label: String, on: Option<bool>, swatch: Option<String> },
-    Field { label: String, value: String, secret: bool },
-    Button { label: String, main: bool },
-    Gauge { label: String, min: f64, max: f64, step: f64, now: f64, unit: String },
+    Choice {
+        label: String,
+        on: Option<bool>,
+        swatch: Option<String>,
+    },
+    Field {
+        label: String,
+        value: String,
+        secret: bool,
+    },
+    Button {
+        label: String,
+        main: bool,
+    },
+    Gauge {
+        label: String,
+        min: f64,
+        max: f64,
+        step: f64,
+        now: f64,
+        unit: String,
+    },
 }
 
 impl Item {
@@ -149,7 +167,8 @@ pub(crate) fn draw(
     let inner = wide - pad * 2.0;
 
     let title = style(size * 1.25, theme.text, 700).lines(3);
-    let title_h = if card.title.is_empty() { 0.0 } else { text.measure(&card.title, &title, inner).height + size * 0.8 };
+    let title_h =
+        if card.title.is_empty() { 0.0 } else { text.measure(&card.title, &title, inner).height + size * 0.8 };
     let mark = size * 1.4;
     let heights: Vec<f32> = card
         .items
@@ -191,12 +210,14 @@ pub(crate) fn draw(
     let holder = NodeId::of(&format!("{PICKER}/list"));
     if !card.title.is_empty() {
         let at = Rect::new(x + pad, y + pad, inner, title_h - size * 0.8);
-        scene.push(&format!("{PICKER}/title"), at, None, Paint::Text { text: card.title.clone(), style: title }).access =
-            Some(Access::new(Role::Heading, card.title.as_str()));
+        scene
+            .push(&format!("{PICKER}/title"), at, None, Paint::Text { text: card.title.clone(), style: title })
+            .access = Some(Access::new(Role::Heading, card.title.as_str()));
     }
     let view = Rect::new(x, y + pad + title_h, wide, shown);
     let role = if several { Role::RadioGroup } else { Role::Group };
-    scene.push(&format!("{PICKER}/list"), view, None, Paint::None).access = Some(Access::new(role, card.title.as_str()));
+    scene.push(&format!("{PICKER}/list"), view, None, Paint::None).access =
+        Some(Access::new(role, card.title.as_str()));
 
     let tops: Vec<f32> = heights
         .iter()
@@ -234,7 +255,12 @@ pub(crate) fn draw(
         };
         // The mark of a row stands at its start as the language is read, and its words after it.
         let sides = |rect: Rect, lead: f32| {
-            let words = Rect::new(rect.x + if space.right_to_left { size * 0.8 } else { lead }, rect.y, rect.w - lead - size * 0.8, rect.h);
+            let words = Rect::new(
+                rect.x + if space.right_to_left { size * 0.8 } else { lead },
+                rect.y,
+                rect.w - lead - size * 0.8,
+                rect.h,
+            );
             let mark_x = if space.right_to_left { rect.right() - lead + size * 0.5 } else { rect.x + size * 0.8 };
             (words, mark_x)
         };
@@ -274,7 +300,12 @@ pub(crate) fn draw(
                     let paint = Paint::Box { fill: Fill::Solid(fill), radius: side * 0.2, border: Some((2.0, border)) };
                     scene.push(&format!("{key}/swatch"), spot, list, paint);
                 } else if set {
-                    scene.push(&format!("{key}/on"), spot, list, Paint::Icon { name: "check".into(), color: theme.accent });
+                    scene.push(
+                        &format!("{key}/on"),
+                        spot,
+                        list,
+                        Paint::Icon { name: "check".into(), color: theme.accent },
+                    );
                 }
                 let heavy = if set { 700 } else { 400 };
                 lines(scene, text, label, style(size, theme.text, heavy).lines(3), words);
@@ -334,7 +365,12 @@ pub(crate) fn draw(
                 let paint = |fill: Rgba, radius: f32| Paint::Box { fill: Fill::Solid(fill), radius, border: None };
                 scene.push(&format!("{key}/bar"), bar, list, paint(border, 3.0));
                 scene.push(&format!("{key}/full"), Rect { w: bar.w * part, ..bar }, list, paint(theme.accent, 3.0));
-                let knob = Rect::new(track.x + track.w * part - size * 0.6, track.y + side / 2.0 - size * 0.6, size * 1.2, size * 1.2);
+                let knob = Rect::new(
+                    track.x + track.w * part - size * 0.6,
+                    track.y + side / 2.0 - size * 0.6,
+                    size * 1.2,
+                    size * 1.2,
+                );
                 scene.push(&format!("{key}/knob"), knob, list, paint(theme.accent, size * 0.6));
             }
         }
@@ -342,7 +378,12 @@ pub(crate) fn draw(
             // What has focus wears a ring, as every stop of the page does.
             let around = match item {
                 Item::Field { .. } => Rect::new(rect.x, rect.y + size * 1.4, rect.w, size * 2.6),
-                Item::Gauge { .. } => Rect::new(rect.x + size * 2.6 + gap, rect.y + size * 1.8, rect.w - (size * 2.6 + gap) * 2.0, size * 2.6),
+                Item::Gauge { .. } => Rect::new(
+                    rect.x + size * 2.6 + gap,
+                    rect.y + size * 1.8,
+                    rect.w - (size * 2.6 + gap) * 2.0,
+                    size * 2.6,
+                ),
                 _ => rect,
             };
             let radius = if matches!(item, Item::Button { .. }) { around.h / 2.0 } else { size * 0.5 };

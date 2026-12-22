@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-mod games;
 mod account;
 mod connect;
 mod disc;
+mod games;
 mod looks;
 mod search;
 mod sharing;
@@ -23,8 +23,8 @@ pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
-pub mod queue;
 mod party;
+pub mod queue;
 mod remote;
 mod roaming;
 
@@ -1330,8 +1330,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     let Some(values) = asked["values"].as_object() else {
                         return refuse(request, 422, "Say the values.");
                     };
-                    let page: witty_screens::SettingsPage =
-                        serde_json::from_value(settings_page()).unwrap_or_default();
+                    let page: witty_screens::SettingsPage = serde_json::from_value(settings_page()).unwrap_or_default();
                     let rows: Vec<_> = page.groups.iter().flat_map(|group| group.rows.iter()).collect();
                     let scope = if server { "server" } else { "profile" };
                     for (key, value) in values {

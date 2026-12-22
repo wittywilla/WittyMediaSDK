@@ -34,7 +34,8 @@ impl Layout {
 
     /// Whether the frame can go into the film's texture as it is.
     pub fn needs_conversion(video: &Video) -> bool {
-        Self::of(video) != Self::Rgba || video.hdr.is_some()
+        Self::of(video) != Self::Rgba
+            || video.hdr.is_some()
             || video.placement.anaglyph.is_some()
             || video.placement.effects.is_some()
     }
@@ -219,10 +220,22 @@ impl Converter {
         block[16..20].copy_from_slice(&[layout, hdr, peak, eyes]);
         if let Some(e) = video.placement.effects {
             block[20..].copy_from_slice(&[
-                e.out[0] as f32, e.out[1] as f32, e.crop[0], e.crop[1],
-                1.0, f32::from(e.sample), e.curve, e.glow,
-                e.scanlines, e.grid, e.mask, e.vignette,
-                e.contrast, e.brightness, e.saturation, e.gamma,
+                e.out[0] as f32,
+                e.out[1] as f32,
+                e.crop[0],
+                e.crop[1],
+                1.0,
+                f32::from(e.sample),
+                e.curve,
+                e.glow,
+                e.scanlines,
+                e.grid,
+                e.mask,
+                e.vignette,
+                e.contrast,
+                e.brightness,
+                e.saturation,
+                e.gamma,
             ]);
         }
         queue.write_buffer(&self.uniforms, 0, &block.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());

@@ -293,7 +293,8 @@ mod system {
             bold_text: UIAccessibilityIsBoldTextEnabled(),
             // SAFETY: only read, and only on the main thread.
             light: MainThreadMarker::new().is_some()
-                && unsafe { UITraitCollection::currentTraitCollection().userInterfaceStyle() } == UIUserInterfaceStyle::Light,
+                && unsafe { UITraitCollection::currentTraitCollection().userInterfaceStyle() }
+                    == UIUserInterfaceStyle::Light,
             // Low Power Mode asks for the lighter screen too.
             reduce_transparency: UIAccessibilityIsReduceTransparencyEnabled()
                 || NSProcessInfo::processInfo().isLowPowerModeEnabled(),

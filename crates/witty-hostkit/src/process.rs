@@ -641,7 +641,10 @@ impl Process {
         let c = &self.0.c;
         // Said at each start, as somebody agreed to it once and others read the log.
         for l in b.sandbox.waived() {
-            (c.log)(format!("warning: this process runs with a weaker sandbox, as an administrator agreed: on this system {}", l.missing()));
+            (c.log)(format!(
+                "warning: this process runs with a weaker sandbox, as an administrator agreed: on this system {}",
+                l.missing()
+            ));
         }
         #[cfg(windows)]
         let (b, env, socket) = {

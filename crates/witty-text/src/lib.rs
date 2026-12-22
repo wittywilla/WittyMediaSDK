@@ -258,9 +258,7 @@ fn isolated(text: &str) -> std::borrow::Cow<'_, str> {
     }
     let lines: Vec<String> = text
         .split('\n')
-        .map(|line| {
-            line.split(JOIN).map(|part| format!("\u{2068}{part}\u{2069}")).collect::<Vec<_>>().join(JOIN)
-        })
+        .map(|line| line.split(JOIN).map(|part| format!("\u{2068}{part}\u{2069}")).collect::<Vec<_>>().join(JOIN))
         .collect();
     lines.join("\n").into()
 }
@@ -270,7 +268,10 @@ mod isolation {
     #[test]
     fn each_part_of_a_mixed_line_keeps_its_own_order() {
         assert_eq!(super::isolated("2018 · 2 hr"), "2018 · 2 hr");
-        assert_eq!(super::isolated("\u{05d0}\u{05d1} · 2018"), "\u{2068}\u{05d0}\u{05d1}\u{2069} · \u{2068}2018\u{2069}");
+        assert_eq!(
+            super::isolated("\u{05d0}\u{05d1} · 2018"),
+            "\u{2068}\u{05d0}\u{05d1}\u{2069} · \u{2068}2018\u{2069}"
+        );
         assert_eq!(super::isolated("\u{05d0} 00-made-up-2019"), "\u{05d0} 00-made-up-2019");
     }
 }

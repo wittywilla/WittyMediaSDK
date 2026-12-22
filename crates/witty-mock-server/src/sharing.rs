@@ -18,7 +18,11 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State, me: &str) 
         let mut shares = state.shares.lock().unwrap();
         let before = shares.len();
         shares.retain(|share| share["id"] != id || share["by"]["name"] != me);
-        return if shares.len() == before { refuse(request, 404, "No such link.") } else { reply(request, 204, "", Vec::new()) };
+        return if shares.len() == before {
+            refuse(request, 404, "No such link.")
+        } else {
+            reply(request, 204, "", Vec::new())
+        };
     }
     if *request.method() == Method::Get {
         let shares = state.shares.lock().unwrap();

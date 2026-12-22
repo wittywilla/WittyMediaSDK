@@ -94,9 +94,10 @@ impl Scene {
         }
         for at in 0..self.nodes.len() {
             let card = &self.nodes[at];
-            let holds = card.access.as_ref().is_some_and(|access| {
-                !access.hidden && matches!(access.role, Role::Group | Role::Region)
-            });
+            let holds = card
+                .access
+                .as_ref()
+                .is_some_and(|access| !access.hidden && matches!(access.role, Role::Group | Role::Region));
             if !holds || card.rect.is_empty() {
                 continue;
             }
@@ -193,9 +194,10 @@ impl Scene {
         // The boxes of what is chosen, for the words on them.
         let mut lit: Vec<(Option<usize>, Rect)> = Vec::new();
         for node in &mut self.nodes {
-            let chosen = node.access.as_ref().is_some_and(|access| {
-                access.selected || access.checked == Some(crate::Checked::Yes)
-            });
+            let chosen = node
+                .access
+                .as_ref()
+                .is_some_and(|access| access.selected || access.checked == Some(crate::Checked::Yes));
             match &mut node.paint {
                 Paint::Box { fill, border, .. } => {
                     let alpha = match fill {

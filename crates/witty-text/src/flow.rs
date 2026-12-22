@@ -3,7 +3,9 @@
 
 use std::ops::Range;
 
-use parley::{Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, IndentOptions, LineHeight, StyleProperty};
+use parley::{
+    Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, IndentOptions, LineHeight, StyleProperty,
+};
 use witty_scene::{Align, Rgba, TextStyle};
 
 use crate::Text;

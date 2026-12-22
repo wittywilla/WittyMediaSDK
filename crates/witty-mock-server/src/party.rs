@@ -87,8 +87,7 @@ impl Room {
     /// Something changed: everyone in it is told.
     fn tell(&mut self) {
         self.rev += 1;
-        let said: Vec<String> =
-            self.members.iter().map(|one| event("room", &self.seen_by(&one.id))).collect();
+        let said: Vec<String> = self.members.iter().map(|one| event("room", &self.seen_by(&one.id))).collect();
         for (member, said) in self.members.iter_mut().zip(said) {
             member.heard.retain(|stream| stream.send(Some(said.clone())).is_ok());
         }
@@ -208,8 +207,7 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State, me: 
         *made += 1;
         format!("seat-{made}")
     };
-    let member =
-        |id: String| Member { id, user: user.clone(), name: me.to_owned(), state: "ready", heard: Vec::new() };
+    let member = |id: String| Member { id, user: user.clone(), name: me.to_owned(), state: "ready", heard: Vec::new() };
     match rest.as_slice() {
         ["rooms"] if method == Method::Post => {
             let you = seat();

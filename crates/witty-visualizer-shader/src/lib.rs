@@ -102,9 +102,9 @@ fn leaves(block: &Block) -> bool {
 /// guard passes with it. Nothing here checks a source: a file someone added goes through
 /// [`own_effect_wgsl`] only.
 pub mod build {
-    use naga::back::wgsl as wgsl_out;
     #[cfg(feature = "glsl-out")]
     use naga::back::glsl as glsl_out;
+    use naga::back::wgsl as wgsl_out;
     use naga::front::glsl::{Frontend, Options};
     use naga::valid::{Capabilities, ModuleInfo, ValidationFlags, Validator};
     use naga::{Module, ShaderStage};

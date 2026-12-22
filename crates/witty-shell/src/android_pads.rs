@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use accesskit_android::jni::{
-    self, Env, JValue, errors::Result as Jni, jni_sig, jni_str,
+    self, Env, JValue,
+    errors::Result as Jni,
+    jni_sig, jni_str,
     objects::{JClass, JFloatArray, JObject, JString},
 };
 use winit::platform::android::activity::AndroidApp;
@@ -121,7 +123,8 @@ fn controllers<T>(app: &AndroidApp, then: impl FnOnce(&mut Env, &JClass) -> Jni<
 /// Shakes a controller's two motors.
 pub(crate) fn shake(app: &AndroidApp, id: i64, strong: f32, weak: f32, ms: u32) {
     let shaken = controllers(app, |env, class| {
-        let how = [JValue::Int(id as i32), JValue::Float(strong), JValue::Float(weak), JValue::Int(ms.min(60_000) as i32)];
+        let how =
+            [JValue::Int(id as i32), JValue::Float(strong), JValue::Float(weak), JValue::Int(ms.min(60_000) as i32)];
         env.call_static_method(class, jni_str!(jni = jni, "rumble"), jni_sig!(jni = jni, "(IFFI)V"), &how).map(drop)
     });
     if let Err(error) = shaken {
