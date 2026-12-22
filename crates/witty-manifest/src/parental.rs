@@ -294,6 +294,46 @@ mod tests {
         })
     }
 
+    /// `"fallback": false` is a view without a page for other programs, not a page with no name.
+    #[test]
+    fn a_view_without_a_fallback_guards_only_itself_and_what_opens_it() {
+        let m: Manifest = serde_json::from_value(json!({
+            "id": "tv",
+            "declares": {"parental": [{"id": "dvr", "label": "Recording"}, {"id": "keys", "label": "Keys"}]},
+            "views": {"record": {"root": "r", "parental": "dvr", "fallback": false}, "watch": {"root": "w", "fallback": "live"}},
+            "settingsPages": [{"id": "plain", "label": "Plain"}, {"id": "keys", "label": "Keys", "parental": "keys"}],
+            "extends": {
+                "menus": [{"id": "refresh", "label": "Refresh", "menu": "add", "run": {"call": "refresh"}},
+                          {"id": "rec", "label": "Record", "menu": "add", "run": {"view": "record"}}],
+                "actions": [{"id": "tune", "label": "Tune", "run": {"call": "tune"}}],
+                "playerControls": [{"id": "next", "label": "Next", "run": {"call": "next"}}],
+                "players": [{"mediaKinds": ["movie"], "view": "record"}, {"mediaKinds": ["movie"], "view": "watch"}]
+            }
+        }))
+        .unwrap();
+        let g = Guards::new(&m, None, &[]);
+        let off = Limits { switches: vec!["tv.dvr".into()], ..Limits::default() };
+        // Someone whose limits aren't known has every switch off, and only the switches count.
+        for limits in [Some(&off), None] {
+            for (part, name) in [(Part::View, "record"), (Part::Menu, "rec"), (Part::Player, "0")] {
+                assert!(g.hidden(part, name, limits), "{part:?} {name} opens the guarded view");
+            }
+            for (part, name) in [
+                (Part::SettingsPage, "plain"),
+                (Part::Menu, "refresh"),
+                (Part::Action, "tune"),
+                (Part::PlayerControl, "next"),
+                (Part::Player, "1"),
+                (Part::View, "watch"),
+                (Part::Page, ""),
+            ] {
+                assert!(!g.hidden(part, name, limits), "{part:?} {name} has nothing to do with it");
+            }
+        }
+        assert!(!g.hidden(Part::SettingsPage, "keys", Some(&off)), "its own switch is on");
+        assert!(g.hidden(Part::SettingsPage, "keys", None), "its own switch still counts");
+    }
+
     fn guards() -> Guards {
         Guards::new(&manifest(), None, &[("screens.json".into(), screens())])
     }

@@ -225,8 +225,12 @@ impl Guards {
         }
         // What a thing takes over from what it opens or calls.
         for (name, v) in &views {
+            // `false` is a view without one: there is no page to guard.
+            if text(v, "fallback").is_empty() {
+                continue;
+            }
             g.take(Part::Page, text(v, "fallback"), Part::View, name);
-            if let Some(k) = g.kinds.get(&(Part::View, (*name).clone())).cloned().filter(|_| !text(v, "fallback").is_empty()) {
+            if let Some(k) = g.kinds.get(&(Part::View, (*name).clone())).cloned() {
                 g.kinds.entry((Part::Page, text(v, "fallback").to_owned())).or_insert(k);
             }
         }
@@ -319,7 +323,11 @@ impl Guards {
         self.kinds.extend(used.into_iter().filter_map(|(k, v)| Some((k, v.filter(|v| !v.is_empty())?))));
     }
 
+    /// Guards a thing by what guards the thing it opens or calls. One that names nothing opens nothing.
     fn take(&mut self, part: Part, name: &str, of: Part, from: &str) {
+        if from.is_empty() {
+            return;
+        }
         if let Some(s) = self.parts.get(&(of, from.to_owned())).cloned() {
             self.parts.entry((part, name.to_owned())).or_default().extend(s);
         }
