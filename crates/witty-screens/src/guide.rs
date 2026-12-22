@@ -94,8 +94,8 @@ pub const GUIDE_SHAPES: [GuideShape; 8] = [
     GuideShape {
         name: "box",
         rows: [56.0, 64.0, 72.0],
-        preview: 0.46,
-        tall: 0.5,
+        preview: 0.34,
+        tall: 0.38,
         art: false,
         details: false,
         row_highlight: false,

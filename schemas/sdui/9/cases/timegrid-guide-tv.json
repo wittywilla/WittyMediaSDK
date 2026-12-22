@@ -198,6 +198,7 @@
               "preview": {"mode": "highlight", "settleMs": 800, "sound": false, "bar": "under", "width": 460},
               "start": 1794425400,
               "end": 1794432600,
+              "day": "Wednesday 11 November",
               "now": 1794425400,
               "ticks": [
                 {"at": 1794425400, "label": "19:30"},
@@ -216,6 +217,7 @@
                   "itemId": "c1",
                   "number": "1",
                   "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c1.png?w=120", "width": 120, "height": 120, "aspect": "", "kind": "logo"},
+                  "play": {"type": "navigate", "to": "/m/madeuptv/watch/c1"},
                   "preview": {
                     "title": "Morning Tide",
                     "text": "Part two",
@@ -298,6 +300,7 @@
                   "itemId": "c2",
                   "number": "2.1",
                   "logo": {"url": "/api/v2/modules/madeuptv/files/logos/c2.png?w=120", "width": 120, "height": 120, "aspect": "", "kind": "logo"},
+                  "play": {"type": "navigate", "to": "/m/madeuptv/watch/c2"},
                   "preview": {
                     "title": "",
                     "time": "19:30 to 20:30",
@@ -346,6 +349,7 @@
                   "title": "Moss and Stone",
                   "itemId": "c3",
                   "number": "3",
+                  "play": {"type": "navigate", "to": "/m/madeuptv/watch/c3"},
                   "preview": {
                     "title": "Quiet Orchard",
                     "text": "Season 2, episode 9",
@@ -485,7 +489,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-856dc4942707f1589891ef83cc897da6\"",
+        "etag": "W/\"sha256-25a06e188ffb42a7094fb71f53b11d9d\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

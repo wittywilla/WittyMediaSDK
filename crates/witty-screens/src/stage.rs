@@ -1647,6 +1647,23 @@ impl<'d> Pen<'_, 'd> {
         y - r.y
     }
 
+    /// The wash a header asks for (`ambient`): its cover's colour over the ground it stands on, as
+    /// strong as leaves the words on it their contrast and never more than 16%. None for a person
+    /// who asked for more contrast or less transparency, and none without a colour.
+    fn wash(&self, p: &Props) -> Option<Colour> {
+        if !p.flag("ambient", false) || self.window.high_contrast || self.window.reduce_transparency {
+            return None;
+        }
+        let own = Colour::parse(p.text("accent"))?;
+        let (ground, text, soft) = (self.role("background"), self.role("text"), self.role("secondaryText"));
+        // Words keep what they need (4.5 to 1), or all they had where a theme gives them less.
+        let keeps = |ink: Colour, on: Colour| ink.contrast(on) >= ink.contrast(ground).min(4.5);
+        [0x29, 0x1f, 0x14, 0x0a].into_iter().map(|a| Colour(own.0 & !255 | a)).find(|w| {
+            let on = w.over(ground);
+            keeps(text, on) && keeps(soft, on)
+        })
+    }
+
     fn header(&mut self, n: &'d Node, r: Rect) -> f32 {
         let p = &n.props;
         let gap = self.space("s");
@@ -1654,6 +1671,11 @@ impl<'d> Pen<'_, 'd> {
         let has = |k: &str| images.is_some_and(|i| i.contains_key(k));
         let (backdrop, mut y) = (has("backdrop") && p.text("layout") != "poster", r.y);
         let mut words = r;
+        // With no picture behind the words, the cover's colour: faint at the top, gone half a window down.
+        if let Some(wash) = self.wash(p).filter(|_| !backdrop && self.drawing()) {
+            let box_ = Rect::new(0.0, r.y, self.window.width, (self.window.height * 0.5).round());
+            self.put(box_, When::Always, Paint::Fade { from: wash, to: Colour(wash.0 & !255), down: true, corner: 0.0 });
+        }
         if let Some(i) = images.filter(|_| backdrop) {
             let w = self.window.width;
             let h = (w * 9.0 / 16.0).min(self.window.height * if self.compact() { 0.45 } else { 0.6 }).round();
@@ -1868,9 +1890,36 @@ impl<'d> Pen<'_, 'd> {
         let gap = self.gap();
         let cell = (r.w + gap) / columns as f32;
         let tall = if self.tv() { 300.0 } else { 200.0 };
-        let (mut foot, mut x, mut y) = (0.0f32, 0, 0);
+        let span = |c: &Node| (c.props.int("w", 1).clamp(1, columns), c.props.int("h", 1).max(1));
+        let mut foot = 0.0f32;
+        if n.props.flag("flow", false) {
+            // The cells follow each other, and those of a row share all of it by their widths: a
+            // cell that isn't there leaves no hole, whatever the width.
+            let (mut y, mut from) = (r.y, 0);
+            while from < n.children.len() {
+                let (mut to, mut used) = (from, 0);
+                while to < n.children.len() && (to == from || used + span(&n.children[to]).0 <= columns) {
+                    used += span(&n.children[to]).0;
+                    to += 1;
+                }
+                let each = (r.w + gap) / used.max(1) as f32;
+                let mut x = r.x;
+                for c in &n.children[from..to] {
+                    let w = span(c).0 as f32 * each - gap;
+                    let at = Rect::new(x, y, w, tall);
+                    if !self.drawing() || self.near(at.y, at.h) {
+                        self.node(c, Some(n), at);
+                    }
+                    x += w + gap;
+                }
+                foot = y + tall;
+                (y, from) = (y + tall + gap, to);
+            }
+            return (foot - r.y).max(0.0);
+        }
+        let (mut x, mut y) = (0, 0);
         for c in &n.children {
-            let (w, h) = (c.props.int("w", 1).clamp(1, columns), c.props.int("h", 1).max(1));
+            let (w, h) = span(c);
             // Where there are fewer columns than the page was made for, cells follow each other.
             let (cx, cy) = if columns == n.props.int("columns", 4) {
                 (c.props.int("x", 0), c.props.int("y", 0))
@@ -2021,6 +2070,7 @@ impl<'d> Pen<'_, 'd> {
             self.put(box_, When::Always, Paint::Fade { from: shade, to: Colour(shade.0 & !255 | 32), down: false, corner });
         } else {
             let (ground, edge) = (self.role("background"), self.role("border"));
+            let ground = self.wash(p).map_or(ground, |wash| wash.over(ground));
             self.put(box_, When::Always, Paint::Box { fill: ground, line: edge, thick: 1.0, corner });
         }
         let ink = |plain: &'static str| if pictured { "onImage" } else { plain };

@@ -148,6 +148,9 @@ impl NameHue {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct FrameState {
+    /// The language the frame's own words are in ("More", the key legend): the app's locale, or
+    /// what a page's `meta.language` says. Empty: English.
+    pub language: String,
     /// The ID of the menu entry the page that is open belongs under.
     pub current: String,
     /// The address of the page that is open, which marks the view of a library's drawer it is.
@@ -341,6 +344,26 @@ struct Ink {
     danger: Colour,
     success: Colour,
     warning: Colour,
+    /// The icon of the current entry on its tint: the accent where that can be told from the tint
+    /// (3:1), the current entry's text colour where it can't.
+    mark: Colour,
+    /// The same on the bar itself, for the looks that underline the current entry.
+    mark_plain: Colour,
+}
+
+/// What one entry is painted with where it stands.
+#[derive(Debug, Clone, Copy)]
+struct Tones {
+    /// Its name while it isn't the current one.
+    text: Colour,
+    /// Its name while it is.
+    strong: Colour,
+    /// Its icon while it isn't.
+    icon: Colour,
+    /// What is behind the current one.
+    tint: Colour,
+    /// The current one's icon.
+    mark: Colour,
 }
 
 /// The type the frame is set in.
@@ -351,6 +374,9 @@ struct Type {
     name: TextStyle,
     heading: TextStyle,
     title: TextStyle,
+    /// The name under a phone's tab, and how large the icon over it is.
+    tab: TextStyle,
+    tab_icon: f32,
 }
 
 /// A run of the server's name, measured.
@@ -411,6 +437,10 @@ pub struct Frame<'d> {
     gap: f32,
     corner: f32,
     ring: (f32, f32),
+    /// The room between two rows of a column or a list.
+    row_gap: f32,
+    /// A television's buttons at the end of its bar are icons alone: the bar is too short for their names.
+    bare_cluster: bool,
     search: (Spot, Option<usize>),
     profile: (Spot, Option<usize>),
     legend: bool,
@@ -475,6 +505,17 @@ fn mix(a: Colour, b: Colour, share: f32) -> Colour {
     Colour(m(r, r2) << 24 | m(g, g2) << 16 | m(bl, b2) << 8 | m(al, a2))
 }
 
+/// A colour that lets some of what is under it through, as it looks on an opaque one.
+fn over(top: Colour, under: Colour) -> Colour {
+    let share = f32::from(top.parts()[3]) / 255.0;
+    Colour(mix(Colour(top.0 | 255), under, share).0 | 255)
+}
+
+/// A colour with only this share of itself seen.
+fn faint(c: Colour, share: f32) -> Colour {
+    Colour(c.0 & !255 | (f32::from(c.parts()[3]) * share).round() as u32)
+}
+
 fn clear(c: Colour) -> Colour {
     Colour(c.0 & !255)
 }
@@ -521,13 +562,35 @@ impl<'d> Frame<'d> {
             danger: role("danger"),
             success: role("success"),
             warning: role("warning"),
+            mark: Colour::default(),
+            mark_plain: Colour::default(),
         };
+        let mut ink = ink;
+        if window.high_contrast {
+            // More contrast: every word as strong as the current one, and hairlines as strong as outlines.
+            ink.text = ink.selected_text;
+            ink.icon = ink.selected_text;
+            ink.hint = role("text");
+            ink.border = ink.outline;
+        }
+        let told = |c: Colour, on: Colour| if c.contrast(on) >= 3.0 { c } else { ink.selected_text };
+        ink.mark = told(ink.accent, over(ink.selected, ink.background));
+        ink.mark_plain = told(ink.accent, ink.background);
+        // A spacious look (Big picture, Paper) sets its menu a size larger and gives it taller targets:
+        // the design's density steps, the same the pages are spaced by.
+        let roomy = catalogue::density(&shell.experience) == "spacious";
+        let control = if roomy { 1.125 } else { 1.0 };
+        let (body, title) = (style(&l, theme, window, "body", false), style(&l, theme, window, "title", false));
+        // A phone's tabs stand side by side in a fixed width, so their words grow less than the rest.
+        let capped = Window { text_scale: window.text_scale.min(1.3), ..window.clone() };
         let ty = Type {
-            label: style(&l, theme, window, "body", false),
+            label: if roomy { TextStyle { weight: body.weight, ..title } } else { body },
             small: style(&l, theme, window, "caption", false),
             name: style(&l, theme, window, "title", true),
             heading: style(&l, theme, window, "heading", false),
-            title: style(&l, theme, window, "title", false),
+            title,
+            tab: style(&l, theme, &capped, "caption", false),
+            tab_icon: style(&l, theme, &capped, "body", false).line,
         };
         let wire = catalogue::wire(&shell.experience).map(|x| &x[ff]);
         let wired = |key: &str| wire.and_then(|w| w[key].as_str()).unwrap_or("");
@@ -599,10 +662,11 @@ impl<'d> Frame<'d> {
         } else {
             36.0
         };
-        let bh = (ty.label.line + 14.0).max(least);
+        let bh = ((ty.label.line + 14.0).max(least) * control).round();
+        let size = (shell.size as f32 * control).round();
+        let xs = l.space("xs") as f32;
         let ts = window.text_scale.max(1.0);
         let most = window.width * 0.45;
-        let size = shell.size as f32;
         let named = shell.nav == "sidebar";
         let expands = matches!(shell.nav.as_str(), "rail" | "railDrawer" | "tvSideMenu");
         let open_w = if expands { (if shell.open > 0 { shell.open as f32 } else { size * 3.0 } * ts).min(most) } else { 0.0 };
@@ -626,7 +690,7 @@ impl<'d> Frame<'d> {
                 }
             })
             .collect();
-        let more_label = wide(measure, "More", &label_style);
+        let more_label = wide(measure, if finish == Finish::Tele { "MORE" } else { "More" }, &label_style);
         // The server's name, run by run, measured.
         let mut name = Vec::new();
         let mut at = 0.0;
@@ -638,12 +702,14 @@ impl<'d> Frame<'d> {
         for r in runs {
             let style = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
             // Cut where the direction changes: the space before a Latin word in a Hebrew name belongs to the name.
+            // And after each word, so a name too long for its room breaks or ends between words.
             let level_at = |k: usize| bidi.levels.get(from + k).copied().unwrap_or(name_level);
             let mut start = 0;
             for (k, ch) in r.text.char_indices() {
                 let next = k + ch.len_utf8();
                 let level = level_at(start);
-                if next < r.text.len() && level_at(next) == level {
+                let word_ends = ch == ' ' && !r.text[next..].starts_with(' ');
+                if next < r.text.len() && level_at(next) == level && !word_ends {
                     continue;
                 }
                 let text = &r.text[start..next];
@@ -703,7 +769,9 @@ impl<'d> Frame<'d> {
             pad,
             gap,
             corner: theme.corner("button"),
-            ring: (theme.corner("focusWidth"), theme.corner("focusOffset")),
+            ring: (theme.corner("focusWidth") + if window.high_contrast { 1.0 } else { 0.0 }, theme.corner("focusOffset")),
+            row_gap: xs,
+            bare_cluster: false,
             search,
             profile,
             legend: tv && shows(&placed("legend")),
@@ -770,7 +838,7 @@ impl<'d> Frame<'d> {
 
     /// The width of a tab with a label.
     fn tab_w(&self, label: f32, icon: bool) -> f32 {
-        let side = self.bh * 0.4;
+        let side = (self.bh * 0.4).round();
         match self.finish {
             Finish::Tele | Finish::Cross => (label + 2.0 * side).ceil(),
             _ => (label + 2.0 * side + if icon { self.ty.label.line + self.bh * 0.2 } else { 0.0 }).ceil(),
@@ -836,9 +904,9 @@ impl<'d> Frame<'d> {
                     y += strip_h;
                 }
                 // The end entries stand at the foot; the rest scroll above them when they don't fit.
-                let foot_top = h - sb - self.pad - end.len() as f32 * (self.bh + 2.0);
+                let foot_top = h - sb - self.pad - end.len() as f32 * (self.bh + self.row_gap);
                 let start = y;
-                let heading_h = self.ty.small.line + self.pad;
+                let heading_h = self.ty.small.line + self.gap;
                 let mut rows = Vec::new();
                 let mut seen_group = "";
                 let mut libraries = false;
@@ -854,14 +922,14 @@ impl<'d> Frame<'d> {
                         y += heading_h;
                     }
                     rows.push((What::Entry(i), y));
-                    y += self.bh + 2.0;
+                    y += self.bh + self.row_gap;
                 }
                 if !more.is_empty() {
                     rows.push((What::Heading(Head::More), y));
                     y += heading_h;
                     for &i in &more {
                         rows.push((What::Entry(i), y));
-                        y += self.bh + 2.0;
+                        y += self.bh + self.row_gap;
                     }
                 }
                 let scrolls = y > foot_top;
@@ -876,7 +944,7 @@ impl<'d> Frame<'d> {
                     g.slots.push(s);
                 }
                 for (k, &i) in end.iter().enumerate() {
-                    g.slots.push(row(foot_top + k as f32 * (self.bh + 2.0), What::Entry(i), false));
+                    g.slots.push(row(foot_top + k as f32 * (self.bh + self.row_gap), What::Entry(i), false));
                 }
                 // Where pages keep no margin of their own (a television's safe area), the frame keeps one.
                 let room = cw + if self.l.safe_area.left > 0 { self.gap } else { 0.0 };
@@ -928,7 +996,7 @@ impl<'d> Frame<'d> {
                     let r = Rect::new(0.0, top, w, safe_top + strip_h);
                     g.strip = Some(r);
                     g.parts.push(("brand", r));
-                    let bw = self.brand_w();
+                    let bw = self.brand_w().min(w - ss - se - 2.0 * self.gap);
                     let bx = if brand == "center" { (w - bw) / 2.0 } else { ss + self.gap };
                     g.slots.push(Slot {
                         what: What::Brand,
@@ -957,19 +1025,7 @@ impl<'d> Frame<'d> {
                 let gloss = self.finish == Finish::Gloss;
                 let mut x = if gloss { bar.x + self.gap } else { ss + self.gap };
                 let mut ex = if gloss { bar.x + bar.w - self.gap } else { w - se - self.gap };
-                if !strip && !brand.is_empty() {
-                    let bw = self.brand_w().min(bar.w * 0.3);
-                    g.slots.push(Slot {
-                        what: What::Brand,
-                        rect: Rect::new(x, ty, bw, self.bh),
-                        column: false,
-                        scrolls: false,
-                        k: 0,
-                        bare: false,
-                    });
-                    x += bw + self.gap;
-                }
-                // The end of the bar: You last, then the other end entries and search, then the clock.
+                // The end of the bar: the clock in the corner, You next to it, then the other end entries and search.
                 let mut cluster: Vec<usize> = end.clone();
                 for i in tops.iter().copied() {
                     if !cluster.contains(&i) {
@@ -977,19 +1033,16 @@ impl<'d> Frame<'d> {
                     }
                 }
                 cluster.sort_by_key(|i| (self.is_profile(*i), *i));
-                for &i in cluster.iter().rev() {
-                    let bw = self.cluster_w(i);
-                    ex -= bw;
-                    g.slots.push(Slot {
-                        what: What::Entry(i),
-                        rect: Rect::new(ex, ty, bw, self.bh),
-                        column: false,
-                        scrolls: false,
-                        k: 0,
-                        bare: !self.tv,
-                    });
-                    ex -= self.pad;
-                }
+                let more_tab = self.tab_w(p.more_label, true);
+                // What the tabs need at the least: one of them and More.
+                let first_tab = main.first().map_or(0.0, |i| self.tab_w(self.widths[*i], true));
+                let least_tabs = first_tab + more_tab + 2.0 * self.pad + self.gap;
+                let has_brand = !strip && !brand.is_empty();
+                let brand_least = if has_brand { self.brand_w() + self.gap } else { 0.0 };
+                let clock_w = if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                let named_end: f32 = cluster.iter().map(|i| self.cluster_w(*i) + self.pad).sum();
+                // A television names its buttons at the end while the name and a tab still fit beside them.
+                self.bare_cluster = self.tv && ex - x - named_end - clock_w < brand_least + least_tabs;
                 if p.clock_at == "top" {
                     ex -= self.clock_w;
                     g.slots.push(Slot {
@@ -1002,6 +1055,38 @@ impl<'d> Frame<'d> {
                     });
                     ex -= self.gap;
                 }
+                for &i in cluster.iter().rev() {
+                    let bw = self.cluster_w(i);
+                    ex -= bw;
+                    g.slots.push(Slot {
+                        what: What::Entry(i),
+                        rect: Rect::new(ex, ty, bw, self.bh),
+                        column: false,
+                        scrolls: false,
+                        k: 0,
+                        bare: !self.tv || self.bare_cluster,
+                    });
+                    ex -= self.pad;
+                }
+                if has_brand {
+                    // The name comes before the tabs: it has all the room but a tab's and More's, and
+                    // at least three tenths of the bar.
+                    let whole = self.brand_w();
+                    let beside = |tabs: f32| whole.min((ex - x - tabs).max(bar.w * 0.3));
+                    // Where it can't be whole beside a tab and More, More alone stands beside it.
+                    let bw = if beside(least_tabs) < whole { beside(more_tab + self.gap) } else { whole };
+                    // More is never run into by what stands after it.
+                    let bw = bw.min((ex - x - more_tab - 2.0 * self.gap).max(0.0));
+                    g.slots.push(Slot {
+                        what: What::Brand,
+                        rect: Rect::new(x, ty, bw, self.bh),
+                        column: false,
+                        scrolls: false,
+                        k: 0,
+                        bare: false,
+                    });
+                    x += bw + self.gap;
+                }
                 // The tabs: as many as fit, the rest under More; or all of them, scrolling.
                 let room = (ex - x).max(0.0);
                 let tabs = self.collapse(&main);
@@ -1011,7 +1096,6 @@ impl<'d> Frame<'d> {
                     _ => 0.0,
                 };
                 let all: f32 = tabs.iter().map(|t| tab_w(t) + self.pad).sum::<f32>() - self.pad;
-                let more_tab = self.tab_w(p.more_label, true);
                 let mut shown = tabs.clone();
                 let mut scroll = false;
                 if p.overflow_scroll && all > room {
@@ -1048,7 +1132,14 @@ impl<'d> Frame<'d> {
                 }
                 let total: f32 =
                     shown.iter().map(|t| tab_w(t) + self.pad).sum::<f32>() + if more.is_empty() { 0.0 } else { more_tab + self.pad };
-                let mut tx = if self.finish == Finish::Cross { x + ((room - total).max(0.0) / 2.0) } else { x };
+                // A cross bar's words are in the middle of the screen, under the name, while they are clear of the ends.
+                let across = total - self.pad;
+                let middle = (w - across) / 2.0;
+                let mut tx = match self.finish {
+                    Finish::Cross if middle >= x && middle + across <= ex => middle,
+                    Finish::Cross => x + ((room - across).max(0.0) / 2.0),
+                    _ => x,
+                };
                 let start_x = tx;
                 for (k, t) in shown.iter().enumerate() {
                     let tw = tab_w(t);
@@ -1087,7 +1178,11 @@ impl<'d> Frame<'d> {
                     g.parts.push(("brand", r));
                     let row_y = top + safe_top + self.pad;
                     if !brand.is_empty() {
-                        let bw = self.brand_w().min(w * 0.6);
+                        let taken: f32 = tops.iter().map(|i| self.cluster_w(*i) + self.pad).sum::<f32>()
+                            + if p.clock_at == "top" { self.clock_w + self.gap } else { 0.0 };
+                        let free = w - ss - se - 2.0 * self.gap - if taken > 0.0 { taken + self.gap } else { 0.0 };
+                        // In the middle it keeps clear of the buttons at the end on both sides.
+                        let bw = self.brand_w().min(if brand == "center" { free - taken } else { free }.max(w * 0.4));
                         let bx = if brand == "center" { (w - bw) / 2.0 } else { ss + self.gap };
                         g.slots.push(Slot {
                             what: What::Brand,
@@ -1132,7 +1227,7 @@ impl<'d> Frame<'d> {
                 let you = main.iter().copied().find(|i| self.is_profile(*i));
                 let tabs: Vec<usize> = main.iter().copied().filter(|i| Some(*i) != you).collect();
                 if self.kind == Kind::Tabs {
-                    let bar_h = self.size.max(self.ty.label.line + self.ty.small.line + 2.0 * self.pad);
+                    let bar_h = self.size.max(self.ty.tab_icon + self.ty.tab.line + 2.0 * self.pad);
                     let margin = if at_top { 0.0 } else { self.gap };
                     let bw = w - ss - se - 2.0 * margin;
                     let by = if at_top { g.strip.map_or(top + safe_top, |s| s.y + s.h) } else { h - sb - self.pad - bar_h };
@@ -1272,7 +1367,9 @@ impl<'d> Frame<'d> {
     /// How wide the server's name is drawn: its badge and the name.
     fn brand_w(&self) -> f32 {
         let badge = self.badge();
-        if self.kind == Kind::Column && !self.named { badge } else { badge + self.pad + self.name_w }
+        // A brushed bar's name is in a window of its own, with room around it.
+        let plate = if self.finish == Finish::Bevel && self.kind == Kind::Bar { 2.0 * self.pad } else { 0.0 };
+        if self.kind == Kind::Column && !self.named { badge } else { badge + self.pad + self.name_w + plate }
     }
 
     fn badge(&self) -> f32 {
@@ -1281,7 +1378,7 @@ impl<'d> Frame<'d> {
 
     /// How wide a button at the end of a bar is.
     fn cluster_w(&self, i: usize) -> f32 {
-        if self.tv {
+        if self.tv && !self.bare_cluster {
             return self.tab_w(self.widths[i], true);
         }
         if self.is_search(i) && self.search.0 == Spot::Top && !matches!(self.kind, Kind::Tabs | Kind::Ornament) {
@@ -1567,6 +1664,8 @@ struct Brush<'a, 's> {
     inside: Option<usize>,
     ring: (f32, f32, Colour),
     hover: (Colour, Colour),
+    /// What is painted now lies on a picture, under a scrim, not on a surface of the theme.
+    lit: bool,
 }
 
 impl<'s> Brush<'_, 's> {
@@ -1654,14 +1753,33 @@ impl<'d> Frame<'d> {
         self.focus.get(group).and_then(|g| g.get(i))
     }
 
-    /// The colour of the server's name on a surface.
-    fn hue(&self, h: NameHue, bevel: bool) -> Colour {
+    /// The colour of the server's name: on a surface of the theme, or `lit`, over a picture under
+    /// a scrim. A colour the owner gave a part is never changed; the theme's two are the ones that
+    /// can be read where the name stands.
+    fn hue(&self, h: NameHue, lit: bool) -> Colour {
         match h {
-            NameHue::Text if bevel => self.bevel_words(),
+            NameHue::Text if lit => self.ink.on_image,
             NameHue::Text => self.ink.name,
-            NameHue::Accent if bevel => mix(self.ink.brand, self.bevel_words(), 0.55),
+            NameHue::Accent if lit => {
+                // The scrim is dark, whatever the theme: a light theme's accent is lifted until it can be read on it.
+                let on = over(self.ink.scrim, Colour(0x0000_00ff));
+                (0..=4)
+                    .map(|k| mix(self.ink.on_image, self.ink.brand, k as f32 * 0.2))
+                    .find(|c| c.contrast(on) >= 4.5)
+                    .unwrap_or(self.ink.on_image)
+            }
             NameHue::Accent => self.ink.brand,
             NameHue::Own(c) => c,
+        }
+    }
+
+    /// What an entry is painted with: on the theme's own surface, or `lit`, over a picture.
+    fn paint(&self, lit: bool) -> Tones {
+        if lit {
+            let white = self.ink.on_image;
+            Tones { text: faint(white, 0.88), strong: white, icon: faint(white, 0.88), tint: faint(white, 0.2), mark: white }
+        } else {
+            Tones { text: self.ink.text, strong: self.ink.selected_text, icon: self.ink.icon, tint: self.ink.selected, mark: self.ink.mark }
         }
     }
 
@@ -1692,13 +1810,16 @@ impl<'d> Frame<'d> {
             inside: None,
             ring: (self.ring.0, self.ring.1, self.ink.focus),
             hover: (self.ink.hover, self.ink.pressed),
+            lit: false,
         };
         let bevel = self.finish == Finish::Bevel;
+        // A bar that lies over the page has no surface of its own until the page is scrolled under it.
+        let see_through = self.overlay && !state.scrolled;
+        let lit_bar = see_through && self.kind == Kind::Bar && matches!(self.finish, Finish::Pill | Finish::Under);
         if let Some(r) = g.status {
             self.status(&mut b, r, state, doc, measure);
         }
         if let Some(r) = g.strip {
-            let see_through = self.overlay && !state.scrolled;
             if see_through {
                 b.put(
                     "frame.brand",
@@ -1757,19 +1878,23 @@ impl<'d> Frame<'d> {
                 b.fill("frame.nav", Rect::new(nav.x, nav.y + nav.h - 1.0, nav.w, 1.0), self.ink.outline, 0.0);
             }
             (_, Finish::Cross | Finish::Tv) => {
-                if state.scrolled || !self.overlay && self.finish == Finish::Cross {
-                    b.put(
-                        "frame.nav",
-                        "",
-                        nav,
-                        When::Always,
-                        Paint::Fade {
-                            from: self.ink.background,
-                            to: clear(self.ink.background),
-                            down: self.edge != Edge::Bottom,
-                            corner: 0.0,
-                        },
-                    );
+                // The theme's ground, whole behind the words, so nothing of a page shines through them in
+                // a light theme or a dark one; and no hard line: it fades out just past the bar, over
+                // the page's edge, until the page is scrolled under it.
+                let ground = Colour(self.ink.background.0 | 255);
+                b.fill("frame.nav", nav, ground, 0.0);
+                if state.scrolled {
+                    let y = if self.edge == Edge::Bottom { nav.y } else { nav.y + nav.h - 1.0 };
+                    b.fill("frame.nav", Rect::new(nav.x, y, nav.w, 1.0), self.ink.border, 0.0);
+                } else {
+                    let soft = self.gap;
+                    let fading = if self.edge == Edge::Bottom {
+                        Rect { y: nav.y - soft, h: soft, ..nav }
+                    } else {
+                        Rect { y: nav.y + nav.h, h: soft, ..nav }
+                    };
+                    let (from, to) = if self.edge == Edge::Bottom { (clear(ground), ground) } else { (ground, clear(ground)) };
+                    b.put("frame.nav", "", fading, When::Always, Paint::Fade { from, to, down: true, corner: 0.0 });
                 }
             }
             _ => {
@@ -1806,16 +1931,22 @@ impl<'d> Frame<'d> {
         let opened = self.kind == Kind::Column && self.open_w > 0.0 && state.open;
         let mut at = [0usize; 8];
         // An open column is drawn over the page, after everything else.
+        // What stands in a see-through row at the top, or in a see-through bar, is drawn for a picture.
+        let in_strip = |s: &Slot| g.strip.is_some_and(|r| s.rect.y >= r.y && s.rect.y + s.rect.h <= r.y + r.h + 0.5);
+        let lit = |s: &Slot| lit_bar || see_through && !s.column && self.kind != Kind::Bar && in_strip(s);
         if !opened {
             for s in &g.slots {
                 b.scroller = if s.scrolls { scroller } else { None };
+                b.lit = lit(s);
                 self.slot(&mut b, s, s.rect, state, bevel, &mut at, self.named || self.kind != Kind::Column);
             }
         } else {
             for s in g.slots.iter().filter(|s| !s.column) {
+                b.lit = lit(s);
                 self.slot(&mut b, s, s.rect, state, bevel, &mut at, true);
             }
         }
+        b.lit = false;
         b.scroller = None;
         b.inside = None;
         if let (Some(r), Some(i)) = (g.float, self.search.1) {
@@ -1876,7 +2007,7 @@ impl<'d> Frame<'d> {
             What::Clock => {
                 if !state.clock.is_empty() {
                     b.say("frame.clock", "", "timer", &state.clock, r, false, None);
-                    let ink = if bevel { self.bevel_words() } else { self.ink.selected_text };
+                    let ink = if bevel { self.bevel_words() } else { self.paint(b.lit).strong };
                     b.text("frame.clock", Cow::Owned(state.clock.clone()), self.ty.label, ink, r, Align::End);
                 }
             }
@@ -1892,14 +2023,11 @@ impl<'d> Frame<'d> {
                     Head::Group(i) => &self.menu.items[i].group,
                 };
                 b.say("frame.nav", "", "heading 2", text, r, false, None);
-                b.text(
-                    "frame.nav",
-                    Cow::Borrowed(text),
-                    self.ty.small,
-                    self.ink.hint,
-                    Rect { x: r.x + self.pad, w: r.w - self.pad, ..r },
-                    Align::Start,
-                );
+                // On the icons' edge, and nearer the rows it names than the ones before it.
+                let side = (self.bh * 0.4).round();
+                let line = self.ty.small.line;
+                let words = Rect::new(r.x + side, r.y + r.h - line - self.row_gap, r.w - side, line);
+                b.text("frame.nav", Cow::Borrowed(text), self.ty.small, self.ink.hint, words, Align::Start);
             }
             What::Entry(i) => {
                 let e = &self.menu.items[i];
@@ -1922,9 +2050,21 @@ impl<'d> Frame<'d> {
                 if self.is_profile(i) && (s.bare || self.kind == Kind::Bar && !self.tv) {
                     let d = r.h.min(r.w);
                     let c = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
-                    b.fill(&e.id, c, if current { self.ink.accent } else { self.ink.surface }, d / 2.0);
-                    b.outline(&e.id, c, self.ink.outline, 1.0, d / 2.0);
-                    b.icon(&e.id, "user", c.inset(d * 0.25), if current { self.ink.on_accent } else { self.ink.selected_text });
+                    let p = self.paint(b.lit);
+                    b.fill(
+                        &e.id,
+                        c,
+                        if current {
+                            self.ink.accent
+                        } else if b.lit {
+                            p.tint
+                        } else {
+                            self.ink.surface
+                        },
+                        d / 2.0,
+                    );
+                    b.outline(&e.id, c, if b.lit { faint(p.strong, 0.4) } else { self.ink.outline }, 1.0, d / 2.0);
+                    b.icon(&e.id, "user", c.inset(d * 0.25), if current { self.ink.on_accent } else { p.strong });
                     b.stop(&e.id, "", c, d / 2.0, focus, Some(Cow::Borrowed(&self.actions[i])));
                     return;
                 } else if field {
@@ -1966,7 +2106,8 @@ impl<'d> Frame<'d> {
                 if self.kind == Kind::Tabs {
                     self.stacked(b, "frame.more", "more", "More", r, here || state.more);
                 } else {
-                    self.tab(b, "frame.more", "more", "More", r, here || state.more, s.k, named, bevel);
+                    let label = if self.finish == Finish::Tele { "MORE" } else { "More" };
+                    self.tab(b, "frame.more", "more", label, r, here || state.more, s.k, named, bevel);
                 }
                 let focus = self.group_focus(NAV, at[NAV]);
                 at[NAV] += 1;
@@ -2009,24 +2150,27 @@ impl<'d> Frame<'d> {
         bevel: bool,
     ) {
         let corner = self.tab_corner(r);
-        let mut ink = if current { self.ink.selected_text } else { self.ink.text };
+        let p = self.paint(b.lit);
+        let mut ink = if current { p.strong } else { p.text };
+        let mut mark = p.mark;
         match self.finish {
             _ if self.kind == Kind::Column => {
                 if current {
                     b.fill(node, r, self.ink.selected, corner);
                     let bar = Rect::new(r.x, r.y + r.h * 0.2, 3.0, r.h * 0.6);
-                    b.fill(node, bar, self.ink.accent, 1.5);
+                    b.fill(node, bar, self.ink.mark, 1.5);
                 }
             }
             Finish::Pill | Finish::Gloss | Finish::Tv => {
                 if current {
-                    b.fill(node, r, self.ink.selected, corner);
+                    b.fill(node, r, p.tint, corner);
                 }
             }
             Finish::Under | Finish::Cross => {
                 if current {
-                    b.fill(node, Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0), self.ink.accent, 0.0);
+                    b.fill(node, Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0), if b.lit { p.strong } else { self.ink.mark_plain }, 0.0);
                 }
+                mark = if b.lit { p.strong } else { self.ink.mark_plain };
             }
             Finish::Cable => {
                 if current {
@@ -2036,6 +2180,7 @@ impl<'d> Frame<'d> {
                     b.outline(node, r, self.ink.outline, 1.0, 0.0);
                     ink = self.ink.selected_text;
                 }
+                mark = ink;
             }
             Finish::Bevel => {
                 let words = self.bevel_words();
@@ -2053,6 +2198,7 @@ impl<'d> Frame<'d> {
                     b.outline(node, r, mix(words, clear(words), 0.4), 1.0, corner);
                     ink = words;
                 }
+                mark = ink;
             }
             Finish::Tele => {
                 let keys = [self.ink.danger, self.ink.success, self.ink.warning, self.ink.accent];
@@ -2065,23 +2211,19 @@ impl<'d> Frame<'d> {
         }
         let _ = bevel;
         let line = self.ty.label.line;
-        let side = r.h * 0.4;
+        let side = (r.h * 0.4).round();
         let shown_icon = !icon.is_empty() && !matches!(self.finish, Finish::Tele | Finish::Cross) || self.kind == Kind::Column;
         let column_closed = self.kind == Kind::Column && !named;
         if column_closed {
-            let d = line.max(r.h * 0.45);
+            // An icon alone says everything a closed rail says, so it is two thirds of its row.
+            let d = (r.h * 0.66).round().max(line);
             let ir = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
-            b.icon(node, if icon.is_empty() { "list" } else { icon }, ir, if current { self.ink.accent } else { self.ink.icon });
+            b.icon(node, if icon.is_empty() { "list" } else { icon }, ir, if current { mark } else { p.icon });
             return;
         }
         let mut x = r.x + side;
         if shown_icon && !icon.is_empty() {
-            b.icon(
-                node,
-                icon,
-                Rect::new(x, r.y + (r.h - line) / 2.0, line, line),
-                if current && self.finish != Finish::Cable && self.finish != Finish::Bevel { self.ink.accent } else { ink },
-            );
+            b.icon(node, icon, Rect::new(x, r.y + (r.h - line) / 2.0, line, line), if current { mark } else { ink });
             x += line + r.h * 0.2;
         }
         let style = if self.finish == Finish::Cross { self.ty.title } else { self.ty.label };
@@ -2093,15 +2235,16 @@ impl<'d> Frame<'d> {
 
     /// A phone's tab: its icon over its name.
     fn stacked<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, icon: &'s str, label: &'s str, r: Rect, current: bool) {
-        let line = self.ty.label.line;
-        let small = self.ty.small;
+        let line = self.ty.tab_icon;
+        let small = self.ty.tab;
         let top = r.y + (r.h - line - small.line) / 2.0;
-        let pill = Rect::new(r.x + (r.w - line * 2.2) / 2.0, top - 2.0, line * 2.2, line + 4.0);
+        let pw = (line * 2.2).min(r.w - 4.0);
+        let pill = Rect::new(r.x + (r.w - pw) / 2.0, top - 2.0, pw, line + 4.0);
         if current {
             b.fill(node, pill, self.ink.selected, pill.h / 2.0);
         }
         let ink = if current { self.ink.selected_text } else { self.ink.text };
-        b.icon(node, icon, Rect::new(r.x + (r.w - line) / 2.0, top, line, line), if current { self.ink.accent } else { ink });
+        b.icon(node, icon, Rect::new(r.x + (r.w - line) / 2.0, top, line, line), if current { self.ink.mark } else { ink });
         b.text(node, Cow::Borrowed(label), small, ink, Rect::new(r.x + 2.0, top + line, r.w - 4.0, small.line), Align::Centre);
     }
 
@@ -2109,15 +2252,16 @@ impl<'d> Frame<'d> {
     fn round<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, icon: &'s str, r: Rect, current: bool, bevel: bool) {
         let d = r.h.min(r.w);
         let c = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
+        let p = self.paint(b.lit);
         if current {
-            b.fill(node, c, self.ink.selected, d / 2.0);
+            b.fill(node, c, p.tint, d / 2.0);
         }
         let ink = if bevel {
             self.bevel_words()
         } else if current {
-            self.ink.accent
+            p.mark
         } else {
-            self.ink.icon
+            p.icon
         };
         b.icon(node, icon, c.inset(d * 0.22), ink);
     }
@@ -2126,17 +2270,31 @@ impl<'d> Frame<'d> {
     fn brand<'s>(&'s self, b: &mut Brush<'_, 's>, r: Rect, bevel: bool, named: bool, at: &mut [usize; 8]) {
         let d = self.badge();
         let centred = self.kind == Kind::Column && !named;
-        let bx = if centred { r.x + (r.w - d) / 2.0 } else { r.x };
-        let badge = Rect::new(bx, r.y + (r.h - d) / 2.0, d, d);
         let corner = self.corner.min(d / 4.0);
+        // A brushed bar shows the name in a dark window, as a receiver's front does: the name keeps
+        // the colours it has everywhere else, the owner's own among them, and they can be read.
+        let plate = bevel && !centred;
+        let inner = if plate { Rect { x: r.x + self.pad, w: (r.w - 2.0 * self.pad).max(0.0), ..r } } else { r };
+        if plate {
+            let c = self.tab_corner(r);
+            b.fill("frame.brand", r, self.ink.background, c);
+            b.outline("frame.brand", r, faint(self.bevel_words(), 0.55), 1.0, c);
+        }
+        let bx = if centred { r.x + (r.w - d) / 2.0 } else { inner.x };
+        let badge = Rect::new(bx, r.y + (r.h - d) / 2.0, d, d);
         b.say("frame.brand", "brand", "link", &self.server.name, r, false, None);
-        b.fill("frame.brand", badge, self.ink.surface, corner);
-        b.outline("frame.brand", badge, self.ink.border, 1.0, corner);
+        if b.lit {
+            b.fill("frame.brand", badge, faint(self.ink.on_image, 0.2), corner);
+        } else {
+            b.fill("frame.brand", badge, self.ink.surface, corner);
+            b.outline("frame.brand", badge, self.ink.border, 1.0, corner);
+        }
         let mark = TextStyle { size: (d * 0.5).round(), line: d, ..self.ty.name };
-        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, false), badge, Align::Centre);
+        b.text("frame.brand", Cow::Borrowed(&self.mark), mark, self.hue(NameHue::Accent, b.lit), badge, Align::Centre);
         if !centred {
             let x = badge.x + d + self.pad;
-            self.name_in(b, "frame.brand", Rect::new(x, r.y, (r.x + r.w - x).max(0.0), r.h), self.ty.name, bevel);
+            let two = self.kind == Kind::Column;
+            self.name_in(b, "frame.brand", Rect::new(x, r.y, (inner.x + inner.w - x).max(0.0), r.h), self.ty.name, two);
         }
         // A television's remote skips the name, as the website's does: Home is the first tab.
         if !self.tv {
@@ -2146,59 +2304,86 @@ impl<'d> Frame<'d> {
         }
     }
 
-    /// How the server's name fits in a width: the scale its type is drawn at, how many runs show,
-    /// and whether the last of them is cut short. A name that fits is never cut; one that doesn't
-    /// is drawn smaller first, down to three quarters, and only then cut, with an ellipsis.
-    fn fit_name(&self, room: f32) -> (f32, usize, bool) {
+    /// How wide the runs from one to another are, at full size.
+    fn name_span(&self, from: usize, to: usize) -> f32 {
+        let at = |k: usize| self.name.get(k).map_or(self.name_w, |r| r.at);
+        at(to) - at(from)
+    }
+
+    /// How the server's name fits in a width: the scale its type is drawn at, the runs of each
+    /// line, and whether it ends early, with an ellipsis. A name that fits is never changed. One
+    /// that doesn't goes on two lines where there are two (a side menu), broken between words;
+    /// else it is drawn smaller, down to three quarters; and only then does it end early, after a
+    /// whole word.
+    fn fit_name(&self, room: f32, two: bool) -> (f32, Vec<(usize, usize)>, bool) {
+        let n = self.name.len();
         // Half a pixel either way is rounding, not a name too long.
-        let fits = |scale: f32| self.name_w * scale <= room + 0.5;
-        if fits(1.0) {
-            return (1.0, self.name.len(), false);
+        let fits = |from: usize, to: usize, scale: f32| self.name_span(from, to) * scale <= room + 0.5;
+        if fits(0, n, 1.0) {
+            return (1.0, vec![(0, n)], false);
+        }
+        if two {
+            let breaks = |k: usize| self.name[k - 1].text.ends_with(' ') || self.name[k].text.starts_with(' ');
+            for scale in [1.0, 0.9, 0.8] {
+                if let Some(k) = (1..n).rev().find(|k| breaks(*k) && fits(0, *k, scale))
+                    && fits(k, n, scale)
+                {
+                    return (scale, vec![(0, k), (k, n)], false);
+                }
+            }
         }
         let scale = (room / self.name_w.max(1.0)).clamp(0.75, 1.0);
-        if fits(scale) {
-            return (scale, self.name.len(), false);
+        if fits(0, n, scale) {
+            return (scale, vec![(0, n)], false);
         }
         let dots = self.ty.name.size * scale;
-        (scale, self.name.iter().take_while(|r| r.at * scale + dots < room).count(), true)
+        let shown = (1..=n).take_while(|k| self.name_span(0, *k) * scale + dots <= room).count();
+        if shown == 0 {
+            // Not one word fits: the first is drawn in the room there is, and whoever draws it ends it.
+            return (scale, vec![(0, 1.min(n))], n > 1);
+        }
+        (scale, vec![(0, shown)], true)
     }
 
     /// Draws the server's name, run by run, in a rect, as [`Frame::fit_name`] fits it.
-    fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle, bevel: bool) {
-        let (scale, shown, cut) = self.fit_name(r.w);
+    fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle, two: bool) {
+        let (scale, lines, cut) = self.fit_name(r.w, two);
         let dots = style.size * scale;
-        let width = |k: usize, run: &Run<'_>| {
-            let w = run.w * scale;
-            if cut && k + 1 == shown { w.min(r.w - run.at * scale - dots).max(0.0) } else { w }
-        };
-        // The runs stand in the name's own order, not the app's: a Latin name is read from the left in an Arabic app
-        // too. The ellipsis ends the name, so it is ordered with it.
-        let mut widths: Vec<f32> = self.name.iter().take(shown).enumerate().map(|(k, run)| width(k, run)).collect();
-        let mut levels: Vec<Level> = self.name.iter().take(shown).map(|run| run.level).collect();
-        if cut {
-            widths.push(dots);
-            levels.push(self.name_level);
-        }
-        let whole: f32 = widths.iter().sum();
-        let mut places = vec![0.0; widths.len()];
-        let mut left = 0.0;
-        for k in BidiInfo::reorder_visual(&levels) {
-            // From the side the app is read from, as every place in the frame is before it is turned.
-            places[k] = r.x + if self.window.right_to_left { whole - left - widths[k] } else { left };
-            left += widths[k];
-        }
-        for (k, run) in self.name.iter().take(shown).enumerate() {
-            let weight = if run.bold { style.weight.max(700) } else { style.weight };
-            let s = TextStyle { size: style.size * scale, weight, ..style };
-            // One cut short keeps to the side it begins at.
-            let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
-            let rr = Rect::new(places[k], r.y, widths[k], r.h);
-            b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, bevel), rr, align);
-        }
-        if cut {
-            let colour = self.name.get(shown.saturating_sub(1)).map_or(NameHue::Text, |run| run.colour);
-            let s = TextStyle { size: style.size * scale, ..style };
-            b.text(node, Cow::Borrowed("…"), s, self.hue(colour, bevel), Rect::new(places[shown], r.y, dots, r.h), Align::Start);
+        let size = style.size * scale;
+        let line = if lines.len() > 1 { (size * 1.2).round() } else { r.h };
+        let top = r.y + (r.h - line * lines.len() as f32) / 2.0;
+        let lit = b.lit;
+        for (row, &(from, to)) in lines.iter().enumerate() {
+            let runs = &self.name[from..to];
+            // The runs stand in the name's own order, not the app's: a Latin name is read from the left in an Arabic app
+            // too. The ellipsis ends the name, so it is ordered with it.
+            let most = if cut { (r.w - dots).max(0.0) } else { r.w };
+            let mut widths: Vec<f32> = runs.iter().map(|run| (run.w * scale).min(most)).collect();
+            let mut levels: Vec<Level> = runs.iter().map(|run| run.level).collect();
+            if cut {
+                widths.push(dots);
+                levels.push(self.name_level);
+            }
+            let whole: f32 = widths.iter().sum();
+            let mut places = vec![0.0; widths.len()];
+            let mut left = 0.0;
+            for k in BidiInfo::reorder_visual(&levels) {
+                // From the side the app is read from, as every place in the frame is before it is turned.
+                places[k] = r.x + if self.window.right_to_left { whole - left - widths[k] } else { left };
+                left += widths[k];
+            }
+            let y = top + row as f32 * line;
+            let set = |weight: u16| TextStyle { size, weight, line: if lines.len() > 1 { line } else { style.line }, ..style };
+            for (k, run) in runs.iter().enumerate() {
+                let s = set(if run.bold { style.weight.max(700) } else { style.weight });
+                let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
+                b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, lit), Rect::new(places[k], y, widths[k], line), align);
+            }
+            if cut {
+                let colour = runs.last().map_or(NameHue::Text, |run| run.colour);
+                let at = Rect::new(places[runs.len()], y, dots, line);
+                b.text(node, Cow::Borrowed("…"), set(style.weight), self.hue(colour, lit), at, Align::Start);
+            }
         }
     }
 
@@ -2254,6 +2439,9 @@ impl<'d> Frame<'d> {
     fn legend<'s>(&'s self, b: &mut Brush<'_, 's>, r: Rect, state: &FrameState, has_dock: bool, measure: &mut dyn TextMeasure) {
         let mut ex = r.x + r.w;
         let line = r.h;
+        // The theme's ground behind the keys, to the foot of the screen: nothing of a page shines through them.
+        let top = (r.y - self.pad).min(self.window.height - self.safe()[2]);
+        b.fill("frame.legend", Rect::new(0.0, top, self.window.width, self.window.height - top), Colour(self.ink.background.0 | 255), 0.0);
         if self.clock_dock && !state.clock.is_empty() {
             let cw = measure.measure(&state.clock, &self.ty.label, f32::INFINITY, 1).width.ceil();
             ex -= cw;
@@ -2266,18 +2454,32 @@ impl<'d> Frame<'d> {
         if !self.legend || has_dock {
             return;
         }
-        let keys: [(&'static str, &'static str); 2] = [("OK", "Select"), ("Back", if self.back_to_menu() { "Menu" } else { "Back" })];
+        // The same keys and words as a page's dock has: a key cap and what it does.
+        // A key whose cap says what it does has no word after it: "Back" is said once.
+        let word = |id: &str| crate::words::word(&state.language, id);
+        let hold = crate::words::fill(&state.language, "keyHold", &[("key", "OK")]);
+        let keys: [(Cow<'static, str>, &'static str); 3] =
+            [(Cow::Borrowed("OK"), word("keySelect")), (Cow::Borrowed(word("keyBack")), ""), (Cow::Owned(hold), word("options"))];
         let small = self.ty.small;
-        for (key, label) in keys.iter().rev() {
-            let lw = measure.measure(label, &small, f32::INFINITY, 1).width.ceil();
-            let kw = measure.measure(key, &small, f32::INFINITY, 1).width.ceil() + self.pad * 2.0;
+        for (key, label) in keys.into_iter().rev() {
+            let lw = if label.is_empty() { 0.0 } else { measure.measure(label, &small, f32::INFINITY, 1).width.ceil() + self.pad };
+            let kw = measure.measure(&key, &small, f32::INFINITY, 1).width.ceil() + self.pad * 2.0;
             ex -= lw;
-            b.text("frame.legend", Cow::Borrowed(label), small, self.ink.text, Rect::new(ex, r.y, lw, line), Align::Start);
-            ex -= self.pad + kw;
+            if !label.is_empty() {
+                b.text(
+                    "frame.legend",
+                    Cow::Borrowed(label),
+                    small,
+                    self.ink.text,
+                    Rect::new(ex + self.pad, r.y, lw - self.pad, line),
+                    Align::Start,
+                );
+            }
+            ex -= kw;
             let cap = Rect::new(ex, r.y, kw, line);
             b.fill("frame.legend", cap, self.ink.surface, 4.0);
             b.outline("frame.legend", cap, self.ink.outline, 1.0, 4.0);
-            b.text("frame.legend", Cow::Borrowed(key), small, self.ink.selected_text, cap, Align::Centre);
+            b.text("frame.legend", key, small, self.ink.selected_text, cap, Align::Centre);
             ex -= self.gap;
         }
     }
@@ -2413,7 +2615,7 @@ impl<'d> Frame<'d> {
                 &v.id,
                 &v.icon,
                 Rect::new(vr.x + vr.h * 0.3, vr.y + (vr.h - line) / 2.0, line, line),
-                if here { self.ink.accent } else { self.ink.icon },
+                if here { self.ink.mark } else { self.ink.icon },
             );
             let lx = vr.x + vr.h * 0.3 + line + vr.h * 0.25;
             b.text(
@@ -2425,7 +2627,7 @@ impl<'d> Frame<'d> {
                 Align::Start,
             );
             b.stop(&v.id, "view", vr, self.corner.min(vr.h / 2.0), self.group_focus(DRAWER, k), Some(Cow::Borrowed(&self.views[i][k])));
-            y += self.bh + 2.0;
+            y += self.bh + self.row_gap;
         }
         b.inside = Some(root);
     }
@@ -2443,7 +2645,7 @@ impl<'d> Frame<'d> {
             })
             .count()
             * usize::from(group == MORE);
-        let tall = items.len() as f32 * (self.bh + 2.0) + headings as f32 * heading_h + 2.0 * self.pad;
+        let tall = items.len() as f32 * (self.bh + self.row_gap) + headings as f32 * heading_h + 2.0 * self.pad;
         let sheet = self.kind == Kind::Tabs;
         let widest = items.iter().map(|i| self.widths[*i] + self.bh * 2.0).fold(anchor.w, f32::max);
         let lw = if sheet { w - 2.0 * self.gap } else { self.more_w.max(widest).min(w - 2.0 * self.gap) };
@@ -2459,6 +2661,21 @@ impl<'d> Frame<'d> {
         b.outline(GROUPS[group], r, self.ink.outline, 1.0, corner);
         let inside = b.say(GROUPS[group], "", "list", if group == MORE { "More" } else { &state.group }, r, false, None);
         b.inside = Some(inside);
+        // A list longer than its room scrolls: every entry can be reached.
+        if tall > lh + 0.5 {
+            let inner = Rect::new(r.x, r.y + self.pad, r.w, r.h - 2.0 * self.pad);
+            let content = tall - 2.0 * self.pad;
+            b.out.scrollers.push(Scroller {
+                node: GROUPS[group],
+                rect: b.turned(inner),
+                content,
+                covers: [0.0, content],
+                from_right: false,
+                down: true,
+                start: 0.0,
+            });
+            b.scroller = Some(b.out.scrollers.len() - 1);
+        }
         let mut y = r.y + self.pad;
         let mut last = "";
         for (k, &i) in items.iter().enumerate() {
@@ -2472,9 +2689,6 @@ impl<'d> Frame<'d> {
                     y += heading_h;
                 }
             }
-            if y + self.bh > r.y + r.h {
-                break;
-            }
             let rr = Rect::new(r.x + self.pad, y, r.w - 2.0 * self.pad, self.bh);
             let here = state.current == e.id;
             b.say(&e.id, "", "link", &e.label, rr, here, None);
@@ -2486,7 +2700,7 @@ impl<'d> Frame<'d> {
                 &e.id,
                 &e.icon,
                 Rect::new(rr.x + rr.h * 0.3, rr.y + (rr.h - line) / 2.0, line, line),
-                if here { self.ink.accent } else { self.ink.icon },
+                if here { self.ink.mark } else { self.ink.icon },
             );
             let lx = rr.x + rr.h * 0.3 + line + rr.h * 0.25;
             b.text(
@@ -2498,8 +2712,9 @@ impl<'d> Frame<'d> {
                 Align::Start,
             );
             b.stop(&e.id, "", rr, self.corner.min(rr.h / 2.0), self.group_focus(group, k), Some(Cow::Borrowed(&self.actions[i])));
-            y += self.bh + 2.0;
+            y += self.bh + self.row_gap;
         }
+        b.scroller = None;
         b.inside = Some(root);
     }
 }

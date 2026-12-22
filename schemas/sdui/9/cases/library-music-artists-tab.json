@@ -1418,7 +1418,7 @@
         "kind": "library",
         "title": "Music",
         "icon": "music",
-        "route": "/library/3",
+        "route": "/library/3?tab=artists",
         "params": {"library": "3", "tab": "artists"}
       },
       "root": {
@@ -1629,7 +1629,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-d6e850598b88ce5d665efdc203455a4c\"",
+        "etag": "W/\"sha256-6432b6ef9531cdac37105d92cb93c4af\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

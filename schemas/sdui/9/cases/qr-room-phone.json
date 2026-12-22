@@ -1422,7 +1422,13 @@
   "expected": {
     "document": {
       "version": 9,
-      "page": {"id": "room-open", "kind": "custom", "title": "Room-open", "route": "/page/room-open", "params": {"item": "7"}},
+      "page": {
+        "id": "room-open",
+        "kind": "custom",
+        "title": "Room-open",
+        "route": "/page/room-open?item=7&name=1731.png",
+        "params": {"item": "7", "name": "1731.png"}
+      },
       "root": {
         "type": "Page",
         "id": "page",
@@ -1489,7 +1495,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-25c1c02400a1355a981761680d66832a\"",
+        "etag": "W/\"sha256-9c861341a302ae7da83c6739ba37459d\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

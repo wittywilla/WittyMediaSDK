@@ -1,0 +1,953 @@
+{
+  "sdui": 9,
+  "id": "exp-dashboard-module-row",
+  "title": "Experience Dashboard: a module's row on Home, on a Friday",
+  "checks": ["a row a module adds to Home is kept, in its place among the page's rows, after the tiles"],
+  "input": {
+    "page": {
+      "id": "home",
+      "kind": "home",
+      "title": "Home",
+      "sections": [
+        {
+          "id": "setup",
+          "component": "Notice",
+          "props": {
+            "buttonLabel": "Open settings",
+            "native": "settings",
+            "text": "A few things are left to choose before this server is ready for everyone.",
+            "title": "Finish setting up",
+            "tone": "info"
+          },
+          "when": {"admin": true, "flag": "setupIncomplete"}
+        },
+        {
+          "id": "welcome",
+          "component": "Notice",
+          "props": {
+            "buttonLabel": "Open settings",
+            "native": "settings",
+            "text": "There are no libraries yet. Add one in Settings, Libraries, and what's in its folders appears here.",
+            "title": "Welcome, {user}",
+            "tone": "info"
+          },
+          "when": {"flag": "librariesEmpty"}
+        },
+        {"id": "hero", "component": "Hero", "props": {"title": "Featured"}, "source": {"type": "featured"}},
+        {
+          "id": "libraries",
+          "component": "Shelf",
+          "props": {"cardStyle": "tile", "seeAll": "never", "title": "Your libraries"},
+          "source": {"type": "libraries"},
+          "when": {"not": {"formFactor": ["tv"]}}
+        },
+        {"id": "jump", "component": "Shelf", "props": {"title": "Jump back in"}, "source": {"media": "all", "type": "continueWatching"}},
+        {"id": "wittyboardgames-tonight", "component": "wittyboardgames.GameNight", "when": {"weekday": ["fri", "sat"]}, "scope": "wittyboardgames"},
+        {
+          "id": "foryou",
+          "component": "Shelf",
+          "props": {"subtitle": "{reason}", "title": "Recommended for you"},
+          "source": {"limit": 20, "type": "recommended"}
+        },
+        {"id": "nextup", "component": "Shelf", "props": {"cardStyle": "progress", "title": "Next up"}, "source": {"type": "nextUp"}},
+        {
+          "id": "view",
+          "component": "Shelf",
+          "props": {"title": "{each}"},
+          "source": {"limit": 20, "type": "savedView", "view": "$each"},
+          "repeat": {"over": "pinnedViews"}
+        },
+        {
+          "id": "recent",
+          "component": "Shelf",
+          "props": {"seeAll": "always", "title": "Recently added in {each}"},
+          "source": {"library": "$each", "limit": 20, "type": "recentlyAdded"},
+          "repeat": {"over": "libraries"}
+        },
+        {
+          "id": "shuffle",
+          "component": "Banner",
+          "props": {
+            "action": "play",
+            "buttonLabel": "Play something",
+            "icon": "shuffle",
+            "style": "compact",
+            "text": "{title}",
+            "title": "Can't decide?"
+          },
+          "source": {"limit": 1, "reshuffle": "hourly", "type": "random"}
+        }
+      ],
+      "icon": "home",
+      "description": "The first page: a spotlight, what you were in the middle of, what's on, what's new in each library."
+    },
+    "request": {
+      "formFactor": "desktop",
+      "now": "2026-11-13T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "platform": "desktop",
+      "viewport": "1440x900",
+      "locale": "en-GB",
+      "experience": "dashboard",
+      "libraryKinds": ["movies", "shows", "music", "photos"],
+      "features": ["live-tv", "recommendations", "music"],
+      "modules": ["wittyboardgames"],
+      "scopes": {"wittyboardgames": {"accent": "#2E7D32"}}
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {"sort": "shuffle", "type": "wittyboardgames.shelf"},
+          "items": [
+            {
+              "id": "bg-1",
+              "kind": "game",
+              "title": "Harbour Lights",
+              "subtitle": "3–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-2",
+              "kind": "game",
+              "title": "Seven Lanterns",
+              "subtitle": "4–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-2.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-3",
+              "kind": "game",
+              "title": "Paper Rivers",
+              "subtitle": "5–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-3.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-4",
+              "kind": "game",
+              "title": "The Quiet Orchard",
+              "subtitle": "2–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-4.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-5",
+              "kind": "game",
+              "title": "Copper Kites",
+              "subtitle": "3–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-5.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-6",
+              "kind": "game",
+              "title": "Moss and Stone",
+              "subtitle": "4–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-6.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            }
+          ]
+        },
+        {
+          "match": {"type": "wittyboardgames.shelf"},
+          "items": [
+            {
+              "id": "bg-1",
+              "kind": "game",
+              "title": "Harbour Lights",
+              "subtitle": "3–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-1.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-2",
+              "kind": "game",
+              "title": "Seven Lanterns",
+              "subtitle": "4–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-2.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-3",
+              "kind": "game",
+              "title": "Paper Rivers",
+              "subtitle": "5–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-3.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-4",
+              "kind": "game",
+              "title": "The Quiet Orchard",
+              "subtitle": "2–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-4.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-5",
+              "kind": "game",
+              "title": "Copper Kites",
+              "subtitle": "3–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-5.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-6",
+              "kind": "game",
+              "title": "Moss and Stone",
+              "subtitle": "4–4 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-6.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-7",
+              "kind": "game",
+              "title": "Night Market",
+              "subtitle": "5–5 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-7.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            },
+            {
+              "id": "bg-8",
+              "kind": "game",
+              "title": "Tidewater",
+              "subtitle": "2–6 players",
+              "images": {"square": "/api/v2/modules/wittyboardgames/files/images/bg-8.png"},
+              "route": "/page/wittyboardgames",
+              "scope": "wittyboardgames"
+            }
+          ],
+          "total": 14
+        },
+        {
+          "match": {"type": "continueWatching"},
+          "items": [
+            {
+              "id": "101",
+              "kind": "movie",
+              "title": "Film 1",
+              "subtitle": "1991",
+              "overview": "A small crew sets out to find film number 1 and learns what was at home all along.",
+              "year": 1991,
+              "rating": 6.5,
+              "contentRating": "PG",
+              "runtimeSec": 5700,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/101/backdrop", "poster": "/api/items/101/poster"},
+              "route": "/item/101",
+              "playId": "101",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            },
+            {
+              "id": "102",
+              "kind": "movie",
+              "title": "Film 2",
+              "subtitle": "1992",
+              "overview": "A small crew sets out to find film number 2 and learns what was at home all along.",
+              "year": 1992,
+              "rating": 7,
+              "contentRating": "PG",
+              "runtimeSec": 6000,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/102/backdrop", "poster": "/api/items/102/poster"},
+              "route": "/item/102",
+              "playId": "102",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            },
+            {
+              "id": "103",
+              "kind": "movie",
+              "title": "Film 3",
+              "subtitle": "1993",
+              "overview": "A small crew sets out to find film number 3 and learns what was at home all along.",
+              "year": 1993,
+              "rating": 7.5,
+              "contentRating": "PG",
+              "runtimeSec": 6300,
+              "genres": ["Adventure", "Family"],
+              "images": {"backdrop": "/api/items/103/backdrop", "poster": "/api/items/103/poster"},
+              "route": "/item/103",
+              "playId": "103",
+              "can": ["play", "watchLater", "watched", "download", "share", "playOn", "watchParty"]
+            }
+          ]
+        }
+      ]
+    },
+    "moduleUI": [
+      {
+        "sdui": 9,
+        "module": "wittyboardgames",
+        "pages": [
+          {
+            "id": "wittyboardgames",
+            "kind": "custom",
+            "title": "Board games",
+            "sections": [
+              {"id": "night", "component": "wittyboardgames.GameNight", "props": {"players": 4}},
+              {
+                "id": "all",
+                "component": "Shelf",
+                "props": {"cardStyle": "square", "seeAll": "never", "title": "Every game"},
+                "source": {"sort": "name", "type": "wittyboardgames.shelf"}
+              },
+              {
+                "id": "scores",
+                "component": "NativeView",
+                "props": {"view": "wittyboardgames.scoreboard"},
+                "children": [{"id": "scores-note", "component": "Notice", "props": {"text": "The scoreboard is on the web app.", "tone": "info"}}]
+              }
+            ],
+            "icon": "game"
+          }
+        ],
+        "theme": {"label": "Board games", "tokens": {"accent": "#2E7D32"}},
+        "inserts": [
+          {
+            "page": "home",
+            "section": {"id": "wittyboardgames-tonight", "component": "wittyboardgames.GameNight", "when": {"weekday": ["fri", "sat"]}},
+            "after": "jump"
+          }
+        ],
+        "presets": [
+          {
+            "id": "wittyboardgames-recent",
+            "label": "Board games played lately",
+            "section": {
+              "id": "boardgames",
+              "component": "Shelf",
+              "props": {"title": "Played lately"},
+              "source": {"limit": 20, "sort": "played", "type": "wittyboardgames.shelf"}
+            }
+          }
+        ],
+        "components": [
+          {
+            "type": "wittyboardgames.GameNight",
+            "label": "Game night",
+            "section": {
+              "id": "night",
+              "component": "Shelf",
+              "props": {"cardSize": "l", "seeAll": "always", "title": "{{title}} for {{players}}"},
+              "source": {"limit": 12, "players": "{{players}}", "sort": "shuffle", "type": "wittyboardgames.shelf"}
+            },
+            "description": "A row of games picked for tonight's players, shuffled every time.",
+            "icon": "game",
+            "props": [
+              {"name": "title", "type": "text", "label": "Title", "default": "Game night"},
+              {"name": "players", "type": "int", "label": "Players", "default": 4, "min": 1, "max": 12}
+            ]
+          }
+        ],
+        "sources": [
+          {
+            "type": "wittyboardgames.shelf",
+            "label": "Board games on the shelf",
+            "yields": ["game"],
+            "cardStyle": "square",
+            "description": "The household's board games, from the module's own list.",
+            "icon": "game",
+            "params": [
+              {"name": "players", "type": "int", "label": "Players", "help": "Only games for this many players; 0 for any.", "min": 0, "max": 12},
+              {
+                "name": "sort",
+                "type": "enum",
+                "label": "Order",
+                "default": "name",
+                "options": [
+                  {"value": "name", "label": "By name"},
+                  {"value": "played", "label": "Last played first"},
+                  {"value": "shuffle", "label": "Shuffled"}
+                ]
+              },
+              {"name": "limit", "type": "int", "label": "At most", "min": 1, "max": 100}
+            ],
+            "paged": true,
+            "seeAll": "/page/wittyboardgames",
+            "title": "Board games"
+          }
+        ],
+        "navigation": [{"id": "wittyboardgames", "type": "page", "page": "wittyboardgames", "placement": {"phone": "more", "tv": "more"}}],
+        "settings": [
+          {
+            "id": "wittyboardgames",
+            "title": "Board games",
+            "groups": [
+              {
+                "rows": [
+                  {
+                    "kind": "string",
+                    "label": "Where the list is",
+                    "key": "listUrl",
+                    "help": "A web address of a BoardGameGeek collection, or empty for the list kept here.",
+                    "maxLength": 300
+                  },
+                  {"kind": "secret", "label": "API key", "key": "apiKey"},
+                  {"kind": "int", "label": "Players in the house", "key": "household", "default": 4, "min": 1, "max": 12}
+                ],
+                "title": "The shelf"
+              },
+              {
+                "rows": [
+                  {
+                    "kind": "enum",
+                    "label": "Games for",
+                    "key": "ages",
+                    "scope": "profile",
+                    "default": "all",
+                    "options": [{"value": "all", "label": "Everyone"}, {"value": "kids", "label": "Children"}]
+                  }
+                ],
+                "title": "For you",
+                "footer": "Each profile chooses its own."
+              }
+            ],
+            "icon": "game"
+          }
+        ]
+      }
+    ],
+    "moduleViews": {"wittyboardgames": {"scoreboard": "Scoreboard"}}
+  },
+  "expected": {
+    "document": {
+      "version": 9,
+      "page": {"id": "home", "kind": "home", "title": "Home", "icon": "home", "route": "/"},
+      "root": {
+        "type": "Page",
+        "id": "page",
+        "props": {"title": "Home"},
+        "children": [
+          {
+            "type": "WidgetGrid",
+            "id": "widgets",
+            "props": {"columns": 4, "flow": true},
+            "children": [
+              {
+                "type": "Widget",
+                "id": "widget-continue",
+                "props": {"kind": "continue", "x": 0, "y": 0, "w": 2, "h": 1, "title": "Continue watching", "cardStyle": "progress"},
+                "children": [
+                  {
+                    "type": "Card",
+                    "id": "widget-continue:101",
+                    "props": {
+                      "style": "progress",
+                      "shape": "landscape",
+                      "title": "Film 1",
+                      "itemId": "101",
+                      "kind": "movie",
+                      "subtitle": "1991",
+                      "image": {"url": "/api/items/101/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
+                      "playId": "101"
+                    },
+                    "action": {"type": "navigate", "to": "/item/101"},
+                    "focus": {"order": 1, "group": "widget-continue", "default": true}
+                  },
+                  {
+                    "type": "Card",
+                    "id": "widget-continue:102",
+                    "props": {
+                      "style": "progress",
+                      "shape": "landscape",
+                      "title": "Film 2",
+                      "itemId": "102",
+                      "kind": "movie",
+                      "subtitle": "1992",
+                      "image": {"url": "/api/items/102/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
+                      "playId": "102"
+                    },
+                    "action": {"type": "navigate", "to": "/item/102"},
+                    "focus": {"order": 2, "group": "widget-continue"}
+                  },
+                  {
+                    "type": "Card",
+                    "id": "widget-continue:103",
+                    "props": {
+                      "style": "progress",
+                      "shape": "landscape",
+                      "title": "Film 3",
+                      "itemId": "103",
+                      "kind": "movie",
+                      "subtitle": "1993",
+                      "image": {"url": "/api/items/103/backdrop?w=640", "width": 640, "height": 360, "aspect": "16/9", "kind": "backdrop"},
+                      "playId": "103"
+                    },
+                    "action": {"type": "navigate", "to": "/item/103"},
+                    "focus": {"order": 3, "group": "widget-continue"}
+                  }
+                ]
+              },
+              {"type": "Widget", "id": "widget-clock", "props": {"kind": "clock", "x": 0, "y": 0, "w": 1, "h": 1, "title": "Clock"}}
+            ]
+          },
+          {
+            "type": "Shelf",
+            "id": "wittyboardgames-tonight",
+            "props": {
+              "title": "Game night for 4",
+              "cardStyle": "square",
+              "cardSize": "l",
+              "card": {"width": 250, "shape": "square", "height": 250, "aspect": "1/1"},
+              "total": 6,
+              "seeAll": {"route": "/page/wittyboardgames", "label": "See all"}
+            },
+            "children": [
+              {
+                "type": "Card",
+                "id": "wittyboardgames-tonight:bg-1",
+                "props": {
+                  "style": "square",
+                  "shape": "square",
+                  "title": "Harbour Lights",
+                  "itemId": "bg-1",
+                  "kind": "game",
+                  "subtitle": "3–5 players",
+                  "image": {
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-1.png?w=640",
+                    "width": 640,
+                    "height": 640,
+                    "aspect": "1/1",
+                    "kind": "square"
+                  }
+                },
+                "action": {"type": "navigate", "to": "/page/wittyboardgames"},
+                "focus": {"order": 4, "group": "wittyboardgames-tonight"},
+                "scope": "wittyboardgames",
+                "tokens": {"accent": "#2E7D32"}
+              },
+              {
+                "type": "Card",
+                "id": "wittyboardgames-tonight:bg-2",
+                "props": {
+                  "style": "square",
+                  "shape": "square",
+                  "title": "Seven Lanterns",
+                  "itemId": "bg-2",
+                  "kind": "game",
+                  "subtitle": "4–6 players",
+                  "image": {
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-2.png?w=640",
+                    "width": 640,
+                    "height": 640,
+                    "aspect": "1/1",
+                    "kind": "square"
+                  }
+                },
+                "action": {"type": "navigate", "to": "/page/wittyboardgames"},
+                "focus": {"order": 5, "group": "wittyboardgames-tonight"},
+                "scope": "wittyboardgames",
+                "tokens": {"accent": "#2E7D32"}
+              },
+              {
+                "type": "Card",
+                "id": "wittyboardgames-tonight:bg-3",
+                "props": {
+                  "style": "square",
+                  "shape": "square",
+                  "title": "Paper Rivers",
+                  "itemId": "bg-3",
+                  "kind": "game",
+                  "subtitle": "5–4 players",
+                  "image": {
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-3.png?w=640",
+                    "width": 640,
+                    "height": 640,
+                    "aspect": "1/1",
+                    "kind": "square"
+                  }
+                },
+                "action": {"type": "navigate", "to": "/page/wittyboardgames"},
+                "focus": {"order": 6, "group": "wittyboardgames-tonight"},
+                "scope": "wittyboardgames",
+                "tokens": {"accent": "#2E7D32"}
+              },
+              {
+                "type": "Card",
+                "id": "wittyboardgames-tonight:bg-4",
+                "props": {
+                  "style": "square",
+                  "shape": "square",
+                  "title": "The Quiet Orchard",
+                  "itemId": "bg-4",
+                  "kind": "game",
+                  "subtitle": "2–5 players",
+                  "image": {
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-4.png?w=640",
+                    "width": 640,
+                    "height": 640,
+                    "aspect": "1/1",
+                    "kind": "square"
+                  }
+                },
+                "action": {"type": "navigate", "to": "/page/wittyboardgames"},
+                "focus": {"order": 7, "group": "wittyboardgames-tonight"},
+                "scope": "wittyboardgames",
+                "tokens": {"accent": "#2E7D32"}
+              },
+              {
+                "type": "Card",
+                "id": "wittyboardgames-tonight:bg-5",
+                "props": {
+                  "style": "square",
+                  "shape": "square",
+                  "title": "Copper Kites",
+                  "itemId": "bg-5",
+                  "kind": "game",
+                  "subtitle": "3–6 players",
+                  "image": {
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-5.png?w=640",
+                    "width": 640,
+                    "height": 640,
+                    "aspect": "1/1",
+                    "kind": "square"
+                  }
+                },
+                "action": {"type": "navigate", "to": "/page/wittyboardgames"},
+                "focus": {"order": 8, "group": "wittyboardgames-tonight"},
+                "scope": "wittyboardgames",
+                "tokens": {"accent": "#2E7D32"}
+              },
+              {
+                "type": "Card",
+                "id": "wittyboardgames-tonight:bg-6",
+                "props": {
+                  "style": "square",
+                  "shape": "square",
+                  "title": "Moss and Stone",
+                  "itemId": "bg-6",
+                  "kind": "game",
+                  "subtitle": "4–4 players",
+                  "image": {
+                    "url": "/api/v2/modules/wittyboardgames/files/images/bg-6.png?w=640",
+                    "width": 640,
+                    "height": 640,
+                    "aspect": "1/1",
+                    "kind": "square"
+                  }
+                },
+                "action": {"type": "navigate", "to": "/page/wittyboardgames"},
+                "focus": {"order": 9, "group": "wittyboardgames-tonight"},
+                "scope": "wittyboardgames",
+                "tokens": {"accent": "#2E7D32"}
+              }
+            ],
+            "scope": "wittyboardgames",
+            "tokens": {"accent": "#2E7D32"}
+          }
+        ]
+      },
+      "layout": {
+        "formFactor": "desktop",
+        "scale": 2,
+        "breakpoint": "large",
+        "safeArea": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+        "focusEngine": false,
+        "density": "comfortable",
+        "spacing": {"l": 24, "m": 16, "none": 0, "s": 8, "xl": 48, "xs": 4},
+        "text": {"badge": 11, "body": 14, "caption": 12, "display": 28, "heading": 20, "pageTitle": 28, "title": 16},
+        "cards": {
+          "album": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "block": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "book": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "cart": {"shape": "landscape", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "11/10"},
+          "case": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "7/10"},
+          "channel": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "chip": {"shape": "chip", "width": {"l": 0, "m": 0, "s": 0}},
+          "circle": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "episode": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "game": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "3/4"},
+          "landscape": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "logo": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "person": {"shape": "circle", "width": {"l": 174, "m": 140, "s": 112}, "aspect": "1/1"},
+          "photo": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "plate": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "poster": {"shape": "poster", "width": {"l": 224, "m": 180, "s": 144}, "aspect": "2/3"},
+          "progress": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"},
+          "spine": {"shape": "poster", "width": {"l": 56, "m": 44, "s": 36}, "aspect": "9/50"},
+          "square": {"shape": "square", "width": {"l": 250, "m": 200, "s": 160}, "aspect": "1/1"},
+          "tile": {"shape": "landscape", "width": {"l": 400, "m": 320, "s": 256}, "aspect": "16/9"}
+        },
+        "hero": {"width": 1600, "height": 620},
+        "peek": 0,
+        "dock": {"placement": "bottom", "height": 64, "hintSize": 12},
+        "imageWidths": [120, 160, 240, 320, 480, 640, 960, 1280, 1920, 2560, 3840],
+        "budget": {
+          "maxSections": 40,
+          "eagerSections": 8,
+          "shelfItems": 20,
+          "gridItems": 60,
+          "listItems": 50,
+          "pageSize": 48,
+          "heroItems": 6,
+          "repeats": 16
+        },
+        "textLimits": {"title": 120, "subtitle": 120, "synopsis": 220, "overview": 900},
+        "externalLinks": true,
+        "canvas": {"width": 1440, "height": 900},
+        "shell": {
+          "experience": "dashboard",
+          "nav": "rail",
+          "size": 80,
+          "placements": {
+            "brand": {"visible": true},
+            "clock": {"visible": true},
+            "dock": {"visible": true},
+            "hero": {"visible": true},
+            "legend": {"visible": true},
+            "nav": {"visible": true},
+            "profile": {"visible": true},
+            "search": {"visible": true},
+            "statusBar": {"visible": false},
+            "systemDock": {"visible": false}
+          }
+        }
+      },
+      "personal": {
+        "editable": true,
+        "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
+        "sections": [
+          {"id": "shuffle", "title": "Can't decide?", "empty": true},
+          {"id": "widgets", "title": "Widgets"},
+          {"id": "hero", "title": "Featured", "empty": true},
+          {"id": "libraries", "title": "Your libraries", "empty": true},
+          {"id": "wittyboardgames-tonight", "title": "Game night for 4"},
+          {"id": "foryou", "title": "Recommended for you", "empty": true},
+          {"id": "nextup", "title": "Next up", "empty": true}
+        ],
+        "url": "/api/v2/screens/home/personal"
+      },
+      "meta": {
+        "generatedAt": "2026-11-13T19:30:00Z",
+        "etag": "W/\"sha256-cb649ecc1ae44eda98be37572630f08c\"",
+        "source": "builtin",
+        "ttlSeconds": 60
+      }
+    },
+    "layout": {
+      "page": {
+        "title": "Home",
+        "formFactor": "desktop",
+        "breakpoint": "large",
+        "density": "comfortable",
+        "contentWidth": 1392,
+        "sectionGap": 24,
+        "shell": {
+          "experience": "dashboard",
+          "nav": "rail",
+          "size": 80,
+          "placements": {
+            "brand": {"visible": true},
+            "clock": {"visible": true},
+            "dock": {"visible": true},
+            "hero": {"visible": true},
+            "legend": {"visible": true},
+            "nav": {"visible": true},
+            "profile": {"visible": true},
+            "search": {"visible": true},
+            "statusBar": {"visible": false},
+            "systemDock": {"visible": false}
+          }
+        }
+      },
+      "visible": [
+        {"id": "page", "type": "Page", "depth": 0, "role": "main", "label": "Home"},
+        {"id": "widgets", "type": "WidgetGrid", "depth": 1, "role": "group", "label": "Home", "cards": 2, "columns": 4},
+        {
+          "id": "widget-continue",
+          "type": "Widget",
+          "depth": 2,
+          "role": "region",
+          "label": "Continue watching",
+          "text": {"kind": "continue", "title": "Continue watching"},
+          "cards": 3,
+          "cardHeight": 1,
+          "columns": 2
+        },
+        {
+          "id": "widget-continue:101",
+          "type": "Card",
+          "depth": 3,
+          "role": "button",
+          "label": "Film 1, 1991",
+          "text": {"subtitle": "1991", "title": "Film 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/101"
+        },
+        {
+          "id": "widget-continue:102",
+          "type": "Card",
+          "depth": 3,
+          "role": "button",
+          "label": "Film 2, 1992",
+          "text": {"subtitle": "1992", "title": "Film 2"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/102"
+        },
+        {
+          "id": "widget-continue:103",
+          "type": "Card",
+          "depth": 3,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "widget-clock",
+          "type": "Widget",
+          "depth": 2,
+          "role": "region",
+          "label": "Clock",
+          "text": {"kind": "clock", "title": "Clock"},
+          "cards": 0,
+          "cardHeight": 1,
+          "columns": 1
+        },
+        {
+          "id": "wittyboardgames-tonight",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Game night for 4",
+          "text": {"title": "Game night for 4"},
+          "lines": {"title": 1},
+          "textSize": 16,
+          "cards": 6,
+          "cardStyle": "square",
+          "cardWidth": 250,
+          "cardHeight": 250,
+          "seeAll": "/page/wittyboardgames",
+          "scope": "wittyboardgames"
+        },
+        {
+          "id": "wittyboardgames-tonight:bg-1",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Harbour Lights, 3–5 players",
+          "text": {"subtitle": "3–5 players", "title": "Harbour Lights"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /page/wittyboardgames",
+          "scope": "wittyboardgames"
+        },
+        {
+          "id": "wittyboardgames-tonight:bg-2",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Seven Lanterns, 4–6 players",
+          "text": {"subtitle": "4–6 players", "title": "Seven Lanterns"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /page/wittyboardgames",
+          "scope": "wittyboardgames"
+        },
+        {
+          "id": "wittyboardgames-tonight:bg-3",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Paper Rivers, 5–4 players",
+          "text": {"subtitle": "5–4 players", "title": "Paper Rivers"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /page/wittyboardgames",
+          "scope": "wittyboardgames"
+        },
+        {
+          "id": "wittyboardgames-tonight:bg-4",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "The Quiet Orchard, 2–5 players",
+          "text": {"subtitle": "2–5 players", "title": "The Quiet Orchard"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /page/wittyboardgames",
+          "scope": "wittyboardgames"
+        },
+        {
+          "id": "wittyboardgames-tonight:bg-5",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Copper Kites, 3–6 players",
+          "text": {"subtitle": "3–6 players", "title": "Copper Kites"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /page/wittyboardgames",
+          "scope": "wittyboardgames"
+        },
+        {
+          "id": "wittyboardgames-tonight:bg-6",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Moss and Stone, 4–4 players",
+          "text": {"subtitle": "4–4 players", "title": "Moss and Stone"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "square 640",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /page/wittyboardgames",
+          "scope": "wittyboardgames"
+        }
+      ],
+      "focus": {
+        "order": [
+          "widget-continue:101",
+          "widget-continue:102",
+          "widget-continue:103",
+          "wittyboardgames-tonight:bg-1",
+          "wittyboardgames-tonight:bg-2",
+          "wittyboardgames-tonight:bg-3",
+          "wittyboardgames-tonight:bg-4",
+          "wittyboardgames-tonight:bg-5",
+          "wittyboardgames-tonight:bg-6"
+        ],
+        "default": "widget-continue:101",
+        "groups": {
+          "widget-continue": ["widget-continue:101", "widget-continue:102", "widget-continue:103"],
+          "wittyboardgames-tonight": [
+            "wittyboardgames-tonight:bg-1",
+            "wittyboardgames-tonight:bg-2",
+            "wittyboardgames-tonight:bg-3",
+            "wittyboardgames-tonight:bg-4",
+            "wittyboardgames-tonight:bg-5",
+            "wittyboardgames-tonight:bg-6"
+          ]
+        }
+      }
+    }
+  }
+}

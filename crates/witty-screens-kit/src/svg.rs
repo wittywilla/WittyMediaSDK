@@ -150,7 +150,7 @@ impl Painter<'_> {
                 };
                 let _ = write!(
                     self.out,
-                    "<text font-size=\"{}\" font-weight=\"{}\" text-anchor=\"{anchor}\" font-family=\"{}, system-ui, sans-serif\" data-family=\"{family}\"{}{node}>",
+                    "<text xml:space=\"preserve\" font-size=\"{}\" font-weight=\"{}\" text-anchor=\"{anchor}\" font-family=\"{}, system-ui, sans-serif\" data-family=\"{family}\"{}{node}>",
                     style.size,
                     style.weight,
                     style.family.font(),

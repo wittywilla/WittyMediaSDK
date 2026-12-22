@@ -273,7 +273,7 @@
         "kind": "library",
         "title": "Books",
         "icon": "book",
-        "route": "/library/6",
+        "route": "/library/6?tab=series",
         "params": {"library": "6", "tab": "series"}
       },
       "root": {
@@ -534,7 +534,7 @@
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-753a8e64fa49ecac532ea5a7abe8d4e4\"",
+        "etag": "W/\"sha256-de9569324597243132988101b3784e64\"",
         "source": "builtin",
         "ttlSeconds": 300
       }

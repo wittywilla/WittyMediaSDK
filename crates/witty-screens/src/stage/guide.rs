@@ -124,8 +124,7 @@ impl<'d> Pen<'_, 'd> {
         if end <= start {
             return 0.0;
         }
-        let mut head = self.heading(p, r);
-        head += self.guide_sets(p, Rect { y: r.y + head, ..r });
+        let head = self.guide_head(p, r);
         let d = self.drawn(n, r);
         let (shape, t) = (d.shape, d.tones);
         let r = Rect { y: r.y + head, ..r };

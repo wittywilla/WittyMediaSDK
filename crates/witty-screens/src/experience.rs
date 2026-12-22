@@ -214,50 +214,79 @@ pub(crate) fn styled(mut page: Page, look: Option<&Experience>) -> Page {
     page
 }
 
-/// Turns Home into a cross bar of its rows, or a grid of widgets. Notices and banners stay on top.
+/// Turns Home into a cross bar of its rows, or puts a grid of widgets before them. Notices and
+/// banners stay on top, and no row of the page is lost.
 fn restructure(list: Vec<Section>, kind: &str, st: &PageStyle) -> Vec<Section> {
     if kind != "home" || !(st.crossbar || st.widgets) {
         return list;
     }
-    let mut keep: Vec<Section> = list.iter().filter(|s| matches!(s.component.as_str(), "Notice" | "Banner")).cloned().collect();
+    let top = |s: &Section| matches!(s.component.as_str(), "Notice" | "Banner");
+    let mut keep: Vec<Section> = list.iter().filter(|s| top(s)).cloned().collect();
     if st.widgets {
+        // The tiles, then every row of the page in its order, but the one a tile already shows.
         keep.push(widgets());
+        keep.extend(list.into_iter().filter(|s| !top(s) && s.source_type() != "continueWatching"));
         return keep;
     }
-    let rows = list.iter().filter(|s| matches!(s.component.as_str(), "Shelf" | "Grid" | "Hero") && !s.source_type().is_empty());
+    let row = |s: &Section| matches!(s.component.as_str(), "Shelf" | "Grid" | "Hero") && !s.source_type().is_empty();
+    let rows: Vec<&Section> = list.iter().filter(|s| row(s)).collect();
+    if rows.is_empty() {
+        return list;
+    }
+    let listed = |s: &Section, titled: bool| {
+        let mut props = object(json!({"dense": true}));
+        if titled {
+            props.insert("title".into(), tab_label(s).into());
+        }
+        Section { component: "List".into(), props, ..s.clone() }
+    };
     let tab = |s: &Section| Section {
         id: format!("{}-tab", s.id),
         component: "Tab".into(),
         when: s.when.clone(),
         props: object(json!({"label": tab_label(s), "icon": tab_icon(s)})),
-        children: vec![Section { component: "List".into(), props: object(json!({"dense": true})), ..s.clone() }],
+        children: vec![listed(s, false)],
         ..Section::default()
     };
-    let tabs: Vec<Section> = rows.take(8).map(tab).collect();
-    if tabs.is_empty() {
-        return list;
+    // A bar has room for eight words: with more rows than that, the eighth holds all the rest,
+    // each under its own name.
+    let own = if rows.len() > CROSS_TABS { CROSS_TABS - 1 } else { rows.len() };
+    let mut tabs: Vec<Section> = rows[..own].iter().map(|s| tab(s)).collect();
+    if own < rows.len() {
+        tabs.push(Section {
+            id: "crossbar-more-tab".into(),
+            component: "Tab".into(),
+            props: object(json!({"label": "More", "icon": "more"})),
+            children: rows[own..].iter().map(|s| listed(s, true)).collect(),
+            ..Section::default()
+        });
     }
     keep.push(Section { id: "crossbar".into(), component: "CrossBar".into(), children: tabs, ..Section::default() });
+    // What isn't a row of titles (a module's table, a text) stays under the bar.
+    keep.extend(list.into_iter().filter(|s| !top(s) && !row(s)));
     keep
 }
 
+/// How many tabs a cross bar made of Home's rows has at the most.
+const CROSS_TABS: usize = 8;
+
 fn widgets() -> Section {
-    let widget = |id: &str, kind: &str, [x, y, w]: [i64; 3], when: Option<Condition>| Section {
+    let widget = |id: &str, kind: &str, w: i64, when: Option<Condition>| Section {
         id: format!("widget-{id}"),
         component: "Widget".into(),
         when,
-        props: object(json!({"kind": kind, "x": x, "y": y, "w": w, "h": 1})),
+        props: object(json!({"kind": kind, "w": w, "h": 1})),
         ..Section::default()
     };
     Section {
         id: "widgets".into(),
         component: "WidgetGrid".into(),
-        props: object(json!({"columns": 4})),
+        props: object(json!({"columns": 4, "flow": true})),
         children: vec![
-            widget("continue", "continue", [0, 0, 2], None),
-            widget("stats", "stats", [0, 1, 2], None),
-            widget("status", "serverStatus", [2, 1, 1], Some(Condition { admin: Some(true), ..Condition::default() })),
-            widget("clock", "clock", [3, 1, 1], None),
+            widget("continue", "continue", 2, None),
+            widget("stats", "stats", 2, None),
+            widget("status", "serverStatus", 1, Some(Condition { admin: Some(true), ..Condition::default() })),
+            widget("clock", "clock", 1, None),
         ],
         ..Section::default()
     }
@@ -344,6 +373,10 @@ fn style_list(list: &mut [Section], st: &PageStyle, keep: &HashSet<String>) {
                 }
             }
             _ => {}
+        }
+        // A look of flat bands takes no wash of colour behind a header.
+        if st.section_style == "band" && matches!(s.component.as_str(), "DetailHeader" | "Banner") {
+            s.props.remove("ambient");
         }
         let mut usual = |key: &str, value: &str| {
             if !value.is_empty() {

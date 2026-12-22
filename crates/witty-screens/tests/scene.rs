@@ -590,3 +590,66 @@ fn a_hero_falls_back_to_its_title_when_its_logo_has_no_address() {
     assert!(with_art > 0 && without_art == 0, "a logo with an address is drawn, one without isn't");
     assert_eq!(without_said, with_said + 1, "the title's words take the logo's place");
 }
+
+fn part<'n>(n: &'n mut Node, component: &str) -> Option<&'n mut Node> {
+    if n.component == component {
+        return Some(n);
+    }
+    n.children.iter_mut().find_map(|c| part(c, component))
+}
+
+/// A header that asks for it has a faint wash of its cover's colour behind its words: across the
+/// window, never past 16%, the words on it as readable as the theme makes them, in a dark theme
+/// and a light one. It moves nothing, and isn't drawn for more contrast, less transparency, a
+/// picture behind the words, or no colour.
+#[test]
+fn a_header_has_its_ambient_wash_and_keeps_its_words_readable() {
+    use witty_screens::scene::Colour;
+    let (mut doc, window) = documents()
+        .into_iter()
+        .find_map(|(_, mut d, w)| part(&mut d.root, "DetailHeader").is_some().then_some((d, w)))
+        .expect("a golden page has a header");
+    let own = Colour::parse("#c8a020").unwrap();
+    let washes = |doc: &Document, w: &Window, theme: &Theme| -> (Vec<Colour>, f32) {
+        let stage = Stage::new(doc, w, theme, &mut RoughMeasure);
+        let s = stage.scene(&View::default(), &mut RoughMeasure);
+        let found = s
+            .pieces
+            .iter()
+            .filter_map(|p| match p.paint {
+                Paint::Fade { from, to, down: true, .. } if from.0 >> 8 == own.0 >> 8 && to.0 & 255 == 0 && p.rect.w == w.width => {
+                    Some(from)
+                }
+                _ => None,
+            })
+            .collect();
+        (found, stage.height)
+    };
+    let dark = Theme::sample();
+    let plain = washes(&doc, &window, &dark);
+    assert!(plain.0.is_empty(), "no wash unless the page asks");
+    {
+        let h = part(&mut doc.root, "DetailHeader").unwrap();
+        h.props.insert("layout".into(), "poster".into());
+        h.props.insert("ambient".into(), true.into());
+    }
+    assert!(washes(&doc, &window, &dark).0.is_empty(), "no wash without a colour");
+    let base = washes(&doc, &window, &dark).1;
+    part(&mut doc.root, "DetailHeader").unwrap().props.insert("accent".into(), "#c8a020".into());
+    for theme in [dark.clone(), Theme::named("light").expect("a light theme"), Theme::named("paper").expect("paper")] {
+        let (found, height) = washes(&doc, &window, &theme);
+        assert_eq!(found.len(), 1, "one wash");
+        assert_eq!(height, base, "the wash moves nothing");
+        assert!(found[0].0 & 255 <= 0x29, "never more than 16%");
+        let (ground, on) = (theme.colour("bg"), found[0].over(theme.colour("bg")));
+        for ink in ["fg", "fg2"] {
+            let c = theme.colour(ink);
+            assert!(c.contrast(on) >= c.contrast(ground).min(4.5), "{ink} keeps its contrast on the wash");
+        }
+    }
+    assert!(washes(&doc, &Window { high_contrast: true, ..window.clone() }, &dark).0.is_empty(), "none for more contrast");
+    assert!(washes(&doc, &Window { reduce_transparency: true, ..window.clone() }, &dark).0.is_empty(), "none for less transparency");
+    part(&mut doc.root, "DetailHeader").unwrap().props.insert("layout".into(), "backdrop".into());
+    let pictured = part(&mut doc.root, "DetailHeader").unwrap().props.get("images").is_some_and(|i| i.get("backdrop").is_some());
+    assert!(!pictured || washes(&doc, &window, &dark).0.is_empty(), "none over a backdrop");
+}

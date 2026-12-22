@@ -1976,7 +1976,7 @@
           {
             "type": "WidgetGrid",
             "id": "widgets",
-            "props": {"columns": 4},
+            "props": {"columns": 4, "flow": true},
             "children": [
               {
                 "type": "Widget",
@@ -2021,8 +2021,298 @@
                   }
                 ]
               },
-              {"type": "Widget", "id": "widget-clock", "props": {"kind": "clock", "x": 3, "y": 1, "w": 1, "h": 1, "title": "Clock"}}
+              {"type": "Widget", "id": "widget-clock", "props": {"kind": "clock", "x": 0, "y": 0, "w": 1, "h": 1, "title": "Clock"}}
             ]
+          },
+          {
+            "type": "Shelf",
+            "id": "hero",
+            "props": {
+              "title": "Featured",
+              "cardStyle": "landscape",
+              "cardSize": "m",
+              "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
+              "total": 6
+            },
+            "children": [
+              {
+                "type": "Card",
+                "id": "hero:101",
+                "props": {
+                  "style": "landscape",
+                  "shape": "landscape",
+                  "title": "Film 1",
+                  "itemId": "101",
+                  "kind": "movie",
+                  "subtitle": "1991",
+                  "image": {"url": "/api/items/101/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "101"
+                },
+                "action": {"type": "navigate", "to": "/item/101"},
+                "focus": {"order": 4, "group": "hero"}
+              },
+              {
+                "type": "Card",
+                "id": "hero:102",
+                "props": {
+                  "style": "landscape",
+                  "shape": "landscape",
+                  "title": "Film 2",
+                  "itemId": "102",
+                  "kind": "movie",
+                  "subtitle": "1992",
+                  "image": {"url": "/api/items/102/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "102"
+                },
+                "action": {"type": "navigate", "to": "/item/102"},
+                "focus": {"order": 5, "group": "hero"}
+              },
+              {
+                "type": "Card",
+                "id": "hero:103",
+                "props": {
+                  "style": "landscape",
+                  "shape": "landscape",
+                  "title": "Film 3",
+                  "itemId": "103",
+                  "kind": "movie",
+                  "subtitle": "1993",
+                  "image": {"url": "/api/items/103/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "103"
+                },
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 6, "group": "hero"}
+              },
+              {
+                "type": "Card",
+                "id": "hero:104",
+                "props": {
+                  "style": "landscape",
+                  "shape": "landscape",
+                  "title": "Film 4",
+                  "itemId": "104",
+                  "kind": "movie",
+                  "subtitle": "1994",
+                  "image": {"url": "/api/items/104/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "104"
+                },
+                "action": {"type": "navigate", "to": "/item/104"},
+                "focus": {"order": 7, "group": "hero"}
+              },
+              {
+                "type": "Card",
+                "id": "hero:105",
+                "props": {
+                  "style": "landscape",
+                  "shape": "landscape",
+                  "title": "Film 5",
+                  "itemId": "105",
+                  "kind": "movie",
+                  "subtitle": "1995",
+                  "image": {"url": "/api/items/105/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "105"
+                },
+                "action": {"type": "navigate", "to": "/item/105"},
+                "focus": {"order": 8, "group": "hero"}
+              },
+              {
+                "type": "Card",
+                "id": "hero:106",
+                "props": {
+                  "style": "landscape",
+                  "shape": "landscape",
+                  "title": "Film 6",
+                  "itemId": "106",
+                  "kind": "movie",
+                  "subtitle": "1996",
+                  "image": {"url": "/api/items/106/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop"},
+                  "playId": "106"
+                },
+                "action": {"type": "navigate", "to": "/item/106"},
+                "focus": {"order": 9, "group": "hero"}
+              }
+            ]
+          },
+          {
+            "type": "Shelf",
+            "id": "foryou",
+            "props": {
+              "title": "Recommended for you",
+              "cardStyle": "poster",
+              "cardSize": "m",
+              "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
+              "total": 6
+            },
+            "children": [
+              {
+                "type": "Card",
+                "id": "foryou:103",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 3",
+                  "itemId": "103",
+                  "kind": "movie",
+                  "subtitle": "1993",
+                  "image": {"url": "/api/items/103/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
+                  "playId": "103"
+                },
+                "action": {"type": "navigate", "to": "/item/103"},
+                "focus": {"order": 10, "group": "foryou"}
+              },
+              {
+                "type": "Card",
+                "id": "foryou:104",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 4",
+                  "itemId": "104",
+                  "kind": "movie",
+                  "subtitle": "1994",
+                  "image": {"url": "/api/items/104/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
+                  "playId": "104"
+                },
+                "action": {"type": "navigate", "to": "/item/104"},
+                "focus": {"order": 11, "group": "foryou"}
+              },
+              {
+                "type": "Card",
+                "id": "foryou:105",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 5",
+                  "itemId": "105",
+                  "kind": "movie",
+                  "subtitle": "1995",
+                  "image": {"url": "/api/items/105/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
+                  "playId": "105"
+                },
+                "action": {"type": "navigate", "to": "/item/105"},
+                "focus": {"order": 12, "group": "foryou"}
+              },
+              {
+                "type": "Card",
+                "id": "foryou:106",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 6",
+                  "itemId": "106",
+                  "kind": "movie",
+                  "subtitle": "1996",
+                  "image": {"url": "/api/items/106/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
+                  "playId": "106"
+                },
+                "action": {"type": "navigate", "to": "/item/106"},
+                "focus": {"order": 13, "group": "foryou"}
+              },
+              {
+                "type": "Card",
+                "id": "foryou:107",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 7",
+                  "itemId": "107",
+                  "kind": "movie",
+                  "subtitle": "1997",
+                  "image": {"url": "/api/items/107/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
+                  "playId": "107"
+                },
+                "action": {"type": "navigate", "to": "/item/107"},
+                "focus": {"order": 14, "group": "foryou"}
+              },
+              {
+                "type": "Card",
+                "id": "foryou:108",
+                "props": {
+                  "style": "poster",
+                  "shape": "poster",
+                  "title": "Film 8",
+                  "itemId": "108",
+                  "kind": "movie",
+                  "subtitle": "1998",
+                  "image": {"url": "/api/items/108/poster?w=320", "width": 320, "height": 480, "aspect": "2/3", "kind": "poster"},
+                  "playId": "108"
+                },
+                "action": {"type": "navigate", "to": "/item/108"},
+                "focus": {"order": 15, "group": "foryou"}
+              }
+            ]
+          },
+          {
+            "type": "Shelf",
+            "id": "nextup",
+            "props": {
+              "title": "Next up",
+              "cardStyle": "progress",
+              "cardSize": "m",
+              "card": {"width": 420, "shape": "landscape", "height": 236, "aspect": "16/9"},
+              "more": {"url": "/api/v2/screens/home/sections/nextup/items?cursor=0"}
+            },
+            "state": "deferred"
+          },
+          {
+            "type": "Shelf",
+            "id": "view-7",
+            "props": {
+              "title": "Unwatched in 4K",
+              "cardStyle": "poster",
+              "cardSize": "m",
+              "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
+              "more": {"url": "/api/v2/screens/home/sections/view-7/items?cursor=0"}
+            },
+            "state": "deferred"
+          },
+          {
+            "type": "Shelf",
+            "id": "recent-1",
+            "props": {
+              "title": "Recently added in Films",
+              "cardStyle": "poster",
+              "cardSize": "m",
+              "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
+              "more": {"url": "/api/v2/screens/home/sections/recent-1/items?cursor=0"}
+            },
+            "state": "deferred"
+          },
+          {
+            "type": "Shelf",
+            "id": "recent-2",
+            "props": {
+              "title": "Recently added in Shows",
+              "cardStyle": "poster",
+              "cardSize": "m",
+              "card": {"width": 250, "shape": "poster", "height": 375, "aspect": "2/3"},
+              "more": {"url": "/api/v2/screens/home/sections/recent-2/items?cursor=0"}
+            },
+            "state": "deferred"
+          },
+          {
+            "type": "Shelf",
+            "id": "recent-3",
+            "props": {
+              "title": "Recently added in Music",
+              "cardStyle": "album",
+              "cardSize": "m",
+              "card": {"width": 300, "shape": "square", "height": 300, "aspect": "1/1"},
+              "more": {"url": "/api/v2/screens/home/sections/recent-3/items?cursor=0"}
+            },
+            "state": "deferred"
+          },
+          {
+            "type": "Shelf",
+            "id": "recent-4",
+            "props": {
+              "title": "Recently added in Photos",
+              "cardStyle": "photo",
+              "cardSize": "m",
+              "card": {"width": 300, "shape": "square", "height": 300, "aspect": "1/1"},
+              "more": {"url": "/api/v2/screens/home/sections/recent-4/items?cursor=0"}
+            },
+            "state": "deferred"
           },
           {
             "type": "Dock",
@@ -2102,12 +2392,23 @@
       "personal": {
         "editable": true,
         "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab", "view"],
-        "sections": [{"id": "shuffle", "title": "Can't decide?"}, {"id": "widgets", "title": "Widgets"}],
+        "sections": [
+          {"id": "shuffle", "title": "Can't decide?"},
+          {"id": "widgets", "title": "Widgets"},
+          {"id": "hero", "title": "Featured"},
+          {"id": "foryou", "title": "Recommended for you"},
+          {"id": "nextup", "title": "Next up"},
+          {"id": "view-7", "title": "Unwatched in 4K"},
+          {"id": "recent-1", "title": "Recently added in Films"},
+          {"id": "recent-2", "title": "Recently added in Shows"},
+          {"id": "recent-3", "title": "Recently added in Music"},
+          {"id": "recent-4", "title": "Recently added in Photos"}
+        ],
         "url": "/api/v2/screens/home/personal"
       },
       "meta": {
         "generatedAt": "2026-11-11T19:30:00Z",
-        "etag": "W/\"sha256-78a64b6f5bd1139a1f8dbd60204fcf56\"",
+        "etag": "W/\"sha256-5993a88533424ddae844c85b7774d78c\"",
         "source": "builtin",
         "ttlSeconds": 60
       }
@@ -2201,13 +2502,309 @@
           "cardHeight": 1,
           "columns": 1
         },
+        {
+          "id": "hero",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Featured",
+          "text": {"title": "Featured"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 6,
+          "cardStyle": "landscape",
+          "cardWidth": 420,
+          "cardHeight": 236,
+          "peek": 0.18
+        },
+        {
+          "id": "hero:101",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 1, 1991",
+          "text": {"subtitle": "1991", "title": "Film 1"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/101"
+        },
+        {
+          "id": "hero:102",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 2, 1992",
+          "text": {"subtitle": "1992", "title": "Film 2"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/102"
+        },
+        {
+          "id": "hero:103",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "hero:104",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 4, 1994",
+          "text": {"subtitle": "1994", "title": "Film 4"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/104"
+        },
+        {
+          "id": "hero:105",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 5, 1995",
+          "text": {"subtitle": "1995", "title": "Film 5"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/105"
+        },
+        {
+          "id": "hero:106",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 6, 1996",
+          "text": {"subtitle": "1996", "title": "Film 6"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "backdrop 480",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/106"
+        },
+        {
+          "id": "foryou",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Recommended for you",
+          "text": {"title": "Recommended for you"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 6,
+          "cardStyle": "poster",
+          "cardWidth": 250,
+          "cardHeight": 375,
+          "peek": 0.18
+        },
+        {
+          "id": "foryou:103",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 3, 1993",
+          "text": {"subtitle": "1993", "title": "Film 3"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 320",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/103"
+        },
+        {
+          "id": "foryou:104",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 4, 1994",
+          "text": {"subtitle": "1994", "title": "Film 4"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 320",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/104"
+        },
+        {
+          "id": "foryou:105",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 5, 1995",
+          "text": {"subtitle": "1995", "title": "Film 5"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 320",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/105"
+        },
+        {
+          "id": "foryou:106",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 6, 1996",
+          "text": {"subtitle": "1996", "title": "Film 6"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 320",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/106"
+        },
+        {
+          "id": "foryou:107",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 7, 1997",
+          "text": {"subtitle": "1997", "title": "Film 7"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 320",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/107"
+        },
+        {
+          "id": "foryou:108",
+          "type": "Card",
+          "depth": 2,
+          "role": "button",
+          "label": "Film 8, 1998",
+          "text": {"subtitle": "1998", "title": "Film 8"},
+          "lines": {"subtitle": 1, "title": 1},
+          "image": "poster 320",
+          "shows": ["title", "subtitle"],
+          "action": "navigate /item/108"
+        },
+        {
+          "id": "nextup",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Next up",
+          "state": "deferred",
+          "text": {"title": "Next up"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 4,
+          "cardStyle": "progress",
+          "cardWidth": 420,
+          "cardHeight": 236,
+          "peek": 0.18
+        },
+        {
+          "id": "view-7",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Unwatched in 4K",
+          "state": "deferred",
+          "text": {"title": "Unwatched in 4K"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 7,
+          "cardStyle": "poster",
+          "cardWidth": 250,
+          "cardHeight": 375,
+          "peek": 0.18
+        },
+        {
+          "id": "recent-1",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Recently added in Films",
+          "state": "deferred",
+          "text": {"title": "Recently added in Films"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 7,
+          "cardStyle": "poster",
+          "cardWidth": 250,
+          "cardHeight": 375,
+          "peek": 0.18
+        },
+        {
+          "id": "recent-2",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Recently added in Shows",
+          "state": "deferred",
+          "text": {"title": "Recently added in Shows"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 7,
+          "cardStyle": "poster",
+          "cardWidth": 250,
+          "cardHeight": 375,
+          "peek": 0.18
+        },
+        {
+          "id": "recent-3",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Recently added in Music",
+          "state": "deferred",
+          "text": {"title": "Recently added in Music"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 6,
+          "cardStyle": "album",
+          "cardWidth": 300,
+          "cardHeight": 300,
+          "peek": 0.18
+        },
+        {
+          "id": "recent-4",
+          "type": "Shelf",
+          "depth": 1,
+          "role": "list",
+          "label": "Recently added in Photos",
+          "state": "deferred",
+          "text": {"title": "Recently added in Photos"},
+          "lines": {"title": 1},
+          "textSize": 38,
+          "cards": 0,
+          "placeholders": 6,
+          "cardStyle": "photo",
+          "cardWidth": 300,
+          "cardHeight": 300,
+          "peek": 0.18
+        },
         {"id": "dock", "type": "Dock", "depth": 1, "role": "toolbar", "label": "Options", "text": {"placement": "bottom"}, "cards": 1, "cardHeight": 112},
         {"id": "dock:keys", "type": "KeyLegend", "depth": 2, "role": "none", "label": "", "text": {"keys": "Select · Back · Options"}, "textSize": 25}
       ],
       "focus": {
-        "order": ["shuffle", "widget-continue:103", "widget-continue:1204"],
+        "order": [
+          "shuffle",
+          "widget-continue:103",
+          "widget-continue:1204",
+          "hero:101",
+          "hero:102",
+          "hero:103",
+          "hero:104",
+          "hero:105",
+          "hero:106",
+          "foryou:103",
+          "foryou:104",
+          "foryou:105",
+          "foryou:106",
+          "foryou:107",
+          "foryou:108"
+        ],
         "default": "shuffle",
-        "groups": {"widget-continue": ["widget-continue:103", "widget-continue:1204"]}
+        "groups": {
+          "foryou": ["foryou:103", "foryou:104", "foryou:105", "foryou:106", "foryou:107", "foryou:108"],
+          "hero": ["hero:101", "hero:102", "hero:103", "hero:104", "hero:105", "hero:106"],
+          "widget-continue": ["widget-continue:103", "widget-continue:1204"]
+        }
       }
     }
   }

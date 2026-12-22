@@ -682,6 +682,13 @@ pub(crate) fn wire(experience: &str) -> Option<&'static Value> {
     WIRES.get(experience)
 }
 
+/// How close together a look of the app sets things: [`Experience::density`] alone, or "" for none it knows.
+#[cfg(feature = "scene")]
+pub(crate) fn density(experience: &str) -> &'static str {
+    static DENSITIES: LazyLock<HashMap<String, String>> = LazyLock::new(|| part!("densities"));
+    DENSITIES.get(experience).map_or("", String::as_str)
+}
+
 /// The catalogue, without any module's additions (see [`crate::ModuleSet::catalogue`]).
 pub fn catalogue() -> &'static Catalogue {
     &CATALOGUE

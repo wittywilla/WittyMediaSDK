@@ -1196,6 +1196,11 @@
           "default": 4,
           "minimum": 1,
           "maximum": 12
+        },
+        "flow": {
+          "type": "boolean",
+          "description": "The cells follow each other in their order and each row's cells fill it, at every width: a cell with nothing to show leaves no hole. Their Column and Row are not used.",
+          "default": false
         }
       },
       "additionalProperties": false
@@ -1387,7 +1392,12 @@
           "default": ["year", "runtime", "contentRating", "rating", "genres"]
         },
         "showOverview": {"type": "boolean", "description": "Show the synopsis", "default": true},
-        "showTagline": {"type": "boolean", "description": "Show the tagline", "default": true}
+        "showTagline": {"type": "boolean", "description": "Show the tagline", "default": true},
+        "ambient": {
+          "type": "boolean",
+          "description": "A faint wash of the title's own colour behind it, where no picture is behind the words. Left out by a look of flat bands, and for a person who asked for more contrast or less transparency.",
+          "default": false
+        }
       },
       "additionalProperties": false
     },
@@ -1656,6 +1666,11 @@
           "type": "string",
           "enum": ["settings", "profiles", "downloads", "remote", "nowPlaying", "pair", "collections", "player", "moduleSettings"],
           "description": "A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to."
+        },
+        "ambient": {
+          "type": "boolean",
+          "description": "A faint wash of the title's own colour behind it, where no picture is behind the words. Left out by a look of flat bands, and for a person who asked for more contrast or less transparency.",
+          "default": false
         }
       },
       "additionalProperties": false

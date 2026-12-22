@@ -50,6 +50,7 @@ fn main() {
             }
             if scene && name == "experiences" {
                 pack(&out.join("wires.json.z"), &picked(&v, "id", |e| e["wire"].clone()));
+                pack(&out.join("densities.json.z"), &picked(&v, "id", |e| e["density"].clone()));
             }
             pack(&out.join(format!("{name}.json.z")), &v);
         }

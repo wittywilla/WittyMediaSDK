@@ -27,12 +27,42 @@ pub fn frame_cases(dir: &Path) -> io::Result<Vec<FrameCase>> {
     paths.iter().map(read).collect()
 }
 
+/// What a picture of a frame is drawn with, past its case: the theme, what the person asked of
+/// their system, and the nodes shown as they are with focus, a pointer over them or pressed.
+#[derive(Debug, Clone)]
+pub struct Shown<'a> {
+    /// The theme.
+    pub theme: Theme,
+    /// The person asked for bold text.
+    pub bold_text: bool,
+    /// The person asked for more contrast.
+    pub high_contrast: bool,
+    /// The states drawn too: a node (and its part) with what it is in.
+    pub states: &'a [(&'a str, &'a str, When)],
+}
+
+impl Default for Shown<'_> {
+    fn default() -> Self {
+        Self { theme: Theme::sample(), bold_text: false, high_contrast: false, states: &[] }
+    }
+}
+
 /// The page's first window and the frame over it, as one scene in the screen's points.
 pub fn screen<'a>(frame: &'a Frame<'_>, case: &FrameCase, doc: Option<&'a Document>, measure: &mut dyn TextMeasure) -> Scene<'a> {
-    let theme = Theme::sample();
+    screen_in(frame, case, doc, &Theme::sample(), measure)
+}
+
+/// [`screen`], with the page in a theme.
+pub fn screen_in<'a>(
+    frame: &'a Frame<'_>,
+    case: &FrameCase,
+    doc: Option<&'a Document>,
+    theme: &Theme,
+    measure: &mut dyn TextMeasure,
+) -> Scene<'a> {
     let mut all = match doc.filter(|d| !d.root.children.is_empty()) {
         Some(d) => {
-            let stage = Stage::new(d, &frame.page(Some(d)), &theme, measure);
+            let stage = Stage::new(d, &frame.page(Some(d)), theme, measure);
             stage.scene(&View::default(), measure)
         }
         None => Scene::default(),
@@ -49,13 +79,23 @@ pub fn screen<'a>(frame: &'a Frame<'_>, case: &FrameCase, doc: Option<&'a Docume
 
 /// A frame case as an SVG picture of one screen.
 pub fn picture(dir: &Path, case: &FrameCase) -> io::Result<String> {
+    picture_in(dir, case, &Shown::default())
+}
+
+/// A frame case as an SVG picture of one screen, in a theme and with some of its states shown.
+pub fn picture_in(dir: &Path, case: &FrameCase, shown: &Shown<'_>) -> io::Result<String> {
     let mut text = crate::Measure::default();
-    let (menu, shell, window) = (case.menu(), case.shell(), case.window());
+    let (menu, shell) = (case.menu(), case.shell());
+    let window = witty_screens::scene::Window { bold_text: shown.bold_text, high_contrast: shown.high_contrast, ..case.window() };
+    let theme = &shown.theme;
     let doc = case.document(dir)?;
-    let frame = Frame::new(&menu, &shell, &window, &Theme::sample(), &case.server, &mut text);
-    let mut scene = screen(&frame, case, doc.as_ref(), &mut text);
+    let frame = Frame::new(&menu, &shell, &window, theme, &case.server, &mut text);
+    let mut scene = screen_in(&frame, case, doc.as_ref(), theme, &mut text);
     // A screen, not a page: what is below the window is left out.
-    scene.pieces.retain(|p| p.when == When::Always && p.rect.y < window.height);
+    scene.pieces.retain(|p| {
+        p.rect.y < window.height
+            && (p.when == When::Always || shown.states.iter().any(|(n, part, w)| p.node == *n && p.part == *part && p.when == *w))
+    });
     let mut ground = Scene::default();
     ground.pieces.push(witty_screens::scene::Piece {
         node: "screen",
@@ -63,11 +103,13 @@ pub fn picture(dir: &Path, case: &FrameCase) -> io::Result<String> {
         rect: witty_screens::scene::Rect { x: 0.0, y: 0.0, w: window.width, h: window.height },
         scroller: None,
         when: When::Always,
-        paint: witty_screens::scene::Paint::Box { fill: Theme::sample().colour("bg"), line: Default::default(), thick: 0.0, corner: 0.0 },
+        paint: witty_screens::scene::Paint::Box { fill: theme.colour("bg"), line: Default::default(), thick: 0.0, corner: 0.0 },
     });
     let n = ground.scrollers.len();
     ground.pieces.extend(scene.pieces.into_iter().map(|mut p| {
         p.scroller = p.scroller.map(|s| s + n);
+        // A state that is shown is drawn like the rest.
+        p.when = When::Always;
         p
     }));
     ground.scrollers.extend(scene.scrollers);
