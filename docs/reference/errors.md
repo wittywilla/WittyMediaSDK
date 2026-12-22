@@ -202,6 +202,12 @@ What to do: Put what people look at first at the top. Sections past the first fe
 
 What to do: Ask less often: 30 seconds or more, or not at all.
 
+## SD4009
+
+**A command no one serves.** Something on the page, written or from the sample data, runs a command that is neither one of the catalogue's nor this module's own. Pressing it gets an answer of 404.
+
+What to do: Use a command from the catalogue, such as settings.save, or declare it in the module's commands as &lt;module>:&lt;op>.
+
 ## SD5001
 
 **Renderer draws it differently.** What this build makes of the case isn't what the case says, so screens would look different from the ones that were agreed.
