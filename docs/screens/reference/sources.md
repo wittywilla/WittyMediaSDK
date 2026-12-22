@@ -160,9 +160,13 @@ Gives: movie, show, disc.
 | `content` | string | A content rating, such as PG. |
 | `minRating` | int | Out of 10. |
 | `resolution` | `4k`, `1080p`, `720p`, `sd` | Resolution |
+| `audio` | string | A language's code, such as en. |
+| `subtitle` | string | A language's code, in the file or beside it. |
+| `audioFormat` | string | Such as AC-3 5.1. |
+| `edition` | string | Such as Director's Cut. |
 | `watched` | `no`, `yes` | Watched |
 | `titles` | `video`, `show`, `disc` | Only |
-| `sort` | `title`, `added`, `released`, `creator`, `year`, `rating`, `shuffle` | Order |
+| `sort` | `title`, `added`, `released`, `creator`, `year`, `rating`, `quality`, `shuffle` | Order |
 | `desc` | bool | Reverse the order Default: `false`. |
 | `filterable` | bool | The page's FilterBar and query parameters narrow and sort this source. Default: `false`. |
 | `limit` | int | How many items it gives in all. 0 has no limit of its own; the device still pages it. |

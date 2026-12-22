@@ -1081,6 +1081,31 @@
         "id": "filters",
         "component": "FilterBar",
         "props": {
+          "fields": [
+            "genre",
+            "decade",
+            "watched",
+            "content",
+            "resolution",
+            "kind",
+            "service",
+            "studio",
+            "tag",
+            "audio",
+            "subtitle",
+            "audioFormat",
+            "edition",
+            "series",
+            "minRating"
+          ],
+          "sorts": [
+            "title",
+            "added",
+            "released",
+            "rating",
+            "quality",
+            "shuffle"
+          ],
           "target": "all"
         }
       },
@@ -1122,6 +1147,31 @@
         "id": "filters",
         "component": "FilterBar",
         "props": {
+          "fields": [
+            "genre",
+            "decade",
+            "watched",
+            "content",
+            "resolution",
+            "kind",
+            "service",
+            "studio",
+            "tag",
+            "audio",
+            "subtitle",
+            "audioFormat",
+            "edition",
+            "series",
+            "minRating"
+          ],
+          "sorts": [
+            "title",
+            "added",
+            "released",
+            "rating",
+            "quality",
+            "shuffle"
+          ],
           "target": "all"
         }
       },
@@ -1163,6 +1213,31 @@
         "id": "filters",
         "component": "FilterBar",
         "props": {
+          "fields": [
+            "genre",
+            "decade",
+            "watched",
+            "content",
+            "resolution",
+            "kind",
+            "service",
+            "studio",
+            "tag",
+            "audio",
+            "subtitle",
+            "audioFormat",
+            "edition",
+            "series",
+            "minRating"
+          ],
+          "sorts": [
+            "title",
+            "added",
+            "released",
+            "rating",
+            "quality",
+            "shuffle"
+          ],
           "target": "all"
         }
       },
