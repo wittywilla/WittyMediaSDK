@@ -880,6 +880,12 @@ What to do: Call it from a route a person called, with their token. A job that m
 
 What to do: Send -1, 0 or 1, and ask for 1 or -1 when filtering.
 
+## WM4052
+
+**No such facet.** listFacets counts items by a facet, and the where of listItems filters by one: genre, studio, network, certificate, year, decade, kind, library, tag, or a module's own field as &lt;module>.&lt;name>. Another name is refused with 400.
+
+What to do: Use one of those names. A field of an item needs its module's id in front, such as wittyplay.console.
+
 ## WM4060
 
 **A diagnose went quiet.** The host made a task for a diagnose (extends.diagnose), and the module said nothing of it with patchTask for 60 seconds, or didn't end it within 10 seconds of task.cancelled. The host failed the task, and a later patch of it is refused with 409.

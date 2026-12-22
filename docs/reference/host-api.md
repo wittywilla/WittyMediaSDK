@@ -28,6 +28,14 @@ The capabilities an admin granted, and which optional ones were refused.
 
 Answers 200: `Grants`.
 
+## reportVersion
+
+`POST /v1/version`
+
+Say whether this version of the module works.
+
+Takes `VersionReport`. Answers 204: nothing.
+
 ## listLibraries
 
 `GET /v1/libraries`
@@ -132,6 +140,7 @@ Needs the capability `library.read`.
 | --- | --- | --- | --- |
 | `library` | query | no |  |
 | `kind` | query | no |  |
+| `libraryKind` | query | no | Only the items of this kind of library. |
 | `q` | query | no | Words to search for. |
 | `ids` | query | no | Only these items: their ids separated by commas, at most 500 (an id with a comma in it can't be asked for this way). The answer holds those the person may see, in the order asked, and leaves out unknown ids and those the person may not see, without saying which. The other parameters narrow it further. |
 | `limit` | query | no |  |
@@ -139,8 +148,33 @@ Needs the capability `library.read`.
 | `detail` | query | no | true adds the typed detail object to each item. |
 | `watchedBy` | query | no | People's ids (strings) separated by commas, at most 50 (more is refused with 400): adds watched, what each of them has watched of the item, in the order asked. An unknown person is 404. Needs the capability history.read as well as library.read; without it the call is refused with 403 and WM2003. |
 | `reaction` | query | no | 1 or -1: only the items the person the call acts for liked, or disliked (0 is refused with 400 and WM4051). Needs the capability reactions.read and a person: without the capability the call is refused with 403 and WM2003, without a person with 400 and WM4050. |
+| `where` | query | no | Only the items with these facets: a JSON object of facet names, each with a value or a list of values of which one is enough, such as {"genre":"Drama","wittyplay.console":["snes","nes"]}. At most 16 names. See listFacets for the names there are; another name is refused with 400 and WM4052. |
+| `minScore` | query | no | Only the items with at least this score, 0 to 10. An item without a score doesn't fit. |
+| `sort` | query | no | What the items are put in order by: title (from A), added (from the oldest), year (from the oldest) or score (from the lowest); another word is refused with 400. The same ones go by title, and an item without the value comes last, also with desc. Left out, the order is the server's own (with ids, the order asked). |
+| `desc` | query | no | true puts them the other way round: from Z, the newest or the highest. Needs sort. |
+| `offset` | query | no | Starts after this many items, to show any part of a long list. Not with cursor. |
 
 Answers 200: `ItemPage`.
+
+## listFacets
+
+`GET /v1/facets`
+
+How many items there are of each genre, year or other facet.
+
+Needs the capability `library.read`.
+
+| Parameter | In | Required | |
+| --- | --- | --- | --- |
+| `by` | query | yes | The facets to count, separated by commas, at most 16. Another name is refused with 400 and WM4052. |
+| `library` | query | no |  |
+| `kind` | query | no |  |
+| `libraryKind` | query | no | Only the items of this kind of library. |
+| `q` | query | no | Words to search for. |
+| `where` | query | no | Only the items with these facets: a JSON object of facet names, each with a value or a list of values of which one is enough, such as {"genre":"Drama","wittyplay.console":["snes","nes"]}. At most 16 names. See listFacets for the names there are; another name is refused with 400 and WM4052. |
+| `minScore` | query | no | Only the items with at least this score, 0 to 10. An item without a score doesn't fit. |
+
+Answers 200: `ItemFacets`.
 
 ## getItem
 
