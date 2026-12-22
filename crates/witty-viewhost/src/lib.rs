@@ -29,9 +29,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 use witty_api::{Problem, module::Person};
-use witty_manifest::parental::Part;
 use witty_host::WittyHost;
 use witty_manifest::Manifest;
+use witty_manifest::parental::Part;
 
 /// The scripts of the host kit (`kit/view/`), embedded when this is built.
 mod kit {
@@ -164,6 +164,8 @@ impl ViewHost {
             .route("/api/save", get(save))
             .route("/api/view/settings", post(view_settings))
             .route("/api/view/storage", post(view_storage))
+            .route("/api/view/share", post(view_share))
+            .route("/api/view/play", post(view_play))
             .route("/api/image", post(image))
             .route("/api/socket", post(socket_url))
             .route("/api/media", post(media_url))
@@ -430,6 +432,37 @@ async fn view_settings(State(d): Shares, Json(s): Json<ViewSettings>) -> Answer 
         h.set_person_settings(&person.id, values)?;
     }
     Ok(Json(json!({ "values": h.person_settings(&person.id) })))
+}
+
+#[derive(Deserialize)]
+struct ShareAsked {
+    person: String,
+    items: Vec<String>,
+}
+
+/// The items a view's `share` asked for, for the page's share dialog: only if the person may see them all.
+async fn view_share(State(d): Shares, Json(s): Json<ShareAsked>) -> Answer {
+    let h = running(&d)?;
+    let person = person_of(&h, &s.person)?;
+    Ok(Json(json!({ "items": h.shareable(&person, &s.items)? })))
+}
+
+#[derive(Deserialize)]
+struct PlayKey {
+    person: String,
+    key: String,
+    at: Option<f64>,
+}
+
+/// What a view's `play` with a `key` of the module's own is: the module says it (`playOpen`), and the page
+/// shows it. The page has no player, so the play ends at once.
+async fn view_play(State(d): Shares, Json(p): Json<PlayKey>) -> Answer {
+    let h = running(&d)?;
+    let person = person_of(&h, &p.person)?;
+    let what = witty_api::module::PlayRef { key: Some(p.key), ..Default::default() };
+    let opened = h.open_play(&person, &what, p.at).await?;
+    h.stop_play(&opened.session);
+    Ok(Json(json!({ "at": opened.at, "playing": opened.playing })))
 }
 
 #[derive(Deserialize)]
@@ -750,14 +783,14 @@ fn kit_file(files: &[(&str, &[u8])], name: &str) -> Response {
 /// The policy a view's files are served with: a sandbox with scripts, its own files, the host
 /// kit's scripts, the pictures and media of the host, the outside hosts the view's manifest lists
 /// for pictures, the module's sockets, and for a reader view the readers' addresses.
-fn policy(host: &str, key: &str, name: &str, m: &Manifest) -> String {
+fn policy(host: &str, key: &str, name: &str, m: &Manifest, images: &[String]) -> String {
     let own = format!("http://{host}/view/{key}/{name}/");
     // The pictures of the library, and the outside hosts the view's manifest lists.
     let pictures = format!("http://{host}/api/items/");
     let media = format!("http://{host}/api/media/");
     // The vetted scripts every host serves to views.
     let kit = format!("http://{host}/api/kit/");
-    let outside: String = m.views[name].images.iter().map(|h| format!(" {h}")).collect();
+    let outside: String = images.iter().map(|h| format!(" {h}")).collect();
     // A reader view also gets the book: its pages as pictures, and its file and chapters to read.
     // The addresses can't be named one by one (a view is loaded before it opens a book), so it is
     // the folder of readers' addresses, which only a ticket made for one book and one page, chapter
@@ -789,7 +822,9 @@ async fn view(State(d): Shares, Path((key, name, file)): Path<(String, String, S
     let Some(root) = m.views.get(&name).and_then(|v| dir.join(&v.root).canonicalize().ok()) else { return none() };
     let Some(path) = root.join(&file).canonicalize().ok().filter(|f| f.starts_with(&root) && f.is_file()) else { return none() };
     let Ok(bytes) = std::fs::read(&path) else { return none() };
-    let csp = policy(&d.o.host, &key, &name, &m);
+    // A module that is off has no settings to look at, so only what its manifest lists.
+    let images = d.source.host().map_or_else(|| m.views[&name].images.clone(), |h| h.view_images(&name));
+    let csp = policy(&d.o.host, &key, &name, &m, &images);
     let kind = match path.extension().and_then(|e| e.to_str()).unwrap_or_default() {
         "html" => "text/html; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",

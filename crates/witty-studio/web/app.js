@@ -484,7 +484,7 @@ function bridge(f, name) {
   const does = {
     hello: async () => {
       const p = state.people.find((p) => p.id === person)
-      const hello = { api: '7.0', can: ['people'], module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
+      const hello = { api: '7.0', can: ['share', 'people'], module: state.manifest.id, view: name, person: { id: person, name: p?.name ?? '', ...(p?.profile && { profile: p.profile }), admin: !!p?.admin }, device, platform: PLATFORM[frame], theme: look, locale: navigator.language }
       if (reading[name]) {
         try {
           hello.params = await ask('POST', '/api/reader/open', { person, view: name, item: reading[name] })
@@ -537,13 +537,23 @@ function bridge(f, name) {
       if (p.view) { shownView = p.view; given[p.view] = JSON.stringify(p.params ?? {}); draw() }
       else toast(`It opens the page ${p.page}${p.params ? ` with ${JSON.stringify(p.params)}` : ''}`)
     },
-    play: (p) => {
-      const why = needOne(p, 'item', 'stream')
-      if (why) throw new Failed(`A host refuses this: ${why}`)
+    play: async (p) => {
+      if (['item', 'key', 'stream'].filter((k) => k in p).length !== 1) throw new Failed('A host refuses this: exactly one of item, key and stream')
+      if ('key' in p) {
+        const { at, playing } = await ask('POST', '/api/view/play', { person, key: p.key, at: p.at ?? null })
+        return toast(`It plays ${playing.title || p.key}${at ? ` from ${at} s` : ''}`)
+      }
       toast(`It plays ${p.item ?? p.stream}${p.at ? ` from ${p.at} s` : ''}${p.mini ? ' in the corner' : ''}`)
     },
+    share: async (p) => {
+      const why = needOne(p, 'item', 'items')
+      if (why) throw new Failed(`A host refuses this: ${why}`)
+      const { items } = await ask('POST', '/api/view/share', { person, items: p.items ?? [p.item] })
+      toast(`It opens the share dialog for ${p.title ?? (items.length === 1 ? items[0].title : `${items.length} items`)}`)
+      return { result: 'done' }
+    },
     cast: (p) => {
-      if (p.item !== undefined && p.view !== undefined) throw new Failed('A host refuses this: cast takes an item or a view, not both')
+      if (['item', 'key', 'view'].filter((k) => k in p).length > 1) throw new Failed('A host refuses this: cast takes one of an item, a key and a view')
       const why = badParams(p.params)
       if (why) throw new Failed(`A host refuses this: ${why}`)
       const device = DEVICES.find((d) => d.id === castTo)

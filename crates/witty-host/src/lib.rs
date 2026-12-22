@@ -1364,15 +1364,18 @@ impl WittyHost {
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket=")).map(str::to_owned);
         let given = ticket.as_deref().and_then(|t| self.check_ticket(t, r.uri().path()).ok());
         let op = routes.allow(r.method().as_str(), r.uri().path(), person, |_| given.is_some())?;
-        // The password a route with x-witty-confirm takes. Only the answer reaches the module.
-        let given_password = r.headers().get(routes::CONFIRM_PASSWORD).map(|v| v.to_str().is_ok_and(|p| self.is_password(person, p)));
-        let confirmed = routes::confirmed(routes::confirms(op), given_password)?;
-        let r = routes::limit(op, r)?;
+        let signed_in = person;
         // A ticket made for a person acts for them, when nobody signed in.
         let person = person.cloned().or_else(|| given.flatten());
         if self.hidden(person.as_ref(), Part::Route, &op.id) {
             return Err(parental::turned_off(&op.id));
         }
+        // The password a route with x-witty-confirm takes. Only the answer reaches the module.
+        let needs = routes::confirms(op);
+        let given = r.headers().get(routes::CONFIRM_PASSWORD).filter(|_| needs);
+        let given = given.map(|v| self.is_password(signed_in, v.to_str().ok())).transpose()?;
+        let confirmed = routes::confirmed(needs, given)?;
+        let r = routes::limit(op, r)?;
         // The process that answers it: the main one, or the one x-witty-process names, started on the call.
         let name = match routes::process(op) {
             "" => self.0.o.manifest.main().unwrap_or("main"),
@@ -2478,9 +2481,17 @@ impl WittyHost {
     }
 
     /// Whether a password is this person's. Everyone of a test's host has [`PASSWORD`]; an app's own host
-    /// has no passwords, so nothing there is ever confirmed.
-    fn is_password(&self, person: Option<&Person>, password: &str) -> bool {
-        !self.0.o.app && person.is_some() && password == PASSWORD
+    /// has no passwords, so nothing there is ever confirmed. Wrong ones are counted for the person, and
+    /// slowed down past a few.
+    fn is_password(&self, person: Option<&Person>, password: Option<&str>) -> Result<bool, Problem> {
+        let (Some(person), Some(password), false) = (person, password, self.0.o.app) else { return Ok(false) };
+        let mut s = self.state();
+        s.guesses.begin(&person.id)?;
+        let right = password == PASSWORD;
+        if right {
+            s.guesses.right(&person.id);
+        }
+        Ok(right)
     }
 
     /// Whether a page command runs only with the person's password: its `reauth` in the module's screens
@@ -2517,8 +2528,10 @@ impl WittyHost {
         let answer = async {
             // The password goes no further than this: the module hears only that it was right.
             let mut r = r.clone();
-            let given = r.params.remove("confirm").map(|c| c["password"].as_str().is_some_and(|p| self.is_password(person, p)));
-            let confirmed = routes::confirmed(self.needs_password(name), given)?;
+            let given = r.params.remove("confirm");
+            let needs = self.needs_password(name);
+            let given = given.filter(|_| needs).map(|c| self.is_password(person, c["password"].as_str())).transpose()?;
+            let confirmed = routes::confirmed(needs, given)?;
             let mut asked = self.asked(person, main, Duration::from_secs(30));
             asked.context.confirmed = confirmed.then_some(true);
             let l = self.process("")?.acquire().await?;

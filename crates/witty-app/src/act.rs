@@ -145,6 +145,10 @@ pub async fn command(core: &Arc<Core>, a: &Action, screen: &str, section: &str) 
 async fn modules(core: &Core, spec: &CommandSpec, a: &Action, screen: &str, section: &str) -> Result<Answer, Problem> {
     let mut params: BTreeMap<String, Value> = a.params.clone().into_iter().collect();
     core.real(&mut params).await;
+    // The person's password is for the host, never for a route.
+    if !spec.ui_command() {
+        params.remove("confirm");
+    }
     // A library is on a page by its number, and the module knows it by the host's id.
     let mut item = a.item.clone();
     if item.parse::<i64>().is_ok()

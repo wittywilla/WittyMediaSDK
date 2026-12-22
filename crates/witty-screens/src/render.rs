@@ -1219,6 +1219,8 @@ impl<'a> Renderer<'a> {
             a.reauth = "passwordAndCode".into();
         }
         a.params = p.object("params").into_iter().flatten().map(|(k, v)| (k.clone(), self.resolve_value(v))).collect();
+        // Only the app puts the person's password there, so a page can't send guesses of its own.
+        a.params.remove("confirm");
         if let Some(u) = p.object("upload") {
             a.kind = "upload".into();
             for key in ["name", "accept", "maxMb"] {

@@ -688,6 +688,12 @@ What to do: Give the password of the account that is signed in.
 
 What to do: Turn the switch on in the profile's limits, or don't offer the person what calls this: everything guarded is already left out of the lists.
 
+## WM2013
+
+**Too many tries.** The password that confirms something was wrong too often. Each further try has to wait longer, and until then a right one is refused too. The module isn't called.
+
+What to do: Wait for as long as Retry-After says.
+
 ## WM3000
 
 **It failed without saying why.** The other side answered with an error that isn't a problem document.

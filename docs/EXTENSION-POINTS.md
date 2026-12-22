@@ -762,7 +762,7 @@ server checks what they typed:
 | An app's own request | The same headers |
 
 The module hears only `cx.confirmed()`, which is true only when the server checked the password with this
-request. Without one the answer is 403 WM4062, and with a wrong one 403 WM2011: the module isn't called. An app
+request. Without one the answer is 403 WM4062, and with a wrong one 403 WM2011: the module isn't called. Wrong ones are counted as at sign-in: after a few, each has to wait longer (429 WM2013 with `Retry-After`), and until then a right one is refused too. An app
 that gets WM4062 for something it didn't expect asks for the password and sends the request once more. An app or a
 host that doesn't know any of this refuses, and so does an app on its own, which has no passwords. A server slows
 down guesses as it does at sign-in.
