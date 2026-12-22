@@ -698,6 +698,14 @@
           "submitLabel": "Save",
           "title": "Rules"
         },
+        "when": {
+          "not": {
+            "profileKind": [
+              "kids",
+              "guest"
+            ]
+          }
+        },
         "children": [
           {
             "id": "fields",
@@ -840,6 +848,14 @@
           "op": "collection.create",
           "submitLabel": "Make the list",
           "title": "A new list"
+        },
+        "when": {
+          "not": {
+            "profileKind": [
+              "kids",
+              "guest"
+            ]
+          }
         },
         "children": [
           {
