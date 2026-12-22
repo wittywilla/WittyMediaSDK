@@ -5,15 +5,16 @@
 //!
 //! An AppContainer process is checked twice for everything it opens: once as the person it runs as,
 //! and once as the AppContainer, which is let in only where its SID (or every AppContainer's) is
-//! named. Its token has no capabilities, so it has no network, not even this computer's own ports.
-//! The Job object holds it alone (it can't start a program) and holds its memory.
+//! named. Its token has no capabilities unless [`Network::Open`] gives it the network's, so it has
+//! no network, not even this computer's own ports. The Job object holds it alone (unless it may
+//! start programs, which are then in the same AppContainer and job) and holds its memory.
 //!
 //! Setting a folder's permissions walks everything in it, so it is done once, by
 //! [`Sandbox::prepare`], and not each time a program starts.
 
 #![allow(unsafe_code)]
 
-use crate::{Launch, Sandbox};
+use crate::{Launch, Network, Sandbox};
 use std::{
     ffi::{OsStr, c_void},
     io,
@@ -23,10 +24,14 @@ use std::{
     },
     path::Path,
     ptr::{null, null_mut},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use windows_sys::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, HANDLE, HANDLE_FLAG_INHERIT, LocalFree, SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    Foundation::{
+        ERROR_ALREADY_EXISTS, ERROR_MORE_DATA, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, LocalFree, SetHandleInformation,
+        WAIT_OBJECT_0, WAIT_TIMEOUT,
+    },
     Security::{
         ACL,
         Authorization::{
@@ -34,9 +39,11 @@ use windows_sys::Win32::{
             GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SDDL_REVISION_1, SE_FILE_OBJECT, SetEntriesInAclW,
             SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
         },
-        CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, FreeSid,
+        CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, FreeSid,
         Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName},
-        OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+        OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SECURITY_MAX_SID_SIZE,
+        SID_AND_ATTRIBUTES, WinCapabilityInternetClientServerSid, WinCapabilityInternetClientSid,
+        WinCapabilityPrivateNetworkClientServerSid,
     },
     Storage::FileSystem::{DELETE, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE},
     System::{
@@ -44,16 +51,18 @@ use windows_sys::Win32::{
             CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_JOB_MEMORY,
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_UILIMIT_DESKTOP, JOB_OBJECT_UILIMIT_DISPLAYSETTINGS,
             JOB_OBJECT_UILIMIT_EXITWINDOWS, JOB_OBJECT_UILIMIT_GLOBALATOMS, JOB_OBJECT_UILIMIT_HANDLES, JOB_OBJECT_UILIMIT_READCLIPBOARD,
-            JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOB_OBJECT_UILIMIT_WRITECLIPBOARD, JOBOBJECT_BASIC_UI_RESTRICTIONS,
-            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation,
-            QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
+            JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOB_OBJECT_UILIMIT_WRITECLIPBOARD, JOBOBJECT_BASIC_PROCESS_ID_LIST,
+            JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
+            JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+            TerminateJobObject,
         },
+        RemoteDesktop::ProcessIdToSessionId,
         Threading::{
             CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT,
             GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
             PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-            UpdateProcThreadAttribute, WaitForSingleObject,
+            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, RegisterWaitForSingleObject, STARTF_USESTDHANDLES,
+            STARTUPINFOEXW, UnregisterWaitEx, UpdateProcThreadAttribute, WT_EXECUTEONLYONCE, WaitForSingleObject,
         },
     },
 };
@@ -94,11 +103,113 @@ impl Sandbox {
         Ok(())
     }
 
-    /// Starts a program in the sandbox, which [`prepare`](Self::prepare) made ready. The program
-    /// must be in a folder or be a file it may read. It is ended when the [`Sandboxed`] is dropped.
+    /// Starts a program alone in the sandbox: a [`room`](Self::room) for one, and the program in it.
+    /// It is ended when the [`Sandboxed`] is dropped.
     pub fn spawn(&self, launch: &Launch, stdio: Stdio) -> io::Result<Sandboxed> {
-        let sid = Sid::derive(&self.name)?;
-        let job = self.job()?;
+        self.room(1)?.spawn(launch, stdio)
+    }
+
+    /// A place where up to `most` programs the host starts run together: they share the memory
+    /// limit, can reach each other's ports, and end together. None of them can start another,
+    /// unless the sandbox may start [`programs`](Self::programs): then there is no such number.
+    pub fn room(&self, most: u32) -> io::Result<Room> {
+        Ok(Room { job: Arc::new(self.job(most)?), sandbox: self.clone() })
+    }
+
+    /// The addresses of a pipe called `name` that a program in this sandbox makes for the host to
+    /// open. An AppContainer can make pipes only in a place of its own, which it calls `LOCAL`.
+    pub fn pipe(&self, name: &str) -> io::Result<Pipe> {
+        let mut session = 0;
+        // SAFETY: session receives this process's session; a program it starts has the same.
+        if unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } == 0 {
+            return Err(last("finding this session"));
+        }
+        let sid = Sid::derive(&self.name)?.string()?;
+        Ok(Pipe {
+            inside: format!(r"\\.\pipe\LOCAL\{name}"),
+            outside: format!(r"\\.\pipe\Sessions\{session}\AppContainerNamedObjects\{sid}\{name}"),
+        })
+    }
+
+    /// A security descriptor for a named pipe that this sandbox, and only it, may open to read and
+    /// write: the way out it is handed, such as the egress proxy's pipe. Give
+    /// [`PipeSecurity::as_ptr`] to the pipe's creation, such as Tokio's
+    /// `ServerOptions::create_with_security_attributes_raw`.
+    pub fn pipe_security(&self) -> io::Result<PipeSecurity> {
+        let sid = Sid::derive(&self.name)?.string()?;
+        // Protected (no inherited entries). The system and the pipe's owner have all of it; the
+        // AppContainer may read and write. An AppContainer runs at low integrity, and a pipe is
+        // labelled medium unless it says otherwise, which would stop it writing; so it says low.
+        let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;GRGW;;;{sid})S:(ML;;NW;;;LW)");
+        let w = wide(OsStr::new(&sddl));
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: w is a NUL-terminated wide string; sd receives a LocalAlloc'd descriptor.
+        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(w.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) } == 0 {
+            return Err(last("making the pipe's security"));
+        }
+        let attrs =
+            Box::new(SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 });
+        Ok(PipeSecurity { attrs })
+    }
+
+    fn job(&self, most: u32) -> io::Result<OwnedHandle> {
+        // SAFETY: no name and default security: a new, unnamed job.
+        let h = unsafe { CreateJobObjectW(null(), null()) };
+        if h.is_null() {
+            return Err(last("making its job"));
+        }
+        // SAFETY: h is a new job handle, ours.
+        let job = unsafe { OwnedHandle::from_raw_handle(h) };
+        // SAFETY: all-zero is a valid limit information with nothing set.
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+        let b = &mut info.BasicLimitInformation;
+        b.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+        if !self.programs {
+            b.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+            b.ActiveProcessLimit = most;
+        }
+        if let Some(m) = self.memory {
+            b.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+            info.JobMemoryLimit = usize::try_from(m).unwrap_or(usize::MAX);
+        }
+        set_job(&job, JobObjectExtendedLimitInformation, &info)?;
+        let ui = JOBOBJECT_BASIC_UI_RESTRICTIONS {
+            UIRestrictionsClass: JOB_OBJECT_UILIMIT_DESKTOP
+                | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS
+                | JOB_OBJECT_UILIMIT_EXITWINDOWS
+                | JOB_OBJECT_UILIMIT_GLOBALATOMS
+                | JOB_OBJECT_UILIMIT_HANDLES
+                | JOB_OBJECT_UILIMIT_READCLIPBOARD
+                | JOB_OBJECT_UILIMIT_WRITECLIPBOARD
+                | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS,
+        };
+        set_job(&job, JobObjectBasicUIRestrictions, &ui)?;
+        Ok(job)
+    }
+}
+
+/// The addresses of a pipe a sandboxed program makes. See [`Sandbox::pipe`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pipe {
+    /// Where the program makes it.
+    pub inside: String,
+    /// Where the host finds it.
+    pub outside: String,
+}
+
+/// Where the programs of one sandbox run together. See [`Sandbox::room`]. When the last of the room
+/// and its programs' [`Sandboxed`] is dropped, everything in it ends.
+#[derive(Debug, Clone)]
+pub struct Room {
+    job: Arc<OwnedHandle>,
+    sandbox: Sandbox,
+}
+
+impl Room {
+    /// Starts a program in the sandbox, which [`Sandbox::prepare`] made ready. The program must be in
+    /// a folder or be a file it may read.
+    pub fn spawn(&self, launch: &Launch, stdio: Stdio) -> io::Result<Sandboxed> {
+        let sid = Sid::derive(&self.sandbox.name)?;
         let program: Vec<u16> = wide(launch.program.as_os_str());
         let mut line = Vec::new();
         quote(launch.program.as_os_str(), &mut line)?;
@@ -129,13 +240,23 @@ impl Sandbox {
             }
         }
 
-        let caps = SECURITY_CAPABILITIES { AppContainerSid: sid.0, Capabilities: null_mut(), CapabilityCount: 0, Reserved: 0 };
-        let jobs = [job.as_raw_handle()];
+        let mut known = capabilities(self.sandbox.network)?;
+        let mut held: Vec<SID_AND_ATTRIBUTES> =
+            known.iter_mut().map(|s| SID_AND_ATTRIBUTES { Sid: s.as_mut_ptr().cast(), Attributes: SE_GROUP_ENABLED }).collect();
+        let caps = SECURITY_CAPABILITIES {
+            AppContainerSid: sid.0,
+            Capabilities: if held.is_empty() { null_mut() } else { held.as_mut_ptr() },
+            CapabilityCount: held.len() as u32,
+            Reserved: 0,
+        };
+        let jobs = [self.job.as_raw_handle()];
         let policy = CHILD_PROCESS_RESTRICTED;
-        let mut attrs = Attributes::new(if inherit.is_empty() { 3 } else { 4 })?;
+        let mut attrs = Attributes::new(4)?;
         attrs.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &caps)?;
         attrs.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs)?;
-        attrs.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &policy)?;
+        if !self.sandbox.programs {
+            attrs.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &policy)?;
+        }
         if !inherit.is_empty() {
             attrs.set_slice(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &inherit)?;
         }
@@ -153,8 +274,8 @@ impl Sandbox {
         let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
         // SAFETY: every pointer is to a NUL-terminated wide string, the environment block, the
         // attribute list or a struct above, each of which lives until the call returns; `line` is
-        // mutable as CreateProcessW asks. The attributes point at caps, jobs, policy and inherit,
-        // which also outlive it.
+        // mutable as CreateProcessW asks. The attributes point at caps (and the SIDs in held and
+        // known), jobs, policy and inherit, which also outlive it.
         let ok = unsafe {
             CreateProcessW(
                 program.as_ptr(),
@@ -175,61 +296,77 @@ impl Sandbox {
         // SAFETY: CreateProcessW succeeded, so both handles are new and ours.
         let (process, _thread) = unsafe { (OwnedHandle::from_raw_handle(pi.hProcess), OwnedHandle::from_raw_handle(pi.hThread)) };
         drop(stdio); // the program has its own copies
-        Ok(Sandboxed { process, job, pid: pi.dwProcessId })
+        Ok(Sandboxed { told: None, process, job: self.job.clone(), pid: pi.dwProcessId })
     }
 
-    /// A security descriptor for a named pipe that this sandbox, and only it, may open to read and
-    /// write: the way out it is handed, such as the egress proxy's pipe. Give
-    /// [`PipeSecurity::as_ptr`] to the pipe's creation, such as Tokio's
-    /// `ServerOptions::create_with_security_attributes_raw`.
-    pub fn pipe_security(&self) -> io::Result<PipeSecurity> {
-        let sid = Sid::derive(&self.name)?.string()?;
-        // Protected (no inherited entries). The system and the pipe's owner have all of it; the
-        // AppContainer may read and write. An AppContainer runs at low integrity, and a pipe is
-        // labelled medium unless it says otherwise, which would stop it writing; so it says low.
-        let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;GRGW;;;{sid})S:(ML;;NW;;;LW)");
-        let w = wide(OsStr::new(&sddl));
-        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
-        // SAFETY: w is a NUL-terminated wide string; sd receives a LocalAlloc'd descriptor.
-        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(w.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) } == 0 {
-            return Err(last("making the pipe's security"));
+    /// Ends everything in it now.
+    pub fn kill(&self) -> io::Result<()> {
+        // SAFETY: the job handle is ours and open.
+        if unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) } == 0 {
+            return Err(last("ending its job"));
         }
-        let attrs =
-            Box::new(SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 });
-        Ok(PipeSecurity { attrs })
+        Ok(())
     }
 
-    fn job(&self) -> io::Result<OwnedHandle> {
-        // SAFETY: no name and default security: a new, unnamed job.
-        let h = unsafe { CreateJobObjectW(null(), null()) };
-        if h.is_null() {
-            return Err(last("making its job"));
+    /// The processes in it now: those the host started, and what they started.
+    pub fn members(&self) -> io::Result<Vec<u32>> {
+        let mut most = 32;
+        loop {
+            // The list's two counts take one usize-aligned place, then one usize for each process.
+            let mut buf = vec![0_usize; most + size_of::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() / size_of::<usize>()];
+            // SAFETY: the job handle is ours; buf is aligned for the list and has the size given.
+            let ok = unsafe {
+                QueryInformationJobObject(
+                    self.job.as_raw_handle(),
+                    JobObjectBasicProcessIdList,
+                    buf.as_mut_ptr().cast(),
+                    size_of_val(buf.as_slice()) as u32,
+                    null_mut(),
+                )
+            };
+            if ok == 0 {
+                let e = last("listing its job");
+                if io::Error::last_os_error().raw_os_error() != Some(ERROR_MORE_DATA as i32) || most > 1 << 16 {
+                    return Err(e);
+                }
+                most *= 4;
+                continue;
+            }
+            let list: *const JOBOBJECT_BASIC_PROCESS_ID_LIST = buf.as_ptr().cast();
+            // SAFETY: the call filled in the list, whose counts say how many numbers follow, all in buf.
+            let ids = unsafe {
+                std::slice::from_raw_parts((&raw const (*list).ProcessIdList).cast::<usize>(), (*list).NumberOfProcessIdsInList as usize)
+            };
+            return Ok(ids.iter().filter_map(|p| u32::try_from(*p).ok()).collect());
         }
-        // SAFETY: h is a new job handle, ours.
-        let job = unsafe { OwnedHandle::from_raw_handle(h) };
-        // SAFETY: all-zero is a valid limit information with nothing set.
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-        let b = &mut info.BasicLimitInformation;
-        b.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
-        b.ActiveProcessLimit = 1;
-        if let Some(m) = self.memory {
-            b.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
-            info.JobMemoryLimit = usize::try_from(m).unwrap_or(usize::MAX);
-        }
-        set_job(&job, JobObjectExtendedLimitInformation, &info)?;
-        let ui = JOBOBJECT_BASIC_UI_RESTRICTIONS {
-            UIRestrictionsClass: JOB_OBJECT_UILIMIT_DESKTOP
-                | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS
-                | JOB_OBJECT_UILIMIT_EXITWINDOWS
-                | JOB_OBJECT_UILIMIT_GLOBALATOMS
-                | JOB_OBJECT_UILIMIT_HANDLES
-                | JOB_OBJECT_UILIMIT_READCLIPBOARD
-                | JOB_OBJECT_UILIMIT_WRITECLIPBOARD
-                | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS,
-        };
-        set_job(&job, JobObjectBasicUIRestrictions, &ui)?;
-        Ok(job)
     }
+}
+
+/// `SE_GROUP_ENABLED`: the capability is on.
+const SE_GROUP_ENABLED: u32 = 0x4;
+
+/// Room for any SID, aligned as one must be.
+type AnySid = [u32; SECURITY_MAX_SID_SIZE as usize / 4];
+
+/// The capabilities of a network, as SIDs.
+fn capabilities(network: Network) -> io::Result<Vec<AnySid>> {
+    let all: &[i32] = match network {
+        Network::None => &[],
+        Network::Open => {
+            &[WinCapabilityInternetClientSid, WinCapabilityInternetClientServerSid, WinCapabilityPrivateNetworkClientServerSid]
+        }
+    };
+    all.iter()
+        .map(|kind| {
+            let mut sid: AnySid = [0; SECURITY_MAX_SID_SIZE as usize / 4];
+            let mut size = size_of_val(&sid) as u32;
+            // SAFETY: sid is aligned, and has the size given.
+            if unsafe { CreateWellKnownSid(*kind, null_mut(), sid.as_mut_ptr().cast(), &mut size) } == 0 {
+                return Err(last("naming a capability"));
+            }
+            Ok(sid)
+        })
+        .collect()
 }
 
 /// Undoes [`Sandbox::prepare`]: takes the AppContainer's permissions off these folders, and
@@ -246,12 +383,54 @@ pub fn remove(name: &str, paths: &[&Path]) -> io::Result<()> {
     if hr < 0 { Err(code("removing its AppContainer", hr)) } else { Ok(()) }
 }
 
-/// A program running in a sandbox. Dropping it ends the program.
+/// A program running in a sandbox. When it is dropped, with the [`Room`] the program is in, the
+/// program ends.
 #[derive(Debug)]
 pub struct Sandboxed {
+    // Before the process, as it waits on that handle.
+    told: Option<Told>,
     process: OwnedHandle,
-    job: OwnedHandle,
+    job: Arc<OwnedHandle>,
     pid: u32,
+}
+
+type Hears = Mutex<Option<Box<dyn FnOnce() + Send>>>;
+
+/// A wait for a process to end. Dropped, it is over: nothing is called any more.
+struct Told {
+    wait: HANDLE,
+    hears: *mut Hears,
+}
+
+// SAFETY: a wait handle may be used from any thread, and what hears is behind a Mutex and is Send.
+unsafe impl Send for Told {}
+// SAFETY: nothing is done with it through a shared reference.
+unsafe impl Sync for Told {}
+
+impl std::fmt::Debug for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Told").finish_non_exhaustive()
+    }
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        // SAFETY: the wait is ours. INVALID_HANDLE_VALUE makes this return only when no call of
+        // `over` is running or to come, so what it uses can be freed after it, once.
+        unsafe {
+            UnregisterWaitEx(self.wait, INVALID_HANDLE_VALUE);
+            drop(Box::from_raw(self.hears));
+        }
+    }
+}
+
+/// What Windows calls, from a thread of its own, when the process has ended.
+unsafe extern "system" fn over(hears: *mut c_void, _: bool) {
+    // SAFETY: this is the Hears given with the wait, which Told keeps until no call can come.
+    let hears = unsafe { &*hears.cast::<Hears>() };
+    if let Some(f) = hears.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+        f();
+    }
 }
 
 impl Sandboxed {
@@ -279,7 +458,27 @@ impl Sandboxed {
         }
     }
 
-    /// Ends it now.
+    /// Calls `f` once, when it has ended, from a thread of the system's: no thread waits for it. `f`
+    /// must be quick, and must not drop this.
+    pub fn when_ended(&mut self, f: impl FnOnce() + Send + 'static) -> io::Result<()> {
+        self.told = None;
+        let hears: *mut Hears = Box::into_raw(Box::new(Mutex::new(Some(Box::new(f)))));
+        let mut wait = null_mut();
+        // SAFETY: the process handle outlives the wait, which Told ends first; hears lives until then.
+        let ok = unsafe {
+            RegisterWaitForSingleObject(&mut wait, self.process.as_raw_handle(), Some(over), hears.cast(), INFINITE, WT_EXECUTEONLYONCE)
+        };
+        if ok == 0 {
+            let e = last("waiting for it");
+            // SAFETY: nothing was registered, so this is the only pointer to it.
+            drop(unsafe { Box::from_raw(hears) });
+            return Err(e);
+        }
+        self.told = Some(Told { wait, hears });
+        Ok(())
+    }
+
+    /// Ends it now, with everything in its room.
     pub fn kill(&self) -> io::Result<()> {
         // SAFETY: the job handle is ours and open.
         if unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) } == 0 {
@@ -288,7 +487,7 @@ impl Sandboxed {
         Ok(())
     }
 
-    /// The most memory it has committed at once, in bytes.
+    /// The most memory its room has committed at once, in bytes.
     pub fn peak_memory(&self) -> io::Result<u64> {
         // SAFETY: all-zero is valid for the query to fill in.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
@@ -323,6 +522,16 @@ impl PipeSecurity {
     /// A pointer to the `SECURITY_ATTRIBUTES`, valid as long as this lives.
     pub fn as_ptr(&self) -> *mut c_void {
         (&raw const *self.attrs).cast_mut().cast()
+    }
+
+    /// Makes one instance of a pipe with it.
+    pub fn create(
+        &self,
+        options: &tokio::net::windows::named_pipe::ServerOptions,
+        address: &str,
+    ) -> io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
+        // SAFETY: the pointer is to valid SECURITY_ATTRIBUTES, which live past this call.
+        unsafe { options.create_with_security_attributes_raw(address, self.as_ptr()) }
     }
 }
 
@@ -558,7 +767,10 @@ fn environment(env: &[(std::ffi::OsString, std::ffi::OsString)]) -> io::Result<V
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "an environment variable's name or value can't be passed on"));
     }
     let upper = |k: &[u16]| String::from_utf16_lossy(k).to_uppercase();
+    // Of a name given twice, the last holds, as with `std::process::Command`.
+    vars.reverse();
     vars.sort_by_cached_key(|(k, _)| upper(k));
+    vars.dedup_by(|b, a| upper(&b.0) == upper(&a.0));
     let mut out = Vec::new();
     for (k, v) in vars {
         out.extend(k);
@@ -613,6 +825,8 @@ mod tests {
         let e = |k: &str, v: &str| (k.into(), v.into());
         let block = environment(&[e("b", "2"), e("A", "1")]).unwrap();
         assert_eq!(String::from_utf16_lossy(&block), "A=1\0b=2\0\0");
+        let twice = environment(&[e("Path", "1"), e("b", "2"), e("PATH", "3")]).unwrap();
+        assert_eq!(String::from_utf16_lossy(&twice), "b=2\0PATH=3\0\0", "the last holds");
         assert_eq!(environment(&[]).unwrap(), [0, 0]);
         assert!(environment(&[e("a=b", "c")]).is_err());
     }

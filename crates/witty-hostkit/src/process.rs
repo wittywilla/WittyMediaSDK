@@ -3,13 +3,17 @@
 
 //! The supervisor of one program.
 
-use crate::usage::{self, Usage};
+use crate::{
+    contained::Contained,
+    usage::{self, Usage},
+};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use jiff::Timestamp;
 use std::{
     collections::HashMap,
     fmt,
     path::PathBuf,
+    pin::Pin,
     process::Stdio,
     sync::{
         Arc, Mutex, MutexGuard,
@@ -18,8 +22,8 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader},
-    process::{ChildStdin, Command},
+    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
+    process::Command,
     sync::watch,
 };
 use witty_api::{
@@ -27,6 +31,9 @@ use witty_api::{
     module::{HealthStatus, ModuleClient, RequestContext},
     rt::{self, Http},
 };
+
+#[cfg(windows)]
+use std::os::windows::process::ExitStatusExt;
 
 /// What a process is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -157,6 +164,10 @@ pub struct Config {
     pub policy: Policy,
     /// What a helper process (`helper: true`) gets besides; `None` for any other process.
     pub helper: Option<Helper>,
+    /// The sandbox it is started in, on a system where that is put round it from outside
+    /// (Windows). `None` starts it as `command` says, which may lead through a launcher that
+    /// limits itself. A process that has one is never started without it.
+    pub sandbox: Option<Contained>,
     /// Makes its first token.
     pub token: Arc<dyn Fn() -> (String, Timestamp) + Send + Sync>,
     /// Gets each line it prints.
@@ -271,7 +282,7 @@ struct Now {
 /// One life of the program.
 struct Life {
     pid: u32,
-    stdin: Mutex<Option<ChildStdin>>,
+    stdin: Mutex<Option<Input>>,
     http: Http,
     secret: String,
     started: Instant,
@@ -283,7 +294,40 @@ struct Life {
     /// sent to it.
     ending: AtomicBool,
     #[cfg(windows)]
-    job: Mutex<Option<win32job::Job>>,
+    held: Mutex<Option<Held>>,
+}
+
+/// What holds a program on Windows, with what it started.
+#[cfg(windows)]
+enum Held {
+    /// A job, which ends them when it is closed.
+    Job(win32job::Job),
+    /// The room of its sandbox, and its bridge there.
+    Room(witty_sandbox::Room, Option<witty_sandbox::Sandboxed>),
+}
+
+#[cfg(windows)]
+impl Drop for Held {
+    fn drop(&mut self) {
+        // A job ends what is in it when it is closed. The room is also held by what waits for the
+        // program's end, so it is told to.
+        if let Self::Room(room, _) = self {
+            let _ = room.kill(); // it may be empty already
+        }
+    }
+}
+
+/// A program that was started, before it is told anything.
+struct Begun {
+    pid: u32,
+    /// Where the host reaches its socket.
+    socket: String,
+    stdin: Input,
+    says: Vec<Output>,
+    /// How it ended, once it has. Dropped, it ends the program.
+    end: Pin<Box<dyn Future<Output = String> + Send>>,
+    #[cfg(windows)]
+    held: Option<Held>,
 }
 
 impl fmt::Debug for Process {
@@ -482,26 +526,64 @@ impl Process {
 
     async fn launch(&self) -> Result<Arc<Life>, String> {
         let c = &self.0.c;
-        let (program, args) = c.command.split_first().ok_or("there is no program to run")?;
-        let mut cmd = Command::new(program);
-        cmd.args(args).current_dir(&c.dir).env_clear().envs(basics()).envs(c.env.iter().cloned());
-        cmd.env(witty_api::wire::env::HOST_SOCKET, &c.host)
-            .env(witty_api::wire::env::MODULE_SOCKET, &c.socket)
-            .env(witty_api::wire::env::PROCESS, &c.name)
-            .env(witty_api::wire::env::MODULE, &c.module);
+        let mut env: Vec<(String, String)> =
+            basics().filter_map(|(k, v)| Some((k.to_owned(), v.into_string().ok()?))).chain(c.env.iter().cloned()).collect();
+        let mut set = |k: &str, v: &str| env.push((k.to_owned(), v.to_owned()));
+        set(witty_api::wire::env::HOST_SOCKET, &c.host);
+        set(witty_api::wire::env::PROCESS, &c.name);
+        set(witty_api::wire::env::MODULE, &c.module);
         if let Some(h) = &c.helper {
-            cmd.env(witty_api::wire::env::BUNDLED, &h.dir);
+            set(witty_api::wire::env::BUNDLED, &h.dir.to_string_lossy());
             // Only the package's own folder: the system's are never added.
             #[cfg(target_os = "linux")]
-            cmd.env("LD_LIBRARY_PATH", &h.dir);
+            set("LD_LIBRARY_PATH", &h.dir.to_string_lossy());
             match h.user_library.as_deref().map(user_library) {
-                Some(Ok(p)) => {
-                    cmd.env(witty_api::wire::env::USER_LIBRARY, p);
-                }
+                Some(Ok(p)) => set(witty_api::wire::env::USER_LIBRARY, &p.to_string_lossy()),
                 Some(Err(why)) => (c.log)(format!("The library an administrator supplied isn't given to {}: {why}", c.name)),
                 None => {}
             }
         }
+        let begun = match &c.sandbox {
+            Some(b) => self.contain(b, env).await?,
+            None => self.bare(env).await?,
+        };
+        let (pid, mut stdin, over) = (begun.pid, begun.stdin, begun.end);
+        for out in begun.says {
+            tokio::spawn(lines(out, c.log.clone()));
+        }
+        let (token, expires) = (c.token)();
+        let secret = crate::secret();
+        let boot = serde_json::to_string(&witty_api::wire::Boot { token, expires, secret: secret.clone() }).map_err(|e| e.to_string())?;
+
+        let (end, ended) = watch::channel(None);
+        tokio::spawn(async move {
+            let how = over.await;
+            kill_group(pid); // what it started ends with it
+            end.send_replace(Some(how));
+        });
+        // One that ended already has nobody to read this, and is noticed below.
+        let _ = stdin.write_all(format!("{boot}\n").as_bytes()).await;
+        let _ = stdin.flush().await;
+        Ok(Arc::new(Life {
+            pid,
+            stdin: Mutex::new(Some(stdin)),
+            http: Http::new(&begun.socket),
+            secret,
+            started: Instant::now(),
+            killed: Mutex::default(),
+            ended,
+            ending: AtomicBool::new(false),
+            #[cfg(windows)]
+            held: Mutex::new(begun.held),
+        }))
+    }
+
+    /// Starts the program as the command says.
+    async fn bare(&self, env: Vec<(String, String)>) -> Result<Begun, String> {
+        let c = &self.0.c;
+        let (program, args) = c.command.split_first().ok_or("there is no program to run")?;
+        let mut cmd = Command::new(program);
+        cmd.args(args).current_dir(&c.dir).env_clear().envs(env).env(witty_api::wire::env::MODULE_SOCKET, &c.socket);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]
         cmd.process_group(0);
@@ -521,36 +603,52 @@ impl Process {
         })
         .await
         .map_err(|e| e.to_string())??;
-        let pid = child.id().ok_or("it ended at once")?;
-
-        for out in [child.stdout.take().map(boxed), child.stderr.take().map(boxed)].into_iter().flatten() {
-            tokio::spawn(lines(out, c.log.clone()));
-        }
-        let mut stdin = child.stdin.take().expect("it is piped");
-        let (token, expires) = (c.token)();
-        let secret = crate::secret();
-        let boot = serde_json::to_string(&witty_api::wire::Boot { token, expires, secret: secret.clone() }).map_err(|e| e.to_string())?;
-
-        let (end, ended) = watch::channel(None);
-        tokio::spawn(async move {
-            let how = child.wait().await.map_or_else(|e| e.to_string(), |s| s.to_string());
-            kill_group(pid); // what it started ends with it
-            end.send_replace(Some(how));
-        });
-        // One that ended already has nobody to read this, and is noticed below.
-        let _ = stdin.write_all(format!("{boot}\n").as_bytes()).await;
-        Ok(Arc::new(Life {
-            pid,
-            stdin: Mutex::new(Some(stdin)),
-            http: Http::new(&c.socket),
-            secret,
-            started: Instant::now(),
-            killed: Mutex::default(),
-            ended,
-            ending: AtomicBool::new(false),
+        Ok(Begun {
+            pid: child.id().ok_or("it ended at once")?,
+            socket: c.socket.clone(),
+            stdin: Box::new(child.stdin.take().expect("it is piped")),
+            says: [child.stdout.take().map(boxed), child.stderr.take().map(boxed)].into_iter().flatten().collect(),
+            end: Box::pin(async move { child.wait().await.map_or_else(|e| e.to_string(), |s| s.to_string()) }),
             #[cfg(windows)]
-            job: Mutex::new(job),
-        }))
+            held: job.map(Held::Job),
+        })
+    }
+
+    /// Starts the program in its sandbox.
+    #[cfg(windows)]
+    async fn contain(&self, b: &Contained, mut env: Vec<(String, String)>) -> Result<Begun, String> {
+        let c = &self.0.c;
+        let name = c.socket.strip_prefix(r"\\.\pipe\").ok_or("its socket isn't a pipe of this computer")?;
+        let at = b.sandbox.pipe(name).map_err(|e| e.to_string())?;
+        env.push((witty_api::wire::env::MODULE_SOCKET.to_owned(), at.inside));
+        let mut s = crate::contained::start(b, &c.command, &c.dir, env, c.policy.start).await?;
+        let (over, ended) = tokio::sync::oneshot::channel();
+        let tell = move || {
+            let _ = over.send(()); // nobody hears it once the host has let go
+        };
+        s.process.when_ended(tell).map_err(|e| e.to_string())?;
+        Ok(Begun {
+            pid: s.process.pid(),
+            socket: at.outside,
+            stdin: Box::new(s.stdin),
+            says: s.says.into_iter().map(boxed).collect(),
+            end: Box::pin(async move {
+                let _ = ended.await;
+                match s.process.wait(Some(Duration::ZERO)) {
+                    Ok(Some(code)) => std::process::ExitStatus::from_raw(code).to_string(),
+                    Ok(None) => "it is gone".into(),
+                    Err(e) => e.to_string(),
+                }
+            }),
+            held: Some(Held::Room(s.room, s.bridge)),
+        })
+    }
+
+    /// No other system's sandbox is put round a program from outside. One that asks for it isn't
+    /// started without.
+    #[cfg(not(windows))]
+    async fn contain(&self, _: &Contained, _: Vec<(String, String)>) -> Result<Begun, String> {
+        Err("this system has no sandbox to start it in".into())
     }
 
     async fn ready(&self, l: &Life) -> Result<(), String> {
@@ -852,11 +950,12 @@ impl Life {
         self.ending.store(true, Ordering::Relaxed);
         kill_group(self.pid);
         #[cfg(windows)]
-        drop(self.job.lock().expect("never held over a panic").take()); // closing it ends all in it
+        drop(self.held.lock().expect("never held over a panic").take()); // it ends all in it
     }
 }
 
 type Output = Box<dyn AsyncRead + Send + Unpin>;
+type Input = Box<dyn AsyncWrite + Send + Unpin>;
 
 fn boxed(r: impl AsyncRead + Send + Unpin + 'static) -> Output {
     Box::new(r)
@@ -938,8 +1037,18 @@ impl Life {
     /// program is ever counted; elsewhere the program and what it started, as the system lists them.
     fn members(&self) -> Vec<u32> {
         #[cfg(windows)]
-        if let Some(list) = self.job.lock().expect("never held over a panic").as_ref().and_then(|j| j.query_process_id_list().ok()) {
-            let list: Vec<u32> = list.into_iter().filter_map(|p| u32::try_from(p).ok()).collect();
+        {
+            let list = match self.held.lock().expect("never held over a panic").as_ref() {
+                Some(Held::Job(j)) => {
+                    j.query_process_id_list().map(|l| l.into_iter().filter_map(|p| u32::try_from(p).ok()).collect()).unwrap_or_default()
+                }
+                // The bridge is the host's, and not in the module's budget.
+                Some(Held::Room(r, bridge)) => {
+                    let bridge = bridge.as_ref().map(witty_sandbox::Sandboxed::pid);
+                    r.members().unwrap_or_default().into_iter().filter(|p| Some(*p) != bridge).collect()
+                }
+                None => Vec::new(),
+            };
             if !list.is_empty() {
                 return list;
             }

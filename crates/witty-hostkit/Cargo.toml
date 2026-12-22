@@ -34,6 +34,7 @@ witty-api.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true
 witty-manifest.workspace = true
+witty-sandbox.workspace = true
 witty-schemas.workspace = true
 
 [target.'cfg(unix)'.dependencies]
@@ -44,6 +45,7 @@ libproc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 win32job = "2"
+tokio = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 witty.workspace = true

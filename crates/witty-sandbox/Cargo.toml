@@ -25,12 +25,17 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_JobObjects",
     "Win32_System_Memory",
+    "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
 ] }
 
+[target.'cfg(windows)'.dependencies.tokio]
+workspace = true
+features = ["io-util", "macros", "net", "rt", "sync", "time"]
+
 [dev-dependencies]
 tempfile.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time"] }
 
 # Tries to get out of the sandbox, for the tests. It is no use anywhere else.
 [[bin]]

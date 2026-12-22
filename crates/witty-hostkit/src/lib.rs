@@ -6,6 +6,7 @@
 //! both start, limit and check a module in the same way.
 
 pub mod catalog;
+pub mod contained;
 pub mod egress;
 pub mod outbox;
 pub mod package;

@@ -104,19 +104,36 @@ mod windows {
         Err(io::ErrorKind::TimedOut.into())
     }
 
+    type Make = dyn Fn(&ServerOptions, &str) -> io::Result<NamedPipeServer> + Send + Sync;
+
     /// Takes connections.
-    #[derive(Debug)]
     pub struct Listener {
         address: String,
         next: NamedPipeServer,
+        make: Box<Make>,
+    }
+
+    impl std::fmt::Debug for Listener {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("Listener").field("address", &self.address).finish_non_exhaustive()
+        }
     }
 
     impl Listener {
         /// Starts to listen. It fails when another process has the name already.
         pub fn bind(address: &str) -> io::Result<Self> {
+            Self::bind_with(address, |o, a| o.create(a))
+        }
+
+        /// The same, with each instance of the pipe made by `make`: a sandbox says so who may open
+        /// it.
+        pub fn bind_with(
+            address: &str,
+            make: impl Fn(&ServerOptions, &str) -> io::Result<NamedPipeServer> + Send + Sync + 'static,
+        ) -> io::Result<Self> {
             super::check(address)?;
-            let next = ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).create(address)?;
-            Ok(Self { address: address.into(), next })
+            let next = make(ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true), address)?;
+            Ok(Self { address: address.into(), next, make: Box::new(make) })
         }
     }
 
@@ -131,7 +148,7 @@ mod windows {
         async fn accept(&mut self) -> (Accepted, ()) {
             loop {
                 let connected = self.next.connect().await;
-                match ServerOptions::new().reject_remote_clients(true).create(&self.address) {
+                match (self.make)(ServerOptions::new().reject_remote_clients(true), &self.address) {
                     Ok(next) => {
                         let taken = std::mem::replace(&mut self.next, next);
                         if connected.is_ok() {

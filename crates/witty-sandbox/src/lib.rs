@@ -12,15 +12,20 @@
 //! - **Windows:** an AppContainer with no capabilities (no network, nothing of the person's), folder
 //!   permissions for the AppContainer's SID, and a Job object that holds one process and its
 //!   memory. The way out is a named pipe that only the AppContainer may open
-//!   ([`Sandbox::pipe_security`]).
+//!   ([`Sandbox::pipe_security`]), and a bridge beside the program leads there from a port of this
+//!   computer ([`bridge`]), as programs know proxies by their port.
 //! - **Elsewhere:** not built yet.
 
 use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
+mod bridge;
+#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{PipeSecurity, Sandboxed, Stdio, remove};
+pub use bridge::{bridge, bridge_port};
+#[cfg(windows)]
+pub use windows::{Pipe, PipeSecurity, Room, Sandboxed, Stdio, remove};
 
 /// Which parts of the policy this system enforces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +46,16 @@ pub fn layers() -> Layers {
     Layers { files: on, network: on, programs: on, memory: on }
 }
 
+/// The network a sandboxed program has of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Network {
+    /// None, not even this computer's own ports, but for those of its own sandbox.
+    #[default]
+    None,
+    /// The internet and the home network, both ways. Still not this computer's own ports.
+    Open,
+}
+
 /// One sandbox: a name, which stays the same for a module from run to run, and its policy.
 #[derive(Debug, Clone)]
 pub struct Sandbox {
@@ -48,13 +63,16 @@ pub struct Sandbox {
     read: Vec<PathBuf>,
     write: Vec<PathBuf>,
     memory: Option<u64>,
+    network: Network,
+    programs: bool,
 }
 
 impl Sandbox {
-    /// A sandbox that may read and write nothing, with no memory limit. `name` says whose it is,
-    /// such as a module's id: the same name is the same sandbox, and has what it was given before.
+    /// A sandbox that may read and write nothing, with no network, no programs of its own and no
+    /// memory limit. `name` says whose it is, such as a module's id: the same name is the same
+    /// sandbox, and has what it was given before.
     pub fn new(name: &str) -> Self {
-        Self { name: name.to_owned(), read: Vec::new(), write: Vec::new(), memory: None }
+        Self { name: name.to_owned(), read: Vec::new(), write: Vec::new(), memory: None, network: Network::None, programs: false }
     }
 
     /// It may read this folder or file, and run what is in it.
@@ -72,6 +90,18 @@ impl Sandbox {
     /// The most memory it may commit, in bytes.
     pub fn memory(mut self, bytes: u64) -> Self {
         self.memory = Some(bytes);
+        self
+    }
+
+    /// The network it has of its own.
+    pub fn network(mut self, network: Network) -> Self {
+        self.network = network;
+        self
+    }
+
+    /// Whether it may start programs. They are in the same sandbox, and end with it.
+    pub fn programs(mut self, may: bool) -> Self {
+        self.programs = may;
         self
     }
 

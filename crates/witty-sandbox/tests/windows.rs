@@ -5,7 +5,6 @@
 //! tried outside it, so a test can't pass only because the probe fails everywhere.
 
 #![cfg(windows)]
-#![allow(unsafe_code)]
 
 use std::{
     io::Read,
@@ -13,7 +12,7 @@ use std::{
     time::Duration,
 };
 use tempfile::TempDir;
-use witty_sandbox::{Launch, Sandbox, Stdio, layers, remove};
+use witty_sandbox::{Launch, Network, Room, Sandbox, Sandboxed, Stdio, bridge_port, layers, remove};
 
 const GOT_OUT: u32 = 0;
 const STOPPED: u32 = 3;
@@ -53,6 +52,11 @@ impl Case {
 
     /// Runs the probe in the sandbox: its exit code and what it said.
     fn run(&self, args: &[&str]) -> (u32, String) {
+        self.run_in(&self.sandbox.room(1).unwrap(), args)
+    }
+
+    /// The same, in a room that may have others in it.
+    fn run_in(&self, room: &Room, args: &[&str]) -> (u32, String) {
         let (mut said, stderr) = std::io::pipe().unwrap();
         let launch = Launch {
             program: probe(),
@@ -60,7 +64,7 @@ impl Case {
             env: vec![("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())],
             dir: None,
         };
-        let p = self.sandbox.spawn(&launch, Stdio { stderr: Some(stderr.into()), ..Stdio::default() }).unwrap();
+        let p = room.spawn(&launch, Stdio { stderr: Some(stderr.into()), ..Stdio::default() }).unwrap();
         let mut text = String::new();
         said.read_to_string(&mut text).unwrap();
         let code = p.wait(Some(Duration::from_secs(60))).unwrap().expect("it ends");
@@ -163,11 +167,7 @@ async fn its_pipe_is_its_only_way_out() {
     let other = format!("witty-sandbox-test-{}-other", std::process::id());
 
     let security = c.sandbox.pipe_security().unwrap();
-    // SAFETY: the attributes live until the pipe is made, which this call does.
-    let server = unsafe {
-        ServerOptions::new().first_pipe_instance(true).create_with_security_attributes_raw(format!(r"\\.\pipe\{mine}"), security.as_ptr())
-    }
-    .unwrap();
+    let server = security.create(ServerOptions::new().first_pipe_instance(true), &format!(r"\\.\pipe\{mine}")).unwrap();
     let waiting = tokio::spawn(async move { server.connect().await });
     let run = |c: std::sync::Arc<Case>, name: String| tokio::task::spawn_blocking(move || c.run(&["pipe", &name]));
     let (code, why) = run(c.clone(), mine).await.unwrap();
@@ -189,4 +189,159 @@ fn its_app_data_is_its_own() {
     let mine = std::env::var("LOCALAPPDATA").unwrap();
     assert!(said.to_lowercase().starts_with(&format!(r"{}\packages\witty.", mine.to_lowercase())), "{said}");
     assert!(said.ends_with(r"\AC"), "{said}");
+}
+
+fn start(room: &Room, args: &[&str], stdio: Stdio) -> Sandboxed {
+    let launch = Launch {
+        program: probe(),
+        args: args.iter().map(Into::into).collect(),
+        // Windows' sockets don't start without it.
+        env: vec![("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())],
+        dir: None,
+    };
+    room.spawn(&launch, stdio).unwrap()
+}
+
+/// The programs it may start are in the same sandbox: none of the ways out is open to them.
+#[test]
+fn programs_it_may_start_are_held_too() {
+    let (mine, theirs) = (folder(), folder());
+    std::fs::write(theirs.path().join("a.txt"), "x").unwrap();
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // Its program is in a folder of its own, as a package is.
+    let program = mine.path().join("probe.exe");
+    std::fs::copy(probe(), &program).unwrap();
+    let mut c = Case::new("children", &[], &[mine.path()], None);
+    c.sandbox = c.sandbox.clone().programs(true);
+    let run = |args: &[&str]| {
+        let (mut said, stderr) = std::io::pipe().unwrap();
+        let launch = Launch { program: program.clone(), args: args.iter().map(Into::into).collect(), ..Launch::default() };
+        let p = c.sandbox.spawn(&launch, Stdio { stderr: Some(stderr.into()), ..Stdio::default() }).unwrap();
+        let mut text = String::new();
+        said.read_to_string(&mut text).unwrap();
+        (p.wait(Some(Duration::from_secs(60))).unwrap().expect("it ends"), text)
+    };
+    let own = mine.path().join("new.txt");
+    let (code, why) = run(&["again", "write", s(&own)]);
+    assert_eq!(code, GOT_OUT, "its program works, in its own folder: {why}");
+    let (code, why) = run(&["again", "read", s(&theirs.path().join("a.txt"))]);
+    assert_eq!(code, STOPPED, "its program read a folder it wasn't given: {why}");
+    let (code, why) = run(&["again", "connect", &l.local_addr().unwrap().to_string()]);
+    assert_eq!(code, STOPPED, "its program reached this computer's port: {why}");
+}
+
+#[test]
+fn a_room_lists_its_programs_and_ends_them_together() {
+    let c = Case::new("room", &[], &[], None);
+    let room = c.sandbox.room(2).unwrap();
+    let mut a = start(&room, &["sleep", "60"], Stdio::default());
+    let b = start(&room, &["sleep", "60"], Stdio::default());
+    let mut all = room.members().unwrap();
+    all.sort_unstable();
+    let mut want = [a.pid(), b.pid()];
+    want.sort_unstable();
+    assert_eq!(all, want);
+    let third = Launch { program: probe(), args: vec!["sleep".into(), "60".into()], ..Launch::default() };
+    assert!(room.spawn(&third, Stdio::default()).is_err(), "a third is one too many");
+
+    let (told, hears) = std::sync::mpsc::channel();
+    a.when_ended(move || told.send(()).unwrap()).unwrap();
+    assert!(hears.recv_timeout(Duration::from_millis(200)).is_err(), "it still runs");
+    room.kill().unwrap();
+    hears.recv_timeout(Duration::from_secs(10)).expect("it is told of the end");
+    assert_eq!(a.wait(None).unwrap(), Some(1));
+    assert_eq!(b.wait(Some(Duration::from_secs(10))).unwrap(), Some(1));
+    assert!(room.members().unwrap().is_empty());
+
+    // One that nobody waits for any more is never told of.
+    let room = c.sandbox.room(1).unwrap();
+    let mut a = start(&room, &["sleep", "60"], Stdio::default());
+    let (told, hears) = std::sync::mpsc::channel();
+    a.when_ended(move || told.send(()).unwrap()).unwrap();
+    drop((a, room));
+    assert!(hears.recv().is_err(), "what would hear is gone, and never was called");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_opens_the_pipe_it_makes() {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::windows::named_pipe::ClientOptions,
+    };
+    let (c, other) = (Case::new("serve", &[], &[], None), Case::new("stranger", &[], &[], None));
+    let name = format!("witty-sandbox-test-{}-serve", std::process::id());
+    let room = c.sandbox.room(1).unwrap();
+    let (said, stderr) = std::io::pipe().unwrap();
+    let _p = start(&room, &["serve", &name], Stdio { stderr: Some(stderr.into()), ..Stdio::default() });
+    let at = c.sandbox.pipe(&name).unwrap();
+    assert_eq!(at.inside, format!(r"\\.\pipe\LOCAL\{name}"));
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(said), &mut line).unwrap();
+    assert_eq!(line.trim(), "ready");
+    let outside = at.outside.strip_prefix(r"\\.\pipe\").unwrap().to_owned();
+    let (code, why) = tokio::task::spawn_blocking(move || other.run(&["pipe", &outside])).await.unwrap();
+    assert_eq!(code, STOPPED, "another sandbox opened it: {why}");
+    let mut pipe = ClientOptions::new().open(&at.outside).unwrap();
+    pipe.write_all(b"hello").await.unwrap();
+    let mut b = [0; 5];
+    pipe.read_exact(&mut b).await.unwrap();
+    assert_eq!(&b, b"hello");
+}
+
+/// The bridge gives it a port of this computer that leads to the host's pipe, and nothing else.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_bridge_leads_to_its_pipe() {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::windows::named_pipe::ServerOptions,
+    };
+    let c = std::sync::Arc::new(Case::new("bridge", &[], &[], None));
+    let at = format!(r"\\.\pipe\witty-sandbox-test-{}-bridge", std::process::id());
+    let mut server = c.sandbox.pipe_security().unwrap().create(ServerOptions::new().first_pipe_instance(true), &at).unwrap();
+    // The host answers with more than one buffer holds, and closes the pipe.
+    let answers = tokio::spawn(async move {
+        server.connect().await.unwrap();
+        let mut b = [0; 5];
+        server.read_exact(&mut b).await.unwrap();
+        server.write_all(&b).await.unwrap();
+        server.write_all(&[b'.'; 100_000]).await.unwrap();
+        // The other end must have read it all before the pipe goes.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    });
+    let room = c.sandbox.room(2).unwrap();
+    let (out, stdout) = std::io::pipe().unwrap();
+    let _bridge = start(&room, &["bridge", &at], Stdio { stdout: Some(stdout.into()), ..Stdio::default() });
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut line).unwrap();
+    let port = bridge_port(&line).expect("it says its port").to_string();
+
+    let (said, spawned) = tokio::task::spawn_blocking({
+        let (c, room, port) = (c.clone(), room.clone(), port.clone());
+        move || (c.run_in(&room, &["ask", &port]), c.run_in(&room, &["spawn"]))
+    })
+    .await
+    .unwrap();
+    assert_eq!((said.0, said.1.len()), (GOT_OUT, 100_005), "{}", &said.1[..said.1.len().min(200)]);
+    assert!(said.1.starts_with("hello."));
+    assert_eq!(spawned.0, STOPPED, "the bridge leaves it no place for a program: {}", spawned.1);
+    answers.await.unwrap();
+    let alone = tokio::task::spawn_blocking(move || c.run(&["loop"])).await.unwrap();
+    assert_eq!(alone.0, GOT_OUT, "its own ports are its own: {}", alone.1);
+}
+
+#[test]
+fn the_open_network_is_not_this_computers_ports() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap().to_string();
+    let mut c = Case::new("open", &[], &[], None);
+    let out = "1.1.1.1:443";
+    let (code, why) = c.run(&["connect", out]);
+    assert_eq!(code, STOPPED, "it has no network: {why}");
+    c.sandbox = c.sandbox.clone().network(Network::Open);
+    let (code, why) = c.run(&["connect", &at]);
+    assert_eq!(code, STOPPED, "it reached this computer's port: {why}");
+    // Only where this computer has the internet itself.
+    if bare(&["connect", out]) == GOT_OUT {
+        assert_eq!(c.run(&["connect", out]).0, GOT_OUT);
+    }
 }

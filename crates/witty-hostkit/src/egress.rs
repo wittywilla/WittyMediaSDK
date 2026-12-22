@@ -267,8 +267,8 @@ impl Egress {
         self.tasks.lock().expect("never held over a panic").push(task);
     }
 
-    /// Its port on this computer. A sandbox that leads a module here through a socket listens on the
-    /// same one, so [`env`](Self::env) is right inside it too.
+    /// Its port on this computer. A sandbox that can't reach it is led here through a pipe or a
+    /// socket ([`contained`](crate::contained)), which puts its own port in [`env`](Self::env).
     pub fn port(&self) -> u16 {
         self.port
     }

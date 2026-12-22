@@ -5,17 +5,18 @@ This is for the people who write a host's sandbox (WittyMediaServer's `witty-san
 ## Built and designed
 
 - **Built:** the egress proxy (`witty-hostkit`, `egress`). Each module has its own, on a port of this computer, with a secret. It refuses names that aren't in `network.hosts`, and a listed name that leads to this computer or the home network. It can't tell apart sites that share an address behind one name. Each connection shows in WittyStudio. It also takes connections from a listener it is handed (`Egress::serve`), such as a Unix socket or a named pipe.
-- **Designed, not built:** the rest of the sandbox, in the `witty-sandbox` crate, which the server owns. Everything else in this file is the design.
+- **Built, for Windows:** the sandbox itself, in the `witty-sandbox` crate, and starting a module in it: `witty-hostkit`'s `contained`, given to the supervisor as `Config::sandbox`. "On Windows" below says how it works.
+- **Designed, not built:** the sandbox on the other systems. Everything else in this file is the design.
 
 ## The OS sandbox, per system
 
-A launcher limits itself and then becomes the module's program, so children inherit everything. The supervisor starts it in front of the module's command. One policy is compiled from the granted capabilities.
+On Linux, macOS and FreeBSD a launcher limits itself and then becomes the module's program, so children inherit everything. The supervisor starts it in front of the module's command. Windows puts the sandbox round the program from outside. One policy is compiled from the granted capabilities.
 
 | | Linux | macOS | Windows | FreeBSD |
 |---|---|---|---|---|
 | Filesystem | Landlock (kernel 5.13+): read the package, read-write the data and runtime folders, read picked folders. Falls back to a mount namespace | Seatbelt profile generated per process (`sandbox_init` with a compiled profile) | AppContainer with ACLs on the package, data and runtime folders | None |
 | Network | Network namespace with no interfaces unless `network`. With it, traffic goes through the egress proxy, which allows only the listed host names | Seatbelt denies `network*` except the host socket. With `network`, outbound only, through the proxy (`HTTPS_PROXY`), with a Seatbelt rule for the proxy's port | AppContainer without `internetClient` unless `network`. With it, the proxy | None |
-| Child programs | seccomp allowlist; `execve` only with `programs` | Seatbelt `process-exec` only for listed programs | Job object: no child processes unless `programs` | None |
+| Child programs | seccomp allowlist; `execve` only with `programs` | Seatbelt `process-exec` only for listed programs | Job object and the child-process policy: no child processes unless `programs` | None |
 | Limits | cgroups v2 | rlimits and a watchdog | Job object limits | Resource limits only, for an ordinary account; a jail when run as root |
 | Devices | Only the device nodes granted | IOKit rules for the granted classes | Device interface ACLs | None |
 
@@ -23,9 +24,26 @@ FreeBSD has no filesystem, network or program box, so it is one of the systems w
 
 **Hostname allowlisting** can't be done by an OS sandbox, which sees addresses. The egress proxy is how `network.hosts` is enforced on every system, not only shown. SDKs set the proxy for their HTTP clients; the sandbox makes the proxy the only route out.
 
-The plan, not yet tried: on Linux the module runs in an empty network namespace, where the launcher leads a loopback port to the proxy's Unix socket. On Windows the sandbox makes the pipe, open to the module's container, and the SDK's HTTP client uses it. The address is in `WITTY_EGRESS_SOCKET`, set only there; the secret stays in the proxy variables. Only macOS can allow the proxy's port and nothing else; Landlock on Linux allows a port on every computer, and an AppContainer on Windows reaches no port of its own computer.
+The plan for Linux, not yet tried: the module runs in an empty network namespace, where the launcher leads a loopback port to the proxy's Unix socket. Only macOS can allow the proxy's port and nothing else; Landlock on Linux allows a port on every computer, and an AppContainer on Windows reaches no port of its own computer.
 
 Where a platform lacks a layer (Landlock on an old kernel), the host says so in its admin screens and in `witty doctor`, and treats `high`-risk modules as needing a second confirmation there.
+
+## On Windows
+
+A module's process runs in an AppContainer of its own, in a job, put round it from outside: there is no launcher, and the module does nothing for it. The host:
+
+1. Makes a `Sandbox` for the module with the folders it may read and write. `prepare()` gives the AppContainer its permissions on them. That walks each folder, so it is done at install and when the folders change, not at each start.
+2. Listens for the module with `contained::listen`, once for the Host API and once for its egress proxy (`Egress::serve`). Only that AppContainer and the host's own account can open those pipes, so each module has its own.
+3. Gives the supervisor `Config::sandbox`. A process that has one is never started without it.
+
+Four things about AppContainers decide the rest:
+
+- **It can make a pipe only in a place of its own.** `WITTY_MODULE_SOCKET` is `\\.\pipe\LOCAL\<name>`, and the host opens the same pipe under the AppContainer's own path (`Sandbox::pipe`). No other AppContainer can open it.
+- **It reaches no port of the host's, but does reach the ports of its own AppContainer.** So the supervisor starts a small bridge beside the process, in the same AppContainer and job. It listens on a port and passes each connection to the proxy's pipe. The process finds the bridge's port in the proxy variables, so every HTTP client works as it is. The bridge has no secret and no rights the module lacks; when it ends, the process is started again with a new one. It is the host's own program, which calls `contained::bridge_if_asked()` first in its `main`, so the AppContainer must be allowed to read that file.
+- **The job holds the number of programs:** the process, and the bridge if it has one. With `programs`, that limit is off, and what the process starts is in the same AppContainer and job. The limits for each program work as they do without the sandbox. The bridge isn't counted in them.
+- **`TEMP` and `LOCALAPPDATA` are its own,** in the AppContainer's folder, whatever the host sets.
+
+`Network::Open` gives the AppContainer the internet and the home network without the proxy, which holds no names. It is for a module with `network` for any host, or `network.listen.lan`. It never opens this computer's own ports.
 
 ## Not in the design
 
