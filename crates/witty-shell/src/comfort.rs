@@ -160,8 +160,9 @@ mod system {
             reduce_motion: UIAccessibilityIsReduceMotionEnabled(),
             high_contrast: UIAccessibilityDarkerSystemColorsEnabled(),
             bold_text: UIAccessibilityIsBoldTextEnabled(),
+            // SAFETY: only read, and only on the main thread.
             light: MainThreadMarker::new().is_some()
-                && UITraitCollection::currentTraitCollection().userInterfaceStyle() == UIUserInterfaceStyle::Light,
+                && unsafe { UITraitCollection::currentTraitCollection().userInterfaceStyle() } == UIUserInterfaceStyle::Light,
         }
     }
 }

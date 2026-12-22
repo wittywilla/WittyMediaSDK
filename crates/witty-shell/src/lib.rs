@@ -17,6 +17,8 @@ mod pads;
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
+#[cfg(target_os = "macos")]
+mod links;
 pub mod system;
 mod window;
 
@@ -122,6 +124,33 @@ pub enum Button {
     RightStick,
 }
 
+/// Who hears of the links and files the system opens the app with, and those that came before anyone did.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+static OPENED: std::sync::Mutex<(Option<fn(String)>, Vec<String>)> = std::sync::Mutex::new((None, Vec::new()));
+
+/// Says who hears of the links and files the system opens the app with. Elsewhere than on Apple's systems they come as
+/// the program's arguments.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub fn on_open(hears: fn(String)) {
+    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    opened.0 = Some(hears);
+    let waiting = std::mem::take(&mut opened.1);
+    drop(opened);
+    waiting.into_iter().for_each(hears);
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub(crate) fn opened(link: String) {
+    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match opened.0 {
+        Some(hears) => {
+            drop(opened);
+            hears(link);
+        }
+        None => opened.1.push(link),
+    }
+}
+
 /// What an app may ask of the shell.
 #[derive(Debug, Default)]
 pub struct Ask {
@@ -135,6 +164,9 @@ pub struct Ask {
     pub(crate) link: Option<String>,
     pub(crate) copy: Option<String>,
     pub(crate) press: Vec<NamedKey>,
+    pub(crate) front: bool,
+    pub(crate) shown: Option<bool>,
+    pub(crate) small: Option<bool>,
 }
 
 impl Ask {
@@ -188,6 +220,22 @@ impl Ask {
 
     pub fn quit(&mut self) {
         self.quit = true;
+    }
+
+    /// Brings the window to the front, from behind others, from the dock or the tray. Does nothing on a phone or TV.
+    pub fn front(&mut self) {
+        self.front = true;
+    }
+
+    /// Takes the window off the desktop, or puts it back: for an app that goes on in the tray.
+    pub fn show_window(&mut self, on: bool) {
+        self.shown = Some(on);
+    }
+
+    /// Makes the window a small one in a corner of the screen that stays over the others, or puts it back as it was:
+    /// picture in picture on a computer. Phones have their own.
+    pub fn small_window(&mut self, on: bool) {
+        self.small = Some(on);
     }
 
     /// The address the app asked to open, which a test of an app can read.
@@ -269,6 +317,28 @@ pub trait App {
     /// it (a picture that pans); what it doesn't take adds up to a swipe, which comes as [`Event::Left`] or
     /// [`Event::Right`] when the finger lifts.
     fn dragged(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Someone closes the window. `false`: the app goes on without it, and has asked for it to be hidden.
+    fn may_close(&mut self, _ask: &mut Ask) -> bool {
+        true
+    }
+
+    /// Whether a press on this node holds on to it, such as the knob of a bar: until it is let go, where the finger or
+    /// the mouse is comes to [`App::grabbed`], and nothing scrolls and no action is done.
+    fn grabs(&self, _scene: &Scene, _id: NodeId) -> bool {
+        false
+    }
+
+    /// What was pressed and held on to is at this place of the window now. `done` once it is let go.
+    fn grabbed(&mut self, _id: NodeId, _x: f32, _y: f32, _done: bool, _ask: &mut Ask) {}
+
+    /// The mouse moved over the window.
+    fn stirred(&mut self, _ask: &mut Ask) {}
+
+    /// Whether there is nothing but a picture to look at, so the mouse pointer and the system's own bars go away.
+    fn bare(&self) -> bool {
         false
     }
 

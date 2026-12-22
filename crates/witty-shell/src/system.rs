@@ -219,8 +219,8 @@ mod platform {
 /// Opens a web address in the system's browser. Only a web address: what a person was shown as a source, never something
 /// that starts a program.
 pub fn open_link(url: &str) -> Result<(), String> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("Only a web address is opened.".into());
+    if !["https://", "http://", "mailto:"].iter().any(|scheme| url.starts_with(scheme)) {
+        return Err("Only a web or a mail address is opened.".into());
     }
     platform::open_link(url)
 }

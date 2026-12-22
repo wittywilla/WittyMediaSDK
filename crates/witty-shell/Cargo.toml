@@ -33,7 +33,9 @@ gilrs = "0.11.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit_macos = "0.27.3"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder"] }
+objc2 = "0.6"
+objc2-foundation = "0.3"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 accesskit_ios = "0.3"
@@ -52,7 +54,7 @@ winit = { workspace = true, features = ["android-native-activity"] }
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UIOpenURLContext", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
 
 [dev-dependencies]
 witty-mock-server.workspace = true

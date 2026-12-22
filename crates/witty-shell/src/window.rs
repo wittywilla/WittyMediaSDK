@@ -37,6 +37,10 @@ const RETRY: Duration = Duration::from_millis(100);
 /// How much of what the screen shows a page key moves it by.
 const PAGE: f32 = 0.85;
 
+/// The small window that stays over the others, in points.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+const SMALL: (f64, f64) = (480.0, 270.0);
+
 /// Wakes the window's thread from any other.
 #[derive(Clone)]
 pub struct Waker(Arc<dyn Fn() + Send + Sync>);
@@ -90,6 +94,8 @@ pub fn run(
         builder.with_android_app(android);
     }
     let event_loop = builder.build().map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    crate::links::listen();
     let waker = Waker::new({
         let proxy = event_loop.create_proxy();
         move || proxy.wake_up()
@@ -119,6 +125,8 @@ pub fn run(
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
         press: None,
+        bare: false,
+        small: None,
         wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos"))),
         layout: true,
         retry: None,
@@ -143,6 +151,8 @@ struct Press {
     loose: (f32, f32),
     /// What it began on.
     on: Option<NodeId>,
+    /// The app holds on to what it began on, and hears where it goes.
+    grabbed: bool,
     /// When a finger that stays where it is asks what can be done with that. Never for a mouse, which has a button for it.
     held_at: Option<Instant>,
 }
@@ -196,6 +206,10 @@ struct Shell {
     modifiers: ModifiersState,
     pointer: PhysicalPosition<f64>,
     press: Option<Press>,
+    /// The pointer and the system's bars are hidden, for a picture alone.
+    bare: bool,
+    /// The window is a small one over the others, and where it was before.
+    small: Option<Geometry>,
     /// Whether someone chose to type. A form that opens by itself doesn't bring up a phone's keyboard.
     wants_keyboard: bool,
     /// The scene is out of date.
@@ -325,6 +339,21 @@ impl Shell {
         if ask.quit {
             self.close(event_loop);
         }
+        if let Some(on) = ask.shown
+            && let Some(window) = &self.window
+        {
+            window.set_visible(on);
+        }
+        if let Some(on) = ask.small {
+            self.set_small(on, event_loop);
+        }
+        if ask.front
+            && let Some(window) = &self.window
+        {
+            window.set_visible(true);
+            window.set_minimized(false);
+            window.focus_window();
+        }
         if let Some(words) = ask.announce {
             self.say(words);
         }
@@ -362,8 +391,69 @@ impl Shell {
         }
     }
 
+    /// A small window in the bottom right corner that stays over the others, or the window as it was.
+    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos"), expect(unused_variables))]
+    fn set_small(&mut self, on: bool, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        {
+            use winit::dpi::{LogicalPosition, LogicalSize};
+            use winit::window::WindowLevel;
+            let Some(window) = self.window.clone() else { return };
+            if on == self.small.is_some() {
+                return;
+            }
+            if on {
+                let full = window.fullscreen().is_some();
+                let place = self.windowed.filter(|_| full).unwrap_or_else(|| geometry(window.as_ref()));
+                self.small = Some(Geometry { fullscreen: full, ..place });
+                window.set_fullscreen(None);
+                window.set_decorations(false);
+                window.set_window_level(WindowLevel::AlwaysOnTop);
+                let _ = window.request_surface_size(LogicalSize::new(SMALL.0, SMALL.1).into());
+                if let Some(screen) = screens(event_loop).first() {
+                    let x = f64::from(screen.x) + f64::from(screen.w) - SMALL.0 - 24.0;
+                    let y = f64::from(screen.y) + f64::from(screen.h) - SMALL.1 - 72.0;
+                    window.set_outer_position(LogicalPosition::new(x, y).into());
+                }
+            } else if let Some(place) = self.small.take() {
+                window.set_window_level(WindowLevel::Normal);
+                window.set_decorations(true);
+                let (width, height) = place.size;
+                let _ = window.request_surface_size(LogicalSize::new(width, height).into());
+                if let Some((x, y)) = place.position {
+                    window.set_outer_position(LogicalPosition::new(x, y).into());
+                }
+                self.windowed = Some(place);
+                if place.fullscreen {
+                    self.set_fullscreen(true);
+                }
+            }
+            self.layout = true;
+        }
+    }
+
+    /// Hides the pointer and the system's bars while there is only a picture, and puts them back.
+    fn bare(&mut self) {
+        let bare = self.app.bare();
+        if bare != self.bare {
+            self.bare = bare;
+            if let Some(window) = &self.window {
+                window.set_cursor_visible(!bare);
+                #[cfg(target_os = "ios")]
+                {
+                    use winit::platform::ios::WindowExtIOS;
+                    window.set_prefers_status_bar_hidden(bare);
+                    window.set_prefers_home_indicator_hidden(bare);
+                }
+            }
+        }
+    }
+
     /// Keeps where the window is, to give the app when it closes.
     fn remember(&mut self) {
+        if self.small.is_some() {
+            return;
+        }
         if let Some(window) = self.window.as_ref().filter(|window| window.fullscreen().is_none()) {
             self.windowed = Some(geometry(window.as_ref()));
         }
@@ -375,7 +465,7 @@ impl Shell {
         if let (true, true, Some(window)) = (first, cfg!(not(any(target_os = "ios", target_os = "tvos"))), &self.window)
         {
             let fullscreen = window.fullscreen().is_some();
-            let place = if fullscreen { self.windowed } else { None };
+            let place = if fullscreen { self.windowed } else { self.small };
             let place = place.unwrap_or_else(|| geometry(window.as_ref()));
             self.app.closing(&Geometry { fullscreen, ..place });
         }
@@ -691,8 +781,14 @@ impl Shell {
 
     fn moved(&mut self, position: PhysicalPosition<f64>, touch: bool, event_loop: &dyn ActiveEventLoop) {
         self.pointer = position;
+        if let Some(id) = self.press.as_ref().filter(|press| press.grabbed).and_then(|press| press.on) {
+            return self.grab(id, position, false, event_loop);
+        }
         if !touch {
             self.hover(Some(position));
+            let mut ask = Ask::default();
+            self.app.stirred(&mut ask);
+            self.after(ask, event_loop);
         }
         let scale = self.scale();
         let Some(press) = self.press.as_mut().filter(|press| press.touch) else { return };
@@ -717,6 +813,9 @@ impl Shell {
 
     fn released(&mut self, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
         let Some(press) = self.press.take() else { return };
+        if let (true, Some(id)) = (press.grabbed, press.on) {
+            return self.grab(id, position, true, event_loop);
+        }
         if press.scrolling {
             // A swipe: far enough along the screen, and more along than up or down.
             let (along, across) = press.loose;
@@ -749,6 +848,14 @@ impl Shell {
         if let Some(action) = action.filter(|_| !field) {
             self.act(action, event_loop);
         }
+    }
+
+    /// Tells the app where what is held on to is now.
+    fn grab(&mut self, id: NodeId, at: PhysicalPosition<f64>, done: bool, event_loop: &dyn ActiveEventLoop) {
+        let (x, y) = self.points(at);
+        let mut ask = Ask::default();
+        self.app.grabbed(id, x, y, done, &mut ask);
+        self.after(ask, event_loop);
     }
 
     fn screen_reader(&mut self, event_loop: &dyn ActiveEventLoop) {
@@ -947,7 +1054,14 @@ impl ApplicationHandler for Shell {
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => self.close(event_loop),
+            WindowEvent::CloseRequested => {
+                let mut ask = Ask::default();
+                if self.app.may_close(&mut ask) {
+                    self.close(event_loop);
+                } else {
+                    self.after(ask, event_loop);
+                }
+            }
             WindowEvent::Moved(_) => self.remember(),
             WindowEvent::SurfaceResized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.remember();
@@ -1015,15 +1129,23 @@ impl ApplicationHandler for Shell {
                     ElementState::Pressed => {
                         let (x, y) = self.points(position);
                         let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
+                        let grabbed = on
+                            .zip(self.scene.as_ref())
+                            .is_some_and(|(id, scene)| self.app.grabs(scene, id));
                         self.press = Some(Press {
+                            grabbed,
                             start: position,
                             last: position,
                             touch,
                             scrolling: false,
                             loose: (0.0, 0.0),
                             on,
-                            held_at: (touch && on.is_some()).then(|| Instant::now() + HOLD),
+                            held_at: (touch && !grabbed && on.is_some()).then(|| Instant::now() + HOLD),
                         });
+                        if let Some(id) = on.filter(|_| grabbed) {
+                            self.ring = false;
+                            self.grab(id, position, false, event_loop);
+                        }
                         self.redraw();
                     }
                     ElementState::Released => {
@@ -1052,6 +1174,7 @@ impl ApplicationHandler for Shell {
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.bare();
         let alarm = self.app.alarm();
         if alarm.is_some_and(|alarm| alarm <= Instant::now() + Duration::from_millis(1)) {
             let mut ask = Ask::default();
@@ -1092,6 +1215,7 @@ mod tests {
             scrolling: false,
             loose: (0.0, 0.0),
             on,
+            grabbed: false,
             held_at: Some(start + HOLD),
         };
         let mut still = press();
