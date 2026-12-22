@@ -725,7 +725,7 @@ mod tests {
             ),
             (good.replace(r#"{"type":"string"}}}"#, r#"{"oneOf":[]}}}"#), "oneOf"),
             (good.replace("schemas/A\"", "schemas/B\""), "$ref"),
-            (good.replace(r#""type":"object""#, r#""type":["object","null"]"#), "isn't supported"),
+            (good.replace(r#""type":"object""#, r#""type":["object","string"]"#), "one type and null"),
         ] {
             let e = Doc::load(&given).unwrap_err();
             assert!(e.contains(want), "{given}\ngave {e:?}, want {want:?}");
