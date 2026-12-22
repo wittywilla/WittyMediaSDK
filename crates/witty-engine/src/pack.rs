@@ -377,7 +377,7 @@ mod tests {
 
     fn package(dir: &Path) -> PathBuf {
         std::fs::write(dir.join("witty.json"), r#"{"id":"hello","name":"H","version":"1.0.0-alpha","publisher":"someone","license":"MIT","status":"stable","api":"7","server":">=0.10.0-alpha","icon":"i.svg"}"#).unwrap();
-        std::fs::write(dir.join("i.svg"), "<svg/>").unwrap();
+        std::fs::write(dir.join("i.svg"), r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>"#).unwrap();
         std::fs::write(dir.join("signing.key"), "not for anyone").unwrap();
         pack(&crate::project::open(dir).unwrap(), Platform::here(), None, &mut |_| {}).unwrap()
     }

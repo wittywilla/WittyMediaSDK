@@ -247,7 +247,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let m = made(d.path());
         for (file, text) in WORKFLOWS {
-            assert_eq!(std::fs::read_to_string(m.join(file)).unwrap(), text);
+            assert_eq!(std::fs::read_to_string(m.join(file)).unwrap(), here(text));
         }
         let ignore = std::fs::read_to_string(m.join(".gitignore")).unwrap();
         assert!(["/target", "/.witty", "/dist", "*.key"].iter().all(|l| ignore.lines().any(|i| i == *l)), "{ignore}");
@@ -306,7 +306,7 @@ mod tests {
         wrote.sort();
         // The withdraw workflow is as it should be, so it isn't written.
         assert_eq!(wrote, [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore"]);
-        assert_eq!(std::fs::read_to_string(&ci).unwrap(), WORKFLOWS[0].1);
+        assert_eq!(std::fs::read_to_string(&ci).unwrap(), here(WORKFLOWS[0].1));
     }
 
     #[test]

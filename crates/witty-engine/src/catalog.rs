@@ -713,10 +713,14 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let (k, _) = key(d.path(), "a.key");
         let file = d.path().join("catalog.json");
-        // Each version has its own words and pictures: its number is the width.
+        // Each version has its own words, category and pictures: its number is the width.
+        const KINDS: [&str; 11] =
+            ["video", "music", "photos", "books", "games", "tv", "discs", "tools", "integrations", "appearance", "system"];
+        let kind = |width: u32| KINDS[width as usize % KINDS.len()];
         let make = |version: &str, width: u32| {
+            let category = kind(width);
             let more = format!(
-                r#","name":"From {width}","summary":"Says {width}.","categories":["c{width}"],"icon":"icon.svg","screenshots":["one.png","two.png"]"#
+                r#","name":"From {width}","summary":"Says {width}.","categories":["{category}"],"icon":"icon.svg","screenshots":["one.png","two.png"]"#
             );
             let p = package_with(d.path(), "bee", version, None, &k, &more);
             let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 8"/>"#);
@@ -743,7 +747,7 @@ mod tests {
             add(&file, &[make(version, width)], None, None, None).unwrap();
             let m = &read(&file)["modules"][0];
             assert_eq!((&m["name"], &m["summary"]), (&format!("From {speaks}").into(), &format!("Says {speaks}.").into()), "{version}");
-            assert_eq!(m["categories"], serde_json::json!([format!("c{speaks}")]), "{version}");
+            assert_eq!(m["categories"], serde_json::json!([kind(speaks)]), "{version}");
             assert_eq!((&m["icon"]["width"], &m["icon"]["type"]), (&speaks.into(), &"image/svg+xml".into()), "{version}");
             let shots = m["screenshots"].as_array().unwrap();
             assert_eq!(shots.iter().map(|s| s["width"].as_u64().unwrap()).collect::<Vec<_>>(), [speaks; 2], "{version}");
