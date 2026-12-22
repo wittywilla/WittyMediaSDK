@@ -451,7 +451,7 @@ impl State {
         };
         (s.file, s.people) = (file, module_people(&o.manifest, &o.people));
         // A host with folder libraries has those, and none of the made-up ones.
-        if o.folders.is_empty() {
+        if o.folders.is_empty() && !o.app {
             (s.items, s.libraries) = (made::items(), made::libraries());
         }
         for f in &o.item_files {
@@ -1316,7 +1316,7 @@ impl HostApi for Api {
 
     async fn hello(&self, c: Claims) -> Result<HostInfo, Problem> {
         Ok(HostInfo {
-            host: "witty dev".into(),
+            host: if self.0.get().is_some_and(|h| h.0.o.app) { "witty app" } else { "witty dev" }.into(),
             version: env!("CARGO_PKG_VERSION").into(),
             api: witty_schemas::API.into(),
             module: c.module,

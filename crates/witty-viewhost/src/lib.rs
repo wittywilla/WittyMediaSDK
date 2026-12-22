@@ -76,8 +76,31 @@ struct Shared {
     source: Arc<dyn Source>,
     o: Options,
     /// What views keep with `storage`, by person and module (every view of the module shares it).
-    /// It is kept in memory, and is gone when the view host is.
     storage: Mutex<Kept>,
+    /// The file it is written to after each change. Without one it is gone when the view host is.
+    file: Option<PathBuf>,
+}
+
+/// What one person's views of one module keep, as the file holds it.
+#[derive(serde::Serialize, Deserialize)]
+struct KeptRow {
+    person: String,
+    module: String,
+    values: BTreeMap<String, Value>,
+}
+
+/// Writes what views keep: whole, beside the old file first, so a crash leaves one or the other.
+fn keep(file: &std::path::Path, kept: &Kept) -> Result<(), Problem> {
+    let row = |((person, module), values): (&(String, String), &BTreeMap<String, Value>)| KeptRow {
+        person: person.clone(),
+        module: module.clone(),
+        values: values.clone(),
+    };
+    let rows: Vec<KeptRow> = kept.iter().map(row).collect();
+    let new = file.with_extension("new");
+    std::fs::write(&new, serde_json::to_vec(&rows).unwrap_or_default())
+        .and_then(|()| std::fs::rename(&new, file))
+        .map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("what the view keeps can't be written: {e}")))
 }
 
 type Shares = State<Arc<Shared>>;
@@ -97,7 +120,16 @@ impl std::fmt::Debug for ViewHost {
 impl ViewHost {
     /// A view host for the module `source` finds.
     pub fn new(source: Arc<dyn Source>, o: Options) -> Self {
-        Self(Arc::new(Shared { source, o, storage: Mutex::default() }))
+        Self(Arc::new(Shared { source, o, storage: Mutex::default(), file: None }))
+    }
+
+    /// Like [`new`](Self::new), but what views keep with `storage` is in this file, and is there again
+    /// the next time. A file that isn't there yet, or can't be read, is nothing kept.
+    pub fn kept(source: Arc<dyn Source>, o: Options, file: impl Into<PathBuf>) -> Self {
+        let file = file.into();
+        let rows: Vec<KeptRow> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let kept: Kept = rows.into_iter().map(|r| ((r.person, r.module), r.values)).collect();
+        Self(Arc::new(Shared { source, o, storage: Mutex::new(kept), file: Some(file) }))
     }
 
     /// Where each view's files are: `/view/<key>/`, then the view's name and its file.
@@ -384,7 +416,7 @@ async fn view_storage(State(d): Shares, Json(k): Json<Keep>) -> Answer {
     };
     let mut all = d.storage.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mine = all.entry((k.person.clone(), module)).or_default();
-    Ok(Json(match k.op.as_str() {
+    let answer = match k.op.as_str() {
         "get" => mine.get(&key()?).map_or_else(|| json!({}), |v| json!({ "value": v })),
         "set" => {
             let (key, value) = (key()?, k.value.unwrap_or(Value::Null));
@@ -400,7 +432,11 @@ async fn view_storage(State(d): Shares, Json(k): Json<Keep>) -> Answer {
         }
         "keys" => json!({ "keys": mine.keys().collect::<Vec<_>>() }),
         op => return Err(Problem::mismatch(format!("there is no storage call {op:?}"))),
-    }))
+    };
+    if let Some(file) = d.file.as_ref().filter(|_| matches!(k.op.as_str(), "set" | "remove")) {
+        keep(file, &all)?;
+    }
+    Ok(Json(answer))
 }
 
 #[derive(Deserialize)]
@@ -607,9 +643,26 @@ fn ticket(q: &BTreeMap<String, String>) -> &str {
 
 /// A book's file, for whoever holds its ticket, in whole or in the parts it asks for.
 async fn reader_file(State(d): Shares, Path(id): Path<String>, Query(q): Query<BTreeMap<String, String>>, h: HeaderMap) -> Response {
-    match d.source.host().and_then(|host| host.reader_file(&id, ticket(&q)).ok()) {
-        Some((kind, bytes)) => ranged(kind, bytes, &h),
-        None => StatusCode::NOT_FOUND.into_response(),
+    let Some(host) = d.source.host() else { return StatusCode::NOT_FOUND.into_response() };
+    match host.reader_disk_file(&id, ticket(&q)) {
+        // A person's own file, which may be long: a piece at a time.
+        Ok(Some(file)) => match witty_host::serve_file(&file, &h).await {
+            Ok(mut r) => {
+                let kind = if file.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+                    "application/pdf"
+                } else {
+                    "application/octet-stream"
+                };
+                r.headers_mut().extend(reader_headers(kind));
+                r
+            }
+            Err(_) => StatusCode::NOT_FOUND.into_response(),
+        },
+        Ok(None) => match host.reader_file(&id, ticket(&q)) {
+            Ok((kind, bytes)) => ranged(kind, bytes, &h),
+            Err(_) => StatusCode::NOT_FOUND.into_response(),
+        },
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

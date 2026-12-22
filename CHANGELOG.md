@@ -5,6 +5,11 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- `witty-host` runs a module as an app does: `Options::as_app` has nothing made up (no libraries before a
+  folder is added, no drawn pictures, 501 with WM3001 for `transcode` and `stats.read`), `Options::tools` names
+  the folder of programs an app brings, `Readers::kept` keeps where people stopped in a file, `WittyHost::heard`
+  gives the events the host sends, and a reader view opens the books of a folder library.
+- `witty-viewhost`: `ViewHost::kept` keeps what views store in a file, and a book's file is sent a piece at a time.
 - **Modules run in a sandbox on Windows:** the new `witty-sandbox` crate puts a process in an AppContainer with only its own folders, no network but its egress proxy, and no programs unless it may start them. `witty-hostkit` starts a process in it with `Config::sandbox`, and `contained::listen` makes the pipes only that module can open. The other systems' halves aren't built yet. See [docs/SANDBOX.md](docs/SANDBOX.md).
 - **A failed section says why:** a source that fails with `SourceError::Said` has its words shown in place of "This couldn't be loaded.", in the document as the section's `emptyText`.
 - **Buttons modules add to a title:** a title's `actions` follow DetailHeader's own buttons, at most 12 of them, and may have an `icon`.

@@ -23,7 +23,7 @@ mod record;
 mod stats;
 mod transcode;
 
-pub use disk::{FolderScan, RESCAN_AFTER};
+pub use disk::{FolderScan, RESCAN_AFTER, serve_file};
 pub use transcode::Limits as SessionLimits;
 
 pub use host::{Activity, ScanArtwork, Task, TaskState, Wake};
@@ -368,6 +368,11 @@ pub struct Options {
     /// Libraries of folders of this computer, made by [`folder_library`](Self::folder_library). A
     /// host with any has none of the made-up libraries and items.
     pub folders: Vec<FolderLibrary>,
+    /// The host of an app, made by [`as_app`](Self::as_app): nothing in it is made up.
+    pub app: bool,
+    /// A folder of programs an app brings, such as `ffmpeg`: a `tool:` of the module is looked for
+    /// there before the computer's own programs. Made by [`tools`](Self::tools).
+    pub tools: Option<PathBuf>,
     /// How long a folder library's folder must be quiet after a change before it is scanned again:
     /// [`RESCAN_AFTER`] unless [`rescan_after`](Self::rescan_after) says otherwise.
     pub rescan_after: Duration,
@@ -506,6 +511,8 @@ impl Options {
             durations: Durations::default(),
             people: vec![],
             folders: vec![],
+            app: false,
+            tools: None,
             rescan_after: RESCAN_AFTER,
         }
     }
@@ -548,6 +555,23 @@ impl Options {
         let [first, ..] = people();
         let owner = Person { name: name.into(), admin: true, limited: false, limits: vec![], ..first };
         self.people(vec![owner])
+    }
+
+    /// The host of an app on a person's own computer, where nothing is made up: no libraries or items
+    /// until a folder is added, no picture for an item that has none, and books read from their files.
+    /// What only a server does (`transcode` and `stats.read`) answers 501 with WM3001 and says so.
+    #[must_use]
+    pub fn as_app(mut self) -> Self {
+        self.app = true;
+        self.encoders.clear();
+        self
+    }
+
+    /// Looks for the module's tools (`tool:ffmpeg`) in this folder first, which an app brings.
+    #[must_use]
+    pub fn tools(mut self, folder: impl Into<PathBuf>) -> Self {
+        self.tools = Some(folder.into());
+        self
     }
 
     /// How long a folder library's folder must be quiet after a change before it is scanned again,
@@ -723,6 +747,8 @@ struct Inner {
     routes: Option<Routes>,
     signer: Arc<Signer>,
     record: Record,
+    /// Every event the host sends, for whoever shows it: see [`WittyHost::heard`].
+    heard: tokio::sync::broadcast::Sender<module::Event>,
     state: Mutex<host::State>,
     sockets: Sockets,
     native: Option<native::Native>,
@@ -743,6 +769,12 @@ struct Inner {
     /// The watcher of each folder library, by the library's id.
     folders: Mutex<BTreeMap<String, disk::Watching>>,
     _run: tempfile::TempDir,
+}
+
+/// The id of the folder library of a folder, as a host over it has it: the same for the same folder
+/// every time. A folder that isn't there now has the id of its path as it is written.
+pub fn folder_library_id(folder: &Path) -> String {
+    disk::library_id(&folder.canonicalize().unwrap_or_else(|_| folder.to_owned()))
 }
 
 impl std::fmt::Debug for WittyHost {
@@ -894,6 +926,7 @@ impl WittyHost {
             routes,
             signer: signer.clone(),
             record,
+            heard: tokio::sync::broadcast::channel(256).0,
             state: Mutex::new(state),
             sockets: Sockets::new(sockets_limits),
             native,
@@ -911,9 +944,12 @@ impl WittyHost {
         drop(this.set(h.weak()));
         let l = socket::Listener::bind(&at).map_err(|e| failed(&at, e))?;
         let guard = {
-            let (signer, record) = (signer, h.0.record.clone());
+            let (signer, record, app) = (signer, h.0.record.clone(), h.0.o.app);
             move |op: &'static Operation, p: &Parts| {
-                let claims = signer.guard(op, p);
+                let claims = signer.guard(op, p).and_then(|c| match op.capability {
+                    "transcode" | "stats.read" if app => Err(only_a_server(op.capability)),
+                    _ => Ok(c),
+                });
                 let who = claims.as_ref().ok().and_then(|c| c.person.as_ref()).map(|p| p.name.clone());
                 let refused = claims.as_ref().err().map(|p| p.to_string());
                 let process = claims.as_ref().map(|c| c.process.clone()).unwrap_or_default();
@@ -1006,7 +1042,8 @@ impl WittyHost {
     pub(crate) fn program(&self, name: &str) -> Option<PathBuf> {
         let exe = |n: &str| if cfg!(windows) { format!("{n}.exe") } else { n.to_owned() };
         if let Some(tool) = name.strip_prefix("tool:") {
-            return std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(exe(tool))).find(|p| p.is_file());
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            return self.0.o.tools.iter().cloned().chain(std::env::split_paths(&path)).map(|d| d.join(exe(tool))).find(|p| p.is_file());
         }
         let o = &self.0.o;
         let built = o.programs.get(name).cloned().or_else(|| o.commands.get(name)?.first().map(PathBuf::from));
@@ -2077,7 +2114,14 @@ impl WittyHost {
         let e = module::Event { id, r#type: kind.into(), time: Timestamp::now(), source: "host".into(), data };
         self.queue(e.clone());
         self.gather(&e);
+        let _ = self.0.heard.send(e.clone()); // nobody may be listening
         e
+    }
+
+    /// The events the host sends from now on (a scan's progress, an item that came or went), whether or
+    /// not the module subscribes to them: what an app shows of them.
+    pub fn heard(&self) -> tokio::sync::broadcast::Receiver<module::Event> {
+        self.0.heard.subscribe()
     }
 
     /// Takes a change of an item into the `library.items.changed` that is sent for it a little
@@ -2287,7 +2331,7 @@ impl WittyHost {
     pub fn motion_url_lasting(&self, base: &str, person: &Person, item: &str, lasts: Duration) -> Result<String, Problem> {
         let s = self.state();
         let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
-        if !picture::has_motion(&i.kind) {
+        if self.0.o.app || !picture::has_motion(&i.kind) {
             return Err(Problem::new(404, "WM4008", "The item has no motion clip", format!("item {item:?} has no motion clip")));
         }
         drop(s);
@@ -2312,7 +2356,7 @@ impl WittyHost {
         }
         let s = self.state();
         let i = s.item(item).ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no item {item:?}")))?;
-        if !picture::has_motion(&i.kind) {
+        if self.0.o.app || !picture::has_motion(&i.kind) {
             return Err(Problem::new(404, "WM4008", "The item has no motion clip", format!("item {item:?} has no motion clip")));
         }
         Ok(("video/mp4", picture::CLIP.to_vec()))
@@ -2335,6 +2379,9 @@ impl WittyHost {
         if let Some(held) = s.image(item, kind) {
             return Ok(held);
         }
+        if self.0.o.app {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("item {item:?} has no {kind}")));
+        }
         let who = c.person.map(|p| p.name).unwrap_or_default();
         Ok(("image/svg+xml", picture::svg(&i.title, &i.id, kind, width, &who).into_bytes()))
     }
@@ -2347,6 +2394,13 @@ impl WittyHost {
     fn state(&self) -> MutexGuard<'_, host::State> {
         self.0.state.lock().expect("never held over a panic")
     }
+}
+
+/// What an app answers a call only a server can carry out with.
+fn only_a_server(capability: &str) -> Problem {
+    let what = if capability == "transcode" { "converting media" } else { "a server's statistics" };
+    Problem::new(501, "WM3001", "Only on a server", format!("{what} needs WittyMediaServer: this app runs the module alone"))
+        .fix("Say so to the person, and go on without it.")
 }
 
 /// What a ticket's capability starts with, then the path prefix.
