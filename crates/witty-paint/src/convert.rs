@@ -204,7 +204,7 @@ impl Converter {
             Layout::Nv12 => 1.0,
             Layout::P010 => 2.0,
         };
-        let matrix = video.matrix();
+        let matrix = video.coefficients();
         let mut block = [0.0_f32; 36];
         for (column, out) in block[..16].chunks_mut(4).enumerate() {
             for (row, out) in out.iter_mut().enumerate() {

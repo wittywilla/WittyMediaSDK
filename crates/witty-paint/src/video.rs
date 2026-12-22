@@ -12,12 +12,41 @@ pub struct Video<'a> {
     pub hdr: Option<Hdr>,
     /// Y'CbCr that uses all the codes rather than 16 to 235 (64 to 940 in 10 bits). Only for the planes.
     pub full_range: bool,
+    /// Which weights of red, green and blue the planes were made with; [`Matrix::usual_for`] when the film doesn't
+    /// say, and BT.2020 for HDR. Not for RGBA.
+    pub matrix: Matrix,
     /// Changes whenever the picture does. The GPU only takes the pixels again when it has.
     pub serial: u64,
     /// How it sits where the scene has its video.
     pub placement: Placement,
     /// Subtitles that are pictures (PGS, DVB, DVD), drawn over the frame where they say, placed with it.
     pub subtitles: &'a [Overlay],
+}
+
+/// The Y'CbCr of a film's planes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Matrix {
+    Bt601,
+    Bt709,
+    /// Non-constant luminance.
+    Bt2020,
+}
+
+impl Matrix {
+    /// What a picture of this many lines has when nothing is said: BT.601 up to 576 (standard definition), BT.709
+    /// above.
+    pub fn usual_for(height: u32) -> Self {
+        if height <= 576 { Self::Bt601 } else { Self::Bt709 }
+    }
+
+    /// The weights of red and blue in the brightness, which the whole matrix follows from.
+    fn weights(self) -> (f64, f64) {
+        match self {
+            Self::Bt601 => (0.299, 0.114),
+            Self::Bt709 => (0.2126, 0.0722),
+            Self::Bt2020 => (0.2627, 0.0593),
+        }
+    }
 }
 
 /// A subtitle that is a picture, over a frame.
@@ -163,7 +192,7 @@ pub struct Planes<'a> {
     pub uv_stride: usize,
 }
 
-/// What HDR video says about itself. The primaries are BT.2020 and the matrix BT.2020 non-constant.
+/// What HDR video says about itself. The primaries are BT.2020.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hdr {
     pub transfer: Transfer,
@@ -204,10 +233,10 @@ impl Video<'_> {
         }
     }
 
-    /// Y'CbCr to RGB, row by row: BT.709 for SDR, BT.2020 for HDR.
-    pub(crate) fn matrix(&self) -> [[f32; 4]; 4] {
+    /// Y'CbCr to RGB, row by row.
+    pub(crate) fn coefficients(&self) -> [[f32; 4]; 4] {
         let bits = if matches!(self.pixels, Pixels::P010(_)) { 10 } else { 8 };
-        yuv_matrix(self.hdr.is_some(), bits, self.full_range)
+        yuv_matrix(self.matrix, bits, self.full_range)
     }
 
     /// The frame as the screen shows it: 8-bit opaque RGBA, converted and tone-mapped like the shader does. For drawing
@@ -239,7 +268,7 @@ impl Video<'_> {
             }
             Pixels::Nv12(p) | Pixels::P010(p) => {
                 let ten = matches!(self.pixels, Pixels::P010(_));
-                let matrix = self.matrix();
+                let matrix = self.coefficients();
                 let sample = |plane: &[u8], stride: usize, x: usize, y: usize, at: usize| -> f32 {
                     // `at` counts samples across the row, whatever their size.
                     if ten {
@@ -300,9 +329,9 @@ fn anaglyph(rgba: &mut [u8], w: usize, h: usize, eyes: Eyes) {
 }
 
 /// Y'CbCr to RGB as a matrix to multiply `[Y, Cb, Cr, 1]` by, row by row. `bits` is 8 or 10, the codes' size.
-/// BT.709 for SDR, BT.2020 for HDR; limited range is 16 to 235 (luma) and 16 to 240 (chroma), scaled up from 8 bits.
-pub(crate) fn yuv_matrix(hdr: bool, bits: u32, full_range: bool) -> [[f32; 4]; 4] {
-    let (kr, kb) = if hdr { (0.2627_f64, 0.0593_f64) } else { (0.2126, 0.0722) };
+/// Limited range is 16 to 235 (luma) and 16 to 240 (chroma), scaled up from 8 bits.
+pub(crate) fn yuv_matrix(matrix: Matrix, bits: u32, full_range: bool) -> [[f32; 4]; 4] {
+    let (kr, kb) = matrix.weights();
     let kg = 1.0 - kr - kb;
     let top = f64::from((1_u32 << bits) - 1);
     let shift = f64::from(1_u32 << (bits - 8));
@@ -375,6 +404,7 @@ mod tests {
             pixels,
             hdr,
             full_range,
+            matrix: if hdr.is_some() { Matrix::Bt2020 } else { Matrix::Bt709 },
             serial: 1,
             placement: Placement::default(),
             subtitles: &[],
@@ -427,7 +457,7 @@ mod tests {
     #[test]
     fn matrices_are_the_standards() {
         // BT.709 limited range: Y 16 is black, 235 is white, no colour.
-        let m = yuv_matrix(false, 8, false);
+        let m = yuv_matrix(Matrix::Bt709, 8, false);
         let apply = |m: [[f32; 4]; 4], y: f32, u: f32, v: f32| {
             let c = [y / 255.0, u / 255.0, v / 255.0, 1.0];
             [0, 1, 2].map(|r| (0..4).map(|k| m[r][k] * c[k]).sum::<f32>())
@@ -439,15 +469,15 @@ mod tests {
             near(white[c], 1.0, 1e-4);
         }
         // Full range: 0 and 255, and 709's red is Cr 255 of the middle grey: R = Y + 1.5748 (Cr - 0.5).
-        let m = yuv_matrix(false, 8, true);
+        let m = yuv_matrix(Matrix::Bt709, 8, true);
         let red = apply(m, 128.0, 128.0, 255.0);
         near(red[0], 128.0 / 255.0 + 1.5748 * (127.0 / 255.0), 1e-3);
         // 2020's is 1.4746.
-        let m = yuv_matrix(true, 8, true);
+        let m = yuv_matrix(Matrix::Bt2020, 8, true);
         let red = apply(m, 128.0, 128.0, 255.0);
         near(red[0], 128.0 / 255.0 + 1.4746 * (127.0 / 255.0), 1e-3);
         // 10 bits, limited range: 64 and 940 are black and white.
-        let m = yuv_matrix(true, 10, false);
+        let m = yuv_matrix(Matrix::Bt2020, 10, false);
         let ten = |code: f32| code / 1023.0;
         let at = |y: f32| {
             let c = [ten(y), ten(512.0), ten(512.0), 1.0];
@@ -455,6 +485,62 @@ mod tests {
         };
         near(at(64.0), 0.0, 1e-4);
         near(at(940.0), 1.0, 1e-4);
+    }
+
+    /// The codes of black, white, red, green, blue and mid grey for each matrix and range, worked out from the
+    /// standards' weights: 8 bits, then 10.
+    #[rustfmt::skip]
+    const CODES: [(Matrix, bool, [[u16; 3]; 6], [[u16; 3]; 6]); 6] = [
+        (Matrix::Bt601, false,
+         [[16, 128, 128], [235, 128, 128], [81, 90, 240], [145, 54, 34], [41, 240, 110], [126, 128, 128]],
+         [[64, 512, 512], [940, 512, 512], [326, 361, 960], [578, 215, 137], [164, 960, 439], [504, 512, 512]]),
+        (Matrix::Bt601, true,
+         [[0, 128, 128], [255, 128, 128], [76, 85, 255], [150, 44, 21], [29, 255, 107], [128, 128, 128]],
+         [[0, 512, 512], [1023, 512, 512], [306, 339, 1023], [601, 173, 84], [117, 1023, 429], [514, 512, 512]]),
+        (Matrix::Bt709, false,
+         [[16, 128, 128], [235, 128, 128], [63, 102, 240], [173, 42, 26], [32, 240, 118], [126, 128, 128]],
+         [[64, 512, 512], [940, 512, 512], [250, 409, 960], [691, 167, 105], [127, 960, 471], [504, 512, 512]]),
+        (Matrix::Bt709, true,
+         [[0, 128, 128], [255, 128, 128], [54, 99, 255], [182, 30, 12], [18, 255, 116], [128, 128, 128]],
+         [[0, 512, 512], [1023, 512, 512], [217, 395, 1023], [732, 118, 47], [74, 1023, 465], [514, 512, 512]]),
+        (Matrix::Bt2020, false,
+         [[16, 128, 128], [235, 128, 128], [74, 97, 240], [164, 47, 25], [29, 240, 119], [126, 128, 128]],
+         [[64, 512, 512], [940, 512, 512], [294, 387, 960], [658, 189, 100], [116, 960, 476], [504, 512, 512]]),
+        (Matrix::Bt2020, true,
+         [[0, 128, 128], [255, 128, 128], [67, 92, 255], [173, 36, 11], [15, 255, 118], [128, 128, 128]],
+         [[0, 512, 512], [1023, 512, 512], [269, 369, 1023], [694, 143, 42], [61, 1023, 471], [514, 512, 512]]),
+    ];
+    const COLOURS: [[u8; 3]; 6] = [[0, 0, 0], [255, 255, 255], [255, 0, 0], [0, 255, 0], [0, 0, 255], [128, 128, 128]];
+
+    #[test]
+    fn each_matrix_and_range_gives_its_known_colours() {
+        for (matrix, full_range, eight, ten) in CODES {
+            for (at, colour) in COLOURS.into_iter().enumerate() {
+                let check = |pixels: Pixels<'_>| {
+                    let mut frame = video(pixels, None, full_range);
+                    frame.matrix = matrix;
+                    let rgba = frame.to_rgba().unwrap();
+                    assert!(
+                        rgba[..3].iter().zip(colour).all(|(got, want)| got.abs_diff(want) <= 1),
+                        "{matrix:?}, full {full_range}: {:?} for {colour:?}",
+                        &rgba[..3]
+                    );
+                };
+                let [y, u, v] = eight[at].map(|code| code as u8);
+                check(Pixels::Nv12(planes(&[y; 4], 2, &[u, v], 2)));
+                let [y, u, v] = ten[at];
+                check(Pixels::P010(planes(&p010(&[y; 4]), 4, &p010(&[u, v]), 4)));
+            }
+        }
+    }
+
+    #[test]
+    fn what_holds_when_nothing_is_said_goes_by_the_height() {
+        for (height, matrix) in
+            [(480, Matrix::Bt601), (576, Matrix::Bt601), (577, Matrix::Bt709), (2160, Matrix::Bt709)]
+        {
+            assert_eq!(Matrix::usual_for(height), matrix, "{height} lines");
+        }
     }
 
     #[test]
