@@ -1,24 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The sandbox a process is started in, where the system has one that is put round a program from
-//! outside: Windows, for now. A host gives it as [`Config::sandbox`](crate::process::Config), and
+//! The sandbox a process is started in: on Windows, Linux and macOS. A host gives it as [`Config::sandbox`](crate::process::Config), and
 //! the supervisor starts the process in it; the calls, the log and the limits are the same.
 //!
 //! A program in it reaches three things of the host's:
 //!
 //! - its own socket, which it makes in the sandbox and the host opens;
-//! - the Host API, at a pipe made with [`listen`], which only that sandbox may open;
-//! - its way out ([`Egress`](crate::egress::Egress)), at a pipe made the same way. Programs know a
-//!   proxy by its port, and the sandbox has none of this computer's; so a [`Bridge`] is started
-//!   beside the process, whose port leads to the pipe.
+//! - the Host API, at a pipe or socket made with [`listen`]. On Windows only that sandbox may open
+//!   it; elsewhere a sandbox reaches no socket but those it is given, and the supervisor gives it
+//!   this one;
+//! - its way out ([`Egress`](crate::egress::Egress)), at a pipe or socket made the same way. Programs
+//!   know a proxy by its port, and on Windows and Linux the sandbox has none of this computer's; so a
+//!   [`Bridge`] is started beside the process, whose port leads there. On macOS, and on a Linux
+//!   without namespaces, there is no bridge: it is let through to the way out's own port.
+//!
+//! A system may lack a part of the sandbox: [`Sandbox::layers`] says which, and
+//! [`Sandbox::refused`] which of them keep this one from being started. The host decides, by
+//! [`Sandbox::without`], whether it runs all the same.
 
 use std::ffi::OsString;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::io;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use witty_sandbox::starting;
-pub use witty_sandbox::{Layers, Network, Sandbox, layers};
+pub use witty_sandbox::{Layer, Layers, Network, Sandbox, layers};
 
 /// A sandbox for one process, made ready with `Sandbox::prepare`.
 #[derive(Debug, Clone)]
@@ -36,21 +42,21 @@ pub struct Bridge {
     /// The program that is the bridge, and its arguments: the host's own, which calls
     /// [`bridge_if_asked`] first. The sandbox must be let read it.
     pub command: Vec<String>,
-    /// The address of the pipe the way out also serves.
+    /// The address of the pipe or socket the way out also serves.
     pub pipe: String,
     /// The port the way out has on this computer ([`Egress::port`](crate::egress::Egress::port)).
-    /// In the environment of the process the bridge's stands in its place.
+    /// In the environment of the process the bridge's stands in its place, where there is a bridge.
     pub port: u16,
 }
 
-/// The variable that makes a host's program a bridge, and says to which pipe.
-#[cfg(windows)]
+/// The variable that makes a host's program a bridge, and says to which pipe or socket.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 const BRIDGE: &str = "WITTY_BRIDGE";
 
 /// Makes this process a bridge when the supervisor started it as one, and then never returns. A
 /// host that uses [`Bridge`] calls it first in its `main`.
 pub fn bridge_if_asked() {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     if let Ok(pipe) = std::env::var(BRIDGE) {
         let r = witty_sandbox::bridge(&pipe);
         if let Err(e) = r {
@@ -60,6 +66,16 @@ pub fn bridge_if_asked() {
     }
 }
 
+/// Listens at a local socket that only this sandbox may open, besides this account. The folder it is
+/// in should be one only this account can open, as [`witty_api::socket::address`] asks.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn listen(_: &Sandbox, address: &str) -> io::Result<witty_api::socket::Listener> {
+    use std::os::unix::fs::PermissionsExt;
+    let l = witty_api::socket::Listener::bind(address)?;
+    std::fs::set_permissions(address, PermissionsExt::from_mode(0o600))?;
+    Ok(l)
+}
+
 /// Listens at a local socket that only this sandbox may open, besides this account.
 #[cfg(windows)]
 pub fn listen(sandbox: &Sandbox, address: &str) -> io::Result<witty_api::socket::Listener> {
@@ -67,11 +83,15 @@ pub fn listen(sandbox: &Sandbox, address: &str) -> io::Result<witty_api::socket:
     witty_api::socket::Listener::bind_with(address, move |o, a| security.create(o, a))
 }
 
+/// What a sandboxed process's own socket is called, in its room's folder.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) const SOCKET: &str = "m.sock";
+
 /// The environment of a process. A value may hold a path, which needn't be UTF-8.
 pub(crate) type Vars = Vec<(String, OsString)>;
 
 /// Puts the bridge's port where the way out's stands in the variables that name a proxy.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn lead(env: &mut [(String, OsString)], from: u16, to: u16) {
     let (from, to) = (format!("@127.0.0.1:{from}"), format!("@127.0.0.1:{to}"));
     for (k, v) in env {
@@ -83,21 +103,50 @@ fn lead(env: &mut [(String, OsString)], from: u16, to: u16) {
     }
 }
 
-#[cfg(windows)]
-pub(crate) use windows::start;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub(crate) use system::start;
 
-#[cfg(windows)]
-mod windows {
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod system {
     use super::{BRIDGE, Contained, Vars, lead};
     use std::{
-        fs::File,
         io::{self, PipeReader, PipeWriter},
-        os::windows::io::OwnedHandle,
         path::Path,
         time::Duration,
     };
     use tokio::io::{AsyncBufReadExt, BufReader};
     use witty_sandbox::{Launch, Room, Sandboxed, Stdio, bridge_port};
+
+    #[cfg(windows)]
+    mod end {
+        use std::{fs::File, io, os::windows::io::OwnedHandle};
+        pub(crate) type In = tokio::fs::File;
+        pub(crate) type Out = tokio::fs::File;
+
+        pub(super) fn reads(end: io::PipeReader) -> io::Result<Out> {
+            Ok(tokio::fs::File::from_std(File::from(OwnedHandle::from(end))))
+        }
+
+        pub(super) fn writes(end: io::PipeWriter) -> io::Result<In> {
+            Ok(tokio::fs::File::from_std(File::from(OwnedHandle::from(end))))
+        }
+    }
+
+    /// Here a pipe can be waited for, so none takes a thread.
+    #[cfg(unix)]
+    mod end {
+        use std::io;
+        pub(crate) type In = tokio::net::unix::pipe::Sender;
+        pub(crate) type Out = tokio::net::unix::pipe::Receiver;
+
+        pub(super) fn reads(end: io::PipeReader) -> io::Result<Out> {
+            Out::from_owned_fd(end.into())
+        }
+
+        pub(super) fn writes(end: io::PipeWriter) -> io::Result<In> {
+            In::from_owned_fd(end.into())
+        }
+    }
 
     /// A process that was started.
     pub(crate) struct Begun {
@@ -105,14 +154,14 @@ mod windows {
         pub(crate) room: Room,
         /// Its bridge, which isn't the module's own and runs as long as this is kept.
         pub(crate) bridge: Option<Sandboxed>,
-        pub(crate) stdin: tokio::fs::File,
+        pub(crate) stdin: end::In,
         /// What it says, and what its bridge does.
-        pub(crate) says: Vec<tokio::fs::File>,
+        pub(crate) says: Vec<end::Out>,
     }
 
     /// The host's end of a pipe, for async use.
-    fn ours(end: impl Into<OwnedHandle>) -> tokio::fs::File {
-        tokio::fs::File::from_std(File::from(end.into()))
+    fn ours(end: PipeReader) -> Result<end::Out, String> {
+        end::reads(end).map_err(|e| format!("a pipe from it: {e}"))
     }
 
     fn pipe() -> Result<(PipeReader, PipeWriter), String> {
@@ -129,9 +178,21 @@ mod windows {
         within: Duration,
         alone: impl FnOnce() + Send + 'static,
     ) -> Result<Begun, String> {
-        let room = c.sandbox.room(1 + u32::from(c.bridge.is_some())).map_err(|e| e.to_string())?;
+        let own_ports = c.sandbox.own_ports();
+        let sandbox = match &c.bridge {
+            // It goes to the way out itself.
+            Some(b) if !own_ports => c.sandbox.clone().port(b.port),
+            Some(b) => c.sandbox.clone().socket(&b.pipe),
+            None => c.sandbox.clone(),
+        };
+        let bridged = c.bridge.as_ref().filter(|_| own_ports);
+        let most = 1 + u32::from(bridged.is_some());
+        let room = tokio::task::spawn_blocking(move || sandbox.room(most));
+        let room = room.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        env.push((witty_api::wire::env::MODULE_SOCKET.to_owned(), room.socket(super::SOCKET).into()));
         let (mut bridge, mut says) = (None, Vec::new());
-        if let Some(b) = &c.bridge {
+        if let Some(b) = bridged {
             let ((out, stdout), (errors, stderr)) = (pipe()?, pipe()?);
             let mut vars = vec![(BRIDGE.to_owned(), b.pipe.clone().into())];
             vars.extend(std::env::var_os("SystemRoot").map(|v| ("SystemRoot".to_owned(), v))); // its sockets need it
@@ -144,7 +205,7 @@ mod windows {
                 drop(all.kill());
             })
             .map_err(|e| e.to_string())?;
-            let mut lines = BufReader::new(ours(out)).lines();
+            let mut lines = BufReader::new(ours(out)?).lines();
             let port = async {
                 while let Ok(Some(l)) = lines.next_line().await {
                     if let Some(p) = bridge_port(&l) {
@@ -156,13 +217,14 @@ mod windows {
             let port = tokio::time::timeout(within, port).await.ok().flatten().ok_or("the bridge to its way out didn't start")?;
             lead(&mut env, b.port, port);
             bridge = Some(p);
-            says.push(ours(errors));
+            says.push(ours(errors)?);
         }
         let ((from, stdin), (out, stdout), (errors, stderr)) = (pipe()?, pipe()?, pipe()?);
         let io = Stdio { stdin: Some(from.into()), stdout: Some(stdout.into()), stderr: Some(stderr.into()) };
         let process = spawn(&room, command, Some(dir), env, io).await?;
-        says.extend([ours(out), ours(errors)]);
-        Ok(Begun { process, room, bridge, stdin: ours(stdin), says })
+        says.extend([ours(out)?, ours(errors)?]);
+        let stdin = end::writes(stdin).map_err(|e| format!("a pipe to it: {e}"))?;
+        Ok(Begun { process, room, bridge, stdin, says })
     }
 
     /// Starting a program can take a while on a busy computer, so it doesn't hold up the runtime.

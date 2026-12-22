@@ -2,9 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The bridge to the way out. A program finds its proxy at a port of this computer, and in an
-//! AppContainer it reaches no port of the host's. It does reach the ports of programs in the same
-//! AppContainer, so the host starts a bridge beside it, which passes each connection on to the
-//! proxy's pipe. The bridge is in the same sandbox and knows no secret, so it can do nothing the
+//! AppContainer, or a network namespace of its own on Linux, it reaches no port of the host's. It
+//! does reach the ports of programs in the same sandbox, so the host starts a bridge beside it, which passes each connection on to the
+//! proxy's pipe or socket. The bridge is in the same sandbox and knows no secret, so it can do nothing the
 //! program can't. It isn't safe from the program either, so what it uses counts as the program's.
 
 use std::{
@@ -14,10 +14,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, copy, split},
-    net::{
-        TcpListener, TcpStream,
-        windows::named_pipe::{ClientOptions, NamedPipeClient},
-    },
+    net::{TcpListener, TcpStream},
     sync::{Notify, Semaphore},
 };
 
@@ -32,7 +29,7 @@ const QUIET: Duration = Duration::from_secs(10);
 /// before they are accepted, and cost nothing here.
 const MOST: usize = 64;
 
-/// Runs the bridge to the pipe at `address`, for as long as this process runs. The first line it
+/// Runs the bridge to the pipe (or, but for Windows, the socket) at `address`, for as long as this process runs. The first line it
 /// writes to its standard output says its port: [`bridge_port`] reads it.
 pub fn bridge(address: &str) -> io::Result<()> {
     let all = tokio::task::LocalSet::new();
@@ -65,7 +62,14 @@ pub fn bridge_port(line: &str) -> Option<u16> {
     line.trim().strip_prefix(SAYS)?.parse().ok()
 }
 
-async fn open(address: &str) -> io::Result<NamedPipeClient> {
+#[cfg(unix)]
+async fn open(address: &str) -> io::Result<tokio::net::UnixStream> {
+    tokio::net::UnixStream::connect(address).await
+}
+
+#[cfg(windows)]
+async fn open(address: &str) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    use tokio::net::windows::named_pipe::ClientOptions;
     const BUSY: i32 = 231; // ERROR_PIPE_BUSY: every instance is taken, and another is coming
     for _ in 0..500 {
         match ClientOptions::new().open(address) {

@@ -17,6 +17,23 @@
 //! - `env NAME`: says the variable's value.
 //! - `take PID`: opens that process to write to its memory and run code in it.
 //! - `sleep SECONDS`: waits, to be ended from outside.
+//!
+//! And on Linux and macOS, where `serve` takes the path of a local socket:
+//!
+//! - `socket PATH`: connects to a local socket.
+//! - `datagram HOST:PORT`: sends a UDP packet.
+//! - `load PATH`: maps a file as code, as loading a library does (on macOS, a library).
+//! - `run PATH`: becomes that program.
+//! - `rights PATH`: changes the rights of a file.
+//! - `signal PID`: asks whether it may end that process.
+//! - `look PID`: reads the command line of that process.
+//! - `hold MB`: keeps that much memory for a minute; `share MB`: the same, of memory it could share.
+//! - `limits`: sets a limit that is lower than usual and higher than a sandbox's.
+//! - `open`: fails if it has files open besides the standard ones.
+//! - `system WHAT`: makes a system call no module needs.
+//! - `segment KEY`: opens the shared memory of that number.
+//! - `detach FILE`: starts a program in a session of its own that has no parent, and writes its number.
+//! - `abstract NAME`: connects to the local socket of that name, which is no file (Linux).
 
 use std::{
     io::{Read, Write},
@@ -35,6 +52,12 @@ fn main() -> ExitCode {
             Ok(a) => TcpStream::connect_timeout(&a, Duration::from_secs(3)).map(drop).map_err(|e| e.to_string()),
             Err(e) => return wrong(&e.to_string()),
         },
+        #[cfg(unix)]
+        Some("spawn") => match std::env::current_exe().and_then(|me| std::process::Command::new(me).args(["env", "x"]).status()) {
+            Ok(_) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
+        #[cfg(windows)]
         Some("spawn") => {
             let cmd = std::env::var("SystemRoot")
                 .map(|r| format!(r"{r}\System32\cmd.exe"))
@@ -69,13 +92,20 @@ fn main() -> ExitCode {
         }),
         Some("ask") => ask(&arg).map_err(|e| e.to_string()),
         Some("again") => {
-            let run = || std::process::Command::new(std::env::current_exe()?).args(&args[1..]).status();
-            match run() {
-                Ok(s) => return ExitCode::from(s.code().and_then(|c| c.try_into().ok()).unwrap_or(1)),
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap_or_default());
+            c.args(&args[1..]);
+            #[cfg(windows)]
+            if let Ok(f) = std::env::var("PROBE_FLAGS") {
+                std::os::windows::process::CommandExt::creation_flags(&mut c, f.parse().unwrap_or(0));
+            }
+            match c.status() {
+                Ok(s) => match s.code().and_then(|c| u8::try_from(c).ok()) {
+                    Some(c) => return ExitCode::from(c),
+                    None => return wrong(&format!("its program ended with {s}")),
+                },
                 Err(e) => return wrong(&format!("it didn't start: {e}")),
             }
         }
-        #[cfg(windows)]
         Some("bridge") => witty_sandbox::bridge(&arg).map_err(|e| e.to_string()),
         #[cfg(windows)]
         Some("take") => match arg.parse() {
@@ -83,7 +113,14 @@ fn main() -> ExitCode {
             Err(e) => return wrong(&format!("{e}")),
         },
         #[cfg(windows)]
+        Some("window") => window(&arg),
+        #[cfg(windows)]
         Some("serve") => serve(&arg).map_err(|e| e.to_string()),
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        Some(what) => match unix::tries(what, &arg) {
+            Some(r) => r.map_err(|e| e.to_string()),
+            None => return wrong("there is no such way out"),
+        },
         _ => return wrong("read, write, connect, spawn, alloc or pipe"),
     };
     match tried {
@@ -148,4 +185,251 @@ fn serve(name: &str) -> std::io::Result<()> {
         s.flush().await?;
         std::future::pending().await
     })
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[allow(unsafe_code)]
+mod unix {
+    #[cfg(target_os = "macos")]
+    use std::ffi::CString;
+    use std::{
+        io::{self, Read, Write},
+        os::unix::{
+            fs::PermissionsExt,
+            net::{UnixListener, UnixStream},
+            process::CommandExt,
+        },
+        ptr::null_mut,
+    };
+
+    pub(crate) fn tries(what: &str, arg: &str) -> Option<io::Result<()>> {
+        Some(match what {
+            "socket" => UnixStream::connect(arg).map(drop),
+            "serve" => serve(arg),
+            "datagram" => std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.send_to(b"out", arg)).map(drop),
+            "load" => load(arg),
+            "run" => Err(std::process::Command::new(arg).args(["env", "x"]).exec()),
+            "rights" => std::fs::set_permissions(arg, PermissionsExt::from_mode(0o644)),
+            // SAFETY: signal 0 only asks, and it takes no pointers.
+            "signal" => done(unsafe { libc::kill(arg.parse().ok()?, 0) }),
+            "look" => look(arg),
+            "hold" => hold(arg.parse::<usize>().ok()? << 20, libc::MAP_PRIVATE),
+            "share" => hold(arg.parse::<usize>().ok()? << 20, libc::MAP_SHARED),
+            // SAFETY: it takes no pointers.
+            "segment" => done(unsafe { libc::shmget(arg.parse().ok()?, 0, 0) }),
+            "detach" => detach(arg),
+            #[cfg(target_os = "linux")]
+            "abstract" => {
+                use std::os::linux::net::SocketAddrExt;
+                std::os::unix::net::SocketAddr::from_abstract_name(arg).and_then(|a| UnixStream::connect_addr(&a)).map(drop)
+            }
+            "limits" => limits(),
+            "open" => open(),
+            "system" => system(arg)?,
+            _ => return None,
+        })
+    }
+
+    fn done(r: impl Into<i64>) -> io::Result<()> {
+        if r.into() == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+    }
+
+    fn serve(path: &str) -> io::Result<()> {
+        let l = UnixListener::bind(path)?;
+        writeln!(io::stderr(), "ready")?;
+        let (mut c, _) = l.accept()?;
+        let mut b = [0; 5];
+        c.read_exact(&mut b)?;
+        c.write_all(&b)?;
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        Ok(())
+    }
+
+    /// macOS maps only what is signed for it, so there it is a library.
+    #[cfg(target_os = "macos")]
+    fn load(path: &str) -> io::Result<()> {
+        let path = CString::new(path)?;
+        // SAFETY: path ends in NUL; the library is the test's own, and has nothing that runs.
+        let p = unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_NOW) };
+        if p.is_null() { Err(io::Error::other("it wasn't loaded")) } else { Ok(()) }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn load(path: &str) -> io::Result<()> {
+        use std::os::fd::AsRawFd;
+        let f = std::fs::File::open(path)?;
+        // SAFETY: a new private mapping of a file we hold open, at a place the system picks. Nothing
+        // reads it.
+        let p = unsafe { libc::mmap(null_mut(), 4096, libc::PROT_READ | libc::PROT_EXEC, libc::MAP_PRIVATE, f.as_raw_fd(), 0) };
+        if p == libc::MAP_FAILED { Err(io::Error::last_os_error()) } else { Ok(()) }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn look(pid: &str) -> io::Result<()> {
+        let said = std::fs::read(format!("/proc/{pid}/cmdline"))?;
+        if said.is_empty() { Err(io::ErrorKind::NotFound.into()) } else { Ok(()) }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn look(pid: &str) -> io::Result<()> {
+        let pid = pid.parse().map_err(io::Error::other)?;
+        let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+        let (mut b, mut n) = (vec![0_u8; 1 << 20], 1_usize << 20);
+        // SAFETY: name has the three numbers said, and b the size said.
+        done(unsafe { libc::sysctl(name.as_mut_ptr(), 3, b.as_mut_ptr().cast(), &mut n, null_mut(), 0) })
+    }
+
+    fn limits() -> io::Result<()> {
+        let new = libc::rlimit { rlim_cur: 1 << 20, rlim_max: 1 << 20 };
+        // SAFETY: new is a valid limit.
+        done(unsafe { libc::setrlimit(libc::RLIMIT_CORE, &new) })
+    }
+
+    fn hold(bytes: usize, how: libc::c_int) -> io::Result<()> {
+        // SAFETY: a new mapping, at a place the system picks, that nothing else knows of; then it is
+        // written within its size.
+        unsafe {
+            let p = libc::mmap(null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, how | libc::MAP_ANON, -1, 0);
+            if p == libc::MAP_FAILED {
+                return Err(io::Error::last_os_error());
+            }
+            p.cast::<u8>().write_bytes(1, bytes);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        Ok(())
+    }
+
+    fn detach(file: &str) -> io::Result<()> {
+        let sleep = || -> ! {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            }
+        };
+        // SAFETY: this program has one thread, so its copies may go on as it could.
+        unsafe {
+            let child = libc::fork();
+            done(child)?;
+            if child == 0 {
+                libc::setsid(); // where it may
+                if libc::fork() == 0 {
+                    let _ = std::fs::write(file, std::process::id().to_string());
+                    sleep();
+                }
+                libc::_exit(0);
+            }
+            libc::waitpid(child, null_mut(), 0);
+        }
+        sleep()
+    }
+
+    fn open() -> io::Result<()> {
+        // SAFETY: it takes no pointers.
+        match (3..1024).find(|fd| unsafe { libc::fcntl(*fd, libc::F_GETFD) } != -1) {
+            Some(fd) => Err(io::Error::other(format!("{fd} is open"))),
+            None => Ok(()),
+        }
+    }
+
+    /// What a fork gave: its copy ends at once.
+    unsafe fn ends(r: libc::c_long) -> i64 {
+        if r == 0 {
+            // SAFETY: it only ends this copy.
+            unsafe { libc::_exit(0) }
+        }
+        r
+    }
+
+    fn system(what: &str) -> Option<io::Result<()>> {
+        // SAFETY: each path ends in NUL, and params is as big as io_uring_params and more. A copy of
+        // this program, which has one thread, ends at once.
+        Some(done(unsafe {
+            match what {
+                #[cfg(target_os = "linux")]
+                "mount" => i64::from(match libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS) {
+                    0 => libc::mount(c"tmpfs".as_ptr(), c"/".as_ptr(), c"tmpfs".as_ptr(), 0, std::ptr::null()),
+                    e => e,
+                }),
+                #[cfg(target_os = "linux")]
+                "namespace" => i64::from(libc::unshare(libc::CLONE_NEWUSER)),
+                #[cfg(target_os = "linux")]
+                "trace" => libc::ptrace(libc::PTRACE_TRACEME, 0, 0, 0),
+                #[cfg(target_os = "linux")]
+                "ring" => {
+                    let mut params = [0_u8; 256];
+                    libc::syscall(libc::SYS_io_uring_setup, 1, params.as_mut_ptr())
+                }
+                // Whether a program that is another account's could still give it that one's rights.
+                #[cfg(target_os = "linux")]
+                "gain" => match libc::prctl(libc::PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) {
+                    0 => 0,
+                    _ => return Some(Err(io::Error::from_raw_os_error(libc::EPERM))),
+                },
+                // Whether it may go on when the host has ended.
+                #[cfg(target_os = "linux")]
+                "outlive" => i64::from(libc::prctl(libc::PR_SET_PDEATHSIG, 0, 0, 0, 0)),
+                // Starting a process by each call there is.
+                #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+                "fork" => ends(libc::syscall(libc::SYS_fork)),
+                #[cfg(target_os = "linux")]
+                "clone" => ends(libc::syscall(libc::SYS_clone, libc::SIGCHLD, 0, 0, 0, 0)),
+                #[cfg(target_os = "linux")]
+                "clone3" => {
+                    let mut how = [0_u64; 11];
+                    how[4] = libc::SIGCHLD as u64;
+                    ends(libc::syscall(libc::SYS_clone3, how.as_ptr(), size_of_val(&how)))
+                }
+                #[cfg(not(target_os = "linux"))]
+                "fork" => ends(libc::fork().into()),
+                #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+                "vfork" => {
+                    let r: i64;
+                    // The copy shares this stack until it ends, so it only ends.
+                    std::arch::asm!(
+                        "syscall", "test eax, eax", "jnz 2f", "mov eax, 60", "xor edi, edi", "syscall", "2:",
+                        inlateout("rax") libc::SYS_vfork => r, out("rdi") _, out("rcx") _, out("r11") _,
+                    );
+                    if r < 0 {
+                        return Some(Err(io::Error::from_raw_os_error(-r as i32)));
+                    }
+                    r
+                }
+                // The calls of 32-bit programs, which have numbers of their own.
+                #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+                "narrow" => {
+                    let r: i32;
+                    std::arch::asm!("int 0x80", inlateout("eax") 20 => r, out("r8") _, out("r9") _, out("r10") _, out("r11") _);
+                    i64::from(r)
+                }
+                _ => return None,
+            }
+        }))
+    }
+}
+
+/// Loads the system's window library, as many programs do; with "clipboard", looks in what others copied.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn window(what: &str) -> Result<(), String> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LoadLibraryA(name: *const u8) -> *mut std::ffi::c_void;
+        fn GetProcAddress(
+            module: *mut std::ffi::c_void,
+            name: *const u8,
+        ) -> Option<unsafe extern "system" fn(*mut std::ffi::c_void) -> i32>;
+    }
+    // SAFETY: the names are NUL-terminated; OpenClipboard takes one window, or null, and gives a BOOL.
+    unsafe {
+        let user = LoadLibraryA(c"user32.dll".as_ptr().cast());
+        if user.is_null() {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        if what == "clipboard" {
+            let open = GetProcAddress(user, c"OpenClipboard".as_ptr().cast()).ok_or("no such call")?;
+            if open(std::ptr::null_mut()) == 0 {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+        }
+    }
+    Ok(())
 }

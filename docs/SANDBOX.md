@@ -5,28 +5,60 @@ This is for the people who write a host's sandbox (WittyMediaServer's `witty-san
 ## Built and designed
 
 - **Built:** the egress proxy (`witty-hostkit`, `egress`). Each module has its own, on a port of this computer, with a secret. It refuses names that aren't in `network.hosts`, and a listed name that leads to this computer or the home network. It can't tell apart sites that share an address behind one name. Each connection shows in WittyStudio. It also takes connections from a listener it is handed (`Egress::serve`), such as a Unix socket or a named pipe.
-- **Built, for Windows:** the sandbox itself, in the `witty-sandbox` crate, and starting a module in it: `witty-hostkit`'s `contained`, given to the supervisor as `Config::sandbox`. "On Windows" below says how it works.
-- **Designed, not built:** the sandbox on the other systems. Everything else in this file is the design.
+- **Built, for Windows, Linux and macOS:** the sandbox itself, in the `witty-sandbox` crate, and starting a module in it: `witty-hostkit`'s `contained`, given to the supervisor as `Config::sandbox`. "What each system enforces" and the sections after it say how it works. The interface is the same on each.
+- **Designed, not built:** the ports a module lists for the home network, loading only the listed system libraries, and FreeBSD. Where the text below says "is to", it is the design.
 
-## The OS sandbox, per system
+## What each system enforces
 
-On Linux, macOS and FreeBSD a launcher limits itself and then becomes the module's program, so children inherit everything. The supervisor starts it in front of the module's command. Windows puts the sandbox round the program from outside. One policy is compiled from the granted capabilities.
+`Sandbox::layers()` says which of these hold for one sandbox on this computer. It tries the system, and doesn't guess from its version.
 
-| | Linux | macOS | Windows | FreeBSD |
+| Layer | Windows | Linux with namespaces | Linux without (most containers) | macOS |
 |---|---|---|---|---|
-| Filesystem | Landlock (kernel 5.13+): read the package, read-write the data and runtime folders, read picked folders. Falls back to a mount namespace | Seatbelt profile generated per process (`sandbox_init` with a compiled profile) | AppContainer with ACLs on the package, data and runtime folders | None |
-| Network | Network namespace with no interfaces unless `network`. With it, traffic goes through the egress proxy, which allows only the listed host names | Seatbelt denies `network*` except the host socket. With `network`, outbound only, through the proxy (`HTTPS_PROXY`), with a Seatbelt rule for the proxy's port | AppContainer without `internetClient` unless `network`. With it, the proxy | None |
-| Child programs | seccomp allowlist; `execve` only with `programs` | Seatbelt `process-exec` only for listed programs | Job object and the child-process policy: no child processes unless `programs` | None |
-| Limits | cgroups v2 | rlimits and a watchdog | Job object limits | Resource limits only, for an ordinary account; a jail when run as root |
-| Devices | Only the device nodes granted | IOKit rules for the granted classes | Device interface ACLs | None |
+| `files`: only what it is given | AppContainer and folder permissions | A file system of its own, and Landlock | Landlock, from version 3 (kernel 6.2) | Seatbelt |
+| `network`: only its way out | AppContainer, no capabilities | A network namespace with only a loopback | seccomp: no internet sockets. **Missing** when it has a way out: Landlock holds it to that port's number, but on every computer | Seatbelt: the proxy's port on this computer |
+| `sockets`: no other program's local sockets | The pipe says who may open it | Its file system holds only those it is given | Landlock, from version 9 (kernel 7.1). **Missing** before | Seatbelt |
+| `programs`: starts none, unless it may | Child-process policy and job | seccomp: threads, no processes | The same | Seatbelt |
+| `processes`: can't see, end or change others | AppContainer | A process namespace | Landlock, from version 6 (kernel 6.12), and seccomp | Seatbelt |
+| `memory`: a limit | Job, for all it runs together | A cgroup for all together, where the system hands one over; otherwise measured ten times a second and ended when over, with `RLIMIT_DATA` for each program, and no memory that is only a file | The same | Measured ten times a second, and ended when over |
+| `rights`: gains none | AppContainer | No capabilities, `no_new_privs`, a list of allowed system calls | The same | Seatbelt |
 
-FreeBSD has no filesystem, network or program box, so it is one of the systems where a server refuses modules from other publishers ([SPEC](SPEC.md#what-a-server-may-override)).
+With `gpu(true)`, `network` is missing on macOS: the system's video coders need its certificate service, and that fetches addresses a certificate names, so a module could make it reach one.
+
+With `Network::Open`, `network` is missing on Linux: it then reaches this computer's own ports too, which Windows and macOS keep from it.
+
+FreeBSD and every other system have no sandbox here, and nothing is started in one. FreeBSD has no filesystem, network or program box for an ordinary account, so a server there refuses modules from other publishers.
+
+### When a layer is missing
+
+**The crate refuses by itself.** `Sandbox::room` and `spawn` give an error that names what is missing, and the supervisor doesn't start the process. A host that runs it all the same says so for each layer, with `Sandbox::without(layer)`. `Sandbox::refused()` lists the layers that keep it from starting. So nothing ever runs with less than its policy without somebody having said so.
+
+What the host does with that:
+
+- A module the administrator hasn't trusted isn't started while `refused()` holds anything. That is the default.
+- The administrator may agree to run it, after a warning that says what each missing layer doesn't stop (`Layer::missing()` is that text). The agreement is for that module and those layers. A module with a `high`-risk capability needs a second confirmation.
+- The admin screens and `witty doctor` show `layers()`.
 
 **Hostname allowlisting** can't be done by an OS sandbox, which sees addresses. The egress proxy is how `network.hosts` is enforced on every system, not only shown. SDKs set the proxy for their HTTP clients; the sandbox makes the proxy the only route out.
 
-The plan for Linux, not yet tried: the module runs in an empty network namespace, where the launcher leads a loopback port to the proxy's Unix socket. Only macOS can allow the proxy's port and nothing else; Landlock on Linux allows a port on every computer, and an AppContainer on Windows reaches no port of its own computer.
+## The same on every system
 
-Where a platform lacks a layer (Landlock on an old kernel), the host says so in its admin screens and in `witty doctor`, and treats `high`-risk modules as needing a second confirmation there.
+The host makes a `Sandbox` with what the module may use, checks it with `prepare()`, listens for the module with `contained::listen`, and gives the supervisor `Config::sandbox`. A process that has one is never started without it.
+
+| | What it does |
+|---|---|
+| `read(path)` | Read, run and load what is in it: the package, the native folder, picked folders |
+| `write(path)` | Read and write: the data and cache folders. On Linux and macOS nothing in it can be run |
+| `network(Network::Open)` | The network without the proxy: `network` for any host, or `network.listen.lan` |
+| `programs(true)` | It may start programs, which are in the same sandbox and end with it |
+| `memory(bytes)` | A limit the system holds. The supervisor's own budgets need none |
+| `socket(path)` | A local socket of the host's it may connect to. Nothing on Windows, where the pipe says so |
+| `port(port)` | A port of this computer it may connect to, where the ports aren't its own |
+| `device(path)` | One device, such as a tuner. Windows refuses it |
+| `gpu(true)` | The graphics card, to encode and decode |
+
+- **What is open in the host stays there.** A program gets its three standard handles and no other file.
+- **The environment is the launch's alone**, but for the temporary folder and the home, which are always its own.
+- **A path is what it really is.** On Linux and macOS each is resolved at the start, links and all, and `/` is refused.
 
 ## On Windows
 
@@ -43,18 +75,56 @@ Four things about AppContainers decide the rest:
 - **The job holds the number of programs:** the process, and the bridge if it has one. With `programs`, that limit is off, and what the process starts is in the same AppContainer and job. The limits for each program work as they do without the sandbox. The bridge counts as the module's own use: programs of one AppContainer can open each other, so a module could run code in its bridge.
 - **`TEMP` and `LOCALAPPDATA` are its own,** in the AppContainer's folder, whatever the host sets.
 
-A host that starts other programs itself holds `contained::starting()` while it does. While a sandboxed program starts, its standard handles can be inherited, and one of them carries the module's first token.
+A host that starts other programs itself holds `contained::starting()` while it does, on every system. While a sandboxed program starts, its standard handles can be inherited, and one of them carries the module's first token.
 
 `Network::Open` gives the AppContainer the internet and the home network without the proxy, which holds no names. It is for a module with `network` for any host, or `network.listen.lan`. It never opens this computer's own ports.
 
+Windows can't give a sandbox one device (`Sandbox::device`), so `prepare()` refuses that. An AppContainer may use the graphics card as it is.
+
+## On Linux
+
+No launcher, no root and no setuid helper: the host makes everything ready, forks, and the new process puts the sandbox on itself with system calls before it becomes the module's program. In this order: the cgroup, namespaces, its file system, limits, no rights, Landlock, seccomp.
+
+- **Namespaces.** A room has a user and a network namespace. Each program has its own for files, processes, IPC, the host's name and cgroups. It keeps the account it had, and no other account exists there.
+- **Its file system is new and empty.** It holds what it was given, each at its own path; the C library, `libgcc_s` and `libstdc++`, file by file; public certificates and time zones, never a folder that also holds keys; `/dev/null`, `zero`, `full`, `random` and `urandom`; and a `/proc` with only its own processes. Everything else isn't there, and nothing but its own folders can be written. There is no `/tmp`: a program uses `TMPDIR`. With `Network::Open` it also has the system's files for looking up names.
+- **Folders it may write are mounted `noexec`**, so nothing in them can be run or loaded as a library.
+- **The first process of a process namespace is the module.** It inherits what its programs leave behind, and a `SIGTERM` it doesn't handle does nothing. The closed standard input is how a module hears that it should stop.
+- **Its way out is a bridge**, as on Windows: the supervisor starts it beside the process, in the same network namespace, and it leads a loopback port to the proxy's Unix socket. Unlike on Windows, the module can't see or change its bridge.
+- **System calls.** Those that aren't on the list don't exist for it (`ENOSYS`), which is how `clone3` and `io_uring` fall back to what a filter can check. Sockets are local, internet or route netlink. Without `programs` no call starts a process. Namespaces of its own it can't make, also not for its children. Of `prctl` it has only what is listed, so it can't undo that it ends with the host.
+- **The graphics card needs the system's drivers.** With `gpu(true)` it gets the render nodes (never a screen), and may read and load every library in `/lib` and `/usr/lib`, as a driver may be any of them.
+- **cgroups** are used only when the system hands one over: systemd's `Delegate=yes`, or a container with a writable one. The host then moves itself to a part of it called `witty-host`. It does so only when no other process is in its cgroup.
+- **It ends with the host**, also when the host is killed.
+
+**Without namespaces**, as with Docker's own rules or a system that keeps them from ordinary accounts (Ubuntu's AppArmor rule since 23.10), everything else still applies. The table says what is missing. Landlock adds up what each folder gives, so a folder it may only read, inside one it may write, can be written, and what it can write can be loaded as a library, though not run. Its temporary folder is a real one in the host's.
+
+What helps a server there: a container started with a rule set that lets user namespaces be made, or a package that installs an AppArmor profile with `userns` for the server's program. Both are the administrator's choice, and neither is needed for the server to run.
+
+## On macOS
+
+The host writes a Seatbelt profile for each program and starts it through `/usr/bin/sandbox-exec`, which is part of macOS, puts the profile on itself with `sandbox_init` and becomes the program. `sandbox_init` can't be called between fork and exec, and a launcher of our own would do the same as Apple's. Both are called deprecated, and current browsers use the same interface. After the start the host asks the system whether the process is in a sandbox, and ends it if not.
+
+- **What it has besides:** the system's own libraries and frameworks (every program is linked with them), time zones, certificates and what the hardware is. No other files, and none of the system's services: each sysctl, file and service in the profile is named.
+- **No bridge.** Seatbelt can allow one port of this computer and nothing else, so it goes to the proxy's port itself. `own_ports()` is false.
+- **Memory.** macOS has no limit for a group of programs, so the room is measured ten times a second and ended when it is over. It can be over for that long.
+- **`programs`:** a program can leave its session and its parent, but not its sandbox. Each room's profile has a mark of its own, by which the host finds and ends what left.
+- **`Network::Open`** is addresses, the system's name service and its certificate service. No local socket but those it is given.
+- **It doesn't end by itself when the host is killed.** Its standard input closes, on which SDK modules stop.
+- **`DYLD_` variables are dropped** by the system on the way through `sandbox-exec`.
+
+## On both
+
+- **A room has a folder of its own**, in the host's temporary folder: `TMPDIR`, `HOME` and the module's socket are in it. It is gone when the room is, unlike the AppContainer's folder on Windows, so what should last belongs in the data folder. The supervisor sets `WITTY_MODULE_SOCKET` to `m.sock` in it, and `Config::socket` isn't used.
+- **The host's API socket** (`Config::host`) is given by the supervisor. No other sandbox reaches it, or any module's own socket, unless it is given it.
+- **`prepare()` changes nothing.** It checks that the folders are there. `withdraw()` and `remove()` have nothing to undo: the next start has only what its `Sandbox` says.
+
 ## Not in the design
 
-- IPC isolation. A module that needs it confines its own children (see below).
+- IPC isolation on macOS, beyond what Seatbelt denies.
 - A separate user per module.
 
 ## Modules that confine their own children
 
-A module that starts children may confine them itself, for example with Linux user, network and IPC namespaces. Keep doing so, as defence in depth. The SDK's `module-ci` workflow allows unprivileged user namespaces on Linux and sets `WITTY_REQUIRE_NAMESPACES=1`, so a test that needs namespaces fails, rather than skips, when they are refused.
+A module that starts children may confine them itself, as defence in depth. In a sandbox it can't make Linux namespaces for them, and on macOS it can't put on another profile, so it must go on when that fails. The SDK's `module-ci` workflow allows unprivileged user namespaces on Linux and sets `WITTY_REQUIRE_NAMESPACES=1`, so a test that needs namespaces fails, rather than skips, when they are refused.
 
 ## Ports on the home network
 
@@ -67,7 +137,7 @@ A module that reaches the home network (`network.listen.lan`, or `network` with 
 ```
 
 - Ports are 1024 to 65535, at most 4 ranges and 1024 ports in all, and a range's `from` is at most its `to`. `ports` is only for those two permissions. `witty check` says WM1018 for a range that can't be, WM2008 for `network` with only hosts, and the schema refuses it on any other capability.
-- **The sandbox is to let the module bind exactly those ports** (designed, not yet enforced: see "Built and designed" above): UDP and TCP as listed, and no others, on the home network's addresses. A module that lists none can bind none. Linux: Landlock's TCP port rules, and seccomp for UDP; macOS: Seatbelt `network-bind` rules; Windows: the `privateNetworkClientServer` capability plus the firewall rule the host makes for those ports.
+- **The sandbox is to let the module bind exactly those ports** (designed, not yet enforced: see "Built and designed" above): UDP and TCP as listed, and no others, on the home network's addresses. A module that lists none can bind none. Linux: Landlock's port rules, for TCP from kernel 6.7 and for UDP from 7.2; macOS: Seatbelt `network-bind` rules; Windows: the `privateNetworkClientServer` capability plus the firewall rule the host makes for those ports.
 - An administrator may move a range in the server's settings. The module reads the ports it was really given from `GET /v1/grants`: each grant of those two capabilities has `ports: [{ protocol, from, to }]`. A moved range keeps its length. `witty-host` answers with the declared ranges. In Rust, `grants.port("network.listen.lan", PortRangeProtocol::Udp)` gives the first granted port, and `grants.ports(…)` every range.
 - A catalogue lists the ports of each version as `ports`, sorted and without repeats, so a store shows them at install with the permissions.
 
@@ -141,7 +211,7 @@ A signed package covers everything that runs. A module that downloads native cod
 
 What the sandbox must hold to:
 
-1. **Nothing in the data folder is ever executable or loadable as code.** No execute rights on it, no `mmap` with `PROT_EXEC` of its files, no `LoadLibrary` from it (macOS: Seatbelt refuses `file-map-executable` there; Linux: mount it `noexec` or deny `execute` in Landlock; Windows: no execute ACL).
+1. **Nothing in the data folder is ever executable or loadable as code.** No execute rights on it, no `mmap` with `PROT_EXEC` of its files, no `LoadLibrary` from it (macOS: Seatbelt refuses `file-map-executable` there; Linux: it is mounted `noexec`, and Landlock denies `execute`; Windows: not yet, as its permissions there still allow it).
 2. **Only the native folder is read and execute for the module**, and it is not writable by the module: only the host writes it. A module without `native.run` has no native folder.
 3. A program the module starts from it needs the `programs` capability as well, listing the path.
 

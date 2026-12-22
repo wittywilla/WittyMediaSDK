@@ -75,11 +75,17 @@ async fn child() {
                     }
                 })
                 .job("program", |_, _| async {
-                    // The same test program, under the name of the module's program.
-                    let me = std::env::current_exe().unwrap();
+                    // The same test program, under the name of the module's program. A sandbox may let
+                    // it run only what came with the module.
                     let dir = tempfile::tempdir().unwrap();
-                    let program = dir.path().join(format!("game-runner{}", std::env::consts::EXE_SUFFIX));
-                    std::fs::copy(me, &program).unwrap();
+                    let program = std::env::var_os("TEST_RUNNER").map_or_else(
+                        || {
+                            let program = dir.path().join(format!("game-runner{}", std::env::consts::EXE_SUFFIX));
+                            std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+                            program
+                        },
+                        Into::into,
+                    );
                     let mut c = tokio::process::Command::new(&program);
                     let how = c.args(["child", "--exact", "--nocapture"]).env("TEST_CHILD", "eat").status().await.unwrap();
                     Err(Problem::new(400, "X1", "ended", format!("success {}", how.success())))
@@ -354,7 +360,7 @@ async fn one_over_its_memory_budget_is_ended() {
 }
 
 /// The same supervisor, with the module in a sandbox put round it.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod contained {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -374,10 +380,13 @@ mod contained {
     #[test]
     fn short_bridge() {
         println!();
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(2));
-            std::process::exit(0);
-        });
+        // Only as a bridge: here it would end every other test, and call that a success.
+        if std::env::var_os("WITTY_BRIDGE").is_some() {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(2));
+                std::process::exit(0);
+            });
+        }
         bridge_if_asked();
     }
 
@@ -407,9 +416,11 @@ mod contained {
     impl Case {
         fn new(name: &str) -> Self {
             let dir = tempfile::tempdir().unwrap();
-            let program = dir.path().join("module.exe");
+            let program = dir.path().join(format!("module{}", std::env::consts::EXE_SUFFIX));
             std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
             let sandbox = Sandbox::new(&format!("test-{}-{name}", std::process::id())).read(dir.path());
+            // A system may lack a layer, and these tests are of the supervisor.
+            let sandbox = sandbox.refused().into_iter().fold(sandbox, Sandbox::without);
             Self { sandbox, program: program.to_string_lossy().into_owned(), dir }
         }
 
@@ -491,6 +502,9 @@ mod contained {
         assert!(r.p.programs().is_empty(), "the bridge isn't one of the module's programs");
         r.p.stop().await;
 
+        if !cfg!(windows) {
+            return; // there a sandbox reaches the sockets it is given, and this would give it one
+        }
         let r = other.run(|_| {}, None, |c| c.host = at.clone());
         job(&r.p, "ask-host").await.unwrap_err();
         assert!(r.log.lock().unwrap().join("\n").contains("PermissionDenied"), "{:?}", r.log.lock().unwrap());
@@ -500,9 +514,14 @@ mod contained {
     #[tokio::test(flavor = "multi_thread")]
     async fn one_whose_bridge_ends_starts_again() {
         let c = Case::new("bridge-ends");
+        if !c.sandbox.own_ports() {
+            return; // there is no bridge
+        }
+        let way = witty::socket::address(c.dir.path(), "way");
+        let _way = listen(&c.sandbox, &way).unwrap(); // a sandbox isn't given a socket that isn't there
         let bridge = |test: &str| {
             let command = [&c.program, test, "--exact", "--nocapture"].map(Into::into).into();
-            Some(Bridge { command, pipe: witty::socket::address(c.dir.path(), "none"), port: 1 })
+            Some(Bridge { command, pipe: way.clone(), port: 1 })
         };
         let r = c.run(|_| {}, bridge("contained::short_bridge"), |_| {});
         drop(r.p.acquire().await.unwrap());
@@ -529,8 +548,13 @@ mod contained {
     #[tokio::test(flavor = "multi_thread")]
     async fn what_its_bridge_uses_is_in_its_budget() {
         let c = Case::new("bridge-budget");
+        if !c.sandbox.own_ports() {
+            return; // there is no bridge
+        }
         let command = [&c.program, "contained::greedy_bridge", "--exact", "--nocapture"].map(Into::into).into();
-        let bridge = Bridge { command, pipe: witty::socket::address(c.dir.path(), "none"), port: 1 };
+        let way = witty::socket::address(c.dir.path(), "way");
+        let _way = listen(&c.sandbox, &way).unwrap();
+        let bridge = Bridge { command, pipe: way, port: 1 };
         let r = c.run(|p| (p.memory, p.measure) = (Some(200 << 20), Duration::from_millis(100)), Some(bridge), |_| {});
         drop(r.p.acquire().await.unwrap());
         until("it is over its budget", || r.p.state() == State::Waiting).await;
@@ -542,13 +566,15 @@ mod contained {
     async fn a_program_it_starts_has_limits_of_its_own() {
         let mut c = Case::new("limits");
         c.sandbox = c.sandbox.clone().programs(true);
+        let runner = c.dir.path().join(format!("game-runner{}", std::env::consts::EXE_SUFFIX));
+        std::fs::copy(&c.program, &runner).unwrap();
         let r = c.run(
             |p| {
                 (p.memory, p.measure) = (Some(100 << 20), Duration::from_millis(100));
                 p.programs = vec![Program { name: "game-runner".into(), memory: Some(300 << 20), cpu: None }];
             },
             None,
-            |_| {},
+            |c| c.env.push(("TEST_RUNNER".into(), runner.to_string_lossy().into_owned())),
         );
         drop(r.p.acquire().await.unwrap());
         let first = r.p.pid();
