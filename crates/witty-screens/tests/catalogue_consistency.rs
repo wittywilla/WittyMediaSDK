@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use witty_screens::catalogue::{self, catalogue, command, component, stock_page, stock_page_ids, takes_command};
 use witty_screens::{
-    ModuleSet, Page, Props, RenderContext, Section, TvLevel, has_errors, profile_for, render, settings_menu, tv_level_of, tv_part_level,
+    ModuleSet, Page, Props, RenderContext, Section, Severity, TvLevel, profile_for, render, settings_menu, tv_level_of, tv_part_level,
     tv_screen_for, validate_page,
 };
 
