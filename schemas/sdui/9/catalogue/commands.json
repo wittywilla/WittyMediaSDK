@@ -19,8 +19,7 @@
         "type": "bool",
         "label": "Mixed up"
       }
-    ],
-    "pending": true
+    ]
   },
   {
     "op": "watchLater.add",
@@ -115,8 +114,7 @@
   {
     "op": "task.cancel",
     "label": "Stop a task",
-    "description": "Administrators: stops the running task named by item. What it has finished stays.",
-    "pending": true
+    "description": "Administrators: stops the running task named by item. What it has finished stays."
   },
   {
     "op": "library.forgetMetadata",
