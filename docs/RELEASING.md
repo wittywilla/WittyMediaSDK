@@ -27,10 +27,10 @@ path, `CHROME_FLAGS` the flags to start it with (headless, muted, no autoplay), 
 in the module's `ci.yml` (`with: { linux-packages: "libudev-dev" }`); `witty workflows` then sees the file as
 changed, so keep that one line when you run it with `--force`.
 
-**Which version of the workflows.** For now both callers name the branch `sdk/witty-0.10`, as in
-`wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10`, and the workflows install `witty` from that
-same branch with `uses: wittywilla/WittyModule@sdk/witty-0.10`. When 0.10.0 is tagged, replace the ref with the tag
-everywhere (`sdk/witty-0.10` appears in four files of the module, and in `module-ci.yml`, `module-release.yml`,
+**Which version of the workflows.** For now both callers name the branch `testing`, as in
+`wittywilla/WittyModule/.github/workflows/module-ci.yml@testing`, and the workflows install `witty` from that
+same branch with `uses: wittywilla/WittyModule@testing`. When 0.10.0 is tagged, replace the ref with the tag
+everywhere (`testing` appears in four files of the module, and in `module-ci.yml`, `module-release.yml`,
 `module-withdraw.yml` and `module-build.yml` here; a check in `sdk.yml` makes sure it is one ref). A branch moves, so until then a module's CI can change without
 a change in the module.
 

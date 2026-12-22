@@ -114,7 +114,7 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
           npm test
       # witty check --strict, witty test, and a package that isn't signed.
-      - uses: wittywilla/WittyModule@sdk/witty-0.10
+      - uses: wittywilla/WittyModule@testing
         with:
           strict: "true"
           pack: "true"
@@ -170,7 +170,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - uses: wittywilla/WittyModule@sdk/witty-0.10
+      - uses: wittywilla/WittyModule@testing
         with:
           install-only: "true"
       - run: witty needs-bump

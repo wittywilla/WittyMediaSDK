@@ -55,7 +55,7 @@ const DEPENDABOT: (&str, &str) = (".github/dependabot.yml", include_str!("../../
 const README: &str = include_str!("../../../templates/workflows/readme.md");
 
 /// What the workflows call until `--tool` names a version.
-const TOOL: &str = "@sdk/witty-0.10";
+const TOOL: &str = "@testing";
 
 /// The view bridge, which a view's page loads.
 pub const BRIDGE: &str = include_str!("../../../sdk/ts/bridge.js");

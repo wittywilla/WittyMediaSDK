@@ -32,7 +32,7 @@ jobs:
         run: |
           want="$(jq -r .version witty.json)"
           [ "v$want" = "$GITHUB_REF_NAME" ] || { echo "::error::witty.json says $want, and the tag is $GITHUB_REF_NAME"; exit 1; }
-      - uses: wittywilla/WittyModule@sdk/witty-0.10
+      - uses: wittywilla/WittyModule@testing
         with:
           strict: "true"
           pack: "false"
@@ -114,7 +114,7 @@ jobs:
             npm run build
           fi
       # Packs this system's platform, which the matrix names, without a key.
-      - uses: wittywilla/WittyModule@sdk/witty-0.10
+      - uses: wittywilla/WittyModule@testing
         with:
           strict: "true"
           pack: "true"
@@ -135,7 +135,7 @@ jobs:
     environment: release
     permissions: {}
     steps:
-      - uses: wittywilla/WittyModule@sdk/witty-0.10
+      - uses: wittywilla/WittyModule@testing
         with:
           install-only: "true"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

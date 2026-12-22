@@ -36,7 +36,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: true
-      - uses: wittywilla/WittyModule@sdk/witty-0.10
+      - uses: wittywilla/WittyModule@testing
         with:
           install-only: "true"
       - name: Sign the list

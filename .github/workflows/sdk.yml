@@ -6,8 +6,7 @@
 name: sdk
 on:
   push:
-    branches: [main, testing, nightly, alpha]
-  pull_request:
+    branches: [main, nightly, alpha]
   workflow_dispatch:
 
 permissions:
