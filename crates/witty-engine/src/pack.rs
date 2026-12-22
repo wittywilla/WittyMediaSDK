@@ -161,7 +161,8 @@ fn options(name: &str, bytes: &[u8]) -> SimpleFileOptions {
     let run = name.starts_with("bin/") || (name.starts_with("bundled/") && is_program(bytes));
     let mode = if run { 0o755 } else { 0o644 };
     let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).last_modified_time(DateTime::default());
-    o.unix_permissions(mode)
+    // Said on every system: a package made on Windows would otherwise lose the modes, and differ.
+    o.system(zip::System::Unix).unix_permissions(mode)
 }
 
 pub(crate) fn write(out: &Path, files: &Files) -> Result<()> {

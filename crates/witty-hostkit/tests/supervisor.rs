@@ -258,7 +258,7 @@ async fn a_program_with_limits_of_its_own_is_ended_alone() {
     let first = r.p.pid();
     // The program goes past what the module itself may hold, and then past its own limit.
     let ended = job(&r.p, "program").await.unwrap_err();
-    assert_eq!(ended.detail, "success false");
+    assert_eq!(ended.detail, "success false", "{}", r.log.lock().unwrap().join("\n"));
     assert_eq!((r.p.state(), r.p.pid()), (State::Running, first), "the module goes on");
     let log = r.log.lock().unwrap().join("\n");
     assert!(log.contains("game-runner") && log.contains("WM5012") && !log.contains("WM5005"), "{log}");

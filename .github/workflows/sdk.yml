@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.SELF_HOSTED == 'on' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -58,7 +58,7 @@ jobs:
 
   # What a page costs, the golden cases, and the systems only apps run on.
   screens:
-    runs-on: ${{ github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.SELF_HOSTED == 'on' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

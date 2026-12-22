@@ -4,7 +4,7 @@
 # Our own Linux jobs run on our own machine (self-hosted, linux-box), which is many times faster. The
 # repositories are public, so a pull request from a fork, and anybody else's module, always gets
 # GitHub's runner: code we haven't seen never runs on that machine. No job there gets a secret, uses
-# sudo or changes the machine's default Rust.
+# sudo or changes the machine's default Rust. The variable SELF_HOSTED turns it off when the machine is.
 name: module-ci
 on:
   workflow_call:
@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.SELF_HOSTED == 'on' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || matrix.os }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -160,7 +160,7 @@ jobs:
   # tag of the version in witty.json, so the tags are fetched.
   needs-bump:
     if: github.event_name == 'pull_request'
-    runs-on: ${{ github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.SELF_HOSTED == 'on' && github.repository_owner == 'wittywilla' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
