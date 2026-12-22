@@ -4,7 +4,7 @@
   "description": "What a module's screens add to the apps, as a store lists it.",
   "type": "object",
   "properties": {
-    "pages": {"description": "Its pages.", "type": "array", "items": {"$ref": "#/$defs/SummaryPage"}, "maxItems": 32},
+    "pages": {"description": "Its pages.", "type": "array", "items": {"$ref": "#/$defs/SummaryPage"}, "maxItems": 96},
     "navigation": {
       "description": "Its menu entries' labels, in order.",
       "type": "array",

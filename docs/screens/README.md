@@ -54,7 +54,8 @@ A module's button calls the module by naming an operation from its routes docume
 
 Every command takes `--json`, and fails with exit code 1 when something is wrong.
 
-The limits a page is held to are in [budgets.json](../../schemas/sdui/9/budgets.json).
+The limits a page is held to are in [budgets.json](../../schemas/sdui/9/budgets.json). A module's screens file
+is at most 1 MB, with at most 96 pages and 256 commands (`witty_screens::limits`).
 
 ## Serve a page
 
