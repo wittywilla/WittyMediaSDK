@@ -15,11 +15,15 @@ default = ["text"]
 # Measures text with the apps' own letters in the screens editor and `witty screens draw`. A module's
 # CI that only checks and packs can leave it out: `--no-default-features`.
 text = ["witty-screens-kit/text"]
+# On Linux, the window of `witty app`, which links the system's WebKitGTK (libwebkit2gtk-4.1-dev). The
+# app opens in the browser without it. Windows and macOS always have the window.
+window = ["witty-app/window"]
 
 [dependencies]
 clap.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread","macros","signal","sync"] }
+witty-app.workspace = true
 witty-diag.workspace = true
 witty-engine.workspace = true
 witty-host.workspace = true

@@ -1,7 +1,96 @@
-# Embedding a module in an app
+# A module as an app of its own
 
-`witty app` (plan §12) runs one module as an app on a person's own computer: WittyHost runs the module, and the
-app's window shows its views. The pieces are in the SDK, so no module's app copies them:
+Every module also works without a server: as an app on a person's own computer, over their own folders.
+
+```bash
+witty app                  # run this module as its app
+witty app --browser        # the same, in your browser
+witty pack --app           # make the app people download, for this system
+```
+
+A module does nothing for it. Its views, its screens (`screens.json`), its settings and its menu entries are the
+app's, drawn by the renderer every WittyMediaServer app shares, so a page looks as it does everywhere else.
+
+## What the app does
+
+- **First run:** it asks for a folder for each library kind the module scans (`extends.scan.libraryKinds`). Folders
+  are added and removed later under Settings. A module that scans nothing opens at once.
+- **Menu:** the module's own entries, its libraries and the app's settings.
+- **Settings:** drawn from the module's `settings.json`, both what each person sets and what an administrator does, as
+  the one person of an app is both.
+- **While it scans** it shows how far it is, and says in plain words when something goes wrong.
+- **One at a time:** a second start gives its files to the app that runs, and brings that to the front.
+- **Its own files** are in `%APPDATA%\<name>` on Windows, `~/Library/Application Support/<name>` on macOS and
+  `$XDG_DATA_HOME/<identifier>` (`~/.local/share/<identifier>`) on Linux. `--data <folder>` or `WITTY_APP_DATA` names
+  another. `witty app` uses the same folder as the installed app, so give it `--data` to keep the two apart.
+- **The window** is the system's own web view: WebView2 on Windows, WKWebView on macOS and WebKitGTK on Linux. Where
+  there is none, or no screen, the app opens in the person's browser, and stops a minute after its last page is closed.
+- **Only this computer** reaches it. Its page is on a loopback address at a free port; the address that opens it works
+  once, for ten minutes, and leaves a cookie no script can read. A call from another origin is refused, and so is a
+  request sent to another name.
+
+## What needs a server
+
+An app has one person and one computer. What a module asks for beyond that isn't pretended: the app lists it under
+Settings, About, with the reason, and a page that needs it says so in place of an empty screen. That is, for one,
+other people and their limits, other modules' services, signing in from other devices and remote access. A module can
+make these permissions `optional` and do without.
+
+## Adding things for the app: `app.json`
+
+An optional file in the module's folder. A server never reads it.
+
+```json
+{
+  "name": "Photos",
+  "identifier": "org.example.photos",
+  "icon": "app-icon.png",
+  "files": [{ "name": "Photo", "extensions": ["jpg", "png"], "types": ["image/jpeg", "image/png"] }],
+  "arguments": [
+    { "name": "album", "help": "Opens an album", "to": "/page/photos-album?album={value}" },
+    { "name": "map", "help": "Opens the map", "to": "/view/map" }
+  ]
+}
+```
+
+| Field | What it is | Without it |
+|---|---|---|
+| `name` | The app's name | the module's |
+| `identifier` | The name the system knows it by | `app.witty.<module id>` |
+| `icon` | A square PNG of at least 256 pixels, best 1024 | the manifest's `icon`, when it is a PNG |
+| `files` | Files the app opens. The system offers the app for them, and one that is opened goes to the module's player, reader or page for its kind | none |
+| `arguments` | Arguments on its command line, each for a place in the app: `/page/<page>` or `/view/<view>`. One with `{value}` in `to` takes a value: `--album summer` | none |
+
+Every app has `--data <folder>`, `--browser`, `--module <folder>`, `--install`, `--uninstall`, `--help` and
+`--version`, and takes files to open, so those names are taken.
+
+## Packing it
+
+`witty pack --app` makes one archive for each platform in `dist/`: a `.zip` for Windows, a `.zip` with the `.app` for
+macOS and a `.tar.gz` for Linux. `--platform`, `--all`, `--out` and `--channel` work as they do for a package. Build
+each system's app on that system, as with a package.
+
+| In it | What it is |
+|---|---|
+| the program | made for this app around the `witty-app` crate, with its name and icon |
+| `module/` | the module, as `witty pack` packs it, and `app.json` |
+| `tools/` | the programs the module's `tool:` permissions name, which on a server the server brings |
+| `CREDITS.md`, `credits.json` | whose work the program holds; the module has its own |
+
+- **Tools.** Put them in the module's `tools/<platform>/` (`tools/linux-x64/ffmpeg`), with the licences they need, or
+  name the folder with `--tools`. A tool that isn't there stops the packing, unless the permission is `optional`.
+- **Nobody installs anything.** On Linux the program people start needs nothing of the system. It starts the one in
+  `window/` when the system has WebKitGTK 4.1, and opens the browser when it hasn't. Building the Linux app needs
+  `libwebkit2gtk-4.1-dev` and both Rust targets (musl and gnu).
+- **Menu and file types.** A macOS app has them as it is. On Windows and Linux the app adds itself to the person's
+  menu, and to the programs offered for its files, from Settings or with `--install`; `--uninstall` takes that back.
+- **It isn't signed**, and no key is asked for. Windows and macOS warn about an unsigned app that was downloaded: sign
+  it with your own certificate, and on macOS have it notarized, before you publish it.
+
+## Using the crates
+
+The rest of this page is for an app that embeds a module in a page of its own. `witty_app::run` is the whole app;
+under it are:
 
 - **`witty-host`** runs the module and answers the whole Host API, with the person's own folders as its libraries
   and the people the app says;
@@ -63,7 +152,7 @@ let app = witty_viewhost::router(host.clone(), opts).merge(my_own_page);
   module's sockets, and for a reader view the readers' addresses);
 - **the addresses the bridge makes**, each with a signed ticket for it alone: pictures, motion clips, media, sockets
   and a reader's book;
-- `storage`, kept per person and module in memory.
+- `storage`, kept per person and module: in memory with `ViewHost::new`, or in a file with `ViewHost::kept`.
 
 A request sent to another name than `options.host` is 421. WittyStudio uses the same parts, with its own guard:
 `ViewHost::new(source, options)` gives `bridge()`, `open()` and `here(router)` to put together, where `source` (the

@@ -5,6 +5,7 @@
 
 #![allow(clippy::result_large_err, reason = "a diagnostic is made once, when something is already wrong")]
 
+pub mod app;
 pub mod build;
 pub mod bump;
 pub mod catalog;
@@ -45,6 +46,7 @@ codes! {
     WM6022 "The package would be too large" "A host installs a package of at most 20,000 files and 4 GB opened up, so a larger one would be refused wherever it went." "Leave out what the module doesn't need on that platform: files under bundled/ for other systems, debug symbols, test data."
     WM6025 "No version for that build" "A testing or nightly package gets a date for a version, and the line of the release it leads to, which is taken from the number in the module's witty.json. One of these can't be: the channel isn't testing or nightly, the day isn't one, the builds of a day are counted from 1, or witty.json has no numbered version." "Give the module a numbered version such as 0.5.0-alpha, and pack with --channel testing or nightly, a day such as 2026-12-22 and a build from 1."
     WM6030 "Built for size, not speed" "The module's release profile sets opt-level \"s\" or \"z\", which makes a smaller program that runs slower. A small computer needs it fast more than small." "Take opt-level out of [profile.release], or set it to 3. Keep lto = true and codegen-units = 1."
+    WM6031 "The app can't be made" "Something the module's app needs is missing or wrong: a line of app.json, its icon, or a program the module asks the server for, which an app has to bring itself." "Set app.json right, as docs/APP.md describes it. An icon is a square PNG of at least 256 pixels. Put the programs of tool: permissions in tools/<platform>/, with their licences, or name their folder with --tools."
     WM8001 "A conformance test failed" "The module doesn't do something every host counts on." "Read what the test found. Each is described in the SDK's documentation."
     WM8002 "Over the low-end profile" "With nothing to do, a process uses more than next to nothing (an error), or while it works the module uses more than a small computer can spare (a warning, never a failure: a feature that needs more keeps it)." "Idle: stop timers and threads that run for nothing, and start on demand. Busy: stream in place of reading whole files, bound caches and use few threads, or declare what the feature needs."
 }

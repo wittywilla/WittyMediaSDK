@@ -5,6 +5,13 @@ What changed in WittyModule, newest first. What changed before it had a reposito
 
 ## 0.10.0-alpha (not released)
 
+- **Every module also works as an app of its own** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs one
+  over the person's own folders, in a window of the system's web view or in the browser where there is none. It draws
+  the module's screens with the renderer every app shares, and has a first run, settings, a menu and the scan's
+  progress. What only a server can do is said, not shown empty.
+- `witty app` runs the module that way, and `witty pack --app` makes its app for Windows, macOS and Linux, unsigned, with
+  the module and the programs its `tool:` permissions name inside. `app.json` gives the app a name, an icon, file
+  types and arguments of its own (WM6031 when something in it is wrong or missing).
 - `witty-host` runs a module as an app does: `Options::as_app` has nothing made up (no libraries before a
   folder is added, no drawn pictures, 501 with WM3001 for `transcode` and `stats.read`), `Options::tools` names
   the folder of programs an app brings, `Readers::kept` keeps where people stopped in a file, `WittyHost::heard`

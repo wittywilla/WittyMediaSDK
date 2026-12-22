@@ -72,6 +72,12 @@ A version with a `-` in it, such as `1.2.0-beta.1`, becomes a pre-release. Witho
 in the package stays byte for byte as `build` made it, so the key is only ever next to what `build` made, never
 next to the module's code.
 
+## The module's app
+
+`witty pack --app` makes the module's own app for the system it runs on, unsigned ([A module as an app](APP.md)). The
+release workflow doesn't make it: an app is signed with a certificate of the system's maker, which each publisher has
+to hold themselves.
+
 ## Testing and nightly builds
 
 A testing or nightly build is a package to try before there is a release. Its version is a date, such as
