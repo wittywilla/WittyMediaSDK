@@ -88,10 +88,14 @@ fn hidden(scene: &Scene, node: &Node, from: Option<usize>) -> bool {
         if above(from, at) {
             return false;
         }
-        if rect.intersect(&scene.frame(Some(at)).1).is_empty() {
+        let Some(scroller) = scene.scrollers.get(at) else { return false };
+        // Its own window, not what is left of that on the screen: a row under the screen's edge is only as far away as
+        // the page has to scroll.
+        let (x, y) = scene.frame(scroller.parent).0;
+        if rect.intersect(&scroller.viewport.translated(x, y)).is_empty() {
             return true;
         }
-        inside = scene.scrollers.get(at).and_then(|scroller| scroller.parent);
+        inside = scroller.parent;
     }
     false
 }

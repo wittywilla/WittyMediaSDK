@@ -1608,14 +1608,19 @@ mod tests {
 
     impl witty_scene::TextMeasure for Trimming {
         fn measure(&mut self, text: &str, _: &TextStyle, _: f32) -> witty_scene::TextSize {
-            witty_scene::TextSize { width: text.trim_end_matches(' ').chars().count() as f32 * 10.0, height: 20.0, lines: 1 }
+            witty_scene::TextSize {
+                width: text.trim_end_matches(' ').chars().count() as f32 * 10.0,
+                height: 20.0,
+                lines: 1,
+            }
         }
     }
 
     #[test]
     fn a_part_of_the_servers_name_keeps_the_space_it_ends_in() {
         use screens::TextMeasure as _;
-        let style = screens::TextStyle { size: 20.0, line: 26.0, weight: 700, family: screens::Family::Display, italic: false };
+        let style =
+            screens::TextStyle { size: 20.0, line: 26.0, weight: 700, family: screens::Family::Display, italic: false };
         let wide = |text: &str| Measure(&mut Trimming).measure(text, &style, f32::INFINITY, 1).width;
         // The parts of a coloured name, measured one by one, are as wide together as the name is whole: the second
         // word begins a space after the first.

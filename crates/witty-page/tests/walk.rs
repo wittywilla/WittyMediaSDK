@@ -79,11 +79,21 @@ fn a_remote_reaches_the_end_of_every_page_and_comes_back() {
         let mut walk = Walk::new(&witty_mock_server::page("home", form, "").unwrap(), size, false);
         let start = walk.at;
         let mut rows = 0;
+        // Rows with something to stop at, and those it stopped in.
+        let (mut there, mut stopped) = (BTreeSet::new(), BTreeSet::new());
         while walk.go(Direction::Down) {
             rows += 1;
+            for node in walk.scene.nodes.iter().filter(|node| node.focus.is_some()) {
+                there.extend(node.scroller.map(|at| walk.scene.scrollers[at].id));
+            }
+            stopped
+                .extend(walk.scene.node(walk.at).and_then(|node| node.scroller).map(|at| walk.scene.scrollers[at].id));
             assert!(rows < 200, "{name} goes round in circles");
         }
         assert!(rows > 5, "{name} has only {rows} rows");
+        there.remove(&walk.scene.scrollers[0].id);
+        let missed: Vec<_> = there.difference(&stopped).collect();
+        assert!(missed.is_empty(), "{name}: going down passed {} of {} rows by", missed.len(), there.len());
         assert!(walk.layouts < rows, "{name} was laid out {} times for {rows} rows", walk.layouts);
         while walk.go(Direction::Up) {}
         assert_eq!(walk.scene.scrollers[0].offset, 0.0, "{name} doesn't show its top");
