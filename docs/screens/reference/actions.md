@@ -16,7 +16,7 @@ Opens a route of the app; as layer, over the current screen.
 
 ## play
 
-Plays a title; params.resume, params.shuffle. With params.queue (a list of item IDs) and params.start (an index into it), it starts a play queue from there (play from here on a list or an album); without queue, it plays the title alone and leaves the queue as it is. With url instead of item, it plays a stream this server made for the person (a path under /api/v2/, such as a module's preview), inside the app in its shared player, never a browser tab: params.title names it and params.muted starts it without sound. The server only answers a stream it issued for this person's session.
+Plays a title, a stream or something of a module's own in the app's shared player, never a browser tab: exactly one of item, url and params.key. A title takes params.resume, params.shuffle and, for a play queue, params.queue (a list of item IDs) with params.start (an index into it); without queue it plays alone and leaves the queue as it is. url is a stream this server made for the person, a path under /api/v2/; the server only answers one it issued for this person's session. Beside it in params is the rest of its Stream: title, subtitle, picture, live, at, keep with item or session (the app reports how far it is), nowPlaying, ttl with renew, and cast. Its params.queue is a list of Streams, of which the one at params.start is the same as url. params.key with params.module names something of a module's, such as station/7: the app posts the action to the server, which asks the module (playOpen) and answers a play action of a stream.
 
 | Name | Type | What it does |
 |---|---|---|
@@ -90,7 +90,15 @@ Puts params.text on the clipboard and says Copied; where the clipboard can't be 
 
 ## overview
 
-Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again. No request.
+Client-handled, from the Read more and Show less button under a title's overview: shows all of the overview of the node with this ID, or its first lines again; the same for the covered text of a Code. No request.
+
+| Name | Type | What it does |
+|---|---|---|
+| `to` (required) | string | The node's ID |
+
+## pause
+
+Client-handled, from the Pause and Resume button of a live section: stops asking for the node with this ID again, or lets it go on. No request.
 
 | Name | Type | What it does |
 |---|---|---|

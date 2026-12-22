@@ -136,6 +136,7 @@ Needs a data source.
 | `cardStyle` | `auto`, `poster`, `landscape`, `progress`, `episode`, `square`, `circle`, `album`, `person`, `book`, `game`, `case`, `cart`, `spine`, `photo`, `channel`, `tile`, `chip`, `plate`, `block`, `logo` | How each item is drawn. Auto uses the style that suits the source. Default: `"auto"`. |
 | `cardSize` | `s`, `m`, `l` | Small, medium or large cards. A profile may choose its own. Default: `"m"`. |
 | `showTitles` | bool | Off draws the pictures alone. Default: `true`. |
+| `groups` | bool | Puts a heading over each run of cards that have the same group: an item's group, from its source. The source gives the items of one group one after another. Default: `false`. |
 | `maxItems` | int | How many cards the first page holds. 0 uses the device's own limit. |
 | `focusable` | bool | A card with no route (a friend) is still a stop for focus, and OK on it is the page's to use. Off: it is not a button and takes no focus. Default: `false`. |
 | `empty` | `hide`, `message` | Leave the section out, or keep it with a message. Default: `"hide"`. |
@@ -226,6 +227,7 @@ Added by the server:
 | `actions` | list of ActionButton | Buttons |
 | `badges` | stringList | Badges |
 | `control` | object of Control | Control |
+| `group` | string | The group it is in: its heading in a Grid with groups |
 
 **Accessibility.** Role: button (link on the web). Label: the props its style shows, in the style's order, joined by ", ": progress as "<n> percent watched", watched as "Watched", unwatched as "<n> unwatched", badges as written, a channel as "Channel <number>, <title>, now <now.title>, next <next.title>".
 
@@ -552,17 +554,19 @@ Added by the server:
 
 ## KeyLegend
 
-A line of key hints ("OK Select", "Menu Options") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock.
+A line of key hints ("OK Select", "Menu Options") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock. What the page's guides and its own keys do is added to it.
 
 | Name | Type | What it does |
 |---|---|---|
-| `actions` | `select`, `back`, `options`, `search`, `tabs`, `page`, `top`, `dock`, `help` | Which actions are shown, in order. The glyphs come from the input table in themes/tokens.json for the device in use. Default: `["select","back","options"]`. |
+| `actions` | `select`, `back`, `options`, `search`, `tabs`, `page`, `day`, `play`, `top`, `dock`, `help` | Which actions are shown, in order. The glyphs come from the input table in themes/tokens.json for the device in use. Default: `["select","back","options"]`. |
+| `keys` | list | What a key does on this page: each has a key (red, green, yellow, blue, play, info or menu), a label, and one of to, native, op and copy. They are in the legend, and can be pressed there. |
 
 Added by the server:
 
 | Name | Type | What it does |
 |---|---|---|
 | `entries` | list of LegendKey | Keys |
+| `keys` | list of KeyAction | What keys do |
 
 **Accessibility.** Role: none (hidden). The keys are announced as each control's hint instead.
 
@@ -786,6 +790,8 @@ Needs a data source.
 | `span` | int | How much of the timeline is in view at once. Else 120 (90 on a phone). |
 | `start` | string | The time at the grid's left edge, in seconds since 1970, or "now". Usually "{params.at}", so that the page's address says where the person is. Else now, back to the last half hour. |
 | `shift` | action | What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or "now". Usually a navigate to the same page with ?at=. |
+| `keys` | list | What a key does while focus is on this: each has a key (red, green, yellow, blue, play, info or menu), a label for the key legend, and one of to, native, op and copy. {item} in an address is the highlighted slot, {row} its row, and a command without an item is about the slot and has params.row. Without one for play, Play plays the highlighted row. |
+| `chooseSet` | action | What runs when the person chooses another set of channels, with params.set added (in the address of a navigate): the sets are the source's options.sets ({value, label} each) and options.set is the one shown. |
 | `rowsPerPage` | int | How many rows a page asks its source for: 25, 50, 75 or 100. Else all. |
 | `look` | `modern`, `classic`, `satellite`, `teletext`, `listings`, `bigpicture`, `outline`, `compact`, `custom` | How the guide looks. Modern, Big picture, Outline, Compact and Custom take their colours from the app's theme; the others have their own. Default: `"modern"`. |
 | `shape` | `auto`, `box`, `modern`, `receiver`, `teletext`, `listings`, `cinema`, `outline`, `compact` | Proportions, corners and rules, when they aren't the look's own. Default: `"auto"`. |
@@ -796,6 +802,8 @@ Needs a data source.
 | `showProgress` | bool | Progress on what is on Default: `true`. |
 | `episodeNames` | bool | Episode names Default: `true`. |
 | `logos` | bool | Channel logos Default: `true`. |
+| `logoLook` | `auto`, `colour`, `mono`, `plate` | Mono draws each logo in one colour that reads on its row, whatever the theme; plate draws it in its own colours on a light plate. A row with no logo gets one drawn from its name. Default: `"auto"`. |
+| `showNames` | bool | On: under the logo. Off: the logo alone. Left out: beside the logo, where there is room. |
 | `art` | bool | In the layouts that have one: Modern and Outline. Default: `true`. |
 | `preview` | `off`, `highlight`, `last` | Above the grid, the highlighted channel: its picture and what is on, playing live and muted once the highlight settles. highlight stops when focus leaves the grid; last keeps the last channel playing. The person's own choices (the source's options) win over this and every setting here. Phones show none unless the person asked for one. Default: `"highlight"`. |
 | `previewSize` | `auto`, `s`, `m`, `l`, `xl`, `xxl` | How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room. Default: `"auto"`. |
@@ -817,8 +825,10 @@ Added by the server:
 | `count` | int | Rows |
 | `preview` | object of GuidePreview | The preview's settings |
 | `look` | object of GuideLook | The look it is drawn in |
+| `keys` | list of KeyAction | What keys do |
+| `sets` | list of GuideSet | The sets to choose from |
 
-**Accessibility.** Role: grid, named by its heading. Each row is a row named "<number> <name>"; each slot a gridcell read "<title>, <start> to <end>, <flags>", and "On now" while it is.
+**Accessibility.** Role: grid, named by its heading. Each row is a row named "<number> <name>"; each slot a gridcell read "<title>, <start> to <end>, <flags>", and "On now" while it is. Page up and Page down move a screen of rows at the same time of day, Home and End to the first and last row, Ctrl or Shift with Page up and down a day back or on; a remote's channel keys page, and its colour keys do what the legend says.
 
 - **desktop:** A header of times over the grid; the rows below, each a column of its number, logo and name, then its slots as boxes as wide as they last. The now line crosses every row. The slot with the highlight is filled in the highlight's colour. The rows scroll down; moving past the right or left edge runs shift.
 - **phone:** The same, with the channel column only its logo and number, and 90 minutes in view.
@@ -848,6 +858,7 @@ One row of a TimeGrid: a channel and what is on it. Made by the server.
 | `title` | string | Name |
 | `logo` | object of Picture | A picture of the server's or a module's route. |
 | `dim` | bool | Shown, but not what the person can watch now: its words in the hint colour. |
+| `accent` | string | #rrggbb: a bar at the row's start, moved until it can be seen. |
 | `itemId` | string | Item |
 
 Added by the server:
@@ -855,6 +866,7 @@ Added by the server:
 | Name | Type | What it does |
 |---|---|---|
 | `preview` | object of ChannelPreview | What the preview shows for it |
+| `play` | action | What the Play key does while the row is highlighted |
 
 **Accessibility.** Role: row, in the grid. Label: the channel, "<number> <name>"; the row's gridcells are its slots, so a reader hears the channel first and then each programme with its time. A dimmed row is read as unavailable.
 
@@ -870,6 +882,8 @@ One thing on a TimeGrid's row, placed by its start and end. Made by the server.
 | `title` | string | Title |
 | `subtitle` | string | An episode's name, or the next line the source gives. |
 | `details` | string | A few words such as "2019, Drama": some looks say when it is on and this, in place of the subtitle. |
+| `description` | string | Said over the grid while it is highlighted. |
+| `rating` | string | Beside the time, over the grid. |
 | `start` | time | In seconds since 1970. |
 | `end` | time | In seconds since 1970. |
 | `kind` | `programme`, `gap` | A gap is time with nothing known: drawn in the gap colour, and no stop unless it has an action. Default: `"programme"`. |
@@ -898,7 +912,7 @@ Takes a data source.
 | `buttonLabel` | text | The button's label. |
 | `action` | `open`, `play` | With a source: open the item's page, or play it. Default: `"open"`. |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player`, `moduleSettings` | A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. |
 
 Added by the server:
 
@@ -961,7 +975,7 @@ A message that stands out: something to know, a warning, or a nudge with one but
 | `icon` | icon | One of the built-in icons. |
 | `buttonLabel` | text | Button |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player`, `moduleSettings` | A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
 | `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
@@ -1100,7 +1114,7 @@ A button that opens a place in the app, one of the app's own screens, or a web p
 | `icon` | icon | One of the built-in icons. |
 | `variant` | `primary`, `secondary`, `ghost` | Look Default: `"secondary"`. |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player`, `moduleSettings` | A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
 | `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
@@ -1255,7 +1269,7 @@ One row of a List.
 | `icon` | icon | One of the built-in icons. |
 | `trailing` | text | Text at the end |
 | `to` | route | A place in the app, such as /library/3 or /page/family-night. |
-| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player` | A screen the app draws itself. |
+| `native` | `settings`, `profiles`, `downloads`, `remote`, `nowPlaying`, `pair`, `collections`, `player`, `moduleSettings` | A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. |
 | `url` | url | An http or https address, opened in the browser. Left out on a television. Only on: phone, tablet, desktop, web. |
 | `op` | enum | One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). |
 | `item` | ref | The item the command acts on, such as $item. |
@@ -1351,9 +1365,219 @@ Added by the server:
 }
 ```
 
+## Table
+
+Rows of facts under column headings, drawn from a source: devices, sessions, files. The source gives each item its cells by the column's key, written for people. A heading can sort the whole table, not just what is on the screen.
+
+Needs a data source.
+
+| Name | Type | What it does |
+|---|---|---|
+| `title` | text | The heading above it. Placeholders such as {library} and {each} are filled in. |
+| `columns` (required) | list of TableColumn | From the first to the last, at most 12: the first names the row. |
+| `sort` | string | The key of a sortable column, until the person chooses another. |
+| `desc` | bool | From the last to the first Default: `false`. |
+| `maxItems` | int | 0 uses the device's own limit. |
+| `empty` | `hide`, `message` | Leave the section out, or keep it with a message. Default: `"hide"`. |
+| `emptyText` | text | Shown in place of the rows when there are none. |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `total` | int | Rows in all |
+| `more` | object of More | Next page |
+
+**Accessibility.** Role: table, labelled by its title; each row a row named by its cells with their headings. A heading that sorts is a button that says how the table is sorted now.
+
+- **all:** A row of headings in the caption style, a rule, then rows as high as a dense List's (90 on a television). Columns share the width by the longest words in them, never less than their heading. The heading sorted by has an arrow.
+- **phone:** Under 600 points each row is stacked: its first cell as its title and the others under it, each with its heading.
+- **empty:** Left out of the page; with empty "message", the heading and emptyText.
+- **error:** The heading and one line, "This couldn't be loaded.", or what the source says, with a button that tries again.
+- **loading:** Its heading, and grey rows.
+
+```json
+{
+  "id": "devices",
+  "component": "Table",
+  "props": {"title": "Devices", "columns": [{"key": "name", "label": "Name", "sortable": true}, {"key": "seen", "label": "Last seen", "align": "end"}]},
+  "source": {"type": "collections"}
+}
+```
+
+## TableRow
+
+One row of a Table. Made by the server.
+
+*Made by the server.*
+
+| Name | Type | What it does |
+|---|---|---|
+| `title` | string | What it is |
+| `cells` | stringList | Its cells, one for each column |
+| `tone` | `info`, `success`, `warning`, `danger` | A mark in that colour at the row's start. |
+| `itemId` | string | Item |
+| `actions` | list of ActionButton | At most 4. |
+
+**Accessibility.** Role: row. Label: each cell after its heading.
+
+
+## LogView
+
+Lines as they are written, the newest last, in a box that scrolls by itself: a log, what a conversion says. With live it goes on by itself and can be paused.
+
+Needs a data source.
+
+| Name | Type | What it does |
+|---|---|---|
+| `title` | text | The heading above it. Placeholders such as {library} and {each} are filled in. |
+| `follow` | bool | While the person hasn't scrolled up. Default: `true`. |
+| `rows` | int | Else 16 (10 on a phone). |
+| `keep` | int | The oldest are dropped. Default: `500`. |
+| `emptyText` | text | Shown in place of the rows when there are none. |
+
+**Accessibility.** Role: log, labelled by its title, so new lines are read when a reader is told to; each line is text.
+
+- **all:** A box in the surface colour with lines in the typewriter face at the caption size, each its time, where it is from and its words, on one line. A tone colours the line's start. It scrolls by itself: with focus on it, up and down move it a few lines until its end, then focus goes on.
+- **empty:** The heading and emptyText.
+- **error:** The heading and one line, "This couldn't be loaded.", or what the source says, with a button that tries again.
+- **loading:** A grey box.
+
+```json
+{
+  "id": "log",
+  "component": "LogView",
+  "props": {"title": "What it says"},
+  "source": {"type": "collections"},
+  "live": {"everySec": 2, "pausable": true}
+}
+```
+
+## LogLine
+
+One line of a LogView. Made by the server.
+
+*Made by the server.*
+
+| Name | Type | What it does |
+|---|---|---|
+| `text` | string | Words |
+| `at` | time | When, in seconds since 1970 |
+| `time` | string | When, written: 21:04:09 |
+| `from` | string | What wrote it |
+| `tone` | `info`, `success`, `warning`, `danger` | How bad it is |
+
+**Accessibility.** Role: text: the time, what wrote it, and the words.
+
+
+## Progress
+
+How far something is: a scan, a copy, a conversion. Written by hand, or from a source: its first item's title, subtitle (the step it is at), progress (0 to 1; none while nobody knows) and tone. With no item there is nothing in progress, and the section is left out.
+
+Takes a data source.
+
+| Name | Type | What it does |
+|---|---|---|
+| `label` | text | What is in progress |
+| `phase` | text | The step it is at |
+| `value` | int | Left out while nobody knows. |
+| `max` | int | What it goes to Default: `100`. |
+| `tone` | `info`, `success`, `warning`, `danger` | The colour of the bar; else the accent. |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `value` | number | How far, 0 to 1 |
+| `text` | string | How far, written: 42% |
+
+**Accessibility.** Role: progressbar, labelled by the label and the step, with its value in percent; without one it is busy.
+
+- **all:** The label with how far at its end, a bar 6 points high (10 on a television), and the step under it. Without a value the bar has no length and pulses along its whole track; with less motion it stands still.
+- **empty:** Left out.
+- **error:** Left out.
+- **loading:** A grey bar.
+
+```json
+{
+  "id": "scan",
+  "component": "Progress",
+  "props": {"label": "Reading the library", "value": 42}
+}
+```
+
+## Code
+
+A code to read off the screen or copy: a pairing code, a key, a command. A short one is large, a longer one a block of typewriter text. With a link it has a QR code beside it. From a source: the first item's title is the code, its subtitle what it is for and its link what the QR code holds.
+
+Takes a data source.
+
+| Name | Type | What it does |
+|---|---|---|
+| `text` | text | Left out when the section has a source. |
+| `label` | text | What it is for |
+| `link` | text | A place in the app or an https address a phone opens instead of typing the code. |
+| `copyable` | bool | Copy button Default: `false`. |
+| `covered` | bool | Dots, and a button that shows it. For what others in the room shouldn't read; it is still on the page. Default: `false`. |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `isRoute` | bool | The link is a place in the app |
+
+**Accessibility.** Role: group labelled by what it is for; a short code is read letter by letter. While it is covered only that is said.
+
+- **all:** What it is for in the caption style, the code under it in the typewriter face: at the size of a page title when it is one line of 16 characters or fewer, else in a box at the caption size, its lines as they are. The buttons follow. The QR code is at its end, 160 points (240 on a television), or under it on a phone.
+- **empty:** Left out.
+- **error:** Left out.
+- **loading:** A grey box.
+
+```json
+{
+  "id": "pair",
+  "component": "Code",
+  "props": {"label": "Type this code on the television", "text": "4F7K-29", "copyable": true}
+}
+```
+
+## Countdown
+
+The time left until something: a code runs out, a console goes to sleep. To a moment, or for so many seconds from when the page came. When it reaches nothing it runs what expired says, once. From a source: the first item's at and title.
+
+Takes a data source.
+
+| Name | Type | What it does |
+|---|---|---|
+| `label` | text | What it is until |
+| `seconds` | int | From when the page came. |
+| `until` | string | In seconds since 1970, or a placeholder such as {params.until}; in place of seconds. |
+| `expired` | object | What runs at nothing: one of to (a route), native, op (a command, with item and params) and back. |
+
+Added by the server:
+
+| Name | Type | What it does |
+|---|---|---|
+| `expired` | action | What runs at nothing |
+
+**Accessibility.** Role: timer, labelled by the label and the time left. It isn't read each second: only when a reader comes to it.
+
+- **all:** The time left in the title size as 4:59, or 1:04:59 above an hour, with the label before it in the body size. It goes down by itself, drawn again each second.
+- **empty:** Left out.
+- **error:** Left out.
+- **loading:** Nothing.
+
+```json
+{
+  "id": "left",
+  "component": "Countdown",
+  "props": {"label": "The code works for", "seconds": 300}
+}
+```
+
 ## NativeView
 
-A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead.
+A place where the app draws a rich view of its own: the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. A module's web view is also given what the page was opened with (its tab, of, item and the page's other parameters), where the section doesn't set the same name itself.
 
 | Name | Type | What it does |
 |---|---|---|
