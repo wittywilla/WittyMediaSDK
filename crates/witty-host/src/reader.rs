@@ -11,6 +11,7 @@ use axum::{body::Body, http::Request};
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
@@ -249,33 +250,103 @@ pub struct Report {
     pub detail: Value,
 }
 
-#[derive(Debug)]
+/// The book a reader view was opened for: one of the test library, or a file of a folder library.
+#[derive(Debug, Clone)]
+struct Opened {
+    item: String,
+    format: String,
+    title: String,
+    author: String,
+    year: Option<i64>,
+    /// Its file, for a book of a folder library. None for one of the test library.
+    file: Option<PathBuf>,
+}
+
+/// The format a file's name says it has: its ending, in lower case.
+fn format_of(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default()
+}
+
+#[derive(Debug, Default)]
 struct Shared {
-    progress: BTreeMap<(String, String), (f64, f64)>,
+    progress: BTreeMap<(String, String), Stopped>,
     reports: Vec<Report>,
+    /// Where the places are written after each change, if anywhere.
+    file: Option<PathBuf>,
+}
+
+/// Where a person stopped in a book.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Stopped {
+    /// Where, as the reader counts it.
+    pub position: f64,
+    /// Out of how much.
+    pub total: f64,
+    /// When, if it is known.
+    #[serde(default)]
+    pub at: Option<jiff::Timestamp>,
+}
+
+/// One place, as the file keeps it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Place {
+    person: String,
+    item: String,
+    #[serde(flatten)]
+    at: Stopped,
 }
 
 /// What readers keep, for every person: where each stopped (per person and book) and what they
 /// reported. Annotations, bookmarks, reader settings and definitions are the reader module's own
 /// data, kept by its own routes. Hosts started with clones of the same `Readers` share what is
 /// kept, and a host started with its own has it to itself.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Readers(Arc<Mutex<Shared>>);
 
-impl Default for Readers {
-    fn default() -> Self {
-        Self(Arc::new(Mutex::new(Shared { progress: BTreeMap::new(), reports: vec![] })))
-    }
-}
-
 impl Readers {
+    /// Readers whose places are kept in a file, so they are there when the host starts again. A file
+    /// that isn't there yet, or can't be read, is no places.
+    pub fn kept(file: impl Into<PathBuf>) -> Self {
+        let file = file.into();
+        let places: Vec<Place> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let progress = places.into_iter().map(|p| ((p.person, p.item), p.at)).collect();
+        Self(Arc::new(Mutex::new(Shared { progress, reports: vec![], file: Some(file) })))
+    }
+
+    /// Keeps where a person stopped in a book.
+    fn stopped(&self, person: &str, item: &str, at: Stopped) -> Result<(), Problem> {
+        let mut s = self.get();
+        s.progress.insert((person.to_owned(), item.to_owned()), at);
+        let Some(file) = &s.file else { return Ok(()) };
+        let one = |((person, item), at): (&(String, String), &Stopped)| Place { person: person.clone(), item: item.clone(), at: *at };
+        let all: Vec<Place> = s.progress.iter().map(one).collect();
+        let new = file.with_extension("new");
+        std::fs::write(&new, serde_json::to_vec(&all).unwrap_or_default())
+            .and_then(|()| std::fs::rename(&new, file))
+            .map_err(|e| Problem::new(500, "WM3004", "Something went wrong", format!("the place in the book can't be kept: {e}")))
+    }
+
     fn get(&self) -> MutexGuard<'_, Shared> {
         self.0.lock().expect("never held over a panic")
     }
 
     /// Where a person stopped in a book: the position and the total they last saved.
     pub fn progress(&self, person: &str, item: &str) -> Option<(f64, f64)> {
-        self.get().progress.get(&(person.to_owned(), item.to_owned())).copied()
+        self.get().progress.get(&(person.to_owned(), item.to_owned())).map(|s| (s.position, s.total))
+    }
+
+    /// Where a person stopped in every book, by its item.
+    pub fn places(&self, person: &str) -> BTreeMap<String, Stopped> {
+        self.get().progress.iter().filter(|((p, _), _)| p == person).map(|((_, i), at)| (i.clone(), *at)).collect()
+    }
+
+    /// Takes in where a person stopped in a book, as an app does with what it kept elsewhere.
+    pub fn put_place(&self, person: &str, item: &str, at: Stopped) -> Result<(), Problem> {
+        if ![at.position, at.total].iter().all(|n| n.is_finite() && *n >= 0.0) {
+            return Err(Problem::mismatch("a place is a position and a total, 0 or more"));
+        }
+        self.stopped(person, item, at)
     }
 
     /// What readers reported, oldest first.
@@ -332,7 +403,7 @@ impl WittyHost {
 
     /// Checks that a view is one the manifest names as a reader of this item's format, and that the
     /// item is a book. Every reader call starts here.
-    fn reader_of(&self, view: &str, item: Option<&str>) -> Result<&'static Book, Problem> {
+    fn reader_of(&self, view: &str, item: Option<&str>) -> Result<Opened, Problem> {
         let claims = self.0.o.manifest.extends.readers.iter().filter(|r| r.view == view).collect::<Vec<_>>();
         if claims.is_empty() {
             return Err(Problem::new(
@@ -354,10 +425,10 @@ impl WittyHost {
         if self.state().item(item).is_none() {
             return Err(gone(&format!("item {item:?}")));
         }
-        let b = book(item).ok_or_else(|| {
-            Problem::new(404, CODE_NOT_CLAIMED, "Not a book this reader reads", format!("item {item:?} isn't a book of the test library"))
-        })?;
-        if !claims.iter().any(|r| r.formats.iter().any(|f| f.eq_ignore_ascii_case(b.format))) {
+        let b = self
+            .opened(item)
+            .ok_or_else(|| Problem::new(404, CODE_NOT_CLAIMED, "Not a book this reader reads", format!("item {item:?} isn't a book")))?;
+        if !claims.iter().any(|r| r.formats.iter().any(|f| f.eq_ignore_ascii_case(&b.format))) {
             return Err(Problem::new(
                 404,
                 CODE_NOT_CLAIMED,
@@ -369,13 +440,49 @@ impl WittyHost {
         Ok(b)
     }
 
+    /// The book an item is: one of the test library, or in a folder library the item's first file, whose
+    /// ending is its format.
+    fn opened(&self, item: &str) -> Option<Opened> {
+        if let Some(b) = self.made_book(item) {
+            let year = (b.format != "pdf").then(|| 2000 + b.item.parse::<i64>().unwrap_or(0));
+            let (item, format) = (b.item.to_owned(), b.format.to_owned());
+            return Some(Opened { item, format, title: b.title.to_owned(), author: b.author.to_owned(), year, file: None });
+        }
+        let s = self.state();
+        let i = s.item(item)?.clone();
+        let first = i.files.first()?;
+        let file = s.disk_file(&i, &first.path)?;
+        let author = i.fields.iter().find(|(k, _)| k.rsplit('.').next() == Some("author")).and_then(|(_, v)| v.as_str());
+        Some(Opened {
+            format: format_of(&first.path),
+            author: author.unwrap_or_default().to_owned(),
+            title: i.title.clone(),
+            year: i.year,
+            item: i.id.clone(),
+            file: Some(file),
+        })
+    }
+
+    /// A book of the test library, which an app has none of.
+    fn made_book(&self, item: &str) -> Option<&'static Book> {
+        book(item).filter(|_| !self.0.o.app)
+    }
+
+    /// The file of a folder library's book, for whoever holds the ticket of an address made for it:
+    /// [`serve_file`](crate::serve_file) sends it a piece at a time. None for a book of the test
+    /// library, which [`reader_file`](Self::reader_file) gives.
+    pub fn reader_disk_file(&self, item: &str, ticket: &str) -> Result<Option<PathBuf>, Problem> {
+        self.reader_ticket(item, &Asset::File, ticket)?;
+        Ok(self.opened(item).and_then(|b| b.file))
+    }
+
     /// What a host gives a reader view that is opened for an item: the params of its `hello`.
     pub fn reader_open(&self, person: &Person, view: &str, item: &str) -> Result<Value, Problem> {
         let b = self.reader_of(view, Some(item))?;
         let start = self.0.o.readers.progress(&person.id, item).map_or(0.0, |p| p.0);
-        let mut book = json!({"title": b.title, "author": b.author, "year": 2000 + b.item.parse::<i64>().unwrap_or(0)});
-        if b.format == "pdf" {
-            book["year"] = Value::Null;
+        let mut book = json!({"title": b.title, "year": b.year});
+        if !b.author.is_empty() {
+            book["author"] = b.author.clone().into();
         }
         let mut params = json!({"item": b.item, "format": b.format, "start": start, "key": b.item, "book": book});
         if b.format == "cbz" {
@@ -414,7 +521,7 @@ impl WittyHost {
     /// The book's file an address made for it serves: its type and bytes.
     pub fn reader_file(&self, item: &str, ticket: &str) -> Result<(&'static str, Vec<u8>), Problem> {
         self.reader_ticket(item, &Asset::File, ticket)?;
-        let b = book(item).ok_or_else(|| gone(&format!("book {item:?}")))?;
+        let b = self.made_book(item).ok_or_else(|| gone(&format!("book {item:?}")))?;
         match b.format {
             "pdf" => Ok(("application/pdf", PDF.to_vec())),
             _ => Err(wrong_kind(item, "the file")),
@@ -425,11 +532,11 @@ impl WittyHost {
     /// books apart (`book: true`), at most 16 MiB, else the comic of the test library.
     pub async fn reader_page(&self, item: &str, n: usize, ticket: &str) -> Result<(String, Vec<u8>), Problem> {
         let person = self.reader_ticket(item, &Asset::Page(n), ticket)?;
-        if let Some(b) = book(item).filter(|b| self.takes_books(b.format)) {
-            let path = format!("/reader/{}/pages/{n}", witty_api::rt::escape(b.item));
+        if let Some(b) = self.opened(item).filter(|b| self.takes_books(&b.format)) {
+            let path = format!("/reader/{}/pages/{n}", witty_api::rt::escape(&b.item));
             return self.book_route(&person, "readerPage", &path, PAGE_MOST).await;
         }
-        match book(item) {
+        match self.made_book(item) {
             Some(b) if b.format == "cbz" && n < PAGES => Ok(("image/svg+xml".into(), page_svg(n).into_bytes())),
             Some(b) if b.format == "cbz" => Err(gone(&format!("page {n}"))),
             _ => Err(wrong_kind(item, "a page")),
@@ -440,11 +547,11 @@ impl WittyHost {
     /// books apart (`book: true`), at most 8 MiB, else the EPUB of the test library.
     pub async fn reader_chapter(&self, item: &str, path: &str, ticket: &str) -> Result<(String, Vec<u8>), Problem> {
         let person = self.reader_ticket(item, &Asset::Chapter(path.to_owned()), ticket)?;
-        if let Some(b) = book(item).filter(|b| self.takes_books(b.format)) {
-            let at = format!("/reader/{}/chapter?path={}", witty_api::rt::escape(b.item), witty_api::rt::escape(path));
+        if let Some(b) = self.opened(item).filter(|b| self.takes_books(&b.format)) {
+            let at = format!("/reader/{}/chapter?path={}", witty_api::rt::escape(&b.item), witty_api::rt::escape(path));
             return self.book_route(&person, "readerChapter", &at, CHAPTER_MOST).await;
         }
-        match book(item) {
+        match self.made_book(item) {
             Some(b) if b.format == "epub" => {
                 let c = CHAPTERS.iter().find(|c| c.0 == path).ok_or_else(|| gone(&format!("chapter {path:?}")))?;
                 Ok(("text/html; charset=utf-8".into(), sanitise(c.2).into_bytes()))
@@ -522,15 +629,15 @@ impl WittyHost {
     ) -> Result<Value, Problem> {
         if matches!(method, "reader.info" | "reader.search") {
             let b = self.reader_ready(view, item, method, &params)?;
-            if self.takes_books(b.format) {
-                return self.book_json(person, method, b.item, &params).await;
+            if self.takes_books(&b.format) {
+                return self.book_json(person, method, &b.item, &params).await;
             }
         }
         self.reader_call(base, person, view, item, method, params)
     }
 
     /// Checks what every reader call starts with: the method, the view, the item and the params.
-    fn reader_ready(&self, view: &str, item: Option<&str>, method: &str, params: &Value) -> Result<&'static Book, Problem> {
+    fn reader_ready(&self, view: &str, item: Option<&str>, method: &str, params: &Value) -> Result<Opened, Problem> {
         if !witty_schemas::READER_METHODS.contains(&method) {
             return Err(Problem::mismatch(format!("{method} isn't a reader call")));
         }
@@ -556,13 +663,18 @@ impl WittyHost {
         params: Value,
     ) -> Result<Value, Problem> {
         let b = self.reader_ready(view, item, method, &params)?;
-        let own = !self.takes_books(b.format);
+        let own = !self.takes_books(&b.format);
+        // A file no part of the module takes apart: only a PDF can be drawn from its file alone.
+        if own && b.file.is_some() && !matches!(method, "reader.file" | "reader.progress" | "reader.report") {
+            let why = format!("nothing here takes a {} file apart for {method}", b.format);
+            return Err(Problem::new(501, "WM3001", "The book can't be taken apart", why)
+                .fix("The module can do it itself: extends.readers with book: true."));
+        }
         let p = params.as_object().cloned().unwrap_or_default();
         let r = &self.0.o.readers;
-        let key = (person.id.clone(), b.item.to_owned());
-        let epub = || (b.format == "epub").then_some(()).ok_or_else(|| wrong_kind(b.item, method));
+        let epub = || (b.format == "epub").then_some(()).ok_or_else(|| wrong_kind(&b.item, method));
         match method {
-            "reader.info" => Ok(match b.format {
+            "reader.info" => Ok(match b.format.as_str() {
                 "cbz" => json!({"pages": PAGES}),
                 "pdf" => json!({"pages": 1}),
                 _ => json!({
@@ -575,18 +687,22 @@ impl WittyHost {
                 let n = p["n"].as_u64().unwrap_or_default() as usize;
                 // A module that takes books apart knows its pages; the address is its to answer.
                 if own && b.format != "cbz" {
-                    return Err(wrong_kind(b.item, method));
+                    return Err(wrong_kind(&b.item, method));
                 }
                 if own && n >= PAGES {
                     return Err(gone(&format!("page {n}")));
                 }
-                Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::Page(n), LASTS)}))
+                Ok(json!({"url": self.reader_url_lasting(base, person, &b.item, &Asset::Page(n), LASTS)}))
             }
             "reader.file" => {
                 if b.format != "pdf" {
-                    return Err(wrong_kind(b.item, method));
+                    return Err(wrong_kind(&b.item, method));
                 }
-                Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::File, FILE_LASTS), "size": PDF.len()}))
+                let size = match &b.file {
+                    Some(f) => std::fs::metadata(f).map_err(|e| gone(&format!("file of the book: {e}")))?.len(),
+                    None => PDF.len() as u64,
+                };
+                Ok(json!({"url": self.reader_url_lasting(base, person, &b.item, &Asset::File, FILE_LASTS), "size": size}))
             }
             "reader.chapter" => {
                 let path = p["path"].as_str().unwrap_or_default();
@@ -596,7 +712,7 @@ impl WittyHost {
                 if own && !CHAPTERS.iter().any(|c| c.0 == path) {
                     return Err(gone(&format!("chapter {path:?}")));
                 }
-                Ok(json!({"url": self.reader_url_lasting(base, person, b.item, &Asset::Chapter(path.to_owned()), LASTS)}))
+                Ok(json!({"url": self.reader_url_lasting(base, person, &b.item, &Asset::Chapter(path.to_owned()), LASTS)}))
             }
             "reader.search" => {
                 epub()?;
@@ -625,7 +741,8 @@ impl WittyHost {
                 Ok(json!({"hits": hits}))
             }
             "reader.progress" => {
-                r.get().progress.insert(key, (p["position"].as_f64().unwrap_or_default(), p["total"].as_f64().unwrap_or_default()));
+                let n = |k: &str| p[k].as_f64().unwrap_or_default();
+                r.stopped(&person.id, &b.item, Stopped { position: n("position"), total: n("total"), at: Some(jiff::Timestamp::now()) })?;
                 Ok(json!({}))
             }
             _ => {

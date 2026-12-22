@@ -36,6 +36,18 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **Whether a stream still runs:** `getTranscode`, for a module's own sessions.
 - **WM1042** takes a `vcruntime*.dll` or `msvcp*.dll` that is bundled in the importing file's own folder, and no longer asks about `ucrtbase.dll` and `api-ms-win-crt-*.dll`, which Windows 10 has.
 - **What is next, over the credits:** `PlayoutEntry.squeeze` shrinks the picture over an item's credits and announces what follows.
+- **Every module also works inside an app, without a server** ([docs/APP.md](docs/APP.md)): the new `witty-app` crate runs
+  one with no window of its own, and gives the app its menu, its pages as scenes with links, commands, forms, uploads and
+  paging answered, the addresses of its views, and what happens. What only a server can do is left out of the pages.
+- **Files open straight from the disk** in such an app (`App::open`, `WittyHost::open_file`), with no library and no scan.
+- **What a person keeps can move:** progress, places in books, bookmarks, notes and saves have one documented format, by
+  what is in a file. A module takes part with the operations `exportKept` and `importKept`.
+- `witty app` tries a module that way in the browser.
+- `witty-host` runs a module as an app does: `Options::as_app` has nothing made up (no libraries before a
+  folder is added, no drawn pictures, 501 with WM3001 for `transcode` and `stats.read`), `Options::tools` names
+  the folder of programs an app brings, `Readers::kept` keeps where people stopped in a file, `WittyHost::heard`
+  gives the events the host sends, and a reader view opens the books of a folder library.
+- `witty-viewhost`: `ViewHost::kept` keeps what views store in a file, and a book's file is sent a piece at a time.
 - **Modules run in a sandbox on Windows:** the new `witty-sandbox` crate puts a process in an AppContainer with only its own folders, no network but its egress proxy, and no programs unless it may start them. `witty-hostkit` starts a process in it with `Config::sandbox`, and `contained::listen` makes the pipes only that module can open. The other systems' halves aren't built yet. See [docs/SANDBOX.md](docs/SANDBOX.md).
 - **A failed section says why:** a source that fails with `SourceError::Said` has its words shown in place of "This couldn't be loaded.", in the document as the section's `emptyText`.
 - **Buttons modules add to a title:** a title's `actions` follow DetailHeader's own buttons, at most 12 of them, and may have an `icon`.

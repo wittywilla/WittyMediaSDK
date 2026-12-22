@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "id": "letters",
+  "name": "Letters",
+  "version": "0.1.0-alpha",
+  "publisher": "example",
+  "license": "MIT",
+  "status": "experimental",
+  "statusNote": "An example of the SDK.",
+  "api": "7",
+  "server": ">=0.10.0-alpha",
+  "summary": "Reads plain letters: a file whose first line is its title.",
+  "permissions": [
+    { "capability": "library.read", "why": "Finds a letter's file." },
+    { "capability": "media.read", "why": "Reads the letter." }
+  ],
+  "processes": { "main": { "idleStop": "2m", "limits": { "memory": "24MB", "cpu": 0.25 } } },
+  "ui": { "documents": ["screens.json"] },
+  "declares": {
+    "libraryKinds": [{ "id": "letters", "label": "Letters", "icon": "book" }],
+    "mediaKinds": [{ "id": "letter", "label": "Letter" }]
+  },
+  "extends": {
+    "scan": { "libraryKinds": ["letters"], "extensions": [".letter"], "process": "main", "identify": true, "describe": true }
+  }
+}

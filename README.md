@@ -53,6 +53,7 @@ The `witty` tool:
 | `witty check` | Checks a module's files, listing every problem by file and field |
 | `witty test` | Runs the module in a host and holds it to every call a server makes |
 | `witty dev`, `witty studio` | Runs it with a test host, and with WittyStudio |
+| `witty app` | Tries the module as an app has it, without a server, in your browser ([docs/APP.md](docs/APP.md)) |
 | `witty pack`, `witty sign`, `witty keygen` | Builds and signs a package for each system, and makes a key |
 | `witty bump`, `witty needs-bump`, `witty changelog` | Raises the version, fails when code changed without one, and prints a version's notes |
 | `witty withdraw`, `witty restore` | Takes a version back, and undoes that |
