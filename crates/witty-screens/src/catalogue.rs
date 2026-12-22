@@ -377,6 +377,7 @@ pub struct Lists {
     pub music: Value,
     pub placeholders: Vec<EnumOption>,
     pub repeats: Vec<EnumOption>,
+    pub live_topics: Vec<String>,
     pub form_factors: Vec<String>,
     pub platforms: Vec<String>,
     pub profile_kinds: Vec<String>,

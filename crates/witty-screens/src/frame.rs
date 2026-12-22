@@ -182,6 +182,14 @@ pub struct FrameCorner {
     pub label: String,
     /// The page it plays on, which expanding it opens.
     pub to: String,
+    /// Where the person put it: how far from the start edge and from the top of the room it may be
+    /// in, each 0 to 1. None: at the foot of the end edge. The app keeps it for the next time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<[f32; 2]>,
+    /// Its Move button was pressed: the arrow keys move it ([`Frame::nudge_corner`]) until the
+    /// button is pressed again, or Back is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub moving: bool,
 }
 
 /// Where the corner is on the screen.
@@ -665,7 +673,7 @@ impl<'d> Frame<'d> {
             })
             .collect();
         let most_views = menu.items.iter().map(|e| e.drawer.as_ref().map_or(0, |d| d.views.len())).max().unwrap_or(0);
-        let sizes = [menu.items.len() + 3, menu.items.len(), menu.items.len(), most_views, 1, 1, 1, 7, 2];
+        let sizes = [menu.items.len() + 3, menu.items.len(), menu.items.len(), most_views, 1, 1, 1, 7, 3];
         let focus = sizes
             .iter()
             .zip(GROUPS)
@@ -1342,10 +1350,47 @@ impl<'d> Frame<'d> {
     /// Where the corner view is, when `state` has one: at the end edge, clear of a side menu
     /// there, and above a bar at the foot, the system dock and the page's dock.
     pub fn corner_at(&self, doc: Option<&Document>, state: &FrameState) -> Option<CornerAt> {
-        state.corner.as_ref()?;
+        let place = state.corner.as_ref()?.place.unwrap_or([1.0, 1.0]);
+        let (room, card, vh) = self.corner_room(doc, state);
+        let at = |from: f32, all: f32, own: f32, share: f32| from + (all - own).max(0.0) * share.clamp(0.0, 1.0);
+        let card = Rect { x: at(room.x, room.w, card.w, place[0]), y: at(room.y, room.h, card.h, place[1]), ..card };
+        let view = Rect { h: vh, ..card };
+        Some(CornerAt { card: self.turned(card), view: self.turned(view) })
+    }
+
+    /// Moves the corner view by what a pointer dragged it, in points on the screen. It stays inside
+    /// its room. Answers whether there is one to move.
+    pub fn move_corner(&self, doc: Option<&Document>, state: &mut FrameState, by: [f32; 2]) -> bool {
+        let (room, card, _) = self.corner_room(doc, state);
+        let across = if self.window.right_to_left { -by[0] } else { by[0] };
+        let Some(c) = state.corner.as_mut() else { return false };
+        let [x, y] = c.place.unwrap_or([1.0, 1.0]);
+        let to = |share: f32, by: f32, free: f32| if free > 0.0 { (share + by / free).clamp(0.0, 1.0) } else { share };
+        c.place = Some([to(x, across, room.w - card.w), to(y, by[1], room.h - card.h)]);
+        true
+    }
+
+    /// Moves the corner view a step with an arrow key, while its Move button is on. Answers whether
+    /// it took the key; focus moves with it otherwise.
+    pub fn nudge_corner(&self, doc: Option<&Document>, state: &mut FrameState, towards: Towards) -> bool {
+        if !state.corner.as_ref().is_some_and(|c| c.moving) {
+            return false;
+        }
+        let step = (self.window.width / 24.0).max(16.0);
+        let by = match towards {
+            Towards::Left => [-step, 0.0],
+            Towards::Right => [step, 0.0],
+            Towards::Up => [0.0, -step],
+            Towards::Down => [0.0, step],
+        };
+        self.move_corner(doc, state, by)
+    }
+
+    /// The room the corner view may be anywhere in, how large its card is, and how high the view.
+    fn corner_room(&self, doc: Option<&Document>, state: &FrameState) -> (Rect, Rect, f32) {
         let (w, h) = (self.window.width, self.window.height);
         let g = self.geom_for(doc);
-        let [_, end, bottom, _] = self.page_insets(doc);
+        let [top, end, bottom, start] = self.page_insets(doc);
         let mut floor = h - bottom;
         if state.dock > 0.0 && self.dock == Some("bottom") {
             floor = floor.min(g.foot - state.dock);
@@ -1359,9 +1404,8 @@ impl<'d> Frame<'d> {
         };
         let cw = (w * share).clamp(160.0, 480.0).min(w - end - 2.0 * self.gap).round();
         let vh = (cw * 9.0 / 16.0).round();
-        let card = Rect::new(w - end - self.gap - cw, floor - self.gap - vh - self.bh, cw, vh + self.bh);
-        let view = Rect { h: vh, ..card };
-        Some(CornerAt { card: self.turned(card), view: self.turned(view) })
+        let room = Rect::new(start + self.gap, top + self.gap, w - start - end - 2.0 * self.gap, floor - top - 2.0 * self.gap);
+        (room, Rect::new(0.0, 0.0, cw, vh + self.bh), vh)
     }
 
     /// The regions of the frame and where they are on the screen: statusBar, brand (the row at
@@ -1463,6 +1507,12 @@ impl<'d> Frame<'d> {
             }
             "brand" => Some(Cow::Owned(Action::navigate("/"))),
             "cornerExpand" => state.corner.take().map(|c| Cow::Owned(Action::navigate(c.to))),
+            "cornerMove" => {
+                if let Some(c) = &mut state.corner {
+                    c.moving = !c.moving;
+                }
+                None
+            }
             "cornerClose" => {
                 state.corner = None;
                 None
@@ -1587,6 +1637,7 @@ impl<'s> Brush<'_, 's> {
             input: "",
             secret: false,
             reveal: false,
+            multiline: false,
             range: None,
         });
         self.out.access.len() - 1
@@ -1743,6 +1794,7 @@ impl<'d> Frame<'d> {
                 covers: [0.0, content],
                 from_right: self.window.right_to_left && !down,
                 down,
+                start: 0.0,
             });
             b.out.scrollers.len() - 1
         });
@@ -2278,15 +2330,22 @@ impl<'d> Frame<'d> {
         let row = Rect::new(card.x, card.y + card.h - self.bh, card.w, self.bh);
         let close = Rect::new(row.x + row.w - self.bh, row.y, self.bh, self.bh);
         let open = Rect { x: close.x - self.bh, ..close };
-        let words = Rect::new(row.x + self.gap, row.y, (open.x - row.x - 2.0 * self.gap).max(0.0), row.h);
+        let shift = Rect { x: open.x - self.bh, ..open };
+        let words = Rect::new(row.x + self.gap, row.y, (shift.x - row.x - 2.0 * self.gap).max(0.0), row.h);
         b.text("frame.corner", Cow::Owned(c.label.clone()), self.ty.label, self.ink.selected_text, words, Align::Start);
-        for (part, icon, r, say, action) in [
+        if c.moving {
+            b.fill("frame.corner", shift, self.ink.selected, self.bh / 2.0);
+        }
+        for (k, (part, icon, r, say, action)) in [
+            ("cornerMove", "move", shift, format!("Move {}", c.label), None),
             ("cornerExpand", "expand", open, format!("Open {}", c.label), Some(Cow::Owned(Action::navigate(c.to.clone())))),
             ("cornerClose", "close", close, format!("Close {}", c.label), None),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             b.icon("frame.corner", icon, r.inset(self.bh * 0.25), self.ink.icon);
-            b.say("frame.corner", part, "button", &say, r, false, None);
-            let k = usize::from(part == "cornerClose");
+            b.say("frame.corner", part, "button", &say, r, c.moving && part == "cornerMove", None);
             b.stop("frame.corner", part, r, self.bh / 2.0, self.group_focus(CORNER, k), action);
         }
         b.inside = before;

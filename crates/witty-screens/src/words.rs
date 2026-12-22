@@ -74,6 +74,9 @@ mod tests {
         ("stage.rs", include_str!("stage.rs")),
         ("normalise.rs", include_str!("normalise.rs")),
         ("nav.rs", include_str!("nav.rs")),
+        ("render/parts.rs", include_str!("render/parts.rs")),
+        ("stage/parts.rs", include_str!("stage/parts.rs")),
+        ("stage/guide.rs", include_str!("stage/guide.rs")),
     ];
 
     /// The IDs a source asks for in a call: `word("id")`, `word_with("id", ..)`,

@@ -48,6 +48,8 @@ wire! {
         module_ui: Vec<ModuleUi>,
         /// The web views each module's manifest declares: module ID, then view name and title.
         module_views: BTreeMap<String, BTreeMap<String, String>>,
+        /// The kinds of library each module's manifest declares, by module ID.
+        module_library_kinds: BTreeMap<String, Vec<String>>,
     }
 }
 
@@ -264,7 +266,8 @@ impl Input {
     /// The modules of the case.
     pub fn modules(&self) -> ModuleSet {
         let set = ModuleSet::new(self.module_ui.clone());
-        self.module_views.iter().fold(set, |set, (module, views)| set.with_views(module, views))
+        let set = self.module_views.iter().fold(set, |set, (module, views)| set.with_views(module, views));
+        self.module_library_kinds.iter().fold(set, |set, (module, kinds)| set.with_library_kinds(module, kinds))
     }
 
     /// Who the case renders for, with its data.

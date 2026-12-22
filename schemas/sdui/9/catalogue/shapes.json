@@ -278,6 +278,50 @@
           {
             "value": "down",
             "label": "down"
+          },
+          {
+            "value": "tabs",
+            "label": "tabs"
+          },
+          {
+            "value": "page",
+            "label": "page"
+          },
+          {
+            "value": "day",
+            "label": "day"
+          },
+          {
+            "value": "top",
+            "label": "top"
+          },
+          {
+            "value": "dock",
+            "label": "dock"
+          },
+          {
+            "value": "help",
+            "label": "help"
+          },
+          {
+            "value": "red",
+            "label": "red"
+          },
+          {
+            "value": "green",
+            "label": "green"
+          },
+          {
+            "value": "yellow",
+            "label": "yellow"
+          },
+          {
+            "value": "blue",
+            "label": "blue"
+          },
+          {
+            "value": "info",
+            "label": "info"
           }
         ]
       },
@@ -286,6 +330,11 @@
         "type": "string",
         "label": "What it does here",
         "required": true
+      },
+      {
+        "name": "run",
+        "type": "action",
+        "label": "What pressing it in the legend does, for a key that is not about what is highlighted"
       }
     ]
   },
@@ -381,7 +430,7 @@
       {
         "name": "maxLength",
         "type": "int",
-        "label": "Field length"
+        "label": "Field length: 2,000 when it isn't said, up to 262,144 for a field with more than one line"
       },
       {
         "name": "multiline",
@@ -557,6 +606,11 @@
         "name": "why",
         "type": "string",
         "label": "Why it is disabled"
+      },
+      {
+        "name": "keep",
+        "type": "bool",
+        "label": "The page's own: kept in the app while the page is open, and never saved"
       }
     ]
   },
@@ -749,6 +803,16 @@
         "name": "end",
         "type": "time",
         "label": "End, Unix seconds"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "label": "What it is about"
+      },
+      {
+        "name": "rating",
+        "type": "string",
+        "label": "Its certificate"
       }
     ]
   },
@@ -848,7 +912,7 @@
       },
       {
         "name": "accept",
-        "type": "list",
+        "type": "stringList",
         "label": "What files it takes: types (video/*, image/png) or endings (.zip)"
       },
       {
@@ -968,6 +1032,16 @@
         "label": "Channel logos"
       },
       {
+        "name": "logoLook",
+        "type": "string",
+        "label": "How logos are drawn, when it isn't the look's own: colour, mono or plate"
+      },
+      {
+        "name": "names",
+        "type": "bool",
+        "label": "Names under the logos (true) or none (false); left out, beside them"
+      },
+      {
         "name": "art",
         "type": "bool",
         "label": "The picture behind the top"
@@ -1034,6 +1108,16 @@
         "label": "More about it"
       },
       {
+        "name": "description",
+        "type": "string",
+        "label": "What is on is about"
+      },
+      {
+        "name": "rating",
+        "type": "string",
+        "label": "Its certificate"
+      },
+      {
         "name": "picture",
         "type": "object",
         "label": "Its picture",
@@ -1063,6 +1147,156 @@
         "name": "next",
         "type": "string",
         "label": "What is on next, and when"
+      }
+    ]
+  },
+  {
+    "name": "KeyAction",
+    "description": "What a key of a remote or a keyboard does on a page. On a guide, {item} in its address is the highlighted slot and {row} its row; a command without an item is about the slot.",
+    "fields": [
+      {
+        "name": "key",
+        "type": "enum",
+        "label": "Key",
+        "required": true,
+        "options": [
+          {
+            "value": "red",
+            "label": "Red (A)"
+          },
+          {
+            "value": "green",
+            "label": "Green (B)"
+          },
+          {
+            "value": "yellow",
+            "label": "Yellow (C)"
+          },
+          {
+            "value": "blue",
+            "label": "Blue (D)"
+          },
+          {
+            "value": "play",
+            "label": "Play or Pause"
+          },
+          {
+            "value": "info",
+            "label": "Info"
+          },
+          {
+            "value": "menu",
+            "label": "Menu"
+          }
+        ]
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "What the key legend says; left out, the legend doesn't"
+      },
+      {
+        "name": "action",
+        "type": "action",
+        "label": "What it does",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "GuideSet",
+    "description": "One set of channels a guide can show.",
+    "fields": [
+      {
+        "name": "value",
+        "type": "string",
+        "label": "Its name to the source",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Words",
+        "required": true
+      },
+      {
+        "name": "selected",
+        "type": "bool",
+        "label": "The one shown now"
+      },
+      {
+        "name": "action",
+        "type": "action",
+        "label": "Shows it",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "TableColumn",
+    "description": "One column of a Table.",
+    "fields": [
+      {
+        "name": "key",
+        "type": "string",
+        "label": "The name its cells have in an item's cells",
+        "required": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "label": "Heading",
+        "required": true
+      },
+      {
+        "name": "align",
+        "type": "enum",
+        "label": "Where its words stand",
+        "options": [
+          {
+            "value": "start",
+            "label": "Start"
+          },
+          {
+            "value": "center",
+            "label": "Centre"
+          },
+          {
+            "value": "end",
+            "label": "End"
+          }
+        ],
+        "default": "start"
+      },
+      {
+        "name": "sortable",
+        "type": "bool",
+        "label": "The table can be sorted by it"
+      },
+      {
+        "name": "descFirst",
+        "type": "bool",
+        "label": "Sorted from the last to the first when it is first pressed"
+      },
+      {
+        "name": "sorted",
+        "type": "enum",
+        "label": "The table is sorted by it now. Made by the server.",
+        "options": [
+          {
+            "value": "asc",
+            "label": "From the first to the last"
+          },
+          {
+            "value": "desc",
+            "label": "From the last to the first"
+          }
+        ]
+      },
+      {
+        "name": "action",
+        "type": "action",
+        "label": "Sorts by it. Made by the server."
       }
     ]
   }

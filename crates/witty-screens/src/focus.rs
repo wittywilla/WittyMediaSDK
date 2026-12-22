@@ -21,8 +21,16 @@ pub fn focusable(n: &Node, in_hero: bool) -> bool {
         },
         "Hero" => !n.children.is_empty(),
         "DetailHeader" => n.props.contains_key("actions"),
+        "Code" => n.props.flag("copyable", false) || n.props.flag("covered", false),
+        "LogView" => true, // it scrolls, and a remote stops on it to read it
         _ => n.action.is_some(),
     }
+}
+
+/// Takes a node and what is in it out of the focus order.
+pub(crate) fn clear(n: &mut Node) {
+    n.focus = None;
+    n.children.iter_mut().for_each(clear);
 }
 
 fn is_group(n: &Node) -> bool {
@@ -68,6 +76,9 @@ fn mark(n: &mut Node, order: u32) -> bool {
 
 impl Stamper {
     fn walk(&mut self, n: &mut Node, at: &Place) {
+        if n.hidden {
+            return clear(n);
+        }
         let mut at = at.clone();
         at.in_dock |= n.component == "Dock";
         if n.component != "Tab" {

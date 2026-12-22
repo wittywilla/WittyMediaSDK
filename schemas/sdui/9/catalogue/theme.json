@@ -251,5 +251,101 @@
       "family": "body",
       "weight": "strong"
     }
+  },
+  "motion": {
+    "focus": {
+      "ms": 140,
+      "curve": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "scale": 1.0
+    },
+    "reveal": {
+      "ms": 220,
+      "curve": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "stillMs": 0
+    },
+    "page": {
+      "ms": 200,
+      "curve": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "slide": 12,
+      "stillMs": 80
+    },
+    "layer": {
+      "ms": 240,
+      "curve": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "slide": 24,
+      "stillMs": 80
+    },
+    "toast": {
+      "ms": 200,
+      "curve": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "slide": 16,
+      "stillMs": 80
+    },
+    "value": {
+      "ms": 300,
+      "curve": [
+        0,
+        0,
+        1,
+        1
+      ]
+    }
+  },
+  "elevation": {
+    "raised": {
+      "y": 1,
+      "blur": 3,
+      "alpha": [
+        0.3,
+        0.12
+      ]
+    },
+    "layer": {
+      "y": 8,
+      "blur": 28,
+      "alpha": [
+        0.55,
+        0.2
+      ]
+    },
+    "toast": {
+      "y": 4,
+      "blur": 16,
+      "alpha": [
+        0.45,
+        0.18
+      ]
+    }
+  },
+  "loading": {
+    "ms": 1400,
+    "from": 0.45,
+    "to": 1.0,
+    "afterMs": 250
   }
 }
