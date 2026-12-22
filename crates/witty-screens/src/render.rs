@@ -175,6 +175,8 @@ pub struct RenderContext<'a> {
     pub ui: Option<&'a ModuleSet>,
     /// The look.
     pub experience: Option<&'a Experience>,
+    /// The look of live TV the chosen theme suggests, its `tvTheme`. Empty: it suggests none.
+    pub tv_theme: String,
     /// The administrator's and the profile's changes to where the frame's regions are.
     pub placements: RegionPlacements,
     /// Where the SDUI routes are.
@@ -216,6 +218,7 @@ impl Default for RenderContext<'_> {
             resolver: None,
             ui: None,
             experience: None,
+            tv_theme: String::new(),
             placements: RegionPlacements::new(),
             base_path: "/api/v2".into(),
             source: String::new(),
@@ -492,10 +495,12 @@ fn guide_choice(p: &Props, own: &Props, key: &str) -> Option<Value> {
 
 /// The look a TimeGrid is drawn in. The page's colours go with the page's look: a person who
 /// chooses another starts from that one's own.
-fn guide_look(p: &Props, own: &Props) -> Props {
+fn guide_look(p: &Props, own: &Props, ctx: &RenderContext<'_>) -> Props {
     let mut look = Props::new();
-    look.insert("name".into(), guide_choice(p, own, "look").unwrap_or_else(|| "modern".into()));
-    let other = own.contains_key("look") && own.get("look") != p.get("look");
+    let given = |chosen: &[&str]| crate::tv_look(chosen, &ctx.tv_theme, ctx.experience.map_or("", |e| e.tv_theme.as_str()));
+    let name = given(&[own.text("look"), p.text("look")]);
+    look.insert("name".into(), name.into());
+    let other = name != given(&[p.text("look")]);
     let none = Props::new();
     for (key, name) in [
         ("shape", "shape"),
@@ -1823,7 +1828,7 @@ impl<'a> Renderer<'a> {
         let end = start + span;
         self.eager += 1;
         copy(&mut n.props, p, &["shift"]);
-        n.props.insert("look".into(), guide_look(p, &res.options).into());
+        n.props.insert("look".into(), guide_look(p, &res.options, self.ctx).into());
         let keys = self.keys(p, at.each.as_ref());
         if !keys.is_empty() {
             n.props.insert("keys".into(), keys.into());

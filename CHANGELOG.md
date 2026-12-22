@@ -14,6 +14,7 @@ What changed in WittyMediaSDK (WittyModule before), newest first. What changed b
 - **What a host can do:** `hello` has `can` (`cast`, `share`, `people`) for modules and views, and `witty.can()` asks it.
 - **The SDKs live in WittyMediaSDK.** The address is said once, in the workspace's Cargo.toml; templates and `witty new` take it from there.
 - **Larger modules:** a module's screens may have 96 pages and 256 commands, not 32 and 64, and a store lists every page (`limits::MODULE_PAGES`, `limits::MODULE_COMMANDS` in `witty-screens`).
+- **The guide follows the theme:** without a look of its own it takes the chosen theme's `tvTheme`, then the app look's, and was always modern before. `tv_look` (`tvLook` in the browser) says it for everything that shows channels.
 - **Packing:** `witty pack` takes the file `extends.diagnose.options` names.
 - **Tables, logs, progress, codes and countdowns:** `Table`, `LogView`, `Progress`, `Code` and `Countdown`, each from a source or written on the page. See [admin-screens.md](docs/screens/admin-screens.md).
 - **Live sections:** a section's `live` asks for it again every so many seconds or at an event, with a Pause button when it is `pausable`; a source's `refreshSec` does the same, and a command's answer can ask for faster rereads for a while. `meta.refreshSec`, which reread a whole page, is gone.

@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::*;
 #[cfg(feature = "golden")]
 use witty_screens::canned::{Case, FrameCase};
 use witty_screens::scene::{Family, Rect, TextMeasure, TextSize, TextStyle, Theme, Towards, View, Window};
-use witty_screens::{Document, FrameState, Menu, ServerName, Shell};
+use witty_screens::{Document, FrameState, Menu, Props, PropsExt, ServerName, Shell};
 
 /// Measures with a function of the page's: `(text, size, weight, family) => width`, family being
 /// "body", "display", "narrow", "mono" or "serif".
@@ -74,13 +74,30 @@ fn json<T: serde::Serialize>(v: &T) -> String {
 }
 
 /// How a guide's rendered `look` is drawn in a theme: `{shape, tones}`, the proportions and rules of its
-/// layout and every colour, so a page that draws its own guide draws what every other app does.
+/// layout and every colour, so a page that draws its own guide draws what every other app does. A look with
+/// no name of its own takes the theme's `tvTheme`, then `experience`, the `tvTheme` of the app's look.
 #[wasm_bindgen(js_name = guideLook)]
-pub fn guide_look(look: &str, theme: &str) -> Result<String, JsError> {
+pub fn guide_look(look: &str, theme: &str, experience: Option<String>) -> Result<String, JsError> {
     use witty_screens::guide::{guide_shape, guide_tones};
-    let look = read("the look", look)?;
+    #[derive(Deserialize)]
+    struct Suggests {
+        #[serde(rename = "tvTheme", default)]
+        tv_theme: String,
+    }
+    let mut look: Props = read("the look", look)?;
+    let suggests: Suggests = read("the theme", theme)?;
+    let name = witty_screens::tv_look(&[look.text("name")], &suggests.tv_theme, experience.as_deref().unwrap_or_default());
+    look.insert("name".into(), name.into());
     let theme = Theme::from_json(theme).map_err(|e| JsError::new(&format!("the theme: {e}")))?;
     Ok(json(&serde_json::json!({"shape": guide_shape(&look), "tones": guide_tones(&look, &theme)})))
+}
+
+/// Which look live TV has, for what isn't a guide: what is on now and next, the small guide over a picture,
+/// a channel's banner. `chosen` is the person's or the page's own; `theme` and `experience` are the `tvTheme` of
+/// the chosen theme and of the app's look. Each may be empty.
+#[wasm_bindgen(js_name = tvLook)]
+pub fn tv_look(chosen: &str, theme: &str, experience: &str) -> String {
+    witty_screens::tv_look(&[chosen], theme, experience).into()
 }
 
 /// The frame of one menu, look and window.
