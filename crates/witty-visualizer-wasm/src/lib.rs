@@ -37,7 +37,7 @@ fn json<T: serde::Serialize>(v: &T) -> String {
 #[wasm_bindgen(js_name = checkEffect)]
 pub fn check_effect(text: &str) -> Result<String, JsError> {
     let file = parse_effect(text, false).map_err(|e| JsError::new(&e))?;
-    Ok(json(&serde_json::json!({"info": file.info, "source": file.source, "meta": file.meta()})))
+    Ok(json(&serde_json::json!({"info": file.info(), "source": file.source(), "meta": file.meta()})))
 }
 
 /// Why an effect's shader isn't one an app will give its graphics card, or nothing: the small
