@@ -7,7 +7,7 @@
 
 use crate::{
     book::{Book, Parts, Reading},
-    core::locked,
+    core::{App, Core, locked},
     flow::{Bit, Ink, Page},
 };
 use serde::{Deserialize, Serialize};
@@ -244,6 +244,49 @@ impl Reading {
     }
 }
 
+async fn ask(core: &Core, item: &str, id: &str, mut given: Map<String, Value>) -> Result<Value, Problem> {
+    let op = core.operation(id).ok_or_else(|| Problem::mismatch(format!("{} keeps no notes", core.name)))?;
+    given.insert("item".into(), item.into());
+    crate::act::answer(core, op, &given).await
+}
+
+/// The marks of a module's answer. One that can't be read is left out, and the rest stay.
+fn marks_of(mut a: Value) -> Vec<Mark> {
+    let list = a["annotations"].as_array_mut().map(std::mem::take).unwrap_or_default();
+    list.into_iter().filter_map(|m| serde_json::from_value(m).ok()).collect()
+}
+
+/// What a module is sent for a new mark.
+fn new(m: &Mark) -> Map<String, Value> {
+    let mut given = json!(m).as_object().cloned().unwrap_or_default();
+    given.retain(|k, v| !matches!(k.as_str(), "id" | "created") && *v != "");
+    given
+}
+
+fn added(mut a: Value) -> Result<Mark, Problem> {
+    serde_json::from_value(a["annotation"].take()).map_err(|e| Problem::mismatch(e.to_string()))
+}
+
+impl App {
+    /// Everything the person wrote on an item, without opening it. None when the module keeps no notes.
+    pub async fn marks(&self, item: &str) -> Result<Vec<Mark>, Problem> {
+        if ALL.iter().any(|id| self.0.operation(id).is_none()) {
+            return Ok(Vec::new());
+        }
+        Ok(marks_of(ask(&self.0, item, ALL[0], Map::new()).await?))
+    }
+
+    /// Keeps a new mark on an item, such as one of another device.
+    pub async fn add_mark(&self, item: &str, m: &Mark) -> Result<Mark, Problem> {
+        added(ask(&self.0, item, ALL[1], new(m)).await?)
+    }
+
+    /// Takes a mark of an item away.
+    pub async fn remove_mark(&self, item: &str, id: i64) -> Result<(), Problem> {
+        ask(&self.0, item, ALL[3], json!({"id": id}).as_object().cloned().unwrap_or_default()).await.map(|_| ())
+    }
+}
+
 impl Book {
     /// The module keeps bookmarks, highlights and handwriting. Without that there are none, and an app offers
     /// nothing to make them with.
@@ -261,20 +304,15 @@ impl Book {
         matches!(self.0.parts, Parts::Chapters(_))
     }
 
-    async fn ask(&self, id: &str, mut given: Map<String, Value>) -> Result<Value, Problem> {
-        let core = &self.0.core;
-        let op = core.operation(id).ok_or_else(|| Problem::mismatch(format!("{} keeps no notes", core.name)))?;
-        given.insert("item".into(), self.0.item.clone().into());
-        crate::act::answer(core, op, &given).await
+    async fn ask(&self, id: &str, given: Map<String, Value>) -> Result<Value, Problem> {
+        ask(&self.0.core, &self.0.item, id, given).await
     }
 
     /// Asks the module for what was written, as the book opens and after it was changed elsewhere.
     pub async fn read_marks(&self) -> Result<(), Problem> {
         if self.keeps_marks() {
-            let mut a = self.ask(ALL[0], Map::new()).await?;
-            let list = a["annotations"].as_array_mut().map(std::mem::take).unwrap_or_default();
-            // One that can't be read is left out, and the rest stay.
-            *locked(&self.0.marks) = list.into_iter().filter_map(|m| serde_json::from_value(m).ok()).collect();
+            let all = marks_of(self.ask(ALL[0], Map::new()).await?);
+            *locked(&self.0.marks) = all;
         }
         Ok(())
     }
@@ -286,11 +324,9 @@ impl Book {
         all
     }
 
-    async fn add(&self, m: Mark) -> Result<Mark, Problem> {
-        let mut given = json!(m).as_object().cloned().unwrap_or_default();
-        given.retain(|k, v| !matches!(k.as_str(), "id" | "created") && *v != "");
-        let mut a = self.ask(ALL[1], given).await?;
-        let made: Mark = serde_json::from_value(a["annotation"].take()).map_err(|e| Problem::mismatch(e.to_string()))?;
+    /// Keeps a new mark, such as what [`written`](Self::written) gives.
+    pub async fn add_mark(&self, m: &Mark) -> Result<Mark, Problem> {
+        let made = added(self.ask(ALL[1], new(m)).await?)?;
         locked(&self.0.marks).push(made.clone());
         Ok(made)
     }
@@ -336,7 +372,7 @@ impl Book {
             let words: String = r.chapter.text().iter().skip(r.on_page().start).take(80).collect();
             words.trim().to_owned()
         };
-        self.add(Mark { kind: "bookmark".into(), chapter: pos as usize, pos, quote, ..Mark::default() }).await?;
+        self.add_mark(&Mark { kind: "bookmark".into(), chapter: pos as usize, pos, quote, ..Mark::default() }).await?;
         Ok(true)
     }
 
@@ -394,7 +430,7 @@ impl Book {
                 ..Mark::default()
             }
         };
-        self.add(m).await.map(Some)
+        self.add_mark(&m).await.map(Some)
     }
 
     /// The highlight at a place of the window, the last one made first.
@@ -446,14 +482,9 @@ impl Book {
         out
     }
 
-    /// Keeps a line of handwriting on the page as it was last drawn.
-    pub async fn write(&self, s: &Stroke, measure: &mut (dyn TextMeasure + Send)) -> Result<Mark, Problem> {
-        let mark = self.kept(s, measure)?;
-        self.add(mark).await
-    }
-
-    /// A line of handwriting as it is kept.
-    fn kept(&self, s: &Stroke, measure: &mut dyn TextMeasure) -> Result<Mark, Problem> {
+    /// A line of handwriting on the page as it was last drawn, as it is kept: [`add_mark`](Self::add_mark)
+    /// keeps it.
+    pub fn written(&self, s: &Stroke, measure: &mut dyn TextMeasure) -> Result<Mark, Problem> {
         let r = locked(&self.0.now);
         let nowhere = || Problem::mismatch("handwriting can't be kept on this page");
         let [sx, sy, _] = *s.points.first().ok_or_else(nowhere)?;

@@ -353,7 +353,25 @@ impl App {
     pub async fn get(&self, address: &str, headers: &HeaderMap) -> Result<Response<Body>, Problem> {
         self.0.get(address, headers).await
     }
+
+    /// Reads all of what [`get`](Self::get) gives: a picture an app draws itself.
+    pub async fn read(&self, address: &str) -> Result<Vec<u8>, Problem> {
+        let answer = self.0.get(address, &HeaderMap::new()).await?;
+        if !answer.status().is_success() {
+            return Err(Problem::new(
+                answer.status().as_u16(),
+                "WM4001",
+                "It can't be read",
+                format!("the answer was {}", answer.status()),
+            ));
+        }
+        let bytes = axum::body::to_bytes(answer.into_body(), MOST_READ).await;
+        bytes.map(Into::into).map_err(|e| Problem::unreachable(e.to_string()))
+    }
 }
+
+/// The most bytes [`App::read`] takes: a scanned page can be large.
+const MOST_READ: usize = 64 << 20;
 
 /// The module's screens, with the app's own pages beside them.
 fn screens(setup: &Setup, notes: &mut Vec<String>) -> ModuleSet {
