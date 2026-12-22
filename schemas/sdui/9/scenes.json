@@ -131,7 +131,7 @@
   "odd-ids": {"height": 349, "pieces": 19, "stops": 4, "digest": "8a786d7f1803ec6a"},
   "qr-room-phone": {"height": 630, "pieces": 8, "stops": 0, "digest": "0d03414213f42fa7"},
   "search-idle": {"height": 634, "pieces": 7, "stops": 1, "digest": "26131a4e7d1f4979"},
-  "search-recent": {"height": 422, "pieces": 24, "stops": 4, "digest": "87d5cb7dbc8aed88"},
+  "search-recent": {"height": 422, "pieces": 24, "stops": 4, "digest": "6dcd3eb0e05d3446"},
   "search-results": {"height": 1698, "pieces": 80, "stops": 17, "digest": "55f9aa69cce66269"},
   "statistics-phone": {"height": 1185, "pieces": 44, "stops": 8, "digest": "ba1c51f971884444"},
   "statistics-tv-admin": {"height": 3529, "pieces": 44, "stops": 8, "digest": "b26a5d761e7aff90"},

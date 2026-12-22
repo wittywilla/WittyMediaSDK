@@ -248,7 +248,7 @@
           {
             "type": "Button",
             "id": "forget",
-            "props": {"label": "Clear recent searches", "icon": "history", "variant": "ghost", "disabled": true},
+            "props": {"label": "Clear recent searches", "icon": "history", "variant": "ghost"},
             "action": {"type": "command", "op": "search.forgetRecent"},
             "focus": {"order": 4}
           },
@@ -321,7 +321,7 @@
         ],
         "url": "/api/v2/screens/search/personal"
       },
-      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-98ebef1b7120deae6b6bdff38664b03a\"", "source": "builtin"}
+      "meta": {"generatedAt": "2026-11-11T19:30:00Z", "etag": "W/\"sha256-fb5994633293556aa2bc7273769323ad\"", "source": "builtin"}
     },
     "layout": {
       "page": {"title": "Search", "formFactor": "phone", "breakpoint": "compact", "density": "comfortable", "contentWidth": 358, "sectionGap": 16},

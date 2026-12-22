@@ -43,6 +43,7 @@
       "minRating",
       "audio",
       "subtitle",
+      "audioFormat",
       "format",
       "reading",
       "edition",
