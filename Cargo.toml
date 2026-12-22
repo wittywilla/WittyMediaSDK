@@ -63,7 +63,7 @@ tempfile = "3"
 base64 = { version = "0.22", default-features = false, features = ["std"] }
 subtle = "2"
 tower-http = { version = "0.6", features = ["catch-panic"] }
-hmac = "0.12"
+hmac = "0.13"
 getrandom = "0.3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 libproc = "0.15"
