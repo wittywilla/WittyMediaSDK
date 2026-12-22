@@ -951,10 +951,21 @@ fn sections_of(document: &Document) -> HashMap<String, String> {
     into
 }
 
+/// The op of a list that is played in another order, which the app does itself.
+pub const SHUFFLED: &str = "app:shuffled";
+
 /// What an action of WittyScreens' does in this app. `section` is where on the page it was pressed.
 pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
     Some(match from.kind.as_str() {
         "navigate" => Action::Navigate(from.to.clone()),
+        // The list is to be played in another order: it goes to the app as it is, and nothing of it is the server's.
+        "play" if from.params.flag("shuffle", false) && !from.params.array("queue").is_empty() => Action::Command {
+            op: SHUFFLED.to_owned(),
+            item: from.item.clone(),
+            section: section.to_owned(),
+            params: serde_json::to_string(from.params.array("queue")).ok()?,
+            confirm: String::new(),
+        },
         "play" => Action::Play {
             item: from.item.clone(),
             resume: from.params.flag("resume", false),
