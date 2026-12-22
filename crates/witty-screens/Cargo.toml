@@ -13,7 +13,7 @@ workspace = true
 [features]
 default = ["scene", "tools", "help", "package"]
 # Lays pages out: for what draws them. A server needs none of it.
-scene = []
+scene = ["dep:unicode-bidi"]
 # The validator, the normalised layout and the golden cases: for the editor, the CLI and tests.
 # A server that only renders turns it off with default-features = false.
 tools = ["help"]
@@ -38,6 +38,8 @@ thiserror.workspace = true
 flate2.workspace = true
 # Every place's time zones: the system's, Android's own database, and a bundled copy where a
 # system has none (Windows).
+# Which way each part of the server's name runs.
+unicode-bidi = { workspace = true, optional = true }
 zip = { workspace = true, optional = true }
 jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 
