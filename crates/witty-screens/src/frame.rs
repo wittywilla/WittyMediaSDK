@@ -18,6 +18,7 @@ use crate::scene::{
 use crate::{Action, Document, Focus, Layout, Menu, MenuEntry, Placement, Shell, profile_for};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use unicode_bidi::{BidiInfo, Level};
 
 wire! {
     /// The server's name as the server sends it: its parts ready to draw, each in its own colour,
@@ -354,6 +355,8 @@ struct Run<'d> {
     w: f32,
     colour: NameHue,
     bold: bool,
+    /// Which way it runs within the name.
+    level: Level,
 }
 
 /// The focus groups of the frame, each `frame.<region>`.
@@ -426,6 +429,8 @@ pub struct Frame<'d> {
     clock_w: f32,
     name: Vec<Run<'d>>,
     name_w: f32,
+    /// Which way the name itself is read, whatever the app's language is: as its first letter is.
+    name_level: Level,
     mark: String,
     focus: Vec<Vec<Focus>>,
     geoms: [Geom; 2],
@@ -612,11 +617,29 @@ impl<'d> Frame<'d> {
         // The server's name, run by run, measured.
         let mut name = Vec::new();
         let mut at = 0.0;
-        for r in server.runs(theme) {
-            let s = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
-            let w = wide(measure, r.text, &s);
-            name.push(Run { text: r.text, at, w, colour: r.colour, bold: r.bold });
-            at += w;
+        let runs = server.runs(theme);
+        let whole: String = runs.iter().map(|r| r.text).collect();
+        let bidi = BidiInfo::new(&whole, None);
+        let name_level = bidi.paragraphs.first().map_or(Level::ltr(), |p| p.level);
+        let mut from = 0;
+        for r in runs {
+            let style = if r.bold { TextStyle { weight: ty.name.weight.max(700), ..ty.name } } else { ty.name };
+            // Cut where the direction changes: the space before a Latin word in a Hebrew name belongs to the name.
+            let level_at = |k: usize| bidi.levels.get(from + k).copied().unwrap_or(name_level);
+            let mut start = 0;
+            for (k, ch) in r.text.char_indices() {
+                let next = k + ch.len_utf8();
+                let level = level_at(start);
+                if next < r.text.len() && level_at(next) == level {
+                    continue;
+                }
+                let text = &r.text[start..next];
+                let w = wide(measure, text, &style);
+                name.push(Run { text, at, w, colour: r.colour, bold: r.bold, level });
+                at += w;
+                start = next;
+            }
+            from += r.text.len();
         }
         let mark = if server.mark.is_empty() {
             server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
@@ -686,6 +709,7 @@ impl<'d> Frame<'d> {
             clock_w: if clock_at.is_empty() { 0.0 } else { clock_w },
             name,
             name_w: at,
+            name_level,
             mark,
             focus,
             geoms: [Geom::default(), Geom::default()],
@@ -2091,22 +2115,38 @@ impl<'d> Frame<'d> {
     fn name_in<'s>(&'s self, b: &mut Brush<'_, 's>, node: &'s str, r: Rect, style: TextStyle, bevel: bool) {
         let (scale, shown, cut) = self.fit_name(r.w);
         let dots = style.size * scale;
-        let mut end = r.x;
+        let width = |k: usize, run: &Run<'_>| {
+            let w = run.w * scale;
+            if cut && k + 1 == shown { w.min(r.w - run.at * scale - dots).max(0.0) } else { w }
+        };
+        // The runs stand in the name's own order, not the app's: a Latin name is read from the left in an Arabic app
+        // too. The ellipsis ends the name, so it is ordered with it.
+        let mut widths: Vec<f32> = self.name.iter().take(shown).enumerate().map(|(k, run)| width(k, run)).collect();
+        let mut levels: Vec<Level> = self.name.iter().take(shown).map(|run| run.level).collect();
+        if cut {
+            widths.push(dots);
+            levels.push(self.name_level);
+        }
+        let whole: f32 = widths.iter().sum();
+        let mut places = vec![0.0; widths.len()];
+        let mut left = 0.0;
+        for k in BidiInfo::reorder_visual(&levels) {
+            // From the side the app is read from, as every place in the frame is before it is turned.
+            places[k] = r.x + if self.window.right_to_left { whole - left - widths[k] } else { left };
+            left += widths[k];
+        }
         for (k, run) in self.name.iter().take(shown).enumerate() {
             let weight = if run.bold { style.weight.max(700) } else { style.weight };
             let s = TextStyle { size: style.size * scale, weight, ..style };
-            let at = run.at * scale;
-            let last = cut && k + 1 == shown;
-            let w = if last { (run.w * scale).min(r.w - at - dots).max(0.0) } else { run.w * scale };
-            // Each run stands at its own place from the name's start, whichever way it is read.
-            let rr = Rect::new(r.x + at, r.y, w, r.h);
-            b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, bevel), rr, Align::Start);
-            end = rr.x + rr.w;
+            // One cut short keeps to the side it begins at.
+            let align = if run.level.is_rtl() == self.window.right_to_left { Align::Start } else { Align::End };
+            let rr = Rect::new(places[k], r.y, widths[k], r.h);
+            b.text(node, Cow::Borrowed(run.text), s, self.hue(run.colour, bevel), rr, align);
         }
         if cut {
             let colour = self.name.get(shown.saturating_sub(1)).map_or(NameHue::Text, |run| run.colour);
             let s = TextStyle { size: style.size * scale, ..style };
-            b.text(node, Cow::Borrowed("…"), s, self.hue(colour, bevel), Rect::new(end, r.y, dots, r.h), Align::Start);
+            b.text(node, Cow::Borrowed("…"), s, self.hue(colour, bevel), Rect::new(places[shown], r.y, dots, r.h), Align::Start);
         }
     }
 

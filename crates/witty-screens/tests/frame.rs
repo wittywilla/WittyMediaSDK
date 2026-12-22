@@ -425,3 +425,60 @@ fn the_names_runs_are_the_frames() {
     assert_eq!((runs[4].colour, runs[4].bold), (NameHue::Accent, true));
     assert_eq!(NameHue::Accent.colour(&theme), theme.role("Frame", "brand"));
 }
+
+/// The name's parts stand in the name's own order, whichever way the app is read; only the name's box is mirrored.
+#[test]
+fn the_name_keeps_its_own_reading_order() {
+    use witty_screens::scene::Paint;
+    let grad = serde_json::json!({"kind": "gradient", "stops": ["#ff4fa3", "#ffd84a"]});
+    // Each name's parts, and its pieces as they are seen from the left.
+    let names = [
+        (
+            "Latin",
+            serde_json::json!([{"text": "Witty"}, {"text": "Media", "accent": true}, {"text": "Server"}]),
+            vec!["Witty", "Media", "Server"],
+        ),
+        ("Hebrew", serde_json::json!([{"text": "בית"}, {"text": " אור", "accent": true}]), vec![" אור", "בית"]),
+        ("letter by letter", serde_json::json!([{"text": "אור", "color": grad}]), vec!["ר", "ו", "א"]),
+        ("Latin first", serde_json::json!([{"text": "TV "}, {"text": "אור", "color": grad}]), vec!["TV ", "ר", "ו", "א"]),
+        ("Hebrew first", serde_json::json!([{"text": "אור"}, {"text": " TV", "accent": true}]), vec!["TV", " ", "אור"]),
+    ];
+    let mut seen = 0;
+    for look in &witty_screens::catalogue::catalogue().experiences {
+        for (what, parts, expected) in &names {
+            for right_to_left in [false, true] {
+                let name: String = parts.as_array().unwrap().iter().map(|p| p["text"].as_str().unwrap()).collect();
+                let case: FrameCase = serde_json::from_value(serde_json::json!({
+                    "id": "name", "title": "Name", "look": look.id, "formFactor": "desktop", "width": 1280, "height": 800,
+                    "rightToLeft": right_to_left, "server": {"name": name, "parts": parts},
+                }))
+                .unwrap();
+                let (menu, shell, window, theme) = (case.menu(), case.shell(), case.window(), Theme::sample());
+                let frame = Frame::new(&menu, &shell, &window, &theme, &case.server, &mut RoughMeasure);
+                let scene = frame.scene(&case.state, None, &mut RoughMeasure);
+                for node in ["frame.brand", "frame.statusBar"] {
+                    let mut pieces: Vec<_> = scene
+                        .pieces
+                        .iter()
+                        .filter(|p| p.node == node)
+                        .filter_map(|p| if let Paint::Text { text, .. } = &p.paint { Some((p.rect, text.to_string())) } else { None })
+                        .filter(|(_, text)| expected.contains(&text.as_str()))
+                        .collect();
+                    // A badge's one letter is no name.
+                    if pieces.len() < expected.len() {
+                        continue;
+                    }
+                    pieces.drain(..pieces.len() - expected.len());
+                    pieces.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+                    let order: Vec<_> = pieces.iter().map(|p| p.1.as_str()).collect();
+                    assert_eq!(&order, expected, "{} {what}, right to left {right_to_left}", look.id);
+                    for two in pieces.windows(2) {
+                        assert!((two[0].0.x + two[0].0.w - two[1].0.x).abs() < 0.5, "{} {what}: side by side", look.id);
+                    }
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen >= 20, "the name is drawn in enough looks to tell: {seen}");
+}
