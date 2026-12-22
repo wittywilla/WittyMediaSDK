@@ -21,6 +21,7 @@ runs:
           "$witty" -C "made$t" pack --key test.key
           "$witty" verify "made$t"/dist/*.wmod
         done
-        if [ "$RUNNER_OS" = Linux ] && [ -x /usr/bin/google-chrome ]; then
+        # The test finds Chrome or Chromium itself, and fails when there is none.
+        if [ "$RUNNER_OS" = Linux ]; then
           node "$WITTY_SDK/crates/witty-studio/tests/page.mjs" "$witty" madeview
         fi

@@ -24,6 +24,7 @@ const chrome = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
 ].find((f) => f && existsSync(f))
 assert(chrome, 'Chrome is missing. Set CHROME to its program.')
 
@@ -58,6 +59,13 @@ const watchdog = setTimeout(() => {
   process.exit(1)
 }, 600_000)
 watchdog.unref()
+
+// The view keeps its host to itself, so this copy of it says what it is.
+const app = join(resolve(module), 'web/app.js')
+const views = readFileSync(app, 'utf8')
+const connects = 'const host = await connect()\n'
+assert(views.includes(connects), 'the view connects as the template does')
+writeFileSync(app, views.replace(connects, `${connects}window.witty = host\n`))
 
 try {
   const studio = start(witty, ['-C', resolve(module), 'studio', '--ci'])
@@ -389,5 +397,6 @@ try {
 } finally {
   for (const p of running) p.kill('SIGINT')
   await Promise.all(running.map((p) => p.exitCode ?? p.signalCode ?? new Promise((r) => p.on('exit', r))))
+  writeFileSync(app, views)
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
 }
