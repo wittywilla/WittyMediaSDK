@@ -145,8 +145,6 @@ async fn child() {
             told(&format!("limits {:?} {}", l.max_age(), l.channel_off(PersonChannelsOff::Tuner)));
             Ok(())
         })
-        .event("library.item.changed", |_: Cx, _| async { Ok(()) })
-        .event("transcode.ended", |_: Cx, _| async { Ok(()) })
         .job("later", |_: Cx, _| async { Err(Failure::Busy(Duration::from_secs(600)).into()) })
         .backup(|_| async {
             told("backup");
@@ -197,8 +195,7 @@ fn start(more: Value, change: impl FnOnce(Options) -> Options) -> (tempfile::Tem
         "declares":{"logTopics":[{"id":"scan","label":"Scanning"}]},
         "permissions": permissions});
     m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    let settings =
-        json!({"type":"object","properties":{"tiles":{"type":"string","format":"address-template","default":""},"name":{"type":"string","default":""}}});
+    let settings = json!({"type":"object","properties":{"tiles":{"type":"string","format":"address-template","default":""},"name":{"type":"string","default":""}}});
     std::fs::create_dir(dir.path().join("web")).unwrap();
     for (name, text) in [
         ("witty.json", m.to_string()),
@@ -228,6 +225,11 @@ fn entry(path: &str, kind: &str, word: Option<&str>) -> LibraryEntry {
 
 async fn ids(c: &HostClient, q: ListItemsParams) -> Vec<String> {
     c.list_items(&q).await.unwrap().items.into_iter().map(|i| i.id).collect()
+}
+
+/// What the host sent of a kind of event since it was listened to.
+fn said(heard: &mut tokio::sync::broadcast::Receiver<witty::module::Event>, kind: &str) -> Vec<Value> {
+    std::iter::from_fn(|| heard.try_recv().ok()).filter(|e| e.r#type == kind).map(|e| e.data).collect()
 }
 
 fn key(k: &str) -> PlayRef {
@@ -1040,7 +1042,8 @@ async fn a_person_s_limits_are_the_module_s_own_and_right_after_they_change() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn media_comes_from_a_route_that_answers_in_ranges_and_stays_the_same() {
-    let (_d, h) = start(json!({"events": {"subscribe": ["transcode.ended"]}}), |o| o.most_sessions(20));
+    let (_d, h) = start(json!({}), |o| o.most_sessions(20));
+    let mut heard = h.heard();
     let [alex, sam, _] = people();
     let ask = |more: Value| {
         let mut all = json!({"item": "1", "profile": "auto", "media": {"container": "mpeg", "extents": [[0, 10, 20], [0, -1, 5], [0, 200, 56]]},
@@ -1086,8 +1089,7 @@ async fn media_comes_from_a_route_that_answers_in_ranges_and_stays_the_same() {
     std::fs::write(h.data().join("files/changed"), "").unwrap();
     assert_eq!(refused(h.read_media(&session, 10, 3).await), (502, "WM4063".into()));
     assert!(!h.sessions().contains(&session));
-    let ended = h.record().since(0).into_iter().filter(|e| e.data["type"] == "transcode.ended").map(|e| e.data["data"].clone());
-    assert_eq!(ended.collect::<Vec<_>>(), [json!({"session": session, "reason": "source"})]);
+    assert_eq!(said(&mut heard, "transcode.ended"), [json!({"session": session, "reason": "source"})]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1176,8 +1178,9 @@ async fn guesses_count_for_the_person_who_is_signed_in_and_a_restart_keeps_them(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_changes_the_kind_of_its_own_items_alone() {
-    let scan = json!({"events": {"subscribe": ["library.item.changed"]}, "extends": {"scan": {"process": "main", "libraryKinds": ["movies"], "itemKinds": ["show", "album"]}}});
+    let scan = json!({"extends": {"scan": {"process": "main", "libraryKinds": ["movies"], "itemKinds": ["show", "album"]}}});
     let (_d, h) = start(scan, |o| o.identified(&["1", "3"]).admin_kind("3"));
+    let mut heard = h.heard();
     let c = h.client(None);
     let to = |kind: &str| serde_json::from_value::<ItemPatch>(json!({"kind": kind, "title": "New"})).unwrap();
     assert_eq!(refused(c.update_item("2", &to("show")).await), (403, "WM4009".into()), "not one it identified");
@@ -1196,6 +1199,6 @@ async fn a_module_changes_the_kind_of_its_own_items_alone() {
     h.client(Some(&alex)).transcode(&ask).await.unwrap();
     assert_eq!(c.update_item("1", &to("album")).await.unwrap().kind, "album");
     assert_eq!(refused(h.client(Some(&alex)).transcode(&ask).await), (403, "WM4013".into()));
-    let told = h.record().since(0).into_iter().filter(|e| e.data["type"] == "library.item.changed").count();
+    let told = said(&mut heard, "library.item.changed").len();
     assert_eq!(told, 1, "what is refused tells nobody");
 }
