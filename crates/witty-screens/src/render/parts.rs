@@ -14,6 +14,9 @@ const COLUMNS: usize = 12;
 /// The most characters of a code, and of a line of a log.
 const CODE: usize = 4000;
 const LINE: usize = 1000;
+/// The most characters of a notice's text, and buttons of a progress card.
+const NOTICE: usize = 400;
+const CARD_BUTTONS: usize = 3;
 
 fn tone(n: &mut Node, tone: &str) {
     if TONES.contains(&tone) {
@@ -42,12 +45,18 @@ impl Renderer<'_> {
     }
 
     /// The first item of a section's source; `None` when it has none or it failed.
-    fn one(&mut self, at: &Instance<'_>) -> Result<Option<Item>, RenderError> {
+    fn one(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<Option<Item>, RenderError> {
         if at.sec.source_type().is_empty() {
             return Ok(None);
         }
         self.eager += 1;
-        Ok(or_missing(self.ask(&at.sec.source, at.each.as_ref(), 0, 1))?.ok().and_then(|(res, _)| res.items.into_iter().next()))
+        match or_missing(self.ask(&at.sec.source, at.each.as_ref(), 0, 1))? {
+            Ok((res, _)) => Ok(res.items.into_iter().next()),
+            Err(words) => {
+                self.broke(n, at, words);
+                Ok(None)
+            }
+        }
     }
 
     fn heading(&self, n: &mut Node, at: &Instance<'_>) {
@@ -102,6 +111,9 @@ impl Renderer<'_> {
             })
             .collect();
         n.props.insert("columns".into(), heads.into());
+        if p.text("look") == "facts" {
+            n.props.insert("look".into(), "facts".into());
+        }
         let limit = if offset == 0 { self.first_page(s) } else { self.l.budget.page_size };
         self.eager += 1;
         self.sort = (!by.is_empty()).then_some((by, desc));
@@ -211,17 +223,22 @@ impl Renderer<'_> {
         let mut value = p.num("value").map(|v| v / max);
         if !at.sec.source_type().is_empty() {
             // Nothing is in progress: there is nothing to show.
-            let Some(it) = self.one(at)? else { return Ok(false) };
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
             if label.is_empty() {
                 label = it.title;
             }
             phase = if it.subtitle.is_empty() { phase } else { it.subtitle };
             kind = if it.tone.is_empty() { kind } else { it.tone };
             value = (it.progress > 0.0).then_some(it.progress);
+            let buttons = sound_actions(&it.actions, CARD_BUTTONS);
+            if p.flag("card", false) && !buttons.is_empty() {
+                n.props.insert("actions".into(), json!(buttons));
+            }
         }
         if label.is_empty() {
             return Ok(false);
         }
+        copy(&mut n.props, p, &["card"]);
         n.props.insert("label".into(), truncate(&label, self.l.text_limits.title).into());
         if !phase.is_empty() {
             n.props.insert("phase".into(), truncate(&phase, self.l.text_limits.subtitle).into());
@@ -236,6 +253,42 @@ impl Renderer<'_> {
         Ok(true)
     }
 
+    /// Fills a Notice from its own properties, or from its source's first item: its title, overview
+    /// and tone, and its action with `trailing` for the button's words.
+    pub(super) fn notice(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
+        let p = &at.sec.props;
+        let each = at.each.as_ref();
+        copy(&mut n.props, p, &["tone", "icon"]);
+        let (mut title, mut text) = (self.fill(p.text("title"), each, None), self.fill(p.text("text"), each, None));
+        let mut button = self.link(p).map(|a| (p.text("buttonLabel").to_owned(), a));
+        if !at.sec.source_type().is_empty() {
+            // Nothing to know: there is nothing to show.
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
+            title = if title.is_empty() { it.title } else { title };
+            text = if text.is_empty() { it.overview } else { text };
+            tone(n, &it.tone);
+            if catalogue::icon(&it.icon).is_some() {
+                n.props.insert("icon".into(), it.icon.into());
+            }
+            button = button.or_else(|| it.action.filter(sound).map(|a| (it.trailing, a)));
+        }
+        if text.is_empty() {
+            text = std::mem::take(&mut title);
+        }
+        if text.is_empty() {
+            return Ok(false);
+        }
+        n.props.insert("text".into(), truncate(&text, NOTICE).into());
+        if !title.is_empty() {
+            n.props.insert("title".into(), truncate(&title, self.l.text_limits.title).into());
+        }
+        if let Some((label, a)) = button.filter(|(label, _)| !label.is_empty()) {
+            n.props.insert("buttonLabel".into(), truncate(&label, 40).into());
+            n.action = Some(Box::new(a));
+        }
+        Ok(true)
+    }
+
     /// Fills a Code from its own properties, or from its source's first item: its title is the
     /// code, its subtitle what it is for and its link what the QR code holds.
     pub(super) fn code(&mut self, n: &mut Node, at: &Instance<'_>) -> Result<bool, RenderError> {
@@ -244,7 +297,7 @@ impl Renderer<'_> {
         let (mut text, mut label) = (self.fill(p.text("text"), each, None), self.fill(p.text("label"), each, None));
         let mut link = self.fill(p.text("link"), each, None);
         if !at.sec.source_type().is_empty() {
-            let Some(it) = self.one(at)? else { return Ok(false) };
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
             text = it.title;
             label = if label.is_empty() { it.subtitle } else { label };
             link = if it.link.is_empty() { link } else { it.link };
@@ -276,7 +329,7 @@ impl Renderer<'_> {
         let mut label = self.fill(p.text("label"), each, None);
         let mut until = self.fill(p.text("until"), each, None).trim().parse::<i64>().unwrap_or(0);
         if !at.sec.source_type().is_empty() {
-            let Some(it) = self.one(at)? else { return Ok(false) };
+            let Some(it) = self.one(n, at)? else { return Ok(n.state == "error") };
             until = it.at;
             label = if label.is_empty() { it.title } else { label };
         }

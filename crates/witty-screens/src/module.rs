@@ -438,6 +438,11 @@ impl ModuleSet {
         self.uis.iter().flat_map(|u| &u.sources).filter_map(|s| self.source(&s.kind)).filter(|s| s.top_shelf)
     }
 
+    /// The data sources modules offer for Home, in the order of their modules and files.
+    pub fn home(&self) -> impl Iterator<Item = &SourceSpec> {
+        self.uis.iter().flat_map(|u| &u.sources).filter_map(|s| self.source(&s.kind)).filter(|s| s.home)
+    }
+
     /// The colours each module's scope changes.
     pub fn scopes(&self) -> BTreeMap<String, BTreeMap<String, String>> {
         self.uis.iter().filter(|u| !u.theme.tokens.is_empty()).map(|u| (u.module.clone(), u.theme.tokens.clone())).collect()

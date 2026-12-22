@@ -8,7 +8,7 @@
     "authored": false,
     "data": "none",
     "container": true,
-    "focus": "none",
+    "focus": "stop",
     "props": [
       {
         "name": "title",
@@ -43,20 +43,42 @@
       "desktop": "A scrolling column beside the sidebar, the title as a heading, content at most 1600 points wide.",
       "phone": "A scrolling column under a large title that collapses into the navigation bar; sections 24 points apart, rows bleed to the screen's edges.",
       "tablet": "As a phone, with 16-point side margins (the m spacing, as on every form factor but the television).",
-      "tv": "A full-screen column inside the safe area (60 points top and bottom, 90 at the sides), sections 40 points apart. The title isn't drawn: the top menu says where you are."
+      "tv": "A full-screen column inside the safe area (60 points top and bottom, 90 at the sides), sections 40 points apart. The title isn't drawn: the top menu says where you are.",
+      "all": "The page's title and its buttons share one row: the title at the start, the buttons at the end; on a phone the buttons stand under it. A page whose top sections have a Text in the pageTitle size has that for its title, and one that opens with a Hero or a DetailHeader has the title in it."
     },
-    "a11y": "Role: main. Label: the title.",
+    "a11y": "Role: main. Label: the title. Its buttons come first in the focus order.",
     "tokens": {
       "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
         "background": "bg",
         "brand": "brandAccent",
+        "focus": "focus",
+        "hover": "hover",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
         "secondaryText": "fg2",
         "text": "fg"
       },
       "type": {
-        "title": "pageTitle"
+        "title": "pageTitle",
+        "button": "body"
+      },
+      "shape": {
+        "button": "button",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
       }
-    }
+    },
+    "rendered": [
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "Buttons in the title's row",
+        "shape": "ActionButton"
+      }
+    ]
   },
   {
     "type": "Hero",
@@ -1370,7 +1392,7 @@
   {
     "type": "Carousel",
     "label": "Carousel",
-    "description": "A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time.",
+    "description": "Covers in a row that turns like the pages of a cover flow: the one in front is large and in the middle, its neighbours smaller at its sides.",
     "icon": "movie",
     "category": "media",
     "authored": true,
@@ -1599,9 +1621,9 @@
       }
     ],
     "renders": {
-      "desktop": "The same, with arrow buttons at both edges on hover and the arrow keys moving the focused card.",
-      "phone": "The same, swiped: the card in the middle is large, the next and previous peek in by layout.peek.",
-      "tv": "A row of cards centred on the focused one, which is drawn at 1.25 times the others with the focus ring; left and right move the row so the focused card stays in the middle; its title, facts and a Play button are under it. The row is one focus section."
+      "all": "The card in front at the card's width, the others at four fifths of it, all centred on one line. The front card's title and subtitle stand centred under it. The row comes to rest with a card in the middle (the scroller's snap), and focus brings its card to the front. With less motion every card has the same size, and the row jumps.",
+      "phone": "The same, swiped.",
+      "tv": "The same: left and right move the row, so the card with focus stays in the middle."
     },
     "states": {
       "deferred": "Drawn as loading until the client has asked props.more.url, which it does when the section is within one screen of being seen.",
@@ -2196,6 +2218,10 @@
           {
             "value": "format",
             "label": "Format"
+          },
+          {
+            "value": "platform",
+            "label": "Platform"
           },
           {
             "value": "minRating",
@@ -4554,11 +4580,11 @@
   {
     "type": "Notice",
     "label": "Notice",
-    "description": "A message that stands out: something to know, a warning, or a nudge with one button.",
+    "description": "A message that stands out: something to know, a warning, or a nudge with one button. Written by hand, or from a source: its first item's title, overview (the text), tone and icon, and its action with trailing as the button's words. With no item there is nothing to say, and the section is left out.",
     "icon": "info",
     "category": "text",
     "authored": true,
-    "data": "none",
+    "data": "optional",
     "container": false,
     "focus": "item",
     "props": [
@@ -4596,8 +4622,8 @@
         "name": "text",
         "type": "text",
         "label": "Text",
-        "required": true,
-        "maxLength": 400
+        "maxLength": 400,
+        "help": "Needed unless a source says it."
       },
       {
         "name": "icon",
@@ -6209,6 +6235,23 @@
         "required": true
       },
       {
+        "name": "look",
+        "type": "enum",
+        "label": "Look",
+        "help": "facts: the first column names each fact and the others say what it is. No headings are drawn, and a long text goes onto more lines.",
+        "default": "grid",
+        "options": [
+          {
+            "value": "grid",
+            "label": "Rows under headings"
+          },
+          {
+            "value": "facts",
+            "label": "A list of facts"
+          }
+        ]
+      },
+      {
         "name": "sort",
         "type": "string",
         "label": "Sorted by",
@@ -6268,8 +6311,8 @@
       }
     ],
     "renders": {
-      "all": "A row of headings in the caption style, a rule, then rows as high as a dense List's (90 on a television). Columns share the width by the longest words in them, never less than their heading. The heading sorted by has an arrow.",
-      "phone": "Under 600 points each row is stacked: its first cell as its title and the others under it, each with its heading."
+      "all": "A row of headings in the caption style, a rule, then rows as high as a dense List's (90 on a television). Columns share the width by the longest words in them, never less than their heading. The heading sorted by has an arrow. With look facts there are no headings: each fact's name in the secondary colour, at most two fifths wide, and beside it what it is, on as many lines as it needs.",
+      "phone": "Under 600 points each row is stacked: its first cell as its title and the others under it, each with its heading. A list of facts stays in two columns."
     },
     "states": {
       "empty": "Left out of the page; with empty \"message\", the heading and emptyText.",
@@ -6595,7 +6638,7 @@
     "authored": true,
     "data": "optional",
     "container": false,
-    "focus": "none",
+    "focus": "stop",
     "props": [
       {
         "name": "label",
@@ -6646,6 +6689,13 @@
             "label": "Went wrong"
           }
         ]
+      },
+      {
+        "name": "card",
+        "type": "bool",
+        "label": "On a card",
+        "help": "Stands on a card of its own, with the item's buttons under it.",
+        "default": false
       }
     ],
     "rendered": [
@@ -6658,17 +6708,23 @@
         "name": "text",
         "type": "string",
         "label": "How far, written: 42%"
+      },
+      {
+        "name": "actions",
+        "type": "list",
+        "label": "Buttons",
+        "shape": "ActionButton"
       }
     ],
     "renders": {
-      "all": "The label with how far at its end, a bar 6 points high (10 on a television), and the step under it. Without a value the bar has no length and pulses along its whole track; with less motion it stands still."
+      "all": "The label with how far at its end, a bar 6 points high (10 on a television), and the step under it. Without a value the bar has no length and pulses along its whole track; with less motion it stands still. With card it stands on a rounded card in token surface, with its item's buttons (Stop) under it."
     },
     "states": {
       "empty": "Left out.",
       "error": "Left out.",
       "loading": "A grey bar."
     },
-    "a11y": "Role: progressbar, labelled by the label and the step, with its value in percent; without one it is busy.",
+    "a11y": "Role: progressbar, labelled by the label and the step, with its value in percent; without one it is busy. Each button is a stop of its own after it.",
     "example": {
       "id": "scan",
       "component": "Progress",
@@ -6679,18 +6735,34 @@
     },
     "tokens": {
       "colors": {
+        "accent": "accent",
+        "accentHover": "accentHover",
+        "border": "border",
         "danger": "danger",
+        "focus": "focus",
+        "hover": "hover",
         "info": "accentText",
+        "onAccent": "accentFg",
+        "outline": "borderStrong",
+        "pressed": "pressed",
         "progress": "accent",
         "progressTrack": "bg4",
         "secondaryText": "fg2",
         "success": "ok",
+        "surface": "bg2",
         "text": "fg",
         "warning": "warn"
       },
       "type": {
+        "button": "body",
         "label": "body",
         "phase": "caption"
+      },
+      "shape": {
+        "button": "button",
+        "corner": "card",
+        "focus": "focusWidth",
+        "focusGap": "focusOffset"
       }
     }
   },

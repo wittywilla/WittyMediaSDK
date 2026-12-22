@@ -409,7 +409,10 @@ impl Normaliser<'_> {
         let held = Some(n.children.len());
         let title = p.text("title");
         match n.component.as_str() {
-            "Page" => e.named("main", title),
+            "Page" => {
+                e.named("main", title);
+                e.buttons = objects(p, "actions").map(|b| starred(b, "label", "primary")).collect();
+            }
             "Shelf" | "Carousel" | "Grid" => self.collection(e, n),
             "List" | "NumberedRow" => {
                 e.cards = held;
@@ -621,6 +624,8 @@ impl Normaliser<'_> {
                 e.has_more = p.contains_key("more") && n.state != "error";
             }
             "TableRow" => {
+                // A fact's name says what it is: there is no heading to say.
+                let parent = parent.filter(|t| t.props.text("look") != "facts");
                 let heads: Vec<&str> = parent.into_iter().flat_map(|t| objects(&t.props, "columns")).map(|c| c.text("label")).collect();
                 let cells = || p.array("cells").iter().filter_map(Value::as_str);
                 let said: Vec<String> = cells()
@@ -653,6 +658,7 @@ impl Normaliser<'_> {
                 for part in ["label", "phase", "text", "tone"] {
                     e.says(part, p.text(part));
                 }
+                e.buttons = objects(p, "actions").map(|b| b.text("label").into()).collect();
             }
             "Code" => {
                 // A covered code is never read out until it is asked for.

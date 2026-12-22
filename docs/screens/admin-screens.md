@@ -217,6 +217,13 @@ Each may be written on the page or filled from a `source`; what an item's fields
   from, `tone` its level. It is `rows` high and scrolls by itself, standing at its newest line while `follow` is
   on. `keep` is how many lines it asks for (500). Make it `live` and `pausable` for a tail; a FilterBar and a
   SearchBox can aim at it.
+- **A list of facts**: a `Table` with `"look": "facts"` draws no headings: the first column names each fact, the
+  second says what it is, on as many lines as it needs. The same two columns on every device.
+- **`Progress` on a card**: `"card": true` stands it on a card with its item's buttons, such as Stop, under it.
+- **`Notice` from a source**: the first item's `title`, `overview` (the text), `tone`, `icon`, and `action` with
+  `trailing` for the button's words. No item, no notice.
+- **Buttons in a page's title row**: `actions` on the page, at most four `Button` sections. A page that opens with
+  a Hero or a DetailHeader has its buttons in that instead.
 - **`Countdown`**: counts down `seconds`, or to `until` (seconds since 1970, or a placeholder such as `{params.until}`), from when the page
   arrives, as "4:59", then runs `expired`, an action, once. A device's clock is often minutes out, so an app
   is told how long is left, never when. One that has run out before the page came runs nothing.

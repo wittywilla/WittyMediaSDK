@@ -149,6 +149,7 @@ impl Linter<'_> {
     fn page(&mut self, p: &Page, at: &str, mock: Option<&Data>) {
         self.places.clear();
         sections(&p.sections, &format!("{at}/sections"), &mut self.places);
+        sections(&p.actions, &format!("{at}/actions"), &mut self.places);
         for (i, v) in p.variants.iter().enumerate() {
             sections(&v.sections, &format!("{at}/variants/{i}/sections"), &mut self.places);
         }

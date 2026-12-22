@@ -494,16 +494,18 @@ mod tests {
     use super::*;
     use sha2::Digest;
 
-    /// The catalogue takes as many of a module's pages as a summary lists.
+    /// The catalogue takes as many of a module's pages and sources as a summary has.
     #[test]
     fn the_schema_has_the_summarys_limits() {
         let schema: serde_json::Value = serde_json::from_str(include_str!("../../../schemas/7/catalog.json")).unwrap();
         fn screens(v: &serde_json::Value) -> Option<&serde_json::Value> {
-            v.pointer("/screens/properties/pages/maxItems")
+            v.pointer("/screens/properties")
                 .or_else(|| v.as_object().and_then(|m| m.values().find_map(screens)))
                 .or_else(|| v.as_array().and_then(|l| l.iter().find_map(screens)))
         }
-        assert_eq!(screens(&schema), Some(&witty_screens::SUMMARY_PAGES.into()));
+        let screens = screens(&schema).unwrap();
+        assert_eq!(screens["pages"]["maxItems"], witty_screens::SUMMARY_PAGES);
+        assert_eq!(screens["sources"]["maximum"], witty_screens::SUMMARY_SOURCES);
     }
 
     fn key(d: &Path, name: &str) -> (PathBuf, String) {

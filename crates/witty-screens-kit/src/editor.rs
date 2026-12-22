@@ -274,7 +274,7 @@ async fn drawn(State(e): Shared, Json(a): Json<Ask>) -> Answer {
     });
     Ok(Json(json!({
         "svg": picture, "top": top, "bottom": bottom, "covers": s.covers, "height": stage.height.max(window.height),
-        "rows": s.scrollers, "stops": spots(&s, &view), "dock": dock, "bytes": serde_json::to_vec(&doc).map_or(0, |b| b.len()),
+        "rows": s.scrollers, "snaps": s.snaps, "stops": spots(&s, &view), "dock": dock, "bytes": serde_json::to_vec(&doc).map_or(0, |b| b.len()),
         "labels": s.access.iter().filter(|a| !a.label.is_empty()).map(|a| json!({"role": a.role, "label": a.label, "node": a.node})).collect::<Vec<_>>(),
     })))
 }

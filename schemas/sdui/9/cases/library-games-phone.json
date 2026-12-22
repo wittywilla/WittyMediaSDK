@@ -1,0 +1,267 @@
+{
+  "sdui": 9,
+  "id": "library-games-phone",
+  "title": "A games library is sorted and filtered",
+  "checks": [
+    "The filter bar has Platform, and the orders title, year, added, last played and platform",
+    "The games come from the games source"
+  ],
+  "input": {
+    "page": {
+      "id": "library-games",
+      "kind": "library",
+      "title": "{library}",
+      "icon": "game",
+      "match": {
+        "libraryKind": "games"
+      },
+      "scope": "wittyplay",
+      "sections": [
+        {
+          "id": "playing",
+          "component": "Shelf",
+          "props": {
+            "title": "Continue playing"
+          },
+          "source": {
+            "library": "$library",
+            "type": "continuePlaying"
+          }
+        },
+        {
+          "id": "filters",
+          "component": "FilterBar",
+          "props": {
+            "fields": [
+              "platform"
+            ],
+            "sorts": [
+              "title",
+              "year",
+              "added"
+            ],
+            "ownSorts": [
+              {
+                "value": "played",
+                "label": "Last played",
+                "descFirst": true
+              },
+              {
+                "value": "platform",
+                "label": "Platform"
+              }
+            ],
+            "target": "all"
+          }
+        },
+        {
+          "id": "all",
+          "component": "Grid",
+          "props": {
+            "cardStyle": "game",
+            "empty": "message",
+            "emptyAction": {
+              "item": "$library",
+              "label": "Scan for changes",
+              "op": "library.scan",
+              "when": {
+                "admin": true
+              }
+            },
+            "emptyHint": "If filters are on, clear them. Otherwise add game files to the library's folders; they appear after a scan.",
+            "emptyText": "No games here."
+          },
+          "source": {
+            "filterable": true,
+            "library": "$library",
+            "sort": "title",
+            "type": "games"
+          }
+        }
+      ]
+    },
+    "request": {
+      "now": "2026-11-11T19:30:00Z",
+      "profileKind": "adult",
+      "userName": "Sam",
+      "serverName": "Den",
+      "canPersonalise": true,
+      "locale": "en-GB",
+      "libraryKinds": [
+        "movies",
+        "shows",
+        "music",
+        "games"
+      ],
+      "features": [
+        "live-tv",
+        "recommendations",
+        "music"
+      ],
+      "formFactor": "phone",
+      "platform": "ios",
+      "modules": [
+        "wittyplay"
+      ],
+      "vars": {
+        "library": "4",
+        "libraryKind": "games",
+        "libraryName": "Games"
+      }
+    },
+    "data": {
+      "sources": [
+        {
+          "match": {
+            "type": "games"
+          },
+          "items": [
+            {
+              "id": "401",
+              "kind": "game",
+              "title": "Skyward Run",
+              "subtitle": "Console A",
+              "year": 1990,
+              "images": {
+                "poster": "/api/items/401/poster"
+              },
+              "route": "/item/401",
+              "badges": [
+                "Co-op"
+              ],
+              "can": [
+                "play"
+              ],
+              "console": "Console A"
+            },
+            {
+              "id": "402",
+              "kind": "game",
+              "title": "Tin Garden",
+              "subtitle": "Console B",
+              "year": 1991,
+              "images": {
+                "poster": "/api/items/402/poster"
+              },
+              "route": "/item/402",
+              "can": [
+                "play"
+              ],
+              "console": "Console B"
+            },
+            {
+              "id": "403",
+              "kind": "game",
+              "title": "Lantern Hollow",
+              "subtitle": "Console C",
+              "year": 1992,
+              "images": {
+                "poster": "/api/items/403/poster"
+              },
+              "route": "/item/403",
+              "can": [
+                "play"
+              ],
+              "console": "Console C"
+            },
+            {
+              "id": "404",
+              "kind": "game",
+              "title": "Mossback",
+              "subtitle": "Console A",
+              "year": 1993,
+              "images": {
+                "poster": "/api/items/404/poster"
+              },
+              "route": "/item/404",
+              "can": [
+                "play"
+              ],
+              "console": "Console A"
+            },
+            {
+              "id": "405",
+              "kind": "game",
+              "title": "Pebble Harbour",
+              "subtitle": "Console B",
+              "year": 1994,
+              "images": {
+                "poster": "/api/items/405/poster"
+              },
+              "route": "/item/405",
+              "badges": [
+                "Co-op"
+              ],
+              "can": [
+                "play"
+              ],
+              "console": "Console B"
+            },
+            {
+              "id": "406",
+              "kind": "game",
+              "title": "Night Orchard",
+              "subtitle": "Console C",
+              "year": 1995,
+              "images": {
+                "poster": "/api/items/406/poster"
+              },
+              "route": "/item/406",
+              "can": [
+                "play"
+              ],
+              "console": "Console C"
+            },
+            {
+              "id": "407",
+              "kind": "game",
+              "title": "Copper Tide",
+              "subtitle": "Console A",
+              "year": 1996,
+              "images": {
+                "poster": "/api/items/407/poster"
+              },
+              "route": "/item/407",
+              "can": [
+                "play"
+              ],
+              "console": "Console A"
+            },
+            {
+              "id": "408",
+              "kind": "game",
+              "title": "Quiet Engine",
+              "subtitle": "Console B",
+              "year": 1997,
+              "images": {
+                "poster": "/api/items/408/poster"
+              },
+              "route": "/item/408",
+              "can": [
+                "play"
+              ],
+              "console": "Console B"
+            }
+          ]
+        }
+      ],
+      "facets": [
+        {
+          "id": "platform",
+          "label": "Platform",
+          "options": [
+            {
+              "value": "Console A",
+              "label": "Console A"
+            },
+            {
+              "value": "Console B",
+              "label": "Console B"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expected": {}
+}

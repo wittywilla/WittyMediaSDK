@@ -71,6 +71,19 @@ use witty_manifest::{Manifest, parental::Part};
 /// The most files of one folder in a scanIdentifyBatch call.
 const MOST_BATCH: usize = 512;
 
+/// Whether each of the module's screens files is as small as a server asks.
+fn screens_fit(o: &Options) -> Result<(), Problem> {
+    let most = witty_screens::limits::MODULE_BYTES;
+    for file in o.manifest.ui.documents.iter().flat_map(|p| witty_manifest::files(&o.dir, p)) {
+        let size = std::fs::metadata(o.dir.join(&file)).map_or(0, |m| m.len());
+        if size > most as u64 {
+            let why = format!("{file} is {} KB, and the most is {} KB", size.div_ceil(1024), most >> 10);
+            return Err(Problem::new(500, "WM5015", "The screens file is too large", why));
+        }
+    }
+    Ok(())
+}
+
 /// What WittyHost can report.
 pub const CODES: &[Code] = &[
     Code {
@@ -78,6 +91,12 @@ pub const CODES: &[Code] = &[
         title: "WittyHost couldn't start",
         explain: "The host that runs the module on this computer couldn't open its folder or its sockets.",
         fix: "Read the message for what it couldn't open. witty doctor checks this computer.",
+    },
+    Code {
+        code: "WM5015",
+        title: "The screens file is too large",
+        explain: "A module's screens file (ui.documents in witty.json) is at most 1 MB. WittyHost doesn't start a module with a larger one, as a server doesn't install it.",
+        fix: "Take out what is written twice: use a component of the module's own for a section many pages have, and keep pictures and long texts in files of their own.",
     },
     Code {
         code: "WM2012",
@@ -982,6 +1001,7 @@ fn failed(what: &str, e: impl std::fmt::Display) -> Problem {
 impl WittyHost {
     /// Starts the host, and the processes that are always on.
     pub fn start(o: Options) -> Result<Self, Problem> {
+        screens_fit(&o)?;
         // Socket addresses must be short, and the system's folder for temporary files may not be.
         let base = if cfg!(unix) { PathBuf::from("/tmp") } else { std::env::temp_dir() };
         let run = tempfile::Builder::new().prefix("witty-").tempdir_in(base).map_err(|e| failed("a folder for its sockets", e))?;
