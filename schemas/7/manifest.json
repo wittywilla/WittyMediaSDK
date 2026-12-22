@@ -402,7 +402,7 @@
           "const": true
         },
         "programs": {
-          "description": "For programs: the programs it starts, from the host's tools (\"tool:ffmpeg\") or in the package (a path).",
+          "description": "For programs: the programs it starts. One of the host's tools (\"tool:ffmpeg\"); one of the module's own processes by its name, to start that program again as a child; or another program of the package by its name, which witty builds as it does a process (a cargo binary of that name, or build), or which is there under bundled/<os>-<arch>/. listTools gives where each is.",
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
@@ -412,6 +412,38 @@
             "pattern": "^(tool:[a-z0-9-]{1,32}|[A-Za-z0-9_-][A-Za-z0-9._/-]{0,199})$",
             "not": {
               "pattern": "(^|/)\\.\\.(/|$)"
+            }
+          }
+        },
+        "programLimits": {
+          "description": "For programs: what one run of a program may use, by its name in programs. A program with limits here is measured and held to them by itself, with what it starts, and isn't counted in the limits of the process that started it: over its memory, only that run is ended (WM5012), and the process that started it sees it end. A program without them counts as its process.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "memory",
+              "cpu"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "memory": {
+                "description": "The most memory one run may hold, with what it starts. A run that goes over is ended.",
+                "$ref": "#/$defs/size"
+              },
+              "cpu": {
+                "description": "The share of one core one run may use for a minute or longer, 0.05 to 64. A run that goes over only gets what nothing else wants.",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 64
+              },
+              "reason": {
+                "description": "Why it needs more than 512 MB, in a sentence an administrator reads. witty test warns without one.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
             }
           }
         },
@@ -539,8 +571,17 @@
           },
           "else": {
             "not": {
-              "required": [
-                "programs"
+              "anyOf": [
+                {
+                  "required": [
+                    "programs"
+                  ]
+                },
+                {
+                  "required": [
+                    "programLimits"
+                  ]
+                }
               ]
             }
           }
@@ -1461,6 +1502,18 @@
                   "process": {
                     "type": "string",
                     "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                  },
+                  "kinds": {
+                    "description": "Only for these kinds: of items for library.item.added, changed and removed and library.items.changed, and of the library for library.removed. Events of another kind never come and never start the process.",
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
                   }
                 }
               }

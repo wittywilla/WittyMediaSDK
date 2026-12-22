@@ -10,6 +10,7 @@ mod browse;
 mod disk;
 mod files;
 mod folders;
+mod gathered;
 mod hashes;
 mod held;
 mod host;
@@ -305,6 +306,9 @@ pub struct Options {
     /// when [`commands`](Self::commands) has nothing for it. Without one, the module's own
     /// `bundled/<platform>/`. Set by [`bundled_dir`](Self::bundled_dir).
     pub bundled_dir: Option<PathBuf>,
+    /// The programs of its own that the module starts and that are no process of it, by their name
+    /// in `programs`, when they were built apart from the package.
+    pub programs: BTreeMap<String, PathBuf>,
     /// The library an administrator supplied, which a helper with `native.userLibrary` gets as
     /// `WITTY_USER_LIBRARY`. Set by [`user_library`](Self::user_library).
     pub user_library: Option<PathBuf>,
@@ -382,6 +386,8 @@ pub struct Durations {
     pub diagnose_stall: Duration,
     /// How long a module has to end a diagnose task it was told to cancel: 10 seconds.
     pub diagnose_cancel: Duration,
+    /// How long changes of items are gathered before `library.items.changed` says them: 5 seconds.
+    pub gather: Duration,
 }
 
 impl Default for Durations {
@@ -391,6 +397,7 @@ impl Default for Durations {
             upload_most: Duration::from_secs(3600),
             diagnose_stall: Duration::from_secs(60),
             diagnose_cancel: Duration::from_secs(10),
+            gather: Duration::from_secs(5),
         }
     }
 }
@@ -466,6 +473,7 @@ impl Options {
             readers: Readers::default(),
             device: None,
             bundled_dir: None,
+            programs: BTreeMap::new(),
             user_library: None,
             item_files: vec![],
             identified: vec![],
@@ -714,6 +722,8 @@ struct Inner {
     tasks: Mutex<Vec<JoinHandle<()>>>,
     /// Rung when a wake is put, so the timer looks again at what is next.
     bell: Arc<tokio::sync::Notify>,
+    /// The changes of items that wait to be sent as one event.
+    gathered: Mutex<gathered::Gathered>,
     /// Rung when the clock is moved on, so the jobs' timer looks again.
     tick: Arc<tokio::sync::Notify>,
     /// The watcher of each folder library, by the library's id.
@@ -739,6 +749,8 @@ impl WittyHost {
         let run = tempfile::Builder::new().prefix("witty-").tempdir_in(base).map_err(|e| failed("a folder for its sockets", e))?;
         let data = o.keep.clone().unwrap_or_else(|| run.path().join("keep")).join("data");
         std::fs::create_dir_all(&data).map_err(|e| failed("the data folder", e))?;
+        let cache = data.with_file_name("cache");
+        std::fs::create_dir_all(&cache).map_err(|e| failed("the cache folder", e))?;
         let mut state = host::State::load(&o)?;
         state.own = vec![o.keep.clone().unwrap_or_else(|| run.path().join("keep")), o.dir.clone()];
         state.set_files_root(o.keep.clone().unwrap_or_else(|| run.path().join("keep")).join("libraries"));
@@ -792,11 +804,12 @@ impl WittyHost {
             None => None,
         };
         for (name, p) in &o.manifest.processes {
-            let mut policy = Policy::of(p);
+            let mut policy = Policy::of(&o.manifest, name);
             (o.adjust)(&mut policy);
             let mut env = vec![];
             if has_data && o.manifest.capabilities(name).iter().any(|c| c == "data") {
                 env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
+                env.push((witty_api::wire::env::CACHE.to_owned(), cache.to_string_lossy().into_owned()));
             }
             let capabilities = granted(&o, name);
             let unless = Some(p.opt_in.clone()).filter(|c| !c.is_empty() && !capabilities.contains(c));
@@ -875,6 +888,7 @@ impl WittyHost {
             _egress: egress,
             tasks: Mutex::default(),
             bell: Arc::default(),
+            gathered: Mutex::default(),
             tick: Arc::default(),
             folders: Mutex::default(),
             _run: run,
@@ -965,6 +979,25 @@ impl WittyHost {
     /// The module's data folder.
     pub fn data(&self) -> &Path {
         &self.0.data
+    }
+
+    /// The module's cache folder, which a backup leaves out.
+    pub fn cache(&self) -> PathBuf {
+        self.0.data.with_file_name("cache")
+    }
+
+    /// Where a program the module starts is, by its name in `programs`: a tool of this computer,
+    /// or a program of the module (one of its processes, or another of its package).
+    pub(crate) fn program(&self, name: &str) -> Option<PathBuf> {
+        let exe = |n: &str| if cfg!(windows) { format!("{n}.exe") } else { n.to_owned() };
+        if let Some(tool) = name.strip_prefix("tool:") {
+            return std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(exe(tool))).find(|p| p.is_file());
+        }
+        let o = &self.0.o;
+        let built = o.programs.get(name).cloned().or_else(|| o.commands.get(name)?.first().map(PathBuf::from));
+        let file = exe(o.manifest.processes.get(name).map_or(name, |p| p.program(name)));
+        let packed = ["bin", witty_manifest::BUNDLED].map(|f| o.dir.join(f).join(witty_hostkit::process::platform()).join(&file));
+        built.into_iter().chain(packed).find(|p| p.is_file())
     }
 
     /// The process for something, by its name, or the module's main one for an empty name.
@@ -2009,11 +2042,46 @@ impl WittyHost {
         let id = witty_hostkit::secret()[..16].to_owned();
         let e = module::Event { id, r#type: kind.into(), time: Timestamp::now(), source: "host".into(), data };
         self.queue(e.clone());
+        self.gather(&e);
         e
     }
 
+    /// Takes a change of an item into the `library.items.changed` that is sent for it a little
+    /// later, with everything else that changed in its library until then.
+    fn gather(&self, e: &module::Event) {
+        let change = match e.r#type.as_str() {
+            api::events::LIBRARY_ITEM_ADDED => gathered::Change::Added,
+            api::events::LIBRARY_ITEM_CHANGED => gathered::Change::Changed,
+            api::events::LIBRARY_ITEM_REMOVED => gathered::Change::Removed,
+            _ => return,
+        };
+        let wanted = self.0.o.manifest.events.subscribe.iter().any(|s| s.r#type == api::events::LIBRARY_ITEMS_CHANGED);
+        let text = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
+        if !wanted || !self.0.gathered.lock().expect("never held over a panic").add(text("library"), text("kind"), text("item"), change) {
+            return;
+        }
+        // The first of a while: it, and what comes until then, go together.
+        let (h, wait) = (self.weak(), self.0.o.durations.gather);
+        if let Ok(on) = tokio::runtime::Handle::try_current() {
+            on.spawn(async move {
+                tokio::time::sleep(wait).await;
+                if let Some(h) = h.get() {
+                    h.send_gathered();
+                }
+            });
+        }
+    }
+
+    /// Sends the `library.items.changed` events that wait, now.
+    pub fn send_gathered(&self) {
+        let all = self.0.gathered.lock().expect("never held over a panic").take();
+        for change in all {
+            self.send(api::events::LIBRARY_ITEMS_CHANGED, change);
+        }
+    }
+
     fn queue(&self, e: module::Event) {
-        let Some(s) = self.0.o.manifest.events.subscribe.iter().find(|s| s.r#type == e.r#type) else { return };
+        let Some(s) = self.0.o.manifest.events.subscribe.iter().find(|s| s.r#type == e.r#type && s.takes(&e.data)) else { return };
         let name = if s.process.is_empty() { self.0.o.manifest.main().unwrap_or("main") } else { &s.process };
         match self.0.events.get(name).map(|b| b.push(e)) {
             Some(Ok(n @ 1..)) => self.0.record.log(name, &format!("too much waits for this process, so {n} old events were dropped")),

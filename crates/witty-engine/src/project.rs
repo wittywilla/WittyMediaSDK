@@ -93,8 +93,11 @@ impl Project {
 
     /// Starts the module on WittyHost, from programs built before.
     pub fn run(&self, programs: &BTreeMap<String, PathBuf>, change: impl FnOnce(&mut Options)) -> Result<WittyHost, witty_api::Problem> {
-        let commands = programs.iter().map(|(n, p)| (n.clone(), vec![p.to_string_lossy().into_owned()])).collect();
+        let (processes, own): (BTreeMap<_, _>, BTreeMap<_, _>) =
+            programs.iter().map(|(n, p)| (n.clone(), p.clone())).partition(|(n, _)| self.manifest.processes.contains_key(n));
+        let commands = processes.into_iter().map(|(n, p)| (n, vec![p.to_string_lossy().into_owned()])).collect();
         let mut o = Options::new(&self.dir, self.manifest.clone(), self.routes.clone(), commands);
+        o.programs = own;
         change(&mut o);
         WittyHost::start(o)
     }

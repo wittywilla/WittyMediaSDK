@@ -67,6 +67,8 @@ object! {
         hosts: Vec<String>,
         any: bool,
         programs: Vec<String>,
+        /// What one run of a program may use, by its name in `programs`.
+        program_limits: BTreeMap<String, Limits>,
         devices: Vec<String>,
         features: Vec<String>,
         ports: Vec<Port>,
@@ -198,6 +200,8 @@ pub struct Subscription {
     pub r#type: String,
     pub wake: bool,
     pub process: String,
+    /// Only for items (or a library) of these kinds. Empty: of any.
+    pub kinds: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -210,6 +214,8 @@ enum Either {
         wake: bool,
         #[serde(default, skip_serializing_if = "is_default")]
         process: String,
+        #[serde(default, skip_serializing_if = "is_default")]
+        kinds: Vec<String>,
     },
 }
 
@@ -217,22 +223,36 @@ impl From<Either> for Subscription {
     fn from(e: Either) -> Self {
         match e {
             Either::Short(r#type) => Self { r#type, ..Self::default() },
-            Either::Long { r#type, wake, process } => Self { r#type, wake, process },
+            Either::Long { r#type, wake, process, kinds } => Self { r#type, wake, process, kinds },
         }
     }
 }
 
 impl From<Subscription> for Either {
     fn from(s: Subscription) -> Self {
-        if s.wake || !s.process.is_empty() {
-            Self::Long { r#type: s.r#type, wake: s.wake, process: s.process }
+        if s.wake || !s.process.is_empty() || !s.kinds.is_empty() {
+            Self::Long { r#type: s.r#type, wake: s.wake, process: s.process, kinds: s.kinds }
         } else {
             Self::Short(s.r#type)
         }
     }
 }
 
+impl Subscription {
+    /// Whether this takes an event with this data: of any kind, or of one of [`kinds`](Self::kinds).
+    pub fn takes(&self, data: &serde_json::Value) -> bool {
+        self.kinds.is_empty() || data["kind"].as_str().is_some_and(|k| self.kinds.iter().any(|x| x == k))
+    }
+}
+
 impl Manifest {
+    /// The programs of its own that it starts and that are no process of it: what `programs` lists
+    /// that is neither a tool of the host nor one of its processes.
+    pub fn own_programs(&self) -> impl Iterator<Item = &str> {
+        let all = self.permission("programs").map(|p| p.programs.as_slice()).unwrap_or_default();
+        all.iter().map(String::as_str).filter(|p| !p.starts_with("tool:") && !self.processes.contains_key(*p))
+    }
+
     /// The process that answers what names none: `main`, or the only one.
     pub fn main(&self) -> Option<&str> {
         match self.processes.get_key_value("main") {

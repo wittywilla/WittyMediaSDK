@@ -136,6 +136,8 @@ pub struct RenderContext<'a> {
     pub features: Vec<String>,
     /// The modules that are installed and on.
     pub modules: Vec<String>,
+    /// The programs the server can start for its modules, by name: ffmpeg.
+    pub tools: Vec<String>,
     /// What the profile may not use.
     pub cannot: Vec<String>,
     /// The kinds of library the profile can open.
@@ -189,6 +191,7 @@ impl Default for RenderContext<'_> {
             server_name: String::new(),
             features: Vec::new(),
             modules: Vec::new(),
+            tools: Vec::new(),
             cannot: Vec::new(),
             library_kinds: Vec::new(),
             flags: BTreeMap::new(),

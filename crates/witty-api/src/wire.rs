@@ -23,6 +23,9 @@ pub mod env {
     pub const MODULE: &str = "WITTY_MODULE";
     /// The module's data folder, with the `data` capability.
     pub const DATA: &str = "WITTY_DATA";
+    /// The module's cache folder, with the `data` capability: for files it can make again. It is
+    /// never in a backup, and the host may empty it whenever the module isn't running.
+    pub const CACHE: &str = "WITTY_CACHE";
     /// The module's native folder, with the `native.run` capability: the only folder whose files
     /// may be run or loaded.
     pub const NATIVE: &str = "WITTY_NATIVE";

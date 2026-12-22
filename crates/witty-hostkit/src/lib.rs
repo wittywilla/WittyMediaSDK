@@ -111,6 +111,12 @@ pub const CODES: &[Code] = &[
         fix: "Send less, or in pieces. A module that needs bigger bodies raises x-witty-max-body on the route.",
     },
     Code {
+        code: "WM5012",
+        title: "A program is over its memory budget",
+        explain: "A run of a program the module starts, with everything it started, held more memory than its programLimits in witty.json allow. The host ended that run alone: the process that started it goes on, and sees the program end.",
+        fix: "Raise the program's memory in programLimits with a reason, or start it with less to do. The process that started it should say what happened, and offer to try again.",
+    },
+    Code {
         code: "WM6005",
         title: "The package isn't sound",
         explain: "A file in the package doesn't match its digest, isn't listed, or has a name that can't be used, so the package was changed or badly made.",

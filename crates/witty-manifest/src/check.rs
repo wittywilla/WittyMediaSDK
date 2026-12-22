@@ -67,6 +67,10 @@ codes! {
     WM1071 "A workflow that brings back the Go tool" "A workflow in .github/workflows sets up Go or runs the wittymodule tool of module API 6. Modules of API 7 are made with the witty CLI alone, and the old tool can't check, pack or sign them." "Delete the workflow, and run witty workflows --force for ci.yml, release.yml and withdraw.yml, which install only witty."
     WM1072 "A diagnose that can't be answered" "extends.diagnose has the host send POST /v1/diagnose of the module API (Module::diagnose) to the process it names, which reports with patchTask and stops when told task.cancelled. That process needs the capability diagnose among its own permissions, the module subscribes to task.cancelled, and options, when given, is a settings-like JSON Schema: an object with properties." "Give the process the diagnose permission, subscribe to task.cancelled, and make options {\"type\": \"object\", \"properties\": {...}}, or take options out."
     WM1073 "Diagnose kinds that can't be offered" "extends.diagnose.kinds lists 1 to 32 kinds of folder or file an administrator may pick. A marker is the plain name of a folder or file directly inside a picked folder, such as VIDEO_TS or BDMV: not empty, with no / or \\, and not . or ..; an extension is a dot and 1 to 10 lower case letters or digits, such as .iso." "List 1 to 32 kinds, with plain names as markers and endings such as .iso as extensions."
+    WM1074 "Limits for a program it doesn't start" "programLimits says what one run of a program may use, by the program's name as programs lists it. This name isn't there." "Write the name as programs has it, or take the limits out."
+    WM1075 "A test setup that can't be" "x-witty-test-setup names the operation witty test calls before this one, for a route that has nothing to give until then. witty test first expects one of the 4xx answers the route lists, then calls the setup with its example, then expects the good answer." "Name another operation that changes something (not a GET) by its operationId, and list the 4xx this route answers before."
+    WM1076 "Kinds for an event that has none" "A subscription's kinds let through only events about items (or a library) of those kinds. This event says no kind, so with kinds none of them would ever come." "Take kinds out, or subscribe to library.items.changed, library.item.added, library.item.changed, library.item.removed or library.removed."
+    WM1077 "Labels that don't fit a setting" "x-witty-enum-labels is what people read for each value of a setting's enum, in place of the value itself. Each value needs one, and nothing else may have one." "Write {\"enum\": [\"single\", \"double\"], \"x-witty-enum-labels\": {\"single\": \"One page\", \"double\": \"Two pages\"}}."
     WM2002 "Capability not asked for" "The manifest uses something that needs a capability the module doesn't ask for. The host would refuse it." "Add the capability to permissions, with the reason an administrator will read."
     WM2004 "Process asks for more than the module" "A process lists a capability that isn't in the module's permissions, so no administrator was asked for it." "Add it to the module's permissions, or take it off the process."
     WM2005 "Capability asked for twice" "The same capability is in permissions more than once, so it isn't clear which reason and limits count." "Keep one entry for each capability."
@@ -461,6 +465,13 @@ impl Checker<'_> {
             if !seen.insert(&p.capability) {
                 self.bad(&WM2005, &pointer!["permissions", i, "capability"], format!("{} is asked for twice", p.capability));
             }
+            for name in p.program_limits.keys().filter(|n| !p.programs.contains(n)) {
+                self.bad(
+                    &WM1074,
+                    &pointer!["permissions", i, "programLimits", name],
+                    format!("{name} isn't in programs, so nothing would be held to its limits"),
+                );
+            }
         }
         for (name, p) in &self.m.processes {
             for (i, c) in p.permissions.iter().flatten().enumerate().filter(|(_, c)| !seen.contains(c)) {
@@ -783,6 +794,21 @@ impl Checker<'_> {
                 match name.as_str() {
                     Some(n) if self.m.processes.contains_key(n) => {}
                     _ => self.bad_in(&WM1005, file, &at, format!("{} names the process {name}, which the manifest doesn't have", op.id)),
+                }
+            }
+            if let Some(v) = op.ext.get("x-witty-test-setup") {
+                let why = match v.as_str().and_then(|n| d.ops.iter().find(|o| o.id == n)) {
+                    None => Some(format!("x-witty-test-setup names {v}, and no operation has that operationId")),
+                    Some(o) if o.method == "GET" => Some(format!("{} only reads, so it sets nothing up", o.id)),
+                    Some(o) if o.id == op.id => Some("it can't set itself up".to_owned()),
+                    Some(_) if !op.codes.iter().any(|c| c.starts_with('4')) => {
+                        Some("its document lists no 4xx, which it answers before it is set up".to_owned())
+                    }
+                    Some(_) => None,
+                };
+                if let Some(why) = why {
+                    let at = pointer!["paths", op.path, op.method.to_lowercase(), "x-witty-test-setup"];
+                    self.bad_in(&WM1075, file, &at, format!("{}: {why}", op.id));
                 }
             }
             if let Some(v) = op.ext.get("x-witty-socket") {
@@ -1119,9 +1145,14 @@ impl Checker<'_> {
             Doc::load(witty_schemas::HOST_API).expect("the SDK's own").events.into_iter().map(|e| (e.name, e.capability)).collect()
         });
         const DELETED: &str = "user.deleted";
+        const KINDS: [&str; 5] =
+            ["library.item.added", "library.item.changed", "library.item.removed", "library.items.changed", "library.removed"];
         for (i, s) in self.m.events.subscribe.iter().enumerate() {
             let at = pointer!["events", "subscribe", i];
             self.process(&s.process, &at);
+            if !s.kinds.is_empty() && !KINDS.contains(&s.r#type.as_str()) {
+                self.bad(&WM1076, &format!("{at}/kinds"), format!("{} has no kind, so none would come", s.r#type));
+            }
             let first = s.r#type.split('.').next().unwrap_or_default();
             // <feature>.<type>: a feature's name has two to four parts, a type one.
             let feature = s.r#type.rsplit_once('.').map(|(f, _)| f).filter(|f| f.contains('.'));
@@ -1254,6 +1285,23 @@ impl Checker<'_> {
                     ),
                 }
             }
+            if let Some(labels) = p.get("x-witty-enum-labels") {
+                let values: Vec<&str> = p["enum"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                let why = match labels.as_object() {
+                    None => Some("they are an object: each value of enum, with what people read for it".to_owned()),
+                    Some(l) if l.values().any(|v| v.as_str().is_none_or(|v| v.trim().is_empty())) => {
+                        Some("each label is some text".to_owned())
+                    }
+                    Some(l) => match (l.keys().find(|k| !values.contains(&k.as_str())), values.iter().find(|v| !l.contains_key(**v))) {
+                        (Some(k), _) => Some(format!("{k:?} isn't a value of its enum")),
+                        (None, Some(v)) => Some(format!("{v:?} has no label")),
+                        (None, None) => None,
+                    },
+                };
+                if let Some(why) = why {
+                    self.bad_in(&WM1077, &file, &format!("{at}/x-witty-enum-labels"), format!("{k}: {why}"));
+                }
+            }
             match p.get(witty_schemas::SCOPE) {
                 None => continue,
                 Some(Value::String(s)) if s == "server" => continue,
@@ -1308,7 +1356,7 @@ impl Checker<'_> {
             }
             self.needs("data", "/data", "keeping data");
         }
-        for name in self.m.build.keys() {
+        for name in self.m.build.keys().filter(|n| !self.m.own_programs().any(|p| p == n.as_str())) {
             self.process(name, &pointer!["build", name]);
         }
     }
@@ -2124,6 +2172,78 @@ mod tests {
         ] {
             assert_eq!(codes(module(good(json!({"kinds": k}))).path()), [want], "{k}");
         }
+    }
+
+    #[test]
+    fn an_event_is_asked_for_by_kind_only_when_it_has_one() {
+        let on = |t: &str| module(json!({"events": {"subscribe": [{"type": t, "kinds": ["comic"]}]}}));
+        assert_eq!(codes(on("library.items.changed").path()), Vec::<String>::new());
+        assert_eq!(codes(on("library.scan.finished").path()), ["WM1076 /events/subscribe/0/kinds"]);
+        let s: crate::Subscription = serde_json::from_value(json!({"type": "library.item.added", "kinds": ["comic"]})).unwrap();
+        assert!(s.takes(&json!({"kind": "comic"})) && !s.takes(&json!({"kind": "song"})) && !s.takes(&json!({})));
+        assert!(crate::Subscription::default().takes(&json!({})));
+    }
+
+    #[test]
+    fn the_values_of_a_setting_have_labels() {
+        let with = |labels: Value| {
+            let d = module(json!({"settings": "settings.json"}));
+            let p = json!({"layout": {"type": "string", "enum": ["single", "double"], "default": "single", "x-witty-enum-labels": labels}});
+            std::fs::write(d.path().join("settings.json"), json!({"type": "object", "properties": p}).to_string()).unwrap();
+            codes(d.path())
+        };
+        assert_eq!(with(json!({"single": "One page", "double": "Two pages"})), Vec::<String>::new());
+        for bad in [
+            json!({"single": "One page"}),
+            json!({"single": "a", "double": "b", "strip": "c"}),
+            json!({"single": "", "double": "b"}),
+            json!(["a"]),
+        ] {
+            assert_eq!(with(bad.clone()), ["WM1077 /properties/layout/x-witty-enum-labels"], "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_program_of_its_own_may_say_how_it_is_built() {
+        let with = |programs: Value| {
+            module(json!({"permissions": [{"capability": "programs", "why": "Runs games.", "programs": programs}],
+                "build": {"runner": {"kind": "cargo", "main": "runner"}}}))
+        };
+        assert_eq!(codes(with(json!(["runner", "main"])).path()), Vec::<String>::new());
+        assert_eq!(codes(with(json!(["main"])).path()), ["WM1005 /build/runner"]);
+    }
+
+    #[test]
+    fn a_programs_limits_name_one_it_starts() {
+        let with = |limits: Value| {
+            let programs = json!({"capability": "programs", "why": "Runs games.", "programs": ["tool:ffmpeg", "game-runner"],
+                "programLimits": limits});
+            module(json!({"permissions": [programs]}))
+        };
+        let l = json!({"memory": "4GB", "cpu": 8, "reason": "Large games need it."});
+        assert_eq!(codes(with(json!({"game-runner": l, "tool:ffmpeg": l})).path()), Vec::<String>::new());
+        assert_eq!(codes(with(json!({"ffmpeg": l})).path()), ["WM1074 /permissions/0/programLimits/ffmpeg"]);
+    }
+
+    #[test]
+    fn a_test_setup_is_another_operation_that_changes_something() {
+        let d = module(json!({}));
+        let try_it = |setup: &str, answers: &str| {
+            let text = format!(
+                r##"{{"openapi":"3.1.0","info":{{"title":"T","version":"1.0.0"}},"paths":{{
+                "/picture":{{"get":{{"operationId":"getPicture","x-witty-auth":"user","x-witty-test-setup":{setup},"responses":{{{answers}}}}},
+                "put":{{"operationId":"putPicture","x-witty-auth":"user","responses":{{"204":{{"description":"Kept."}}}}}}}}}}}}"##
+            );
+            std::fs::write(d.path().join("api.json"), text).unwrap();
+            codes(d.path())
+        };
+        let both = r#""204":{"description":"It is there."},"404":{"description":"None."}"#;
+        let bad = vec!["WM1075 /paths/~1picture/get/x-witty-test-setup"];
+        assert_eq!(try_it("\"putPicture\"", both), Vec::<String>::new());
+        assert_eq!(try_it("\"nothing\"", both), bad);
+        assert_eq!(try_it("\"getPicture\"", both), bad);
+        assert_eq!(try_it("true", both), bad);
+        assert_eq!(try_it("\"putPicture\"", r#""204":{"description":"It is there."}"#), bad);
     }
 
     #[test]

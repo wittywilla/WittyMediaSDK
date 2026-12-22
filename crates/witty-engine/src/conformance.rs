@@ -8,20 +8,24 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
+use base64::prelude::{BASE64_STANDARD, Engine as _};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     time::{Duration, Instant},
 };
-use witty_api::{Problem, module::JobRunWhy};
+use witty_api::{
+    Problem,
+    module::{JobRunWhy, Person},
+};
 use witty_diag::Diagnostic;
 use witty_doc::{Kind, Op, Place};
 use witty_host::WittyHost;
 use witty_hostkit::{
     process::{Asked, State},
-    routes::{Auth, auth},
+    routes::{Auth, Routes, auth},
 };
 
 /// The tests of what a module uses while it works. Over the low-end profile they warn and never
@@ -35,6 +39,9 @@ pub mod low_end {
     use std::time::Duration;
     /// The most memory all of a module's processes may declare, without saying why it needs more.
     pub const MEMORY: u64 = 128 << 20;
+    /// The most memory one run of a program with limits of its own (`programLimits`) may declare,
+    /// without saying why it needs more.
+    pub const PROGRAM: u64 = 512 << 20;
     /// The most CPU time a process may take to be ready.
     pub const START: Duration = Duration::from_millis(250);
     /// The largest share of a core a process may use with nothing to do.
@@ -190,7 +197,7 @@ struct Run<'a> {
 /// and music turned off, and every parental feature of the module off). A feature's example says
 /// `"as": "adult"` to run as one; routes run as `admin` and `adult`.
 pub fn test_people() -> [witty_api::module::Person; 3] {
-    use witty_api::module::{Person, PersonKindsOff};
+    use witty_api::module::PersonKindsOff;
     let one = |id: &str, name: &str, admin: bool, max_age: Option<i64>, kinds_off: Vec<PersonKindsOff>| {
         let limited = max_age.is_some() || !kinds_off.is_empty();
         Person { id: id.into(), name: name.into(), admin, max_age, kinds_off, limited, ..Default::default() }
@@ -377,38 +384,84 @@ impl Run<'_> {
         r.body(Body::from(body.unwrap_or_default().to_owned())).map_err(|e| e.to_string())
     }
 
+    /// The request `witty test` tries a route with, from the examples in its document, and who
+    /// asks. Or why it isn't tried.
+    fn attempt(&self, op: &Op) -> Result<(Person, Request<Body>), String> {
+        if let Some(why) = untried(op) {
+            return Err(why);
+        }
+        let content = &self.doc["paths"][&op.path][op.method.to_lowercase()]["requestBody"]["content"];
+        let r = if op.raw_body {
+            let kind = op.upload.first().map_or("application/octet-stream", String::as_str);
+            match content[kind]["example"].as_str() {
+                Some(e) => {
+                    let mut r = self.request(op, None)?;
+                    r.headers_mut().insert("content-type", kind.parse().map_err(|_| format!("{kind} isn't a content type"))?);
+                    *r.body_mut() = Body::from(example_bytes(e).ok_or_else(|| format!("{}: the example isn't base64", op.id))?);
+                    r
+                }
+                None if op.body_required => {
+                    return Err(format!("{} needs a file as its body, and the document has no example of one", op.id));
+                }
+                None => self.request(op, None)?,
+            }
+        } else {
+            let example = &content["application/json"]["example"];
+            if op.body.is_some() && example.is_null() {
+                return Err(format!("{} needs an example body in the document to be tried", op.id));
+            }
+            self.request(op, op.body.is_some().then(|| example.to_string()).as_deref())?
+        };
+        let [admin, person, _] = test_people();
+        Ok((if auth(op) == Auth::Admin { admin } else { person }, r))
+    }
+
+    /// Tries a route with its example, which should answer as its document says.
+    async fn try_route(&self, op: &Op) -> Result<Result<(), String>, String> {
+        let (who, r) = self.attempt(op)?;
+        Ok(match self.h.request(Some(&who), r).await {
+            Err(p) => Err(format!("{}: {p}", op.id)),
+            Ok(a) => self.answer(op, a).await.map_err(|e| format!("{}: {e}", op.id)),
+        })
+    }
+
+    /// The routes that have nothing to give until another was called (`x-witty-test-setup`): each
+    /// says so first, with an error its document lists, and then the calls that set them up are made.
+    async fn set_up(&self, routes: &Routes) -> Vec<String> {
+        let (mut bad, mut first) = (vec![], BTreeSet::new());
+        for op in routes.all() {
+            let Some(setup) = op.ext.get("x-witty-test-setup").and_then(Value::as_str) else { continue };
+            let Ok((who, r)) = self.attempt(op) else { continue };
+            first.insert(setup.to_owned());
+            match self.h.request(Some(&who), r).await {
+                Err(p) => bad.push(format!("{}, before {setup}: {p}", op.id)),
+                Ok(a) => bad.extend(refusal(op, a).await.err().map(|e| format!("{}, before {setup}: {e}", op.id))),
+            }
+        }
+        for name in first {
+            let Some(op) = routes.named(&name) else {
+                bad.push(format!("no route has the operationId {name}, which x-witty-test-setup names"));
+                continue;
+            };
+            match self.try_route(op).await {
+                Err(why) => bad.push(format!("a route is tried only after {name}, but {why}")),
+                Ok(r) => bad.extend(r.err()),
+            }
+        }
+        bad
+    }
+
     async fn routes_answer(&mut self) -> Checked {
         let Some(routes) = self.h.routes().cloned() else { return skip("the module has no routes") };
-        let (mut bad, mut tried) = (vec![], 0);
-        let mut not = vec![];
+        let (mut not, mut tried) = (vec![], 0);
+        let mut bad = self.set_up(&routes).await;
         for op in routes.all() {
-            if let Some(why) = untried(op) {
-                not.push(why);
-                continue;
-            }
-            let example =
-                self.doc["paths"][&op.path][op.method.to_lowercase()]["requestBody"]["content"]["application/json"]["example"].clone();
-            let body = match (&op.body, example) {
-                (Some(_), Value::Null) => {
-                    not.push(format!("{} needs an example body in the document to be tried", op.id));
-                    continue;
+            match self.try_route(op).await {
+                Err(why) => not.push(why),
+                Ok(r) => {
+                    tried += 1;
+                    bad.extend(r.err());
                 }
-                (Some(_), v) => Some(v.to_string()),
-                _ => None,
-            };
-            let r = match self.request(op, body.as_deref()) {
-                Ok(r) => r,
-                Err(why) => {
-                    not.push(why);
-                    continue;
-                }
-            };
-            tried += 1;
-            let [admin, person, _] = test_people();
-            let who = if auth(op) == Auth::Admin { admin } else { person };
-            match self.h.request(Some(&who), r).await {
-                Err(p) => bad.push(format!("{}: {p}", op.id)),
-                Ok(a) => bad.extend(self.answer(op, a).await.err().map(|e| format!("{}: {e}", op.id))),
             }
             self.measure();
         }
@@ -421,12 +474,9 @@ impl Run<'_> {
     async fn answer(&self, op: &Op, a: axum::http::Response<Body>) -> Result<(), String> {
         let status = a.status().as_u16();
         let body = to_bytes(a.into_body(), 64 << 20).await.map_err(|e| e.to_string())?;
-        if status != op.status {
-            return Err(format!(
-                "it answered {status}, not {}: {}",
-                op.status,
-                String::from_utf8_lossy(&body).chars().take(200).collect::<String>()
-            ));
+        if !op.statuses.contains(&status) {
+            let want = op.statuses.iter().map(u16::to_string).collect::<Vec<_>>().join(" or ");
+            return Err(format!("it answered {status}, not {want}: {}", start_of(&body)));
         }
         let Some(name) = &op.answer else { return Ok(()) };
         let v: Value = serde_json::from_slice(&body).map_err(|e| format!("the answer isn't JSON: {e}"))?;
@@ -723,6 +773,7 @@ impl Run<'_> {
             item: "1".into(),
             library: "test".into(),
             kind: scan.library_kinds.first().cloned().unwrap_or_default(),
+            path: format!("test{}", scan.extensions.first().map_or("", String::as_str)),
         };
         let within = Duration::from_secs(30);
         let described = match tokio::time::timeout(within, c.scan_describe(&item)).await {
@@ -741,6 +792,7 @@ impl Run<'_> {
             "library.scan.started" => json!({"library": "101", "scan": "scan-1"}),
             "library.scan.progress" => json!({"library": "101", "scan": "scan-1", "done": 3, "found": 1}),
             "task.cancelled" => json!({"id": "task-1"}),
+            "library.items.changed" => json!({"library": "101", "kind": "movie", "added": ["1"], "changed": [], "removed": []}),
             "library.removed" => json!({"library": "101", "kind": "movies"}),
             "user.deleted" => json!({"user": "999"}),
             "item.reaction.changed" => json!({"item": "1", "person": "adult", "value": 1}),
@@ -758,11 +810,15 @@ impl Run<'_> {
         }
         let mut bad = vec![];
         for s in host {
+            let mut data = Self::data(&s.r#type);
+            if let Some(k) = s.kinds.first() {
+                data["kind"] = json!(k);
+            }
             let e = witty_api::module::Event {
                 id: format!("test-{}", s.r#type),
                 r#type: s.r#type.clone(),
                 source: "host".into(),
-                data: Self::data(&s.r#type),
+                data,
                 ..Default::default()
             };
             for time in ["first", "second"] {
@@ -816,7 +872,8 @@ impl Run<'_> {
 
     async fn memory(&mut self) -> Checked {
         self.measure();
-        wrong(over_budget(&self.used))
+        let limits = self.p.manifest.permission("programs").map(|p| p.program_limits.clone()).unwrap_or_default();
+        wrong(over_budget(&self.used).into_iter().chain(big_programs(&limits)).collect())
     }
 
     async fn recover(&mut self) -> Checked {
@@ -854,12 +911,35 @@ impl Run<'_> {
     }
 }
 
+/// The first of an answer, to show.
+fn start_of(body: &[u8]) -> String {
+    String::from_utf8_lossy(body).chars().take(200).collect()
+}
+
+/// An example of a body of bytes: a `data:` address with base64 for a file, or the text itself.
+fn example_bytes(e: &str) -> Option<Vec<u8>> {
+    match e.strip_prefix("data:").and_then(|d| d.split_once(";base64,")) {
+        Some((_, b)) => BASE64_STANDARD.decode(b).ok(),
+        None => Some(e.as_bytes().to_vec()),
+    }
+}
+
+/// Whether an answer is an error the operation's document lists, with a problem as its body.
+async fn refusal(op: &Op, a: axum::http::Response<Body>) -> Result<(), String> {
+    let status = a.status().as_u16();
+    let body = to_bytes(a.into_body(), 1 << 20).await.map_err(|e| e.to_string())?;
+    let listed: Vec<&str> = op.codes.iter().map(String::as_str).filter(|c| c.starts_with('4')).collect();
+    if !listed.contains(&status.to_string().as_str()) {
+        return Err(format!("it answered {status}, not an error its document lists ({}): {}", listed.join(", "), start_of(&body)));
+    }
+    match serde_json::from_slice::<Problem>(&body) {
+        Ok(p) if p.status == status && !p.code.is_empty() => Ok(()),
+        _ => Err(format!("its {status} has no problem as its body: {}", start_of(&body))),
+    }
+}
+
 /// Why a route isn't tried by `routes.answer`, if it isn't.
 fn untried(op: &Op) -> Option<String> {
-    // A file to send can't be made up: a route that needs one is left to the module's own tests.
-    if op.raw_body && op.body_required {
-        return Some(format!("{} needs a file as its body, so it isn't tried", op.id));
-    }
     // A socket is opened with an upgrade, and answers 101 to one, not a plain request.
     if op.ext.get("x-witty-socket").is_some_and(|v| *v == true) {
         return Some(format!("{} is a socket route, so it isn't tried here", op.id));
@@ -885,6 +965,15 @@ fn over_budget(used: &BTreeMap<String, Used>) -> Vec<String> {
         bad.push(format!("the module declares {} MB in all, and a small computer can spare {}", all >> 20, low_end::MEMORY >> 20));
     }
     bad
+}
+
+/// The programs that may use a lot of memory, and don't say why.
+fn big_programs(limits: &BTreeMap<String, witty_manifest::Limits>) -> Vec<String> {
+    let big = |l: &witty_manifest::Limits| witty_manifest::size(&l.memory).filter(|m| *m > low_end::PROGRAM && l.reason.is_empty());
+    let say = |(n, m): (&String, u64)| {
+        format!("the program {n} may hold {} MB, over {} MB, and its programLimits give no reason", m >> 20, low_end::PROGRAM >> 20)
+    };
+    limits.iter().filter_map(|(n, l)| Some((n, big(l)?))).map(say).collect()
 }
 
 fn copy_all(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
@@ -946,6 +1035,35 @@ mod answer_tests {
 
 #[cfg(test)]
 mod budget_tests {
+    #[tokio::test]
+    async fn a_route_with_nothing_to_give_yet_says_so_as_its_document_lists() {
+        use super::*;
+        let doc = r##"{"openapi":"3.1.0","info":{"title":"T","version":"1.0.0"},"paths":{"/a":{"get":{"operationId":"a","responses":{
+            "204":{},"404":{"content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/P"}}}}}}}},
+            "components":{"schemas":{"P":{"type":"object","properties":{"code":{"type":"string"}}}}}}"##;
+        let op = &witty_doc::Doc::load(doc).unwrap().ops[0];
+        let answer = |status: u16, body: &str| axum::http::Response::builder().status(status).body(Body::from(body.to_owned())).unwrap();
+        let problem = |status| serde_json::to_string(&Problem::new(status, "X1", "None", "no picture yet")).unwrap();
+        refusal(op, answer(404, &problem(404))).await.unwrap();
+        assert!(refusal(op, answer(404, "no")).await.unwrap_err().contains("no problem"));
+        assert!(refusal(op, answer(404, &problem(409))).await.unwrap_err().contains("no problem"));
+        assert!(refusal(op, answer(409, &problem(409))).await.unwrap_err().contains("(404)"));
+        assert!(refusal(op, answer(204, "")).await.unwrap_err().contains("204"), "it can't have it before it was set up");
+        assert_eq!(example_bytes("data:image/png;base64,iVBORw==").unwrap(), [0x89, b'P', b'N', b'G']);
+        assert_eq!(example_bytes("plain").unwrap(), b"plain");
+        assert!(example_bytes("data:image/png;base64,***").is_none());
+    }
+
+    #[test]
+    fn a_program_that_may_hold_a_lot_says_why() {
+        let limits = |memory: &str, reason: &str| {
+            let l = witty_manifest::Limits { memory: memory.into(), reason: reason.into(), ..Default::default() };
+            super::big_programs(&[("runner".to_owned(), l)].into())
+        };
+        assert!(limits("512MB", "").is_empty() && limits("4GB", "Runs large games.").is_empty());
+        assert!(limits("4GB", "")[0].contains("the program runner may hold 4096 MB"));
+    }
+
     use super::*;
 
     fn process(budget: u64, opt_in: bool) -> Used {

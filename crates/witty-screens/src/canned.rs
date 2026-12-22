@@ -95,6 +95,8 @@ wire! {
         features: Vec<String>,
         /// The modules that are on.
         modules: Vec<String>,
+        /// The programs the server can start.
+        tools: Vec<String>,
         /// What the server knows is so.
         flags: BTreeMap<String, bool>,
         /// The colours of theme scopes.
@@ -277,6 +279,7 @@ impl Input {
             server_name: r.server_name,
             features: r.features,
             modules: r.modules,
+            tools: r.tools,
             cannot: r.cannot,
             library_kinds: r.library_kinds,
             flags: r.flags,

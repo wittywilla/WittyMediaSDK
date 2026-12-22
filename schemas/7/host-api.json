@@ -3117,6 +3117,40 @@
         }
       }
     },
+    "library.items.changed": {
+      "post": {
+        "operationId": "on_library_items_changed",
+        "summary": "Items of one kind in a library were added, changed or removed, gathered into one event: at most one each 5 seconds for a library and kind, with at most 500 ids in each list (more come in the next). Subscribe to this one in place of library.item.added, changed and removed unless each item matters at once: a scan of a large library sends those thousands of times.",
+        "x-witty-since": "7.0",
+        "x-witty-event": "library.items.changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/ItemsChange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handled."
+          }
+        }
+      }
+    },
     "item.reaction.changed": {
       "post": {
         "operationId": "on_item_reaction_changed",
@@ -3850,6 +3884,11 @@
           },
           "mime": {
             "type": "string"
+          },
+          "modified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the file was last changed, as its disk says. With size it tells whether the file is still the one a module looked at."
           }
         },
         "additionalProperties": false,
@@ -4407,13 +4446,15 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The name the manifest's programs lists it by, without tool:."
           },
           "version": {
             "type": "string"
           },
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "The program's absolute path, to start it by."
           }
         },
         "additionalProperties": false,
@@ -7645,6 +7686,50 @@
           "value"
         ],
         "description": "A person's reaction to an item changed."
+      },
+      "ItemsChange": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of all these items."
+          },
+          "added": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the items that are new."
+          },
+          "changed": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the items that changed, and aren't new."
+          },
+          "removed": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the items that went."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "kind",
+          "added",
+          "changed",
+          "removed"
+        ]
       }
     },
     "responses": {

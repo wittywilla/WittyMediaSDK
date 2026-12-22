@@ -78,7 +78,8 @@ impl Platform {
     }
 }
 
-/// Builds every process of a module, and gives the program of each.
+/// Builds every process of a module and every other program of its own that it starts, and gives the
+/// program of each.
 pub fn all(p: &Project, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<BTreeMap<String, PathBuf>, Vec<Diagnostic>> {
     Ok(built(p, to, release, say)?.into_iter().map(|(n, b)| (n, b.program)).collect())
 }
@@ -101,7 +102,24 @@ pub fn built(p: &Project, to: Platform, release: bool, say: &mut dyn FnMut(&str)
     for name in p.manifest.processes.keys() {
         out.insert(name.clone(), one(p, name, to, release, say).map_err(|d| vec![d])?);
     }
+    for name in p.manifest.own_programs() {
+        out.insert(name.to_owned(), own(p, name, to, release, say).map_err(|d| vec![d])?);
+    }
     Ok(out)
+}
+
+/// A program the module starts that is no process of it: built as `build` says, or found under
+/// `bundled/<platform>/`, or a cargo binary of that name.
+fn own(p: &Project, name: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<Built, Diagnostic> {
+    let there = p.dir.join(witty_manifest::BUNDLED).join(to.to_string()).join(to.file(name));
+    match p.manifest.build.get(name) {
+        Some(b) if b.kind == "command" => command(p, name, &b.command, to, say).map(|program| Built { program, cargo: None }),
+        Some(b) => cargo(p, name, if b.main.is_empty() { name } else { &b.main }, to, release, say),
+        None if there.is_file() => Ok(Built { program: there, cargo: None }),
+        None if p.dir.join("Cargo.toml").is_file() => cargo(p, name, name, to, release, say),
+        None => Err(Diagnostic::new(&WM6002, format!("nothing says how to build the program {name}, and there is no {}", there.display()))
+            .at(FILE, "/permissions")),
+    }
 }
 
 fn one(p: &Project, name: &str, to: Platform, release: bool, say: &mut dyn FnMut(&str)) -> Result<Built, Diagnostic> {
