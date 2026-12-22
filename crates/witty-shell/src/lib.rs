@@ -95,6 +95,9 @@ pub enum Event {
     Context(NodeId),
     /// Delete or Backspace, with focus on this, which isn't a field. What the app doesn't take comes as [`Event::Key`].
     Remove(NodeId),
+    /// A finger swiped along this, from right to left, where nothing scrolled that way. What the app doesn't take comes as
+    /// [`Event::Right`].
+    Swiped(NodeId),
     /// A direction nothing on the screen took, such as left in the player. A screen reader's Decrement on a slider is
     /// this, and its Increment is [`Event::Right`]: the same steps as the keys.
     Left,

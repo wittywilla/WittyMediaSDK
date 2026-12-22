@@ -49,6 +49,14 @@ mod platform {
         board.set_text(words).map_err(|error| error.to_string())
     }
 
+    pub fn pasted() -> Option<String> {
+        let mut board = BOARD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if board.is_none() {
+            *board = arboard::Clipboard::new().ok();
+        }
+        board.as_mut()?.get_text().ok()
+    }
+
     pub fn open_link(url: &str) -> Result<(), String> {
         open::that_detached(url).map_err(|error| error.to_string())
     }
@@ -114,6 +122,31 @@ mod platform {
         })
     }
 
+    pub fn pasted() -> Option<String> {
+        let mut words = None;
+        let read = with_activity(|env, activity| {
+            let service = env.new_string("clipboard")?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
+            let manager =
+                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            let sig = jni_sig!(jni = jni, "()Landroid/content/ClipData;");
+            let clip = env.call_method(&manager, jni_str!(jni = jni, "getPrimaryClip"), sig, &[])?.l()?;
+            if clip.is_null() {
+                return Ok(());
+            }
+            let sig = jni_sig!(jni = jni, "(I)Landroid/content/ClipData$Item;");
+            let item = env.call_method(&clip, jni_str!(jni = jni, "getItemAt"), sig, &[0_i32.into()])?.l()?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Context;)Ljava/lang/CharSequence;");
+            let text = env.call_method(&item, jni_str!(jni = jni, "coerceToText"), sig, &[activity.into()])?.l()?;
+            let sig = jni_sig!(jni = jni, "()Ljava/lang/String;");
+            let text = env.call_method(&text, jni_str!(jni = jni, "toString"), sig, &[])?.l()?;
+            words = Some(env.cast_local::<jni::objects::JString>(text)?.try_to_string(env)?);
+            Ok(())
+        });
+        read.map_err(|error| log::warn!("The clipboard couldn't be read: {error}")).ok()?;
+        words
+    }
+
     pub fn share(title: &str, words: &str) -> Result<(), String> {
         with_activity(|env, activity| {
             let action = env.new_string("android.intent.action.SEND")?;
@@ -161,6 +194,11 @@ mod platform {
         // SAFETY: any string may go on the clipboard.
         unsafe { board.setString(Some(&NSString::from_str(words))) };
         Ok(())
+    }
+
+    pub fn pasted() -> Option<String> {
+        // SAFETY: the system's own board, which gives a string or nothing.
+        unsafe { UIPasteboard::generalPasteboard().string() }.map(|words| words.to_string())
     }
 
     pub fn open_link(url: &str) -> Result<(), String> {
@@ -212,6 +250,10 @@ mod platform {
         Err("A television has no clipboard.".into())
     }
 
+    pub fn pasted() -> Option<String> {
+        None
+    }
+
     pub fn share(_: &str, _: &str) -> Result<(), String> {
         Err("A television has no share sheet.".into())
     }
@@ -233,6 +275,11 @@ pub fn open_link(url: &str) -> Result<(), String> {
 /// Puts words on the clipboard.
 pub fn copy(words: &str) -> Result<(), String> {
     platform::copy(words)
+}
+
+/// The words on the clipboard, when somebody asked to paste them. Never read by itself: some systems tell the person.
+pub fn pasted() -> Option<String> {
+    platform::pasted().filter(|words| !words.trim().is_empty())
 }
 
 /// Hands words to the system's share sheet.

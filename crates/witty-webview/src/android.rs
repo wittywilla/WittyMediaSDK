@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use jni::errors::Result as Jni;
-use jni::objects::{JClass, JObject, JValue};
+use jni::objects::{JByteArray, JClass, JObject, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 use raw_window_handle::RawWindowHandle;
 
@@ -134,6 +134,67 @@ pub fn pick_image() -> bool {
     .is_some()
 }
 
+/// Starts the system's chooser of a theme's file. `false` when it couldn't be started.
+pub fn pick_theme(most: i32) -> bool {
+    with_java(|env, activity, class| {
+        env.call_static_method(
+            class,
+            jni_str!("pickTheme"),
+            jni_sig!("(Landroid/app/Activity;I)V"),
+            &[JValue::Object(activity), JValue::Int(most)],
+        )?;
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Turns the camera that reads a QR code on or off (`QrCamera.java`). `false` when it couldn't be reached.
+pub fn camera(on: bool) -> bool {
+    with_java(|env, activity, class| {
+        env.call_static_method(
+            class,
+            jni_str!("camera"),
+            jni_sig!("(Landroid/app/Activity;Z)V"),
+            &[JValue::Object(activity), JValue::Bool(on)],
+        )?;
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Seals a secret for a server with the key in the system's store (`Keeper.java`). `None` when the store wouldn't.
+pub fn seal(secret: &[u8], server: &[u8]) -> Option<Vec<u8>> {
+    with_java(|env, _, class| {
+        let (secret, server) = (env.byte_array_from_slice(secret)?, env.byte_array_from_slice(server)?);
+        let sealed = env
+            .call_static_method(class, jni_str!("seal"), jni_sig!("([B[B)[B"), &[JValue::Object(&secret), JValue::Object(&server)])?
+            .l()?;
+        bytes(env, sealed)
+    })
+    .flatten()
+}
+
+/// What [`seal`] sealed for this server. `None` when it is another's, or the key is gone.
+pub fn unseal(sealed: &[u8], server: &[u8]) -> Option<Vec<u8>> {
+    with_java(|env, _, class| {
+        let (sealed, server) = (env.byte_array_from_slice(sealed)?, env.byte_array_from_slice(server)?);
+        let secret = env
+            .call_static_method(class, jni_str!("unseal"), jni_sig!("([B[B)[B"), &[JValue::Object(&sealed), JValue::Object(&server)])?
+            .l()?;
+        bytes(env, secret)
+    })
+    .flatten()
+}
+
+/// A Java array of bytes, or nothing for null.
+fn bytes(env: &mut Env, array: JObject) -> Jni<Option<Vec<u8>>> {
+    if array.is_null() {
+        return Ok(None);
+    }
+    let array = env.cast_local::<JByteArray>(array)?;
+    env.convert_byte_array(&array).map(Some)
+}
+
 /// Asks for leave to show notifications.
 pub fn ask_to_notify() {
     with_java(|env, activity, class| {
@@ -147,15 +208,15 @@ pub fn ask_to_notify() {
     });
 }
 
-/// Shows a notification of the app's.
-pub fn notify(title: &str, body: &str) {
+/// Shows a notification of the app's, and the link that pressing it opens the app with. An empty one only opens the app.
+pub fn notify(title: &str, body: &str, link: &str) {
     with_java(|env, activity, class| {
-        let (title, body) = (env.new_string(title)?, env.new_string(body)?);
+        let (title, body, link) = (env.new_string(title)?, env.new_string(body)?, env.new_string(link)?);
         env.call_static_method(
             class,
             jni_str!("notify"),
-            jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)V"),
-            &[JValue::Object(activity), JValue::Object(&title), JValue::Object(&body)],
+            jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
+            &[JValue::Object(activity), JValue::Object(&title), JValue::Object(&body), JValue::Object(&link)],
         )?;
         Ok(())
     });
